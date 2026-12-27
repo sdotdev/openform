@@ -4,6 +4,7 @@ import type { Fix, WorkerLike } from "@openform/twin";
 import { withRecords } from "@openform/twin";
 import { expect, it } from "vitest";
 import { TwinStore } from "../twin/store";
+import type { Offer, Shaper } from "./sizes";
 import { FixStore } from "./store";
 
 const lid = example.instances.find((i) => i.id === "lid");
@@ -20,7 +21,7 @@ const fix: Fix = {
 };
 
 /** A project that keeps what is written, and workers that answer when they are told to. */
-function make() {
+function make(shaper?: Shaper) {
   let project: Project = structuredClone(example);
   const [first] = project.simulations;
   if (first) project.simulations.push({ ...first, id: "other", name: "Another run" });
@@ -50,14 +51,15 @@ function make() {
   );
   twin.use(project);
   const written: ProjectRecord[][] = [];
-  const store = new FixStore(twin, {
+  const records = {
     read: () => project,
-    write: async (records) => {
+    write: async (records: ProjectRecord[]) => {
       written.push(records);
       project = withRecords(project, records);
       return undefined;
     },
-  });
+  };
+  const store = new FixStore(twin, records, async () => shaper);
   const settle = () => new Promise((done) => setTimeout(done));
   return {
     twin,
@@ -146,4 +148,88 @@ it("undoes a change, and never one that somebody made after it", async () => {
   await store.undo();
   expect(written).toHaveLength(3);
   expect(store.getState().problem).toContain("was changed again since");
+});
+
+/** A lid made by code whose sizes a test can change. It is never made: that waits until it is stopped. */
+function lidByCode() {
+  let now: Record<string, number> = {};
+  const saved: Record<string, number>[] = [];
+  const stops: AbortSignal[] = [];
+  const height = { id: "height", label: "Height", value: 60, min: 40, max: 150, unit: "mm" as const };
+  const shaper: Shaper = {
+    sized: async (id) =>
+      id === "lid"
+        ? {
+            sizes: [height],
+            changed: now,
+            make: (_, stop) => {
+              stops.push(stop);
+              return new Promise((_, failed) => stop.addEventListener("abort", () => failed(stop.reason)));
+            },
+          }
+        : undefined,
+    save: async (_, sizes) => {
+      now = sizes;
+      saved.push(sizes);
+      return undefined;
+    },
+    saved: async () => now,
+  };
+  const change = (sizes: Record<string, number>) => {
+    now = sizes;
+  };
+  const higher: Offer = {
+    ...fix,
+    kind: "resize_part",
+    text: "A higher lid.",
+    records: [],
+    size: { part_id: "lid", before: {}, after: { height: 108 }, mesh: {} as never },
+  };
+  return { shaper, saved, stops, change, higher };
+}
+
+it("stops the CAD engine too when a search is stopped", async () => {
+  const lid = lidByCode();
+  const { store, settle, answer } = make(lid.shaper);
+  void store.look(["arm", "lid"]);
+  await settle();
+  await answer(0);
+  await settle();
+  expect(store.getState().doing?.text).toBe('Looking at Lid with "Height" at 150 mm.');
+  store.stop();
+  expect(lid.stops.map((stop) => stop.aborted)).toEqual([true]);
+  await settle();
+  expect(store.getState()).toMatchObject({ looking: false, found: undefined, problem: undefined });
+});
+
+it("saves another size and takes it back, and never over sizes that somebody changed", async () => {
+  const lid = lidByCode();
+  const { store, written } = make(lid.shaper);
+  lid.change({ height: 70 });
+  await store.apply(lid.higher);
+  expect(store.getState().problem).toContain("were changed since");
+  expect(lid.saved).toEqual([]);
+  lid.change({});
+  await store.apply(lid.higher);
+  expect(store.getState().applied?.text).toBe("A higher lid.");
+  await store.undo();
+  expect(lid.saved).toEqual([{ height: 108 }, {}]);
+  expect(store.getState().applied).toBeUndefined();
+  expect(written).toEqual([]);
+});
+
+it("still offers the other changes when sizes cannot be tried", async () => {
+  const lid = lidByCode();
+  const broken = async () => {
+    throw new Error("The file is damaged.");
+  };
+  const { store, settle, answer } = make({ ...lid.shaper, sized: broken });
+  void store.look(["arm", "lid"]);
+  await settle();
+  await answer(0);
+  await settle();
+  expect(store.getState().found).toMatchObject({
+    fixes: [fix],
+    sizes: "openform could not try other sizes. The file is damaged.",
+  });
 });

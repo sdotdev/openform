@@ -13,18 +13,12 @@ export function deskArm(): Extra {
   const artifacts = read<Artifact>("artifacts/");
   const contents: Extra["contents"] = {};
   for (const { versions } of artifacts) {
-    for (const { files, sources } of versions) {
+    for (const { files } of versions) {
       for (const { path, sha256 } of files) {
         const bytes = readFileSync(new URL(path, from));
         contents[sha256] = path.endsWith(".bin")
           ? { as: "base64", content: bytes.toString("base64") }
           : { as: "text", content: bytes.toString("utf8") };
-      }
-      // The core that stands in counts revisions in a way of its own.
-      for (const one of sources) {
-        const { source } = one;
-        const made = source.from === "artifact" && artifacts.find((a) => a.id === source.artifact_id);
-        if (made) one.revision = made.versions[0]?.files[0]?.sha256 ?? "";
       }
     }
   }
