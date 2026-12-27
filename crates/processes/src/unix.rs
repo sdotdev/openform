@@ -12,10 +12,14 @@ use rustix::process::Signal;
 
 use crate::supervisor::{Message, STOP};
 use crate::sweep::{self, MARK};
+use crate::tree;
 use crate::{Ended, LIMIT, Launcher, Program, Rest, Running, StartError, State, WORD};
 
 /// More than enough, also on a computer that is very busy.
 const START: Duration = Duration::from_secs(30);
+
+/// How many times to wake the supervisor while waiting for its word.
+const WAKES: u32 = 6;
 
 pub struct Handle {
     line: UnixStream,
@@ -42,6 +46,13 @@ impl Supervisor {
             let pid = rustix::process::Pid::from_child(&child);
             let _ = rustix::process::kill_process(pid, Signal::CONT);
         }
+    }
+
+    /// Whether it is still frozen, or gone.
+    fn is_stuck(&self) -> bool {
+        let mut child = self.child();
+        !matches!(child.try_wait(), Ok(None))
+            || tree::one(child.id().cast_signed()).is_none_or(|p| p.stopped)
     }
 
     /// Ends it, and does its work from here. Without it nothing is certain.
@@ -180,13 +191,27 @@ impl Handle {
     pub fn stop(&self, state: &State) -> Ended {
         let until = Instant::now() + LIMIT;
         let _ = (&self.line).write_all(&[STOP]);
-        self.supervisor.wake();
-        state.wait(Some(WORD)).unwrap_or_else(|| {
-            // It is stuck.
-            let ended = self.supervisor.replace(until);
-            // The other thread may know more by now.
-            state.get().unwrap_or(ended)
-        })
+        // Woken more than once, because something may freeze it again.
+        for _ in 0..WAKES {
+            self.supervisor.wake();
+            if let Some(ended) = state.wait(Some(WORD / WAKES)) {
+                return ended;
+            }
+        }
+        let ended = if self.supervisor.is_stuck() {
+            self.supervisor.replace(until)
+        } else {
+            // The computer is very busy. The supervisor goes on, and it is better at
+            // this than anyone who takes its place.
+            let left = sweep::look(&self.supervisor.note).unwrap_or_default();
+            let left = left.iter().map(|p| p.pid.unsigned_abs()).collect();
+            Ended {
+                code: None,
+                rest: Rest::Left(left),
+            }
+        };
+        // The other thread may know more by now.
+        state.get().unwrap_or(ended)
     }
 }
 

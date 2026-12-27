@@ -322,8 +322,10 @@ impl Watch {
         let end = Instant::now() + FORCE;
         let mut late = false;
         loop {
-            tree::end_round(|| self.family.members(), Instant::now() + FORCE / 2);
-            let rest = self.end_children();
+            // Each step gives up in time to say what is left.
+            let now = Instant::now();
+            tree::end_round(|| self.family.members(), now + FORCE / 4);
+            let rest = self.end_children(now + FORCE / 2);
             let code = self.code.flatten();
             if let Some(rest) = rest {
                 return say(Ended { code, rest });
@@ -346,22 +348,25 @@ impl Watch {
     /// The list of all processes takes a while to read, and a program that starts
     /// another and ends can stay ahead of it. This list is short and quick.
     #[cfg(target_os = "linux")]
-    fn end_children(&mut self) -> Option<Rest> {
-        for _ in 0..1000 {
+    fn end_children(&mut self, until: Instant) -> Option<Rest> {
+        loop {
             if self.reap() {
                 return Some(Rest::Gone);
+            }
+            // It may be something that cannot be ended. Then look at all of it again.
+            if Instant::now() > until {
+                return None;
             }
             for child in tree::children() {
                 // Nobody else can get its id before `reap` takes it in.
                 let _ = rustix::process::kill_process(child, Signal::KILL);
             }
         }
-        None
     }
 
     /// macOS gives orphans to the system, so nothing can be proven here.
     #[cfg(target_os = "macos")]
-    fn end_children(&mut self) -> Option<Rest> {
+    fn end_children(&mut self, _: Instant) -> Option<Rest> {
         self.reap();
         for _ in 0..3 {
             if !self.family.members().is_empty() {

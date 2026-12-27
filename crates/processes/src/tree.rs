@@ -1,6 +1,6 @@
 //! What is running on this computer, and who started it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 use rustix::process::{Pid, Signal};
@@ -14,6 +14,8 @@ pub struct Process {
     pub start: u64,
     /// All of it has ended, and only its entry is left.
     pub over: bool,
+    /// Something froze it.
+    pub stopped: bool,
 }
 
 pub fn all() -> Vec<Process> {
@@ -66,13 +68,18 @@ pub fn end_round(mut find: impl FnMut() -> Vec<Process>, until: Instant) -> Vec<
 
 /// Those in `all` that `is_root` picks, and everything they started.
 pub fn below(all: &[Process], is_root: impl Fn(&Process) -> bool) -> Vec<Process> {
+    let mut children: HashMap<i32, Vec<&Process>> = HashMap::new();
+    for process in all {
+        children.entry(process.parent).or_default().push(process);
+    }
     let mut found: Vec<Process> = all.iter().filter(|p| is_root(p)).copied().collect();
+    let mut seen: HashSet<i32> = found.iter().map(|p| p.pid).collect();
     let mut n = 0;
     while let Some(parent) = found.get(n).copied() {
         n += 1;
-        for child in all.iter().filter(|p| p.parent == parent.pid) {
-            if !found.iter().any(|p| p.pid == child.pid) {
-                found.push(*child);
+        for child in children.get(&parent.pid).into_iter().flatten() {
+            if seen.insert(child.pid) {
+                found.push(**child);
             }
         }
     }
@@ -140,6 +147,7 @@ mod system {
             start,
             // "Z" says only that its first thread has ended.
             over: matches!(state, "Z" | "X") && threads < 2,
+            stopped: state == "T",
         })
     }
 
@@ -177,21 +185,35 @@ mod system {
     }
 
     pub fn one(pid: i32) -> Option<Process> {
-        // SAFETY: the structure is plain numbers, so zeros are a value. The system
-        // writes at most its size.
-        let (info, size) = unsafe {
+        // SAFETY: both structures are plain numbers, so zeros are a value. The
+        // system writes at most their size.
+        unsafe {
             let mut info: libc::proc_bsdinfo = zeroed();
             let size = size_of::<libc::proc_bsdinfo>() as i32;
             let at = (&raw mut info).cast();
-            let got = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, at, size);
-            (info, got == size)
-        };
-        size.then(|| Process {
-            pid,
-            parent: info.pbi_ppid as i32,
-            start: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
-            over: info.pbi_status == libc::SZOMB,
-        })
+            if libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, at, size) == size {
+                return Some(Process {
+                    pid,
+                    parent: info.pbi_ppid as i32,
+                    start: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+                    over: info.pbi_status == libc::SZOMB,
+                    stopped: info.pbi_status == libc::SSTOP,
+                });
+            }
+            // About another user's process, such as one started through `sudo`, it
+            // says less. openform may not end it either, so the start can be missing.
+            let mut info: libc::proc_bsdshortinfo = zeroed();
+            let size = size_of::<libc::proc_bsdshortinfo>() as i32;
+            let at = (&raw mut info).cast();
+            let got = libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, at, size);
+            (got == size).then_some(Process {
+                pid,
+                parent: info.pbsi_ppid as i32,
+                start: 0,
+                over: info.pbsi_status == libc::SZOMB,
+                stopped: info.pbsi_status == libc::SSTOP,
+            })
+        }
     }
 
     /// Its arguments, and then its environment.

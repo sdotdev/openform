@@ -136,8 +136,7 @@ pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
         return Ok(swept);
     };
     let boot = tree::boot();
-    let mark = path.file_stem().unwrap_or_default().to_string_lossy();
-    let mark = format!("{MARK}={mark}");
+    let mark = mark(path);
     let mut noted = lines(&file)?;
     match file.try_lock() {
         Ok(()) => {}
@@ -186,6 +185,9 @@ pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
         if Instant::now() > until {
             // Keep the note, so that the next start tries again.
             let left = found(&noted, &boot, &mark);
+            if left.is_empty() {
+                break;
+            }
             swept.left = left.iter().map(|p| p.pid.unsigned_abs()).collect();
             swept.ended = ended.len() - swept.left.len().min(ended.len());
             return Ok(swept);
@@ -206,6 +208,17 @@ fn locked(file: &File, until: Instant) -> io::Result<bool> {
             Err(TryLockError::WouldBlock) => std::thread::sleep(AGAIN),
         }
     }
+}
+
+/// What is left of what one note names. It ends nothing.
+pub fn look(path: &Path) -> io::Result<Vec<Process>> {
+    let noted = open(path)?.map_or(Ok(vec![]), |file| lines(&file))?;
+    Ok(found(&noted, &tree::boot(), &mark(path)))
+}
+
+fn mark(path: &Path) -> String {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    format!("{MARK}={name}")
 }
 
 fn found(noted: &[Line], boot: &str, mark: &str) -> Vec<Process> {

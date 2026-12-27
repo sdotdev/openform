@@ -105,9 +105,10 @@ fn part() {
         #[cfg(unix)]
         "freezes its supervisor" => {
             again("hides", &place).spawn().unwrap().wait().unwrap();
-            wait_for_ticks(&place);
+            wait_for(|| place.join("ready").exists());
             let supervisor = rustix::process::getppid().unwrap();
             rustix::process::kill_process(supervisor, rustix::process::Signal::STOP).unwrap();
+            fs::write(place.join("frozen"), "").unwrap();
             tick(&place);
         }
         #[cfg(unix)]
@@ -211,7 +212,8 @@ fn ticks(place: &Path) -> Vec<(PathBuf, u64)> {
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.file_name().to_string_lossy().starts_with("tick-"))
-        .map(|e| (e.path(), e.metadata().map_or(0, |m| m.len())))
+        // Windows is late to bring the size in the list itself up to date.
+        .map(|e| (e.path(), fs::metadata(e.path()).map_or(0, |m| m.len())))
         .collect();
     all.sort();
     all
@@ -278,6 +280,7 @@ fn stopping_ends_everything_in_time() {
     ] {
         let dir = TempDir::new().unwrap();
         let running = start(dir.path(), part);
+        fs::write(dir.path().join("ready"), "").unwrap();
         wait_for_ticks(dir.path());
         // These start what matters after they show the first sign of life.
         let helpers = match part {
@@ -292,6 +295,7 @@ fn stopping_ends_everything_in_time() {
             });
             going.count() == helpers
         });
+        wait_for(|| !part.starts_with("freezes") || dir.path().join("frozen").exists());
         let begun = Instant::now();
         let ended = running.stop();
         let took = begun.elapsed();
@@ -398,7 +402,7 @@ fn a_frozen_supervisor_is_woken_by_the_next_start() {
     let mut openform = again("openform, freezes its supervisor", dir.path())
         .spawn()
         .unwrap();
-    wait_for(|| dir.path().join("ready").exists());
+    wait_for(|| dir.path().join("frozen").exists());
     openform.kill().unwrap();
     openform.wait().unwrap();
     let before = ticks(dir.path());
@@ -474,11 +478,15 @@ fn a_program_gets_no_open_files() {
     use std::os::fd::AsRawFd;
     let dir = TempDir::new().unwrap();
     let file = fs::File::create(dir.path().join("secret")).unwrap();
-    rustix::io::fcntl_setfd(&file, rustix::io::FdFlags::empty()).unwrap();
+    // A number that the program does not reach by itself.
+    // SAFETY: it makes a new handle, and the test ends before anyone misses it.
+    #[allow(unsafe_code)]
+    let number = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, 50) };
+    assert!(number >= 50);
     start(dir.path(), "lists what is open").wait();
     let open = fs::read_to_string(dir.path().join("open")).unwrap();
     let open: Vec<i32> = open.split(' ').map(|n| n.parse().unwrap()).collect();
-    assert!(!open.contains(&file.as_raw_fd()), "{open:?}");
+    assert!(!open.contains(&number), "{open:?}");
     // The list itself is one, and macOS has others of its own.
     assert!(cfg!(target_os = "macos") || open.len() <= 4, "{open:?}");
 }
