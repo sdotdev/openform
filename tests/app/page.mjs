@@ -33,6 +33,20 @@ export async function openProject(folder) {
 export const onDisk = (folder, file = "brief.md") => readFileSync(join(folder, file), "utf8");
 export const changeOnDisk = (folder, text, file = "brief.md") => writeFileSync(join(folder, file), text);
 
+/**
+ * Waits until the brief is on disk and the app has heard of it. The disk alone
+ * is too early: until the reply comes, text typed on is kept as typed over the
+ * revision before, and after a crash is then shown beside the saved text.
+ */
 export async function saved(folder, text) {
-  await browser.waitUntil(() => onDisk(folder) === text, { timeoutMsg: `the brief on disk never became "${text}"` });
+  try {
+    await browser.waitUntil(() => onDisk(folder) === text);
+    await expect($("#panel-brief [role=status]")).toHaveText("Saved");
+  } catch (error) {
+    const screen = await $("#panel-brief").getText();
+    throw new Error(
+      `The brief never became "${text}". On disk: "${onDisk(folder)}". The brief panel showed:\n${screen}`,
+      { cause: error },
+    );
+  }
 }

@@ -41,6 +41,21 @@ function environment(profile, port) {
   };
 }
 
+/** Whether a session can be made, which takes a window. The session is ended again. */
+async function hasWindow(port) {
+  const sessions = `http://127.0.0.1:${port}/session`;
+  const reply = await fetch(sessions, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ capabilities: {} }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!reply.ok) return false;
+  const { value } = await reply.json();
+  await fetch(`${sessions}/${value.sessionId}`, { method: "DELETE", signal: AbortSignal.timeout(5000) });
+  return true;
+}
+
 /**
  * Opens the app with its WebDriver server on `port`, on a profile of its own,
  * never the user's. What it prints goes to `log`. Stopping it kills it, and
@@ -80,7 +95,9 @@ export async function startApp(port, log, { program = binary, args = [], limitMs
   while (Date.now() < until && ended === undefined) {
     try {
       const reply = await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(1000) });
-      if (reply.ok) return { stop, gone };
+      // The server answers before there is a window, and gives up on a session
+      // after ten seconds without one, which a first start on Windows can pass.
+      if (reply.ok && (await hasWindow(port))) return { stop, gone };
     } catch {
       // Not listening yet.
     }
