@@ -33,7 +33,7 @@ impl Process {
 }
 
 pub fn all() -> Vec<Process> {
-    system::ids().into_iter().filter_map(one).collect()
+    system::all()
 }
 
 pub fn one(pid: i32) -> Option<Process> {
@@ -135,12 +135,12 @@ mod system {
     use super::Process;
     use std::fs;
 
-    pub fn ids() -> Vec<i32> {
+    pub fn all() -> Vec<Process> {
         let Ok(entries) = fs::read_dir("/proc") else {
             return vec![];
         };
         entries
-            .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+            .filter_map(|e| one(e.ok()?.file_name().to_str()?.parse().ok()?))
             .collect()
     }
 
@@ -181,69 +181,43 @@ mod system {
 #[allow(unsafe_code)]
 mod system {
     use super::Process;
-    use std::mem::{size_of, zeroed};
 
-    pub fn ids() -> Vec<i32> {
-        let mut ids = vec![0_i32; 1024];
-        loop {
-            let size = ids.len() * size_of::<i32>();
-            // SAFETY: the system writes at most `size` bytes to the list.
-            let count = unsafe { libc::proc_listallpids(ids.as_mut_ptr().cast(), size as i32) };
-            let count = usize::try_from(count).unwrap_or(0);
-            if count < ids.len() {
-                ids.truncate(count);
-                return ids;
-            }
-            ids.resize(ids.len() * 2, 0);
-        }
+    /// `kinfo_proc` in `sys/sysctl.h`, which `ps` reads too. It covers every user's
+    /// processes, and says of each when it started.
+    const SIZE: usize = 648;
+
+    /// All of them in one question. A program that hides is only seen while the one
+    /// that started it is still there, so this must be quick.
+    pub fn all() -> Vec<Process> {
+        let what = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL];
+        // It says nothing when there is too little room.
+        let rooms = (0..6).map(|n| (1024 << n) * SIZE);
+        let info = rooms.into_iter().find_map(|room| ask(what, room));
+        let info = info.unwrap_or_default();
+        let (all, _) = info.as_chunks::<SIZE>();
+        all.iter().filter_map(|info| read(info)).collect()
     }
 
     pub fn one(pid: i32) -> Option<Process> {
-        // SAFETY: both structures are plain numbers, so zeros are a value. The
-        // system writes at most their size.
-        unsafe {
-            let mut info: libc::proc_bsdinfo = zeroed();
-            let size = size_of::<libc::proc_bsdinfo>() as i32;
-            let at = (&raw mut info).cast();
-            if libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, at, size) == size {
-                return Some(Process {
-                    pid,
-                    parent: info.pbi_ppid as i32,
-                    start: Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec),
-                    over: info.pbi_status == libc::SZOMB,
-                    stopped: info.pbi_status == libc::SSTOP,
-                });
-            }
-            // About another user's process, such as one started through `sudo`, it
-            // says less, and the start comes from elsewhere.
-            let mut info: libc::proc_bsdshortinfo = zeroed();
-            let size = size_of::<libc::proc_bsdshortinfo>() as i32;
-            let at = (&raw mut info).cast();
-            let got = libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, at, size);
-            (got == size).then_some(Process {
-                pid,
-                parent: info.pbsi_ppid as i32,
-                start: started(pid),
-                over: info.pbsi_status == libc::SZOMB,
-                stopped: info.pbsi_status == libc::SSTOP,
-            })
-        }
-    }
-
-    /// When any user's process started, as `ps` shows it.
-    fn started(pid: i32) -> Option<u64> {
-        // `kinfo_proc` in `sys/sysctl.h`. It begins with the start time, as 8 bytes
-        // of seconds and 4 of microseconds, and has the process id at byte 40.
-        const SIZE: usize = 648;
         let what = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
         let info = ask(what, SIZE).filter(|info| info.len() == SIZE)?;
+        read(&info).filter(|p| p.pid == pid)
+    }
+
+    fn read(info: &[u8]) -> Option<Process> {
         let four = |at| Some(i32::from_ne_bytes(info.get(at..at + 4)?.try_into().ok()?));
-        if four(40)? != pid {
-            return None;
-        }
+        // `p_starttime`: 8 bytes of seconds, and 4 of microseconds.
         let seconds = i64::from_ne_bytes(info.get(..8)?.try_into().ok()?);
         let start = u64::try_from(seconds).ok()? * 1_000_000 + u64::try_from(four(8)?).ok()?;
-        (start > 0).then_some(start)
+        // `p_stat`, `p_pid` and `e_ppid`.
+        let state = u32::from(*info.get(36)?);
+        Some(Process {
+            pid: four(40)?,
+            parent: four(560)?,
+            start: (start > 0).then_some(start),
+            over: state == libc::SZOMB,
+            stopped: state == libc::SSTOP,
+        })
     }
 
     /// Its arguments, and then its environment.
@@ -356,6 +330,7 @@ mod tests {
     fn every_process_has_a_name_that_lasts() {
         let first = one(1).unwrap();
         assert!(first.start.is_some_and(|s| s > 0) || cfg!(target_os = "linux"));
+        assert!(all().iter().any(|p| p.name() == first.name()));
         assert!(first.now().is_some());
         let boot = boot().unwrap();
         assert!(boot.len() > 30, "{boot}");

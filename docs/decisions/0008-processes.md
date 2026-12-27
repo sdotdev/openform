@@ -32,7 +32,7 @@ A stop first closes the program's input and asks it to end (on Windows, only the
 **A hostile program of the same user cannot be fully contained this way.** It has the same rights as openform, so it can end or freeze the supervisor, or change the notes. The sandbox of the agent's maker or of the system is the answer to that (0010 and package 1.8). This is for programs that are careless, broken or slow to end.
 
 - **Through another service, on every system.** A program can ask something that already runs to start another for it, such as the task scheduler, `launchd`, `systemd` or a container engine. That is not its child.
-- **macOS:** a process that leaves its session and loses its parent between two looks, and that also wiped its environment or is one of the system's own programs. macOS says that a process started another, but not which one.
+- **macOS:** a process whose parent began a session of its own and ended before the supervisor ever saw it, and that also wiped its environment or is one of the system's own programs. macOS says that a process started another, but not which one.
 - **Linux, when the supervisor is killed:** a process whose environment openform cannot read, because it was wiped or because the process has more rights (such as through `sudo`), and that is less than 2 seconds old or whose noted parent has ended. A stop then says `NotFound`. The same holds for a chain of processes that each start the next and end.
 - **When openform is killed while the supervisor is frozen,** everything goes on until the next start.
 - **A program with more rights than openform**, such as one started through `sudo`. The system does not let openform end it. `Left` names it.

@@ -8,7 +8,7 @@
 //! Handle 3 leads back to openform. When it closes, openform is gone.
 
 #[cfg(target_os = "macos")]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 #[cfg(target_os = "macos")]
@@ -469,6 +469,9 @@ mod family {
     pub struct Family {
         queue: OwnedFd,
         known: BTreeMap<i32, u64>,
+        /// Sessions that one of them began. Who is in one stays in it, also when
+        /// whoever began it has ended.
+        sessions: BTreeSet<i32>,
         mark: String,
     }
 
@@ -477,6 +480,7 @@ mod family {
             Ok(Self {
                 queue: kqueue()?,
                 known: BTreeMap::new(),
+                sessions: BTreeSet::new(),
                 mark: mark.into(),
             })
         }
@@ -528,24 +532,36 @@ mod family {
 
         fn find(&mut self) -> Vec<Process> {
             let mut new = Vec::new();
-            let me = rustix::process::getpid();
+            let me = std::process::id().cast_signed();
             loop {
                 let all = tree::all();
+                let session = |p: &Process| {
+                    let sid = rustix::process::getsid(Some(Pid::from_raw(p.pid)?)).ok()?;
+                    Some((p.pid, sid.as_raw_nonzero().get()))
+                };
+                let session: HashMap<i32, i32> = all.iter().filter_map(session).collect();
+                let names: HashMap<i32, Option<(i32, u64)>> =
+                    all.iter().map(|p| (p.pid, p.name())).collect();
+                // The end of each of them leads here, so a session that is empty is
+                // forgotten long before its id is given out again.
+                let mut sessions: BTreeSet<i32> = session.values().copied().collect();
+                sessions.retain(|s| self.sessions.contains(s) || self.known.contains_key(s));
                 // Ids that ended may be given out again, so forget them.
                 self.known
-                    .retain(|pid, start| all.iter().any(|p| p.name() == Some((*pid, *start))));
+                    .retain(|pid, start| names.get(pid) == Some(&Some((*pid, *start))));
+                sessions.retain(|s| !names.contains_key(s) || self.known.contains_key(s));
+                sessions.insert(me);
                 let known = &self.known;
                 let unknown: Vec<Process> = tree::below(&all, |p| {
-                    // Orphans that stayed in this session are found by that.
+                    // Orphans are found by the session they are in.
                     known.contains_key(&p.pid)
-                        || (p.pid != me.as_raw_nonzero().get()
-                            && Pid::from_raw(p.pid)
-                                .and_then(|pid| rustix::process::getsid(Some(pid)).ok())
-                                == Some(me))
+                        || (p.pid != me
+                            && session.get(&p.pid).is_some_and(|s| sessions.contains(s)))
                 })
                 .into_iter()
                 .filter(|p| !known.contains_key(&p.pid) && p.start.is_some())
                 .collect();
+                self.sessions = sessions;
                 if unknown.is_empty() {
                     return new;
                 }
