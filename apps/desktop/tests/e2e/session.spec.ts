@@ -93,6 +93,34 @@ test("there is no Session panel while the core starts no agent", async ({ page }
   await expect(page.getByRole("tab", { name: "Ask an agent" })).toHaveCount(0);
 });
 
+test("with no session it says what is needed, and the program chosen last stays chosen", async ({ page }) => {
+  await open(page);
+  await tab(page, "Ask an agent");
+  const panel = page.locator("#panel-session");
+  await expect(panel).toContainText("openform does not include an AI.");
+  await expect(panel).toContainText("Codex, Claude Code, OpenCode, Antigravity, Grok Build");
+  await accessible(page);
+  const program = page.getByLabel("Agent program");
+  await program.selectOption("claude");
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "claude" });
+  // A name that openform does not know must not be chosen.
+  await page.evaluate(() => localStorage.setItem("openform.provider", "constructor"));
+  await page.reload();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await tab(page, "Ask an agent");
+  await expect(program).toHaveValue("codex");
+  await program.selectOption("grok");
+  await page.reload();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await tab(page, "Ask an agent");
+  await expect(program).toHaveValue("grok");
+});
+
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);

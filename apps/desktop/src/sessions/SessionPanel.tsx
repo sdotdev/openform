@@ -13,6 +13,12 @@ import { providerName, providers, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
+/** The program chosen last, so that nobody has to choose it again each time. */
+const PROVIDER_KEY = "openform.provider";
+const lastProvider = () => {
+  const saved = localStorage.getItem(PROVIDER_KEY);
+  return saved !== null && Object.hasOwn(providers, saved) ? saved : "codex";
+};
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 
 /** Only a turn that changed is drawn again. */
@@ -63,7 +69,7 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
 function Sessions({ store }: { store: SessionStore }) {
   const { opened } = useProject();
   const { approvals, sessions, drafts, stopping, answering, busy, problem } = useSessions(store);
-  const [provider, setProvider] = useState("codex");
+  const [provider, setProvider] = useState(lastProvider);
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
@@ -118,7 +124,15 @@ function Sessions({ store }: { store: SessionStore }) {
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="provider">Agent program</Label>
-          <select id="provider" className={select} value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <select
+            id="provider"
+            className={select}
+            value={provider}
+            onChange={(e) => {
+              setProvider(e.target.value);
+              localStorage.setItem(PROVIDER_KEY, e.target.value);
+            }}
+          >
             {Object.entries(providers).map(([key, name]) => (
               <option key={key} value={key}>
                 {name}
@@ -199,7 +213,13 @@ function Sessions({ store }: { store: SessionStore }) {
           </form>
         </>
       ) : (
-        <p className="text-muted-foreground">No session yet. Start one to send a request to an agent.</p>
+        <div className="grid max-w-prose gap-2 text-muted-foreground">
+          <p>No session yet. Start one to send a request to an agent.</p>
+          <p>
+            openform does not include an AI. It works with one you already use: {Object.values(providers).join(", ")}.
+            If you have none of these, install one and sign in to it first.
+          </p>
+        </div>
       )}
     </section>
   );
