@@ -8,31 +8,35 @@
 
 ## Copies
 
-- **A copy has what the user sees,** saved to git or not. What git ignores and what looks like a password or a key is left out and listed.
+- **A copy has what the user sees,** saved to git or not. What git ignores and what looks like a password or a key is left out and listed. What was ignored when the run began stays out, whatever an agent does to a `.gitignore`. The user can allow a file.
+- **Every copy is looked at anew.** A key that the user puts into a known file reaches no later agent, and neither do settings that an earlier agent wrote. Their work then leaves that file as it is.
 - **It has a git repository of its own,** with one commit and no remote. openform writes it directly, so nobody needs git installed. It holds nothing of the user's: no name, branch, stash, hook or password helper. openform never reads it back. Only the files count.
 - **Contents are kept once,** by their fingerprint, however many agents start from them.
-- **A copy goes when its work is merged.** Until then only the user can throw work away. If openform's notes are lost, it deletes no copy.
+- **A copy goes when its work is merged.** What was in it and was not taken, for any reason but that git ignores it, is shown first, and the user says for each whether to take or leave it. Otherwise only the user can throw work away. If openform's notes are lost, it deletes no copy.
 
 ## Coming back
 
 - **Handing in is a moment.** What the agent writes afterwards counts for nothing.
 - **Every edit in a copy is that agent's,** whatever the file says. It goes through the core's rules, which sign its figures and refuse an easier test, a bigger budget or a new state. The agent is told, still holds the task, and can put it right.
 - **Both changed it: a conflict.** That holds for the same or touching lines, for one record even in two different fields, and for two new wires on one signal pin. Git would join the last two. Ground and power pins take many wires. A conflict waits for the user, no agent can settle it, and an answer holds only for the three versions the user saw.
-- **Checks run on the work joined with today's project.** A command's result holds until anything changes. What a person or reviewer said holds until the work changes. Nobody passes their own work.
-- **The plan is saved before the first file changes.** After a crash the next start finishes it. A file that the user saved in between is left alone and compared again.
+- **What another program obeys needs the user's own yes,** for exactly those contents: an agent's settings, hooks, a workflow. The list is `openform_contracts::obeyed`, shared with the permission gate (0010).
+- **Checks run on exactly what would be merged,** in a folder of its own that holds nothing else, so a command must install what it needs. A result names the fingerprint of what was checked, and counts for nothing else. A command's result holds until anything changes. What a person or reviewer said holds until the work changes. Nobody passes their own work.
+- **The plan is saved before the first file changes.** After a crash the next start finishes it. A file that the user saved in between is left alone and compared again. Work that was turned down is never finished. If its merge had stopped in the middle, the user hears which part is in the project and can have it put back.
+- **One bad attempt never keeps the crew from opening.** Its problem is told, and the work is kept.
 
 ## Attempts, leases and money
 
-- **A lease must be renewed.** When it runs out, the attempt is over, even if its program still runs. Each lease on a task has a higher number than the last.
+- **A lease must be renewed.** When it runs out, nothing that the agent does counts, but nobody else gets the task until its program has ended. After the computer slept, an agent has the time of one lease to answer. Each lease on a task has a higher number than the last.
 - **A prompt is written down before it leaves.** After a crash, a task goes back to the queue by itself only if there was none. Otherwise the user chooses: continue, restart or drop.
-- **The most a prompt may cost is set aside first,** in one database for all projects. A cost nobody reported counts in full. With a limit on money, a prompt of unknown price does not start.
+- **The most a prompt may cost is set aside first,** in one database for all projects. A cost nobody reported counts in full. With a limit on money or on tokens, a prompt for which nobody knows the most does not start, and neither does one after a prompt that nobody counted. The clock of a day never goes back.
 - **Helpers** work in their agent's copy, on its task and budget. Three agents at once, two helpers each and one level are the defaults.
 
 ## Limits
 
 - **A copy is not a wall.** A program with the user's rights can still write to the real project. The permission gate and the sandbox are for that (0010).
-- Secrets are guessed by name and by the first 256 KB. The guess can miss one, or leave out a harmless file. The user can allow a file.
-- A file that git tracks although a rule ignores it is left out as well.
+- Secrets are guessed by name and by the first 256 KB. Code needs more than its name. The guess can miss one, or leave out a harmless file.
+- Lines that repeat, such as three empty ones, are a conflict when both sides change them. Git joins some of these.
+- A file that git tracks although a rule ignores it is left out as well, unless the user allows it.
 - Files over 8 MB, and everything past 64 MB, are in the copy but not in its git commit.
 - A prompt under way can go over its limit. The next one does not start.
 - Two pieces of work can fit together line by line and still not work together. Only the checks find that.

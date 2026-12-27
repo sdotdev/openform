@@ -1,7 +1,6 @@
 //! The crew of one project: runs, attempts, leases and prompts. How work comes
 //! back is in `work.rs`.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -27,7 +26,7 @@ use crate::budget::{Day, Price, Used, total};
 use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
-use crate::leave_out::LeftOut;
+use crate::leave_out::{LeftOut, Rules};
 use crate::tree::Store;
 
 /// Where the events go. In openform this is the project's history.
@@ -67,6 +66,8 @@ pub struct Crew {
     files: Mutex<()>,
     /// What the core said about the project while the crew changed it.
     notices: Mutex<Vec<Notice>>,
+    /// When [`Crew::look_after`] last looked.
+    looked: Mutex<Option<jiff::Timestamp>>,
 }
 
 /// What was found when the crew was opened.
@@ -78,7 +79,7 @@ pub struct Recovered {
     pub merged: Vec<AttemptId>,
     /// Copies that no note speaks of. They are left alone. Tell the user.
     pub strays: Vec<PathBuf>,
-    /// Work that could not be read or saved, in words. It is still in its copy.
+    /// What could not be put right, in words. The work is still in its copy.
     pub problems: Vec<String>,
 }
 
@@ -89,7 +90,8 @@ pub struct Plan {
     pub by: Asker,
     pub budget: Budget,
     pub limits: Limits,
-    /// Files that the user lets agents see although they look like secrets.
+    /// Files that the user lets agents see although they look like secrets, or are
+    /// ignored.
     pub allowed: Vec<ProjectPath>,
 }
 
@@ -174,6 +176,7 @@ impl Crew {
             events,
             files: Mutex::default(),
             notices: Mutex::default(),
+            looked: Mutex::default(),
         };
         let recovered = crew.recover(project, now)?;
         Ok((crew, recovered))
@@ -200,6 +203,9 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<Recovered, CrewError> {
         let mut found = Recovered::default();
+        // Whatever is wrong with one attempt, the user has to get at the others.
+        let problem = |what: &str, e: CrewError| format!("{what}: {e} {}", e.next_step());
+        let mut problems = Vec::new();
         let (rows, runs, unsent) = self.book.read(|page| {
             Ok((
                 page.attempts(&self.project)?,
@@ -213,14 +219,25 @@ impl Crew {
                 matches!(step, Step::Event { event } if event.known().is_some_and(|b| is(&event.context, b)))
             })
         };
-        found.strays = self.strays(&rows)?;
+        match self.strays(&rows) {
+            Ok(strays) => found.strays = strays,
+            Err(e) => problems.push(problem("The agents' copies", e)),
+        }
+        if let Err(e) = self.remove_trials() {
+            problems.push(problem("Old checks", e));
+        }
         for mut row in rows {
+            let title = row.title.clone();
             let id = row.attempt.id.clone();
             let working = row.attempt.state == AttemptState::Running;
             if working && row.base.is_none() && row.attempt.helps.is_none() {
                 // Its copy was never finished, and no agent has seen it.
-                self.remove_copy(&id)?;
-                self.book.change(|page| page.forget_attempt(&id))?;
+                let forgotten = self
+                    .remove_copy(&id)
+                    .and_then(|()| self.book.change(|page| page.forget_attempt(&id)));
+                if let Err(e) = forgotten {
+                    problems.push(problem(&title, e));
+                }
                 continue;
             }
             if working {
@@ -229,21 +246,29 @@ impl Crew {
                         && context.attempt_id.as_ref() == Some(&id)
                 });
                 let why = "openform closed before this finished.";
-                if let Err(problem) = self.keep_work(&mut row) {
-                    found.problems.push(format!("{}: {problem}", row.title));
+                if let Err(e) = self.keep_work(&mut row) {
+                    problems.push(problem(&title, e));
                 }
-                self.book.change(|page| {
+                let cut = self.book.change(|page| {
                     self.settle_open(page, &id, "openform closed before the cost was known.")?;
                     row.passed.clear();
                     self.cut_short(page, row, Cut::Interrupted, why, now, !said)
-                })?;
-                found.interrupted.push(id);
-            } else if row.plan.is_some() {
-                if self.finish_merge(project, row, now)? {
-                    found.merged.push(id);
+                });
+                match cut {
+                    Ok(()) => found.interrupted.push(id),
+                    Err(e) => problems.push(problem(&title, e)),
                 }
-            } else if !row.has_copy {
-                self.remove_copy(&id)?;
+            } else if row.plan.is_some() && row.attempt.state == AttemptState::Submitted {
+                match self.finish_merge(project, row, now) {
+                    Ok(true) => found.merged.push(id),
+                    // It is compared with the project again before it is merged.
+                    Ok(false) => {}
+                    Err(e) => problems.push(problem(&title, e)),
+                }
+            } else if !row.has_copy
+                && let Err(e) = self.remove_copy(&id)
+            {
+                problems.push(problem(&title, e));
             }
         }
         for mut run in runs {
@@ -254,7 +279,7 @@ impl Crew {
                 matches!(body, Body::RunStarted(_)) && context.run_id.as_ref() == Some(&run.id)
             });
             run.state = RunState::Ended;
-            self.book.change(|page| {
+            let ended = self.book.change(|page| {
                 page.save_run(&self.project, &run)?;
                 if said {
                     return Ok(());
@@ -265,13 +290,22 @@ impl Crew {
                     interrupted: true,
                 });
                 self.say(page, self.about_run(&run.id), body, now)
-            })?;
+            });
+            if let Err(e) = ended {
+                problems.push(problem("The last run", e));
+            }
         }
-        self.deliver(project)?;
-        if found.strays.is_empty() {
+        // It stays written down, and goes out with the next thing that happens.
+        if let Err(e) = self.deliver(project) {
+            problems.push(problem("The history", e));
+        }
+        if found.strays.is_empty() && problems.is_empty() {
             let _files = self.hold_files();
-            self.tidy()?;
+            if let Err(e) = self.tidy() {
+                problems.push(problem("Files that nobody needs", e));
+            }
         }
+        found.problems = problems;
         Ok(found)
     }
 
@@ -452,6 +486,7 @@ impl Crew {
             budget: plan.budget,
             limits: plan.limits,
             allowed: plan.allowed,
+            ignored: Rules::of(&self.root).now()?,
             started_at: now,
         };
         self.book.change(|page| {
@@ -491,6 +526,21 @@ impl Crew {
             let mut run = page.run(run)?;
             run.budget = budget;
             run.limits = limits;
+            page.save_run(&self.project, &run)
+        })
+    }
+
+    /// Lets the agents of a run see a file that is ignored or looks like a secret.
+    /// Only the user may ask for this. It counts for copies that are made from now on.
+    pub fn allow(&self, run: &RunId, path: ProjectPath, by: &ChangedBy) -> Result<(), CrewError> {
+        if *by != ChangedBy::User {
+            return Err(CrewError::NotForAgents("decide which files agents see"));
+        }
+        self.book.change(|page| {
+            let mut run = page.run(run)?;
+            if !run.allowed.contains(&path) {
+                run.allowed.push(path);
+            }
             page.save_run(&self.project, &run)
         })
     }
@@ -713,7 +763,7 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<Attempt, CrewError> {
         let helper = self.book.change(|page| {
-            let row = self.holder(page, parent, now)?;
+            let row = self.holder(page, parent)?;
             if row.attempt.helps.is_some() {
                 return Err(CrewError::NotNow(
                     "A helper cannot have helpers of its own.".into(),
@@ -759,9 +809,12 @@ impl Crew {
 
     /// Says that an agent is still at work. Call it well before the lease runs out,
     /// and only while its program runs.
+    ///
+    /// It still counts a moment too late. Only [`Crew::look_after`] takes a task
+    /// away, and nobody else gets it before the program has ended.
     pub fn renew(&self, attempt: &AttemptId, now: jiff::Timestamp) -> Result<Lease, CrewError> {
         self.book.change(|page| {
-            let row = self.holder(page, attempt, now)?;
+            let row = self.holder(page, attempt)?;
             let run = page.run(&row.attempt.run_id)?;
             let task = &row.attempt.task_id;
             let mut lease = page
@@ -775,23 +828,18 @@ impl Crew {
 
     /// The attempt, if it still holds its task. A helper holds it through the agent
     /// that it helps.
-    pub(crate) fn holder(
-        &self,
-        page: &Page,
-        id: &AttemptId,
-        now: jiff::Timestamp,
-    ) -> Result<AttemptRow, CrewError> {
+    pub(crate) fn holder(&self, page: &Page, id: &AttemptId) -> Result<AttemptRow, CrewError> {
         let row = page.attempt(id)?;
-        if row.attempt.state != AttemptState::Running {
+        if row.attempt.state != AttemptState::Running || row.given_up {
             return Err(CrewError::LeaseOver);
         }
         let holds = row.attempt.helps.as_ref().unwrap_or(id);
         let lease = page.lease(&self.project, &row.attempt.task_id)?;
-        if lease.is_none_or(|l| l.attempt_id != *holds || l.until <= now) {
+        if lease.is_none_or(|l| l.attempt_id != *holds) {
             return Err(CrewError::LeaseOver);
         }
         if holds != id {
-            self.holder(page, &holds.clone(), now)?;
+            self.holder(page, &holds.clone())?;
         }
         Ok(row)
     }
@@ -842,7 +890,7 @@ impl Crew {
     ) -> Result<Allowed, CrewError> {
         let id = ReservationId::new();
         self.book.change(|page| {
-            let mut row = self.holder(page, attempt, now)?;
+            let mut row = self.holder(page, attempt)?;
             let run = page.run(&row.attempt.run_id)?;
             match run.state {
                 RunState::Going => {}
@@ -851,15 +899,15 @@ impl Crew {
             }
             let budget = self.task(project, &row.attempt.task_id)?.budget;
             self.time_left(page, &run, &row, budget.as_ref(), now)?;
-            let uses = page.uses_of(&run.id)?;
-            Used::count(&uses).allow(&run.budget, "this run", &price, tokens)?;
+            let used = page.used_by_run(&run.id)?;
+            used.allow(&run.budget, "this run", &price, tokens)?;
             if let Some(budget) = &budget {
-                let task = self.uses_of_task(page, &row.attempt.task_id)?;
-                Used::count(&task).allow(budget, "this task", &price, tokens)?;
+                let task = page.used_by_task(&self.project, &row.attempt.task_id)?;
+                task.allow(budget, "this task", &price, tokens)?;
             }
             if let Some(day) = day {
-                let today = page.uses_since(day.began)?;
-                Used::count(&today).allow(&day.budget, "today", &price, tokens)?;
+                let today = page.used_since(day.began)?;
+                today.allow(&day.budget, "today", &price, tokens)?;
             }
             let reservation = match &price {
                 Price::AtMost { money } => Some(Reservation {
@@ -882,7 +930,8 @@ impl Crew {
                 cost: matches!(price, Price::Included).then_some(Cost::Included),
                 tokens: Tokens::default(),
             };
-            page.save_use(id.as_str(), &self.project, now, &one)?;
+            let task = &row.attempt.task_id;
+            page.save_use(id.as_str(), &self.project, task, now, &one)?;
             if !row.attempt.prompt_sent {
                 row.attempt.prompt_sent = true;
                 page.save_attempt(&self.project, &row)?;
@@ -919,25 +968,22 @@ impl Crew {
                 reservation.state = ReservationState::Settled { cost: cost.clone() };
             }
             one.cost = Some(cost);
-            page.save_use(prompt.as_str(), &self.project, now, &one)?;
+            let task = page.attempt(&one.attempt)?.attempt.task_id;
+            page.save_use(prompt.as_str(), &self.project, &task, now, &one)?;
             let run = page.run(&one.run)?;
-            if let Some(what) =
-                Used::count(&page.uses_of(&run.id)?).reached(&run.budget, "this run")
-            {
+            let used = page.used_by_run(&run.id)?;
+            if let Some(what) = used.reached(&run.budget, "this run") {
                 return Ok(Some(what));
             }
-            let task = page.attempt(&one.attempt)?.attempt.task_id;
             // The user may have removed the task by now.
             if let Some(budget) = self.task(project, &task).ok().and_then(|t| t.budget) {
-                let uses = self.uses_of_task(page, &task)?;
-                if let Some(what) = Used::count(&uses).reached(&budget, "this task") {
+                let used = page.used_by_task(&self.project, &task)?;
+                if let Some(what) = used.reached(&budget, "this task") {
                     return Ok(Some(what));
                 }
             }
             Ok(match day {
-                Some(day) => {
-                    Used::count(&page.uses_since(day.began)?).reached(&day.budget, "today")
-                }
+                Some(day) => page.used_since(day.began)?.reached(&day.budget, "today"),
                 None => None,
             })
         })
@@ -958,28 +1004,14 @@ impl Crew {
             if let Some(reservation) = &mut one.reservation {
                 reservation.state = ReservationState::Released;
             }
-            page.save_use(prompt.as_str(), &self.project, now, &one)
+            let task = page.attempt(&one.attempt)?.attempt.task_id;
+            page.save_use(prompt.as_str(), &self.project, &task, now, &one)
         })
     }
 
     /// What a run has used so far.
     pub fn used(&self, run: &RunId) -> Result<Used, CrewError> {
-        self.book.read(|page| Ok(Used::count(&page.uses_of(run)?)))
-    }
-
-    fn uses_of_task(&self, page: &Page, task: &TaskId) -> Result<Vec<Use>, CrewError> {
-        let mut found = Vec::new();
-        let rows = page.attempts(&self.project)?;
-        let mine: Vec<&AttemptRow> = rows.iter().filter(|r| r.attempt.task_id == *task).collect();
-        let runs: BTreeSet<&RunId> = mine.iter().map(|r| &r.attempt.run_id).collect();
-        for run in runs {
-            let uses = page.uses_of(run)?;
-            found.extend(
-                uses.into_iter()
-                    .filter(|u| mine.iter().any(|r| r.attempt.id == u.attempt)),
-            );
-        }
-        Ok(found)
+        self.book.read(|page| page.used_by_run(run))
     }
 
     /// Minutes of a run are minutes on the clock. Those of a task are the minutes
@@ -1020,6 +1052,7 @@ impl Crew {
         attempt: &AttemptId,
         why: &str,
     ) -> Result<(), CrewError> {
+        let task = page.attempt(attempt)?.attempt.task_id;
         for (id, mut one) in page.open_uses(attempt)? {
             one.state = UseState::Settled;
             if one.cost.is_none() {
@@ -1029,7 +1062,8 @@ impl Crew {
                 }
                 one.cost = Some(cost);
             }
-            page.save_use(&id, &self.project, jiff::Timestamp::UNIX_EPOCH, &one)?;
+            let made_at = jiff::Timestamp::UNIX_EPOCH;
+            page.save_use(&id, &self.project, &task, made_at, &one)?;
         }
         Ok(())
     }
@@ -1039,54 +1073,78 @@ impl Crew {
     /// Finds attempts that must end: the lease ran out, or the time is up. Call it
     /// every few seconds.
     ///
-    /// An attempt whose lease ran out is over when this returns, and nothing it
-    /// does after that counts. Its program must be ended. The others go on until
-    /// [`Crew::cut`] is called for them.
+    /// End the program of each, and only then call [`Crew::cut`] for it. Until that,
+    /// it is given back every time, and nobody else gets its task. When the lease ran
+    /// out, nothing that the agent does from now on counts.
     pub fn look_after(
         &self,
-        project: &mut ProjectStore,
+        project: &ProjectStore,
         now: jiff::Timestamp,
     ) -> Result<Vec<EndNow>, CrewError> {
-        let mut end = Vec::new();
-        let rows = self.book.read(|page| page.attempts(&self.project))?;
-        for row in rows {
-            if row.attempt.state != AttemptState::Running || row.attempt.helps.is_some() {
-                continue;
-            }
-            let id = row.attempt.id.clone();
-            let held = self.book.read(|page| {
-                let held = self.holder(page, &id, now).is_ok();
-                let run = page.run(&row.attempt.run_id)?;
-                let budget = self.task(project, &row.attempt.task_id).ok();
-                let budget = budget.as_ref().and_then(|t| t.budget.as_ref());
-                Ok(match self.time_left(page, &run, &row, budget, now) {
-                    _ if !held => Err(true),
-                    Err(CrewError::OverBudget(what)) => Ok(Some(what)),
-                    Err(_) => Err(false),
-                    Ok(()) => Ok(None),
-                })
-            })?;
-            match held {
-                Err(true) => {
-                    let why = "It stopped answering.".to_owned();
-                    let more = self.end_attempt(project, row, Cut::Interrupted, &why, now)?;
-                    end.extend(more.into_iter().map(|attempt| EndNow {
-                        attempt,
-                        why: why.clone(),
-                    }));
+        let mut looked = self.looked.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = looked.replace(now);
+        drop(looked);
+        // All of them, or an error that says that none could be looked at.
+        self.book.change(|page| {
+            let mut end = Vec::new();
+            for mut row in page.attempts(&self.project)? {
+                if row.attempt.state != AttemptState::Running || row.attempt.helps.is_some() {
+                    continue;
                 }
-                Ok(Some(what)) => end.push(EndNow {
-                    attempt: id,
-                    why: format!("It reached the limit for {what}."),
-                }),
-                _ => {}
+                let run = page.run(&row.attempt.run_id)?;
+                if !row.given_up {
+                    let lease = page.lease(&self.project, &row.attempt.task_id)?;
+                    let lease = lease.filter(|l| l.attempt_id == row.attempt.id);
+                    let held = match lease {
+                        Some(l) if l.until > now => true,
+                        // Nobody looked for a while, as when the computer slept. The
+                        // agent slept too, so it has time to answer first.
+                        Some(mut l)
+                            if last.is_some_and(|last| {
+                                let gap = seconds(last, now).unsigned_abs();
+                                l.until > last && gap >= run.limits.lease.as_secs() / 2
+                            }) =>
+                        {
+                            l.until = until(now, &run.limits);
+                            page.save_lease(&self.project, &l)?;
+                            true
+                        }
+                        _ => false,
+                    };
+                    if !held {
+                        row.given_up = true;
+                        page.save_attempt(&self.project, &row)?;
+                    }
+                }
+                let why = if row.given_up {
+                    "It stopped answering.".to_owned()
+                } else {
+                    let task = self.task(project, &row.attempt.task_id).ok();
+                    let budget = task.as_ref().and_then(|t| t.budget.as_ref());
+                    match self.time_left(page, &run, &row, budget, now) {
+                        Err(CrewError::OverBudget(what)) => {
+                            format!("It reached the limit for {what}.")
+                        }
+                        Err(e) => return Err(e),
+                        Ok(()) => continue,
+                    }
+                };
+                let helpers = helpers(page, &row)?.into_iter().map(|h| h.attempt.id);
+                let all = std::iter::once(row.attempt.id).chain(helpers);
+                end.extend(all.map(|attempt| EndNow {
+                    attempt,
+                    why: why.clone(),
+                }));
             }
-        }
-        Ok(end)
+            Ok(end)
+        })
     }
 
     /// Notes that an attempt is over without handing anything in. Its program must
     /// have ended. Its work so far is kept, and its helpers end with it.
+    ///
+    /// When its work could not be saved, this says so, and it is over all the same.
+    /// The work is then still in its copy.
     pub fn cut(
         &self,
         project: &mut ProjectStore,
@@ -1096,7 +1154,6 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         let row = self.book.read(|page| page.attempt(attempt))?;
-        // The lease may have run out a moment ago, and then it is over already.
         if row.attempt.state == AttemptState::Running {
             self.end_attempt(project, row, cut, why, now)?;
         }
@@ -1114,7 +1171,12 @@ impl Crew {
     ) -> Result<Vec<AttemptId>, CrewError> {
         let id = row.attempt.id.clone();
         // From here on nothing it hands in is taken, even while its work is saved.
-        self.book.change(|page| self.let_go(page, &row, now))?;
+        row.given_up = true;
+        self.book.change(|page| {
+            let mut now = page.attempt(&id)?;
+            now.given_up = true;
+            page.save_attempt(&self.project, &now)
+        })?;
         let kept = self.keep_work(&mut row);
         let mut ended = vec![id.clone()];
         self.book.change(|page| {
@@ -1132,18 +1194,6 @@ impl Crew {
         self.deliver(project)?;
         kept?;
         Ok(ended)
-    }
-
-    /// Ends the lease now, if this attempt has it.
-    fn let_go(&self, page: &Page, row: &AttemptRow, now: jiff::Timestamp) -> Result<(), CrewError> {
-        if let Some(mut lease) = page.lease(&self.project, &row.attempt.task_id)?
-            && lease.attempt_id == row.attempt.id
-            && lease.until > now
-        {
-            lease.until = now;
-            page.save_lease(&self.project, &lease)?;
-        }
-        Ok(())
     }
 
     /// Writes down that an attempt was cut short, and what becomes of its task.
@@ -1194,11 +1244,7 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         let attempt = &row.attempt;
-        let uses: Vec<Use> = page
-            .uses_of(&attempt.run_id)?
-            .into_iter()
-            .filter(|u| u.attempt == attempt.id)
-            .collect();
+        let uses = page.uses_of_attempt(&attempt.id)?;
         let (cost, tokens) = total(&uses);
         let body = Body::AttemptEnded(AttemptEnded {
             state: attempt.state,
@@ -1218,7 +1264,7 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         self.book.change(|page| {
-            let mut row = self.holder(page, helper, now)?;
+            let mut row = self.holder(page, helper)?;
             if row.attempt.helps.is_none() {
                 return Err(CrewError::NotNow("This is not a helper.".into()));
             }
@@ -1343,6 +1389,12 @@ fn new_row(attempt: Attempt, title: String) -> AttemptRow {
         carry_on: false,
         passed: vec![],
         plan: None,
+        placed: None,
+        prepared: None,
+        withheld: vec![],
+        agreed: vec![],
+        unwanted: vec![],
+        given_up: false,
         has_copy: false,
     }
 }

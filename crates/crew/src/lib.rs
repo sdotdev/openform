@@ -28,4 +28,4 @@ pub use crew::{Allowed, Begun, Choice, Crew, Cut, EndNow, Events, Plan, Ready, R
 pub use error::CrewError;
 pub use leave_out::{LeftOut, Why};
 pub use merge::Answer;
-pub use work::{HandedIn, Outcome, Prepared};
+pub use work::{Fits, HandedIn, Obeyed, Outcome, Prepared, Wanted};

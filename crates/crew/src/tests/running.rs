@@ -211,19 +211,14 @@ fn an_agent_that_goes_silent_loses_its_task_for_good() {
     // It holds the task as long as it says so.
     let lease = bench.crew.renew(attempt, at(100)).unwrap();
     assert_eq!((lease.number, lease.until), (1, at(220)));
-    assert_eq!(
-        bench.crew.look_after(&mut bench.project, at(219)).unwrap(),
-        []
-    );
-    let end = bench.crew.look_after(&mut bench.project, at(220)).unwrap();
+    assert_eq!(bench.crew.look_after(&bench.project, at(219)).unwrap(), []);
+    let end = bench.crew.look_after(&bench.project, at(220)).unwrap();
     assert_eq!(
         end.iter().map(|e| &e.attempt).collect::<Vec<_>>(),
         [attempt]
     );
-    assert_eq!(bench.state("a"), TaskState::Interrupted);
 
-    // Its program is slow to end, and writes on. Nothing of that counts.
-    edit(&begun.folder, "code/arm.ino", "speed = 20", "speed = 99");
+    // Its program is slow to end, and tries to go on.
     for refused in [
         bench
             .crew
@@ -240,6 +235,17 @@ fn an_agent_that_goes_silent_loses_its_task_for_good() {
     }
     // Even with a clock that was set back.
     assert!(bench.crew.renew(attempt, at(0)).is_err());
+    // It is asked for until the program has ended, and nobody takes its place.
+    let ready = bench.crew.ready(&mut bench.project, &run, at(221)).unwrap();
+    assert!(!ready.tasks.contains(&id("a")) && ready.free == 2);
+    assert_eq!(bench.crew.look_after(&bench.project, at(221)).unwrap(), end);
+    let gone = &mut bench.project;
+    bench
+        .crew
+        .cut(gone, attempt, Cut::Interrupted, "It is gone.", at(222))
+        .unwrap();
+    assert_eq!(bench.crew.look_after(&bench.project, at(222)).unwrap(), []);
+    assert_eq!(bench.state("a"), TaskState::Interrupted);
 
     // It was asked something, so nobody goes on without the user.
     let ready = bench.crew.ready(&mut bench.project, &run, at(222)).unwrap();
@@ -534,7 +540,7 @@ fn time_runs_out_for_a_run_and_for_a_task() {
     let run = bench.start_with(budget, limits);
     let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
     let due = |bench: &mut Bench, now: i64| -> Vec<AttemptId> {
-        let due = bench.crew.look_after(&mut bench.project, at(now)).unwrap();
+        let due = bench.crew.look_after(&bench.project, at(now)).unwrap();
         due.into_iter().map(|e| e.attempt).collect()
     };
     assert_eq!(due(&mut bench, 299), []);
@@ -609,7 +615,7 @@ fn helpers_share_the_task_the_copy_and_the_budget() {
         .helper_done(&mut bench.project, &first.id, at(2))
         .unwrap();
     // Their agent goes silent, and they end with it.
-    let end = bench.crew.look_after(&mut bench.project, at(500)).unwrap();
+    let end = bench.crew.look_after(&bench.project, at(500)).unwrap();
     let ids: Vec<&AttemptId> = end.iter().map(|e| &e.attempt).collect();
     assert_eq!(ids, [parent, &second.id]);
     assert!(bench.prompt(&second.id, at_most(0.1), 1).is_err());
@@ -764,4 +770,197 @@ fn an_agent_can_speak_but_not_say_that_its_work_was_merged() {
     };
     assert!(report(Body::MergeFinished(done)).is_err());
     assert_eq!(bench.history.kinds(), ["run.started", "message.public"]);
+}
+
+#[test]
+fn a_program_that_must_end_is_named_whatever_else_is_wrong() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
+    // The work of the first cannot be read any more.
+    std::fs::remove_dir_all(&one.folder).unwrap();
+    let end = bench.crew.look_after(&bench.project, at(500)).unwrap();
+    let ids: Vec<_> = end.into_iter().map(|e| e.attempt).collect();
+    assert_eq!(ids, [one.attempt.id.clone(), two.attempt.id.clone()]);
+    // Nothing was asked of either, and still nobody may start beside them.
+    let ready = bench.crew.ready(&mut bench.project, &run, at(500)).unwrap();
+    assert!(!ready.tasks.contains(&id("a")) && !ready.tasks.contains(&id("b")));
+    let mut cut = |attempt| {
+        let why = "It stopped answering.";
+        bench
+            .crew
+            .cut(&mut bench.project, attempt, Cut::Interrupted, why, at(501))
+    };
+    // It says that the work is lost, and it is over all the same.
+    assert!(cut(&one.attempt.id).is_err());
+    cut(&two.attempt.id).unwrap();
+    assert_eq!(bench.crew.look_after(&bench.project, at(501)).unwrap(), []);
+    assert_eq!(bench.state("a"), TaskState::Queued);
+}
+
+#[test]
+fn after_the_computer_slept_an_agent_has_time_to_answer() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    for now in [5, 10] {
+        assert_eq!(bench.crew.look_after(&bench.project, at(now)).unwrap(), []);
+    }
+    // Ten minutes later the lid is opened.
+    assert_eq!(bench.crew.look_after(&bench.project, at(610)).unwrap(), []);
+    let due = |now: i64| bench.crew.look_after(&bench.project, at(now)).unwrap();
+    assert!((615..730).step_by(5).all(|now| due(now).is_empty()));
+    // It never answered.
+    assert_eq!(due(730)[0].attempt, *attempt);
+
+    // One that says something first, before anybody looked, goes on as well.
+    let begun = bench.begin(&run, "b");
+    bench.crew.renew(&begun.attempt.id, at(9_000)).unwrap();
+    bench
+        .crew
+        .hand_in(&mut bench.project, &begun.attempt.id, at(9_001))
+        .unwrap();
+}
+
+#[test]
+fn a_limit_on_tokens_holds_when_nobody_counts_them() {
+    let mut bench = Bench::new();
+    let limit = |tokens| Budget {
+        tokens: Some(tokens),
+        ..Budget::default()
+    };
+    let run = bench.start_with(limit(1_000), Limits::default());
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    let ask = |bench: &Bench, tokens| {
+        let crew = &bench.crew;
+        crew.before_prompt(
+            &bench.project,
+            attempt,
+            Price::Included,
+            tokens,
+            None,
+            at(0),
+        )
+    };
+    assert!(matches!(ask(&bench, None), Err(CrewError::NotNow(_))));
+    // What was set aside counts until somebody says better.
+    let prompt = ask(&bench, Some(600)).unwrap().prompt;
+    assert_eq!(bench.paid(&prompt, Cost::Included), None);
+    assert!(matches!(
+        ask(&bench, Some(600)),
+        Err(CrewError::OverBudget(_))
+    ));
+    // Without a limit it may leave, and a limit that comes later says why it cannot
+    // be kept.
+    let set = |budget| {
+        let limits = Limits::default();
+        bench
+            .crew
+            .set_limits(&run, budget, limits, &ChangedBy::User)
+            .unwrap();
+    };
+    set(Budget::default());
+    let crew = &bench.crew;
+    crew.before_prompt(&bench.project, attempt, Price::Unknown, None, None, at(0))
+        .unwrap();
+    for budget in [limit(9_000), some_money(5.0)] {
+        set(budget);
+        let refused =
+            crew.before_prompt(&bench.project, attempt, at_most(0.1), Some(1), None, at(0));
+        assert!(matches!(refused, Err(CrewError::NotNow(_))), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_clock_that_is_set_back_opens_no_day_again() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let ask = |now: i64, began: i64| {
+        let day = Day {
+            budget: some_money(1.0),
+            began: at(began),
+        };
+        let attempt = &begun.attempt.id;
+        bench.crew.before_prompt(
+            &bench.project,
+            attempt,
+            at_most(0.9),
+            None,
+            Some(&day),
+            at(now),
+        )
+    };
+    let day = 24 * 3600;
+    ask(day, day - 10).unwrap();
+    // Yesterday has not used anything, says the clock. Then it is put right.
+    assert!(ask(100, 0).is_err());
+    let free = Day::default();
+    bench
+        .crew
+        .before_prompt(
+            &bench.project,
+            &begun.attempt.id,
+            at_most(0.9),
+            None,
+            Some(&free),
+            at(100),
+        )
+        .unwrap();
+    let used = bench.crew.used(&run).unwrap();
+    assert_eq!(used.prompts, 2);
+    let limit = Day {
+        budget: some_money(2.0),
+        began: at(day - 10),
+    };
+    let refused = bench.crew.before_prompt(
+        &bench.project,
+        &begun.attempt.id,
+        at_most(0.9),
+        None,
+        Some(&limit),
+        at(day + 5),
+    );
+    assert!(matches!(refused, Err(CrewError::OverBudget(_))));
+}
+
+#[test]
+fn whoever_handed_its_work_in_is_done() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    bench.hand_in(&begun);
+    let over = |error| assert!(matches!(error, CrewError::LeaseOver), "{error:?}");
+    over(bench.crew.renew(attempt, at(3)).unwrap_err());
+    over(bench.prompt(attempt, Price::Included, 3).unwrap_err());
+    let store = &mut bench.project;
+    over(bench.crew.hand_in(store, attempt, at(3)).unwrap_err());
+}
+
+/// It reads the sums, and not every prompt of the run.
+#[test]
+fn a_long_run_is_as_quick_as_a_short_one() {
+    let mut bench = Bench::new();
+    let run = bench.start_with(some_money(1e6), Limits::default());
+    let begun = bench.begin(&run, "a");
+    let hundred = || {
+        let start = std::time::Instant::now();
+        for _ in 0..100 {
+            let prompt = bench.prompt(&begun.attempt.id, at_most(0.1), 0).unwrap();
+            assert_eq!(bench.paid(&prompt, known(0.1)), None);
+        }
+        start.elapsed()
+    };
+    let first = hundred();
+    for _ in 0..13 {
+        hundred();
+    }
+    let last = hundred();
+    println!("the first hundred took {first:?}, and after 1,400 {last:?}");
+    assert!(last < first * 3 + std::time::Duration::from_millis(500));
+    let used = bench.crew.used(&run).unwrap();
+    assert_eq!((used.prompts, used.money), (1_500, vec![usd(150.0)]));
 }

@@ -158,6 +158,89 @@ fn go_on(bench: &mut Bench) {
     }
 }
 
+/// The disk gets full in the middle of a merge, and the user turns the work down and
+/// has everything put back. From wherever it stands.
+fn turn_down(bench: &mut Bench) {
+    let base = bench.base.clone();
+    let user = ChangedBy::User;
+    if bench.state("c") == TaskState::Queued {
+        let run = bench.start();
+        let one = bench.begin(&run, "c");
+        edit(&one.folder, "code/arm.ino", "speed = 10", "speed = 20");
+        put(&one.folder, "code/c.h", "c\n");
+        put(&one.folder, "code/d.h", "d\n");
+        let file = one.folder.join("parts/arm.json");
+        let text = fs::read_to_string(&file).unwrap();
+        fs::write(file, text.replace("\"count\": 1", "\"count\": 4")).unwrap();
+        bench.hand_in(&one);
+        bench.fits(&one.attempt.id);
+        fault::room_for(Some(3));
+        let merged = bench.crew.merge(&mut bench.project, &one.attempt.id, at(2));
+        fault::room_for(None);
+        assert!(merged.is_err());
+        let sketch = fs::read_to_string(bench.root().join("code/arm.ino")).unwrap();
+        assert!(sketch.contains("= 20"), "it was not in the middle");
+    }
+    let Some(row) = bench.crew.attempts().unwrap().pop() else {
+        return;
+    };
+    let id = &row.attempt.id;
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    if row.attempt.state == AttemptState::Submitted {
+        crew.send_back(store, id, "No.", false, at(3)).unwrap();
+        saw(&base, "turned down");
+    }
+    if crew.attempt(id).unwrap().attempt.state == AttemptState::Rejected {
+        let stays = crew.put_back(store, id, &user, at(4)).unwrap();
+        assert!(stays.is_empty(), "{stays:?}");
+        saw(&base, "put back");
+    }
+}
+
+fn check_turned_down(n: u64, base: &Path) {
+    let files = |bench: &Bench| {
+        let root = bench.root();
+        let sketch = fs::read_to_string(root.join("code/arm.ino")).unwrap();
+        let has = |name: &str| root.join(name).exists();
+        let part = bench.project.project().parts.iter();
+        let count = part.filter(|p| p.id.as_str() == "arm").map(|p| p.count);
+        (
+            sketch == SKETCH,
+            has("code/c.h"),
+            has("code/d.h"),
+            count.sum::<u32>(),
+        )
+    };
+    let untouched = (true, false, false, 1);
+    run_until(n % 23 + 1, base, true);
+    let mut bench = Bench::open(base);
+    assert_eq!(bench.recovered.problems, Vec::<String>::new(), "at {n}");
+    let seen = seen(base);
+    let state = bench.state("c");
+    if seen.iter().any(|s| s == "turned down") {
+        assert_eq!(state, TaskState::Failed, "at {n}");
+        assert_ne!(files(&bench), (false, true, true, 4), "at {n}");
+    }
+    if seen.iter().any(|s| s == "put back") {
+        assert_eq!(files(&bench), untouched, "at {n}");
+    }
+    // Before the user said no, the next start finishes the merge.
+    if state == TaskState::Accepted {
+        assert_eq!(files(&bench), (false, true, true, 4), "at {n}");
+        return;
+    }
+    if state == TaskState::Interrupted {
+        bench
+            .crew
+            .choose(&mut bench.project, &id("c"), Choice::Restart, at(0))
+            .unwrap();
+    }
+    turn_down(&mut bench);
+    assert_eq!(files(&bench), untouched, "at {n}");
+    assert_eq!(bench.state("c"), TaskState::Failed, "at {n}");
+    assert!(!bench.root().join(".openform/merge").exists());
+}
+
 /// Runs only as a program of its own, started by the test below.
 #[test]
 fn child() {
@@ -168,7 +251,11 @@ fn child() {
     fault::die_at(n.parse().unwrap());
     let mut bench = Bench::open(Path::new(base));
     if std::env::var("OPENFORM_CREW_ONLY_OPEN").is_err() {
-        go_on(&mut bench);
+        if Path::new(base).join("turned down").exists() {
+            turn_down(&mut bench);
+        } else {
+            go_on(&mut bench);
+        }
     }
     saw(Path::new(base), "end");
 }
@@ -312,16 +399,22 @@ const SOME: u64 = if cfg!(target_os = "linux") { 17 } else { 151 };
 /// `cargo test -p openform-crew --release -- --ignored every_change`
 #[test]
 fn nothing_is_lost_or_done_twice_when_it_is_ended() {
-    end_at_each(SOME);
+    end_at_each(SOME, false);
+}
+
+#[test]
+fn work_that_is_turned_down_stays_out_when_it_is_ended() {
+    end_at_each(SOME, true);
 }
 
 #[test]
 #[ignore = "takes minutes"]
 fn nothing_is_lost_or_done_twice_when_it_is_ended_at_every_change() {
-    end_at_each(1);
+    end_at_each(1, false);
+    end_at_each(1, true);
 }
 
-fn end_at_each(step: u64) {
+fn end_at_each(step: u64, down: bool) {
     let next = AtomicU64::new(1);
     let last = AtomicU64::new(u64::MAX);
     std::thread::scope(|scope| {
@@ -335,11 +428,18 @@ fn end_at_each(step: u64) {
                     let temp = tempfile::tempdir().unwrap();
                     let base = temp.path().to_owned();
                     lay_out(&base);
+                    if down {
+                        fs::write(base.join("turned down"), "").unwrap();
+                    }
                     if step == 1 && n % 25 == 0 {
                         println!("{n}");
                     }
                     if run_until(n, &base, false) {
-                        check(n, &base);
+                        if down {
+                            check_turned_down(n, &base);
+                        } else {
+                            check(n, &base);
+                        }
                     } else {
                         last.fetch_min(n, Ordering::SeqCst);
                     }

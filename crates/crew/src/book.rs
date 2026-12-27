@@ -22,10 +22,12 @@ use rusqlite::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::budget::{Counted, Used};
 use crate::disk;
 use crate::error::{At as _, CrewError};
-use crate::leave_out::LeftOut;
+use crate::leave_out::{IgnoreFile, LeftOut};
 use crate::merge::Answer;
+use crate::tree::Entry;
 
 /// Goes up when an older openform could not read these notes.
 const FORMAT: i64 = 1;
@@ -59,13 +61,28 @@ const TABLES: &str = "
         id TEXT PRIMARY KEY,
         project TEXT NOT NULL,
         run TEXT NOT NULL,
+        task TEXT NOT NULL,
         attempt TEXT NOT NULL,
-        -- UTC, in seconds.
+        -- UTC, in seconds. It never goes back, even when the clock does.
         made_at INTEGER NOT NULL,
+        -- What the row counts for, so that a limit is checked without reading them all.
+        prompts INTEGER NOT NULL,
+        currency TEXT,
+        money INTEGER NOT NULL,
+        tokens INTEGER NOT NULL,
+        cost_unknown INTEGER NOT NULL,
+        unpriced INTEGER NOT NULL,
+        uncounted INTEGER NOT NULL,
         row TEXT NOT NULL
     ) STRICT;
-    CREATE INDEX uses_by_run ON uses (run);
-    CREATE INDEX uses_by_time ON uses (made_at);
+    -- With all that is summed, so that no row has to be read for it.
+    CREATE INDEX uses_by_run ON uses (run, currency, money, tokens, prompts,
+        cost_unknown, unpriced, uncounted);
+    CREATE INDEX uses_by_task ON uses (project, task, currency, money, tokens, prompts,
+        cost_unknown, unpriced, uncounted);
+    CREATE INDEX uses_by_time ON uses (made_at, currency, money, tokens, prompts,
+        cost_unknown, unpriced, uncounted);
+    CREATE INDEX uses_by_attempt ON uses (attempt);
     CREATE TABLE conflicts (
         n INTEGER PRIMARY KEY,
         id TEXT NOT NULL UNIQUE,
@@ -86,8 +103,10 @@ pub struct RunRow {
     pub state: RunState,
     pub budget: Budget,
     pub limits: Limits,
-    /// Files that agents may see although they look like secrets.
+    /// Files that agents may see although they look like secrets, or are ignored.
     pub allowed: Vec<ProjectPath>,
+    /// What the project ignored when the run began. It holds until the run is over.
+    pub ignored: Vec<IgnoreFile>,
     pub started_at: jiff::Timestamp,
 }
 
@@ -147,6 +166,27 @@ pub struct AttemptRow {
     pub passed: Vec<Passed>,
     /// The step that is changing the project right now.
     pub plan: Option<String>,
+    /// What a merge that was stopped has already changed in the project.
+    #[serde(default)]
+    pub placed: Option<String>,
+    /// The fingerprint of the work and its conditions as they were last prepared.
+    /// Only a check of exactly that counts.
+    #[serde(default)]
+    pub prepared: Option<String>,
+    /// Files of the project that this agent is not shown, because they hold a
+    /// secret by now. They stay as they are.
+    #[serde(default)]
+    pub withheld: Vec<(ProjectPath, Entry)>,
+    /// Changes to what other programs obey that the user agreed to, each for exactly
+    /// these contents, or for nothing where the file goes.
+    #[serde(default)]
+    pub agreed: Vec<(ProjectPath, Option<Entry>)>,
+    /// What was not taken from the copy, and that the user does not want either.
+    #[serde(default)]
+    pub unwanted: Vec<String>,
+    /// openform waits for this program to end. Nothing it does counts any more.
+    #[serde(default)]
+    pub given_up: bool,
     /// Whether its copy is still on the disk.
     pub has_copy: bool,
 }
@@ -398,16 +438,47 @@ impl Page<'_> {
             .ok_or(CrewError::Unknown("prompt"))
     }
 
-    pub fn uses_of(&self, run: &RunId) -> Result<Vec<Use>, CrewError> {
-        self.many("SELECT row FROM uses WHERE run = ?1", [run.as_str()])
+    pub fn uses_of_attempt(&self, attempt: &AttemptId) -> Result<Vec<Use>, CrewError> {
+        self.many(
+            "SELECT row FROM uses WHERE attempt = ?1",
+            [attempt.as_str()],
+        )
+    }
+
+    pub fn used_by_run(&self, run: &RunId) -> Result<Used, CrewError> {
+        self.used("run = ?1", params![run.as_str()])
+    }
+
+    pub fn used_by_task(&self, project: &ProjectId, task: &TaskId) -> Result<Used, CrewError> {
+        let with = params![project.as_str(), task.as_str()];
+        self.used("project = ?1 AND task = ?2", with)
     }
 
     /// In every project, from a moment on.
-    pub fn uses_since(&self, start: jiff::Timestamp) -> Result<Vec<Use>, CrewError> {
-        self.many(
-            "SELECT row FROM uses WHERE made_at >= ?1",
-            [start.as_second()],
-        )
+    pub fn used_since(&self, start: jiff::Timestamp) -> Result<Used, CrewError> {
+        self.used("made_at >= ?1", params![start.as_second()])
+    }
+
+    fn used(&self, which: &str, with: impl rusqlite::Params) -> Result<Used, CrewError> {
+        let mut query = self.0.prepare_cached(&format!(
+            "SELECT currency, sum(money), sum(tokens), sum(prompts), sum(cost_unknown),
+                 sum(unpriced), sum(uncounted)
+             FROM uses WHERE {which} GROUP BY currency ORDER BY currency"
+        ))?;
+        let mut rows = query.query(with)?;
+        let mut used = Used::default();
+        while let Some(row) = rows.next()? {
+            used.add(&Counted {
+                currency: row.get(0)?,
+                money: row.get(1)?,
+                tokens: row.get(2)?,
+                prompts: row.get(3)?,
+                cost_unknown: row.get(4)?,
+                unpriced: row.get(5)?,
+                uncounted: row.get(6)?,
+            });
+        }
+        Ok(used)
     }
 
     pub fn open_uses(&self, attempt: &AttemptId) -> Result<Vec<(String, Use)>, CrewError> {
@@ -432,19 +503,38 @@ impl Page<'_> {
         &self,
         id: &str,
         project: &ProjectId,
+        task: &TaskId,
         made_at: jiff::Timestamp,
         one: &Use,
     ) -> Result<(), CrewError> {
+        let counted = Counted::of(one);
+        // A clock that is set back must not open the limit of a day again. One that
+        // was far ahead was wrong, and is not followed.
         self.0.execute(
-            "INSERT INTO uses (id, project, run, attempt, made_at, row)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET row = excluded.row",
+            "INSERT INTO uses (id, project, run, attempt, task, made_at, prompts, currency,
+                 money, tokens, cost_unknown, unpriced, uncounted, row)
+             VALUES (?1, ?2, ?3, ?4, ?5,
+                 max(?6, coalesce((SELECT max(made_at) FROM uses WHERE made_at <= ?6 + 172800), 0)),
+                 ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT (id) DO UPDATE SET prompts = excluded.prompts,
+                 currency = excluded.currency, money = excluded.money,
+                 tokens = excluded.tokens, cost_unknown = excluded.cost_unknown,
+                 unpriced = excluded.unpriced, uncounted = excluded.uncounted,
+                 row = excluded.row",
             params![
                 id,
                 project.as_str(),
                 one.run.as_str(),
                 one.attempt.as_str(),
+                task.as_str(),
                 made_at.as_second(),
+                counted.prompts,
+                counted.currency,
+                counted.money,
+                counted.tokens,
+                counted.cost_unknown,
+                counted.unpriced,
+                counted.uncounted,
                 text(one)?
             ],
         )?;

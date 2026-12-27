@@ -500,10 +500,8 @@ fn an_agent_cannot_make_its_own_test_easier() {
     // It still holds the task, and may give it a better name.
     fs::write(&task, whole.replace("Task a", "Lift the arm")).unwrap();
     bench.hand_in(&begun);
-    let Outcome::NotYet(Prepared::Fits { unmet, .. }) = bench.merge(&begun.attempt.id) else {
-        panic!()
-    };
-    assert_eq!(unmet.len(), 1);
+    assert!(matches!(bench.merge(&begun.attempt.id), Outcome::NotYet(_)));
+    assert_eq!(bench.fits(&begun.attempt.id).unmet.len(), 1);
     assert_eq!(bench.state("a"), TaskState::Submitted);
 }
 
@@ -602,26 +600,21 @@ fn nothing_is_merged_before_its_checks_pass() {
     let run = bench.start();
     let begun = bench.begin(&run, "a");
     edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
-    // Something the agent installed, for the check to use.
+    // Something the agent installed. It is not part of the work.
     put(&begun.folder, ".gitignore", "tools/\n");
     put(&begun.folder, "tools/lib.txt", "installed");
     bench.hand_in(&begun);
     let attempt = begun.attempt.id.clone();
-    let prepare = |bench: &mut Bench| match bench
-        .crew
-        .prepare(&mut bench.project, &attempt, at(2))
-        .unwrap()
-    {
-        Prepared::Fits { unmet, folder } => (unmet, folder),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(prepare(&mut bench).0, [command.clone(), review.clone()]);
+    let first = bench.fits(&attempt);
+    assert_eq!(first.unmet, [command.clone(), review.clone()]);
 
     let check = |bench: &mut Bench, condition: &PassCondition, passed, by: ChangedBy| {
+        let seen = bench.fits(&attempt).seen;
         bench.crew.checked(
             &mut bench.project,
             &attempt,
             condition,
+            &seen,
             passed,
             &by,
             "seen",
@@ -638,26 +631,25 @@ fn nothing_is_merged_before_its_checks_pass() {
     assert!(check(&mut bench, &command, true, agent("agent-b")).is_err());
     check(&mut bench, &command, true, ChangedBy::Openform).unwrap();
     check(&mut bench, &review, true, agent("agent-b")).unwrap();
-    assert_eq!(prepare(&mut bench).0, []);
+    assert_eq!(bench.fits(&attempt).unmet, []);
+    assert!(!first.folder.exists());
 
     // The project moves on. The review was about this work, and the build was about
     // all of it together, so it has to be done again, on both together.
     put(bench.root(), "code/other.h", "#define OTHER\n");
-    let (unmet, folder) = prepare(&mut bench);
+    let crate::Fits { unmet, folder, .. } = bench.fits(&attempt);
     assert_eq!(unmet, std::slice::from_ref(&command));
     assert_eq!(
         fs::read_to_string(folder.join("code/other.h")).unwrap(),
         "#define OTHER\n"
     );
-    assert_eq!(
-        fs::read_to_string(folder.join("tools/lib.txt")).unwrap(),
-        "installed"
-    );
+    // A command sees what the project will hold, and nothing that only the agent has.
+    assert!(!folder.join("tools").exists());
     check(&mut bench, &command, true, ChangedBy::Openform).unwrap();
     check(&mut bench, &review, false, agent("agent-b")).unwrap();
     assert!(matches!(
         bench.merge(&attempt),
-        Outcome::NotYet(Prepared::Fits { .. })
+        Outcome::NotYet(Prepared::Fits(_))
     ));
     assert_eq!(bench.read("code/arm.ino"), SKETCH);
     check(&mut bench, &review, true, ChangedBy::User).unwrap();

@@ -40,36 +40,74 @@ pub struct Used {
     pub prompts: u32,
     /// Prompts whose cost nobody reported.
     pub cost_unknown: u32,
+    /// Those of them that nothing was set aside for. No sum of money holds them.
+    pub unpriced: u32,
+    /// Prompts whose tokens nobody counted, and that none were set aside for.
+    pub uncounted: u32,
+}
+
+/// What one prompt adds to the sums, or many of them together.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub currency: Option<String>,
+    pub money: i64,
+    pub tokens: i64,
+    pub prompts: u32,
+    pub cost_unknown: u32,
+    pub unpriced: u32,
+    pub uncounted: u32,
+}
+
+/// More than any prompt can use, and so little that no sum of them overflows.
+const MOST: u64 = 1 << 44;
+
+impl Counted {
+    pub fn of(one: &Use) -> Self {
+        if one.state == UseState::Released {
+            return Self::default();
+        }
+        let held = one.reservation.as_ref().map(|r| r.held.clone());
+        let unknown = matches!(one.cost, Some(Cost::Unknown { .. }));
+        let money = match &one.cost {
+            Some(Cost::Known { money }) => Some(money.clone()),
+            Some(Cost::Included) => None,
+            Some(Cost::Unknown { .. }) | None => held.clone(),
+        };
+        let Tokens { input, output } = one.tokens;
+        let tokens = match (input, output) {
+            (None, None) => one.held_tokens,
+            // Half a count is less than was used, so it only raises the other.
+            (Some(n), None) | (None, Some(n)) => one.held_tokens.map(|held| n.max(held)),
+            (Some(i), Some(o)) => Some(i.saturating_add(o)),
+        };
+        Self {
+            money: money.as_ref().map_or(0, |m| m.millionths.min(MOST) as i64),
+            currency: money.map(|m| m.currency),
+            tokens: tokens
+                .or(input)
+                .or(output)
+                .map_or(0, |n| n.min(MOST) as i64),
+            prompts: 1,
+            cost_unknown: unknown.into(),
+            unpriced: ((unknown || one.cost.is_none()) && held.is_none()).into(),
+            uncounted: tokens.is_none().into(),
+        }
+    }
 }
 
 impl Used {
-    pub fn count<'a>(uses: impl IntoIterator<Item = &'a Use>) -> Self {
-        let mut used = Self::default();
-        for one in uses {
-            if one.state == UseState::Released {
-                continue;
-            }
-            used.prompts += 1;
-            let held = || one.reservation.as_ref().map(|r| r.held.clone());
-            match &one.cost {
-                Some(Cost::Known { money }) => used.pay(money.clone()),
-                Some(Cost::Included) => {}
-                Some(Cost::Unknown { .. }) => {
-                    used.cost_unknown += 1;
-                    held().into_iter().for_each(|m| used.pay(m));
-                }
-                None => held().into_iter().for_each(|m| used.pay(m)),
-            }
-            let Tokens { input, output } = one.tokens;
-            let counted = match (input, output) {
-                (None, None) => one.held_tokens,
-                // Half a count is less than was used, so it only raises the other.
-                (Some(n), None) | (None, Some(n)) => Some(n.max(one.held_tokens.unwrap_or(0))),
-                (Some(i), Some(o)) => Some(i.saturating_add(o)),
-            };
-            used.tokens = used.tokens.saturating_add(counted.unwrap_or(0));
+    pub fn add(&mut self, more: &Counted) {
+        if let Some(currency) = &more.currency {
+            self.pay(Money {
+                millionths: more.money.unsigned_abs(),
+                currency: currency.clone(),
+            });
         }
-        used
+        self.tokens = self.tokens.saturating_add(more.tokens.unsigned_abs());
+        self.prompts += more.prompts;
+        self.cost_unknown += more.cost_unknown;
+        self.unpriced += more.unpriced;
+        self.uncounted += more.uncounted;
     }
 
     fn pay(&mut self, money: Money) {
@@ -112,6 +150,12 @@ impl Used {
             return Err(CrewError::OverBudget(what));
         }
         if let Some(limit) = &budget.money {
+            if self.unpriced > 0 {
+                return Err(CrewError::NotNow(format!(
+                    "{whose} has a limit on money, and nobody knows what {} of its prompts cost",
+                    self.unpriced
+                )));
+            }
             // Money in another currency cannot be held against this limit.
             if self.money.iter().any(|m| m.currency != limit.currency) {
                 return Err(CrewError::NotNow(format!(
@@ -140,10 +184,21 @@ impl Used {
                 }
             }
         }
-        if let (Some(limit), Some(tokens)) = (budget.tokens, tokens)
-            && self.tokens.saturating_add(tokens) > limit
-        {
-            return Err(CrewError::OverBudget(format!("the tokens of {whose}")));
+        if let Some(limit) = budget.tokens {
+            if self.uncounted > 0 {
+                return Err(CrewError::NotNow(format!(
+                    "{whose} has a limit on tokens, and nobody counted those of {} of its prompts",
+                    self.uncounted
+                )));
+            }
+            let Some(tokens) = tokens else {
+                return Err(CrewError::NotNow(format!(
+                    "{whose} has a limit on tokens, and nobody knows how many this prompt can take"
+                )));
+            };
+            if self.tokens.saturating_add(tokens) > limit {
+                return Err(CrewError::OverBudget(format!("the tokens of {whose}")));
+            }
         }
         Ok(())
     }

@@ -26,6 +26,9 @@ struct Change {
     to: usize,
     new_from: usize,
     new_to: usize,
+    /// It could as well have happened anywhere in these lines of the base, because
+    /// they repeat: of three empty lines, nobody can say which one went.
+    room: (usize, usize),
 }
 
 pub fn merge(base: &str, project: &str, attempt: &str) -> Vec<Piece> {
@@ -38,25 +41,35 @@ pub fn merge(base: &str, project: &str, attempt: &str) -> Vec<Piece> {
     // How far each side is ahead of the base, for lines that did not change.
     let mut at = 0;
     while i < ours.len() || j < theirs.len() {
-        let start = [ours.get(i), theirs.get(j)]
+        let first = [ours.get(i), theirs.get(j)]
             .into_iter()
             .flatten()
-            .map(|c| c.from)
-            .min()
-            .unwrap_or(b.len());
+            .min_by_key(|c| c.from)
+            .copied();
+        let Some(first) = first else { break };
         // Changes that overlap or touch belong together. Two that only touch may
         // still be about the same thing, such as a value and its comment.
-        let (mut end, first_i, first_j) = (start, i, j);
+        let (mut start, mut end, mut room) = (first.from, first.to, first.room);
+        let (first_i, first_j) = (i, j);
+        // Whether two belong together only because the lines between them repeat.
+        let mut unsure = false;
         loop {
-            if let Some(c) = ours.get(i).filter(|c| c.from <= end) {
-                end = end.max(c.to);
+            let near = |c: &&Change| c.from <= end || c.room.0 < room.1;
+            let c = if let Some(c) = ours.get(i).filter(near) {
                 i += 1;
-            } else if let Some(c) = theirs.get(j).filter(|c| c.from <= end) {
-                end = end.max(c.to);
+                c
+            } else if let Some(c) = theirs.get(j).filter(near) {
                 j += 1;
+                c
             } else {
                 break;
-            }
+            };
+            unsure |= c.from > end;
+            end = end.max(c.to);
+            room = (room.0.min(c.room.0), room.1.max(c.room.1));
+        }
+        if unsure {
+            (start, end) = (room.0.max(at), room.1);
         }
         agreed.extend(b[at..start].iter().copied());
         at = end;
@@ -81,7 +94,7 @@ pub fn merge(base: &str, project: &str, attempt: &str) -> Vec<Piece> {
         let (a_from, a_to) = now(&theirs, first_j, j);
         let project = &p[p_from..p_to];
         let attempt = &a[a_from..a_to];
-        if i == first_i || project == attempt {
+        if i == first_i || (project == attempt && !unsure) {
             agreed.extend(attempt.iter().copied());
         } else if j == first_j {
             agreed.extend(project.iter().copied());
@@ -122,16 +135,38 @@ fn changes(old: &[&str], new: &[&str]) -> Vec<Change> {
             Some(last) if last.to == o.start && last.new_to == n.start => {
                 last.to = o.end;
                 last.new_to = n.end;
+                last.room.1 = o.end;
             }
             _ => found.push(Change {
                 from: o.start,
                 to: o.end,
                 new_from: n.start,
                 new_to: n.end,
+                room: (o.start, o.end),
             }),
         }
     }
     debug_assert!(found.is_sorted_by_key(|c| c.new_from));
+    for change in &mut found {
+        // Only lines that went, or only lines that came, can have moved.
+        let Change { from, to, .. } = *change;
+        let lines = match (from == to, change.new_from == change.new_to) {
+            (false, true) => &old[from..to],
+            (true, false) => &new[change.new_from..change.new_to],
+            _ => continue,
+        };
+        let n = lines.len();
+        let up = (0..from)
+            .rev()
+            .zip(0..)
+            .take_while(|(at, k)| old[*at] == lines[n - 1 - k % n])
+            .count();
+        let down = (to..old.len())
+            .zip(0..)
+            .take_while(|(at, k)| old[*at] == lines[k % n])
+            .count();
+        change.room = (from - up, to + down);
+    }
     found
 }
 
@@ -190,6 +225,74 @@ mod tests {
     fn the_same_change_on_both_sides_is_no_conflict() {
         let same = "a\nX\nc\nd\ne\nf\n";
         assert_eq!(joined(BASE, same, same).as_deref(), Some(same));
+    }
+
+    #[test]
+    fn a_change_to_lines_that_repeat_is_never_made_twice() {
+        // Each removed one of the empty lines, and nobody can say whether it was the
+        // same one, wherever the comparison happens to put it.
+        for (base, p, a) in [
+            ("bacabbbaadb", "bacabbaadb", "baabbaadb"),
+            ("abbcccccdabb", "bbccccdabb", "abbccccdabb"),
+            ("cdbbbbbcc", "cdbbbbcP", "cAdbbbbcc"),
+        ] {
+            let text =
+                |letters: &str| -> String { letters.chars().flat_map(|c| [c, '\n']).collect() };
+            assert_eq!(joined(&text(base), &text(p), &text(a)), None, "{base}");
+        }
+        // Farther apart than the lines that repeat, they are two changes.
+        assert_eq!(
+            joined("a\nx\nb\nx\nc\n", "a\nb\nx\nc\n", "a\nx\nb\nc\n").as_deref(),
+            Some("a\nb\nc\n")
+        );
+    }
+
+    /// Git knows this trade. Where both join by themselves, it has to be the same.
+    #[test]
+    fn what_is_joined_is_what_git_joins() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut dice = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut roll = |sides: usize| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice % sides as u64) as usize
+        };
+        let mut same = 0;
+        for _ in 0..800 {
+            let base: Vec<&str> = (0..4 + roll(10))
+                .map(|_| ["a\n", "b\n", "c\n", "d\n"][roll(4)])
+                .collect();
+            let mut change = |mark: &'static str| {
+                let mut lines = base.clone();
+                for _ in 0..1 + roll(2) {
+                    let at = roll(lines.len() + 1);
+                    if at < lines.len() && roll(3) > 0 {
+                        lines.remove(at);
+                    } else {
+                        lines.insert(at, mark);
+                    }
+                }
+                lines.concat()
+            };
+            let (p, a, b) = (change("P\n"), change("A\n"), base.concat());
+            let Some(mine) = joined(&b, &p, &a) else {
+                continue;
+            };
+            for (name, text) in [("p", &p), ("b", &b), ("a", &a)] {
+                std::fs::write(temp.path().join(name), text).unwrap();
+            }
+            let git = std::process::Command::new("git")
+                .current_dir(temp.path())
+                .args(["merge-file", "-p", "-q", "p", "b", "a"])
+                .output()
+                .unwrap();
+            if git.status.success() {
+                assert_eq!(mine.as_bytes(), git.stdout, "{b:?} {p:?} {a:?}");
+                same += 1;
+            }
+        }
+        assert!(same > 300, "{same}");
     }
 
     #[test]

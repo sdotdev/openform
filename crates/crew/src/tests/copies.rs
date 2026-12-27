@@ -222,6 +222,7 @@ fn links_are_never_followed() {
             .left_out
             .contains(&left("firmware/arm.ino", Why::Link))
     );
+    bench.leave_all(&begun.attempt.id);
     assert_eq!(bench.merge(&begun.attempt.id), crate::Outcome::Merged);
     assert_eq!(bench.read("code/arm.ino"), super::bench::SKETCH);
 

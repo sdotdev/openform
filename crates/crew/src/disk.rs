@@ -18,6 +18,30 @@ pub fn step() {}
 #[cfg(test)]
 pub use fault::step;
 
+/// Opens an ordinary file to read, and nothing else. What looked like one a moment
+/// ago can be a pipe by now, and opening a pipe would wait for ever.
+pub fn open(path: &Path) -> io::Result<File> {
+    let mut how = File::options();
+    how.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        how.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = how.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::other("it is not an ordinary file"))
+    }
+}
+
+pub fn read_text(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    open(path)?.read_to_string(&mut text)?;
+    Ok(text)
+}
+
 /// Writes a file and waits until it is on the disk, not only in memory.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     step();
@@ -30,17 +54,14 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Moves a file over another in one step. Nobody ever sees half of it.
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     step();
+    #[cfg(test)]
+    fault::full()?;
     patiently(|| fs::rename(from, to))
 }
 
 pub fn remove(path: &Path) -> io::Result<()> {
     step();
     gone(patiently(|| fs::remove_file(path)))
-}
-
-/// Removes a link, and never what it leads to. Windows has two kinds.
-pub fn remove_link(path: &Path) -> io::Result<()> {
-    fs::remove_file(path).or_else(|_| fs::remove_dir(path))
 }
 
 /// Git keeps its objects read-only, and Windows will not delete such a file.
@@ -253,7 +274,26 @@ pub mod fault {
 
     pub const DIED: i32 = 70;
 
-    thread_local!(static LEFT: Cell<Option<u64>> = const { Cell::new(None) });
+    thread_local! {
+        static LEFT: Cell<Option<u64>> = const { Cell::new(None) };
+        static ROOM: Cell<Option<u64>> = const { Cell::new(None) };
+    }
+
+    /// After so many more files the disk is full, until this is called again.
+    pub fn room_for(files: Option<u64>) {
+        ROOM.set(files);
+    }
+
+    pub fn full() -> std::io::Result<()> {
+        match ROOM.get() {
+            Some(0) => Err(std::io::ErrorKind::StorageFull.into()),
+            Some(left) => {
+                ROOM.set(Some(left - 1));
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
 
     pub fn die_at(n: u64) {
         LEFT.set(Some(n));

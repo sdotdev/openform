@@ -325,9 +325,7 @@ impl Merge<'_> {
     /// Two files that cannot both be there: one where the other has a folder, or
     /// two names that are one on Windows and macOS.
     fn places(&self, found: &mut Found) {
-        let is_new = |path: &ProjectPath| {
-            !self.base.tree.contains_key(path) && !self.project.tree.contains_key(path)
-        };
+        let is_new = |path: &ProjectPath| !self.project.tree.contains_key(path);
         let mut by_name: BTreeMap<String, ProjectPath> = BTreeMap::new();
         for path in found.merged.files.keys().filter(|p| !is_new(p)) {
             by_name.insert(path.folded(), path.clone());

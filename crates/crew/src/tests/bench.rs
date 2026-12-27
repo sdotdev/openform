@@ -189,6 +189,24 @@ impl Bench {
             .unwrap()
     }
 
+    /// How handed in work stands, when it clashes with nothing.
+    pub fn fits(&mut self, attempt: &AttemptId) -> crate::Fits {
+        let prepared = self.crew.prepare(&mut self.project, attempt, at(2));
+        match prepared.unwrap() {
+            Prepared::Fits(fits) => fits,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The user wants nothing of what was not taken.
+    pub fn leave_all(&mut self, attempt: &AttemptId) {
+        for left in self.fits(attempt).left_out {
+            self.crew
+                .decide(attempt, &left.path, crate::Wanted::Leave, &ChangedBy::User)
+                .unwrap();
+        }
+    }
+
     pub fn merge(&mut self, attempt: &AttemptId) -> Outcome {
         self.crew.merge(&mut self.project, attempt, at(2)).unwrap()
     }

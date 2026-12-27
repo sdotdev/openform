@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::disk;
 use crate::error::{At as _, CrewError};
-use crate::leave_out::{LeftOut, Rules, Why, secret_inside, secret_name};
+use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
 
 /// How often to read a file again when it changed while it was read.
 const TRIES: usize = 5;
@@ -68,7 +68,7 @@ impl Store {
     /// Copies a file in and returns what it held. Nothing is half there: it gets
     /// its name once it is whole.
     pub fn take(&self, from: &Path) -> Result<Entry, CrewError> {
-        let mut file = File::open(from).at(from)?;
+        let mut file = disk::open(from).at(from)?;
         let found = file.metadata().at(from)?;
         let program = disk::is_program(&found);
         if found.len() <= SMALL {
@@ -144,7 +144,8 @@ impl Store {
         let from = self.path(&entry.sha256);
         let mut file = File::open(&from).at(&from)?;
         disk::step();
-        let mut out = File::create(to).at(to)?;
+        // There must be nothing yet. It could be a pipe, or lead somewhere else.
+        let mut out = File::create_new(to).at(to)?;
         let (_, sha256) = disk::pour(&mut file, &mut out).at(to)?;
         if sha256 != entry.sha256 {
             return Err(CrewError::Damaged(entry.sha256.clone()));
@@ -193,7 +194,8 @@ impl Store {
 /// How a folder is read.
 pub struct Look<'a> {
     pub rules: &'a Rules,
-    /// Files that the user lets agents see although they look like secrets.
+    /// Files that the user lets agents see although they look like secrets, or are
+    /// ignored.
     pub allowed: &'a [ProjectPath],
     /// Files that are read whatever the rules say, because they were in the copy
     /// from the start.
@@ -250,8 +252,8 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// `hidden` says that the rules ignore this folder, and only records in it
-    /// are looked for.
+    /// `hidden` says that the rules ignore this folder. Then only records in it are
+    /// looked for, and what the user allowed.
     fn folder(&mut self, path: &str, hidden: bool) -> Result<(), CrewError> {
         let here = if path.is_empty() {
             self.root.to_owned()
@@ -294,22 +296,35 @@ impl Walk<'_> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             found => found.at(&at)?,
         };
-        if hidden && !is_record_file(path) {
-            return Ok(());
+        let allowed = self.how.allowed.iter().any(|a| a.as_str() == path);
+        let on_the_way = || {
+            let inside = format!("{path}/");
+            let mut all = self.how.allowed.iter();
+            all.any(|a| a.as_str().starts_with(&inside))
+        };
+        if hidden && !is_record_file(path) && !allowed {
+            return if found.is_dir() && on_the_way() {
+                self.folder(path, true)
+            } else {
+                Ok(())
+            };
         }
-        let ignored = || {
-            self.how
-                .rules
-                .ignores(self.root, &self.inner, path, found.is_dir())
+        let rules = self.how.rules;
+        let ignored = if rules.ignores(self.root, &self.inner, path, found.is_dir()) {
+            Some(Why::Ignored)
+        } else if rules.ignored_before(path, found.is_dir()) {
+            Some(Why::WasIgnored)
+        } else {
+            None
         };
         if found.is_symlink() {
-            let why = if ignored() { Why::Ignored } else { Why::Link };
-            self.leave(path.into(), why);
+            self.leave(path.into(), ignored.unwrap_or(Why::Link));
         } else if found.is_dir() {
-            if ignored() {
-                self.leave(format!("{path}/"), Why::Ignored);
+            if let Some(why) = ignored {
                 // A project without its records is no project.
-                if RECORD_FOLDERS.contains(&path) {
+                let look = RECORD_FOLDERS.contains(&path) || on_the_way();
+                self.leave(format!("{path}/"), why);
+                if look {
                     self.folder(path, true)?;
                 }
             } else {
@@ -323,11 +338,11 @@ impl Walk<'_> {
                 Ok(name) if is_record_file(path) => {
                     self.wanted.insert(name);
                 }
-                Ok(_) if ignored() => self.leave(path.into(), Why::Ignored),
                 Ok(name) => {
-                    let known = self.how.known.is_some_and(|k| k.contains_key(&name))
-                        || self.how.allowed.contains(&name);
-                    if !known && (secret_name(path) || secret_inside(&at)?) {
+                    let known = self.how.known.is_some_and(|k| k.contains_key(&name));
+                    if let Some(why) = ignored.filter(|_| !allowed) {
+                        self.leave(path.into(), why);
+                    } else if !known && !allowed && looks_secret(path, &at)? {
                         self.leave(path.into(), Why::LooksSecret);
                     } else {
                         self.wanted.insert(name);
@@ -367,7 +382,7 @@ impl Walk<'_> {
     fn named(&self, path: &str) -> bool {
         self.left_out
             .iter()
-            .any(|l| l.path == path && l.why != Why::Ignored)
+            .any(|l| l.path == path && !matches!(l.why, Why::Ignored | Why::WasIgnored))
     }
 }
 
@@ -416,7 +431,7 @@ fn read_one(
 }
 
 pub fn fingerprint(at: &Path) -> Result<Entry, CrewError> {
-    let mut file = File::open(at).at(at)?;
+    let mut file = disk::open(at).at(at)?;
     let program = disk::is_program(&file.metadata().at(at)?);
     let (bytes, sha256) = disk::pour(&mut file, &mut io::sink()).at(at)?;
     Ok(Entry {
