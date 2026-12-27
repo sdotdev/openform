@@ -590,8 +590,10 @@ impl Desk {
 pub fn in_parallel<T: Send>(jobs: Vec<T>, run: impl Fn(T) + Sync) {
     let jobs = Mutex::new(jobs);
     let faults = Mutex::new(0);
+    // Each starts three programs. A small Mac chokes on eight of them.
+    let cores = std::thread::available_parallelism().map_or(2, usize::from);
     std::thread::scope(|scope| {
-        for _ in 0..8 {
+        for _ in 0..cores.clamp(4, 8) {
             scope.spawn(|| {
                 loop {
                     let next = jobs.lock().unwrap().pop();
