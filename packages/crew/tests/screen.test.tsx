@@ -353,3 +353,15 @@ it("shows an agent that joined with no task and then spoke as ready", () => {
   expect([late.status, late.task, waitingOn(crew, late)]).toEqual(["ready", undefined, undefined]);
   expect(crew.log.some((l) => l.agentId === "late" && l.text.includes("have no task yet"))).toBe(true);
 });
+
+it("lists the files that changed last, also those that had changed before", () => {
+  const r = run().task();
+  const change = (n: number) =>
+    r.add("tool.ended", { call: "x", outcome: "completed", interrupted: false, files: [{ path: `file-${n}.ts` }] });
+  for (let n = 0; n < 60; n++) change(n);
+  change(0);
+  const html = renderToStaticMarkup(<AgentDetails crew={r.crew()} agentId={r.agent().id} />);
+  const named = [...html.matchAll(/<li>(?:<!-- -->)?file-(\d+)\.ts/g)].map((m) => Number(m[1]));
+  expect(named).toEqual([0, ...Array.from({ length: 49 }, (_, i) => 59 - i)]);
+  expect(words(html)).toContain("And 10 more, changed earlier");
+});

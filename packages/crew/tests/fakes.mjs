@@ -329,6 +329,7 @@ const fakes = [
     "return { ...crew, ...more };",
   ],
   ["approvals: the own answer is called yours", "src/crew.ts", "byYou: decision !== undefined", "byYou: true"],
+  ["files: one that changes again stays where it was", "src/AgentDetails.tsx", "last(y) - last(x)", "0"],
   ["stop: offered for a replay", "src/AgentDetails.tsx", 'crew.source === "live" && !crew.runEnded', "!crew.runEnded"],
   [
     "stop: offered after the run",

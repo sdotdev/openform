@@ -8,7 +8,7 @@ import type {
   SessionId,
   Tokens,
 } from "@openform/contracts";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AgentCharacter } from "./AgentCharacter";
 import {
   type Agent,
@@ -285,8 +285,15 @@ function Stop({ a, onStop }: { a: Agent; onStop: NonNullable<AgentDetailsProps["
 
 const FILES = 50;
 function Changes({ a, readChange }: { a: Agent; readChange: AgentDetailsProps["readChange"] }) {
+  // `files` keeps the order in which they first changed, and here the last change counts.
+  const newest = useMemo(() => {
+    const last = (path: string) => a.changes.get(path) as number;
+    return a.files
+      .newest(a.files.size)
+      .sort((x, y) => last(y) - last(x))
+      .slice(0, FILES);
+  }, [a.files, a.changes]);
   if (!a.files.size) return <p className="crew-none">No changed files were reported</p>;
-  const newest = a.files.newest(FILES).reverse();
   return (
     <>
       <ul>
