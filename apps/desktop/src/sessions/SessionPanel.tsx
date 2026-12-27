@@ -171,7 +171,7 @@ function Sessions({ store }: { store: SessionStore }) {
             </Label>
             <select
               id="session"
-              className={`${select} min-w-0 flex-1`}
+              className={`${select} min-w-28 flex-1`}
               value={session?.id}
               onChange={(e) => store.choose(e.target.value as AgentSession["id"])}
             >
