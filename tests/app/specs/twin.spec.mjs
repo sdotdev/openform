@@ -1,5 +1,4 @@
-// The Run panel is not here: the app cannot read firmware yet (package 2.7), so it
-// has no such panel to drive.
+// What a project with parts draws. Running it is run.spec.mjs.
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";

@@ -1,0 +1,34 @@
+// Run, pressed in the real window: the project's own firmware, read through the
+// core, drives a simulated Uno, which turns the servo.
+import { cpSync } from "node:fs";
+import { join } from "node:path";
+import { root } from "../../../scripts/run.mjs";
+import { button, openProject } from "../page.mjs";
+import { projects } from "../running.mjs";
+
+/** The angle the Run panel reads for the servo, or nothing before the first reading. */
+async function servoAngle() {
+  const shown = await $("#panel-run").getText();
+  const found = /Shoulder servo\s*At (-?[\d.]+)°/.exec(shown);
+  return found ? Number(found[1]) : undefined;
+}
+
+describe("a saved run", () => {
+  before(async () => {
+    const folder = join(projects(), "arm");
+    cpSync(join(root, "tests/fixtures/projects/v2"), folder, { recursive: true });
+    await openProject(folder);
+    await $(`//nav[@aria-label="Stages"]//button[contains(., "Test")]`).click();
+  });
+
+  it("starts, and the servo moves when the firmware sees the button", async () => {
+    await button("Start").click();
+    // The button is pressed at 0.5 s. A test build runs far slower than real time.
+    await browser.waitUntil(async () => (await servoAngle()) > 30, {
+      timeout: 60_000,
+      interval: 500,
+      timeoutMsg: "the servo never turned past 30°",
+    });
+    await expect($("#panel-run [role=alert]")).not.toBeExisting();
+  });
+});
