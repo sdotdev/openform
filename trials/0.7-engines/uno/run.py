@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +51,48 @@ CLIS = {
     ("macos", "arm64"): ("macOS_ARM64.tar.gz",
                          "cb952e8c1621c95ef5f1d17831c945e3d0ec5973f89c557a7ec8feb9c4f7d4c9"),
 }
+
+# arduino-cli wants ctags before it compiles. Pinned here so it fetches nothing itself.
+CTAGS_VERSION = "5.8-arduino12"
+CTAGS = f"https://downloads.arduino.cc/tools/ctags/ctags-{CTAGS_VERSION}-"
+# SHA-256 values from https://downloads.arduino.cc/packages/package_index.json
+CTAGS_PINS = {
+    ("linux", "x64"): ("linux_amd64", "550f018ba5ee70664913f1b24b059d0bf87e189bf9ddaf4f937235a3a2208a6e"),
+    ("windows", "x64"): ("windows_amd64", "c0ea4b3d5ed57ef91762ee0b80dc2e77add2e6161db9a219c35386660e4c2934"),
+    ("macos", "x64"): ("darwin_amd64", "154b95523cf165d9f1e77df9b58d7b156a4f7ab22c9aecb999cdc00e570d4fb8"),
+    ("macos", "arm64"): ("darwin_arm64", "bd6c405d7aff6e9af936563869558b701dfc140385551ad88ac21d8640248145"),
+}
+
+# Licence texts that must travel with the engine.
+GCC_SOURCE = ("https://ftp.gnu.org/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.xz",
+              "832ca6ae04636adbb430e865a1451adf6979ab44ca1c8374f61fba65645ce15c")
+GCC_TEXTS = {
+    "COPYING3": "GPL-3.0.txt",            # GCC and binutils
+    "COPYING.RUNTIME": "GCC-RUNTIME-LIBRARY-EXCEPTION.txt",
+    "COPYING.LIB": "LGPL-2.1.txt",        # Arduino core and bundled libraries
+    "COPYING3.LIB": "LGPL-3.0.txt",       # GMP, MPFR, MPC in our Apple silicon build
+}
+AVR_LIBC_LICENCE = ("https://raw.githubusercontent.com/avrdudes/avr-libc/avr-libc-2_0_0-release/LICENSE",
+                    "5637a1aea5eb9c3a379611c6380b49653f68f9ffe0e1df0b7f5d6f12ecf278ef")
+SOURCES_TXT = """Programs and libraries in this engine, and where their source is.
+
+AVR GCC 7.3.0 (GPL-3.0 with the runtime library exception), GNU binutils 2.26 (GPL-3.0):
+  https://ftp.gnu.org/gnu/gcc/gcc-7.3.0/  https://ftp.gnu.org/gnu/binutils/
+  Arduino's build scripts and patches: https://github.com/arduino/toolchain-avr
+avr-libc 2.0.0 (modified BSD): https://github.com/avrdudes/avr-libc
+Arduino AVR core 1.8.8, Wire, SPI, EEPROM, SoftwareSerial (LGPL-2.1 or later):
+  https://github.com/arduino/ArduinoCore-avr/tree/1.8.8
+Servo 1.3.0 (LGPL-2.1 or later): https://github.com/arduino-libraries/Servo/tree/1.3.0
+"""
+NATIVE_SOURCES_TXT = """
+The compiler programs in this copy were built by openform (trials/0.7-engines/uno/build_gcc.py,
+which holds the one patch) from these sources:
+  https://ftp.gnu.org/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.xz
+  https://ftp.gnu.org/gnu/binutils/binutils-2.26.1.tar.bz2
+  https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz    (LGPL-3.0 or GPL-2.0, linked statically)
+  https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz  (LGPL-3.0, linked statically)
+  https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz    (LGPL-3.0, linked statically)
+"""
 
 MCU = "atmega328p"
 EXE = ".exe" if engine.host()[0] == "windows" else ""
@@ -102,6 +145,41 @@ def native_overlay(official, prefix):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.unlink(missing_ok=True)
                 shutil.copy2(file, target)
+
+
+def collect_licences(shipped, servo_src, native):
+    """Put every licence text in engine/licenses and fail if one is missing."""
+    out = shipped / "licenses"
+    out.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(engine.fetch(*GCC_SOURCE)) as archive:
+        for member, name in GCC_TEXTS.items():
+            (out / name).write_bytes(archive.extractfile(f"gcc-7.3.0/{member}").read())
+    avr_libc = engine.fetch(*AVR_LIBC_LICENCE)
+    shutil.copy2(avr_libc, out / "avr-libc-LICENSE.txt")
+    shutil.copy2(servo_src / "LICENSE.txt", out / "Servo-LICENSE.txt")
+    (out / "SOURCES.txt").write_text(SOURCES_TXT + (NATIVE_SOURCES_TXT if native else ""))
+    wanted = [*GCC_TEXTS.values(), "avr-libc-LICENSE.txt", "Servo-LICENSE.txt", "SOURCES.txt"]
+    missing = [n for n in wanted if not (out / n).is_file() or (out / n).stat().st_size < 200]
+    if missing:
+        raise SystemExit(f"licence texts missing: {missing}")
+    return wanted
+
+
+def functions(objdump, elf):
+    """Each function's instructions, without addresses, so that moved code compares equal."""
+    text = engine.run_clean([objdump, "-d", "--no-show-raw-insn", elf]).stdout
+    found, name = {}, None
+    for line in text.splitlines():
+        header = re.match(r"^[0-9a-f]+ <(.+)>:$", line)
+        if header:
+            name = header[1]
+            found[name] = []
+        elif name and re.match(r"^\s+[0-9a-f]+:\t", line):
+            body = line.split("\t", 1)[1].split(";")[0].strip()
+            # Jump and call targets move when earlier code changes size.
+            body = re.sub(r"^(call|jmp|rcall|rjmp|br\w+)\s.*", r"\1", body)
+            found[name].append(body)
+    return found
 
 
 def copy_keep(source, dest, keep):
@@ -174,9 +252,17 @@ def build(toolchain, hardware, libraries, sketch, out):
     }
 
 
-def cli_build(cli, work, toolchain, hardware, servo, sketch):
+def cli_build(cli, work, toolchain, hardware, servo, sketch, ctags):
     """Reference build by arduino-cli, using the same compiler and core."""
     data = work / "cli"
+    tools = data / "data/packages/builtin/tools/ctags" / CTAGS_VERSION
+    if not tools.exists():
+        unpacked = engine.extract(ctags, data / "ctags-unpacked")
+        program = next(unpacked.rglob(f"ctags{EXE}"))
+        shutil.copytree(program.parent, tools)
+        # Empty indexes: without them arduino-cli downloads both, and more tools.
+        (data / "data/package_index.json").write_text('{"packages": []}\n')
+        (data / "data/library_index.json").write_text('{"libraries": []}\n')
     platform_dir = data / "user/hardware/openform/avr"
     if not platform_dir.exists():
         shutil.copytree(hardware, platform_dir)
@@ -187,9 +273,15 @@ def cli_build(cli, work, toolchain, hardware, servo, sketch):
         "ARDUINO_DIRECTORIES_USER": str(data / "user"),
         "ARDUINO_DIRECTORIES_DOWNLOADS": str(data / "downloads"),
     }
+    # A dead proxy, so anything arduino-cli tried to fetch would fail.
+    for key in ("ARDUINO_NETWORK_PROXY", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        env[key] = "http://127.0.0.1:9"
     engine.run_clean([cli, "compile", "--fqbn", "openform:avr:uno",
                       "--build-property", f"runtime.tools.avr-gcc.path={toolchain}",
                       "--library", servo, "--build-path", out, sketch.parent], extra_env=env)
+    fetched = [p for p in (data / "downloads").rglob("*") if p.is_file()]
+    if fetched:
+        raise SystemExit(f"arduino-cli downloaded files: {fetched}")
     return (out / f"{sketch.name}.hex").read_bytes()
 
 
@@ -205,6 +297,8 @@ def main():
     servo_archive = engine.fetch(*SERVO)
     cli_suffix, cli_sha = CLIS[host]
     cli_archive = engine.fetch(CLI + cli_suffix, cli_sha)
+    ctags_suffix, ctags_sha = CTAGS_PINS[host]
+    ctags_archive = engine.fetch(f"{CTAGS}{ctags_suffix}.tar.gz", ctags_sha)
 
     full = engine.extract(toolchain_archive, work / "full") / "avr"
     engine.extract(core_archive, work / "full/core")
@@ -232,14 +326,22 @@ def main():
 
     engine.extract(cli_archive, work / "cli-bin")
     cli = work / "cli-bin" / f"arduino-cli{EXE}"
-    cli_hex = {s.stem: cli_build(cli, work, full, hardware, servo, s) for s in sketches}
+    cli_hex = {s.stem: cli_build(cli, work, full, hardware, servo, s, ctags_archive)
+               for s in sketches}
 
     full_bytes = engine.tree_bytes(full)
+    objdump = full / "bin" / f"avr-objdump{EXE}"
+    reference_code = {s.stem: functions(objdump, work / "build-full" / s.stem / "firmware.elf")
+                      for s in sketches}
+    # Kept outside the engine, only to read the trimmed builds' code afterwards.
+    shutil.copytree(full / "bin", work / "cli-bin/avr/bin", symlinks=True)
+    shutil.copytree(full / "avr/bin", work / "cli-bin/avr/avr/bin", symlinks=True)
     native = os.environ.get("NATIVE_TOOLCHAIN")
     if native:  # reference builds are done; swap in the natively built programs
         native_overlay(full, Path(native))
     trimmed_toolchain = shipped / "avr"
     copy_keep(full, trimmed_toolchain, toolchain_keep(full))
+    licences = collect_licences(shipped, servo_src, bool(native))
     shutil.rmtree(work / "full")
     shutil.rmtree(work / "cli")
 
@@ -253,7 +355,15 @@ def main():
         for kind, data in (("reference", reference[name]["hex"]), ("trimmed", trimmed["hex"])):
             (work / "hex" / kind).mkdir(parents=True, exist_ok=True)
             (work / "hex" / kind / f"{name}.hex").write_bytes(data)
+        # arduino-cli is the proof that our own recipe matches Arduino's.
+        if not native:
+            ok = ok and trimmed["hex"] == cli_hex[name]
+        code = functions(work / "cli-bin/avr/bin" / f"avr-objdump{EXE}",
+                         work / "build-trim" / name / "firmware.elf")
         results[name] = {
+            "differing_functions": sorted(
+                f for f in set(code) | set(reference_code[name])
+                if code.get(f) != reference_code[name].get(f)),
             "compiled_with_trimmed": True,
             "identical_to_full_toolchain": same,
             "identical_to_arduino_cli": trimmed["hex"] == cli_hex[name],
@@ -268,6 +378,7 @@ def main():
                      "Servo": "1.3.0", "arduino-cli (reference only)": CLI_VERSION},
         "downloads": {p.name: {"bytes": p.stat().st_size, "sha256": engine.sha256(p)}
                       for p in (toolchain_archive, core_archive, servo_archive)},
+        "licence_texts": licences,
         "full_toolchain_bytes": full_bytes,
         "trimmed_toolchain_bytes": engine.tree_bytes(trimmed_toolchain),
         "shipped_bytes": engine.tree_bytes(shipped),
@@ -279,7 +390,7 @@ def main():
     })
     # Natively built compilers may order instructions differently; behave.mjs judges those.
     if not ok and not native:
-        raise SystemExit("firmware from the trimmed toolchain differs from the full one")
+        raise SystemExit("firmware differs from the full toolchain's or from arduino-cli's")
 
 
 if __name__ == "__main__":

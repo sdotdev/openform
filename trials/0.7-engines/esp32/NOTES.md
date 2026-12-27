@@ -17,7 +17,7 @@ Run with `python run.py` (Python 3.11.4 or later, standard library only, interne
 | Trimmed tree on disk | 282.8 MB |
 | Trimmed tree as `.tar.xz` | 77.5 MB |
 
-Trimmed parts: compiler 137 MB, S3 libraries 65 MB, arduino-cli 43 MB, esptool 19 MB, core 16 MB, ctags 1 MB. Windows and macOS sizes are whatever their CI reports say; they are not estimated here.
+Trimmed parts: compiler 137 MB, S3 libraries 65 MB, arduino-cli 43 MB, esptool 19 MB, core 16 MB, ctags 1 MB. Windows and macOS sizes are in `docs/findings/0.7.md`.
 
 The 77.5 MB figure is what openform could offer as its own download if it hosted the trimmed engine. Doing so makes openform a distributor of the GPL programs, with the source obligations that brings. Downloading from Espressif and Arduino and trimming on the user's computer costs the full 389 MB instead.
 
@@ -61,6 +61,8 @@ Every sketch in `sketches/` is compiled with the trimmed tree, a cleared PATH an
 | `camera` | `esp32-camera` with octal PSRAM |
 | `libraries` | Every bundled library that applies to the S3 |
 | `excluded` | A removed library fails and names the header |
+| `blink` on `heltec_capsule_sensor_V3`, `sensebox_eye`, `um_feathers3` (TinyUF2) | Boards whose partition table is not in `tools/partitions` |
+| `custom_partitions` | A sketch's own table: builds on Windows, stops with a message elsewhere |
 
 Each image is checked for magic byte `0xE9`, chip ID 9 and a clean `esptool image-info`.
 
@@ -77,7 +79,7 @@ Comparison with the untrimmed set: both builds run at the same paths with a fixe
 
 ## Linux and macOS differences
 
-The core's build steps there call `bash`, `cp`, `cmp` and `python3`. The first three are part of the system and are linked into a private PATH folder. Python is not guaranteed, so `run.py` builds the partition tables in advance and replaces that one step (`platform.local.txt`). A custom `partitions.csv` therefore stops the build with a message on these systems. Windows uses the core's own `gen_esp32part.exe`.
+The core's build steps there call `bash`, `cp`, `cmp` and `python3`. The first three are part of the system and are linked into a private PATH folder. Python is not guaranteed, so `run.py` turns every bundled partition table (in `tools/partitions` and in board variant folders) into its binary in advance and replaces that one step (`platform.local.txt`). The replacement picks the binary whose table matches the build's. A sketch's own `partitions.csv` therefore stops the build with a message on these systems. Windows uses the core's own `gen_esp32part.exe`.
 
 ## Licences and source
 
@@ -97,7 +99,7 @@ The LGPL core is linked statically into the user's firmware. Someone who sells a
 
 ## Not tested
 
-- Windows and macOS: every download checksum for Windows matched and its archive layout was read, but nothing was run. No macOS file was downloaded.
+- Windows and macOS pass on GitHub runners, but not on a clean computer.
 - No firmware was flashed to a board or run in a simulator.
 - Board options other than the defaults, `USBMode=default`, `PSRAM=opi` and `PartitionScheme=huge_app`.
 - Third-party libraries from the Arduino library manager.

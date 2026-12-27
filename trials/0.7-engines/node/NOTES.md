@@ -96,8 +96,8 @@ and Lightning CSS (MPL-2.0).
 
 ## Not tested
 
-- Windows and macOS: not run. Their code paths in `run.py` are untested until the
-  GitHub workflow runs them.
+- Windows and macOS passed the same smoke test on GitHub runners (sizes in
+  `docs/findings/0.7.md`), but not on a clean computer.
 - Machines without `libatomic.so.1`, which the Linux `node` binary needs, and old
   glibc versions. The test machine had both (glibc 2.39).
 - Native addons on the stripped Linux `node` beyond Rolldown and Lightning CSS.

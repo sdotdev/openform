@@ -126,6 +126,14 @@ SKETCHES = [
 ]
 
 
+# Boards that keep their partition table somewhere other than tools/partitions.
+BOARDS = [
+    ("heltec_capsule_sensor_V3", ""),
+    ("sensebox_eye", ""),
+    ("um_feathers3", "PartitionScheme=tinyuf2"),
+]
+
+
 def log(message):
     print(f"\n=== [{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
@@ -273,24 +281,30 @@ def install_posix_shims(layout):
         return
     partitions = layout.core / "tools" / "partitions"
     made = 0
-    for csv in sorted(partitions.glob("*.csv")):
+    # Shared tables, plus the ones some boards keep in their variant folder.
+    for csv in sorted([*partitions.glob("*.csv"), *(layout.core / "variants").glob("*/*.csv")]):
         result = subprocess.run(
             [sys.executable, "-I", str(layout.core / "tools" / "gen_esp32part.py"), "-q",
              str(csv), str(csv.with_suffix(".bin.pre"))], capture_output=True, text=True)
         made += result.returncode == 0
     print(f"  pre-generated {made} partition tables")
     (layout.core / "tools" / "partitions_posix.sh").write_text(
-        '# usage: table-dir build-dir project scheme\n'
-        'if ! cmp -s "$2/partitions.csv" "$1/$4.csv"; then\n'
-        '  echo "openform: custom partitions.csv is not supported on this system yet" >&2\n'
-        '  exit 1\n'
-        'fi\n'
-        'cp "$1/$4.bin.pre" "$2/$3.partitions.bin"\n')
+        '# usage: table-dir build-dir project\n'
+        '# The core has already put the chosen table in build-dir/partitions.csv. Use the\n'
+        '# pre-generated binary of the bundled table with the same text.\n'
+        'for table in "$1"/*.csv "$1"/../../variants/*/*.csv; do\n'
+        '  pre="${table%.csv}.bin.pre"\n'
+        '  if [ -f "$pre" ] && cmp -s "$2/partitions.csv" "$table"; then\n'
+        '    exec cp "$pre" "$2/$3.partitions.bin"\n'
+        '  fi\n'
+        'done\n'
+        'echo "openform: custom partitions.csv is not supported on this system yet" >&2\n'
+        'exit 1\n')
     (layout.core / "platform.local.txt").write_text(
         'recipe.objcopy.partitions.bin.pattern=/usr/bin/env bash '
         '"{runtime.platform.path}/tools/partitions_posix.sh" '
         '"{runtime.platform.path}/tools/partitions" "{build.path}" '
-        '"{build.project_name}" "{build.partitions}"\n')
+        '"{build.project_name}"\n')
 
 
 def shim_dirs():
@@ -325,7 +339,7 @@ def compile_env(layout):
     return env
 
 
-def compile_sketch(layout, name, options, label, check=True):
+def compile_sketch(layout, name, options, label, check=True, board="esp32s3"):
     scratch = E.work_dir("esp32")
     build = scratch / "build" / name
     out = scratch / "firmware" / label / name
@@ -333,7 +347,7 @@ def compile_sketch(layout, name, options, label, check=True):
     shutil.rmtree(scratch / "cli-cache", ignore_errors=True)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    fqbn = "esp32:esp32:esp32s3" + (f":{options}" if options else "")
+    fqbn = f"esp32:esp32:{board}" + (f":{options}" if options else "")
     log(f"compile {name} ({label}) {fqbn}")
     started = time.time()
     result = E.run_clean(
@@ -573,7 +587,24 @@ def main():
         if full:
             entry["compared_with_untrimmed"] = compare(full[name]["dir"], out, name)
             print(json.dumps(entry["compared_with_untrimmed"]))
+        if full:
+            entry["passed"] = all(
+                part["identical"] or part.get("identical_except_elf_hash_and_checksums", False)
+                for part in entry["compared_with_untrimmed"].values())
         smoke[name] = entry
+
+    for board, options in BOARDS:
+        built = compile_sketch(layout, "blink", options, f"board-{board}", board=board)
+        smoke[f"board {board}"] = {
+            "passed": True, "board_options": options,
+            "image": check_image(layout, built["dir"] / "blink.ino.bin")}
+
+    # A sketch's own partitions.csv: works on Windows, a stated limit elsewhere.
+    custom = compile_sketch(layout, "custom_partitions", "", "trimmed", check=False)
+    smoke["custom partitions.csv"] = {
+        "supported": custom["ok"],
+        "passed": custom["ok"] if os.name == "nt" else
+        not custom["ok"] and "custom partitions.csv is not supported" in custom["output"]}
 
     check_offline_and_unchanged(layout, trimmed)
     excluded = compile_sketch(layout, "excluded", "", "trimmed", check=False)
