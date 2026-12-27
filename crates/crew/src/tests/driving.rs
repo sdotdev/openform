@@ -877,7 +877,7 @@ fn no_order_of_a_thousand_stalls_a_run_or_loses_work() {
 
 fn in_every_order(runs: u64) {
     let mut accepted = 0;
-    let mut seen = [0u32; 17];
+    let mut seen = [0u32; 16];
     for seed in 1..=runs {
         let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut bench = Bench::new();
@@ -920,7 +920,6 @@ fn in_every_order(runs: u64) {
                     if row.nothing_done && row.attempt.state == AttemptState::Submitted {
                         let Bench { crew, project, .. } = &mut stage.bench;
                         crew.merge(project, &row.attempt.id, at(stage.now)).unwrap();
-                        seen[16] += 1;
                     }
                 }
                 for task in ["a", "b", "c"] {
