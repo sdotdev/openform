@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Uno twin trial</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <div id="view"></div>
+      <aside>
+        <h1>Uno twin trial</h1>
+        <p class="note">Simulated. No real board is connected.</p>
+        <p id="clash" role="status"></p>
+        <dl>
+          <dt>Pin 9 pulse</dt><dd id="pulse"></dd>
+          <dt>Servo angle</dt><dd id="angle"></dd>
+          <dt>Simulated time</dt><dd id="time"></dd>
+          <dt>Speed</dt><dd id="speed"></dd>
+        </dl>
+        <label for="lid">Lid <output id="lid-value"></output></label>
+        <input id="lid" type="range" min="0" max="100" value="0" />
+        <label for="firmware">Firmware</label>
+        <select id="firmware">
+          <option value="desk-arm">desk-arm: sweeps to 80°</option>
+          <option value="desk-arm-limited">desk-arm: sweeps to 30°</option>
+          <option value="no-servo">no-servo: never drives the pin</option>
+          <option value="wrong-pin">wrong-pin: drives pin 10</option>
+        </select>
+        <form id="send">
+          <label for="command">Send over serial</label>
+          <div class="row"><input id="command" placeholder="a45, u1500, s or d" maxlength="7" autocomplete="off" /><button>Send</button></div>
+        </form>
+        <h2>Serial output</h2>
+        <pre id="serial" tabindex="0"></pre>
+        <h2>Clash starts</h2>
+        <pre id="log" tabindex="0"></pre>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

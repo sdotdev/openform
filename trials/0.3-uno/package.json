@@ -1,0 +1,29 @@
+{
+  "name": "openform-trial-0.3-uno",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "firmware": "node scripts/build-firmware.ts",
+    "start": "npm run firmware && vite --open",
+    "build": "npm run firmware && tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run firmware && vitest run",
+    "test:browser": "npm run build && node e2e/browser.ts",
+    "bench": "npm run firmware && node --expose-gc scripts/bench.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "avr8js": "0.21.2",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/three": "0.188.0",
+    "fflate": "^0.8.2",
+    "playwright": "1.63.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
