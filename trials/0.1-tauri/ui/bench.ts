@@ -190,7 +190,10 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     visibility: document.visibilityState,
   };
 
-  if (scenario === "idle") await restAndMeasure(host, quick);
+  if (scenario === "idle") {
+    if (config.keep) await (await import("./macos")).keepDrawing(config.keep);
+    await restAndMeasure(host, quick);
+  }
 
   if (scenario === "active") {
     const live = host.stream;

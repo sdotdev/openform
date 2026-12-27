@@ -30,6 +30,8 @@ export interface BenchConfig {
   quick: boolean;
   shellVersion: string;
   webviewVersion: string | null;
+  /** How to keep macOS at full speed, when that is being tested. */
+  keep?: { how: string; everyMs: number } | null;
 }
 
 export type Transport = "event" | "channel";
@@ -72,10 +74,16 @@ const tauri: Host = {
 };
 let stopListening: (() => void) | undefined;
 
+// In a browser, `?bench=sustained` measures and sends the result back to scripts/safari.mjs.
+const scenario = new URLSearchParams(location.search).get("bench");
+const post = async (result: unknown, last: boolean) => {
+  if (scenario) await fetch(last ? "/finish" : "/save", { method: "POST", body: JSON.stringify(result) });
+};
 const browser: Host = {
-  benchConfig: async () => null,
+  benchConfig: async () => (scenario ? { scenario, quick: false, shellVersion: "browser", webviewVersion: null } : null),
   mark: async () => {},
-  finish: async () => {},
+  save: (result) => post(result, false),
+  finish: (result) => post(result, true),
 };
 
 export const host: Host =

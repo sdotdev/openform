@@ -79,6 +79,11 @@ requestAnimationFrame(() =>
   requestAnimationFrame(async () => {
     await host.mark("first-frame");
     if (!config) return;
+    if (config.scenario === "probe" || config.scenario === "hold") {
+      const { runMac } = await import("./macos");
+      await runMac(arm, host, config).catch((e) => host.finish({ error: String(e) }));
+      return;
+    }
     const { runBench } = await import("./bench");
     await runBench(arm, host, config).catch((e) => host.finish({ error: String(e) }));
   }),

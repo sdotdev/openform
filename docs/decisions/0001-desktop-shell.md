@@ -1,6 +1,6 @@
-# 0001: Tauri 2 is the desktop shell, provisionally
+# 0001: Tauri 2 is the desktop shell
 
-**Date:** 27 December 2026. **Status:** provisional.
+**Date:** 27 December 2026. **Status:** decided. Still untested on a real Mac and on 120 Hz screens.
 
 ## Decision
 
@@ -25,13 +25,20 @@ Size decides it. Memory is close on Windows and Linux, and Electron starts faste
 
 Send events to the screen in batches, about every 8 ms. Batches carried 80,000 events a second on Windows and Linux with none lost. When they were sent one at a time on Windows, the reply to the command was lost at about 10,000 a second and the page hung.
 
+## Rule for anything that moves on macOS
+
+The 3D scene fell from 60 to 30 fps after about a minute on macOS, and Electron did not. Apple's web engine halves the frame rate when macOS thinks the app's windows have stopped changing, and it does not count a 3D view as a change. Safari does the same.
+
+- While anything moves, change one pixel of the page every 20 seconds. This held 60 fps for five minutes, averaging 59.3, on GitHub's virtual Mac.
+- Never time the twin with page timers. They fall to one tick a second in the same state. Run it in a web worker.
+
 ## Still open
 
-- **On macOS, Tauri's 3D scene falls from 59 to 30 fps after about 70 seconds.** A two-minute test showed that Electron holds 60 on the same machine. The cause is being traced now. Until it is known, only the thin desktop shell may depend on Tauri.
+- The fix is untested on a real Mac and on 120 Hz screens.
 - No real graphics card has been tested. The Windows and Linux machines draw in software, so their frame rates and memory say little about a real computer.
 - The first start on Windows took 6.9 to 7.9 seconds. The target is 3.
 - Linux idle memory is over the 350 MB limit in both shells.
 
 ## What would change this
 
-Switch to Electron if the macOS slowdown has no supported fix, or if a real computer misses the 3D target only in Tauri.
+Switch to Electron if a real computer misses the 3D target only in Tauri, or if a macOS update brings the slowdown back and nothing supported stops it.
