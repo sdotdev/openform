@@ -51,6 +51,7 @@ const buying: Buying = {
         delivery_unknown: ["Example shop"],
         tax_on_top: false,
         tax_unknown: true,
+        at_least: true,
       },
     ],
     unpriced: 1,
@@ -104,4 +105,22 @@ test("the total says what it lacks, and a price is added by hand", async ({ page
   expect(lid?.offers[0]).toMatchObject({ price: { millionths: 100_000, currency: "GBP" }, shop: "Other shop" });
   const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
   expect(found.violations).toEqual([]);
+});
+
+test("what is half typed is still there after a look at another tab", async ({ page }) => {
+  await open(page, { buying });
+  await page.getByLabel("Currency", { exact: true }).fill("EUR");
+  await page.getByText("Add a price for Lid").click();
+  const form = page.getByRole("form", { name: "Add a price" }).filter({ visible: true });
+  await form.getByLabel("Shop").fill("Half typed");
+  await tab(page, "Parts");
+  await tab(page, "Buy");
+  await expect(form.getByLabel("Shop")).toHaveValue("Half typed");
+  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
+  // A saved price leaves the settings as they were typed.
+  await form.getByLabel("Link").fill("https://shop.example/lid");
+  await form.getByLabel("Price of a pack (GBP)").fill("1");
+  await form.getByRole("button", { name: "Add the price" }).click();
+  await expect(form.getByLabel("Shop")).toHaveValue("");
+  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
 });

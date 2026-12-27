@@ -3,8 +3,9 @@
 
 import type { BuyingItem, BuyingList, Buying as Found, Offer, TallyLine, Tax } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { useProject } from "../context";
+import { useKept } from "../kept";
 import { send } from "../transport";
 import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
 
@@ -65,25 +66,42 @@ function Field({
   value,
   onChange,
   width = "w-32",
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   width?: string;
+  hint?: string;
 }) {
   const id = useId();
   return (
     <div className={`flex flex-col gap-1 ${width}`}>
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} />
+      <Input
+        id={id}
+        value={value}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
 
+/** Changes only when one of the three saved values does. */
+const settingsKey = (list: BuyingList | undefined) =>
+  `${list?.currency ?? ""} ${list?.country ?? ""} ${list?.units ?? ""}`;
+
 function Settings({ list, save, locked }: { list: BuyingList | undefined; save: Save; locked: boolean }) {
-  const [currency, setCurrency] = useState(list?.currency ?? "");
-  const [country, setCountry] = useState(list?.country ?? "");
-  const [units, setUnits] = useState(String(list?.units ?? 1));
+  const saved = settingsKey(list);
+  const [currency, setCurrency] = useKept(`buy:currency:${saved}`, list?.currency ?? "");
+  const [country, setCountry] = useKept(`buy:country:${saved}`, list?.country ?? "");
+  const [units, setUnits] = useKept(`buy:units:${saved}`, String(list?.units ?? 1));
   const [wrong, setWrong] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -99,8 +117,8 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
   };
   return (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      <Field label="Currency" value={currency} onChange={setCurrency} width="w-24" />
-      <Field label="Country" value={country} onChange={setCountry} width="w-24" />
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" />
       <Field label="How many to make" value={units} onChange={setUnits} />
       <Button type="submit" variant="outline" disabled={locked}>
         {list ? "Change" : "Start the list"}
@@ -129,15 +147,18 @@ const EMPTY: Typed = {
 };
 
 function AddOffer({
+  line,
   currency,
   add,
   locked,
 }: {
+  /** Which line it is for, to keep what is half typed. */
+  line: string;
   currency: string;
   add: (o: Offer) => Promise<boolean>;
   locked: boolean;
 }) {
-  const [typed, setTyped] = useState(EMPTY);
+  const [typed, setTyped] = useKept(`buy:offer:${line}`, EMPTY);
   const [wrong, setWrong] = useState("");
   const tax = useId();
   const set = (field: keyof Typed) => (value: string) => setTyped((t) => ({ ...t, [field]: value }));
@@ -230,6 +251,7 @@ function Line({
   old,
   elsewhere,
   mine,
+  added,
   save,
   locked,
 }: {
@@ -240,10 +262,13 @@ function Line({
   elsewhere: string[];
   /** Offers added in this window. */
   mine: Set<string>;
+  added: (id: string) => void;
   save: Save;
   locked: boolean;
 }) {
-  const [filament, setFilament] = useState("");
+  const key = line.part ?? line.item ?? "";
+  const [filament, setFilament] = useKept(`buy:filament:${key}`, "");
+  const [open, setOpen] = useKept(`buy:open:${key}`, false);
   const [wrong, setWrong] = useState("");
   const supply = item?.supply.by ?? "bought";
   const supplyId = useId();
@@ -373,13 +398,14 @@ function Line({
       )}
       {wrong && <p role="alert">{wrong}</p>}
       {supply === "bought" && (
-        <details className="mt-1">
+        <details className="mt-1" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary className="cursor-pointer">Add a price for {line.name}</summary>
           <AddOffer
+            line={key}
             currency={list.currency}
             locked={locked}
             add={(o) => {
-              mine.add(o.id);
+              added(o.id);
               return edit((i) => ({ ...i, offers: [...i.offers, o] }));
             }}
           />
@@ -390,8 +416,8 @@ function Line({
 }
 
 function AddItem({ list, save, locked }: { list: BuyingList; save: Save; locked: boolean }) {
-  const [name, setName] = useState("");
-  const [each, setEach] = useState("1");
+  const [name, setName] = useKept("buy:item:name", "");
+  const [each, setEach] = useKept("buy:item:each", "1");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const many = Number(each);
@@ -424,7 +450,7 @@ function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
       {totals.map((total) => (
         <div key={total.money.currency}>
           <p className="text-lg font-medium tabular-nums">
-            {unpriced > 0 ? "At least " : ""}
+            {total.at_least ? "At least " : ""}
             {moneyText(total.money)}
           </p>
           {total.delivery_unknown.length > 0 && <p>Delivery is not known for {total.delivery_unknown.join(", ")}.</p>}
@@ -449,7 +475,7 @@ function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
 export function Buying() {
   const { opened } = useProject();
   const { found, problem, saving, save, read } = useBuying();
-  const mine = useRef(new Set<string>()).current;
+  const [mine, setMine] = useKept("buy:mine", new Set<string>());
   const readOnly = opened.access.mode === "read_only";
   const locked = readOnly || saving;
   const list = found?.list;
@@ -465,7 +491,7 @@ export function Buying() {
       )}
       {found && (
         <>
-          <Settings key={found.revision} list={list} save={save} locked={locked} />
+          <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
           {list && (
             <>
@@ -480,6 +506,7 @@ export function Buying() {
                     old={found.tally.old}
                     elsewhere={found.tally.elsewhere}
                     mine={mine}
+                    added={(id) => setMine((all) => new Set(all).add(id))}
                     save={save}
                     locked={locked}
                   />

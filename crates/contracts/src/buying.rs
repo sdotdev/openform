@@ -210,4 +210,7 @@ pub struct Total {
     pub tax_on_top: bool,
     /// Nobody knows whether some price in it has its tax in it.
     pub tax_unknown: bool,
+    /// What will be paid may be more: something has no price, or delivery or tax
+    /// is missing from this sum. A screen says "at least".
+    pub at_least: bool,
 }

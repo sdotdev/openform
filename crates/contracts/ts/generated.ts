@@ -1591,7 +1591,12 @@ tax_on_top: boolean,
 /**
  * Nobody knows whether some price in it has its tax in it.
  */
-tax_unknown: boolean, };
+tax_unknown: boolean, 
+/**
+ * What will be paid may be more: something has no price, or delivery or tax
+ * is missing from this sum. A screen says "at least".
+ */
+at_least: boolean, };
 
 /**
  * Where the whole product balances, with every joint at zero.

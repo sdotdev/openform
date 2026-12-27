@@ -353,3 +353,22 @@ fn what_another_shop_would_save_is_said() {
         })
     );
 }
+
+#[test]
+fn a_total_that_may_be_more_says_so() {
+    let priced = |spoil: fn(&mut Offer)| {
+        let mut o = offer("a", "A", 1, 1);
+        o.delivery = Some(0);
+        spoil(&mut o);
+        sum(&list(vec![item("one", 1, vec![o])])).totals[0].at_least
+    };
+    assert!(!priced(|_| {}));
+    assert!(priced(|o| o.delivery = None));
+    assert!(priced(|o| o.tax = Tax::NotIncluded));
+    assert!(priced(|o| o.tax = Tax::Unknown));
+    let with_unpriced = sum(&list(vec![
+        item("one", 1, vec![offer("a", "A", 1, 1)]),
+        item("two", 1, vec![]),
+    ]));
+    assert!(with_unpriced.totals[0].at_least);
+}

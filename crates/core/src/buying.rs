@@ -471,18 +471,23 @@ pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally
                 .values()
                 .filter_map(|(_, price)| price.map(u128::from))
                 .sum();
+            let delivery_unknown: Vec<String> = sum
+                .delivery
+                .values()
+                .filter(|(_, price)| price.is_none())
+                .map(|(name, _)| (*name).to_owned())
+                .collect();
             Total {
+                at_least: unpriced > 0
+                    || !delivery_unknown.is_empty()
+                    || sum.tax_on_top
+                    || sum.tax_unknown,
                 money: Money {
                     // A thousand lines of the largest price still fit.
                     millionths: u64::try_from(sum.lines + delivery).unwrap_or(u64::MAX),
                     currency,
                 },
-                delivery_unknown: sum
-                    .delivery
-                    .values()
-                    .filter(|(_, price)| price.is_none())
-                    .map(|(name, _)| (*name).to_owned())
-                    .collect(),
+                delivery_unknown,
                 tax_on_top: sum.tax_on_top,
                 tax_unknown: sum.tax_unknown,
             }
