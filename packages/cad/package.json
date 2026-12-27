@@ -15,10 +15,12 @@
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@noble/hashes": "2.5.1",
     "@openform/contracts": "workspace:*",
     "@openform/materials": "workspace:*",
     "manifold-3d": "4.0.0",
+    "quickjs-emscripten-core": "0.32.0",
     "replicad": "1.2.2",
     "replicad-opencascadejs": "1.2.1"
   },

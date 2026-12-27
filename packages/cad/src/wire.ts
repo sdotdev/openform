@@ -1,6 +1,5 @@
 // What the page and the CAD worker say to each other.
 import type { Geometry } from "@openform/contracts";
-import type { ContactPieces } from "@openform/materials/contact";
 
 /** Every job says all it needs, because the worker may have been stopped since the last one. */
 export interface Jobs {
@@ -11,11 +10,40 @@ export interface Jobs {
   open: { ask: { bytes: Uint8Array; unit_mm?: number }; answer: Opened };
   /** Makes everything that the app needs of one part. */
   make: { ask: { bytes: Uint8Array; unit_mm?: number } & MakeOptions; answer: Made };
+  /**
+   * Runs the code of a part, sealed off from everything, and gives a STEP file.
+   * `sizes` are the values that differ from those in the code.
+   */
+  build: { ask: { code: string; sizes?: Record<string, number>; date: string }; answer: Built };
+  /** Turns a STEP or STL file into a binary STL file in mm, for a printer. */
+  to_stl: {
+    ask: { bytes: Uint8Array; unit_mm?: number; bodies?: number[]; mesh_mm?: number };
+    answer: { stl: Uint8Array; triangles: number };
+  };
 }
 
 export type JobName = keyof Jobs;
 export type Job = { [N in JobName]: { job: N } & Jobs[N]["ask"] }[JobName];
 export type Result<N extends JobName> = Jobs[N]["answer"];
+
+/** A size of a part made by code, that people can change. */
+export interface Size {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: "mm" | "deg" | "count";
+}
+
+export interface Built {
+  /** In the order of the code, with the values that were used. */
+  sizes: Size[];
+  /** The part. Give it to `make`, as any other STEP file. */
+  step: Uint8Array;
+  /** What is in that file, read back from it. */
+  opened: Opened;
+}
 
 export interface MakeOptions {
   /** Which bodies belong to the part, by their place in `Opened.bodies`. All of them when left out. */
@@ -41,12 +69,24 @@ export interface Made {
   /** The file that it was made from, by its SHA-256, and what made it. The same file, options and tool give the same shapes. */
   from: { sha256: string; unit_mm: number; tool: { name: string; version: string }; options: Chosen };
   view: View;
-  contact: ({ state: "known" } & ContactPieces) | { state: "unknown"; reason: string };
+  contact: Solids;
   /** For the part's record. */
   geometry: Geometry;
   /** What to tell the user, in sentences that are ready to show. */
   notes: string[];
 }
+
+/** What finds contact in the twin. It goes into a file of its own as it is, and the core checks it there. */
+export type Solids =
+  | {
+      /** Each is the smallest solid without dents around its points, in mm. */
+      solids: { solid: "hull"; points_mm: Point[] }[];
+      /** The furthest that any of them reaches past the part. It makes contact seem early. */
+      past_mm: number;
+      /** How far the true surface may lie outside of them. It makes contact seem late. */
+      mesh_mm: number;
+    }
+  | { solids: [] /** For the user to read. */; why_none: string };
 
 /** Triangles to draw. */
 export interface View {
