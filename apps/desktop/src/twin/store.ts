@@ -34,7 +34,7 @@ const SAME = 1e-6;
  * Everything a run could be made from. Only words that cannot matter are left
  * out, so that a field added later ends a run rather than leaving it stale.
  */
-const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks, ...records }: Project) =>
+export const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks, ...records }: Project) =>
   JSON.stringify(records);
 
 export class TwinStore {

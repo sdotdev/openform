@@ -24,6 +24,11 @@ own, apart from the installed app's, shared between runs. That needs macOS 14.
 `screens/<system>/`. A pixel counts when its colour is more than 10% off, and at most
 0.02% of pixels may count. After a change that is meant, accept the new pictures with
 `OPENFORM_UPDATE_SCREENS=1` on each system.
+The "App tests" workflow does that for all three: start it by hand on your branch with
+"pictures" ticked, and download the results into `screens/`.
+
+That workflow also runs the tests on every push to main and once a night, not on pull
+requests.
 
 On Linux without a screen it needs `xvfb`, as well as
 [Tauri's packages](https://tauri.app/start/prerequisites/).

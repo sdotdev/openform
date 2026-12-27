@@ -1,5 +1,6 @@
 import type { WorkerLike } from "@openform/twin";
 import { useContext, useEffect, useSyncExternalStore } from "react";
+import { stopFixes } from "../clash/store";
 import { useProject } from "../context";
 import { TwinContext } from "./context";
 import { TwinStore } from "./store";
@@ -19,6 +20,7 @@ export function useTwin() {
     store = made;
     holder.store = made;
     holder.dispose = () => {
+      stopFixes(made);
       made.dispose();
       holder.store = undefined;
     };

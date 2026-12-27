@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::io::Read as _;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -416,11 +417,12 @@ fn start(path: &Path) -> Result<Option<String>, CrewError> {
 
 /// Whether there is something in a text that looks like a key.
 fn has_secret(text: &str) -> bool {
-    text.lines().any(|line| {
-        (line.contains("-----BEGIN ") && line.contains("PRIVATE KEY-----"))
-            || has_token(line)
-            || has_aws_secret(line)
-    })
+    text.lines()
+        .any(|line| starts_key(line) || has_token(line) || !aws_secrets(line).is_empty())
+}
+
+fn starts_key(line: &str) -> bool {
+    line.contains("-----BEGIN ") && line.contains("PRIVATE KEY-----")
 }
 
 /// Whether code that is named after secrets clearly holds none: no text in quotes, no
@@ -575,14 +577,22 @@ fn no_number(line: &str) -> bool {
 }
 
 /// Amazon's has no name of its own, only a length, so the words before it count.
-fn has_aws_secret(line: &str) -> bool {
+fn aws_secrets(line: &str) -> Vec<Range<usize>> {
     let lower = line.to_ascii_lowercase();
-    lower.find("aws").is_some_and(|at| {
-        lower[at..].contains("secret")
-            && line[at..]
-                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '/' || c == '+'))
-                .any(|word| word.len() == 40)
-    })
+    let Some(at) = lower
+        .find("aws")
+        .filter(|at| lower[*at..].contains("secret"))
+    else {
+        return vec![];
+    };
+    line[at..]
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '/' || c == '+'))
+        .filter(|word| word.len() == 40)
+        .map(|word| {
+            let start = word.as_ptr() as usize - line.as_ptr() as usize;
+            start..start + word.len()
+        })
+        .collect()
 }
 
 /// Tokens that say what they are, and how long the rest of each is at least.
@@ -609,25 +619,66 @@ const TOKENS: &[(&str, usize)] = &[
 ];
 
 fn has_token(line: &str) -> bool {
-    // The oldest kind has nothing but its length, and `sk-` starts words too.
-    let old = line.match_indices("sk-").any(|(at, start)| {
-        let before = line[..at].chars().next_back();
-        let tail = &line.as_bytes()[at + start.len()..];
-        let length = tail.iter().take_while(|b| b.is_ascii_alphanumeric());
-        !before.is_some_and(|c| c.is_ascii_alphanumeric()) && length.count() >= 32
-    });
-    old || TOKENS.iter().any(|(start, rest)| {
-        line.match_indices(start).any(|(at, _)| {
-            let before = line[..at].chars().next_back();
-            let tail = &line.as_bytes()[at + start.len()..];
-            let length = tail
-                .iter()
-                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'-' || **b == b'_')
-                .count();
-            !before.is_some_and(|c| c.is_ascii_alphanumeric()) && length >= *rest
-        })
-    })
+    !tokens(line).is_empty()
 }
+
+/// Where in a line there are tokens.
+fn tokens(line: &str) -> Vec<Range<usize>> {
+    let find = |start: &str, least: usize, more: &[u8]| -> Vec<Range<usize>> {
+        line.match_indices(start)
+            .filter_map(|(at, _)| {
+                let before = line[..at].chars().next_back();
+                let tail = &line.as_bytes()[at + start.len()..];
+                let length = tail
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphanumeric() || more.contains(b))
+                    .count();
+                (!before.is_some_and(|c| c.is_ascii_alphanumeric()) && length >= least)
+                    .then(|| at..at + start.len() + length)
+            })
+            .collect()
+    };
+    // The oldest kind has nothing but its length, and `sk-` starts words too.
+    let mut found = find("sk-", 32, b"");
+    for (start, least) in TOKENS {
+        found.extend(find(start, *least, b"-_"));
+    }
+    found
+}
+
+/// A text without what looks like a key, for somebody who must not have it.
+pub(crate) fn hide_keys(text: &str) -> String {
+    let mut inside = false;
+    let mut lines = Vec::new();
+    for line in text.split('\n') {
+        let ends = line.contains("-----END ");
+        if std::mem::take(&mut inside) {
+            inside = !ends;
+            continue;
+        }
+        if starts_key(line) {
+            inside = !ends;
+            lines.push(HIDDEN.to_owned());
+            continue;
+        }
+        let mut spans = tokens(line);
+        spans.extend(aws_secrets(line));
+        spans.sort_by_key(|span| span.start);
+        let (mut out, mut to) = (String::new(), 0);
+        for span in spans {
+            if span.start >= to {
+                out += &line[to..span.start];
+                out += HIDDEN;
+            }
+            to = to.max(span.end);
+        }
+        out += &line[to..];
+        lines.push(out);
+    }
+    lines.join("\n")
+}
+
+const HIDDEN: &str = "[hidden]";
 
 #[cfg(test)]
 mod tests {
@@ -820,8 +871,11 @@ mod tests {
             ".sk-fading-circle-with-many-dots-in-it-and-more"
         ));
         let amazon = "Ab1/".repeat(10);
-        assert!(has_aws_secret(&format!("aws_secret_access_key = {amazon}")));
-        assert!(!has_aws_secret(&format!("sha1 = {amazon}")));
+        assert_eq!(
+            aws_secrets(&format!("aws_secret_access_key = {amazon}")),
+            std::slice::from_ref(&(24..64))
+        );
+        assert!(aws_secrets(&format!("sha1 = {amazon}")).is_empty());
         assert!(!has_token("ghp_ is how such a token starts"));
         assert!(!has_token(&format!("x{made_up}")));
         assert!(!has_token(
