@@ -1,0 +1,141 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import type { Buying } from "../../../../crates/contracts/ts/generated";
+import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
+
+// Test data: an invented shop and prices. The sum is the core's, and tested there.
+const buying: Buying = {
+  revision: "b1",
+  list: {
+    format: 1,
+    currency: "GBP",
+    country: "GB",
+    units: 1,
+    items: [
+      {
+        id: "s",
+        name: "Test screw",
+        each: 4,
+        supply: { by: "bought" },
+        offers: [
+          {
+            id: "o",
+            shop: "Example shop",
+            link: "https://shop.example/screws",
+            price: { millionths: 3_500_000, currency: "GBP" },
+            pack: 10,
+            min_packs: 1,
+            price_steps: [],
+            tax: "unknown",
+            seen: "2026-12-27",
+            brought_by: { who: "user" },
+          },
+        ],
+      },
+    ],
+  },
+  tally: {
+    lines: [
+      {
+        item: "s",
+        name: "Test screw",
+        needed: 4,
+        cost: { from: "offer", offer: "o", packs: 1, pieces: 10, cost: { millionths: 3_500_000, currency: "GBP" } },
+      },
+      { part: "lid", name: "Lid", needed: 1, cost: { from: "unknown", reason: "There is no price for it yet." } },
+    ],
+    totals: [
+      {
+        money: { millionths: 3_500_000, currency: "GBP" },
+        delivery_unknown: ["Example shop"],
+        tax_on_top: false,
+        tax_unknown: true,
+        at_least: true,
+      },
+    ],
+    unpriced: 1,
+    gone: [],
+    old: [],
+    elsewhere: [],
+  },
+};
+
+async function open(page: Page, core: Core) {
+  await fakeCore(page, { example: true, ...core });
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  await tab(page, "Buy");
+}
+
+const saved = async (page: Page) =>
+  (await sent(page, "save_buying")).at(-1)?.args as { list: Buying["list"]; based_on?: string } | undefined;
+
+test("a list starts with the currency that the user types", async ({ page }) => {
+  await open(page, {});
+  await page.getByLabel("Currency", { exact: true }).fill("gbp");
+  await page.getByRole("button", { name: "Start the list" }).click();
+  await expect.poll(async () => (await saved(page))?.list).toEqual({ format: 1, currency: "GBP", units: 1, items: [] });
+});
+
+test("the total says what it lacks, and a price is added by hand", async ({ page }) => {
+  await open(page, { buying });
+  const total = page.getByRole("region", { name: "Total" });
+  await expect(total).toContainText("At least £3.50");
+  await expect(total).toContainText("Delivery is not known for Example shop.");
+  await expect(total).toContainText("nobody knows whether tax is in them");
+  await expect(page.getByText("In the file as added by hand")).toBeVisible();
+
+  await page.getByText("Add a price for Lid").click();
+  const form = page.getByRole("form", { name: "Add a price" }).filter({ visible: true });
+  await form.getByLabel("Shop").fill("Other shop");
+  await form.getByLabel("Link").fill("http://shop.example/lid");
+  await form.getByLabel("Price of a pack (GBP)").fill("0.10");
+  await form.getByRole("button", { name: "Add the price" }).click();
+  await expect(form.getByRole("alert")).toHaveText("The link has to be a plain https one.");
+  await form.getByLabel("Link").fill("https://shop.example/lid");
+  await form.getByRole("button", { name: "Add the price" }).click();
+  await expect.poll(async () => (await saved(page))?.based_on).toBe("b1");
+  const lid = (await saved(page))?.list?.items.find((i) => i.part === "lid");
+  expect(lid?.offers[0]).toMatchObject({ price: { millionths: 100_000, currency: "GBP" }, shop: "Other shop" });
+  const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
+  expect(found.violations).toEqual([]);
+});
+
+test("what is half typed is still there after a look at another tab", async ({ page }) => {
+  await open(page, { buying });
+  await page.getByLabel("Currency", { exact: true }).fill("EUR");
+  await page.getByText("Add a price for Lid").click();
+  const form = page.getByRole("form", { name: "Add a price" }).filter({ visible: true });
+  await form.getByLabel("Shop").fill("Half typed");
+  await tab(page, "Parts");
+  await tab(page, "Buy");
+  await expect(form.getByLabel("Shop")).toHaveValue("Half typed");
+  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
+  // A saved price leaves the settings as they were typed.
+  await form.getByLabel("Link").fill("https://shop.example/lid");
+  await form.getByLabel("Price of a pack (GBP)").fill("1");
+  await form.getByRole("button", { name: "Add the price" }).click();
+  await expect(form.getByLabel("Shop")).toHaveValue("");
+  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
+});
+
+test("what was saved does not come back as typed when the old values do", async ({ page }) => {
+  await open(page, { buying });
+  const currency = page.getByLabel("Currency", { exact: true });
+  for (const [type, price] of [
+    ["EUR", "Price of a pack (EUR)"],
+    ["GBP", "Price of a pack (GBP)"],
+  ] as const) {
+    await currency.fill(type);
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect.poll(async () => (await saved(page))?.list?.currency).toBe(type);
+    await expect(page.getByLabel(price).first()).toBeAttached();
+  }
+  await expect(currency).toHaveValue("GBP");
+});

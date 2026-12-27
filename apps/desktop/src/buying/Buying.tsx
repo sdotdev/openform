@@ -1,0 +1,527 @@
+// What to buy for this product and what it comes to. The sum is the core's. It
+// has no frame of its own.
+
+import type { BuyingItem, BuyingList, Buying as Found, Offer, TallyLine, Tax } from "@openform/contracts";
+import { Button, Input, Label } from "@openform/ui";
+import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
+import { useProject } from "../context";
+import { KeptContext, useKept } from "../kept";
+import { send } from "../transport";
+import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
+
+function useBuying() {
+  const { opened } = useProject();
+  const id = opened.project.manifest.id;
+  const [found, setFound] = useState<Found>();
+  const [problem, setProblem] = useState("");
+  const [saving, setSaving] = useState(false);
+  const read = useCallback(async () => {
+    const result = await send({ command: "read_buying", args: { project_id: id } });
+    if (result.result === "failed") return setProblem(result.error.message);
+    if (result.answer.answer !== "buying") return;
+    setFound(result.answer.value);
+    setProblem("");
+  }, [id]);
+  // The parts may have changed here, and the file in another program.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed part changes the sum.
+  useEffect(() => {
+    void read();
+    const look = () => void read();
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [read, opened.project.parts]);
+  const save = async (list: BuyingList) => {
+    setSaving(true);
+    const based_on = found?.revision;
+    const result = await send({
+      command: "save_buying",
+      args: { project_id: id, list, ...(based_on !== undefined && { based_on }) },
+    });
+    setSaving(false);
+    if (result.result === "done" && result.answer.answer === "buying") {
+      setFound(result.answer.value);
+      setProblem("");
+      return true;
+    }
+    if (result.result === "failed") {
+      if (result.error.code === "conflict") await read();
+      setProblem(
+        result.error.code === "conflict"
+          ? "buying.json changed in the folder, so your change was not saved. It is shown as it is now."
+          : result.error.message,
+      );
+    }
+    return false;
+  };
+  return { found, problem, saving, save, read };
+}
+
+type Save = (list: BuyingList) => Promise<boolean>;
+
+/** The computer's own day, as 2026-12-27. */
+const today = () => new Date().toLocaleDateString("sv-SE");
+
+function Field({
+  label,
+  value,
+  onChange,
+  width = "w-32",
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  width?: string;
+  hint?: string;
+}) {
+  const id = useId();
+  return (
+    <div className={`flex flex-col gap-1 ${width}`}>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Changes only when one of the three saved values does. */
+const settingsKey = (list: BuyingList | undefined) =>
+  `${list?.currency ?? ""} ${list?.country ?? ""} ${list?.units ?? ""}`;
+
+function Settings({ list, save, locked }: { list: BuyingList | undefined; save: Save; locked: boolean }) {
+  const saved = settingsKey(list);
+  const kept = useContext(KeptContext);
+  const [currency, setCurrency] = useKept(`buy:currency:${saved}`, list?.currency ?? "");
+  const [country, setCountry] = useKept(`buy:country:${saved}`, list?.country ?? "");
+  const [units, setUnits] = useKept(`buy:units:${saved}`, String(list?.units ?? 1));
+  const [wrong, setWrong] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const code = currency.trim().toUpperCase();
+    const place = country.trim().toUpperCase();
+    const many = Number(units);
+    if (!/^[A-Z]{3}$/.test(code)) return setWrong("The currency is three letters, such as GBP.");
+    if (place && !/^[A-Z]{2}$/.test(place)) return setWrong("The country is two letters, such as GB.");
+    if (!Number.isInteger(many) || many < 1 || many > 1_000_000) return setWrong("Say how many to make, 1 or more.");
+    setWrong("");
+    const { country: _, ...rest } = list ?? { format: 1, items: [] };
+    void save({ ...rest, currency: code, units: many, ...(place && { country: place }) }).then((done) => {
+      if (!done) return;
+      // What was typed is saved now. Kept on, it would come back when these values do.
+      for (const name of ["currency", "country", "units"]) kept.delete(`buy:${name}:${saved}`);
+    });
+  };
+  return (
+    <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-44" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-40" />
+      <Field label="How many to make" value={units} onChange={setUnits} />
+      <Button type="submit" variant="outline" disabled={locked} className="mt-6">
+        {list ? "Change" : "Start the list"}
+      </Button>
+      {wrong && (
+        <p role="alert" className="w-full">
+          {wrong}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const EMPTY: Typed = {
+  shop: "",
+  link: "",
+  price: "",
+  pack: "1",
+  minPacks: "1",
+  delivery: "",
+  tax: "unknown",
+  country: "",
+  differs: "",
+  maker: "",
+  partNumber: "",
+};
+
+function AddOffer({
+  line,
+  currency,
+  add,
+  locked,
+}: {
+  /** Which line it is for, to keep what is half typed. */
+  line: string;
+  currency: string;
+  add: (o: Offer) => Promise<boolean>;
+  locked: boolean;
+}) {
+  const [typed, setTyped] = useKept(`buy:offer:${line}`, EMPTY);
+  const [wrong, setWrong] = useState("");
+  const tax = useId();
+  const set = (field: keyof Typed) => (value: string) => setTyped((t) => ({ ...t, [field]: value }));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const made = offer(typed, currency, today());
+    if (typeof made === "string") return setWrong(made);
+    setWrong("");
+    void add(made).then((saved) => saved && setTyped(EMPTY));
+  };
+  return (
+    <form aria-label="Add a price" onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
+      <Field label="Shop" value={typed.shop} onChange={set("shop")} />
+      <Field label="Link" value={typed.link} onChange={set("link")} width="w-64" />
+      <Field label={`Price of a pack (${currency})`} value={typed.price} onChange={set("price")} width="w-36" />
+      <Field label="Pieces in a pack" value={typed.pack} onChange={set("pack")} />
+      <Field label="Fewest packs" value={typed.minPacks} onChange={set("minPacks")} />
+      <Field label="Delivery, if known" value={typed.delivery} onChange={set("delivery")} />
+      <div className="flex w-32 flex-col gap-1">
+        <Label htmlFor={tax}>Tax</Label>
+        <select
+          id={tax}
+          className="h-8 rounded-lg border border-input bg-background px-2"
+          value={typed.tax}
+          onChange={(e) => set("tax")(e.target.value as Tax)}
+        >
+          <option value="unknown">Not known</option>
+          <option value="included">In the price</option>
+          <option value="not_included">Comes on top</option>
+        </select>
+      </div>
+      <Field label="Country of price" value={typed.country} onChange={set("country")} />
+      <Field label="Maker" value={typed.maker} onChange={set("maker")} />
+      <Field label="Part number" value={typed.partNumber} onChange={set("partNumber")} />
+      <Field label="If only similar, what differs" value={typed.differs} onChange={set("differs")} width="w-64" />
+      <Button type="submit" disabled={locked}>
+        Add the price
+      </Button>
+      {wrong && (
+        <p role="alert" className="w-full">
+          {wrong}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function Link({ to }: { to: string }) {
+  const [said, setSaid] = useState("");
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="font-mono text-xs break-all select-text">{to}</p>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() =>
+          void navigator.clipboard.writeText(to).then(
+            () => setSaid("Copied."),
+            () => setSaid("Select the link and copy it yourself."),
+          )
+        }
+      >
+        Copy link
+      </Button>
+      <span role="status" className="text-xs">
+        {said}
+      </span>
+    </div>
+  );
+}
+
+function costText(line: TallyLine) {
+  const { cost } = line;
+  switch (cost.from) {
+    case "offer":
+      return moneyText(cost.cost);
+    case "printed":
+      return `${moneyText(cost.cost)} of filament`;
+    case "have":
+      return "You have it";
+    case "unknown":
+      return "No price";
+  }
+}
+
+function Line({
+  line,
+  item,
+  list,
+  old,
+  elsewhere,
+  mine,
+  added,
+  save,
+  locked,
+}: {
+  line: TallyLine;
+  item: BuyingItem | undefined;
+  list: BuyingList;
+  old: string[];
+  elsewhere: string[];
+  /** Offers added in this window. */
+  mine: Set<string>;
+  added: (id: string) => void;
+  save: Save;
+  locked: boolean;
+}) {
+  const key = line.part ?? line.item ?? "";
+  const [filament, setFilament] = useKept(`buy:filament:${key}`, "");
+  const [open, setOpen] = useKept(`buy:open:${key}`, false);
+  const [wrong, setWrong] = useState("");
+  const supply = item?.supply.by ?? "bought";
+  const supplyId = useId();
+  const edit = (how: (item: BuyingItem) => BuyingItem) =>
+    save(
+      change(
+        list,
+        { ...(line.item && { item: line.item }), ...(line.part && { part: line.part }), name: line.name },
+        how,
+      ),
+    );
+  const picked = line.cost.from === "offer" ? line.cost.offer : undefined;
+  const shopOf = (id: string) => item?.offers.find((o) => o.id === id)?.shop;
+  return (
+    <li className="py-3">
+      <p className="flex flex-wrap justify-between gap-x-3">
+        <span className="font-medium">
+          {line.name} <span className="text-muted-foreground">× {line.needed}</span>
+        </span>
+        <span className="tabular-nums">{costText(line)}</span>
+      </p>
+      {line.cost.from === "unknown" && <p className="text-muted-foreground">{line.cost.reason}</p>}
+      {line.cheaper && (
+        <p>
+          {shopOf(line.cheaper.offer)} would be {moneyText(line.cheaper.saves)} cheaper for this, before delivery.
+          openform keeps to fewer shops unless you take it.
+        </p>
+      )}
+      <ul className="mt-1 flex flex-col gap-2">
+        {item?.offers.map((o) => (
+          <li key={o.id} className="rounded-lg border p-2">
+            <p>
+              <strong>{o.shop}</strong>: {moneyText(o.price)} for {o.pack}
+              {o.min_packs > 1 && `, at least ${o.min_packs} packs`}
+              {o.delivery !== undefined && `, delivery ${moneyText({ ...o.price, millionths: o.delivery })}`}
+              {o.id === picked && line.cost.from === "offer" && (
+                <strong>
+                  {" "}
+                  · counted: {line.cost.packs} {line.cost.packs === 1 ? "pack" : "packs"}, {line.cost.pieces} pieces
+                </strong>
+              )}
+            </p>
+            <p className="text-muted-foreground">
+              {mine.has(o.id)
+                ? "You added this"
+                : o.brought_by.who === "user"
+                  ? "In the file as added by hand"
+                  : `Proposed by ${o.brought_by.name}`}
+              . Seen {o.seen}
+              {old.includes(o.id) && <strong className="text-status-warn">, may have changed</strong>}.
+              {o.country && ` For ${o.country}.`}
+              {o.tax === "not_included" && " Tax comes on top."}
+              {(o.maker || o.part_number) && ` ${[o.maker, o.part_number].filter(Boolean).join(" ")}.`}
+            </p>
+            {o.differs && <p>Only similar: {o.differs}</p>}
+            {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
+            <Link to={o.link} />
+            <div className="flex flex-wrap gap-2">
+              {item.chosen === o.id ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={locked}
+                  onClick={() => void edit((i) => take(i, undefined))}
+                >
+                  Stop taking this one
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled={locked} onClick={() => void edit((i) => take(i, o.id))}>
+                  Take this one
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={locked}
+                onClick={() => void edit((i) => withoutOffer(i, o.id))}
+              >
+                Remove
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={supplyId}>How you get it</Label>
+          <select
+            id={supplyId}
+            aria-label={`How you get ${line.name}`}
+            className="h-8 rounded-lg border border-input bg-background px-2"
+            value={supply}
+            disabled={locked}
+            onChange={(e) => {
+              const by = e.target.value as "bought" | "have" | "printed";
+              void edit((i) => ({ ...i, supply: { by } }));
+            }}
+          >
+            <option value="bought">Buy it</option>
+            <option value="have">I have it</option>
+            {line.part && <option value="printed">Print it</option>}
+          </select>
+        </div>
+        {item?.supply.by === "printed" && (
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const amount = millionths(filament);
+              if (amount === undefined) return setWrong("Write the price like 20 or 19.50.");
+              setWrong("");
+              void edit((i) => ({
+                ...i,
+                supply: { by: "printed", per_kg: { millionths: amount, currency: list.currency } },
+              }));
+            }}
+          >
+            <Field label={`Filament, ${list.currency} for 1 kg`} value={filament} onChange={setFilament} width="w-44" />
+            <Button type="submit" variant="outline" disabled={locked}>
+              Use this price
+            </Button>
+          </form>
+        )}
+      </div>
+      {item?.supply.by === "printed" && item.supply.per_kg && (
+        <p className="text-muted-foreground">Filament at {moneyText(item.supply.per_kg)} a kilogram.</p>
+      )}
+      {wrong && <p role="alert">{wrong}</p>}
+      {supply === "bought" && (
+        <details className="mt-1" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer">Add a price for {line.name}</summary>
+          <AddOffer
+            line={key}
+            currency={list.currency}
+            locked={locked}
+            add={(o) => {
+              added(o.id);
+              return edit((i) => ({ ...i, offers: [...i.offers, o] }));
+            }}
+          />
+        </details>
+      )}
+    </li>
+  );
+}
+
+function AddItem({ list, save, locked }: { list: BuyingList; save: Save; locked: boolean }) {
+  const [name, setName] = useKept("buy:item:name", "");
+  const [each, setEach] = useKept("buy:item:each", "1");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const many = Number(each);
+    if (!name.trim() || !Number.isInteger(many) || many < 1 || many > 1_000_000) return;
+    const item: BuyingItem = {
+      id: newId(),
+      name: name.trim(),
+      each: many,
+      supply: { by: "bought" },
+      offers: [],
+    };
+    void save({ ...list, items: [...list.items, item] }).then((saved) => saved && setName(""));
+  };
+  return (
+    <form aria-label="Add something to buy" onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      <Field label="Something else, such as screws" value={name} onChange={setName} width="w-64" />
+      <Field label="For one product" value={each} onChange={setEach} />
+      <Button type="submit" variant="outline" disabled={locked}>
+        Add to the list
+      </Button>
+    </form>
+  );
+}
+
+function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
+  const { totals, unpriced, gone } = found.tally;
+  return (
+    <section aria-label="Total" className="rounded-lg border p-3">
+      {totals.length === 0 && <p>Nothing is priced yet.</p>}
+      {totals.map((total) => (
+        <div key={total.money.currency}>
+          <p className="text-lg font-medium tabular-nums">
+            {total.at_least ? "At least " : ""}
+            {moneyText(total.money)}
+          </p>
+          {total.delivery_unknown.length > 0 && <p>Delivery is not known for {total.delivery_unknown.join(", ")}.</p>}
+          {total.tax_on_top && <p>Tax comes on top of some of these prices.</p>}
+          {total.tax_unknown && <p>For some prices nobody knows whether tax is in them.</p>}
+        </div>
+      ))}
+      {unpriced > 0 && (
+        <p>
+          {unpriced} {unpriced === 1 ? "thing has" : "things have"} no price.
+        </p>
+      )}
+      {gone.length > 0 && <p>Not counted, because the part is gone: {gone.join(", ")}.</p>}
+      <p className="text-muted-foreground">
+        For {list.units} {list.units === 1 ? "product" : "products"}. These prices were seen on a page by whoever added
+        them. openform has not checked them, and buys nothing.
+      </p>
+    </section>
+  );
+}
+
+export function Buying() {
+  const { opened } = useProject();
+  const { found, problem, saving, save, read } = useBuying();
+  const [mine, setMine] = useKept("buy:mine", new Set<string>());
+  const readOnly = opened.access.mode === "read_only";
+  const locked = readOnly || saving;
+  const list = found?.list;
+  return (
+    <div className="flex flex-col gap-3">
+      {problem && (
+        <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
+          <p>{problem}</p>
+          <Button variant="outline" onClick={() => void read()}>
+            Read the list again
+          </Button>
+        </div>
+      )}
+      {found && (
+        <>
+          <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
+          {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
+          {list && (
+            <>
+              <Total found={found} list={list} />
+              <ul className="divide-y">
+                {found.tally.lines.map((line) => (
+                  <Line
+                    key={line.item ?? line.part}
+                    line={line}
+                    item={list.items.find((i) => i.id === line.item)}
+                    list={list}
+                    old={found.tally.old}
+                    elsewhere={found.tally.elsewhere}
+                    mine={mine}
+                    added={(id) => setMine((all) => new Set(all).add(id))}
+                    save={save}
+                    locked={locked}
+                  />
+                ))}
+              </ul>
+              <AddItem list={list} save={save} locked={locked} />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
