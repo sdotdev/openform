@@ -206,6 +206,8 @@ enum Goes {
     NotAllowed,
     /// The user has not said yes yet.
     Unanswered,
+    /// Well, once the test says so.
+    Late,
 }
 
 struct Running(Goes, End);
@@ -216,6 +218,10 @@ impl Command for Running {
             Goes::Well => Ok((true, "All is well.".into())),
             Goes::Badly => Ok((false, "The lid does not close.".into())),
             Goes::NotAllowed => Err(error(ErrorCode::NotAllowed, "You did not allow it.")),
+            Goes::Late => {
+                self.1.wait();
+                Ok((true, "All is well.".into()))
+            }
             Goes::Unanswered => {
                 self.1.wait();
                 Err(error(ErrorCode::Invalid, "It was closed."))
@@ -645,6 +651,40 @@ fn a_check_that_could_not_run_says_nothing_about_the_work() {
     stage.runner.settled(ask);
     stage.until("the end of the run", Stage::over);
     assert_eq!(stage.agents("a").len(), 1);
+}
+
+#[test]
+fn a_check_that_the_user_denied_is_not_asked_about_again_when_another_passes() {
+    let mut bench = Bench::new();
+    let both = vec![command("the lid fits"), command("it holds")];
+    bench.conditions("a", both);
+    let world = World::default();
+    let goes = [("the lid fits", Goes::NotAllowed), ("it holds", Goes::Late)];
+    let goes = goes.map(|(text, goes)| (text.to_owned(), goes));
+    *world.goes.lock().unwrap() = goes.into();
+    let stage = Stage::with(bench, world, &[("b", &[Act::Hang]), ("c", &[Act::Hang])]);
+    let of = |s: &Stage, wanted: &str| {
+        let all = s.world.commands.lock().unwrap();
+        let of = all.iter().filter(|(text, _)| text == wanted);
+        of.map(|(_, command)| command.clone()).collect::<Vec<_>>()
+    };
+    stage.until("a word to the user", |s| {
+        !s.world.problems.lock().unwrap().is_empty()
+    });
+    stage.until("the other", |s| of(s, "it holds").len() == 1);
+    of(&stage, "it holds")[0].1.come();
+    for _ in 0..20 {
+        stage.runner.changed();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(of(&stage, "the lid fits").len(), 1);
+    // With the user's word it is asked about again, and the other result still counts.
+    stage.world.goes.lock().unwrap().clear();
+    let work = stage.attempts("a").pop().unwrap().attempt.id;
+    stage.runner.settled(work);
+    stage.until("the merge", |s| s.state("a") == TaskState::Accepted);
+    assert_eq!(of(&stage, "the lid fits").len(), 2);
+    assert_eq!(of(&stage, "it holds").len(), 1);
 }
 
 #[test]

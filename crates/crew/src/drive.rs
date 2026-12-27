@@ -211,6 +211,9 @@ struct Merging {
     look: Look,
     /// These commands run, each on exactly this.
     checks: Vec<(PassCondition, String)>,
+    /// One of them could not run, so the user has the next word, however the others
+    /// come out.
+    held: bool,
 }
 
 impl Merging {
@@ -218,6 +221,7 @@ impl Merging {
         Self {
             look: Look::Now,
             checks: vec![],
+            held: false,
         }
     }
 }
@@ -390,18 +394,23 @@ impl Drive {
                 merging
                     .checks
                     .retain(|(c, of)| *c != condition || *of != seen);
-                if merging.checks.len() != before && !self.closing {
+                if merging.checks.len() == before {
+                    return Ok(());
+                }
+                merging.held = true;
+                if !self.closing {
                     let why = format!("\"{}\" was not checked. {why}", condition.text);
                     step.problems.push(CrewError::NotNow(why));
                 }
                 return Ok(());
             }
             News::Settled => {
-                // Checks that still run have their say first.
-                if let Some(merging) = self.merging.get_mut(id)
-                    && merging.checks.is_empty()
-                {
-                    merging.look = Look::Now;
+                if let Some(merging) = self.merging.get_mut(id) {
+                    merging.held = false;
+                    // Checks that still run have their say first.
+                    if merging.checks.is_empty() {
+                        merging.look = Look::Now;
+                    }
                 }
                 return Ok(());
             }
@@ -687,7 +696,7 @@ impl Drive {
         if merging.checks.len() == before {
             return Ok(());
         }
-        let all = merging.checks.is_empty();
+        let all = merging.checks.is_empty() && !merging.held;
         let by = ChangedBy::Openform;
         if let Err(e) = crew.checked(project, id, condition, seen, passed, &by, evidence, now) {
             // Something was put right meanwhile, or this could not be written down. So
