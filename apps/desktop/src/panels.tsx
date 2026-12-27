@@ -116,6 +116,7 @@ function BriefPanel() {
           onChange={(e) => session.type(e.target.value)}
           onBlur={() => void session.save()}
         />
+        <Requirements />
       </div>
     </Panel>
   );
@@ -213,12 +214,18 @@ function AddRequirement() {
   );
 }
 
-function RequirementsPanel() {
+function Requirements() {
   const { opened, state } = useProject();
   const { requirements } = opened.project;
   const readOnly = opened.access.mode === "read_only";
   return (
-    <Panel id="requirements" title="Requirements">
+    <section
+      id="panel-requirements"
+      tabIndex={-1}
+      aria-label="Requirements"
+      className="max-h-2/5 shrink-0 overflow-auto border-t pt-3"
+    >
+      <h2 className="font-medium">Requirements</h2>
       {requirements.length === 0 ? (
         <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
       ) : (
@@ -232,7 +239,7 @@ function RequirementsPanel() {
         </ul>
       )}
       {(!readOnly || state.requirement.text !== "") && <AddRequirement />}
-    </Panel>
+    </section>
   );
 }
 
@@ -248,18 +255,25 @@ const tone: Record<TaskState, Tone> = {
   cancelled: "idle",
 };
 
-function TasksPanel() {
+function Tasks({ team }: { team: boolean }) {
   const { opened } = useProject();
   const { tasks } = opened.project;
   return (
-    <Panel id="tasks" title="Tasks">
+    <section
+      id="panel-tasks"
+      tabIndex={-1}
+      aria-label="Tasks"
+      className={team ? "max-h-48 shrink-0 overflow-auto border-b pb-2" : undefined}
+    >
+      <h2 className="font-medium">Tasks</h2>
       {tasks.length === 0 ? (
         <>
           <Empty>
-            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
-            what the product must be.
+            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.
+            {team ? "" : " Until then, say what the product must be."}
           </Empty>
-          <ToBrief />
+          {/* Beside the agents, their view already offers the way. */}
+          {!team && <ToBrief />}
         </>
       ) : (
         <ul className="divide-y">
@@ -274,7 +288,7 @@ function TasksPanel() {
           ))}
         </ul>
       )}
-    </Panel>
+    </section>
   );
 }
 
@@ -294,11 +308,20 @@ function MaterialsPanel() {
 // The map brings a graph library, so it loads when the panel is first shown.
 const AgentsView = lazy(async () => ({ default: (await import("./AgentsPanel")).AgentsView }));
 
-function AgentsPanel() {
+function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
-    <Panel id="agents" title="Agents">
-      <Suspense fallback={<Empty>Loading the agents…</Empty>}>{feed && <AgentsView feed={feed} />}</Suspense>
+    <Panel id="agents" title="Team">
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <Tasks team={feed !== undefined} />
+        {feed && (
+          <div className="min-h-[28rem] flex-1">
+            <Suspense fallback={<Empty>Loading the agents…</Empty>}>
+              <AgentsView feed={feed} />
+            </Suspense>
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }
@@ -353,10 +376,8 @@ const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
 
 export const PANELS = [
   { id: "brief", title: "Brief", view: when(BriefPanel) },
-  { id: "tasks", title: "Tasks", view: when(TasksPanel) },
   { id: "parts", title: "Parts", view: when(PartsPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
-  { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
-  { id: "agents", title: "Agents", view: when(AgentsPanel) },
+  { id: "agents", title: "Team", view: when(TeamPanel) },
   { id: "view3d", title: "Model", view: when(ModelPanel) },
 ] as const;

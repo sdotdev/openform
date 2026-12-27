@@ -24,7 +24,7 @@ Flat sheets with hairlines and rounded corners (`--radius`). No pattern behind t
 
 ## Layout
 
-The chat takes 36% of the window and can be dragged. The product is one group of tabs: Model, Brief, Requirements, Parts, Materials, Tasks, Agents (`ORDER` in `apps/desktop/src/dock.ts`). A run stands under the model, in its tab. A new panel is a new tab.
+The chat takes 36% of the window and can be dragged. The product is one group of tabs: Model, Brief, Parts, Materials, Team (`ORDER` in `apps/desktop/src/dock.ts`). A run stands under the model, requirements under the brief, and tasks with the agents under Team. A new panel is a new tab.
 
 ## Words
 
