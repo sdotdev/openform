@@ -1,25 +1,30 @@
 #![allow(unsafe_code)]
 
 use std::io;
-use std::mem::{size_of, zeroed};
+use std::mem::{offset_of, size_of, zeroed};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+use windows_sys::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
-    SetInformationJobObject, TerminateJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
+    WaitForSingleObject,
 };
 
 use crate::{Ended, FORCE, Launcher, POLITE, Program, Rest, Running, StartError, State};
@@ -90,7 +95,10 @@ impl Drop for Handle {
 
 /// A box that holds a program and everything it ever starts. Windows ends them all
 /// when the last handle to it closes, which it also does when openform crashes.
-struct Job(OwnedHandle);
+struct Job {
+    job: OwnedHandle,
+    ending: Mutex<()>,
+}
 
 impl Job {
     fn new() -> io::Result<Self> {
@@ -101,68 +109,161 @@ impl Job {
             if job.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            let job = Self(OwnedHandle::from_raw_handle(job));
+            let job = Self {
+                job: OwnedHandle::from_raw_handle(job),
+                ending: Mutex::default(),
+            };
+            job.limit(false)?;
+            Ok(job)
+        }
+    }
+
+    /// Ends with openform, and lets nothing be added once it is `full`.
+    fn limit(&self, full: bool) -> io::Result<()> {
+        // SAFETY: the structure is plain numbers, and the system reads its size.
+        unsafe {
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if full {
+                limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+                limits.BasicLimitInformation.ActiveProcessLimit = 1;
+            }
             check(SetInformationJobObject(
-                job.0.as_raw_handle(),
+                self.job.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 (&raw const limits).cast(),
                 size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            ))?;
-            Ok(job)
+            ))
         }
     }
 
     fn hold(&self, child: &Child) -> io::Result<()> {
         // SAFETY: both handles are open.
-        check(unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), child.as_raw_handle()) })
+        check(unsafe { AssignProcessToJobObject(self.job.as_raw_handle(), child.as_raw_handle()) })
     }
 
     fn terminate(&self) {
         // SAFETY: the handle is open.
-        unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) };
+        unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) };
     }
 
-    /// Ends everything in the job. The system itself says when it is empty.
+    /// Ends everything in the job, and waits until all of it has ended.
+    ///
+    /// `TerminateJobObject` would be shorter, but it only asks. The job calls itself
+    /// empty at once, while its processes still finish what they had begun, such as
+    /// creating a file. So each process is ended and waited for by its own handle.
+    /// One that is ended that way stays in the list until it is over.
     fn end(&self) -> Rest {
         let end = Instant::now() + FORCE;
+        // Two at once would each see what the other had begun.
+        let _alone = self.ending.lock().unwrap_or_else(PoisonError::into_inner);
+        // What is already there may go on, and nothing can be added. Without this it
+        // still ends, only later.
+        let _ = self.limit(true);
+        let mut sure = true;
         loop {
-            self.terminate();
-            match self.members() {
-                Ok(left) if left.is_empty() => return Rest::Gone,
-                left if Instant::now() > end => return Rest::Left(left.unwrap_or_default()),
-                _ => {}
+            // A child that was being created comes in before its parent is over. The
+            // round before waited for the parent, so this list has the child.
+            let left = match self.members() {
+                Ok(left) if left.is_empty() => {
+                    return if sure { Rest::Gone } else { Rest::NotFound };
+                }
+                left => left.unwrap_or_default(),
+            };
+            let handles: Vec<OwnedHandle> = left
+                .iter()
+                .filter_map(|pid| match self.member(*pid) {
+                    Ok(found) => found,
+                    Err(_) => {
+                        sure = false;
+                        None
+                    }
+                })
+                .collect();
+            for process in &handles {
+                // SAFETY: the handle is open. It fails when the process is ending.
+                unsafe { TerminateProcess(process.as_raw_handle(), 1) };
             }
-            std::thread::sleep(Duration::from_millis(10));
+            if !sure {
+                // The job may end what openform may not open, but nobody can see when.
+                self.terminate();
+            }
+            let over = |process: &OwnedHandle| {
+                let left = end.saturating_duration_since(Instant::now());
+                // SAFETY: the handle is open.
+                let state = unsafe {
+                    WaitForSingleObject(process.as_raw_handle(), left.as_millis() as u32)
+                };
+                state == WAIT_OBJECT_0
+            };
+            // One that is not over has used up all the time there was.
+            let all_over = handles.iter().all(over);
+            if Instant::now() > end {
+                return match self.members() {
+                    Ok(left) if left.is_empty() && all_over && sure => Rest::Gone,
+                    left => Rest::Left(left.unwrap_or_default()),
+                };
+            }
+            if handles.is_empty() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
         }
     }
 
-    fn members(&self) -> io::Result<Vec<u32>> {
-        const MOST: usize = 256;
-        #[repr(C)]
-        struct List {
-            list: JOBOBJECT_BASIC_PROCESS_ID_LIST,
-            more: [usize; MOST],
-        }
-        // SAFETY: the structure is plain numbers, and the system writes at most its
-        // size. The ids follow one another from the first one in `list`.
+    /// Opens a process of this job. None when it is over, and its id may belong to
+    /// another by now.
+    fn member(&self, pid: u32) -> io::Result<Option<OwnedHandle>> {
+        let rights = PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+        // SAFETY: plain system calls. The handle is new, and closed by its owner.
         unsafe {
-            let mut all: List = zeroed();
-            let read = check(QueryInformationJobObject(
-                self.0.as_raw_handle(),
-                JobObjectBasicProcessIdList,
-                (&raw mut all).cast(),
-                size_of::<List>() as u32,
-                std::ptr::null_mut(),
-            ));
-            // With more than fit, it fails and still fills the list.
-            if all.list.NumberOfAssignedProcesses == 0 {
-                read?;
+            let process = OpenProcess(rights, 0, pid);
+            if process.is_null() {
+                let error = io::Error::last_os_error();
+                let over = error.raw_os_error() == Some(ERROR_INVALID_PARAMETER.cast_signed());
+                return if over { Ok(None) } else { Err(error) };
             }
-            let count = (all.list.NumberOfProcessIdsInList as usize).min(MOST);
-            let first = (&raw const all.list.ProcessIdList).cast::<usize>();
-            Ok((0..count).map(|n| *first.add(n) as u32).collect())
+            let process = OwnedHandle::from_raw_handle(process);
+            let mut ours = 0;
+            check(IsProcessInJob(
+                process.as_raw_handle(),
+                self.job.as_raw_handle(),
+                &raw mut ours,
+            ))?;
+            Ok((ours != 0).then_some(process))
+        }
+    }
+
+    /// Everything in the job.
+    fn members(&self) -> io::Result<Vec<u32>> {
+        // Two counts come first, and then the ids.
+        const FIRST: usize =
+            offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList) / size_of::<usize>();
+        let mut room = 256;
+        loop {
+            let mut all = vec![0_usize; FIRST + room];
+            // SAFETY: the list has room for the size given, and is aligned for it.
+            let read = check(unsafe {
+                QueryInformationJobObject(
+                    self.job.as_raw_handle(),
+                    JobObjectBasicProcessIdList,
+                    all.as_mut_ptr().cast(),
+                    (all.len() * size_of::<usize>()) as u32,
+                    std::ptr::null_mut(),
+                )
+            });
+            match read {
+                Err(e) if e.raw_os_error() == Some(ERROR_MORE_DATA.cast_signed()) => room *= 2,
+                Err(e) => return Err(e),
+                Ok(()) => {
+                    // SAFETY: the system has filled in the counts at the start.
+                    let count = unsafe {
+                        (*all.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>())
+                            .NumberOfProcessIdsInList
+                    };
+                    let ids = all[FIRST..].iter().take(count as usize);
+                    return Ok(ids.map(|pid| *pid as u32).collect());
+                }
+            }
         }
     }
 }
@@ -208,5 +309,40 @@ fn check(worked: i32) -> io::Result<()> {
         Err(io::Error::last_os_error())
     } else {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The job may not call itself empty while one of them is still ending.
+    #[test]
+    fn all_of_them_are_over_when_it_says_gone() {
+        let root = std::env::var_os("SYSTEMROOT").unwrap();
+        let ping = std::path::Path::new(&root).join("System32/ping.exe");
+        for _ in 0..5 {
+            let job = Job::new().unwrap();
+            // More than the first list has room for.
+            let mut all: Vec<Child> = (0..300)
+                .map(|_| {
+                    let child = Command::new(&ping)
+                        .args(["-n", "60", "127.0.0.1"])
+                        .stdout(Stdio::null())
+                        .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
+                        .spawn()
+                        .unwrap();
+                    job.hold(&child).unwrap();
+                    child
+                })
+                .collect();
+            assert_eq!(job.members().unwrap().len(), all.len());
+            let rest = job.end();
+            let going = all
+                .iter_mut()
+                .filter_map(|c| c.try_wait().unwrap().is_none().then(|| c.id()))
+                .count();
+            assert_eq!((rest, going), (Rest::Gone, 0));
+        }
     }
 }

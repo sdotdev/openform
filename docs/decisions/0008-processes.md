@@ -16,7 +16,7 @@ A stop first closes the program's input and asks it to end (on Windows, only the
 
 `Ended::rest` never says more than is known:
 
-- **`Gone`:** the system itself says that nothing is left. On Windows the job is empty. On Linux every orphan becomes a child of the supervisor, and the supervisor has no children any more.
+- **`Gone`:** the system itself says that nothing is left. On Windows the end of each process was waited for, and after that the job is empty. The job alone does not count, because it calls itself empty while its processes still finish what they had begun. On Linux every orphan becomes a child of the supervisor, and the supervisor has no children any more.
 - **`NotFound`:** nothing more was found, but nobody can vouch for it. This is always so on macOS, and on Linux when the supervisor was lost.
 - **`Left`:** something is still running after 5 seconds, with the process ids that could be seen. Whoever stops a program shows it. The supervisor goes on ending it for as long as it takes, looking less and less often. If the supervisor was lost, the next start does it.
 
