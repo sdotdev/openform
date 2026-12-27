@@ -110,6 +110,9 @@ pub struct Habits {
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
+    /// The first main version that openform's rules were not tried with. They may do
+    /// nothing there, so it is not used.
+    pub too_new: Option<u64>,
 }
 
 /// The place of a tool's name in programs that give it no other.
@@ -732,6 +735,17 @@ impl Acp {
             version: owned(&agent["version"]).or_else(|| owned(&result["_meta"]["agentVersion"])),
             can_resume,
         }));
+        let version = text(agent, "version");
+        let main = version.trim_start_matches('v').split('.').next();
+        let main = main.and_then(|n| n.parse::<u64>().ok());
+        if let (Some(first), Some(main)) = (self.habits.too_new, main)
+            && main >= first
+        {
+            return self.unusable(
+                ProblemKind::Other,
+                format!("This is version {version} of the agent program. openform does not yet know that its rules for asking you hold there, so it did not start a session. Install a version before {first}.0."),
+            );
+        }
         if self.account.is_none() {
             self.account_is(AccountStatus::NotReported);
         }
