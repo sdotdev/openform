@@ -3,7 +3,7 @@ import { useContext, useEffect, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { TwinContext } from "./context";
 import { TwinStore } from "./store";
-import { supply } from "./supply";
+import { coreSupply } from "./supply";
 
 const worker = () =>
   // The twin's WorkerLike is narrower than the DOM's type, though a Worker fits it.
@@ -15,7 +15,7 @@ export function useTwin() {
   if (!holder) throw new Error("a twin panel was shown outside a project");
   let store = holder.store as TwinStore | undefined;
   if (!store) {
-    const made = new TwinStore(supply, worker);
+    const made = new TwinStore(coreSupply(holder.ask), worker);
     store = made;
     holder.store = made;
     holder.dispose = () => {

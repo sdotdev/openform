@@ -2,7 +2,7 @@
 // while the user moves between them, and pauses when none of them is on screen.
 import type { Project, Simulation } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
-import type { TwinSupply } from "./supply";
+import type { Read, TwinSupply } from "./supply";
 
 export interface TwinState {
   simulation: Simulation | undefined;
@@ -14,6 +14,8 @@ export interface TwinState {
   /** In words, ready to show. */
   error: string | undefined;
   shapes: Shapes;
+  /** Why a part's shape could not be read. */
+  unread: Read["failed"];
 }
 
 /** How often the words on screen follow a running twin. The 3D view gets every frame. */
@@ -36,7 +38,7 @@ const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks, ...re
   JSON.stringify(records);
 
 export class TwinStore {
-  #state: TwinState = { ...empty, simulation: undefined, speed: 1, shapes: {} };
+  #state: TwinState = { ...empty, simulation: undefined, speed: 1, shapes: {}, unread: {} };
   #listeners = new Set<() => void>();
   #frames = new Set<() => void>();
   #project: Project | undefined;
@@ -86,10 +88,10 @@ export class TwinStore {
     this.#made = now;
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];
-    this.#set({ ...empty, simulation, shapes: {} });
+    this.#set({ ...empty, simulation, shapes: {}, unread: {} });
     const generation = this.#generation;
     this.supply.shapes(project).then(
-      (shapes) => generation === this.#generation && this.#set({ shapes }),
+      ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
       (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
     );
   }
@@ -142,7 +144,7 @@ export class TwinStore {
     this.#set({ opening: true, error: undefined });
     try {
       const firmware = await this.supply.firmware(project, simulation);
-      const shapes = await this.supply.shapes(project);
+      const { solids: shapes, closeness } = await this.supply.shapes(project);
       if (generation !== this.#generation) return undefined;
       const client: TwinClient = new TwinClient(this.worker(), {
         frame: (frame, pace) => {
@@ -168,7 +170,7 @@ export class TwinStore {
       const { frame } = this.#state;
       const again = frame && !this.#finished(frame) ? frame.seconds : 0;
       this.#until = again;
-      client.open({ project, simulation, firmware, shapes });
+      client.open({ project, simulation, firmware, shapes, closeness });
       for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
       if (again === 0) this.#set({ frame: undefined });
       return client;

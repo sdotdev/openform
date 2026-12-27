@@ -32,6 +32,8 @@ export function Run() {
         ]
       : [],
   );
+  // Nothing may say that there is no clash for these.
+  const unchecked = (frame?.contact_unsure ?? []).map(piece).join(", ");
   const touches = (frame?.touches ?? [])
     .filter((t) => t.now)
     .map((t) => ({ text: `${t.pieces.map(piece).join(" touches ")}.`, pieces: t.pieces }));
@@ -139,7 +141,9 @@ export function Run() {
           Problems
         </h2>
         {problems.length + stops.length + touches.length === 0 ? (
-          <p className="text-muted-foreground">{frame ? "None found so far." : "Nothing has run yet."}</p>
+          <p className="text-muted-foreground">
+            {!frame ? "Nothing has run yet." : unchecked ? "No other problem found so far." : "None found so far."}
+          </p>
         ) : (
           <ul className="mt-1 grid gap-2">
             {problems.map((p) => (
@@ -165,6 +169,7 @@ export function Run() {
             ))}
           </ul>
         )}
+        {unchecked && <p className="text-status-warn">Contact was not checked for: {unchecked}.</p>}
       </section>
       {frame && Object.keys(frame.readings).length > 0 && (
         <section aria-labelledby="readings">
