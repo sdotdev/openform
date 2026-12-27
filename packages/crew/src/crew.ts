@@ -360,10 +360,10 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
 const opened = (a: Agent, e: Event) => [...(a.turns ?? []).filter((t) => t !== turnKey(e)), turnKey(e)];
 
 function change(crew: Crew, e: Event): Crew {
-  const put = (a: Agent, more: Partial<Crew> = {}): Crew => ({
+  const put = (a: Agent, more: Partial<Crew> = {}, agents = crew.agents): Crew => ({
     ...crew,
     ...more,
-    agents: new Map(crew.agents).set(a.id, { ...a, status: statusOf(a) }),
+    agents: new Map(agents).set(a.id, { ...a, status: statusOf(a) }),
   });
   if (e.kind === "agent.joined" && e.agent_id) {
     const p = e.payload;
@@ -411,10 +411,18 @@ function change(crew: Crew, e: Event): Crew {
         reason: undefined,
         waitsFor: [],
       };
+      // Work handed in earlier is no longer waiting for a review, now that the task is being done again.
+      const agents = new Map(crew.agents);
+      for (const b of agents.values())
+        if (b.id !== a.id && b.task?.id === id && b.task.state === "submitted") {
+          const next = { ...b, task: undefined, lastTool: undefined };
+          agents.set(b.id, { ...next, status: statusOf(next) });
+        }
       // The last result and the last trouble belong to the attempt before.
       return put(
         { ...a, task, lastTool: undefined, trouble: undefined, usage: undefined },
         { tasks: crew.tasks.with(id, { title, attemptId, agentId: a.id }) },
+        agents,
       );
     }
     case "attempt.ended": {

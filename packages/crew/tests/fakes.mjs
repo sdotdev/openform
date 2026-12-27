@@ -68,6 +68,7 @@ const fakes = [
     'if (state === "failed") return "done";',
   ],
   ["status: work nobody has checked reads Done", "src/crew.ts", 'return "review";', 'return "done";'],
+  ["status: still waiting for a review that will not come", "src/crew.ts", 'b.task.state === "submitted"', "!b.task"],
   ["status: work sent back reads Failed", "src/crew.ts", 'return "returned";', 'return "failed";'],
   ["status: failed reads Done in the word only", "src/crew.ts", 'failed: "Failed",', 'failed: "Done",'],
   ["status: every mark reads Working", "src/StatusMark.tsx", "{statusLabel[status]}", "{statusLabel.working}"],

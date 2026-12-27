@@ -221,6 +221,13 @@ describe("attempts, merges and the end of a run", () => {
     expect([shown(back)[0], shown(back)[2]]).toEqual(["Sent back", "The lid touches"]);
     expect(shown(working().tried("interrupted").state("accepted").crew())[0]).toBe("Interrupted");
   });
+  it("ends the wait for a review when someone else starts on the task again", () => {
+    const r = working().tried("submitted").join("bo", "Bo");
+    r.task("Other", { agent_id: "bo", task_id: "t2" });
+    expect(r.agent().status, "another task changes nothing").toBe("review");
+    r.task("Cut the lid", { agent_id: "bo", attempt_id: "try-2" });
+    expect([shown(r.crew()), r.agent("bo").status]).toEqual([["Ready", "ready", "No task yet"], "working"]);
+  });
   it("finds who has a task from an event that names no agent", () => {
     const r = working().state("blocked");
     delete r.events.at(-1)?.agent_id;
