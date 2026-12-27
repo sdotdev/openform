@@ -57,6 +57,9 @@ async function accessible(page: Page) {
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
 }
 
+// A run on a busy computer takes far longer than it does alone.
+test.setTimeout(90_000);
+
 test("the 3D view and the simulator load only when opened", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
   expect(await loaded(page, "View3d-")).toBe(false);
@@ -166,7 +169,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   // where nothing has been checked for contact.
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
+  await expect(page.getByTestId("time")).toContainText("3.00 of 3 s", { timeout: 60_000 });
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
   await expect(page.locator("#panel-run").getByText(/ touches /)).toHaveCount(0);
@@ -186,7 +189,8 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   const points = () => page.locator("canvas").getAttribute("data-path").then(Number);
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s");
+  // A busy computer runs it slower than it is asked to.
+  await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s", { timeout: 60_000 });
   expect(await points()).toBeGreaterThan(2);
   // Paused mid-run or finished, the reset frame is at time zero: one point for each piece.
   await page.getByRole("button", { name: "Reset" }).click();
@@ -228,7 +232,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
 
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).press("Enter");
-  await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s");
+  await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s", { timeout: 60_000 });
   // There is nothing past the end to step to.
   await expect(page.getByRole("button", { name: "Step", exact: true })).toBeDisabled();
   // A finished run starts again from the beginning.

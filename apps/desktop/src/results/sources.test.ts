@@ -71,7 +71,8 @@ it("keeps the version of the firmware that ran, also when there is a newer one",
     return "sources" in tested && tested.sources.find((s) => s.source.from === "artifact")?.revision;
   };
   expect(await revision(project)).toBe(await revisionOf(first));
-  expect(await revision(example)).toMatch(/^was /);
+  // Nor does it take the folder's word for what is newest: another program can have added one since the project was read.
+  expect(await revision(example)).toBe(await revisionOf(first));
 });
 
 it("finds what was added since, and says it in the user's words", () => {

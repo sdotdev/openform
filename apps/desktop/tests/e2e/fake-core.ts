@@ -140,10 +140,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
             },
           });
-        const revisionNow = (source: SourceRef) => {
+        const sha256Of = async (bytes: Uint8Array<ArrayBuffer>) =>
+          [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        const revisionNow = async (source: SourceRef) => {
           if (source.from === "file") return undefined;
-          if (source.from === "artifact")
-            return opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files[0]?.sha256;
+          if (source.from === "artifact") {
+            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files;
+            return sha256Of(new TextEncoder().encode(files?.map((f) => `${f.sha256} ${f.path}\n`).join("")));
+          }
           const { target, fields } = source;
           if (!("id" in target)) return target.record;
           if (!fields.length) return `${target.record}-${target.id}`;
@@ -241,7 +247,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "look_up_sources":
             return done({
               answer: "sources",
-              value: request.args.sources.map((source: SourceRef) => ({ source, revision: revisionNow(source) })),
+              value: await Promise.all(
+                request.args.sources.map(async (source: SourceRef) => ({
+                  source,
+                  revision: await revisionNow(source),
+                })),
+              ),
             });
           case "save_result": {
             const { files, id, name, kind, about, tool, sources } = request.args.result;
@@ -255,8 +266,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 content.as === "text"
                   ? new TextEncoder().encode(content.content)
                   : Uint8Array.from(atob(content.content), (c) => c.charCodeAt(0));
-              const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-              const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+              const sha256 = await sha256Of(bytes);
               contents.set(sha256, content);
               stored.push({ path, bytes: bytes.length, sha256 });
             }
@@ -282,13 +292,18 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "list_out_of_date":
             return done({
               answer: "out_of_date",
-              value: opened.project.artifacts.flatMap((a) => {
-                const because = (a.versions.at(-1)?.sources ?? []).flatMap(({ source, revision }) => {
-                  if (source.from === "file") return [];
-                  return revisionNow(source) === revision ? [] : [{ cause: "changed", source }];
-                });
-                return because.length ? [{ artifact_id: a.id, because }] : [];
-              }),
+              value: (
+                await Promise.all(
+                  opened.project.artifacts.map(async (a) => {
+                    const because = [];
+                    for (const { source, revision } of a.versions.at(-1)?.sources ?? []) {
+                      if (source.from !== "file" && (await revisionNow(source)) !== revision)
+                        because.push({ cause: "changed", source });
+                    }
+                    return because.length ? [{ artifact_id: a.id, because }] : [];
+                  }),
+                )
+              ).flat(),
             });
           case "start_session":
           case "resume_session":

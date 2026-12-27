@@ -86,8 +86,8 @@ export async function lookUp(ask: Ask, opened: OpenedProject, simulation: Simula
     const versions = project.artifacts.find((a) => a.id === firmware.artifact_id)?.versions;
     const used = versions?.find((v) => v.version === firmware.version);
     const source = sources.find(({ source: s }) => s.from === "artifact" && s.artifact_id === firmware.artifact_id);
-    // The run names the version of its firmware, which can be an older one.
-    if (used && source && used !== versions?.at(-1)) source.revision = await revisionOf(used);
+    // The run names the version of its firmware. The folder can have a newer one, that this screen has not read yet.
+    if (used && source) source.revision = await revisionOf(used);
   }
   return { sources };
 }
