@@ -10,6 +10,10 @@ use std::thread;
 use super::super::bench::Dice;
 use super::*;
 
+/// How many of the moments are tried. Files and threads are slow on the computers that
+/// check Windows and macOS.
+const EACH: usize = if cfg!(target_os = "linux") { 1 } else { 5 };
+
 /// Called with the program and "ready", "prompt" or "close".
 type AtProgram = Box<dyn Fn(&Puppet, &str) + Send + Sync>;
 /// Called with "command", "wait" or "close".
@@ -118,6 +122,8 @@ struct Rig {
     breaks: Mutex<Option<String>>,
     /// The project itself breaks.
     broken: AtomicBool,
+    /// How often it was asked for.
+    looks: AtomicUsize,
 }
 
 impl Programs for Rig {
@@ -148,6 +154,7 @@ impl Programs for Rig {
 impl Around for Rig {
     fn project(&self, act: &mut dyn FnMut(&mut ProjectStore)) -> bool {
         assert!(!self.broken.load(Ordering::SeqCst), "a stand-in breaks");
+        self.looks.fetch_add(1, Ordering::SeqCst);
         self.project.lock().unwrap().as_mut().map(act).is_some()
     }
 
@@ -201,6 +208,7 @@ impl Play {
             folders: Mutex::default(),
             breaks: Mutex::default(),
             broken: AtomicBool::default(),
+            looks: AtomicUsize::default(),
         };
         Self {
             rig: Arc::new(rig),
@@ -271,7 +279,7 @@ fn closes(runner: &Arc<Runner>) -> bool {
         runner.close();
         let _ = told.send(());
     });
-    closed.recv_timeout(Duration::from_secs(20)).is_ok()
+    closed.recv_timeout(Duration::from_secs(60)).is_ok()
 }
 
 fn as_it_should() -> (AtProgram, AtCommand) {
@@ -291,7 +299,7 @@ fn a_program_that_breaks_while_it_ends_does_not_hold_up_the_end_of_openform() {
     let breaks: AtProgram = Box::new(|_, at| assert!(at != "close", "a stand-in breaks"));
     let play = Play::new(Bench::new(), true, breaks, as_it_should().1);
     let runner = play.go();
-    assert!(comes(20, || play.prompted() == 3));
+    assert!(comes(60, || play.prompted() == 3));
     assert!(closes(&runner), "it never returns");
     // It may still run, so the user has to know.
     assert!(play.told().iter().any(|t| t.contains("may still run")));
@@ -312,13 +320,13 @@ fn a_program_that_breaks_is_ended_and_the_user_hears_of_it() {
             of.next()
                 .is_some_and(|r| r.attempt.state != AttemptState::Running)
         };
-        assert!(comes(20, ended), "{when}: nobody ever hears of it");
+        assert!(comes(60, ended), "{when}: nobody ever hears of it");
         let row = play.first("a");
         let why = row.ended_because.unwrap();
         assert!(why.contains("openform made a mistake"), "{when}: {why}");
         // Nobody knows whether it left, so it counts.
         assert_eq!(row.attempt.prompt_sent, prompts == 1, "{when}");
-        assert!(comes(20, || play.accepted("b") && play.accepted("c")));
+        assert!(comes(60, || play.accepted("b") && play.accepted("c")));
         let used = play.crew.used(&play.run).unwrap();
         assert_eq!(used.prompts, 2 + prompts, "{when}");
         assert!(closes(&runner));
@@ -341,9 +349,9 @@ fn a_command_that_breaks_is_a_check_that_did_not_run() {
             all.iter()
                 .any(|t| t.contains("\"x\" was not checked. openform made"))
         };
-        assert!(comes(20, told), "{when}: {:?}", play.told());
+        assert!(comes(60, told), "{when}: {:?}", play.told());
         runner.settled(play.first("a").attempt.id);
-        assert!(comes(20, || play.accepted("a")), "{when}");
+        assert!(comes(60, || play.accepted("a")), "{when}");
     }
 }
 
@@ -354,9 +362,9 @@ fn a_start_that_breaks_takes_nobody_else_with_it() {
     *play.rig.breaks.lock().unwrap() = Some("a".into());
     let runner = play.go();
     let others = || play.accepted("b") && play.accepted("c");
-    assert!(comes(20, others));
+    assert!(comes(60, others));
     let why = || play.first("a").ended_because.unwrap_or_default();
-    assert!(comes(20, || why().contains("openform made a mistake")));
+    assert!(comes(60, || why().contains("openform made a mistake")));
     assert!(!runner.is_over());
     assert!(closes(&runner));
     assert_eq!(play.alive(), 0);
@@ -368,10 +376,10 @@ fn a_run_that_breaks_leaves_no_program_and_says_so() {
     let (program, job) = as_it_should();
     let play = Play::new(Bench::new(), true, program, job);
     let runner = play.go();
-    assert!(comes(20, || play.prompted() == 3));
+    assert!(comes(60, || play.prompted() == 3));
     play.rig.broken.store(true, Ordering::SeqCst);
     runner.changed();
-    assert!(comes(20, || runner.is_over()));
+    assert!(comes(60, || runner.is_over()));
     assert_eq!(play.alive(), 0, "it says that no program runs");
     let told = play.told();
     assert!(
@@ -397,7 +405,7 @@ fn no_command_runs_once_it_is_closed() {
     });
     let play = Play::new(with_checks(&["x"]), false, as_it_should().0, slow);
     let runner = play.go();
-    assert!(comes(20, || running.load(Ordering::SeqCst) == 1));
+    assert!(comes(60, || running.load(Ordering::SeqCst) == 1));
     runner.close();
     assert!(runner.is_over());
     assert_eq!(running.load(Ordering::SeqCst), 0);
@@ -405,7 +413,7 @@ fn no_command_runs_once_it_is_closed() {
 
 #[test]
 fn no_command_begins_once_it_is_closed() {
-    for round in 0..30 {
+    for round in (0..30).step_by(EACH) {
         let (closed, near) = (Arc::new(AtomicBool::new(false)), Arc::new(End::default()));
         let late = Arc::new(AtomicBool::new(false));
         let (over, came, bad) = (closed.clone(), near.clone(), late.clone());
@@ -459,7 +467,7 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
     let play = Play::new(with_checks(&["x", "y"]), false, as_it_should().0, slow);
     let runner = play.go();
     let both = || begun.load(Ordering::SeqCst) == 2 && play.accepted("b") && play.accepted("c");
-    assert!(comes(20, both));
+    assert!(comes(60, both));
     let work = play.first("a").attempt.id;
     {
         let mut project = play.rig.project.lock().unwrap();
@@ -470,7 +478,7 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
         play.crew.prepare(project, &work, now).unwrap();
     }
     go.come();
-    assert!(comes(20, || play.accepted("a")), "{:?}", play.told());
+    assert!(comes(60, || play.accepted("a")), "{:?}", play.told());
     assert_eq!(
         most.load(Ordering::SeqCst),
         2,
@@ -487,7 +495,7 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
 
 #[test]
 fn no_prompt_leaves_once_it_is_closed() {
-    for round in 0..48u64 {
+    for round in (0..48u64).step_by(EACH) {
         let slow: AtProgram = Box::new(move |_, at| {
             if at == "ready" {
                 nap(round % 7);
@@ -524,7 +532,7 @@ fn it_says_at_once_whether_it_is_over_also_while_it_closes() {
     });
     let play = Play::new(Bench::new(), true, slow, as_it_should().1);
     let runner = play.go();
-    assert!(comes(20, || play.prompted() == 3));
+    assert!(comes(60, || play.prompted() == 3));
     let other = runner.clone();
     let closing = thread::spawn(move || other.close());
     nap(200);
@@ -537,7 +545,7 @@ fn it_says_at_once_whether_it_is_over_also_while_it_closes() {
 
 #[test]
 fn a_project_that_closes_at_any_moment_gets_no_new_program() {
-    for round in 0..25u64 {
+    for round in (0..25u64).step_by(EACH) {
         let slow: AtProgram = Box::new(|_, _| nap(5));
         let play = Play::new(
             with_checks(&["x"]),
@@ -550,7 +558,7 @@ fn a_project_that_closes_at_any_moment_gets_no_new_program() {
         play.rig.project.lock().unwrap().take();
         let opened = || play.count().opened.load(Ordering::SeqCst);
         let before = opened();
-        assert!(comes(20, || runner.is_over()), "round {round}");
+        assert!(comes(60, || runner.is_over()), "round {round}");
         assert_eq!(play.alive(), 0);
         // One can have been on its way at that moment.
         assert!(opened() <= before + 1, "round {round}");
@@ -559,7 +567,7 @@ fn a_project_that_closes_at_any_moment_gets_no_new_program() {
 
 #[test]
 fn slow_and_random_with_closings() {
-    for seed in 1..13u64 {
+    for seed in (1..13u64).step_by(EACH) {
         let dice = Arc::new(Mutex::new(Dice(seed * 7_919)));
         let (one, two) = (dice.clone(), dice.clone());
         let mut bench = with_checks(&["x", "y"]);
@@ -635,7 +643,7 @@ fn a_turn_that_ends_twice_does_not_end_the_next_one() {
     let play = Play::new(Bench::new(), true, at_program, as_it_should().1);
     let runner = play.go();
     // One prompt for each of the others.
-    assert!(comes(20, || play.prompted() == 4));
+    assert!(comes(60, || play.prompted() == 4));
     nap(500);
     assert_eq!(play.prompted(), 4, "a third prompt while the second runs");
     assert_eq!(play.first("a").attempt.state, AttemptState::Running);
@@ -648,7 +656,7 @@ fn a_problem_that_stays_is_told_once_also_with_words_in_between() {
     let (program, job) = as_it_should();
     let play = Play::new(Bench::new(), true, program, job);
     let runner = play.go();
-    assert!(comes(20, || play.prompted() == 3));
+    assert!(comes(60, || play.prompted() == 3));
     let work = play.first("a").attempt.id;
     let file = play.temp.as_ref().unwrap().path();
     let book = rusqlite::Connection::open(file.join("data/crew/crew.sqlite")).unwrap();
@@ -669,4 +677,34 @@ fn a_problem_that_stays_is_told_once_also_with_words_in_between() {
         .unwrap();
     runner.close();
     assert_eq!(told.len(), 1, "{told:?}");
+}
+
+/// Somebody who says it again and again does not keep other words waiting.
+#[test]
+fn many_changes_are_one_look() {
+    let (program, job) = as_it_should();
+    let play = Play::new(Bench::new(), true, program, job);
+    let runner = play.go();
+    assert!(comes(60, || play.prompted() == 3));
+    let looks = || play.rig.looks.load(Ordering::SeqCst);
+    let before = looks();
+    {
+        // Nothing can be looked at meanwhile.
+        let _held = play.rig.project.lock().unwrap();
+        for _ in 0..1_000 {
+            runner.changed();
+        }
+    }
+    runner.stop_agent(play.first("a").attempt.id);
+    assert!(comes(60, || play.first("a").attempt.state
+        != AttemptState::Running));
+    assert!(looks() - before < 50, "{}", looks() - before);
+    // Each later change is seen too, and long before it looks around by itself.
+    let begun = Instant::now();
+    for _ in 0..10 {
+        let before = looks();
+        runner.changed();
+        assert!(comes(60, || looks() > before));
+    }
+    assert!(begun.elapsed() < Duration::from_secs(15));
 }

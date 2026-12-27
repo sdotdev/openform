@@ -141,6 +141,8 @@ pub trait Around: Send + Sync + 'static {
 /// Keeps one run going until it is over or this is closed. Dropping it closes it.
 pub struct Runner {
     words: Sender<Word>,
+    /// Somebody said already that something changed, and it was not looked at yet.
+    changed: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
     over: Arc<AtomicBool>,
 }
@@ -158,6 +160,7 @@ impl Runner {
         let (words, came) = channel();
         let over = Arc::new(AtomicBool::new(false));
         let ended = over.clone();
+        let changed = Arc::new(AtomicBool::new(false));
         let work = Work {
             crew,
             run,
@@ -165,6 +168,7 @@ impl Runner {
             programs,
             around,
             words: words.clone(),
+            changed: changed.clone(),
             hands: BTreeMap::new(),
             checks: vec![],
             waiting: vec![],
@@ -180,6 +184,7 @@ impl Runner {
             .map_err(|e| CrewError::NotNow(format!("The run could not begin. {e}")))?;
         Ok(Self {
             words,
+            changed,
             thread: Mutex::new(Some(thread)),
             over,
         })
@@ -188,7 +193,10 @@ impl Runner {
     /// The user changed something: paused, stopped or resumed the run, raised a limit,
     /// or decided about a task. Without this it is seen a few seconds later.
     pub fn changed(&self) {
-        self.say(Word::Changed);
+        // One look sees all changes. More would only keep other words waiting.
+        if !self.changed.swap(true, Ordering::SeqCst) {
+            self.say(Word::Changed);
+        }
     }
 
     /// The user settled something about this work. See [`News::Settled`].
@@ -325,6 +333,7 @@ struct Work {
     programs: Arc<dyn Programs>,
     around: Arc<dyn Around>,
     words: Sender<Word>,
+    changed: Arc<AtomicBool>,
     hands: BTreeMap<AttemptId, Hand>,
     /// Each stays until its command is gone.
     checks: Vec<(Check, Arc<Mutex<Slot>>)>,
@@ -452,7 +461,11 @@ impl Work {
                 };
                 self.tell(&attempt, news);
             }
-            Word::Changed => self.tick(),
+            Word::Changed => {
+                // Whatever changes from here on is looked at once more.
+                self.changed.store(false, Ordering::SeqCst);
+                self.tick();
+            }
             Word::Settled(id) => self.tell(&id, News::Settled),
             Word::Stop(id) => {
                 let step = self.drive.stop_agent(&id);
