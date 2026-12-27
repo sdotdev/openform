@@ -4,7 +4,8 @@ import { fakeCore } from "./fake-core";
 
 const list = [
   { provider: "codex", title: "Codex" },
-  { provider: "claude", title: "Claude Code", canSignIn: false, state: "not_installed" },
+  { provider: "claude", title: "Claude Code", canSignIn: false, state: "signed_out" },
+  { provider: "opencode", title: "OpenCode", state: "not_installed" },
   { provider: "grok", title: "Grok Build", on: false, state: "ready", offWhy: "Its terms were not read." },
   { provider: "gemini", title: "Gemini (Antigravity)", crew: { plan: false, why: "The risk is to your account." } },
 ];
@@ -91,7 +92,7 @@ test("how it is paid for, and whether a crew may use the plan, are the user's ch
 test("a program that signs in only by itself has no key for it, and failures are said", async ({ page }) => {
   await open(page);
   await expect(card(page, "Claude Code").getByRole("button", { name: /Sign in/ })).toHaveCount(0);
-  await expect(card(page, "Claude Code").getByRole("button", { name: /Test with/ })).toHaveCount(0);
+  await expect(card(page, "OpenCode").getByRole("button", { name: /Sign in|Test with/ })).toHaveCount(0);
   await page.evaluate(() => Object.assign(window.openformConnections ?? {}, { refuse: "signIn" }));
   const codex = card(page, "Codex");
   await codex.getByRole("button", { name: "Sign in: Codex" }).press("Enter");
