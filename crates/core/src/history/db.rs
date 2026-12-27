@@ -18,7 +18,7 @@ pub const FORMAT: i64 = 1;
 /// "opfm", so that another program's database is never taken for a history.
 const APPLICATION: i64 = 0x6f70_666d;
 /// How long to wait for another program to let go of the file.
-pub const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 5000 });
+const PATIENCE: Duration = Duration::from_secs(5);
 
 /// The event is kept as its JSON, whole, so a new kind needs no change here and
 /// a kind this version cannot read is not lost. The other columns are only what

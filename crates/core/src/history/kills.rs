@@ -14,6 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -275,8 +276,19 @@ fn old_project(root: &Path) -> PathBuf {
     old
 }
 
-/// Starts the process, ends it after a while, and takes in what it said.
-fn kill_after(wait: Duration, root: &Path, confirmed: &mut Confirmed, tally: &mut Tally) {
+/// When to end the process.
+#[derive(Clone, Copy)]
+enum When {
+    /// This long after it was started.
+    Starting(Duration),
+    /// This long after it began to work. Some machines need seconds to get there.
+    Working(Duration),
+}
+
+/// Starts the process, ends it after a while, and takes in what it said. Gives
+/// how long it took to begin its work, if it came to that.
+fn kill(when: When, root: &Path, confirmed: &mut Confirmed, tally: &mut Tally) -> Option<Duration> {
+    let begun = Instant::now();
     let mut process = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "history::kills::process", "--test-threads=1"])
         .env("OPENFORM_KILL_TEST", root)
@@ -285,16 +297,33 @@ fn kill_after(wait: Duration, root: &Path, confirmed: &mut Confirmed, tally: &mu
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let mut out = process.stdout.take().unwrap();
+    let mut out = BufReader::new(process.stdout.take().unwrap());
     let mut errors = process.stderr.take().unwrap();
     // It must be read all the time, or the process would wait for us.
-    let said = thread::scope(|s| {
+    let (tell_ready, ready) = mpsc::channel();
+    let (said, took) = thread::scope(|s| {
         let said = s.spawn(move || {
-            let mut said = Vec::new();
-            out.read_to_end(&mut said).unwrap();
-            String::from_utf8(said).unwrap()
+            let mut said = String::new();
+            let mut line = 0;
+            while out.read_line(&mut said).unwrap() > 0 {
+                if said[line..].contains("~interrupted ") {
+                    let _ = tell_ready.send(begun.elapsed());
+                }
+                line = said.len();
+            }
+            said
         });
-        thread::sleep(wait);
+        let took = match when {
+            When::Starting(wait) => {
+                thread::sleep(wait);
+                None
+            }
+            When::Working(wait) => {
+                let took = ready.recv_timeout(Duration::from_secs(60)).ok();
+                thread::sleep(wait);
+                took
+            }
+        };
         assert!(
             process.try_wait().unwrap().is_none(),
             "it ended by itself: {}\n{}",
@@ -307,7 +336,7 @@ fn kill_after(wait: Duration, root: &Path, confirmed: &mut Confirmed, tally: &mu
         );
         process.kill().unwrap();
         process.wait().unwrap();
-        said.join().unwrap()
+        (said.join().unwrap(), took)
     });
     tally.kills += 1;
     let (mut opened, mut upgraded) = (false, false);
@@ -352,6 +381,7 @@ fn kill_after(wait: Duration, root: &Path, confirmed: &mut Confirmed, tally: &mu
     tally.before_open += usize::from(!opened);
     tally.in_upgrade += usize::from(!upgraded);
     tally.upgrades += usize::from(upgraded);
+    took
 }
 
 /// Opens everything as openform would, and compares it with what was confirmed.
@@ -485,6 +515,7 @@ fn nothing_confirmed_is_lost_when_the_process_is_killed() {
         for _ in 0..workers {
             s.spawn(|| {
                 let mut tally = Tally::default();
+                let mut to_start = Duration::from_millis(60);
                 let mut place: Option<(TempDir, Confirmed, usize)> = None;
                 while next.fetch_add(1, Ordering::Relaxed) < kills {
                     let (dir, confirmed, count) = place.get_or_insert_with(|| {
@@ -495,9 +526,16 @@ fn nothing_confirmed_is_lost_when_the_process_is_killed() {
                     });
                     old_project(dir.path());
                     // Most end in the middle of the work, and some while it starts.
-                    let wait = if random(3) == 0 { 60 } else { 500 };
-                    let wait = Duration::from_micros(random(wait * 1000));
-                    kill_after(wait, dir.path(), confirmed, &mut tally);
+                    let up_to =
+                        |wait: Duration| Duration::from_micros(random(wait.as_micros() as u64));
+                    let when = if random(3) == 0 {
+                        When::Starting(up_to(to_start))
+                    } else {
+                        When::Working(up_to(Duration::from_millis(400)))
+                    };
+                    if let Some(took) = kill(when, dir.path(), confirmed, &mut tally) {
+                        to_start = took;
+                    }
                     *count += 1;
                     // Otherwise the next process finds it as it was left.
                     if *count == KILLS_EACH || random(2) == 0 {

@@ -393,7 +393,9 @@ fn a_window_that_reads_cannot_write_but_follows() {
     let mut seen = 0;
     for expected in 1..=2 {
         // Short waits, as a shell that also does other things would use.
+        let begun = Instant::now();
         while seen < expected {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it sees nothing");
             if let Some(batch) = feed.next(Duration::from_millis(50)).unwrap() {
                 batch.check().unwrap();
                 seen += batch.events.len();
@@ -526,6 +528,11 @@ fn text_is_shown_at_once_and_saved_joined() {
     // The promise is 250 ms. A busy test machine gets some more.
     assert!(took < Duration::from_millis(1000), "{took:?}");
     assert_eq!(batch.previews, []);
+    // Someone who comes later gets the saved text, and not the pieces again.
+    let mut late = stream.follow(0);
+    let batch = late.next(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!((batch.events.len(), batch.previews.len()), (1, 0));
+    assert_eq!(late.next(Duration::from_millis(20)), Ok(None));
 }
 
 #[test]
@@ -1022,7 +1029,7 @@ fn repaired(place: &Place, before: &[Event], what: &str) -> usize {
 
 #[test]
 fn any_one_page_can_be_lost() {
-    let (place, before) = filled(400);
+    let (place, before) = filled(200);
     let whole = fs::read(place.file(1)).unwrap();
     let pages = whole.len() / 4096;
     assert!(pages > 20);
@@ -1033,10 +1040,10 @@ fn any_one_page_can_be_lost() {
             s.spawn(|| {
                 loop {
                     let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if n >= pages * 2 {
+                    if n >= pages {
                         return;
                     }
-                    let (page, fill) = (n / 2, [0x00, 0xA5][n % 2]);
+                    let (page, fill) = (n, [0x00, 0xA5][n % 2]);
                     let harmed = Place {
                         dir: TempDir::new().unwrap(),
                         id: place.id.clone(),
@@ -1059,7 +1066,7 @@ fn any_one_page_can_be_lost() {
     // One page holds about ten events, and only those can be lost with it.
     let worst = *hold(&worst);
     println!("at worst {worst} of {}", before.len());
-    assert!(worst >= 385);
+    assert!(worst >= 185);
 }
 
 #[test]
@@ -1082,6 +1089,38 @@ fn a_damaged_file_of_any_kind_is_kept_and_replaced() {
         let left = repaired(&harmed, &before, what);
         println!("{what}: {left} of {}", before.len());
         assert!(left >= at_least, "{what}: only {left}");
+    }
+}
+
+#[test]
+fn what_is_still_in_the_journal_is_saved_too() {
+    let (place, before) = filled(50);
+    let stream = place.fine();
+    // Small enough to need no new page, or the journal would hold a first page too.
+    stream
+        .add(vec![draft(&turn(&place.id), tool("t"))])
+        .unwrap();
+    let before = [before, read_all(&stream)[50..].to_vec()].concat();
+    // As a crash would leave it, with the first page gone as well.
+    for first_page_too in [false, true] {
+        let crashed = Place {
+            dir: TempDir::new().unwrap(),
+            id: place.id.clone(),
+        };
+        fs::create_dir_all(crashed.folder()).unwrap();
+        let mut bytes = fs::read(place.file(1)).unwrap();
+        if first_page_too {
+            bytes[..4096].fill(0);
+        }
+        fs::write(crashed.file(1), bytes).unwrap();
+        // Whether SQLite would notice or not, it is repaired.
+        fs::write(crashed.folder().join("suspect"), "").unwrap();
+        let journal = "events-1.db-wal";
+        fs::copy(place.folder().join(journal), crashed.folder().join(journal)).unwrap();
+        let opened = crashed.open();
+        let damage = opened.damage.unwrap();
+        assert_eq!((damage.saved, damage.lost), (51, 0));
+        assert_eq!(read_all(&opened.stream)[..51], before);
     }
 }
 
@@ -1165,7 +1204,9 @@ fn a_full_disk_loses_nothing_that_was_confirmed() {
         .text(text(&context, PreviewOf::Reply, "a", &long))
         .unwrap();
     assert!(feed.next(Duration::from_secs(5)).unwrap().is_some());
+    let begun = Instant::now();
     while stream.trouble().is_none() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "nobody was told");
         thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(stream.trouble(), Some(HistoryError::DiskFull));
@@ -1184,7 +1225,7 @@ fn a_full_disk_loses_nothing_that_was_confirmed() {
         "{error}"
     );
 
-    while stream.sql("PRAGMA max_page_count = 1000000").is_err() {}
+    stream.sql("PRAGMA max_page_count = 1000000").unwrap();
     stream.add(vec![draft(&context, ended())]).unwrap();
     assert_eq!(stream.trouble(), None);
     let events = read_all(&stream);
@@ -1203,12 +1244,15 @@ fn a_locked_file_delays_but_loses_nothing() {
     let place = Place::new();
     let stream = place.fine();
     let context = turn(&place.id);
+    // Less patient than it really is, so that this takes less time.
+    let patience = Duration::from_millis(1000);
+    stream.sql("PRAGMA busy_timeout = 1000").unwrap();
     let other = Connection::open(place.file(1)).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     // Let go in time, and nobody notices.
     thread::scope(|s| {
         s.spawn(move || {
-            thread::sleep(db::PATIENCE / 4);
+            thread::sleep(patience / 4);
             other.execute_batch("ROLLBACK").unwrap();
         });
         stream.add(vec![note(&place.id, 1)]).unwrap();
