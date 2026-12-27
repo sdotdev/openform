@@ -124,7 +124,7 @@ const toTasks = async (page: Page, command: string) => {
 
 test("a half typed requirement outlives its tab and a crash, and holds the window open", async ({ page }) => {
   await start(page);
-  await tab(page, "Requirements");
+  await tab(page, "Brief");
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();

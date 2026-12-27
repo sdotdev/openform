@@ -10,12 +10,19 @@ import {
 } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { focusWhenDrawn, move, offers, reset, resize, show } from "./dock";
+import { focusWhenDrawn, move, reset, resize, show } from "./dock";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
 
 /** For a command that opens a window of its own. */
 const ELSEWHERE = "elsewhere";
+
+/** Words of a command, the tab it opens, and the part of it that gets the keyboard. */
+const PARTS = [
+  ["Run the simulation", "view3d", "panel-run"],
+  ["Show Requirements", "brief", "panel-requirements"],
+  ["Show Tasks", "agents", "panel-tasks"],
+] as const;
 
 export function Palette({
   open,
@@ -65,12 +72,15 @@ export function Palette({
             <>
               <CommandGroup heading="Show">
                 <CommandItem onSelect={() => run(() => {}, "panel-session")()}>Ask an agent</CommandItem>
-                <CommandItem onSelect={() => run(() => show(dock, "view3d"), "panel-run")()}>
-                  Run the simulation
-                </CommandItem>
-                {PANELS.filter((p) => offers(dock, p.id)).map((p) => (
+                {PANELS.map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
                     Show {p.title}
+                  </CommandItem>
+                ))}
+                {/* What stands inside a tab has a command of its own. */}
+                {PARTS.map(([words, tab, part]) => (
+                  <CommandItem key={part} onSelect={() => run(() => show(dock, tab, part), part)()}>
+                    {words}
                   </CommandItem>
                 ))}
               </CommandGroup>
