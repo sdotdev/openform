@@ -64,9 +64,10 @@ export function CrewList({
   const [focused, setFocused] = useState(false);
   const held = useRef<string[]>([]);
   const fresh = waitingFirst(crew);
-  if (!pointed && !focused) held.current = fresh.map((r) => r.agent.id);
-  // Whoever joins while the order is held goes to the end.
-  const place = (r: Row) => (held.current.indexOf(r.agent.id) + 1 || held.current.length + 1) - 1;
+  if (!pointed && !focused) held.current = [];
+  // Whoever joins while the order is held goes to the end, and keeps that place.
+  for (const { agent } of fresh) if (!held.current.includes(agent.id)) held.current.push(agent.id);
+  const place = (r: Row) => held.current.indexOf(r.agent.id);
   const rows = indented([...fresh].sort((a, b) => place(a) - place(b)));
   const waiting = fresh.filter((r) => r.agent.status === "waiting").length;
   const who = (asker: Asker) => (asker.who === "user" ? "you" : name(asker.agent_id));

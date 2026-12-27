@@ -341,6 +341,20 @@ test("a row does not move under the pointer when an agent begins to wait", async
   });
   await expect(list.getByRole("status")).toHaveText("1 waits for you");
   await expect(rows).toContainText(["Ann", "Bo"]);
+  // Two who join while it is held keep their places too, when the second then waits.
+  for (const name of ["Cy", "Di"]) {
+    await tell(name, "agent.joined", { name, discipline: "firmware", tier: "discipline", provider: "Codex" });
+  }
+  await expect(rows).toContainText(["Ann", "Bo", "Cy", "Di"]);
+  await tell("Di", "approval.requested", {
+    approval_id: "r",
+    asked_by: "agent",
+    title: "Run that?",
+    details: { reason: "It costs money", raw: null },
+    choices: ["refuse"],
+  });
+  await expect(list.getByRole("status")).toHaveText("2 wait for you");
+  await expect(rows).toContainText(["Ann", "Bo", "Cy", "Di"]);
   await page.mouse.move(0, 0);
-  await expect(rows).toContainText(["Bo", "Ann"]);
+  await expect(rows).toContainText(["Bo", "Di", "Ann", "Cy"]);
 });
