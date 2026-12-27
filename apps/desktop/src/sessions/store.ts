@@ -108,6 +108,8 @@ export class SessionStore {
   /** Text streamed and not saved yet, by turn and block, then by piece. */
   #previews = new Map<string, Map<number, string>>();
   #closed = false;
+  /** A `read_events` is on its way. Its reply tells what is still missing. */
+  #reading = false;
   readonly #stop: () => void;
 
   constructor(
@@ -139,12 +141,14 @@ export class SessionStore {
     const taken = this.#reader.take(batch);
     this.#apply(taken.events);
     this.#preview(taken.previews);
-    if (taken.askAfter !== undefined) void this.#read(taken.askAfter);
+    if (taken.askAfter !== undefined && !this.#reading) void this.#read(taken.askAfter);
   }
 
   async #read(after: number) {
     const stream = { stream: "project", project_id: this.projectId } as const;
+    this.#reading = true;
     const reply = await this.#send({ command: "read_events", args: { stream, after } });
+    this.#reading = false;
     if (this.#closed) return;
     if (reply.result === "failed") {
       this.#reader.answer();
@@ -156,8 +160,11 @@ export class SessionStore {
     }
     const taken = this.#reader.answer(reply.answer.value);
     this.#apply(taken.events);
-    // More than one reply's worth. Stop if nothing new came, or it would go round for ever.
-    if (this.#reader.last < reply.answer.value.head && this.#reader.last > after) await this.#read(this.#reader.last);
+    // Still behind, perhaps of a newer event that a batch told of meanwhile.
+    if (taken.askAfter === undefined) return;
+    // Stop if nothing new came, or it would go round for ever. The next batch asks again.
+    if (this.#reader.last > after) await this.#read(taken.askAfter);
+    else this.#reader.answer();
   }
 
   async #send(command: Command): Promise<Reply> {

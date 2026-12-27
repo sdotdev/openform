@@ -146,19 +146,24 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await open(page);
   await begin(page);
   const brief = page.getByRole("tab", { name: "Requirements" });
-  await brief.click();
+  // Dockview marks the tabs a moment after the click, so wait for it.
+  const away = async () => {
+    await brief.click();
+    await expect(page.getByRole("tab", { name: "Session", exact: true })).toHaveAttribute("aria-selected", "false");
+  };
+  await away();
   await events(page, [approval("ap-1", "Run a command")]);
   await expect(page.getByText("Waiting for your answer: Run a command")).toBeVisible();
   await page.getByRole("button", { name: "Review" }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
-  await brief.click();
+  await away();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Session");
   await page.getByRole("option", { name: "Show Session", exact: true }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
-  await brief.click();
+  await away();
   await page.getByRole("tab", { name: "Session" }).press("Enter");
   await expect(deny(page)).toBeFocused();
 });
