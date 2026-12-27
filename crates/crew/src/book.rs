@@ -132,8 +132,12 @@ pub struct AttemptRow {
     /// What the agent handed in, or had done when it was cut short.
     pub work: Option<String>,
     pub left_out: Vec<LeftOut>,
-    /// Records in which the user settled a conflict, so what they hold is not only
-    /// this agent's doing.
+    /// The work when it last went through the core's rules. What was changed since is
+    /// this agent's doing. Absent when that is everything since `base`.
+    #[serde(default)]
+    pub vetted: Option<String>,
+    /// Records that hold what the user chose in a conflict, and that no agent has
+    /// changed since.
     #[serde(default)]
     pub decided: Vec<RecordRef>,
     /// The next attempt at the task goes on from this work.

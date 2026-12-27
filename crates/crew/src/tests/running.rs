@@ -296,6 +296,25 @@ fn a_task_goes_back_by_itself_only_when_nothing_was_asked() {
 }
 
 #[test]
+fn what_a_helper_asked_for_counts_for_its_agent() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let helper = bench
+        .crew
+        .help(
+            &mut bench.project,
+            &begun.attempt.id,
+            &"helper".parse().unwrap(),
+            at(0),
+        )
+        .unwrap();
+    bench.prompt(&helper.id, Price::Included, 0).unwrap();
+    let mut bench = bench.restart();
+    assert_eq!(bench.state("a"), TaskState::Interrupted);
+}
+
+#[test]
 fn a_restart_begins_from_the_project_and_keeps_the_old_work() {
     let mut bench = Bench::new();
     let run = bench.start();
@@ -630,6 +649,13 @@ fn a_pause_starts_nothing_and_a_stop_waits_for_every_program() {
     assert_eq!(end.len(), 1);
     assert!(bench.prompt(&one.attempt.id, Price::Included, 0).is_err());
     assert!(bench.crew.resume(&run).is_err());
+    // It had time until now to hand something in.
+    assert!(matches!(
+        bench
+            .crew
+            .hand_in(&mut bench.project, &one.attempt.id, at(3)),
+        Err(CrewError::NotNow(_))
+    ));
     assert!(matches!(
         bench.crew.end_run(&mut bench.project, &run, at(3)),
         Err(CrewError::NotNow(_))

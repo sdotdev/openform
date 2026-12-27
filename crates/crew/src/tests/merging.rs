@@ -701,6 +701,70 @@ fn work_that_is_sent_back_can_be_gone_on_with() {
     );
 }
 
+/// The user settled a conflict about the task itself, and sent the work back.
+#[test]
+fn a_record_that_the_user_settled_is_no_way_around_the_rules() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    edit(&begun.folder, "tasks/a.json", "Task a", "The arm");
+    bench.set_task("a", |t| t.title = "Task one".into());
+    let clash = bench.clash(&begun);
+    bench
+        .crew
+        .resolve(
+            &mut bench.project,
+            &clash[0].id,
+            Answer::Attempt,
+            &ChangedBy::User,
+            at(2),
+        )
+        .unwrap();
+    bench
+        .crew
+        .prepare(&mut bench.project, &begun.attempt.id, at(2))
+        .unwrap();
+    let send_back = |bench: &mut Bench, attempt: &openform_contracts::id::AttemptId| {
+        bench
+            .crew
+            .send_back(&mut bench.project, attempt, "Not yet.", true, at(2))
+            .unwrap();
+    };
+    send_back(&mut bench, &begun.attempt.id);
+    let settled = [RecordRef::Task(super::bench::id("a"))];
+
+    // While no agent touches it, it stays what the user chose.
+    let again = bench.begin(&run, "a");
+    bench.hand_in(&again);
+    let row = bench.crew.attempt(&again.attempt.id).unwrap();
+    assert_eq!(row.decided, settled);
+    send_back(&mut bench, &again.attempt.id);
+
+    let last = bench.begin(&run, "a");
+    let task = last.folder.join("tasks/a.json");
+    let whole = fs::read_to_string(&task).unwrap();
+    assert!(whole.contains("The arm"));
+    fs::write(&task, whole.replace("\"submitted\"", "\"accepted\"")).unwrap();
+    let refused = bench
+        .crew
+        .hand_in(&mut bench.project, &last.attempt.id, at(3));
+    assert!(
+        matches!(
+            refused,
+            Err(CrewError::Project(
+                openform_core::ProjectError::NotForAgents(_)
+            ))
+        ),
+        "{refused:?}"
+    );
+    // A better name is the agent's to give, and then it is the agent's.
+    fs::write(&task, whole.replace("The arm", "The whole arm")).unwrap();
+    bench.finish(&last);
+    let row = bench.crew.attempt(&last.attempt.id).unwrap();
+    assert_eq!(row.decided, []);
+    assert_eq!(bench.task("a").title, "The whole arm");
+}
+
 #[test]
 fn what_the_user_saves_during_a_merge_is_not_overwritten() {
     let mut bench = Bench::new();

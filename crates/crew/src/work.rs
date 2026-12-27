@@ -20,7 +20,7 @@ use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Sid
 use openform_core::{ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
-use crate::book::{AttemptRow, ConflictRow, Passed};
+use crate::book::{AttemptRow, ConflictRow, Passed, RunState};
 use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
@@ -125,7 +125,8 @@ impl Crew {
         let mut wanted: BTreeSet<String> = BTreeSet::new();
         let mut trees: BTreeSet<String> = BTreeSet::new();
         for row in self.attempts()? {
-            trees.extend(row.base.iter().chain(&row.work).cloned());
+            let kept = row.base.iter().chain(&row.work).chain(&row.vetted);
+            trees.extend(kept.cloned());
             wanted.extend(row.plan.iter().cloned());
             if row.work.is_none() {
                 continue;
@@ -176,6 +177,7 @@ impl Crew {
             Some(from) => {
                 row.base.clone_from(&from.base);
                 row.left_out.clone_from(&from.left_out);
+                row.vetted.clone_from(&from.vetted);
                 row.decided.clone_from(&from.decided);
                 (
                     self.tree(from.base.as_ref())?,
@@ -331,6 +333,12 @@ impl Crew {
                     "A helper hands nothing in. The agent that it helps does.".into(),
                 ));
             }
+            if !matches!(
+                page.run(&row.attempt.run_id)?.state,
+                RunState::Going | RunState::Paused
+            ) {
+                return Err(CrewError::NotNow("The run is ending.".into()));
+            }
             if !helpers(page, &row)?.is_empty() {
                 return Err(CrewError::NotNow("Its helpers are still working.".into()));
             }
@@ -341,7 +349,11 @@ impl Crew {
         {
             let _files = self.hold_files();
             let (base, tree, left_out) = self.collect(&row)?;
-            let mut old = Rehearsal::new(self.stage("base"), &base, &self.store)?;
+            let vetted = match &row.vetted {
+                Some(_) => &self.tree(row.vetted.as_ref())?,
+                None => &base,
+            };
+            let mut old = Rehearsal::new(self.stage("base"), vetted, &self.store)?;
             let mut new = Rehearsal::new(self.stage("work"), &tree, &self.store)?;
             let same = |a: &Rehearsal, b: &Rehearsal| {
                 let (a, b) = (&a.project().manifest, &b.project().manifest);
@@ -353,19 +365,16 @@ impl Crew {
                 ));
             }
             // Every edit in the copy is the agent's, whatever the file says. So it
-            // goes through the core's rules for agents, which also sign it.
+            // goes through the core's rules for agents, which also sign it. What an
+            // earlier attempt or the user made of it has been through them already.
             let was = old.records()?;
             let wishes = wishes(&was, &new.records()?);
-            let (own, users): (Vec<_>, Vec<_>) = wishes
-                .into_iter()
-                .partition(|w| !row.decided.contains(&w.target));
-            old.change(edits(&own, &was), agent(&row.attempt.agent_id))?;
-            // The user decided these in an earlier attempt. They hold if the agent
-            // has not touched them since.
-            let now = old.records()?;
-            old.change(edits(&users, &now), ChangedBy::User)?;
+            row.decided
+                .retain(|target| !wishes.iter().any(|w| w.target == *target));
+            old.change(edits(&wishes, &was), agent(&row.attempt.agent_id))?;
             let tree = old.into_tree(&tree, &self.store)?;
             row.work = Some(self.store.put_json(&tree)?);
+            row.vetted.clone_from(&row.work);
             row.left_out = left_out;
             handed_in = HandedIn {
                 files: self.diffs(&base, &tree)?,
@@ -505,6 +514,7 @@ impl Crew {
             .collect();
         row.base = Some(self.store.put_json(&today)?);
         row.work = Some(self.store.put_json(&tree)?);
+        row.vetted.clone_from(&row.work);
         self.book
             .change(|page| page.save_attempt(&self.project, &row))?;
         Ok((Fit::Fits { unmet, plan }, row))
@@ -879,6 +889,7 @@ impl Crew {
         row.has_copy = false;
         row.base = None;
         row.work = None;
+        row.vetted = None;
         self.book.change(|page| {
             page.save_attempt(&self.project, &row)?;
             let at = &row.attempt;
@@ -1110,6 +1121,7 @@ impl Crew {
             if work_too {
                 row.work = None;
                 row.base = None;
+                row.vetted = None;
                 row.carry_on = false;
             }
             page.save_attempt(&self.project, &row)

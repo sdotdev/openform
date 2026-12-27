@@ -857,6 +857,13 @@ impl Crew {
                 row.attempt.prompt_sent = true;
                 page.save_attempt(&self.project, &row)?;
             }
+            // What a helper asked for is asked for the agent that it helps. That
+            // decides whether the task may start again by itself.
+            if let Some(parent) = &row.attempt.helps {
+                let mut parent = page.attempt(parent)?;
+                parent.attempt.prompt_sent = true;
+                page.save_attempt(&self.project, &parent)?;
+            }
             Ok(())
         })?;
         Ok(Allowed { prompt: id })
@@ -1296,6 +1303,7 @@ fn new_row(attempt: Attempt, title: String) -> AttemptRow {
         base: None,
         work: None,
         left_out: vec![],
+        vetted: None,
         decided: vec![],
         carry_on: false,
         passed: vec![],
