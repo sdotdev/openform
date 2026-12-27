@@ -1,4 +1,4 @@
-# 0004: Each stream's history is one SQLite file outside the project folder
+# 0005: Each stream's history is one SQLite file outside the project folder
 
 **Date:** 27 December 2026. **Status:** decided.
 
@@ -12,7 +12,8 @@
 - **The whole event is kept as JSON.** A new kind needs no change to the database, and an event this version cannot read is kept word for word.
 - **Text is shown at once and saved joined,** after 200 ms, at 4 KB, or before the next event in its session. Thinking is never saved.
 - **A session names its crew.** The run, task, attempt and agent in `session.ready` are filled into its later events, and an event that names others is refused.
-- **A lock shows who is alive.** Each writer holds one, and the system lets go of it when the program ends. What a writer that is gone left open is closed as interrupted the next time the history is opened. Nothing is sent again.
+- **A lock shows who is alive.** Each writer holds one, and the system lets go of it when the program ends. What a writer that is gone left open is closed as interrupted the next time the history is opened: approvals, tools, turns, attempts, runs and connections, in that order. Nothing is sent again. Package 2.3 decides what happens to the task of an interrupted attempt.
+- **Only the core may add what `is_core_only` names.** `add` refuses it, and adapters use `add`. The core uses `add_as_core`.
 - **`claim` comes before a prompt or an answer.** After a restart it says that the command already ran, or was cut short, and so must not run again.
 - **`approval.closed` is saved before the answer is sent to the agent.** Otherwise a crash in between would show an answered approval as withdrawn.
 

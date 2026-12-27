@@ -145,7 +145,21 @@ impl Stream {
     ///
     /// The run, task, attempt and agent that a session was made ready for are
     /// filled into its later events. One that names others is refused.
+    ///
+    /// Adapters use this one, so it refuses what only the core may say.
     pub fn add(&self, drafts: Vec<Draft>) -> Result<Vec<Saved>, HistoryError> {
+        if let Some(draft) = drafts.iter().find(|d| d.body.is_core_only()) {
+            return Err(HistoryError::Invalid(format!(
+                "only the core may add {}",
+                draft.body.kind()
+            )));
+        }
+        self.add_as_core(drafts)
+    }
+
+    /// The same for the core's own events, such as the start of a run. Never pass
+    /// on an event here that came from an agent or its provider.
+    pub fn add_as_core(&self, drafts: Vec<Draft>) -> Result<Vec<Saved>, HistoryError> {
         let mut events = Vec::with_capacity(drafts.len());
         let mut sessions = None;
         for mut draft in drafts {

@@ -12,6 +12,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, CommandId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::*;
+use openform_contracts::run::{AttemptState, Cost};
 use openform_contracts::stream::{BATCH_LIMIT, PreviewOf};
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -100,6 +101,7 @@ fn note(id: &ProjectId, n: usize) -> Draft {
     draft(
         &project(id),
         Body::TestRecorded(TestRecorded {
+            tested: vec![],
             name: format!("test {n}"),
             passed: true,
             evidence: "é \u{0} \"quoted\" \n 🙂 ".repeat(8),
@@ -133,9 +135,9 @@ fn kinds(events: &[Event]) -> Vec<&'static str> {
     events.iter().map(|e| e.known().unwrap().kind()).collect()
 }
 
-struct Place {
-    dir: TempDir,
-    id: ProjectId,
+pub struct Place {
+    pub dir: TempDir,
+    pub id: ProjectId,
 }
 
 impl Place {
@@ -146,7 +148,7 @@ impl Place {
         }
     }
 
-    fn history(&self) -> History {
+    pub fn history(&self) -> History {
         History::new(self.dir.path())
     }
 
@@ -161,14 +163,14 @@ impl Place {
         opened.stream
     }
 
-    fn folder(&self) -> PathBuf {
+    pub fn folder(&self) -> PathBuf {
         self.dir
             .path()
             .join("history/projects")
             .join(self.id.as_str())
     }
 
-    fn file(&self, n: u32) -> PathBuf {
+    pub fn file(&self, n: u32) -> PathBuf {
         self.folder().join(format!("events-{n}.db"))
     }
 }
@@ -204,7 +206,18 @@ fn many_writers_leave_no_gap() {
     let app = place.history().app().unwrap().stream;
     // A second window, with a history of its own to the same file.
     let other = place.history().app().unwrap().stream;
+    let mut feed = app.follow(0);
     thread::scope(|s| {
+        // One that watches gets everyone's, in order.
+        s.spawn(move || {
+            let mut seen = 0;
+            while seen < 400 {
+                let batch = feed.next(Duration::from_secs(10)).unwrap().unwrap();
+                batch.check().unwrap();
+                assert_eq!(batch.events[0].sequence, seen + 1);
+                seen = batch.events.last().unwrap().sequence;
+            }
+        });
         for n in 0..8 {
             let stream = if n % 2 == 0 { &app } else { &other };
             s.spawn(move || {
@@ -281,6 +294,7 @@ fn what_does_not_belong_is_refused_whole() {
         draft(
             &project(&place.id),
             Body::TestRecorded(TestRecorded {
+                tested: vec![],
                 name: "x".into(),
                 passed: true,
                 evidence: "x".repeat(300_000),
@@ -746,6 +760,74 @@ fn what_was_interrupted_is_closed_once_and_in_order() {
 }
 
 #[test]
+fn a_run_is_closed_after_everything_in_it() {
+    let place = Place::new();
+    let run = Context {
+        run_id: Some(RunId::new()),
+        ..project(&place.id)
+    };
+    let attempt = |helps: Option<AttemptId>| {
+        let context = Context {
+            task_id: Some(TaskId::new()),
+            attempt_id: Some(AttemptId::new()),
+            agent_id: Some(AgentId::new()),
+            ..run.clone()
+        };
+        let body = Body::AttemptStarted(AttemptStarted {
+            title: "Lid".into(),
+            from: Asker::User,
+            helps,
+            continues: None,
+        });
+        (context.clone(), draft(&context, body))
+    };
+    let run_started = Body::RunStarted(RunStarted {
+        name: "Build the arm".into(),
+        started_by: Asker::User,
+    });
+    let stream = place.fine();
+    // An adapter cannot begin a run.
+    let error = stream
+        .add(vec![draft(&run, run_started.clone())])
+        .unwrap_err();
+    assert!(error.to_string().contains("run.started"), "{error}");
+    stream.add_as_core(vec![draft(&run, run_started)]).unwrap();
+    let (lead, first) = attempt(None);
+    let (helper, second) = attempt(lead.attempt_id.clone());
+    let turn = Context {
+        session_id: Some(SessionId::new()),
+        turn_id: Some(TurnId::new()),
+        ..helper.clone()
+    };
+    stream
+        .add(vec![first, second, draft(&turn, started())])
+        .unwrap();
+    drop(stream);
+
+    let opened = place.open();
+    assert_eq!(opened.interrupted, 4);
+    let events = read_all(&opened.stream);
+    let added = &events[4..];
+    assert_eq!(
+        kinds(added),
+        ["turn.ended", "attempt.ended", "attempt.ended", "run.ended"]
+    );
+    for (event, context) in added.iter().zip([&turn, &helper, &lead, &run]) {
+        assert_eq!(&event.context, context);
+        event.check().unwrap();
+    }
+    let Some(Body::AttemptEnded(ended)) = added[1].known() else {
+        panic!()
+    };
+    assert_eq!(ended.state, AttemptState::Interrupted);
+    assert!(matches!(ended.cost, Cost::Unknown { .. }));
+    let Some(Body::RunEnded(ended)) = added[3].known() else {
+        panic!()
+    };
+    assert!(ended.interrupted);
+}
+
+#[test]
 fn another_window_that_still_works_is_not_interrupted() {
     let place = Place::new();
     let app = || place.history().app().unwrap();
@@ -871,7 +953,14 @@ fn a_moved_or_edited_project_keeps_its_history_and_an_independent_copy_starts_an
 
 /// Closes everything, so that all of it is in the one file.
 fn filled(count: usize) -> (Place, Vec<Event>) {
-    let place = Place::new();
+    filled_for(&ProjectId::new(), count)
+}
+
+pub fn filled_for(id: &ProjectId, count: usize) -> (Place, Vec<Event>) {
+    let place = Place {
+        dir: TempDir::new().unwrap(),
+        id: id.clone(),
+    };
     let stream = place.fine();
     for start in (0..count).step_by(50) {
         let mut drafts: Vec<_> = (start..start + 50).map(|n| note(&place.id, n)).collect();
@@ -879,6 +968,7 @@ fn filled(count: usize) -> (Place, Vec<Event>) {
         drafts[7] = draft(
             &project(&place.id),
             Body::TestRecorded(TestRecorded {
+                tested: vec![],
                 name: "long".into(),
                 passed: true,
                 evidence: "0123456789".repeat(1500 + start),

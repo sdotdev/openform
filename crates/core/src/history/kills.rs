@@ -10,16 +10,17 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use openform_contracts::event::{Event, StreamId};
+use openform_contracts::event::{Context, Event, StreamId};
 use openform_contracts::id::{AgentId, ApprovalId, CommandId, EventId, ProjectId, RunId};
 use openform_contracts::kinds::*;
+use openform_contracts::project::PROJECT_SCHEMA_VERSION;
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use openform_contracts::stream::PreviewOf;
 use tempfile::TempDir;
@@ -28,25 +29,12 @@ use super::tests::{asked, draft, ended, project, read_all, started, text, tool, 
 use super::*;
 use crate::ProjectStore;
 use crate::files::fingerprint;
-use crate::folder::{self, BRIEF, MANIFEST};
-use crate::upgrade::{self, Step};
+use crate::folder::{self, BRIEF};
 
 /// Kills in the tests of every pull request. The long run sets more.
 const KILLS: usize = 24;
 /// After this many, a new place, so that starting from nothing is hit too.
 const KILLS_EACH: usize = 20;
-
-/// Stands in for an older format, in which a part's count was called `number`.
-const OLD: &[Step] = &[Step {
-    from: 0,
-    run: |files| {
-        upgrade::edit(files, "parts/lid.json", |part| {
-            if let Some(number) = part.as_object_mut().and_then(|p| p.remove("number")) {
-                part["count"] = number;
-            }
-        })
-    },
-}];
 
 fn project_id() -> ProjectId {
     "desk-arm".parse().unwrap()
@@ -85,8 +73,14 @@ fn process() {
     };
     let root = Path::new(&root);
     tell("started");
+    if std::env::var_os("OPENFORM_ONLY_OPEN").is_some() {
+        let opened = History::new(root).project(&project_id(), Mode::Write);
+        opened.unwrap().stream.close().unwrap();
+        tell("done");
+        return;
+    }
     if root.join("old").exists() {
-        drop(ProjectStore::open_with(&root.join("old"), OLD).unwrap());
+        drop(ProjectStore::open(&root.join("old")).unwrap());
         tell("upgraded");
     }
     let history = History::new(&root.join("data"));
@@ -113,6 +107,18 @@ fn agent(app: &Stream, stream: &Stream) {
         let mut context = turn(&project_id());
         context.run_id = Some(RunId::new());
         context.agent_id = Some(AgentId::new());
+        let run = Context {
+            run_id: context.run_id.clone(),
+            ..project(&project_id())
+        };
+        let begin = Body::RunStarted(RunStarted {
+            name: "Kills".into(),
+            started_by: Asker::User,
+        });
+        tell_saved(
+            stream,
+            &stream.add_as_core(vec![draft(&run, begin)]).unwrap(),
+        );
         let add = |body| {
             tell_saved(stream, &stream.add(vec![draft(&context, body)]).unwrap());
         };
@@ -149,6 +155,12 @@ fn agent(app: &Stream, stream: &Stream) {
         let last = vec![draft(&context, tool_ended("t")), draft(&context, ended())];
         tell_saved(stream, &stream.add(last).unwrap());
         said("t", 1500);
+        let end = Body::RunEnded(RunEnded {
+            outcome: TurnOutcome::Completed,
+            problem: None,
+            interrupted: false,
+        });
+        tell_saved(stream, &stream.add_as_core(vec![draft(&run, end)]).unwrap());
         stream
             .save_snapshot("kills", 1, 1, &serde_json::json!({ "seen": 1 }))
             .unwrap();
@@ -259,14 +271,6 @@ fn old_project(root: &Path) -> PathBuf {
     let making = root.join("making");
     let _ = fs::remove_dir_all(&making);
     fixture(&making);
-    for (file, from, to) in [
-        (MANIFEST, "\"schema_version\": 1", "\"schema_version\": 0"),
-        ("parts/lid.json", "\"count\"", "\"number\""),
-    ] {
-        let words = fs::read_to_string(making.join(file)).unwrap();
-        assert!(words.contains(from));
-        fs::write(making.join(file), words.replace(from, to)).unwrap();
-    }
     fs::rename(making, &old).unwrap();
     old
 }
@@ -388,9 +392,9 @@ fn check(root: &Path, confirmed: &Confirmed, tally: &mut Tally) {
     let old = root.join("old");
     if confirmed.upgraded {
         let files = folder::read_all(&old).unwrap().0;
-        assert_eq!(folder::version(&files).unwrap(), 1);
+        assert_eq!(folder::version(&files).unwrap(), PROJECT_SCHEMA_VERSION);
     }
-    let (upgraded, _) = ProjectStore::open_with(&old, OLD).unwrap();
+    let (upgraded, _) = ProjectStore::open(&old).unwrap();
     let v1 = root.join("v1");
     if !v1.exists() {
         fixture(&v1);
@@ -409,7 +413,15 @@ fn check_turns(events: &[Event], confirmed: &Confirmed) {
         texts: BTreeMap<String, (u32, String)>,
     }
     let mut turns: BTreeMap<String, Turn> = BTreeMap::new();
+    let mut runs: BTreeMap<&RunId, bool> = BTreeMap::new();
     for event in events {
+        if let Some(run) = &event.context.run_id {
+            match event.known().unwrap() {
+                Body::RunStarted(_) => assert_eq!(runs.insert(run, true), None),
+                Body::RunEnded(_) => assert_eq!(runs.insert(run, false), Some(true)),
+                _ => assert!(runs[run], "something follows the end of run {run}"),
+            }
+        }
         let Some(id) = &event.context.turn_id else {
             continue;
         };
@@ -443,6 +455,7 @@ fn check_turns(events: &[Event], confirmed: &Confirmed) {
             other => panic!("{other:?}"),
         }
     }
+    assert!(runs.values().all(|open| !open), "a run is open");
     for (id, turn) in &turns {
         assert!(turn.started && turn.ended, "turn {id} is not whole");
         for (block, (count, words)) in &turn.texts {
@@ -534,4 +547,70 @@ fn nothing_confirmed_is_lost_when_the_process_is_killed() {
     // Otherwise this would have shown nothing.
     assert_eq!(t.kills, kills);
     assert!(t.events > kills && t.saves > 0 && t.upgrades > 0 && t.interrupted + t.repaired > 0);
+}
+
+/// Runs a process that only opens the history, and ends it while it does.
+/// False when it was done before that.
+fn kill_while_opening(root: &Path) -> bool {
+    let mut process = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "history::kills::process", "--test-threads=1"])
+        .env("OPENFORM_KILL_TEST", root)
+        .env("OPENFORM_ONLY_OPEN", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(process.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("~started") {
+        line.clear();
+        assert!(out.read_line(&mut line).unwrap() > 0, "it never started");
+    }
+    // Opening takes some milliseconds. A slow machine needs a wider range.
+    let begun = Instant::now();
+    let wait = Duration::from_micros(random(if random(4) == 0 { 60_000 } else { 12_000 }));
+    while begun.elapsed() < wait {
+        std::hint::spin_loop();
+    }
+    process.kill().unwrap();
+    process.wait().unwrap();
+    let mut rest = String::new();
+    out.read_to_string(&mut rest).unwrap();
+    !rest.contains("~done")
+}
+
+#[test]
+fn a_kill_while_a_history_is_made_or_repaired_leaves_a_whole_one() {
+    let kills = std::env::var("OPENFORM_KILLS").map_or(KILLS, |n| n.parse().unwrap()) * 2;
+    let id = project_id();
+    let (whole, before) = super::tests::filled_for(&id, 100);
+    let mut damaged = fs::read(whole.file(1)).unwrap();
+    // The page that all of the events are found through.
+    damaged[4096..8192].fill(0);
+    let mut in_time = 0;
+    for n in 0..kills {
+        let place = super::tests::Place {
+            dir: TempDir::new().unwrap(),
+            id: id.clone(),
+        };
+        let repair = n % 2 == 0;
+        if repair {
+            fs::create_dir_all(place.folder()).unwrap();
+            fs::write(place.file(1), &damaged).unwrap();
+        }
+        in_time += usize::from(kill_while_opening(place.dir.path()));
+        let opened = place.history().project(&id, Mode::Write).unwrap();
+        let events = read_all(&opened.stream);
+        if repair {
+            // One more, which tells the user.
+            assert_eq!(events.len(), before.len() + 1);
+            assert!(events.iter().zip(&before).all(|(a, b)| a == b));
+            assert_eq!(fs::read(place.file(1)).unwrap(), damaged);
+            assert!(!place.file(3).exists(), "it was repaired twice");
+        } else {
+            assert_eq!((opened.damage, events.len()), (None, 0));
+        }
+    }
+    println!("{kills} kills while opening, {in_time} of them before it was done");
+    assert!(in_time > 0);
 }

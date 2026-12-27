@@ -6,9 +6,10 @@
 
 use openform_contracts::event::{Context, Draft, Event};
 use openform_contracts::kinds::{
-    ApprovalClosed, ApprovalOutcome, Body, CloseReason, ConnectionClosed, Problem, ProblemKind,
-    ToolEnded, ToolOutcome, TurnEnded, TurnOutcome,
+    ApprovalClosed, ApprovalOutcome, AttemptEnded, Body, CloseReason, ConnectionClosed, Problem,
+    ProblemKind, RunEnded, ToolEnded, ToolOutcome, TurnEnded, TurnOutcome,
 };
+use openform_contracts::run::{AttemptState, Cost, Tokens};
 use rusqlite::{Connection, params};
 use serde_json::json;
 
@@ -25,12 +26,16 @@ fn change(event: &Event, writer: &str) -> Option<Change> {
     let Context {
         session_id,
         turn_id,
+        attempt_id,
+        run_id,
         ..
     } = &event.context;
     let turn = || json!(["turn", session_id, turn_id]).to_string();
     // The same tool name can come back in another turn.
     let tool = |call: &str| json!(["tool", session_id, turn_id, call]).to_string();
     let approval = |id: &_| json!(["approval", id]).to_string();
+    let attempt = || json!(["attempt", attempt_id]).to_string();
+    let run = || json!(["run", run_id]).to_string();
     // Two windows can each have their own.
     let connection = |provider: &str| json!(["connection", provider, writer]).to_string();
     Some(match event.known()? {
@@ -40,6 +45,10 @@ fn change(event: &Event, writer: &str) -> Option<Change> {
         Body::ToolEnded(x) => Ends(tool(&x.call)),
         Body::ApprovalRequested(x) => Starts(approval(&x.approval_id)),
         Body::ApprovalClosed(x) => Ends(approval(&x.approval_id)),
+        Body::AttemptStarted(_) => Starts(attempt()),
+        Body::AttemptEnded(_) => Ends(attempt()),
+        Body::RunStarted(_) => Starts(run()),
+        Body::RunEnded(_) => Ends(run()),
         Body::ConnectionOpened(x) => Starts(connection(&x.provider)),
         Body::ConnectionClosed(x) => Ends(connection(&x.provider)),
         _ => return None,
@@ -47,7 +56,7 @@ fn change(event: &Event, writer: &str) -> Option<Change> {
 }
 
 /// What is said about something that openform never saw the end of, and its place
-/// in the order: a turn ends after everything in it.
+/// in the order: a turn, an attempt and a run end after everything in them.
 fn closing(event: &Event) -> Option<(u8, Body)> {
     let problem = || Problem {
         kind: ProblemKind::Other,
@@ -85,8 +94,29 @@ fn closing(event: &Event) -> Option<(u8, Body)> {
                 interrupted: true,
             }),
         ),
-        Body::ConnectionOpened(x) => (
+        // The task itself is in the project folder. Whether it goes back to the
+        // queue is for whoever runs the crew to decide.
+        Body::AttemptStarted(_) => (
             3,
+            Body::AttemptEnded(AttemptEnded {
+                state: AttemptState::Interrupted,
+                reason: Some(problem().message),
+                cost: Cost::Unknown {
+                    reason: "openform closed before the cost was known.".into(),
+                },
+                tokens: Tokens::default(),
+            }),
+        ),
+        Body::RunStarted(_) => (
+            4,
+            Body::RunEnded(RunEnded {
+                outcome: TurnOutcome::Failed,
+                problem: Some(problem()),
+                interrupted: true,
+            }),
+        ),
+        Body::ConnectionOpened(x) => (
+            5,
             Body::ConnectionClosed(ConnectionClosed {
                 provider: x.provider.clone(),
                 reason: CloseReason::Closed,
@@ -131,10 +161,11 @@ pub fn writers(db: &Connection) -> Result<Vec<String>, HistoryError> {
 /// It never asks an agent for anything.
 pub fn close(db: &Connection, writer: &str, now: jiff::Timestamp) -> Result<usize, HistoryError> {
     let mut query =
-        db.prepare("SELECT sequence FROM unfinished WHERE writer = ?1 ORDER BY sequence")?;
+        db.prepare("SELECT sequence FROM unfinished WHERE writer = ?1 ORDER BY sequence DESC")?;
     let started: Vec<i64> = query
         .query_map([writer], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
+    // The newest first, so that a helper ends before the agent it helps.
     let mut endings = Vec::new();
     for sequence in started {
         let Some(event) = db::read_one(db, sequence)? else {

@@ -3,7 +3,7 @@
 //! Each stream has a folder of its own in openform's data folder, and in it one
 //! SQLite file. A project's history follows the project's id, so moving or
 //! editing the project folder does not touch it. See
-//! `docs/decisions/0004-event-history.md`.
+//! `docs/decisions/0005-event-history.md`.
 //!
 //! An event is confirmed when [`Stream::add`] returns. It has its `sequence`
 //! then, and only then is it shown. Text goes in through [`Stream::text`], which
