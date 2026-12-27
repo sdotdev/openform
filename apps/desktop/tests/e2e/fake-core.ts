@@ -1,0 +1,153 @@
+// Stands in for the desktop shell in a browser: the same requests and replies,
+// built from the contracts' samples. The real core is checked by `pnpm smoke`.
+import type { Page } from "@playwright/test";
+import type { Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
+import { replies } from "../../../../crates/contracts/ts/samples";
+import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
+
+const sample = replies.flatMap((r) =>
+  r.result === "done" && r.answer.answer === "project" ? [r.answer.value] : [],
+)[0];
+if (!sample) throw new Error("the contracts have no sample project");
+
+export interface Core {
+  /** Makes every save fail, as a full disk would. */
+  diskFull?: boolean;
+  /** Whether this core keeps events, as 1.2 will. */
+  events?: boolean;
+  readOnly?: ReadOnlyReason;
+}
+
+/** What a test can change while the app runs, as `window.fake`. */
+export interface Switches {
+  /** Another window has taken the project: saves fail, and it reads as read only. */
+  locked: boolean;
+  /** Saves are written, and their replies never arrive. */
+  loseReplies: boolean;
+  /** The next save finds another program's change, and tells of a kept version once. */
+  outside: Notice | undefined;
+}
+
+export async function fakeCore(page: Page, core: Core = {}) {
+  const opened = {
+    ...sample,
+    folder: "/work/desk-arm",
+    notices: [],
+    access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
+  } as OpenedProject;
+  const events = core.events ? sampleEvents.map((e) => ({ ...e, project_id: opened.project.manifest.id })) : undefined;
+  await page.addInitScript(
+    ({ opened, events, diskFull }) => {
+      const sent: { command: string; args?: unknown }[] = [];
+      const fake: Switches = { locked: false, loseReplies: false, outside: undefined };
+      let revision = 1;
+      // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
+      const invoke = async (name: string, args: any) => {
+        if (name === "pick_folder") return "/work/chosen";
+        if (name !== "request") {
+          sent.push({ command: name, args });
+          return null;
+        }
+        const request = args.request;
+        sent.push({ command: request.command, args: request.args });
+        const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
+        const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
+        const project = () =>
+          done({
+            answer: "project",
+            value: {
+              ...structuredClone(opened),
+              revisions: [{ target: { record: "brief" }, revision: `r${revision}` }],
+              access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
+            },
+          });
+        switch (request.command) {
+          case "about":
+            return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
+          case "create_project":
+          case "open_project":
+            return project();
+          case "change_project": {
+            if (diskFull)
+              return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
+            if (fake.locked)
+              return failed({
+                code: "read_only",
+                message: "Another window has this project.",
+                next_step: "Close it there.",
+              });
+            const [edit] = request.args.edits;
+            if (edit.record.record === "requirement") {
+              const list = opened.project.requirements;
+              const now = list.find((r) => r.id === edit.record.value.id);
+              if (now && edit.based_on !== `q-${now.text}`)
+                return failed({
+                  code: "conflict",
+                  message: "It changed.",
+                  next_step: "Read it again.",
+                  conflicts: [
+                    {
+                      target: { record: "requirement", id: now.id },
+                      now: { record: { record: "requirement", value: now }, revision: `q-${now.text}` },
+                    },
+                  ],
+                });
+              if (now) Object.assign(now, edit.record.value);
+              else list.push(edit.record.value);
+            }
+            if (edit.record.record === "brief") {
+              if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)
+                return failed({
+                  code: "conflict",
+                  message: "It changed.",
+                  next_step: "Read it again.",
+                  conflicts: [
+                    {
+                      target: { record: "brief" },
+                      now: { record: { record: "brief", value: opened.project.brief }, revision: `r${revision}` },
+                    },
+                  ],
+                });
+              opened.project.brief = edit.record.value;
+              revision += 1;
+            }
+            if (fake.loseReplies) return new Promise(() => {});
+            const notice = fake.outside;
+            fake.outside = undefined;
+            return done({
+              answer: "changed",
+              value: {
+                changes: [{ target: edit.record, revision: `r${revision}` }],
+                outside: notice ? [{ target: { record: "name" }, revision: "n2" }] : [],
+                notices: notice ? [notice] : [],
+              },
+            });
+          }
+          case "close_project":
+            return done({ answer: "done" });
+          case "read_events":
+            if (events) {
+              const { stream, after } = request.args;
+              return done({
+                answer: "events",
+                value: { stream, events: events.filter((e) => e.sequence > after), head: events.length },
+              });
+            }
+        }
+        return failed({ code: "not_supported", message: "openform cannot do that yet.", next_step: "Wait." });
+      };
+      Object.assign(window, { __TAURI_INTERNALS__: { invoke }, sent, fake });
+    },
+    { opened, events, diskFull: core.diskFull === true },
+  );
+}
+
+export const set = (page: Page, switches: Partial<Switches>) =>
+  page.evaluate((switches) => Object.assign((window as unknown as { fake: Switches }).fake, switches), switches);
+
+export const sent = (page: Page, command: string) =>
+  page.evaluate(
+    (command) =>
+      (window as unknown as { sent: { command: string; args?: unknown }[] }).sent.filter((s) => s.command === command),
+    command,
+  );
