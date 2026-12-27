@@ -25,3 +25,8 @@
   --dv-tabs-and-actions-container-height: 34px;
   --dv-tabs-and-actions-container-font-size: 13px;
 }
+
+/* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
+[id^="panel-"]:focus-visible {
+  outline-offset: -2px;
+}

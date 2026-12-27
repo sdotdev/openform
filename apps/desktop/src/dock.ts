@@ -72,3 +72,15 @@ export function move(api: DockviewApi, side: Side) {
 }
 
 const sideToPosition = { left: "left", right: "right", above: "top", below: "bottom" } as const;
+
+const STEP_PX = 80;
+
+/** The dividers can be dragged; this is the same for the keyboard. */
+export function resize(api: DockviewApi, change: "wider" | "narrower" | "taller" | "shorter") {
+  const group = api.activePanel?.group;
+  if (!group) return;
+  const by = change === "wider" || change === "taller" ? STEP_PX : -STEP_PX;
+  group.api.setSize(
+    change === "wider" || change === "narrower" ? { width: group.width + by } : { height: group.height + by },
+  );
+}

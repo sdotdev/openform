@@ -4,9 +4,11 @@ import type { Priority, TaskState } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
 import { Problem } from "./Problem";
+import { CLOSING } from "./session";
 import { massText, taskStateText } from "./words";
 
 /** How long typing must stop before the brief is saved. */
@@ -32,6 +34,7 @@ function BriefPanel() {
   const { brief } = state;
   const readOnly = opened.access.mode === "read_only";
   const unsaved = brief.text !== brief.saved;
+  const stuck = readOnly || brief.problem !== undefined || brief.theirs !== undefined;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: typing must start the wait again.
   useEffect(() => {
@@ -48,14 +51,28 @@ function BriefPanel() {
             What the product is, in your words
           </label>
           <p role="status" className="text-xs text-muted-foreground">
-            {readOnly ? "Read only" : brief.saving ? "Saving…" : unsaved ? "Not saved yet" : "Saved"}
+            {brief.saving
+              ? "Saving…"
+              : !unsaved
+                ? readOnly
+                  ? "Read only"
+                  : "Saved"
+                : stuck
+                  ? "Not saved"
+                  : "Not saved yet"}
           </p>
         </div>
         <Problem error={brief.problem} />
-        {brief.problem && (
-          <Button className="self-start" onClick={() => void session.save()}>
-            Try saving again
-          </Button>
+        {unsaved && stuck && (
+          <div className="flex flex-wrap gap-2">
+            {brief.problem && !readOnly && <Button onClick={() => void session.save()}>Try saving again</Button>}
+            <CopyText text={brief.text} field="brief" />
+            {!brief.theirs && (
+              <Button variant="outline" onClick={() => session.discard()}>
+                Discard the unsaved text
+              </Button>
+            )}
+          </div>
         )}
         {brief.theirs && (
           <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
@@ -64,7 +81,7 @@ function BriefPanel() {
               {brief.theirs.text || "(empty)"}
             </pre>
             <div className="flex gap-2">
-              <Button onClick={() => void session.keepMine()}>Keep my text</Button>
+              {!readOnly && <Button onClick={() => void session.keepMine()}>Keep my text</Button>}
               <Button variant="outline" onClick={() => session.keepTheirs()}>
                 Use the folder's text
               </Button>
@@ -75,7 +92,7 @@ function BriefPanel() {
           id="brief"
           className="min-h-40 flex-1 resize-none font-mono"
           value={brief.text}
-          readOnly={readOnly}
+          readOnly={readOnly || state.busy === CLOSING}
           placeholder="A desk arm that lifts a flag when I press a button"
           onChange={(e) => session.type(e.target.value)}
           onBlur={() => void session.save()}
@@ -200,7 +217,7 @@ function TasksPanel() {
             <li key={task.id} className="py-2">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{task.title}</span>
-                <Status tone={tone[task.state]}>{taskStateText[task.state]}</Status>
+                <Status tone={tone[task.state] ?? "idle"}>{taskStateText[task.state] ?? task.state}</Status>
               </p>
               {task.detail && <p className="text-muted-foreground">{task.detail}</p>}
             </li>

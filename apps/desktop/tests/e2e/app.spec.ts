@@ -183,3 +183,66 @@ test("a requirement is added by keyboard", async ({ page }) => {
     value: { text: "Folds flat", priority: "must" },
   });
 });
+
+test("settings opened from the palette keeps focus, so Enter does nothing behind it", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await page.getByRole("button", { name: "Close project" }).focus();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Settings");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null)).toBe(true);
+  expect(await sent(page, "close_project")).toEqual([]);
+});
+
+test("after a project closes, focus is on the first screen's heading", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await page.getByRole("button", { name: "Close project" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("a panel is resized by keyboard", async ({ page }) => {
+  await start(page);
+  await create(page);
+  const width = async () => (await page.locator("#panel-brief").boundingBox())?.width ?? 0;
+  await command(page, "Show Brief");
+  const before = await width();
+  await command(page, "Make this panel wider");
+  await expect.poll(width).toBeGreaterThan(before + 40);
+});
+
+test("storage that refuses does not blank the app", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const what of ["getItem", "setItem", "removeItem"] as const)
+      Storage.prototype[what] = () => {
+        throw new DOMException("refused", "QuotaExceededError");
+      };
+  });
+  await start(page);
+  await create(page);
+  await command(page, "Use light theme");
+  await command(page, "Reset the layout");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+});
+
+test("a read-only reason from a newer core still says something", async ({ page }) => {
+  await start(page, { readOnly: { reason: "something_new" } as never });
+  await create(page);
+  await expect(page.getByText("for a reason this screen does not know")).toBeVisible();
+});
+
+test("in a very small window the panels keep their room and settings can be reached", async ({ page }) => {
+  // The smallest window at 200% zoom.
+  await page.setViewportSize({ width: 360, height: 240 });
+  await start(page);
+  await create(page);
+  const panel = await page.locator("#panel-brief").boundingBox();
+  expect(panel?.height ?? 0).toBeGreaterThan(60);
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  const reset = page.getByRole("button", { name: "Reset the layout" });
+  await reset.focus();
+  await expect(reset).toBeInViewport();
+});

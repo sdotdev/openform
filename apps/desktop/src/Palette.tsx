@@ -10,9 +10,12 @@ import {
 } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { focusWhenDrawn, move, reset, show } from "./dock";
+import { focusWhenDrawn, move, reset, resize, show } from "./dock";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
+
+/** For a command that opens a window of its own. */
+const ELSEWHERE = "elsewhere";
 
 export function Palette({
   open,
@@ -49,7 +52,8 @@ export function Palette({
       finalFocus={() => {
         const target = next.current;
         next.current = undefined;
-        if (target) focusWhenDrawn(target);
+        // A window that the command opened has focus already, and keeps it.
+        if (target && target !== ELSEWHERE) focusWhenDrawn(target);
         return !target;
       }}
     >
@@ -75,6 +79,11 @@ export function Palette({
                 <CommandItem onSelect={() => run(() => move(dock, "within"))()}>
                   Stack this panel with others
                 </CommandItem>
+                {(["wider", "narrower", "taller", "shorter"] as const).map((change) => (
+                  <CommandItem key={change} onSelect={() => run(() => resize(dock, change))()}>
+                    Make this panel {change}
+                  </CommandItem>
+                ))}
                 <CommandItem onSelect={() => run(() => reset(dock))()}>Reset the layout</CommandItem>
               </CommandGroup>
               <CommandGroup heading="Project">
@@ -84,7 +93,7 @@ export function Palette({
             </>
           )}
           <CommandGroup heading="openform">
-            <CommandItem onSelect={() => run(onSettings)()}>Settings</CommandItem>
+            <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>Settings</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("dark"))()}>Use dark theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("light"))()}>Use light theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("system"))()}>Match the system theme</CommandItem>

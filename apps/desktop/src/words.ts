@@ -17,6 +17,9 @@ export function noticeText(notice: Notice): string {
       return `${notice.file} changed while a save was unfinished. The save was finished, and the other version is at ${notice.kept_at}.`;
     case "copy_check_failed":
       return `openform could not tell whether this project is a copy: ${notice.why}.`;
+    default:
+      // A newer core than this screen.
+      return "openform noted something about this project that this screen cannot describe. Update openform.";
   }
 }
 
@@ -32,6 +35,8 @@ export function readOnlyText(why: ReadOnlyReason): string {
       return `The last save could not be finished, because ${why.file} cannot be replaced: ${why.why}. Free that file, then reload.`;
     case "not_allowed":
       return "The folder or the disk does not allow writing. Change its permissions, then reload.";
+    default:
+      return "This project cannot be changed, for a reason this screen does not know. Update openform.";
   }
 }
 

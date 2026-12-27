@@ -29,6 +29,8 @@ export interface SessionState {
   busy: string | undefined;
   /** Why the last open or create failed. */
   error: CommandError | undefined;
+  /** Counts the times a close was refused, so that the screen can show why. */
+  refused: number;
   notices: Notice[];
   brief: Brief;
 }
@@ -44,7 +46,14 @@ const emptyBrief: Brief = {
   problem: undefined,
 };
 
-const start: SessionState = { opened: undefined, busy: undefined, error: undefined, notices: [], brief: emptyBrief };
+const start: SessionState = {
+  opened: undefined,
+  busy: undefined,
+  error: undefined,
+  refused: 0,
+  notices: [],
+  brief: emptyBrief,
+};
 
 const strange: CommandError = {
   code: "internal",
@@ -55,9 +64,32 @@ const strange: CommandError = {
 const revisionOf = (changes: RecordChange[], record: "brief") =>
   changes.find((change) => change.target.record === record)?.revision;
 
+const withNew = (have: Notice[], more: Notice[]) => {
+  const known = new Set(have.map((n) => JSON.stringify(n)));
+  return [...have, ...more.filter((n) => !known.has(JSON.stringify(n)))];
+};
+
+const notClosed: CommandError = {
+  code: "invalid",
+  message: "The project stayed open, because the brief has text that is not saved.",
+  next_step: "In the Brief panel, save it, choose which text to keep, or copy and discard it.",
+};
+
+/** What `busy` says while a project closes. */
+export const CLOSING = "Closing…";
+
+const notSaved: CommandError = {
+  code: "invalid",
+  message: "The window stayed open, because the brief has text that is not saved.",
+  next_step:
+    "In the Brief panel, save it, choose which text to keep, or copy and discard it. Then close the window again.",
+};
 export class Session {
   #state = start;
   #listeners = new Set<() => void>();
+  #writes = 0;
+  /** Texts sent whose replies have not come. One that comes back from the core is ours. */
+  #sent = new Set<string>();
   #saving: Promise<void> | undefined;
 
   constructor(readonly ask: Ask) {}
@@ -101,6 +133,7 @@ export class Session {
   async makeIndependent() {
     const project_id = this.#projectId;
     if (project_id) {
+      this.#set({ notices: this.#state.notices.filter((n) => n.notice !== "copied") });
       await this.#show("Giving this copy its own id…", { command: "make_independent", args: { project_id } });
     }
   }
@@ -109,7 +142,14 @@ export class Session {
     if (this.#state.busy) return false;
     const before = this.#state.opened;
     this.#set({ busy, error: undefined });
-    const reply = await this.ask(command);
+    let reply: Awaited<ReturnType<Ask>>;
+    let writes: number;
+    // A save that finishes while the folder is being read makes what was read
+    // out of date, so it is read once more.
+    do {
+      writes = this.#writes;
+      reply = await this.ask(command);
+    } while (reply.result === "done" && writes !== this.#writes);
     if (reply.result === "failed") {
       this.#set({ busy: undefined, error: reply.error });
       return false;
@@ -121,27 +161,31 @@ export class Session {
     const opened = reply.answer.value;
     const text = opened.project.brief;
     const revision = revisionOf(opened.revisions, "brief");
-    const { brief } = this.#state;
+    const { brief, notices } = this.#state;
+    const same = before?.folder === opened.folder;
+    if (!same) this.#sent.clear();
+    // The core has what was sent, though its reply never came.
+    const ours = same && this.#sent.has(text);
     // Only what was typed here and not saved is worth keeping, and only for this same folder.
-    const typed = before?.folder === opened.folder && brief.text !== brief.saved && brief.text !== text;
+    const typed = same && brief.text !== brief.saved && brief.text !== text;
     this.#set({
       busy: undefined,
       opened,
-      notices: opened.notices,
+      // The core tells of each thing once, so only the user takes a notice away.
+      notices: same ? withNew(notices, opened.notices) : opened.notices,
       brief: typed
         ? {
             ...emptyBrief,
             text: brief.text,
-            saved: brief.saved,
-            revision: brief.revision,
-            theirs: brief.revision === revision ? undefined : { text, revision },
+            saved: ours ? text : brief.saved,
+            revision: ours ? revision : brief.revision,
+            theirs: ours || brief.revision === revision ? undefined : { text, revision },
           }
         : { ...emptyBrief, text, saved: text, revision },
     });
     return true;
   }
 
-  /** Saves what can be saved, then closes. Refuses while text would be lost. */
   /** Adds one requirement, and reads the project again so that it is listed. */
   async addRequirement(text: string, priority: Priority) {
     const project_id = this.#projectId;
@@ -164,13 +208,17 @@ export class Session {
     return true;
   }
 
+  /** Saves what can be saved, then closes. Refuses while text would be lost. */
   async close() {
     const project_id = this.#projectId;
     if (!project_id || this.#state.busy) return false;
+    // From here the editor takes no more text, so none can arrive after the last save.
+    this.#set({ busy: CLOSING });
     await this.save();
-    const { brief } = this.#state;
-    if (brief.text !== brief.saved && this.#state.opened?.access.mode === "read_write") return false;
-    this.#set({ busy: "Closing…" });
+    if (this.#unsaved()) {
+      this.#refuse(notClosed);
+      return false;
+    }
     const reply = await this.ask({ command: "close_project", args: { project_id } });
     if (reply.result === "failed" && reply.error.code !== "not_found") {
       this.#set({ busy: undefined, error: reply.error });
@@ -180,13 +228,34 @@ export class Session {
     return true;
   }
 
+  /**
+   * Whether the window may close: saves first, and says why not when typed text
+   * would be lost.
+   */
+  async mayClose() {
+    await this.save();
+    if (!this.#unsaved()) return true;
+    this.#refuse(notSaved);
+    return false;
+  }
+
+  /** Typed text that is not on disk, whether or not it can be saved now. */
+  #unsaved() {
+    const { brief, opened } = this.#state;
+    return opened !== undefined && brief.text !== brief.saved;
+  }
+
+  #refuse(error: CommandError) {
+    this.#set({ busy: undefined, error, refused: this.#state.refused + 1 });
+  }
+
   /** Puts the typed text aside, so that a project can be closed without it. */
   discard() {
     this.#setBrief({ text: this.#state.brief.saved, theirs: undefined, problem: undefined });
   }
 
   type(text: string) {
-    this.#setBrief({ text });
+    if (this.#state.busy !== CLOSING) this.#setBrief({ text });
   }
 
   /** Saves the brief. Runs one at a time, and again when more was typed meanwhile. */
@@ -204,7 +273,10 @@ export class Session {
       if (!opened || !project_id || opened.access.mode !== "read_write") return;
       if (brief.theirs || brief.text === brief.saved) return;
       const sent = brief.text;
-      this.#setBrief({ saving: true, problem: undefined });
+      // The last failure stays on screen until this one succeeds. Taking it away
+      // would take its buttons away from under the pointer.
+      this.#setBrief({ saving: true });
+      this.#sent.add(sent);
       const reply = await this.ask({
         command: "change_project",
         args: {
@@ -225,7 +297,16 @@ export class Session {
         if (conflict) {
           const record = conflict.now?.record;
           const theirs = record?.record === "brief" ? record.value : "";
-          this.#setBrief({ saving: false, theirs: { text: theirs, revision: conflict.now?.revision } });
+          // An earlier save of ours, whose reply came too late. Carry on from it.
+          if (this.#sent.delete(theirs)) {
+            this.#setBrief({ saved: theirs, revision: conflict.now?.revision });
+            continue;
+          }
+          this.#setBrief({
+            saving: false,
+            problem: undefined,
+            theirs: { text: theirs, revision: conflict.now?.revision },
+          });
         } else {
           this.#setBrief({ saving: false, problem: reply.error });
         }
@@ -236,8 +317,10 @@ export class Session {
         return;
       }
       const { changes, outside, notices } = reply.answer.value;
-      this.#setBrief({ saving: false, saved: sent, revision: revisionOf(changes, "brief") });
-      this.#set({ notices: [...this.#state.notices, ...notices] });
+      this.#writes += 1;
+      this.#sent.clear();
+      this.#setBrief({ saving: false, problem: undefined, saved: sent, revision: revisionOf(changes, "brief") });
+      this.#set({ notices: withNew(this.#state.notices, notices) });
       // Another program changed other records. Read them, so the lists are right.
       if (outside.length > 0) await this.reload();
     }

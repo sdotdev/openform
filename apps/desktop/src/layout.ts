@@ -12,5 +12,15 @@ export function readLayout(): SerializedDockview | undefined {
   }
 }
 
-export const writeLayout = (layout: SerializedDockview) => localStorage.setItem(KEY, JSON.stringify(layout));
-export const forgetLayout = () => localStorage.removeItem(KEY);
+/** Storage can be full or refused. A preference not kept is not worth failing for. */
+function quietly(work: () => void) {
+  try {
+    work();
+  } catch {
+    // The layout stays as it is on screen.
+  }
+}
+
+export const writeLayout = (layout: SerializedDockview) =>
+  quietly(() => localStorage.setItem(KEY, JSON.stringify(layout)));
+export const forgetLayout = () => quietly(() => localStorage.removeItem(KEY));

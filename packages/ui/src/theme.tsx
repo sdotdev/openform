@@ -53,6 +53,15 @@ function disableTransitionsTemporarily() {
   };
 }
 
+/** Storage can be full or refused. The theme then lasts until the window closes. */
+function stored<T>(work: () => T) {
+  try {
+    return work();
+  } catch {
+    return null;
+  }
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "dark",
@@ -61,7 +70,7 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey);
+    const storedTheme = stored(() => localStorage.getItem(storageKey));
     if (isTheme(storedTheme)) {
       return storedTheme;
     }
@@ -71,7 +80,7 @@ export function ThemeProvider({
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme);
+      stored(() => localStorage.setItem(storageKey, nextTheme));
       setThemeState(nextTheme);
     },
     [storageKey],

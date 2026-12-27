@@ -3,7 +3,7 @@ import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPane
 import { useEffect, useRef } from "react";
 import { SessionContext } from "./context";
 import { CrewContext, useCrew } from "./crew";
-import { remember, restore } from "./dock";
+import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import type { Ask, Session, SessionState } from "./session";
@@ -30,19 +30,25 @@ export function Workspace({
   // Tells screen-reader and keyboard users that the screen changed.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
+  const dock = useRef<DockviewApi>(undefined);
+  // A refused close must show why, though the Brief may be behind another tab.
+  const seen = useRef(state.refused);
+  useEffect(() => {
+    if (state.refused > seen.current && dock.current) show(dock.current, "brief");
+    seen.current = state.refused;
+  }, [state.refused]);
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
-  const unsaved = state.brief.text !== state.brief.saved && access.mode === "read_write";
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 flex-col overflow-auto">
         <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1">
           <h1 ref={title} tabIndex={-1} className="truncate text-base font-semibold" title={opened.folder}>
             {opened.project.manifest.name}
           </h1>
-          {access.mode === "read_only" && <Status tone="warn">Read only</Status>}
+          {access.mode === "read_only" && <Status tone="locked">Read only</Status>}
           <p role="status" className="text-muted-foreground">
             {state.busy}
           </p>
@@ -55,42 +61,42 @@ export function Workspace({
             </Button>
           </div>
         </div>
-        {access.mode === "read_only" && (
-          <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
-        )}
-        <div className="px-3 empty:hidden">
-          <Problem error={state.error} />
-          {unsaved && state.brief.problem && (
-            <Button variant="outline" size="sm" className="my-2" onClick={() => session.discard()}>
-              Discard the unsaved text
-            </Button>
+        <div aria-live="polite">
+          {access.mode === "read_only" && (
+            <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
           )}
         </div>
-        {state.notices.length > 0 && (
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
-          <ul aria-label="Notices" className="max-h-32 overflow-auto border-b" tabIndex={0}>
-            {state.notices.map((notice, at) => (
-              <li
-                // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
-                key={`${notice.notice}-${at}`}
-                className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
-              >
-                <span>{noticeText(notice)}</span>
-                <span className="flex shrink-0 gap-2">
-                  {notice.notice === "copied" && copied && (
-                    <Button size="sm" onClick={() => void session.makeIndependent()}>
-                      Give it its own id
+        <div className="px-3 empty:hidden">
+          <Problem error={state.error} />
+        </div>
+        <div aria-live="polite" className="shrink-0">
+          {state.notices.length > 0 && (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
+            <ul aria-label="Notices" className="max-h-[min(8rem,20dvh)] overflow-auto border-b" tabIndex={0}>
+              {state.notices.map((notice, at) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
+                  key={`${notice.notice}-${at}`}
+                  className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
+                >
+                  <span>{noticeText(notice)}</span>
+                  <span className="flex shrink-0 gap-2">
+                    {notice.notice === "copied" && copied && (
+                      <Button size="sm" onClick={() => void session.makeIndependent()}>
+                        Give it its own id
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => session.dismiss(at)}>
+                      Dismiss
                     </Button>
-                  )}
-                  <Button size="sm" variant="outline" onClick={() => session.dismiss(at)}>
-                    Dismiss
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="min-h-0 flex-1">
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {/* In a very small window the page scrolls, rather than the panels vanishing. */}
+        <div className="min-h-48 flex-1">
           {crew.known ? (
             <CrewContext.Provider value={crew.feed}>
               <DockviewReact
@@ -101,6 +107,7 @@ export function Workspace({
                 onReady={({ api }) => {
                   restore(api, crew.feed !== undefined);
                   remember(api);
+                  dock.current = api;
                   onReady(api);
                 }}
               />

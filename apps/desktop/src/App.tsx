@@ -2,13 +2,15 @@ import type { About } from "@openform/contracts";
 import { Button, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Palette } from "./Palette";
 import { noteRecent } from "./recent";
 import { Settings } from "./Settings";
 import type { Ask, Session } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
+
+const MAC = navigator.platform.startsWith("Mac");
 
 // The panel system is large, so it loads when a project is first opened.
 const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Workspace }));
@@ -23,6 +25,9 @@ export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; 
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   const { opened } = state;
+  // After a project closes, focus goes to the first screen's heading, not nowhere.
+  const wasOpen = useRef(false);
+  if (opened) wasOpen.current = true;
   const onReady = useCallback((api: DockviewApi | undefined) => setDock(api), []);
 
   const hello = useCallback(async () => {
@@ -72,7 +77,7 @@ export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; 
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">
             Commands
-            <kbd className="font-mono text-xs text-muted-foreground">Ctrl K</kbd>
+            <kbd className="font-mono text-xs text-muted-foreground">{MAC ? "⌘ K" : "Ctrl K"}</kbd>
           </Button>
           <Button
             variant="ghost"
@@ -93,7 +98,14 @@ export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; 
             <Workspace key={opened.project.manifest.id} session={session} state={state} ask={ask} onReady={onReady} />
           </Suspense>
         ) : (
-          <Welcome session={session} state={state} status={status} onRetry={hello} pickFolder={pickFolder} />
+          <Welcome
+            returning={wasOpen.current}
+            session={session}
+            state={state}
+            status={status}
+            onRetry={hello}
+            pickFolder={pickFolder}
+          />
         )}
       </main>
       <Palette

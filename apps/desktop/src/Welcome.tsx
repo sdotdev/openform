@@ -1,5 +1,5 @@
 import { Button, Input, Label } from "@openform/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -51,7 +51,10 @@ export function Welcome({
   status,
   onRetry,
   pickFolder,
+  returning,
 }: {
+  /** True when a project was just closed. */
+  returning: boolean;
   session: Session;
   state: SessionState;
   status: { text: string; failed: boolean };
@@ -59,6 +62,11 @@ export function Welcome({
   pickFolder: PickFolder;
 }) {
   const [name, setName] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when this screen appears.
+  useEffect(() => {
+    if (returning) title.current?.focus();
+  }, []);
   const [newFolder, setNewFolder] = useState("");
   const [folder, setFolder] = useState("");
   const [recent, setRecent] = useState(readRecent);
@@ -69,7 +77,9 @@ export function Welcome({
   return (
     <div className="mx-auto grid min-h-full max-w-4xl content-center gap-6 px-6 py-8">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">Your product runs before it exists.</h1>
+        <h1 ref={title} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-balance">
+          Your product runs before it exists.
+        </h1>
         <p className="mt-2 text-muted-foreground">Start a project, or open one. Your files stay on this computer.</p>
       </div>
       <Problem error={state.error} />

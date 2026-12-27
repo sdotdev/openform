@@ -8,6 +8,7 @@
 mod no_gpu;
 #[cfg(feature = "smoke")]
 mod smoke;
+mod close;
 mod transport;
 
 use std::sync::Arc;
@@ -21,6 +22,8 @@ fn main() -> Result<(), tauri::Error> {
     no_gpu::restart_if_needed();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(close::Closing::default())
+        .on_window_event(close::on_window_event)
         .setup(|app| {
             #[cfg(not(feature = "smoke"))]
             let data = app.path().app_data_dir()?;
@@ -33,7 +36,9 @@ fn main() -> Result<(), tauri::Error> {
         })
         .invoke_handler(tauri::generate_handler![
             transport::request,
-            transport::pick_folder
+            transport::pick_folder,
+            close::page_listens,
+            close::close_answer
         ])
         .run(tauri::generate_context!())
 }

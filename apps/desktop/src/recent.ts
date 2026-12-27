@@ -14,5 +14,9 @@ export function readRecent(): { folder: string; name: string }[] {
 
 export function noteRecent(folder: string, name: string) {
   const rest = readRecent().filter((x) => x.folder !== folder);
-  localStorage.setItem(KEY, JSON.stringify([{ folder, name }, ...rest].slice(0, KEPT)));
+  try {
+    localStorage.setItem(KEY, JSON.stringify([{ folder, name }, ...rest].slice(0, KEPT)));
+  } catch {
+    // Full or refused storage loses only this shortcut.
+  }
 }

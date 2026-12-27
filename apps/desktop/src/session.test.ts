@@ -190,3 +190,63 @@ describe("a requirement added by hand", () => {
     expect(asked).toHaveLength(2);
   });
 });
+
+/** A core whose answers are given by hand, to set the order they arrive in. */
+function deferred() {
+  const asked: { command: Command; answer: (result: CommandResult) => void }[] = [];
+  const session = new Session(
+    (command) =>
+      new Promise((resolve) => {
+        asked.push({ command, answer: (result) => resolve({ command_id: "c", ...result }) });
+      }),
+  );
+  return { session, asked };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+async function openedDeferred() {
+  const core = deferred();
+  const first = core.session.open("/arm");
+  core.asked[0]?.answer(opened("A", "r1"));
+  await first;
+  return core;
+}
+
+describe("work that overlaps", () => {
+  it("reads again when a save finishes while the folder is being read", async () => {
+    const { session, asked } = await openedDeferred();
+    const reload = session.reload();
+    session.type("B");
+    const save = session.save();
+    asked[2]?.answer(changed("r2"));
+    await save;
+    asked[1]?.answer(opened("A", "r1"));
+    await settle();
+    asked[3]?.answer(opened("B", "r2"));
+    await reload;
+    expect(session.getState().brief).toMatchObject({ text: "B", saved: "B", revision: "r2" });
+  });
+
+  it("takes no more text once closing has begun", async () => {
+    const { session, asked } = await openedDeferred();
+    const close = session.close();
+    await settle();
+    session.type("too late");
+    expect(session.getState().brief.text).toBe("A");
+    asked[1]?.answer(done({ answer: "done" }));
+    expect(await close).toBe(true);
+  });
+
+  it("lets the window close only when the text is saved", async () => {
+    const { session, asked } = await openedDeferred();
+    session.type("B");
+    const refused = session.mayClose();
+    asked[1]?.answer(failed);
+    expect(await refused).toBe(false);
+    expect(session.getState().error?.message).toContain("window stayed open");
+    const allowed = session.mayClose();
+    asked[2]?.answer(changed("r2"));
+    expect(await allowed).toBe(true);
+  });
+});
