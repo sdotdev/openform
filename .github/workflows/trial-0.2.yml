@@ -1,0 +1,61 @@
+name: Trial 0.2 AI connections
+
+on:
+  pull_request:
+    paths: ["trials/0.2-ai/**", ".github/workflows/trial-0.2.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-0.2-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: trials/0.2-ai
+
+jobs:
+  # Recorded sessions only. Nothing is downloaded except Rust packages.
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy && rustup default 1.100.1
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  # The real Codex and OpenCode programs against the stand-in model. No account and no secrets.
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        program: [codex, opencode]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: npm ci --no-audit --no-fund
+      - run: cargo run --locked -- run ${{ matrix.program }} --scripted --verbose
+      # Watches a known fault in Codex 0.180.0: on Windows its own stop leaves the command running.
+      # `stop_command` above tests our safeguard for it and must pass. This one only reports.
+      - if: runner.os == 'Windows'
+        run: >-
+          cargo run --locked -- run ${{ matrix.program }} stop_alone --scripted
+          || echo "::warning::${{ matrix.program }} left a stopped command running on Windows"
