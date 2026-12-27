@@ -3,9 +3,6 @@
 name: trial-0.7 engines
 
 on:
-  push:
-    branches: [claude/project-thread-5zz5fs]
-    paths: ['trials/0.7-engines/**', '.github/workflows/trial-0.7.yml']
   pull_request:
     paths: ['trials/0.7-engines/**', '.github/workflows/trial-0.7.yml']
   workflow_dispatch:

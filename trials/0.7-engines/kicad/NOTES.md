@@ -2,7 +2,7 @@
 
 Run `python run.py` on Windows x64. It needs Python 3 and 7-Zip (both on GitHub's Windows runners), about 6 GB of free disk and a 974 MB download. The result is written to `../out/kicad-windows-x64.json`; only that file's `smoke.passed` counts.
 
-**Status:** not yet run on Windows. So far it has passed only under Wine on Linux (below).
+**Status:** passed on a GitHub `windows-latest` machine (run 52060973765): every check passed, no DLL was unresolved, and the trimmed engine is 168.3 MB (44.4 MB as `.tar.xz`). It also passed earlier under Wine on Linux (below).
 
 ## Source and checksum
 
@@ -51,7 +51,7 @@ Shipping all of both libraries would add about 412 MB on disk but only about 13 
 
 These are file sizes, so Windows should give nearly the same ones.
 
-Under Wine with two or more processors, board checks and drill export hung, **with the untrimmed copy too**. Limited to one processor they ran, so the run above used one. We believe this is Wine's fault but have not proved it. The Windows run is the test.
+Under Wine with two or more processors, board checks and drill export hung, **with the untrimmed copy too**. Limited to one processor they ran, so the run above used one. On Windows, with four processors, nothing hung.
 
 ## Licences
 
@@ -71,7 +71,7 @@ Not done. Both are optional for this engine.
 
 ## Untested
 
-- Anything on real Windows, including a clean PC without Visual C++ installed. GitHub's runner has the runtime in System32, so it cannot prove the bundled copy is enough.
+- A clean PC without Visual C++ installed. GitHub's runner has the runtime in System32, so it cannot prove the bundled copy is enough.
 - Projects larger than three parts, copper zones, several sheets, custom design rules, system fonts in text, and paths with spaces or non-English characters.
 - Boards exported from tscircuit.
 - STEP export, 3D rendering, SPICE, IPC-2581 and ODB++ export, and anything that runs Python.
