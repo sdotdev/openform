@@ -1,0 +1,77 @@
+name: Trial 0.5 (CAD)
+
+on:
+  pull_request:
+    paths:
+      - "trials/0.5-cad/**"
+      - ".github/workflows/trial-0.5.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-0.5-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: trials/0.5-cad
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, browsers: chromium webkit }
+          - { os: windows-latest, browsers: chromium webkit }
+          - { os: macos-latest, browsers: chromium webkit }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: trials/0.5-cad/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Load time and memory
+        run: |
+          for m in stock full manifold "import fixtures/nist/nist_ctc_01_asme1_rd.stp"; do node --expose-gc bench/load.mjs $m >/dev/null; done
+      - name: Browser engines
+        run: |
+          npm i --no-save --ignore-scripts playwright@1.66.1
+          npx playwright install --with-deps ${{ matrix.browsers }}
+          status=0
+          for b in ${{ matrix.browsers }}; do node bench/browser.mjs $b || status=1; done
+          exit $status
+
+  second-opinion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: trials/0.5-cad/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: npm ci --ignore-scripts
+      - run: node bench/export.mjs > /dev/null
+      - run: pip install cadquery==2.8.0 cadquery-ocp==7.9.3.1.1
+      - run: python verify/verify.py out/parts --defeature
+      - name: Check every accepted edit on the NIST files
+        run: |
+          ls fixtures/nist/*.stp | OUT=out/edits xargs -n 1 -P 4 node bench/corpus.mjs > /dev/null
+          python verify/check_edits.py out/edits

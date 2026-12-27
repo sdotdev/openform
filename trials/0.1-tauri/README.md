@@ -48,3 +48,17 @@ npm run build:e2e && npm run e2e          # click test
 npm run bench -- --quick                  # shorter and less reliable
 node scripts/show-events.mjs results/<file>.json   # every event run
 ```
+
+## macOS frame rate test
+
+Runs the arm for five minutes with the fix, then an idle test. Drop `OPENFORM_BENCH_KEEP` to see the rate fall to
+30 after about a minute. `layer:20000` tries the native fix instead of the page one.
+
+```sh
+npx tauri build --no-bundle
+OPENFORM_BENCH_KEEP="page dot:20000" target/release/openform-trial --bench --only hold,idle --out results/hold.json
+node scripts/show-mac.mjs results/hold.json
+```
+
+To look for the cause again after a macOS update, build with `--features probe` and run `--only probe`. That build
+uses undocumented macOS calls, so never ship it.

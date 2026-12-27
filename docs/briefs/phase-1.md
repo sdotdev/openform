@@ -157,6 +157,8 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - Start engines on demand through 1.3, stop them after two idle minutes, and share them between projects. Work offline once fetched.
 - Report what each engine uses, and remove it cleanly.
 - Where trimmed engines are hosted publicly is the owner's decision. Until then, use a local test server and the makers' own downloads.
+- Use Node as the real engine in this package. KiCad and the ESP32 tools can't be trimmed on a user's computer yet: they need extra programs and up to 4.8 GB of space.
+- Every engine carries its licence texts, and one without them is refused.
 
 **Done when:** one real engine goes through the whole life cycle on all three systems, and a tampered, interrupted or disk-full download is handled safely.
 

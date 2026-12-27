@@ -76,6 +76,7 @@ Turn the 1.8 connection layer into five connections a person can set up: ChatGPT
 - The copy includes the user's uncommitted and untracked files. Ignored files and likely secrets are left out and listed.
 - Nothing reaches the user's project until its checks pass and it is merged. The merge applies file changes only, and never touches the user's branches, stash or settings.
 - Remove a copy only once its work is merged or saved as a recoverable patch, or the user discards it.
+- The core stops an agent from easing its own task's tests, budget or state, but only for changes that go through the core. Treat every edit found in an agent's copy as that agent's, whatever the file says, and apply the same rule at the merge.
 - Compare each merge with the version the copy started from. Changes to the same text, part, pin or requirement are a conflict, even if git would join them. Show both sides and never pick one silently.
 - Leases: an agent holds a task for a limited time and renews it. When a lease ends, its program is ended, and nothing it produces afterwards can be merged or recorded as current.
 - If an agent dies, mark its attempt interrupted and keep its work. The task returns to the queue by itself only if no prompt was sent. Otherwise it waits for the user, who sees what was done and chooses continue, restart or drop. A restart is a new `attempt_id`.
@@ -119,6 +120,7 @@ Turn the 1.8 connection layer into five connections a person can set up: ChatGPT
 
 Start from the [0.3 findings](../findings/0.3.md) and rebuild it as a package the app can load. This package owns all motion. 2.6a covers the chip, parts, wiring, contact and runs. 2.6b adds load, current, stall and the real app.
 
+- While anything moves on macOS, change one pixel of the page every 20 seconds, and never use page timers ([decision 0001](../decisions/0001-desktop-shell.md)).
 - Run the chip in a web worker. Show speed against real time, and never hide a slowdown.
 - **Part models:** servo, push button, light, dial (potentiometer), I2C character screen, SSD1306 screen, and a DC motor through a driver. Electrically, a part sees only its pins and time. A servo or motor also receives load torque and joint speed from the motion model, and a button or dial receives the user's input. No part sees the firmware or its intended angle. State how each current is calculated and what that leaves out. Each part has tests against a hand calculation or its datasheet.
 - **Wiring:** parts connect through named pins. Report missing ground, two outputs driving one wire, wrong voltage and too much current for a pin, in plain words that name both ends.
@@ -134,6 +136,7 @@ Start from the [0.3 findings](../findings/0.3.md) and rebuild it as a package th
 
 - Every result (part, sketch, firmware, parts list, test report, image) records its sources, their versions, the tool and its version, and who made it.
 - Changing a source marks everything that depends on it as out of date, and says which change did it. Changing it back to the same content clears the mark.
+- Each version's files are stored once at `artifacts/files/<sha256>`, written before the version that names them is saved.
 - Compare two versions, restore an old one as a new version, and never overwrite history.
 - Test results belong to the exact version they tested.
 - Screens: an artifact list, details with where it came from, a version list and an out of date label.

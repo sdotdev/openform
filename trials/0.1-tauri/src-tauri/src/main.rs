@@ -2,6 +2,8 @@
 
 use std::process::ExitCode;
 
+#[cfg(target_os = "macos")]
+mod mac;
 mod shell;
 
 fn main() -> ExitCode {
