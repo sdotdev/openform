@@ -1,6 +1,6 @@
-# Design audit L.1
+# Design audit, D.1 first pass
 
-27 December 2026, on main at 624826d. Looked at in a browser with the test core at 1280 by 800, in dark. Light was compared after the first changes. Not yet covered: full screen, the installed app, and screens not on main (sessions, engine consent, storage).
+27 December 2026, on main at 624826d. This is a first pass, not all of D.1: recordings and the smallest window size are still to do. Looked at in a browser with the test core at 1280 by 800, in dark. Light was compared after the first changes. Not yet covered: full screen, the installed app, and screens not on main (sessions, engine consent, storage).
 
 Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfinished.
 
