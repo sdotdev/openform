@@ -577,11 +577,29 @@ pub fn replies() -> Vec<Reply> {
             vec![],
         ),
         opened(read_only(ReadOnlyReason::NotAllowed), vec![]),
+        opened(
+            read_only(ReadOnlyReason::UnknownField {
+                file: "parts/lid.json".into(),
+                field: "colour".into(),
+            }),
+            vec![],
+        ),
+        opened(
+            read_only(ReadOnlyReason::Unfinished {
+                file: "parts/lid.json".into(),
+                why: "Access is denied.".into(),
+            }),
+            vec![],
+        ),
         Answer::Changed(Changed {
             changes: revisions(),
             outside: vec![],
+            notices: vec![Notice::SaveFinished],
         }),
-        Answer::Records(vec![current()]),
+        Answer::Records(Read {
+            records: vec![current()],
+            notices: vec![],
+        }),
         Answer::Events(batch()),
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),

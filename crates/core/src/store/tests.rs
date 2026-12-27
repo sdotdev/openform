@@ -1,3 +1,4 @@
+use std::fs;
 use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -395,13 +396,104 @@ fn a_second_window_reads_and_follows_but_cannot_write() {
     let edits = big_change(&first);
     first.change(&edits, &ChangedBy::User).unwrap();
     assert_eq!(
-        second.read(&[RecordRef::Brief]).unwrap(),
+        second.read(&[RecordRef::Brief]).unwrap().records,
         [current(&first, &RecordRef::Brief)]
     );
     assert_eq!(second.project(), first.project());
 
     drop(first);
     assert_eq!(open(dir.path()).view(vec![]).access, Access::ReadWrite);
+}
+
+/// `git clean -fdx` does this, and any "clean up" script may.
+#[test]
+fn deleting_the_lock_does_not_let_two_windows_write() {
+    for another in [false, true] {
+        let dir = fixture();
+        let mut first = open(dir.path());
+        fs::remove_dir_all(dir.path().join(PRIVATE)).unwrap();
+        let second = another.then(|| open(dir.path()));
+        let edits = big_change(&first);
+        let saved = first.change(&edits, &ChangedBy::User);
+        if let Some(second) = &second {
+            assert_eq!(second.view(vec![]).access, Access::ReadWrite);
+            let why = ReadOnlyReason::OpenElsewhere;
+            assert!(matches!(saved, Err(ProjectError::ReadOnly(w)) if w == why));
+            assert_eq!(first.view(vec![]).access, Access::ReadOnly { why });
+            assert_eq!(look(dir.path(), &[]), *second.project());
+        } else {
+            saved.unwrap();
+            // It holds a lock again, so the next window only reads.
+            let access = open(dir.path()).view(vec![]).access;
+            assert!(matches!(access, Access::ReadOnly { .. }));
+        }
+    }
+}
+
+/// Windows does not let a folder be moved while a file in it is open.
+#[cfg(unix)]
+#[test]
+fn moving_the_folder_does_not_let_two_windows_write() {
+    let dir = TempDir::new().unwrap();
+    let (here, away) = (dir.path().join("arm"), dir.path().join("away"));
+    copy(fixture().path(), &here);
+    let mut first = open(&here);
+    let edits = big_change(&first);
+    fs::rename(&here, &away).unwrap();
+    assert!(matches!(
+        first.change(&edits, &ChangedBy::User),
+        Err(ProjectError::NoFolder(_))
+    ));
+    assert!(!here.exists(), "it made the folder again");
+
+    copy(&away, &here);
+    let second = open(&here);
+    assert_eq!(second.view(vec![]).access, Access::ReadWrite);
+    assert!(matches!(
+        first.change(&edits, &ChangedBy::User),
+        Err(ProjectError::ReadOnly(ReadOnlyReason::OpenElsewhere))
+    ));
+
+    // With nobody else there, the first window takes the new lock and goes on.
+    let mut first = open(&away);
+    fs::rename(&away, dir.path().join("further")).unwrap();
+    copy(&dir.path().join("further"), &away);
+    let edits = big_change(&first);
+    first.change(&edits, &ChangedBy::User).unwrap();
+    let access = open(&away).view(vec![]).access;
+    assert!(matches!(access, Access::ReadOnly { .. }));
+}
+
+/// The reader took the plan's files for missing, and the old ones for new.
+#[test]
+fn a_reader_notices_a_file_that_moved_in_between() {
+    let dir = start(Job::Recover);
+    let plan = journal::read_plan(dir.path()).unwrap().unwrap();
+    let mut files = folder::read_all(dir.path()).unwrap().0;
+    let old = files.clone();
+    journal::overlay(dir.path(), &plan, &mut files).unwrap();
+    assert_ne!(files, old);
+    // The writer moves one now, after the old files were read.
+    let staged = dir.path().join(".openform/journal/0");
+    fs::rename(&staged, dir.path().join(BRIEF)).unwrap();
+    let mut late = old.clone();
+    assert!(journal::overlay(dir.path(), &plan, &mut late).is_err());
+    // Someone may edit a file after it was put in place. Readers go on.
+    let mut edited = old;
+    edited.insert(BRIEF.into(), b"By hand".to_vec());
+    journal::overlay(dir.path(), &plan, &mut edited).unwrap();
+    assert_eq!(edited[BRIEF], b"By hand");
+}
+
+#[test]
+fn a_staged_file_that_is_gone_is_reported() {
+    let dir = start(Job::Recover);
+    fs::remove_file(dir.path().join(".openform/journal/0")).unwrap();
+    let error = ProjectStore::open(dir.path()).err().unwrap().to_string();
+    assert!(
+        error.contains("journal/0") && error.contains(BRIEF),
+        "{error}"
+    );
 }
 
 /// Each save writes one number to three files. A reader must never see two.
@@ -622,16 +714,16 @@ fn a_byte_order_mark_is_not_damage() {
 fn what_a_save_would_lose_is_not_opened() {
     for (path, from, to, says) in [
         (
-            "parts/lid.json",
-            "\"count\"",
-            "\"colour\": \"red\", \"count\"",
-            "colour",
+            "materials/pla.json",
+            "\"tensile_strength\"",
+            "\"tensile_strength\": [], \"tensile_strength\"",
+            "twice",
         ),
         (
-            "parts/lid.json",
-            "\"number\": 1000.0",
-            "\"nmber\": 1.0, \"number\": 1000.0",
-            "nmber",
+            "parts/servo.json",
+            "\"count\": 3",
+            "\"count\": 0",
+            "none of",
         ),
         (
             "parts/lid.json",
@@ -655,9 +747,139 @@ fn what_a_save_would_lose_is_not_opened() {
         fs::write(&file, text.replacen(from, to, 1)).unwrap();
         let error = ProjectStore::open(dir.path()).err().unwrap();
         assert!(
-            matches!(error, ProjectError::Damaged { .. }) && error.to_string().contains(says),
+            error.to_string().contains(says) && !dir.path().join(PRIVATE).exists(),
             "{error}"
         );
+    }
+}
+
+#[test]
+fn a_field_it_does_not_know_opens_to_read() {
+    for (start, number, plain) in [
+        (fixture as fn() -> TempDir, 1, true),
+        (old_fixture, 0, false),
+    ] {
+        for (from, to, field) in [
+            ("\"name\"", "\"colour\": \"red\", \"name\"", "colour"),
+            (
+                "\"number\": 1000.0",
+                "\"nmber\": 1.0, \"number\": 1000.0",
+                "nmber",
+            ),
+        ] {
+            let dir = start();
+            let file = dir.path().join("parts/lid.json");
+            let text = fs::read_to_string(&file).unwrap();
+            fs::write(&file, text.replacen(from, to, 1)).unwrap();
+            let before = folder::read_all(dir.path()).unwrap().0;
+            let (mut store, notices) = ProjectStore::open_with(dir.path(), OLD).unwrap();
+            let Access::ReadOnly {
+                why: ReadOnlyReason::UnknownField { file, field: found },
+            } = store.view(vec![]).access
+            else {
+                panic!("version {number} was opened to write");
+            };
+            assert_eq!(file, "parts/lid.json");
+            assert!(found.contains(field), "{found}");
+            assert!(matches!(&notices[..], [Notice::LeftOut { why, .. }] if why.contains(field)));
+            assert_eq!(*store.project(), folder::tests::sample());
+
+            let edit = write(&store, ProjectRecord::Brief("x".into()));
+            let error = store.change(&[edit], &ChangedBy::User).unwrap_err();
+            assert!(error.to_string().contains(field), "{error}");
+            assert_eq!(folder::read_all(dir.path()).unwrap().0, before);
+            assert!(!dir.path().join(PRIVATE).exists());
+            // The user takes it out, and works on.
+            if plain {
+                fs::write(dir.path().join("parts/lid.json"), text).unwrap();
+                assert_eq!(open(dir.path()).view(vec![]).access, Access::ReadWrite);
+            }
+        }
+    }
+}
+
+/// OneDrive adds the computer's name, and "lid-DESKTOP-7F3K" is a usable id.
+#[test]
+fn a_copy_with_a_usable_name_does_not_block_the_project() {
+    let dir = fixture();
+    let stray = |from: &str, to: &str| {
+        fs::copy(dir.path().join(from), dir.path().join(to)).unwrap();
+        to.to_owned()
+    };
+    let mut strays = vec![
+        stray("parts/lid.json", "parts/lid-DESKTOP-7F3K.json"),
+        stray(BRIEF, "brief-DESKTOP-7F3K.md"),
+        stray(BRIEF, "brief (1).md"),
+        stray(
+            MANIFEST,
+            "openform.sync-conflict-20261227-101010-ABCDEFG.json",
+        ),
+    ];
+    // The user's own.
+    fs::write(dir.path().join("brief-notes.md"), "mine").unwrap();
+    let named = |notices: &[Notice]| -> Vec<String> {
+        let mut files: Vec<String> = notices
+            .iter()
+            .map(|n| match n {
+                Notice::LeftOut { file, why } if why.contains("copy of") => file.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        files.sort();
+        files
+    };
+    let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
+    strays.sort();
+    assert_eq!(named(&notices), strays);
+
+    // One that arrives while the project is open is named once.
+    let late = stray("tasks/t1.json", "tasks/t1-LAPTOP.json");
+    let edits = big_change(&store);
+    let changed = store.change(&edits, &ChangedBy::User).unwrap();
+    assert_eq!(named(&changed.notices), std::slice::from_ref(&late));
+    assert_eq!(store.read(&[]).unwrap().notices, []);
+    for file in strays.iter().chain([&late]) {
+        assert!(dir.path().join(file).exists(), "{file}");
+    }
+
+    // Two files that hold each other's id are a mistake, and no copies.
+    let dir = fixture();
+    let part = |name: &str| dir.path().join("parts").join(name);
+    fs::rename(part("lid.json"), part("x.json")).unwrap();
+    fs::rename(part("servo.json"), part("lid.json")).unwrap();
+    fs::rename(part("x.json"), part("servo.json")).unwrap();
+    assert!(matches!(
+        ProjectStore::open(dir.path()),
+        Err(ProjectError::Damaged { .. })
+    ));
+}
+
+#[test]
+fn only_ordinary_files_of_a_sane_size_are_read() {
+    let dir = fixture();
+    let brief = dir.path().join(BRIEF);
+    let file = fs::File::create(&brief).unwrap();
+    file.set_len(folder::FILE_LIMIT + 1).unwrap();
+    let error = ProjectStore::open(dir.path()).err().unwrap().to_string();
+    assert!(error.contains(BRIEF) && error.contains("16 MB"), "{error}");
+    file.set_len(folder::FILE_LIMIT).unwrap();
+    let mut store = open(dir.path());
+    // What is saved can be opened again.
+    let limit = usize::try_from(folder::FILE_LIMIT).unwrap();
+    let edit = write(&store, ProjectRecord::Brief("x".repeat(limit + 1)));
+    let error = store.change(&[edit], &ChangedBy::User).unwrap_err();
+    assert!(error.to_string().contains("16 MB"), "{error}");
+    drop(store);
+    open(dir.path());
+
+    #[cfg(unix)]
+    {
+        fs::remove_file(&brief).unwrap();
+        let made = process::Command::new("mkfifo").arg(&brief).status();
+        assert!(made.unwrap().success());
+        // A read would wait for ever.
+        let error = ProjectStore::open(dir.path()).err().unwrap().to_string();
+        assert!(error.contains("ordinary file"), "{error}");
     }
 }
 
@@ -844,6 +1066,44 @@ fn child() {
         .unwrap();
     fault::watch(Some((step.parse().unwrap(), Then::Die)));
     run(job, Path::new(root)).unwrap();
+    if let Ok(file) = std::env::var("OPENFORM_COUNT_FLUSHES") {
+        fs::write(file, fault::seen().flushes.to_string()).unwrap();
+    }
+}
+
+/// The crash tests believe openform when it says that it waited for the disk.
+/// This asks Linux whether it did.
+#[cfg(target_os = "linux")]
+#[test]
+fn every_flush_reaches_the_system() {
+    if process::Command::new("strace").arg("-V").output().is_err() {
+        assert!(std::env::var_os("CI").is_none(), "strace is missing");
+        println!("skipped, because strace is not installed");
+        return;
+    }
+    for job in [Job::Save, Job::Upgrade, Job::Create] {
+        let dir = start(job);
+        let out = TempDir::new().unwrap();
+        let (calls, count) = (out.path().join("calls"), out.path().join("count"));
+        let done = process::Command::new("strace")
+            .args(["-f", "-qq", "-e", "trace=fsync", "-o"])
+            .arg(&calls)
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "store::tests::child", "--test-threads=1"])
+            .env(
+                "OPENFORM_CRASH_TEST",
+                format!("{job:?}|100000|{}", dir.path().display()),
+            )
+            .env("OPENFORM_COUNT_FLUSHES", &count)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        let calls = fs::read_to_string(calls).unwrap();
+        let calls = calls.lines().filter(|l| l.contains("fsync(")).count();
+        let said: usize = fs::read_to_string(count).unwrap().parse().unwrap();
+        assert!(said >= 8, "{job:?} waited only {said} times");
+        assert_eq!(calls, said, "{job:?}");
+    }
 }
 
 /// Runs the job in another process that ends at `step`. False when the job had
@@ -1103,6 +1363,74 @@ fn an_edit_made_between_a_crash_and_the_repair_is_kept() {
         fs::read_to_string(dir.path().join(kept_at)).unwrap(),
         "Typed after the crash"
     );
+}
+
+#[test]
+fn an_edit_that_a_later_save_sets_aside_is_not_silent() {
+    let (mut told, mut step) = (0, 1);
+    loop {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let edits = big_change(&store);
+        fault::watch(Some((step, Then::Fail)));
+        let result = store.change(&edits, &ChangedBy::User);
+        if fault::seen().count < step {
+            break;
+        }
+        step += 1;
+        // The save counts, but another program held a file.
+        let Err(ProjectError::NotInPlace { .. }) = result else {
+            continue;
+        };
+        fs::write(dir.path().join(BRIEF), "Typed in between").unwrap();
+        let edit = write(&store, ProjectRecord::Name("Next".into()));
+        let changed = store.change(&[edit], &ChangedBy::User).unwrap();
+        for notice in &changed.notices {
+            let Notice::KeptAside { file, kept_at } = notice else {
+                panic!("{notice:?}");
+            };
+            assert_eq!(file, BRIEF);
+            let kept = fs::read_to_string(dir.path().join(kept_at)).unwrap();
+            assert_eq!(kept, "Typed in between");
+            told += 1;
+        }
+        // Either it was set aside and said so, or it is the brief now.
+        assert_eq!(
+            changed.notices.is_empty(),
+            store.project().brief == "Typed in between"
+        );
+    }
+    assert!(told > 0);
+}
+
+#[test]
+fn a_file_that_cannot_be_replaced_opens_to_read() {
+    let mut step = 1;
+    loop {
+        let dir = start(Job::Recover);
+        let after = look(dir.path(), OLD);
+        fault::watch(Some((step, Then::Fail)));
+        let opened = ProjectStore::open(dir.path());
+        if fault::seen().count < step {
+            break;
+        }
+        step += 1;
+        let (store, _) = opened.unwrap();
+        assert_eq!(*store.project(), after);
+        match store.view(vec![]).access {
+            Access::ReadOnly {
+                why: ReadOnlyReason::Unfinished { file, .. },
+            } => assert!(!file.is_empty()),
+            // Only tidying up failed.
+            Access::ReadWrite => {}
+            other => panic!("{other:?}"),
+        }
+        drop(store);
+        let (store, _) = ProjectStore::open(dir.path()).unwrap();
+        assert_eq!(store.view(vec![]).access, Access::ReadWrite);
+        assert_eq!(*store.project(), after);
+    }
+    assert!(step > 8);
 }
 
 #[test]

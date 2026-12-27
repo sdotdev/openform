@@ -108,6 +108,11 @@ pub enum ReadOnlyReason {
     OpenElsewhere,
     /// A newer openform made it. Saving here could lose what this one cannot read.
     NewerVersion { found: u32, known: u32 },
+    /// A file holds something this openform does not know. Saving would lose it.
+    UnknownField { file: String, field: String },
+    /// The last save could not be put in place, because `file` cannot be replaced.
+    /// The project is shown with that save in it.
+    Unfinished { file: String, why: String },
     /// The folder or the disk does not allow writing.
     NotAllowed,
 }
@@ -190,6 +195,9 @@ impl Project {
             }
         }
         for part in &self.parts {
+            if part.count == 0 {
+                return Err(BadProject::NoPieces(part.name.clone()));
+            }
             part.mass.check().map_err(|why| BadProject::Value {
                 item: part.name.clone(),
                 why,
@@ -234,6 +242,8 @@ pub enum BadProject {
     NoName,
     #[error("two items share the id \"{0}\"")]
     SameId(String),
+    #[error("the product uses none of \"{0}\". Remove the part, or say how many there are")]
+    NoPieces(String),
     #[error("{item}: {why}")]
     Value {
         item: String,

@@ -7,6 +7,7 @@
 | [build-plan.md](build-plan.md) | The full build plan: agents, phases, work packages, testing and release. Every agent reads this first. |
 | [briefs/phase-0.md](briefs/phase-0.md) | The brief for each Phase 0 experiment. |
 | [briefs/phase-1.md](briefs/phase-1.md) | The brief for each foundation package. |
+| [decisions/](decisions/) | Each lasting choice, with its reasons, on a page of its own. |
 | [stack-and-build-plan.md](stack-and-build-plan.md) | What we build on, what we write ourselves, risks and order of work. |
 | [references.md](references.md) | Visual references, competitors and sources. |
 | [sketches/living-twin.html](sketches/living-twin.html) | Clickable sketch of the agent characters and the twin. Open it in a browser. |

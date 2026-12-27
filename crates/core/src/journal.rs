@@ -70,7 +70,8 @@ pub fn change(
     old: &Files,
     new: &Files,
     reason: Reason,
-) -> Result<Vec<KeptAside>, ProjectError> {
+    kept: &mut Vec<KeptAside>,
+) -> Result<(), ProjectError> {
     let print = |path: &String| old.get(path).map(|b| fingerprint(b));
     let changed: Vec<(&String, &Vec<u8>)> = new
         .iter()
@@ -97,7 +98,7 @@ pub fn change(
             .collect(),
     };
     if plan.writes.is_empty() && plan.removes.is_empty() {
-        return Ok(vec![]);
+        return Ok(());
     }
     if let Err(error) = commit(root, &changed, &plan) {
         // The rename may have happened even though something after it failed.
@@ -106,7 +107,7 @@ pub fn change(
             return Err(error);
         }
     }
-    finish(root, &plan)
+    finish(root, &plan, kept)
 }
 
 fn commit(root: &Path, changed: &[(&String, &Vec<u8>)], plan: &Plan) -> Result<(), ProjectError> {
@@ -179,9 +180,18 @@ fn incoming(root: &Path, n: usize, write: &Write) -> Result<Option<Vec<u8>>, Pro
     }
 }
 
-/// Puts a plan's files in place. Safe to repeat, from any point.
-pub fn finish(root: &Path, plan: &Plan) -> Result<Vec<KeptAside>, ProjectError> {
-    let mut kept = Vec::new();
+/// Whether the plan's new file is neither beside the plan nor in place. `now` is
+/// what the file holds.
+///
+/// Anything but what was there before is fine: someone may have edited the file
+/// after it was put in place.
+fn is_lost(write: &Write, now: Option<&Vec<u8>>) -> bool {
+    now.map(|b| fingerprint(b)) == write.before
+}
+
+/// Puts a plan's files in place. Safe to repeat, from any point. Says in `kept`
+/// what it set aside, also when it could not finish.
+pub fn finish(root: &Path, plan: &Plan, kept: &mut Vec<KeptAside>) -> Result<(), ProjectError> {
     let mut folders = std::collections::BTreeSet::from([root.to_owned()]);
     let late = |file: &str| {
         let file = file.to_owned();
@@ -210,6 +220,14 @@ pub fn finish(root: &Path, plan: &Plan) -> Result<Vec<KeptAside>, ProjectError> 
         let file = &write.file;
         if incoming(root, n, write)?.is_none() {
             // Moved already, by the save that was cut short or by this one.
+            if is_lost(write, read_file(root, file)?.as_ref()) {
+                return Err(ProjectError::damaged(
+                    staged(n),
+                    format!(
+                        "it held the new {file}, and is gone. To go on with the files as they are, delete {FOLDER}"
+                    ),
+                ));
+            }
             continue;
         }
         let known: Vec<&String> = write.before.iter().chain([&write.after]).collect();
@@ -237,7 +255,7 @@ pub fn finish(root: &Path, plan: &Plan) -> Result<Vec<KeptAside>, ProjectError> 
     // The change is complete. What is left is only tidying, and the next save
     // or open tidies too.
     let _ = files::remove_folder(&locate(root, FOLDER));
-    Ok(kept)
+    Ok(())
 }
 
 /// Copies a file to `.openform/kept/` when it holds something the plan did not
@@ -275,8 +293,18 @@ pub fn overlay(root: &Path, plan: &Plan, files: &mut Files) -> Result<(), Projec
         files.remove(&remove.file);
     }
     for (n, write) in plan.writes.iter().enumerate() {
-        if let Some(bytes) = incoming(root, n, write)? {
-            files.insert(write.file.clone(), bytes);
+        match incoming(root, n, write)? {
+            Some(bytes) => {
+                files.insert(write.file.clone(), bytes);
+            }
+            // It was moved into place after the old one was read. Read again.
+            None if is_lost(write, files.get(&write.file)) => {
+                return Err(ProjectError::damaged(
+                    staged(n),
+                    format!("it held the new {}, and is gone", write.file),
+                ));
+            }
+            None => {}
         }
     }
     Ok(())

@@ -74,8 +74,8 @@ describe("StreamReader", () => {
   it("counts an unknown kind, so that it is not a gap", () => {
     const reader = new StreamReader(project);
     const [first, second, third] = part(1, 3).events as [ReceivedEvent, ReceivedEvent, ReceivedEvent];
-    const strange = { ...second, kind: "engine.warmed", payload: { heat: 3 } };
-    const newer = { ...third, schema_version: third.schema_version + 1 };
+    const strange = { ...second, kind: "engine.warmed", payload: { heat: 3 }, unreadable: true as const };
+    const newer = { ...third, payload: { tool: "new" }, unreadable: true as const };
     const taken = reader.take({ ...batch, head: 3, events: [first, strange, newer] });
     expect(taken.askAfter).toBeUndefined();
     expect(taken.events.map(isKnown)).toEqual([true, false, false]);

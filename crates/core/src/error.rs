@@ -16,13 +16,15 @@ pub enum ProjectError {
     AlreadyExists(String),
     #[error("{file} could not be read: {why}")]
     Damaged { file: String, why: String },
+    #[error("{file} holds \"{field}\", which this openform does not know.")]
+    UnknownField { file: String, field: String },
     #[error("{0} is a link to somewhere else, and openform does not follow links in a project.")]
     Link(String),
     #[error(
         "This project was made by a newer openform (format {found}, and this one reads up to {known})."
     )]
     Newer { found: u32, known: u32 },
-    #[error("This project is open for reading only.")]
+    #[error("This project is open for reading only{}.", because(.0))]
     ReadOnly(ReadOnlyReason),
     #[error("Someone else changed this first.")]
     Conflict(Vec<Conflict>),
@@ -56,7 +58,7 @@ impl ProjectError {
             Self::NoFolder(_) => ErrorCode::NotFound,
             Self::NotAProject(_) => ErrorCode::NotAProject,
             Self::AlreadyExists(_) => ErrorCode::AlreadyExists,
-            Self::Damaged { .. } | Self::Link(_) => ErrorCode::Damaged,
+            Self::Damaged { .. } | Self::UnknownField { .. } | Self::Link(_) => ErrorCode::Damaged,
             Self::Newer { .. } | Self::ReadOnly(_) => ErrorCode::ReadOnly,
             Self::Conflict(_) => ErrorCode::Conflict,
             Self::Invalid(_) => ErrorCode::Invalid,
@@ -83,6 +85,12 @@ impl ProjectError {
             Self::AlreadyExists(_) => "Open it instead, or choose an empty folder.",
             Self::Damaged { .. } => {
                 "Correct that file in a text editor, or bring back an older copy of it, then open the project again."
+            }
+            Self::UnknownField { .. } | Self::ReadOnly(ReadOnlyReason::UnknownField { .. }) => {
+                "Saving would lose it. Update openform, or take it out of that file in a text editor, then open the project again."
+            }
+            Self::ReadOnly(ReadOnlyReason::Unfinished { .. }) => {
+                "Close any program that is using that file, then open the project again."
             }
             Self::Link(_) => "Replace the link with the real file or folder, then try again.",
             Self::Newer { .. } | Self::ReadOnly(ReadOnlyReason::NewerVersion { .. }) => {
@@ -138,5 +146,17 @@ impl<T> At<T> for io::Result<T> {
             file: file.as_ref().display().to_string(),
             why,
         })
+    }
+}
+
+fn because(why: &ReadOnlyReason) -> String {
+    match why {
+        ReadOnlyReason::UnknownField { file, field } => {
+            format!(", because {file} holds \"{field}\", which this openform does not know")
+        }
+        ReadOnlyReason::Unfinished { file, why } => {
+            format!(", because the last save could not put {file} in place: {why}")
+        }
+        _ => String::new(),
     }
 }

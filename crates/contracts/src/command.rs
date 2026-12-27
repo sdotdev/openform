@@ -15,7 +15,7 @@ use ts_rs::TS;
 use crate::event::StreamId;
 use crate::id::{AgentId, ApprovalId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use crate::kinds::Decision;
-use crate::project::OpenedProject;
+use crate::project::{Notice, OpenedProject};
 use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
 use crate::stream::Batch;
 
@@ -143,8 +143,7 @@ pub enum Answer {
     About(About),
     Project(Box<OpenedProject>),
     Changed(Changed),
-    /// Those asked for that still exist.
-    Records(Vec<CurrentRecord>),
+    Records(Read),
     Events(Batch),
     Session(SessionId),
     Turn(TurnId),
@@ -164,6 +163,16 @@ pub struct Changed {
     /// Records that another program had changed in the folder, noticed and taken
     /// in at the same time.
     pub outside: Vec<RecordChange>,
+    /// Things the user should be told, as when a project opens.
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Read {
+    /// Those asked for that still exist.
+    pub records: Vec<CurrentRecord>,
+    /// Things the user should be told, as when a project opens.
+    pub notices: Vec<Notice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

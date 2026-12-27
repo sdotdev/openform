@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -21,6 +21,8 @@ pub const MANIFEST: &str = "openform.json";
 pub const BRIEF: &str = "brief.md";
 /// openform's own corner of the folder: the lock, the journal and backups.
 pub const PRIVATE: &str = ".openform";
+/// The most that one file may hold. A brief of this size is a few thousand pages.
+pub const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 const LISTS: [&str; 4] = ["parts", "materials", "requirements", "tasks"];
 
 /// The files of a project, by their path inside it, always written with `/`.
@@ -66,17 +68,33 @@ pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectErro
     if !no_link(root, path)? {
         return Ok(None);
     }
-    match fs::read(locate(root, path)) {
-        Ok(bytes) => Ok(Some(bytes)),
+    let at = locate(root, path);
+    let read = || -> io::Result<Result<Vec<u8>, &str>> {
+        // A pipe would be waited on for ever.
+        if !fs::metadata(&at)?.is_file() {
+            return Ok(Err("it is not an ordinary file"));
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(&at)?
+            .take(FILE_LIMIT + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > FILE_LIMIT {
+            return Ok(Err("it is larger than 16 MB"));
+        }
+        Ok(Ok(bytes))
+    };
+    match read() {
+        Ok(Ok(bytes)) => Ok(Some(bytes)),
+        Ok(Err(why)) => Err(ProjectError::damaged(path, why)),
         // Another window removed it just now.
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).at(path),
     }
 }
 
-/// The real names in a folder. Windows and macOS would also answer to others.
+/// The real names in a folder, or in the project itself when it is empty. Windows and macOS would also answer to others.
 pub fn names(root: &Path, folder: &str) -> Result<Vec<String>, ProjectError> {
-    if !no_link(root, folder)? {
+    if !folder.is_empty() && !no_link(root, folder)? {
         return Ok(vec![]);
     }
     let entries = match fs::read_dir(locate(root, folder)) {
@@ -117,7 +135,61 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
             files.insert(path, bytes);
         }
     }
+    let copies: Vec<(String, String)> = files
+        .iter()
+        .filter_map(|(path, bytes)| Some((path.clone(), copy_of(path, bytes, &files)?)))
+        .collect();
+    for (path, original) in copies {
+        files.remove(&path);
+        notices.push(looks_like_a_copy(path, &original));
+    }
+    for name in names(root, "")? {
+        for original in [MANIFEST, BRIEF] {
+            let (stem, end) = original.split_once('.').unwrap_or((original, ""));
+            let middle = name.strip_prefix(stem).and_then(|n| n.strip_suffix(end));
+            if middle
+                .and_then(|m| m.strip_suffix('.'))
+                .is_some_and(sync_adds)
+            {
+                notices.push(looks_like_a_copy(name.clone(), original));
+            }
+        }
+    }
     Ok((files, notices))
+}
+
+/// Whether a sync program adds this to the name of a copy. The user's own
+/// "brief-notes.md" is no copy.
+fn sync_adds(text: &str) -> bool {
+    // OneDrive adds the computer's name, which Windows writes in capitals.
+    let computer = |name: &str| !name.is_empty() && !name.contains(char::is_lowercase);
+    text.strip_prefix('-').is_some_and(computer)
+        || text.starts_with(" (")
+        || text.starts_with(".sync-conflict")
+}
+
+fn looks_like_a_copy(file: String, original: &str) -> Notice {
+    Notice::LeftOut {
+        file,
+        why: format!(
+            "It looks like a copy of {original}, as a sync program makes when two people change one file. Compare the two, and keep one."
+        ),
+    }
+}
+
+/// The file that this one is a copy of. OneDrive adds the computer's name, as in
+/// "lid-DESKTOP-7F3K.json", and that is a usable id.
+fn copy_of(path: &str, bytes: &[u8], files: &Files) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Id {
+        id: String,
+    }
+    let (list, name) = path.split_once('/')?;
+    let Id { id } = parse(bytes).ok()?;
+    let original = format!("{list}/{id}.json");
+    // When two files hold each other's id, neither is a copy.
+    let owner: Id = parse(files.get(&original)?).ok()?;
+    (name.strip_suffix(".json")? != id && owner.id == id).then_some(original)
 }
 
 pub fn json(value: &impl Serialize) -> Result<Vec<u8>, ProjectError> {
@@ -174,11 +246,12 @@ pub fn version(files: &Files) -> Result<u32, ProjectError> {
 /// Reads a project in the current format. Anything unexpected is an error,
 /// because the next save would lose it.
 pub fn decode(files: &Files) -> Result<Project, ProjectError> {
-    let project = decode_with(files, &mut |path, why| {
-        Err(ProjectError::Damaged {
+    let project = decode_with(files, &mut |path, why| match why.strip_prefix(EXTRA) {
+        Some(field) => Err(ProjectError::UnknownField {
             file: path.into(),
-            why,
-        })
+            field: field.into(),
+        }),
+        None => Err(ProjectError::damaged(path, why)),
     })?;
     project
         .check()
@@ -186,8 +259,8 @@ pub fn decode(files: &Files) -> Result<Project, ProjectError> {
     Ok(project)
 }
 
-/// Reads what it can of a project from a newer version, to look at only.
-pub fn decode_newer(files: &Files, notices: &mut Vec<Notice>) -> Result<Project, ProjectError> {
+/// Reads what it can of a project that holds something unknown, to look at only.
+pub fn decode_loosely(files: &Files, notices: &mut Vec<Notice>) -> Result<Project, ProjectError> {
     decode_with(files, &mut |path, why| {
         // Without its name and id there is nothing to show.
         if path == MANIFEST && !why.starts_with(EXTRA) {
@@ -196,6 +269,10 @@ pub fn decode_newer(files: &Files, notices: &mut Vec<Notice>) -> Result<Project,
                 why,
             });
         }
+        let why = match why.strip_prefix(EXTRA) {
+            Some(field) => format!("openform does not know \"{field}\" in it."),
+            None => why,
+        };
         notices.push(Notice::LeftOut {
             file: path.into(),
             why,
@@ -204,7 +281,8 @@ pub fn decode_newer(files: &Files, notices: &mut Vec<Notice>) -> Result<Project,
     })
 }
 
-const EXTRA: &str = "openform does not know ";
+/// Marks a complaint about a field that is not known, and comes before its name.
+const EXTRA: &str = "unknown field: ";
 
 type Complain<'a> = &'a mut dyn FnMut(&str, String) -> Result<(), ProjectError>;
 
@@ -277,12 +355,69 @@ fn read<T: DeserializeOwned + Serialize>(
             return Ok(None);
         }
     };
+    // `serde_json` keeps the last of two values with one name, and drops the first.
+    if let Err(e) = parse::<NoRepeats>(bytes) {
+        complain(path, e.to_string())?;
+        return Ok(None);
+    }
     let whole: Json = parse(bytes).map_err(|e| ProjectError::damaged(path, e))?;
     let kept = serde_json::to_value(&item).map_err(|e| ProjectError::damaged(path, e))?;
     if let Some(name) = lost(&whole, &kept) {
-        complain(path, format!("{EXTRA}\"{name}\" in it"))?;
+        complain(path, format!("{EXTRA}{name}"))?;
     }
     Ok(Some(item))
+}
+
+/// Reads any JSON, and refuses two values with one name.
+struct NoRepeats;
+
+impl<'de> serde::Deserialize<'de> for NoRepeats {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(NoRepeats)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for NoRepeats {
+    type Value = Self;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("JSON")
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self, A::Error> {
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(name) = map.next_key::<String>()? {
+            map.next_value::<Self>()?;
+            if seen.contains(&name) {
+                return Err(serde::de::Error::custom(format!(
+                    "\"{name}\" is in it twice"
+                )));
+            }
+            seen.insert(name);
+        }
+        Ok(self)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self, A::Error> {
+        while seq.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
 }
 
 /// The name of something in `whole` that reading and writing it would drop.

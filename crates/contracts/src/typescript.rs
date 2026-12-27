@@ -18,7 +18,7 @@ const HEADER: &str = "// Written from crates/contracts by `pnpm contracts`. Do n
 /// the kind. This puts them back, and makes the reader deal with them.
 const UNKNOWN: &str = "
 /** A kind from a newer openform. Show it as unknown. It still counts in the stream. */
-export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown };
+export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown; unreadable: true };
 
 /** What a batch holds. Ask `isKnown` before using the payload. */
 export type ReceivedEvent = Event | UnknownEvent;

@@ -2333,6 +2333,422 @@ export const replies: Reply[] = [
     "command_id": "c7",
     "result": "done",
     "answer": {
+      "answer": "project",
+      "value": {
+        "project": {
+          "manifest": {
+            "schema_version": 1,
+            "id": "desk-arm",
+            "name": "Desk arm",
+            "created_at": "2026-12-27T04:00:00Z"
+          },
+          "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "parts": [
+            {
+              "id": "lid",
+              "name": "Lid",
+              "count": 1,
+              "mass": {
+                "from": "calculated",
+                "material_id": "al-6061",
+                "process": {
+                  "process": "solid"
+                },
+                "geometry": {
+                  "volume": {
+                    "state": "known",
+                    "number": 1000.0,
+                    "unit": "mm3",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "centre": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              }
+            },
+            {
+              "id": "servo",
+              "name": "Servo",
+              "count": 3,
+              "mass": {
+                "from": "supplied",
+                "mass": {
+                  "state": "known",
+                  "number": 0.009,
+                  "unit": "kg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "centre_of_gravity": {
+                  "state": "known",
+                  "at_mm": [
+                    0.0,
+                    1.5,
+                    0.0
+                  ],
+                  "evidence": {
+                    "supplied_by": "user",
+                    "obtained": "measured",
+                    "source": "Example datasheet",
+                    "date": "2026-12-27",
+                    "conditions": "23 °C"
+                  }
+                },
+                "inertia": {
+                  "state": "known",
+                  "moments": [
+                    1.0,
+                    2.0,
+                    3.0
+                  ],
+                  "products": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "about_mm": [
+                    0.0,
+                    1.5,
+                    0.0
+                  ],
+                  "axes": [
+                    [
+                      1.0,
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      0.0,
+                      1.0,
+                      0.0
+                    ],
+                    [
+                      0.0,
+                      0.0,
+                      1.0
+                    ]
+                  ],
+                  "evidence": {
+                    "supplied_by": "user",
+                    "obtained": "measured",
+                    "source": "Example datasheet",
+                    "date": "2026-12-27",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "materials": [
+            {
+              "id": "al-6061",
+              "name": "Aluminium 6061",
+              "family": "metal",
+              "properties": {
+                "density": [
+                  {
+                    "value": {
+                      "state": "known",
+                      "number": 2.7e-6,
+                      "unit": "kg/mm3",
+                      "range": {
+                        "low": 2.68e-6,
+                        "high": 2.72e-6
+                      },
+                      "evidence": {
+                        "supplied_by": "published_reference",
+                        "obtained": "reference",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "friction": [
+                  {
+                    "value": {
+                      "state": "unknown",
+                      "reason": "The source does not give it"
+                    },
+                    "direction": "along_layers"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirements": [
+            {
+              "id": "r1",
+              "text": "Lifts 200 g",
+              "priority": "must"
+            }
+          ],
+          "tasks": [
+            {
+              "id": "t1",
+              "title": "Clear the lid",
+              "detail": "",
+              "state": "queued",
+              "waits_for": [],
+              "requirements": [
+                "r1"
+              ]
+            }
+          ]
+        },
+        "revisions": [
+          {
+            "target": {
+              "record": "part",
+              "id": "lid"
+            },
+            "revision": "5f1c"
+          },
+          {
+            "target": {
+              "record": "brief"
+            }
+          }
+        ],
+        "folder": "/work",
+        "access": {
+          "mode": "read_only",
+          "why": {
+            "reason": "unknown_field",
+            "file": "parts/lid.json",
+            "field": "colour"
+          }
+        },
+        "notices": []
+      }
+    }
+  },
+  {
+    "command_id": "c8",
+    "result": "done",
+    "answer": {
+      "answer": "project",
+      "value": {
+        "project": {
+          "manifest": {
+            "schema_version": 1,
+            "id": "desk-arm",
+            "name": "Desk arm",
+            "created_at": "2026-12-27T04:00:00Z"
+          },
+          "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "parts": [
+            {
+              "id": "lid",
+              "name": "Lid",
+              "count": 1,
+              "mass": {
+                "from": "calculated",
+                "material_id": "al-6061",
+                "process": {
+                  "process": "solid"
+                },
+                "geometry": {
+                  "volume": {
+                    "state": "known",
+                    "number": 1000.0,
+                    "unit": "mm3",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "centre": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              }
+            },
+            {
+              "id": "servo",
+              "name": "Servo",
+              "count": 3,
+              "mass": {
+                "from": "supplied",
+                "mass": {
+                  "state": "known",
+                  "number": 0.009,
+                  "unit": "kg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "centre_of_gravity": {
+                  "state": "known",
+                  "at_mm": [
+                    0.0,
+                    1.5,
+                    0.0
+                  ],
+                  "evidence": {
+                    "supplied_by": "user",
+                    "obtained": "measured",
+                    "source": "Example datasheet",
+                    "date": "2026-12-27",
+                    "conditions": "23 °C"
+                  }
+                },
+                "inertia": {
+                  "state": "known",
+                  "moments": [
+                    1.0,
+                    2.0,
+                    3.0
+                  ],
+                  "products": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "about_mm": [
+                    0.0,
+                    1.5,
+                    0.0
+                  ],
+                  "axes": [
+                    [
+                      1.0,
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      0.0,
+                      1.0,
+                      0.0
+                    ],
+                    [
+                      0.0,
+                      0.0,
+                      1.0
+                    ]
+                  ],
+                  "evidence": {
+                    "supplied_by": "user",
+                    "obtained": "measured",
+                    "source": "Example datasheet",
+                    "date": "2026-12-27",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "materials": [
+            {
+              "id": "al-6061",
+              "name": "Aluminium 6061",
+              "family": "metal",
+              "properties": {
+                "density": [
+                  {
+                    "value": {
+                      "state": "known",
+                      "number": 2.7e-6,
+                      "unit": "kg/mm3",
+                      "range": {
+                        "low": 2.68e-6,
+                        "high": 2.72e-6
+                      },
+                      "evidence": {
+                        "supplied_by": "published_reference",
+                        "obtained": "reference",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "friction": [
+                  {
+                    "value": {
+                      "state": "unknown",
+                      "reason": "The source does not give it"
+                    },
+                    "direction": "along_layers"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirements": [
+            {
+              "id": "r1",
+              "text": "Lifts 200 g",
+              "priority": "must"
+            }
+          ],
+          "tasks": [
+            {
+              "id": "t1",
+              "title": "Clear the lid",
+              "detail": "",
+              "state": "queued",
+              "waits_for": [],
+              "requirements": [
+                "r1"
+              ]
+            }
+          ]
+        },
+        "revisions": [
+          {
+            "target": {
+              "record": "part",
+              "id": "lid"
+            },
+            "revision": "5f1c"
+          },
+          {
+            "target": {
+              "record": "brief"
+            }
+          }
+        ],
+        "folder": "/work",
+        "access": {
+          "mode": "read_only",
+          "why": {
+            "reason": "unfinished",
+            "file": "parts/lid.json",
+            "why": "Access is denied."
+          }
+        },
+        "notices": []
+      }
+    }
+  },
+  {
+    "command_id": "c9",
+    "result": "done",
+    "answer": {
       "answer": "changed",
       "value": {
         "changes": [
@@ -2349,32 +2765,40 @@ export const replies: Reply[] = [
             }
           }
         ],
-        "outside": []
+        "outside": [],
+        "notices": [
+          {
+            "notice": "save_finished"
+          }
+        ]
       }
     }
   },
   {
-    "command_id": "c8",
+    "command_id": "c10",
     "result": "done",
     "answer": {
       "answer": "records",
-      "value": [
-        {
-          "record": {
-            "record": "requirement",
-            "value": {
-              "id": "r1",
-              "text": "Lifts 200 g",
-              "priority": "must"
-            }
-          },
-          "revision": "5f1c"
-        }
-      ]
+      "value": {
+        "records": [
+          {
+            "record": {
+              "record": "requirement",
+              "value": {
+                "id": "r1",
+                "text": "Lifts 200 g",
+                "priority": "must"
+              }
+            },
+            "revision": "5f1c"
+          }
+        ],
+        "notices": []
+      }
     }
   },
   {
-    "command_id": "c9",
+    "command_id": "c11",
     "result": "done",
     "answer": {
       "answer": "events",
@@ -2920,7 +3344,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c10",
+    "command_id": "c12",
     "result": "done",
     "answer": {
       "answer": "session",
@@ -2928,7 +3352,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c11",
+    "command_id": "c13",
     "result": "done",
     "answer": {
       "answer": "turn",
@@ -2936,7 +3360,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c12",
+    "command_id": "c14",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -2945,7 +3369,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c13",
+    "command_id": "c15",
     "result": "failed",
     "error": {
       "code": "conflict",

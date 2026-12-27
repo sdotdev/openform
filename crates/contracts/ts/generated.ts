@@ -55,7 +55,7 @@ export const TIME_LIMITS_MS = {
 } as const satisfies Record<Command['command'], number>;
 
 /** A kind from a newer openform. Show it as unknown. It still counts in the stream. */
-export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown };
+export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown; unreadable: true };
 
 /** What a batch holds. Ask `isKnown` before using the payload. */
 export type ReceivedEvent = Event | UnknownEvent;
@@ -77,7 +77,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Array<CurrentRecord> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -184,7 +184,11 @@ changes: Array<RecordChange>,
  * Records that another program had changed in the folder, noticed and taken
  * in at the same time.
  */
-outside: Array<RecordChange>, };
+outside: Array<RecordChange>, 
+/**
+ * Things the user should be told, as when a project opens.
+ */
+notices: Array<Notice>, };
 
 export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "outside" };
 
@@ -513,7 +517,17 @@ reason: string, };
 
 export type Range = { low: number, high: number, };
 
-export type ReadOnlyReason = { "reason": "open_elsewhere" } | { "reason": "newer_version", found: number, known: number, } | { "reason": "not_allowed" };
+export type Read = { 
+/**
+ * Those asked for that still exist.
+ */
+records: Array<CurrentRecord>, 
+/**
+ * Things the user should be told, as when a project opens.
+ */
+notices: Array<Notice>, };
+
+export type ReadOnlyReason = { "reason": "open_elsewhere" } | { "reason": "newer_version", found: number, known: number, } | { "reason": "unknown_field", file: string, field: string, } | { "reason": "unfinished", file: string, why: string, } | { "reason": "not_allowed" };
 
 export type Reading = { value: Quantity, 
 /**
@@ -581,7 +595,7 @@ export type SessionReady = { provider: string, resumed: boolean, model?: string,
 /**
  * Where an event came from, so that no view can mistake a sample for real work.
  */
-export type Source = "live" | "replay" | "sample" | "test";
+export type Source = "live" | "replay" | "sample" | "test" | "other";
 
 /**
  * There are two streams: one for the app, and one for each project. Each

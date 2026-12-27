@@ -1,16 +1,7 @@
-import {
-  type Batch,
-  EVENT_SCHEMA_VERSION,
-  type Event,
-  KIND_NEEDS,
-  type Preview,
-  type ReceivedEvent,
-  type StreamId,
-} from "./generated";
+import type { Batch, Event, Preview, ReceivedEvent, StreamId } from "./generated";
 
-/** False for a kind from a newer openform. Show such an event as unknown. */
-export const isKnown = (event: ReceivedEvent): event is Event =>
-  event.schema_version <= EVENT_SCHEMA_VERSION && Object.hasOwn(KIND_NEEDS, event.kind);
+/** False for an event that this openform cannot read, as Rust found. Show it as unknown. */
+export const isKnown = (event: ReceivedEvent): event is Event => !("unreadable" in event);
 
 export interface Taken {
   /** New saved events, in order. Ask `isKnown` before using a payload. */

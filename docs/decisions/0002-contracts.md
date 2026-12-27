@@ -12,6 +12,8 @@
 - **Text on its way is not an event.** It travels as a preview, without a number. Thinking exists only as a preview, so it cannot be saved.
 - **Changes name the revision they started from.** A revision is a fingerprint of a record's contents. The screen never sends a whole project, because an old copy would overwrite an agent's newer work.
 - **Only the core says who supplied a figure.** An agent's figure is an estimate until the user confirms it.
+- **A file changed on disk counts as the user's work.** If it says `supplied_by: user`, openform believes it, because it cannot know who typed it. So an agent must never edit the project's own files. Package 2.3 gives agents a folder of their own, and takes their edits in as the agent's.
+- **Rust marks what it could not read.** Such an event has `unreadable: true`, so TypeScript never guesses. An unknown `source` becomes `other`, and is never shown as live.
 - **A yes for a whole run names exactly what it covers.** An empty list covers nothing.
 
 ## Why not something else

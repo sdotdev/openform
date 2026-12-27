@@ -16,6 +16,7 @@ openform-core = { path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, a number can come back one step different.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+same-file = "1.0.6"
 sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"

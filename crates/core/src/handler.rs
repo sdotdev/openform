@@ -87,10 +87,10 @@ impl Core {
                 project_schema: PROJECT_SCHEMA_VERSION,
                 event_schema: EVENT_SCHEMA_VERSION,
             })),
-            Command::CreateProject { folder, name } => self.opened(&folder, false, |f| {
+            Command::CreateProject { folder, name } => self.opened(full_path(&folder)?, |f| {
                 ProjectStore::create(f, &name, jiff::Timestamp::now())
             }),
-            Command::OpenProject { folder } => self.opened(&folder, true, ProjectStore::open),
+            Command::OpenProject { folder } => self.open(full_path(&folder)?),
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
                 self.with(&project_id, |store| {
@@ -123,29 +123,50 @@ impl Core {
         }
     }
 
+    fn open(&self, folder: &Path) -> Result<Answer, CommandError> {
+        let mut all = hold(&self.open);
+        let real = std::fs::canonicalize(folder).ok();
+        let here = all.iter().find_map(|(id, store)| {
+            let same = store.root() == folder
+                || (real.is_some() && std::fs::canonicalize(store.root()).ok() == real);
+            same.then(|| id.clone())
+        });
+        // Opening it again here reads it afresh. Our own lock would be in the way.
+        let mut old = here.and_then(|id| all.remove_entry(&id));
+        if let Some((_, old)) = &mut old {
+            old.let_go();
+        }
+        let mut opened = ProjectStore::open(folder)
+            .map_err(CommandError::from)
+            .and_then(|(store, notices)| self.keep(&mut all, store, notices));
+        match (&mut opened, old) {
+            (Ok(Answer::Project(view)), Some((_, mut old))) => view.notices.extend(old.untold()),
+            // A mistake in one file must not close what the user has open.
+            (Err(_), Some((id, mut old))) => {
+                old.hold_again();
+                all.insert(id, old);
+            }
+            _ => {}
+        }
+        opened
+    }
+
     fn opened(
         &self,
-        folder: &str,
-        again: bool,
+        folder: &Path,
         open: impl FnOnce(&Path) -> Result<(ProjectStore, Vec<Notice>), ProjectError>,
     ) -> Result<Answer, CommandError> {
-        // Only a full path means the same thing in every window.
-        let folder = Path::new(folder);
-        if !folder.is_absolute() {
-            return Err(
-                ProjectError::Invalid("the folder must be given as a full path".into()).into(),
-            );
-        }
         let mut all = hold(&self.open);
-        // Opening it again here reads it afresh. Let go of our own lock first.
-        // Creating it again is refused, and must leave the open one alone.
-        if again {
-            let real = std::fs::canonicalize(folder).ok();
-            all.retain(|_, store| {
-                store.root() != folder && std::fs::canonicalize(store.root()).ok() != real
-            });
-        }
-        let (store, mut notices) = open(folder)?;
+        let (store, notices) = open(folder)?;
+        self.keep(&mut all, store, notices)
+    }
+
+    fn keep(
+        &self,
+        all: &mut HashMap<ProjectId, ProjectStore>,
+        store: ProjectStore,
+        mut notices: Vec<Notice>,
+    ) -> Result<Answer, CommandError> {
         let id = store.project().manifest.id.clone();
         if all.contains_key(&id) {
             return Err(ProjectError::Invalid(
@@ -189,6 +210,18 @@ impl Core {
             all.insert(new, store);
         }
         Ok(Answer::Project(Box::new(view)))
+    }
+}
+
+/// Only a full path means the same thing in every window.
+fn full_path(folder: &str) -> Result<&Path, ProjectError> {
+    let folder = Path::new(folder);
+    if folder.is_absolute() {
+        Ok(folder)
+    } else {
+        Err(ProjectError::Invalid(
+            "the folder must be given as a full path".into(),
+        ))
     }
 }
 
@@ -340,6 +373,26 @@ mod tests {
         let again = opened(&core, open(&dir.path().join("arm")));
         assert_eq!(again.project.brief, "Lift it");
         assert_eq!(again.access, openform_contracts::project::Access::ReadWrite);
+
+        // A slip in a text editor does not close it, and it keeps its lock.
+        let lid = dir.path().join("arm/parts/lid.json");
+        fs::create_dir_all(lid.parent().unwrap()).unwrap();
+        fs::write(&lid, "{ oops").unwrap();
+        let error = ask(&core, open(&dir.path().join("arm"))).unwrap_err();
+        assert!(error.message.contains("lid.json"), "{}", error.message);
+        let (other, _) = ProjectStore::open(&dir.path().join("arm")).unwrap_or_else(|_| {
+            fs::remove_file(&lid).unwrap();
+            ProjectStore::open(&dir.path().join("arm")).unwrap()
+        });
+        assert!(matches!(
+            other.view(vec![]).access,
+            openform_contracts::project::Access::ReadOnly { .. }
+        ));
+        let read = Command::ReadRecords {
+            project_id: project_id.clone(),
+            targets: vec![RecordRef::Brief],
+        };
+        assert!(matches!(ask(&core, read), Ok(Answer::Records(r)) if r.records.len() == 1));
 
         let close = || Command::CloseProject {
             project_id: project_id.clone(),

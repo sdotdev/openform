@@ -23,6 +23,9 @@ pub enum Source {
     Replay,
     Sample,
     Test,
+    /// From a newer openform. Never show it as live.
+    #[serde(other)]
+    Other,
 }
 
 /// There are two streams: one for the app, and one for each project. Each
@@ -129,6 +132,18 @@ impl TS for EventBody {
 pub struct UnknownBody {
     pub kind: String,
     pub payload: Json,
+    /// Always there, and true. Only Rust can tell whether it understood a payload,
+    /// so it says so, and TypeScript does not have to guess.
+    unreadable: True,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct True;
+
+impl Serialize for True {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(true)
+    }
 }
 
 /// An event as it was written, before the kind is looked at.
@@ -167,7 +182,11 @@ impl From<Stored> for Event {
             context: stored.context,
             body: match known {
                 Some(body) => EventBody::Known(body),
-                None => EventBody::Unknown(UnknownBody { kind, payload }),
+                None => EventBody::Unknown(UnknownBody {
+                    kind,
+                    payload,
+                    unreadable: True,
+                }),
             },
         }
     }

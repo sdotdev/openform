@@ -18,13 +18,16 @@ After a crash, the next window to open the project repeats step 3. A window that
 
 - One file for each item keeps git changes small, and lets two people change different parts.
 - The folder is read again before each change, so an edit from a text editor is taken in, and is a conflict only when it touches the same record.
-- An unknown field in the current format is an error, not a warning, because the next save would drop it.
+- A project with an unknown field opens to read only, and names the file and the field, because the next save would drop it.
+- Before each write, openform checks that `.openform/lock` is still the very file it holds. Deleting `.openform`, or moving the folder and putting a copy in its place, would otherwise let two windows write.
+- A file that a sync program copied, such as `lid-DESKTOP-7F3K.json`, is left out and named, and the project still opens.
+- One file may hold 16 MB. Pipes and other special files are refused.
 - Links inside a project are refused, so that a downloaded project cannot reach other files.
 - A network drive without file locks opens read-only.
 
 ## Limits
 
-The tests end the process at every disk operation and fill the disk at every one. They do not cut the power. They check instead that contents are flushed before they get their real name. Windows offers no way to flush a folder's names, so there openform relies on NTFS to keep them in order.
+The tests end the process at every disk operation and fill the disk at every one. They do not cut the power. They check instead that contents are flushed before they get their real name, and on Linux that the system saw every flush. Windows offers no way to flush a folder's names, so there openform relies on NTFS to keep them in order.
 
 ## Why not SQLite
 

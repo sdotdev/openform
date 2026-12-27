@@ -169,8 +169,19 @@ fn what_cannot_be_read_is_kept_and_counted() {
     // Written again, the unknown ones are the same as they came.
     let again = serde_json::to_value(&read).unwrap();
     for n in 1..4 {
+        assert_eq!(again["events"][n]["unreadable"], json!(true));
+        wire["events"][n]["unreadable"] = json!(true);
         assert_eq!(again["events"][n], wire["events"][n]);
     }
+    assert_eq!(again["events"][0].get("unreadable"), None);
+    // The mark is not believed when it comes back. A newer openform may know more.
+    wire = serde_json::to_value(batch()).unwrap();
+    wire["events"][1]["unreadable"] = json!(true);
+    // A new source is no reason to lose the batch, or to call it live.
+    wire["events"][2]["source"] = json!("rehearsal");
+    let read: Batch = serde_json::from_value(wire).unwrap();
+    assert!(read.events[1].known().is_some());
+    assert_eq!(read.events[2].source, Source::Other);
 }
 
 #[test]
@@ -670,6 +681,10 @@ fn a_project_that_points_nowhere_is_refused() {
     let mut p = project();
     p.tasks[0].waits_for.push(id("gone"));
     assert!(matches!(p.check(), Err(BadProject::NoTask { .. })));
+
+    let mut p = project();
+    p.parts[0].count = 0;
+    assert!(matches!(p.check(), Err(BadProject::NoPieces(_))));
 
     // "LID" and "lid" are one file on Windows and macOS.
     let mut p = project();

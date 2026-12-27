@@ -15,6 +15,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fault::step("half written", path)?;
     file.write_all(&bytes[half..])?;
     fault::step("written, not flushed", path)?;
+    flush(&file, path)
+}
+
+/// The only place that waits for the disk. The tests count these calls, and on
+/// Linux they check that the system saw as many.
+fn flush(file: &File, path: &Path) -> io::Result<()> {
     file.sync_all()?;
     fault::flushed(path);
     Ok(())
@@ -48,8 +54,15 @@ pub fn make_folder(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         return Ok(());
     }
+    if let Some(parent) = path.parent() {
+        make_folder(parent)?;
+    }
     fault::step("make folder", path)?;
-    fs::create_dir_all(path)?;
+    match fs::create_dir(path) {
+        // Another window was first.
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
+        made => made?,
+    }
     path.parent().map_or(Ok(()), flush_folder)
 }
 
@@ -59,9 +72,12 @@ pub fn flush_folder(path: &Path) -> io::Result<()> {
     fault::step("flush folder", path)?;
     // Windows has no way to ask for this. NTFS journals names by itself.
     #[cfg(unix)]
-    File::open(path)?.sync_all()?;
-    fault::flushed(path);
-    Ok(())
+    return flush(&File::open(path)?, path);
+    #[cfg(not(unix))]
+    {
+        fault::flushed(path);
+        Ok(())
+    }
 }
 
 /// On Windows a virus scanner or a search index can hold a file for a moment.
@@ -132,6 +148,8 @@ pub mod fault {
         pub contents: Vec<PathBuf>,
         /// Files whose arrival or removal is not on the disk yet.
         pub names: Vec<PathBuf>,
+        /// How often it waited for the disk.
+        pub flushes: usize,
         /// What was renamed while something it stands for was not on the disk.
         pub too_early: Vec<PathBuf>,
     }
@@ -160,7 +178,7 @@ pub mod fault {
             if what == "create" {
                 w.contents.push(path.to_owned());
             }
-            if what == "create" || what == "remove" || what == "replace" {
+            if what == "create" || what == "remove" || what == "replace" || what == "make folder" {
                 w.names.push(path.to_owned());
             }
             match w.stop {
@@ -176,6 +194,7 @@ pub mod fault {
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.contents.retain(|p| p != path);
+            w.flushes += 1;
             // A folder's own list of names says nothing about what is in them.
             w.names.retain(|p| p.parent() != Some(path));
         });
