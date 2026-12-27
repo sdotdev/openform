@@ -9,6 +9,7 @@ Order matters:
   4. build every sketch with only engine/ and a cleared environment,
   5. compare the .hex files byte for byte.
 """
+import os
 import re
 import shutil
 import sys
@@ -90,6 +91,17 @@ def toolchain_keep(root):
         if file.is_file() and not (file.parent.name == "avr" and device_header.match(file.name)):
             keep.append(file.relative_to(root).as_posix())
     return keep
+
+
+def native_overlay(official, prefix):
+    """Official AVR libraries and headers with compiler programs built by build_gcc.py."""
+    for folder in ("bin", "avr/bin", "libexec/gcc/avr/7.3.0"):
+        for file in (prefix / folder).iterdir():
+            if file.is_file():
+                target = official / folder / file.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.unlink(missing_ok=True)
+                shutil.copy2(file, target)
 
 
 def copy_keep(source, dest, keep):
@@ -183,7 +195,7 @@ def cli_build(cli, work, toolchain, hardware, servo, sketch):
 def main():
     host = engine.host()
     work = engine.work_dir("uno")
-    for stale in ("full", "engine", "cli-bin", "cli", "build-full", "build-trim"):
+    for stale in ("full", "engine", "cli-bin", "cli", "build-full", "build-trim", "hex"):
         shutil.rmtree(work / stale, ignore_errors=True)
 
     suffix, sha = TOOLCHAINS[host]
@@ -222,6 +234,9 @@ def main():
     cli_hex = {s.stem: cli_build(cli, work, full, hardware, servo, s) for s in sketches}
 
     full_bytes = engine.tree_bytes(full)
+    native = os.environ.get("NATIVE_TOOLCHAIN")
+    if native:  # reference builds are done; swap in the natively built programs
+        native_overlay(full, Path(native))
     trimmed_toolchain = shipped / "avr"
     copy_keep(full, trimmed_toolchain, toolchain_keep(full))
     shutil.rmtree(work / "full")
@@ -234,6 +249,9 @@ def main():
         same = trimmed["hex"] == reference[name]["hex"]
         ok = ok and same
         out_hex = work / "build-trim" / name / "firmware.hex"
+        for kind, data in (("reference", reference[name]["hex"]), ("trimmed", trimmed["hex"])):
+            (work / "hex" / kind).mkdir(parents=True, exist_ok=True)
+            (work / "hex" / kind / f"{name}.hex").write_bytes(data)
         results[name] = {
             "compiled_with_trimmed": True,
             "identical_to_full_toolchain": same,
@@ -244,7 +262,7 @@ def main():
             "libraries": trimmed["libraries"],
         }
 
-    engine.write_report("uno", {
+    engine.write_report("uno-native" if native else "uno", {
         "versions": {"avr-gcc": "7.3.0-atmel3.6.1-arduino7", "arduino-avr-core": "1.8.8",
                      "Servo": "1.3.0", "arduino-cli (reference only)": CLI_VERSION},
         "downloads": {p.name: {"bytes": p.stat().st_size, "sha256": engine.sha256(p)}
@@ -254,10 +272,12 @@ def main():
         "shipped_bytes": engine.tree_bytes(shipped),
         "shipped_compressed_bytes": engine.compressed_bytes(shipped),
         "arduino_cli_bytes_not_shipped": cli.stat().st_size,
-        "rosetta": host == ("macos", "arm64"),
+        "rosetta": host == ("macos", "arm64") and not native,
+        "compiler_programs": "built from GNU sources" if native else "Arduino official",
         "smoke": {"passed": ok, "sketches": results},
     })
-    if not ok:
+    # Natively built compilers may order instructions differently; behave.mjs judges those.
+    if not ok and not native:
         raise SystemExit("firmware from the trimmed toolchain differs from the full one")
 
 
