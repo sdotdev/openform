@@ -31,7 +31,7 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             "protocolVersion": 1,
             "agentInfo": { "name": openform_fake_agent::NAME, "version": env!("CARGO_PKG_VERSION") },
             "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
-            "authMethods": [],
+            "authMethods": auth_methods(signed_out),
         })),
         "authenticate" if !signed_out => reply(json!({})),
         "authenticate" | "session/new" | "session/resume" if signed_out => {
@@ -362,4 +362,13 @@ impl Wire for Acp {
             Bad::UnknownTurnEnd => {}
         }
     }
+}
+
+/// The ways to sign in that work now, named as in Grok Build. The first one opens a
+/// window there.
+fn auth_methods(signed_out: bool) -> Value {
+    let all = ["grok.com", "cached_token", "xai.api_key"];
+    let all = &all[..if signed_out { 1 } else { 3 }];
+    let all = all.iter().map(|id| json!({ "id": id, "name": id }));
+    all.collect()
 }

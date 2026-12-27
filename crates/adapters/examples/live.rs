@@ -374,7 +374,11 @@ fn main() -> Any<()> {
     let use_it = "usage: live <codex|claude|gemini|grok|opencode> [--plan] [--model NAME] [--supervisor PATH]\nWithout --plan, Claude, Gemini and Grok use the key in ANTHROPIC_API_KEY, GEMINI_API_KEY or XAI_API_KEY.";
     let provider = args.next().and_then(|name| Provider::named(&name));
     let provider = provider.ok_or(use_it)?;
-    let (mut access, mut model, mut supervisor) = (Access::Key, None, PathBuf::new());
+    let mut access = match provider {
+        Provider::OpenCode => Access::AsSetUp,
+        _ => Access::Key,
+    };
+    let (mut model, mut supervisor) = (None, PathBuf::new());
     while let Some(arg) = args.next() {
         match &*arg {
             "--plan" => access = Access::Account,
@@ -414,7 +418,7 @@ fn main() -> Any<()> {
             supervisor,
             notes: place.path().join("notes"),
         },
-        program: provider.program(path, before, work.clone(), &own, environment),
+        program: provider.program(path, before, work.clone(), (&own, access), environment),
         own,
         access,
         model,

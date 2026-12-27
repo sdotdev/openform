@@ -17,10 +17,12 @@ pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
     harmless: &[],
+    must_ask: &[],
     // It offers this only for reading outside the folder, and some of its kinds are
     // kept for good.
     always_is_for_session: false,
     signs_in: None,
+    error_in_reply: None,
     own_notices: Some("_auth/"),
     title_ends_at: None,
     session: Some(session),

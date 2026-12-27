@@ -190,6 +190,7 @@ pub struct Wanted {
     /// The real program instead of the fake one.
     pub real: Option<Real>,
     pub limits: Limits,
+    pub access: Access,
 }
 
 impl Wanted {
@@ -207,6 +208,10 @@ impl Wanted {
             program: None,
             real: None,
             limits,
+            access: match provider {
+                Provider::OpenCode => Access::AsSetUp,
+                _ => Access::Key,
+            },
         }
     }
 }
@@ -216,6 +221,16 @@ pub struct Real {
     pub before: Vec<OsString>,
     pub environment: Environment,
     pub model: Option<String>,
+}
+
+/// Where a key goes. The other two keep theirs in their own settings.
+pub fn key_name(provider: Provider) -> Option<&'static str> {
+    match provider {
+        Provider::Claude => Some("ANTHROPIC_API_KEY"),
+        Provider::Gemini => Some("GEMINI_API_KEY"),
+        Provider::Grok => Some("XAI_API_KEY"),
+        Provider::Codex | Provider::OpenCode => None,
+    }
 }
 
 pub fn protocol(provider: Provider) -> Protocol {
@@ -379,15 +394,21 @@ impl Desk {
                 real.path,
                 real.before,
                 self.folder(),
-                &own,
+                (&own, wanted.access),
                 real.environment,
             )
         } else {
             let path = wanted
                 .program
                 .unwrap_or_else(|| openform_fake_agent::build().unwrap());
-            let mut program =
-                provider.program(path, vec![], self.folder(), &own, Environment::clean());
+            let mut environment = Environment::clean();
+            if wanted.access == Access::Key
+                && let Some(name) = key_name(provider)
+            {
+                environment = environment.with(name, "none");
+            }
+            let own = (&*own, wanted.access);
+            let mut program = provider.program(path, vec![], self.folder(), own, environment);
             if protocol(provider) == Protocol::Acp {
                 // The fake has no more to go by than the protocol.
                 program.args = vec!["acp".into()];
@@ -411,7 +432,7 @@ impl Desk {
             program,
             own,
             open: Open {
-                access: Access::Key,
+                access: wanted.access,
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,

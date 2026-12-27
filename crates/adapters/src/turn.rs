@@ -242,7 +242,7 @@ impl Turn {
 
     /// Tells the user of trouble that does not end the turn, once for each.
     pub(crate) fn problem(&mut self, kind: ProblemKind, message: &str, retrying: bool) {
-        let message = limits::words(message);
+        let message = limits::words(&limits::clean(message));
         if self.problems.len() < DIFFERENT_PROBLEMS && self.problems.insert(message.clone()) {
             let problem = Problem { kind, message };
             self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
@@ -286,6 +286,13 @@ impl Turn {
 
     pub(crate) fn has_open(&self, call: &str) -> bool {
         self.tools.iter().any(|t| t.call == call)
+    }
+
+    /// Whether a tool comes up while no turn runs, and is none of the last one. Right
+    /// after a Stop it still is, as nothing shows whose it is.
+    pub(crate) fn is_new_outside(&self, call: &str) -> bool {
+        let known = self.finished.contains_key(call) || self.before.contains_key(call);
+        !self.running && !self.stopped && !known
     }
 
     /// Whether this tool belongs to the past, in which case it is noted and must
@@ -791,6 +798,27 @@ impl Turn {
             "did this although nobody had allowed it",
             "It asked, and did not wait for a yes.",
         );
+    }
+
+    /// The program works although openform sent it no prompt. The user would pay for
+    /// it and see nothing.
+    pub(crate) fn unasked_turn(&mut self) {
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message: "The agent began to work by itself, without a prompt from you. That uses your plan or your key, so openform has ended it. Check what it changed before you go on.".into(),
+        };
+        self.push(Output::EndProgram(problem.clone()));
+        let _ = self.finish(TurnOutcome::Failed, Some(problem));
+    }
+
+    /// Something that belongs to no turn. After a Stop it means that the program did
+    /// not really stop, and that is dealt with.
+    pub(crate) fn outside(&mut self) {
+        if self.stopped {
+            self.still_moves();
+        } else {
+            self.unasked_turn();
+        }
     }
 
     fn breach(&mut self, call: &str, what: &str, why: &str) {

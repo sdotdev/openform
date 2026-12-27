@@ -29,6 +29,20 @@ fn codex_session() -> Value {
     })
 }
 
+fn open() -> Open {
+    Open {
+        folder: "/w".into(),
+        model: None,
+        access: Access::Key,
+        resume: None,
+    }
+}
+
+/// How Codex says that it uses this kind of account.
+fn codex_account(kind: &str) -> Value {
+    json!({ "account": { "type": kind }, "requiresOpenaiAuth": true })
+}
+
 impl Talk {
     /// Everything up to the reply that opens the session.
     fn begin(provider: Provider, open: Open) -> Self {
@@ -36,6 +50,17 @@ impl Talk {
     }
 
     fn begin_with(provider: Provider, open: Open, files: Arc<dyn Files>) -> Self {
+        let mut talk = Self::greet(provider, open, files);
+        match provider {
+            CODEX => drop(talk.reply("account/read", &codex_account("apiKey"))),
+            Provider::Grok => drop(talk.reply("authenticate", &json!({}))),
+            _ => {}
+        }
+        talk
+    }
+
+    /// Up to the reply to the greeting.
+    fn greet(provider: Provider, open: Open, files: Arc<dyn Files>) -> Self {
         let mut talk = Self {
             provider,
             adapter: provider.adapter(open, files),
@@ -48,12 +73,12 @@ impl Talk {
             _ => json!({
                 "protocolVersion": 1,
                 "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
+                "authMethods": [
+                    { "id": "grok.com" }, { "id": "cached_token" }, { "id": "xai.api_key" },
+                ],
             }),
         };
         talk.reply("initialize", &hello);
-        if provider == Provider::Grok {
-            talk.reply("authenticate", &json!({}));
-        }
         talk
     }
 
@@ -62,11 +87,7 @@ impl Talk {
     }
 
     fn ready_with(provider: Provider, files: Arc<dyn Files>) -> Self {
-        let open = Open {
-            folder: "/w".into(),
-            ..Open::default()
-        };
-        let mut talk = Self::begin_with(provider, open, files);
+        let mut talk = Self::begin_with(provider, open(), files);
         match provider {
             CODEX => talk.reply("thread/start", &codex_session()),
             _ => talk.reply("session/new", &json!({ "sessionId": "s1" })),
@@ -311,7 +332,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
-            ..Open::default()
+            ..open()
         };
         let method = if resume.is_some() {
             "thread/resume"
@@ -341,7 +362,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
 fn an_agent_with_another_protocol_or_model_is_not_used() {
     let mut talk = Talk {
         provider: OPENCODE,
-        adapter: OPENCODE.adapter(Open::default(), Arc::new(NoFiles)),
+        adapter: OPENCODE.adapter(open(), Arc::new(NoFiles)),
         all: vec![],
     };
     let outputs = talk.adapter.connect();
@@ -352,7 +373,7 @@ fn an_agent_with_another_protocol_or_model_is_not_used() {
     let options = |now: &str| json!([{ "id": "model", "category": "model", "currentValue": now }]);
     let open = Open {
         model: Some("big".into()),
-        ..Open::default()
+        ..open()
     };
     let mut talk = Talk::begin(OPENCODE, open);
     talk.reply(
@@ -371,7 +392,11 @@ fn an_agent_with_another_protocol_or_model_is_not_used() {
 /// The reply about the account holds an email address and a plan.
 #[test]
 fn nothing_personal_about_the_account_is_kept() {
-    let mut talk = Talk::begin(CODEX, Open::default());
+    let open = Open {
+        access: Access::Account,
+        ..open()
+    };
+    let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
     let account = json!({ "type": "chatgpt", "email": "someone@example.com", "planType": "pro" });
     let outputs = talk.reply(
         "account/read",
@@ -1758,33 +1783,41 @@ fn a_refused_request_says_what_kind_of_no_it_was() {
     }
 }
 
-/// A stored sign-in is used, or the key. The way that opens a window is not.
+/// A stored sign-in is used, or the key. The way that opens a window is not, also
+/// when it is the only one that Grok lists.
 #[test]
 fn grok_is_told_which_way_in_to_use() {
     for (access, way) in [
         (Access::Account, "cached_token"),
         (Access::Key, "xai.api_key"),
     ] {
-        let open = Open {
-            access,
-            ..Open::default()
-        };
-        let mut adapter = Provider::Grok.adapter(open, Arc::new(NoFiles));
-        adapter.connect();
-        let hello = json!({ "id": 1, "result": { "protocolVersion": 1 } });
-        let hello = |id: u64| {
-            let mut hello = hello.clone();
-            hello["id"] = json!(id);
-            hello.to_string()
-        };
-        let sent = (0..3).flat_map(|id| adapter.receive(hello(id).as_bytes()));
-        let sent: Vec<_> = sent
-            .filter_map(|o| match o {
-                Output::Send(message) => message["params"]["methodId"].as_str().map(str::to_owned),
+        for ways in [vec!["grok.com", way], vec!["grok.com"], vec![]] {
+            let mut adapter = Provider::Grok.adapter(Open { access, ..open() }, Arc::new(NoFiles));
+            let id = adapter.connect().into_iter().find_map(|o| match o {
+                Output::Send(message) => Some(message["id"].clone()),
                 _ => None,
-            })
-            .collect();
-        assert_eq!(sent, [way]);
+            });
+            let listed: Vec<_> = ways.iter().map(|id| json!({ "id": id })).collect();
+            let hello = json!({ "protocolVersion": 1, "authMethods": listed });
+            let outputs =
+                adapter.receive(json!({ "id": id, "result": hello }).to_string().as_bytes());
+            let sent = outputs.iter().filter_map(|o| match o {
+                Output::Send(message) => message["params"]["methodId"].as_str(),
+                _ => None,
+            });
+            let sent: Vec<_> = sent.collect();
+            if access == Access::Key || ways.contains(&way) {
+                assert_eq!(sent, [way]);
+                continue;
+            }
+            assert_eq!(sent, [""; 0]);
+            let unusable = outputs.iter().find_map(|o| match o {
+                Output::Unusable(problem) => Some(problem.kind),
+                _ => None,
+            });
+            assert_eq!(unusable, Some(ProblemKind::SignInNeeded));
+            assert!(format!("{outputs:?}").contains("SignedOut"), "{outputs:?}");
+        }
     }
 }
 
@@ -1793,13 +1826,7 @@ fn grok_is_told_which_way_in_to_use() {
 #[test]
 fn claude_gets_openforms_rules_with_every_session() {
     for resume in [None, Some("s1".to_owned())] {
-        let talk = Talk::begin(
-            Provider::Claude,
-            Open {
-                resume,
-                ..Open::default()
-            },
-        );
+        let talk = Talk::begin(Provider::Claude, Open { resume, ..open() });
         let opened = talk.sent().next_back().unwrap();
         let options = &opened["params"]["_meta"]["claudeCode"]["options"];
         assert_eq!(options["settingSources"], json!([]), "{opened}");
@@ -1820,12 +1847,8 @@ fn claude_gets_openforms_rules_with_every_session() {
 #[test]
 fn an_account_is_told_without_its_name() {
     let mut talk = Talk::ready(Provider::Claude);
-    let account = |kind: &str| {
-        json!({ "state": "authenticated", "accounts": [{
-            "active": true, "label": "somebody@example.test",
-            "_meta": { "claudeCode": { "kind": kind } },
-        }]})
-    };
+    let account =
+        |kind: &str| json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
     for (params, status) in [
         (account("account"), Some(AccountStatus::SignedIn)),
         (account("account"), None),
@@ -1845,8 +1868,308 @@ fn an_account_is_told_without_its_name() {
             Output::Event(Body::AccountChanged(changed), _) => Some(changed.status),
             _ => None,
         });
-        assert_eq!((said, outputs.len()), (status, status.iter().count()));
+        let told = outputs.iter().filter(|o| matches!(o, Output::Event(..)));
+        assert_eq!((said, told.count()), (status, status.iter().count()));
     }
+}
+
+fn claude_account(kind: &str) -> Value {
+    json!({
+        "active": true, "label": "somebody@example.test",
+        "_meta": { "claudeCode": { "kind": kind } },
+    })
+}
+
+fn is_unusable(outputs: &[Output]) -> bool {
+    outputs.iter().any(|o| matches!(o, Output::Unusable(_)))
+}
+
+/// openform cannot tell these two what to use. So it looks at what they do use, and
+/// goes no further when it is not what the user chose.
+#[test]
+fn what_the_user_did_not_choose_is_not_used() {
+    let plan = codex_account("chatgpt");
+    let key = codex_account("apiKey");
+    let none = json!({ "account": null, "requiresOpenaiAuth": true });
+    let own = json!({ "account": null, "requiresOpenaiAuth": false });
+    let own_and_plan = json!({ "account": { "type": "chatgpt" }, "requiresOpenaiAuth": false });
+    let bedrock = codex_account("amazonBedrock");
+    for (access, account, good) in [
+        (Access::Account, &plan, true),
+        (Access::Account, &key, false),
+        (Access::Account, &own, false),
+        (Access::Account, &own_and_plan, false),
+        (Access::Account, &bedrock, false),
+        (Access::Account, &NOTHING, false),
+        (Access::Account, &none, true),
+        (Access::Key, &key, true),
+        (Access::Key, &own, true),
+        (Access::Key, &own_and_plan, true),
+        (Access::Key, &plan, false),
+        (Access::Key, &bedrock, false),
+        (Access::Key, &NOTHING, false),
+        (Access::Key, &none, true),
+    ] {
+        let mut talk = Talk::greet(CODEX, Open { access, ..open() }, Arc::new(NoFiles));
+        let opens = |talk: &Talk| talk.sent().any(|m| m["method"] == "thread/start");
+        // Before anything is said to it.
+        assert!(!opens(&talk));
+        let outputs = talk.reply("account/read", account);
+        assert_eq!(opens(&talk), good, "{access:?}: {account}");
+        assert_eq!(is_unusable(&outputs), !good, "{access:?}: {account}");
+    }
+
+    let mut talk = Talk::greet(CODEX, open(), Arc::new(NoFiles));
+    let id = talk
+        .sent()
+        .rfind(|m| m["method"] == "account/read")
+        .unwrap()["id"]
+        .clone();
+    let error = json!({ "code": -32600, "message": "no such thing" });
+    let outputs = talk.hear(&json!({ "id": id, "error": error }));
+    assert!(is_unusable(&outputs), "{outputs:?}");
+
+    for (access, kind, good) in [
+        (Access::Account, "account", true),
+        (Access::Account, "api_key", false),
+        (Access::Account, "gateway", false),
+        (Access::Key, "api_key", true),
+        (Access::Key, "account", false),
+    ] {
+        let open = Open { access, ..open() };
+        let mut talk = Talk::begin(Provider::Claude, open);
+        let params = json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
+        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
+        assert_eq!(is_unusable(&outputs), !good, "{access:?}: {kind}");
+    }
+}
+
+/// A sign-in in the user's own Codex window can change who pays in the middle.
+#[test]
+fn a_change_of_account_is_looked_at_again() {
+    let mut talk = Talk::ready(CODEX);
+    talk.hear(&json!({ "method": "account/updated", "params": { "authMode": "chatgpt" } }));
+    let outputs = talk.reply("account/read", &codex_account("chatgpt"));
+    assert!(is_unusable(&outputs), "{outputs:?}");
+
+    let mut talk = Talk::ready(CODEX);
+    talk.hear(&json!({ "method": "account/updated", "params": { "authMode": "apikey" } }));
+    let outputs = talk.reply("account/read", &codex_account("apiKey"));
+    assert!(!is_unusable(&outputs), "{outputs:?}");
+    let opened = talk.sent().filter(|m| m["method"] == "thread/start");
+    assert_eq!(opened.count(), 1);
+}
+
+/// Codex goals, timers and helpers can go on using the AI with nobody there. The
+/// user would pay for it and see nothing.
+#[test]
+fn an_agent_that_works_without_a_prompt_is_ended() {
+    let ended = |outputs: &[Output]| {
+        outputs.iter().any(|o| match o {
+            Output::EndProgram(problem) => problem.message.contains("by itself"),
+            _ => false,
+        })
+    };
+    for provider in Provider::ALL {
+        let begun = || {
+            let mut talk = Talk::ready(provider);
+            talk.prompt("t1");
+            talk.says("t1", "m1");
+            talk.starts("t1", "c1");
+            let first = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+            talk.answer(&first, Decision::AllowOnce).unwrap();
+            talk.done("t1", "c1");
+            talk
+        };
+        // Before the first prompt, and after a turn.
+        for before in [true, false] {
+            let talk = || {
+                if before {
+                    return Talk::ready(provider);
+                }
+                let mut talk = begun();
+                assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
+                talk
+            };
+            assert!(ended(&talk().says("t2", "m2")), "{provider:?}");
+            assert!(ended(&talk().starts("t2", "c2")), "{provider:?}");
+            let mut asked = talk();
+            let outputs = asked.asks("t2", "c2", "q2", &none());
+            assert!(ended(&outputs), "{provider:?}");
+            assert_eq!(question(&outputs), None);
+        }
+    }
+    let start = |thread: &str, turn: &str| {
+        let turn = json!({ "id": turn, "status": "inProgress" });
+        json!({ "method": "turn/started", "params": { "threadId": thread, "turn": turn } })
+    };
+    // Between two turns, after Stop, in the middle of one, and in a helper.
+    let mut talk = Talk::ready(CODEX);
+    assert!(ended(&talk.hear(&start("s1", "t2"))));
+    let mut talk = Talk::ready(CODEX);
+    talk.prompt("t1");
+    assert!(!ended(&talk.hear(&start("s1", "t1"))));
+    talk.stop();
+    talk.codex(
+        "t1",
+        "turn/completed",
+        json!({ "turn": { "id": "t1", "status": "interrupted" } }),
+    );
+    assert!(!ended(&talk.hear(&start("s1", "t1"))));
+    assert!(ended(&talk.hear(&start("s1", "t2"))));
+    for (thread, turn) in [("s1", "t2"), ("s2", "t1")] {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        let outputs = talk.hear(&start(thread, turn));
+        assert!(ended(&outputs), "{thread} {turn}");
+        assert_eq!(outcome(&outputs), Some(TurnOutcome::Failed));
+    }
+    // Stopped before Codex named the turn. What still comes from it is late.
+    let mut talk = Talk::ready(CODEX);
+    let outputs = talk.adapter.prompt("Do it.");
+    talk.all.extend(outputs);
+    talk.stop();
+    talk.codex(
+        "t1",
+        "turn/completed",
+        json!({ "turn": { "id": "t1", "status": "interrupted" } }),
+    );
+    assert!(!ended(&talk.says("t1", "m1")));
+    // A helper has a session of its own.
+    for provider in Provider::ALL {
+        let message = |params: Value| match provider {
+            CODEX => json!({ "method": "item/started", "params": {
+                "threadId": "s2", "turnId": "t1",
+                "item": { "type": "commandExecution", "id": "c1", "command": "ls" },
+            }}),
+            _ => json!({ "method": "session/update", "params": {
+                "sessionId": "s2", "update": params,
+            }}),
+        };
+        for update in [
+            json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "Hi." } }),
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "read" }),
+        ] {
+            for prompted in [true, false] {
+                let mut talk = Talk::ready(provider);
+                if prompted {
+                    talk.prompt("t1");
+                }
+                assert!(ended(&talk.hear(&message(update.clone()))), "{provider:?}");
+            }
+        }
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let other = json!({ "threadId": "s2", "sessionId": "s2" });
+        assert!(ended(&talk.asks("t1", "c1", "q1", &other)), "{provider:?}");
+        assert!(talk.was_turned_down("q1"));
+    }
+    // A turn of its own began just before the prompt, and took its place.
+    let mut talk = Talk::ready(CODEX);
+    let outputs = talk.adapter.prompt("Do it.");
+    talk.all.extend(outputs);
+    talk.hear(&start("s1", "t9"));
+    let outputs = talk.reply("turn/start", &json!({ "turn": { "id": "t1" } }));
+    assert!(ended(&outputs));
+}
+
+/// Antigravity types into a running command without asking, and lets a tool through
+/// when the hook that should make it ask fails.
+#[test]
+fn a_tool_that_had_to_ask_and_did_not_ends_the_agent() {
+    for (tool, ends) in [
+        ("manage_task", true),
+        ("search_web", true),
+        ("schedule", true),
+        ("update_steps", false),
+        ("read_file", false),
+    ] {
+        // Whatever it calls its kind, at first or later on, when it may leave the name out.
+        for (first, then) in [("other", "read"), ("search", "search"), ("read", "read")] {
+            if first == "other" && tool == "read_file" {
+                continue;
+            }
+            let mut talk = Talk::ready(Provider::Gemini);
+            talk.prompt("t1");
+            let mut outputs = talk.update(&json!({
+                "sessionUpdate": "tool_call", "toolCallId": "c1", "name": tool,
+                "status": "pending", "kind": first, "title": "x",
+            }));
+            outputs.extend(talk.update(&json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+                "status": "completed", "kind": then,
+            })));
+            let kind = first;
+            assert_eq!(ended_program(&outputs), ends, "{tool} {kind}: {outputs:?}");
+        }
+    }
+}
+
+/// Antigravity calls a turn a good one whose reply is only an error.
+#[test]
+fn an_error_that_comes_as_a_reply_is_none() {
+    let says = |talk: &mut Talk, text: &str, message: &str| {
+        talk.update(&json!({
+            "sessionUpdate": "agent_message_chunk", "messageId": message,
+            "content": { "type": "text", "text": text },
+        }))
+    };
+    let error = |code: &str| {
+        format!("\n⚠ agent executor error: generating and executing: Error {code}, Details: []\n")
+    };
+    let invalid = "400, Message: API key not valid. Details: [map[reason:API_KEY_INVALID]]";
+    for (code, kind) in [
+        (invalid, ProblemKind::SignInNeeded),
+        ("401, Message: x", ProblemKind::SignInNeeded),
+        ("403, Message: x", ProblemKind::SignInNeeded),
+        ("402, Message: x", ProblemKind::UsageLimit),
+        ("429, Message: x", ProblemKind::UsageLimit),
+        ("503, Message: x", ProblemKind::Overloaded),
+        ("400, Message: x", ProblemKind::Other),
+        ("?", ProblemKind::Other),
+    ] {
+        let mut talk = Talk::ready(Provider::Gemini);
+        talk.prompt("t1");
+        assert!(!shows_text(&says(&mut talk, &error(code), "step-1")));
+        let outputs = talk.end("t1");
+        let problem = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::TurnEnded(end), _) => end.problem.clone(),
+            _ => None,
+        });
+        assert_eq!(outcome(&outputs), Some(TurnOutcome::Failed), "{code}");
+        let problem = problem.unwrap();
+        assert_eq!(problem.kind, kind, "{code}");
+        assert!(problem.message.contains("agent executor error"));
+        // Nothing of it is left for the next turn.
+        talk.prompt("t2");
+        assert!(shows_text(&says(&mut talk, "Hi.", "step-2")));
+        assert_eq!(outcome(&talk.end("t2")), Some(TurnOutcome::Completed));
+    }
+    // It tried again by itself, and that went well.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    says(&mut talk, &error("503"), "step-1");
+    let outputs = says(&mut talk, "Hi.", "step-2");
+    assert!(
+        format!("{outputs:?}").contains("ProblemReported"),
+        "{outputs:?}"
+    );
+    assert!(shows_text(&outputs));
+    assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
+    // The next turn has nothing to do with it, also after a Stop.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    says(&mut talk, &error("503"), "step-1");
+    talk.stop();
+    talk.reply("session/prompt", &json!({ "stopReason": "cancelled" }));
+    talk.prompt("t2");
+    assert_eq!(outcome(&talk.end("t2")), Some(TurnOutcome::Completed));
+    // A model may write about it, and only Antigravity does this.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    let quoted = format!("It says: {}", error("401"));
+    assert!(shows_text(&says(&mut talk, &quoted, "step-1")));
+    assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
 }
 
 // What a change replaces, and where links lead ---------------------------------

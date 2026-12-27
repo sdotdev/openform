@@ -11,22 +11,25 @@ use std::path::{Path, PathBuf};
 use openform_processes::Environment;
 use serde_json::json;
 
+use crate::Access;
 use crate::acp::Habits;
-use crate::provider::write;
+use crate::own::{Keep, clear, write};
 
 pub const HABITS: Habits = Habits {
     provider: "grok",
     tool_name: "/_meta/x.ai~1tool/name",
     harmless: FREE,
+    must_ask: &[],
     always_is_for_session: false,
     signs_in: Some(("cached_token", "xai.api_key")),
+    error_in_reply: None,
     own_notices: Some("_x.ai/"),
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
 };
 
 /// Only these need not ask: reading, searching among its own tools, its list of
-/// steps, its planning, and a look at what it left running. Whatever is not here
+/// steps, and a look at the output of what it left running. Whatever is not here
 /// asks, a tool that a later version adds as well.
 const FREE: &[&str] = &[
     "read_file",
@@ -34,8 +37,6 @@ const FREE: &[&str] = &[
     "grep",
     "search_tool",
     "todo_write",
-    "enter_plan_mode",
-    "exit_plan_mode",
     "get_command_or_subagent_output",
 ];
 
@@ -72,7 +73,12 @@ pub fn environment(environment: Environment, own: &Path) -> Environment {
 }
 
 /// Writes openform's rules into its folder, before every start.
-pub fn prepare(own: &Path) -> io::Result<()> {
+pub fn prepare(own: &Path, access: Access) -> io::Result<()> {
+    // Then it takes no other way in, and opens no window when this one is missing.
+    let way = match access {
+        Access::Key => "api_key",
+        _ => "oidc",
+    };
     // Grok also runs what the user's own Claude Code and Cursor are set up to run.
     let others = ["claude", "cursor"].map(|other| {
         let all = ["hooks", "mcps", "skills", "rules", "agents"];
@@ -80,14 +86,62 @@ pub fn prepare(own: &Path) -> io::Result<()> {
         format!("[compat.{other}]\n{all}")
     });
     let settings = format!(
-        "[cli]\nauto_update = false\n[ui]\npermission_mode = \"ask\"\n{}",
+        "[auth]\npreferred_method = \"{way}\"\n[cli]\nauto_update = false\n[ui]\npermission_mode = \"ask\"\n{}",
         others.concat()
     );
     // PowerShell and `sh` both print what is in the quotes. Without an answer that it
     // can read, Grok refuses the tool.
-    let ask = json!({ "type": "command", "command": "echo '{\"decision\":\"ask\"}'", "timeout": 30, "failClosed": true });
-    let matcher = format!("^(?!({})$).*", FREE.join("|"));
-    let hooks = json!({ "hooks": { "PreToolUse": [{ "matcher": matcher, "hooks": [ask] }] } });
+    let hook = |matcher: String, answer| {
+        let command = format!("echo '{answer}'");
+        let hook =
+            json!({ "type": "command", "command": command, "timeout": 30, "failClosed": true });
+        json!({ "matcher": matcher, "hooks": [hook] })
+    };
+    // Their screens are in a form that ACP does not have, and nobody could answer
+    // them. While it plans, Grok refuses every change, also one that the user allows.
+    let deny = json!({
+        "decision": "deny",
+        "reason": "openform cannot show this. Write your plan or your question in your reply, and end your turn",
+    });
+    let hooks = json!({ "hooks": { "PreToolUse": [
+        hook(format!("^(?!({}|{SCREENS})$).*", FREE.join("|")), json!({ "decision": "ask" })),
+        hook(format!("^({SCREENS})$"), deny),
+    ]}});
+    clear(own, &keep)?;
     write(&own.join("config.toml"), &settings)?;
     write(&plugin(own).join("hooks/hooks.json"), &hooks.to_string())
+}
+
+const SCREENS: &str = "enter_plan_mode|exit_plan_mode|ask_user_question";
+
+/// Its sign-in and its earlier sessions stay. Hooks, plugins, skills and the list of
+/// trusted folders do not: `/hooks-trust` in a prompt trusts a project for good.
+fn keep(name: &str, _: bool) -> Keep {
+    const ALL: &[&str] = &[
+        ".metadata_version",
+        "README.md",
+        "agent_id",
+        "auth.json",
+        "auth-xai-subscription-token.json",
+        "docs",
+        "logs",
+        "models_cache.json",
+        "sessions",
+        // Written anew, and only if they changed, as another start may read them.
+        "config.toml",
+        "openform-asks/hooks/hooks.json",
+    ];
+    if ALL.contains(&name) || name.ends_with(".lock") {
+        Keep::Yes
+    } else if ["installed-plugins", "openform-asks", "openform-asks/hooks"].contains(&name) {
+        Keep::Inside
+    } else {
+        Keep::No
+    }
+}
+
+/// Grok would open a window to sign in when it is told to use a sign-in that is not
+/// there.
+pub fn is_signed_in(own: &Path) -> bool {
+    own.join("auth.json").is_file()
 }

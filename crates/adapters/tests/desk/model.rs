@@ -15,7 +15,8 @@ pub const NAME: &str = "scripted-model";
 
 /// Starts a prompt that holds steps: `{"run": command}`, `{"write": [file, text]}`,
 /// `{"fetch": address}`, `{"use": [tool, input]}`, `{"say": text}`, `"count"` or
-/// `"limit"`.
+/// `"limit"`. In the input of a tool, `"$AFTER x"` is the word that came after the last
+/// x in the conversation.
 const STEPS: &str = "Take these steps: ";
 
 pub fn steps(steps: &Value) -> String {
@@ -26,7 +27,11 @@ pub struct Model {
     pub address: String,
     /// Every request about a prompt, for tests that ask what a program sent.
     pub asked: Arc<Mutex<Vec<Value>>>,
+    /// A status line and an answer to give in place of the steps.
+    pub refuses: Arc<Mutex<Option<Refusal>>>,
 }
+
+type Refusal = (&'static str, Value);
 
 impl Model {
     pub fn start() -> Self {
@@ -34,18 +39,31 @@ impl Model {
         let address = format!("http://{}/v1", listener.local_addr().unwrap());
         let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = asked.clone();
+        let refuses: Arc<Mutex<Option<Refusal>>> = Arc::default();
+        let refuse = refuses.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let kept = kept.clone();
+                let (kept, refuse) = (kept.clone(), refuse.clone());
                 // An error means that the program hung up, as after a Stop.
-                thread::spawn(move || serve(stream, &kept));
+                thread::spawn(move || {
+                    let refuse = || refuse.lock().unwrap().clone();
+                    serve(stream, &kept, refuse)
+                });
             }
         });
-        Self { address, asked }
+        Self {
+            address,
+            asked,
+            refuses,
+        }
     }
 }
 
-fn serve(mut stream: TcpStream, asked: &Mutex<Vec<Value>>) -> Result<()> {
+fn serve(
+    mut stream: TcpStream,
+    asked: &Mutex<Vec<Value>>,
+    refuses: impl Fn() -> Option<Refusal>,
+) -> Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut first = String::new();
     reader.read_line(&mut first)?;
@@ -66,6 +84,11 @@ fn serve(mut stream: TcpStream, asked: &Mutex<Vec<Value>>) -> Result<()> {
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     if !offered(&body).is_empty() {
         asked.lock().unwrap().push(body.clone());
+    }
+    if first.starts_with("POST ")
+        && let Some((status, error)) = refuses()
+    {
+        return json_reply(&mut stream, status, &error);
     }
     if first.contains("/responses") {
         responses(&mut stream, &body)
@@ -144,6 +167,10 @@ fn step(body: &Value) -> Value {
             done += 1;
         } else if message["role"] == "user" {
             let text = text_of(message);
+            // What the test button of a setup screen asks for.
+            if text.contains("the one word \"ready\"") {
+                return json!({ "say": "Ready." });
+            }
             // Claude Code puts a prompt that got no answer into the next one.
             if let Some((_, steps)) = text.rsplit_once(STEPS) {
                 let mut steps = serde_json::Deserializer::from_str(steps).into_iter::<Value>();
@@ -245,7 +272,20 @@ fn tool(body: &Value, step: &Value) -> (String, Value) {
         }
     }
     if let Some(name) = step["use"][0].as_str() {
-        return (name.into(), step["use"][1].clone());
+        let mut input = step["use"][1].clone();
+        let all = Value::from(messages(body)).to_string();
+        for value in input
+            .as_object_mut()
+            .into_iter()
+            .flat_map(|o| o.values_mut())
+        {
+            if let Some(before) = value.as_str().and_then(|v| v.strip_prefix("$AFTER ")) {
+                let (_, after) = all.rsplit_once(before).unwrap();
+                let end = after.find(|c: char| !(c.is_alphanumeric() || "-_/".contains(c)));
+                *value = json!(&after[..end.unwrap_or(after.len())]);
+            }
+        }
+        return (name.into(), input);
     }
     if let Some(address) = step["fetch"].as_str()
         && has("webfetch")

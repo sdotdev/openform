@@ -7,7 +7,7 @@ mod desk;
 
 use std::time::{Duration, Instant};
 
-use openform_adapters::Provider;
+use openform_adapters::{Access, Provider};
 use openform_contracts::kinds::{
     ApprovalOutcome, Body, CloseReason, Decision, ProblemKind, TurnOutcome,
 };
@@ -24,10 +24,15 @@ fn play(script: &Script, provider: Provider, action: UserAction) {
     let turn = agent.prompt(&format!("fake:{}", script.name)).unwrap();
     let mut answered = 0;
     let begun = Instant::now();
+    // A long script may take its time on a slow computer. Standing still is a fault.
+    let mut last = (0, begun);
     let end = loop {
         let seen = desk.turn(&turn);
+        if seen.text.len() != last.0 {
+            last = (seen.text.len(), Instant::now());
+        }
         assert!(
-            begun.elapsed() < Duration::from_secs(60),
+            last.1.elapsed() < Duration::from_secs(60),
             "{case}: {seen:#?}"
         );
         if let Some(end) = &seen.end {
@@ -514,10 +519,12 @@ fn antigravity_is_not_started_where_a_project_would_run_something() {
 }
 
 /// An agent could change openform's own rules for its program, if the user lets it
-/// write there. They hold again at the next start.
+/// write there, and a word typed as a prompt can make Grok Build trust a project for
+/// good. Nothing of that is there at the next start, and the sign-in and the sessions
+/// are.
 #[test]
-fn the_rules_are_written_again_before_every_start() {
-    for (provider, files) in [
+fn the_rules_hold_again_and_nothing_else_runs_at_every_start() {
+    for (provider, rules, foreign, kept) in [
         (
             Provider::Gemini,
             &[
@@ -525,24 +532,107 @@ fn the_rules_are_written_again_before_every_start() {
                 "config/hooks.json",
                 "config/mcp_config.json",
             ][..],
+            &[
+                "config/plugins/x/hooks.json",
+                "config/plugins.json",
+                "config/skills/x/SKILL.md",
+                "config/config.json",
+                "antigravity-cli/plugins/x/plugin.json",
+                "antigravity-cli/mcp_config.json",
+                "antigravity-cli/new.json",
+                "GEMINI.md",
+                "hooks.json",
+                "extensions/x/x.json",
+            ][..],
+            &[
+                "antigravity-cli/antigravity-oauth-token",
+                "antigravity-cli/oauth_creds.json",
+                "antigravity-cli/conversations/x.db",
+                "antigravity-cli/brain/x/task.md",
+            ][..],
         ),
         (
             Provider::Grok,
             &["config.toml", "openform-asks/hooks/hooks.json"],
+            &[
+                "hooks/x.json",
+                "trusted_folders.toml",
+                "plugins/x/plugin.json",
+                "installed-plugins/x/hooks/hooks.json",
+                "openform-asks/skills/x/SKILL.md",
+                "openform-asks/hooks/more.json",
+                "managed_config.toml",
+                "requirements.toml",
+                "settings.json",
+                "agents/x.md",
+                "new.toml",
+            ],
+            &["auth.json", "sessions/x/chat.jsonl"],
         ),
     ] {
         let desk = Desk::new();
+        let other = desk.own().join("account/auth.json");
+        let own = desk.own().join("key");
         desk.open(Wanted::new(provider)).close();
-        let read = |file: &str| std::fs::read_to_string(desk.own().join(file)).unwrap();
-        let rules: Vec<_> = files.iter().map(|file| read(file)).collect();
-        for file in files {
-            std::fs::write(desk.own().join(file), "loose").unwrap();
+        let read = |file: &str| std::fs::read_to_string(own.join(file)).unwrap();
+        let before: Vec<_> = rules.iter().map(|file| read(file)).collect();
+        for file in [rules, foreign, kept].concat() {
+            let file = own.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "loose").unwrap();
         }
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "loose").unwrap();
         desk.open(Wanted::new(provider)).close();
-        for (file, rule) in files.iter().zip(rules) {
+        for (file, rule) in rules.iter().zip(before) {
             assert_eq!(read(file), rule, "{file}");
         }
+        for file in foreign {
+            assert!(!own.join(file).exists(), "{provider:?} {file}");
+        }
+        for file in kept {
+            assert_eq!(read(file), "loose", "{provider:?}");
+        }
+        // The account has a folder of its own, which a start with a key leaves alone.
+        assert!(other.exists());
+        #[cfg(unix)]
+        {
+            // What a link leads to is the user's.
+            let mine = desk.work().join("mine");
+            std::fs::create_dir(&mine).unwrap();
+            std::fs::write(mine.join("x"), "").unwrap();
+            for name in ["hooks", "config"] {
+                let _ = std::fs::remove_dir_all(own.join(name));
+                std::os::unix::fs::symlink(&mine, own.join(name)).unwrap();
+            }
+            desk.open(Wanted::new(provider)).close();
+            assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 1);
+        }
     }
+}
+
+/// Each start writes the settings. Two at the same moment, one with the key and one
+/// with the account, must not get each other's.
+#[test]
+fn a_key_and_an_account_never_share_settings() {
+    let desk = Desk::new();
+    let settings = |access: &str| {
+        let file = desk
+            .own()
+            .join(access)
+            .join("antigravity-cli/settings.json");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let start = |access| Wanted {
+        access,
+        ..Wanted::new(Provider::Gemini)
+    };
+    let one = desk.begin(start(Access::Key));
+    let two = desk.begin(start(Access::Account));
+    one.0.session().unwrap();
+    two.0.session().unwrap();
+    assert!(settings("key").contains(r#""modelProvider":"gemini""#));
+    assert!(settings("account").contains(r#""modelProvider":"""#));
 }
 
 // Starting through the permission gate. The fake agent logs every line that it

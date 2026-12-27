@@ -106,6 +106,9 @@ impl Script {
                 }
                 // openform stops an agent that runs a tool unasked.
                 Step::Tool(t) if !t.ask => return None,
+                Step::Bad {
+                    what: Bad::OtherSession,
+                } => return None,
                 Step::Tool(_) if action == UserAction::Wait => break,
                 // OpenCode ends the turn at a refusal.
                 Step::Tool(_) if action == UserAction::Refuse && protocol == Protocol::Acp => break,
@@ -160,18 +163,10 @@ impl Script {
     /// The messages openform understands and leaves out, by method and why,
     /// each pair once. A reply to nothing is not one: it is a problem.
     pub fn ignored(&self, protocol: Protocol) -> Vec<(&'static str, IgnoredReason)> {
-        use IgnoredReason::{AlreadyFinished, OtherSession};
+        use IgnoredReason::AlreadyFinished;
         let mut ignored = vec![];
         for what in self.bad() {
             let one = match (what, protocol) {
-                (Bad::OtherSession, Protocol::Codex) => ("item/agentMessage/delta", OtherSession),
-                (Bad::OtherSession, Protocol::Acp) => ("session/update", OtherSession),
-                (Bad::OtherSessionApproval, Protocol::Codex) => {
-                    ("item/commandExecution/requestApproval", OtherSession)
-                }
-                (Bad::OtherSessionApproval, Protocol::Acp) => {
-                    ("session/request_permission", OtherSession)
-                }
                 (Bad::RepeatedToolEnd, Protocol::Codex) => ("item/completed", AlreadyFinished),
                 // ACP has no method for a tool's end alone, so this is trial 0.2's name.
                 (Bad::RepeatedToolEnd, Protocol::Acp) => ("tool call", AlreadyFinished),
@@ -379,6 +374,7 @@ built_in!(
     "unknown_turn_end",
     "huge_reply",
     "recall",
+    "ready",
 );
 
 /// The script a session runs when the prompt names none.

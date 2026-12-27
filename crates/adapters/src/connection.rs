@@ -356,6 +356,12 @@ impl Launch {
         // Nobody is asked about a program that will not be started. And a file can
         // be put there while the user thinks, so it looks again after that.
         self.check_folder()?;
+        let environment = &self.agent.program.environment;
+        if let Some(why) = self.provider.refuses(self.access, environment, &self.own) {
+            let name = self.provider.title();
+            let message = format!("{name} was not started. {}", why.message);
+            return Err(error(ErrorCode::NotAllowed, &message, why.next));
+        }
         let permit = self
             .gate
             .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
@@ -875,8 +881,12 @@ impl Worker {
             return Ok(());
         }
         self.turn = None;
-        if broke.is_some() {
-            self.finish(CloseReason::Ended, broke);
+        if let Some(problem) = broke {
+            // It may have begun to work before its session was open.
+            if self.tell.is_some() {
+                self.not_opened(&unusable(&problem), problem.kind);
+            }
+            self.finish(CloseReason::Ended, Some(problem));
         } else if reopen {
             self.reopen();
         }
@@ -1168,7 +1178,7 @@ mod tests {
             "x".into(),
             vec![],
             "x".into(),
-            "x".as_ref(),
+            ("x".as_ref(), Access::AsSetUp),
             Environment::default(),
         );
         let start = Start {
@@ -1180,7 +1190,12 @@ mod tests {
             },
             program,
             own: "x".into(),
-            open: Open::default(),
+            open: Open {
+                folder: "x".into(),
+                model: None,
+                access: Access::AsSetUp,
+                resume: None,
+            },
             context: Context::default(),
             source: Source::Test,
             record: Arc::new(Nothing),

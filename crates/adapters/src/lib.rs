@@ -17,6 +17,7 @@ mod connection;
 mod gemini;
 mod grok;
 mod limits;
+mod own;
 mod paths;
 mod provider;
 mod rpc;
@@ -61,7 +62,7 @@ pub enum Output {
 }
 
 /// How a session starts.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Open {
     /// The folder the agent works in.
     pub folder: String,

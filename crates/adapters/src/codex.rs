@@ -18,7 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
-use crate::{Adapter, Open, Output, limits};
+use crate::{Access, Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
 
@@ -37,6 +37,8 @@ pub struct Codex {
     turn: Turn,
     open: Open,
     account: Option<AccountStatus>,
+    /// Whether it was told to open the session.
+    opening: bool,
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
@@ -49,6 +51,14 @@ pub struct Codex {
     edits: BTreeMap<String, Json>,
     /// The command of each open tool.
     commands: BTreeMap<String, String>,
+}
+
+/// Whose a message is, when it is not about the turn that runs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Others {
+    Past(IgnoredReason),
+    /// Codex began to work without a prompt.
+    New,
 }
 
 /// Messages that openform has no use for yet.
@@ -127,7 +137,11 @@ fn problem(error: &Json) -> Problem {
     let message = owned(&error["message"]);
     Problem {
         kind,
-        message: message.unwrap_or_else(|| "Codex did not say what went wrong.".into()),
+        // It can repeat a part of the key.
+        message: message.map_or_else(
+            || "Codex did not say what went wrong.".into(),
+            |message| limits::clean(&message),
+        ),
     }
 }
 
@@ -150,6 +164,7 @@ impl Codex {
             turn: Turn::new(NAME),
             open,
             account: None,
+            opening: false,
             thread: None,
             current: None,
             past: BTreeSet::new(),
@@ -192,21 +207,26 @@ impl Codex {
     }
 
     /// Whether a message is about another session or another turn. Codex can run
-    /// several sessions in one program, and can start helpers of its own.
-    fn not_ours(&self, params: &Json) -> Option<IgnoredReason> {
+    /// several sessions in one program, and can start turns and helpers by itself.
+    fn not_ours(&self, method: &str, params: &Json) -> Option<Others> {
         let thread = params["threadId"].as_str();
         if thread.is_some_and(|thread| self.thread.as_deref() != Some(thread)) {
-            return Some(IgnoredReason::OtherSession);
+            // openform opened no other, so it is a helper that Codex started.
+            let works = method == "turn/started" || method.starts_with("item/");
+            return Some(if works {
+                Others::New
+            } else {
+                Others::Past(IgnoredReason::OtherSession)
+            });
         }
         let turn = params["turnId"]
             .as_str()
             .or(params["turn"]["id"].as_str())?;
-        let ours = self.turn.is_running()
-            && match &self.current {
-                Some(current) => current == turn,
-                None => !self.past.contains(turn),
-            };
-        (!ours).then_some(IgnoredReason::OtherTurn)
+        if self.past.contains(turn) {
+            return Some(Others::Past(IgnoredReason::OtherTurn));
+        }
+        let ours = self.turn.is_running() && self.current.as_ref().is_none_or(|now| now == turn);
+        (!ours).then_some(Others::New)
     }
 
     fn known(&mut self, turn: &str) {
@@ -253,8 +273,8 @@ impl Codex {
                 }));
                 let ready = self.rpc.notice("initialized", None);
                 self.turn.push(Output::Send(ready));
+                // The session waits until it is clear who pays.
                 self.request("account/read", json!({}), Pending::Account);
-                self.open();
             }
             Pending::Account => {
                 // Only the fact is kept. The reply also holds an email address.
@@ -262,9 +282,10 @@ impl Codex {
                     result["account"].is_object(),
                     result["requiresOpenaiAuth"].as_bool(),
                 ) {
+                    // An account may be there, and is not what it uses.
+                    (_, Some(false)) => AccountStatus::NotNeeded,
                     (true, _) => AccountStatus::SignedIn,
                     (false, Some(true)) => AccountStatus::SignedOut,
-                    (false, Some(false)) => AccountStatus::NotNeeded,
                     (false, None) => AccountStatus::NotReported,
                 };
                 if self.account.replace(status) != Some(status) {
@@ -273,14 +294,51 @@ impl Codex {
                         status,
                     }));
                 }
+                if let Some(why) = self.pays_otherwise(&result, status) {
+                    return self.unusable(ProblemKind::SignInNeeded, why);
+                }
+                self.open_once();
             }
             Pending::Open => self.opened(&result),
             Pending::Prompt => {
                 if let Some(turn) = result["turn"]["id"].as_str() {
                     self.known(turn);
+                    // Another one began just before the prompt.
+                    if self.turn.is_running() && self.current.as_deref() != Some(turn) {
+                        self.turn.unasked_turn();
+                    }
                 }
             }
             Pending::Interrupt => {}
+        }
+    }
+
+    /// Whether Codex would use something else than what the user chose. openform cannot
+    /// tell it which, as only the user's own Codex holds the sign-in and the key.
+    fn pays_otherwise(&self, read: &Json, status: AccountStatus) -> Option<&'static str> {
+        // Then nothing is paid, and the user is told to sign in.
+        if status == AccountStatus::SignedOut {
+            return None;
+        }
+        let plan = status == AccountStatus::SignedIn && read["account"]["type"] == "chatgpt";
+        let key = status == AccountStatus::SignedIn && read["account"]["type"] == "apiKey";
+        match self.open.access {
+            // Its settings can name an address of the user's own, which no plan covers.
+            Access::Key if key || status == AccountStatus::NotNeeded => None,
+            Access::Key => Some(
+                "You chose to use a key, and your Codex would use its ChatGPT account. Sign in with the key in Codex, with `codex login --with-api-key`, or choose your plan.",
+            ),
+            Access::Account if plan => None,
+            _ => Some(
+                "You chose your ChatGPT plan, and your Codex would use something else. Sign in to your plan with `codex login`, or choose the key.",
+            ),
+        }
+    }
+
+    fn open_once(&mut self) {
+        if !self.opening {
+            self.opening = true;
+            self.open();
         }
     }
 
@@ -320,8 +378,13 @@ impl Codex {
         match to {
             Pending::Initialize | Pending::Open => self.turn.push(Output::Unusable(found)),
             Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
-            // Then nobody can say, and a prompt will show it.
-            Pending::Account => self.account = Some(AccountStatus::NotReported),
+            Pending::Account => self.unusable(
+                found.kind,
+                format!(
+                    "Codex does not say whether it uses your plan or a key: {}",
+                    found.message
+                ),
+            ),
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
             Pending::Interrupt => {}
@@ -332,7 +395,10 @@ impl Codex {
         if SKIPPED.contains(&method) {
             return;
         }
-        if let Some(reason) = self.not_ours(params) {
+        if let Some(others) = self.not_ours(method, params) {
+            let Others::Past(reason) = others else {
+                return self.turn.unasked_turn();
+            };
             self.turn.ignore(method, reason);
             let item = text(&params["item"], "type");
             let tool = method == "item/commandExecution/outputDelta"
@@ -378,6 +444,8 @@ impl Codex {
     }
 
     fn completed(&mut self, turn: &Json) {
+        // Stop can come before anything named it.
+        self.past.extend(owned(&turn["id"]));
         let found = (!turn["error"].is_null()).then(|| problem(&turn["error"]));
         match text(turn, "status") {
             "completed" => self.end(TurnOutcome::Completed, found),
@@ -487,8 +555,11 @@ impl Codex {
         };
         let say = |rpc: &Rpc<Pending>, word: &str| rpc.answer(id, json!({ "decision": word }));
         let no = say(&self.rpc, "decline");
-        if let Some(reason) = self.not_ours(params) {
+        if let Some(others) = self.not_ours(method, params) {
             self.turn.push(Output::Send(no));
+            let Others::Past(reason) = others else {
+                return self.turn.unasked_turn();
+            };
             self.turn.ignore(method, reason);
             if reason == IgnoredReason::OtherTurn {
                 self.turn.still_moves();

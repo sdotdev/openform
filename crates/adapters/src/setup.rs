@@ -22,7 +22,7 @@ use openform_gate::{Gate, Wanted};
 use openform_processes::{Launcher, Program};
 
 use crate::connection::{Connection, Record, Start};
-use crate::provider::Provider;
+use crate::provider::{Access, Provider};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -77,6 +77,19 @@ fn check(mut start: Start, needs: &[PathBuf], patience: Option<Duration>) -> Fou
         reply: None,
     };
     if !needs.iter().all(|file| file.is_file()) {
+        return found;
+    }
+    let Start {
+        program, own, open, ..
+    } = &start;
+    if let Some(why) = provider.refuses(open.access, &program.environment, own) {
+        if why.kind == ProblemKind::SignInNeeded {
+            found.state = State::SignedOut;
+            found.account = AccountStatus::SignedOut;
+        } else {
+            found.state = State::Broken;
+        }
+        found.says = Some(format!("{} {}", why.message, why.next));
         return found;
     }
     let seen = Arc::new(Seen::default());
@@ -145,12 +158,21 @@ fn ask(agent: &Connection, seen: &Seen, patience: Duration, found: &mut Found) -
     let reply = seen.hold().reply.trim().to_owned();
     found.reply = Some(reply).filter(|r| !r.is_empty());
     match end.outcome {
-        TurnOutcome::Completed if found.reply.is_some() => None,
+        // Any other words may be an error that the program took for an answer.
+        TurnOutcome::Completed if is_ready(found.reply.as_deref()) => None,
+        TurnOutcome::Completed if found.reply.is_some() => other("It answered, but not with the word that openform asked for. What it said is shown with this.".into()),
         TurnOutcome::Completed => other("It ended its turn without an answer.".into()),
         outcome => end
             .problem
             .or_else(|| other(format!("The turn did not end well: {outcome:?}."))),
     }
+}
+
+fn is_ready(reply: Option<&str>) -> bool {
+    let mut words = reply
+        .unwrap_or_default()
+        .split(|c: char| !c.is_alphanumeric());
+    words.any(|word| word.eq_ignore_ascii_case("ready"))
 }
 
 #[derive(Default)]
@@ -336,7 +358,7 @@ impl Provider {
             Self::OpenCode => Facts {
                 needs: "Nothing for its free models. For others, an account or a key of the model's maker, set up in OpenCode.",
                 costs: "Its free models are free for a limited time. For others, their maker charges you.",
-                data: "The maker of the model you choose, and OpenCode for its own models, get your prompts and what the agent reads in the project. Some of the free models may use it for training.",
+                data: "The maker of the model you choose, and OpenCode for its own models, get your prompts and what the agent reads in the project. A link in the project can lead it to a file outside, which it reads without asking. Some of the free models may use it for training.",
                 links: &["https://opencode.ai/docs/zen/"],
                 terms_read: READ,
                 on_by_default: true,
@@ -346,7 +368,7 @@ impl Provider {
             Self::Gemini => Facts {
                 needs: "A Gemini API key, or a Google account for Antigravity. In the European Economic Area, Switzerland and the United Kingdom, Google's terms ask for a paid key in apps like this one.",
                 costs: "With a key, Google charges for each use beyond the free amount. With an account, it counts towards the limits of your plan.",
-                data: "Google gets your prompts and what the agent reads in the project. With a free key, Google may use it to improve its products, and people may read it. With a paid key it does not use it for that. With an account it may, unless you turn that off in Antigravity's settings.",
+                data: "Google gets your prompts and what the agent reads. It reads without asking, also outside the project. With a free key, Google may use it to improve its products, and people may read it. With a paid key it does not use it for that. With an account it may, unless you turn that off in Antigravity's settings.",
                 links: &[
                     "https://antigravity.google/terms",
                     "https://ai.google.dev/gemini-api/terms",
@@ -363,7 +385,7 @@ impl Provider {
             Self::Grok => Facts {
                 needs: "An xAI API key, or an account that includes Grok Build.",
                 costs: "With a key, xAI charges for each use. With an account, it counts towards the limits of your plan.",
-                data: "xAI gets your prompts and what the agent reads in the project. openform's makers have not read what xAI may do with it.",
+                data: "xAI gets your prompts and what the agent reads. It reads without asking, also outside the project. openform's makers have not read what xAI may do with it.",
                 links: &["https://x.ai/legal"],
                 terms_read: None,
                 on_by_default: false,
@@ -397,11 +419,12 @@ impl Provider {
             Self::Gemini => vec![
                 "acp".into(),
                 "--gemini-dir".into(),
-                own.into(),
+                self.home(own, Access::Account).into(),
                 "--login".into(),
             ],
             Self::Grok => {
-                program.environment = crate::grok::environment(program.environment, own);
+                let home = &self.home(own, Access::Account);
+                program.environment = crate::grok::environment(program.environment, home);
                 vec!["login".into()]
             }
         };

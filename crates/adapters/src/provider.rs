@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, io};
 
+use openform_contracts::kinds::ProblemKind;
 use openform_gate::Sandbox;
 use openform_processes::{Environment, Program};
 use serde_json::json;
@@ -33,13 +34,25 @@ pub enum Asks {
     Unproven,
 }
 
-/// How a program gets at its AI. The key itself is in its environment.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// How a program gets at its AI, which decides who pays. There is no default:
+/// whoever starts a program has to say it. A choice that cannot be kept is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     /// The user signed in with an account, in the program's own window.
-    #[default]
     Account,
+    /// The key itself is in the program's environment, or in the user's own Codex.
     Key,
+    /// Whatever the user set up in the program. Only for OpenCode, where each model
+    /// has its own way.
+    AsSetUp,
+}
+
+/// Why a choice of [`Access`] cannot be kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    pub kind: ProblemKind,
+    pub message: &'static str,
+    pub next: &'static str,
 }
 
 impl Provider {
@@ -99,22 +112,102 @@ impl Provider {
         }
     }
 
+    /// What decides who pays, when it is in the environment. The first one is what a
+    /// key goes under.
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Codex => &["OPENAI_API_KEY", "CODEX_API_KEY"],
+            Self::Claude => &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+            Self::OpenCode => &[],
+            Self::Gemini => &["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+            Self::Grok => &[
+                "XAI_API_KEY",
+                "GROK_CODE_XAI_API_KEY",
+                "GROK_DEPLOYMENT_KEY",
+            ],
+        }
+    }
+
+    /// Says why it cannot be used in this way, as far as that shows before a start.
+    /// The adapters look once more at what the program itself says.
+    pub(crate) fn refuses(
+        self,
+        access: Access,
+        environment: &Environment,
+        own: &Path,
+    ) -> Option<Refusal> {
+        let added = environment.added();
+        let has = |name: &&str| added.iter().any(|a| a.eq_ignore_ascii_case(name));
+        let (kind, message, next) = match (self, access) {
+            (Self::OpenCode, Access::AsSetUp) => return None,
+            (Self::OpenCode, _) => (
+                ProblemKind::Other,
+                "OpenCode uses, for each model, whatever you set up in it, so openform cannot choose between a plan and a key there.",
+                "Choose OpenCode as you set it up.",
+            ),
+            (_, Access::AsSetUp) => (
+                ProblemKind::Other,
+                "openform has to know whether to use your plan or a key.",
+                "Choose one of the two.",
+            ),
+            // The user's own Codex has the key, or says that it has none.
+            (Self::Codex, Access::Key) => return None,
+            (_, Access::Key) if !self.keys().first().is_some_and(has) => (
+                ProblemKind::SignInNeeded,
+                "You chose to use a key, and openform has none.",
+                "Add your key, or choose your plan.",
+            ),
+            (_, Access::Account) if self.keys().iter().any(has) => (
+                ProblemKind::Other,
+                "You chose your plan, and a key was given as well, which could be used in its place.",
+                "Choose the key, or take it away.",
+            ),
+            (Self::Grok, Access::Account) if !grok::is_signed_in(&self.home(own, access)) => (
+                ProblemKind::SignInNeeded,
+                "Nobody is signed in to Grok Build in openform.",
+                "Sign in, or choose a key.",
+            ),
+            _ => return None,
+        };
+        Some(Refusal {
+            kind,
+            message,
+            next,
+        })
+    }
+
+    /// The settings folder that the program is started with, in openform's folder
+    /// for it. A key and an account never share one: what is written there for one
+    /// start would else decide who pays for another that comes at the same moment.
+    pub(crate) fn home(self, own: &Path, access: Access) -> PathBuf {
+        own.join(match access {
+            Access::Account => "account",
+            Access::Key => "key",
+            Access::AsSetUp => "as-set-up",
+        })
+    }
+
     /// How to start it. `path` is the program itself, and `before` whatever has to
-    /// come first on its command line. `own` is openform's folder for it.
+    /// come first on its command line. `own` is openform's folder for it, and
+    /// `access` the same as in [`Open`].
     pub fn program(
         self,
         path: PathBuf,
         before: Vec<OsString>,
         folder: PathBuf,
-        own: &Path,
+        (own, access): (&Path, Access),
         environment: Environment,
     ) -> Program {
+        let own = &self.home(own, access);
         let mut args = before;
         let environment = match self {
             // Its limits are sent with each session, and it confirms them.
             Self::Codex => {
-                args.extend(["app-server".into(), "--config".into()]);
-                args.push(codex_trust(&folder).into());
+                args.push("app-server".into());
+                let alone = CODEX_ALONE.iter().map(|&setting| setting.into());
+                for setting in alone.chain([codex_trust(&folder)]) {
+                    args.extend(["--config".into(), setting.into()]);
+                }
                 environment
             }
             // Its rules are sent with each session as well.
@@ -151,10 +244,11 @@ impl Provider {
     /// Writes openform's rules where the program reads them. This comes before every
     /// start, so that nothing that ran in between can loosen them.
     pub(crate) fn prepare(self, own: &Path, access: Access) -> io::Result<()> {
+        let own = &self.home(own, access);
         match self {
             Self::Codex | Self::Claude | Self::OpenCode => Ok(()),
             Self::Gemini => gemini::prepare(own, access),
-            Self::Grok => grok::prepare(own),
+            Self::Grok => grok::prepare(own, access),
         }
     }
 
@@ -203,19 +297,18 @@ const OPENCODE: acp::Habits = acp::Habits {
     tool_name: acp::TITLE,
     // Its list of steps, and its answer to a model that names no real tool.
     harmless: &["todowrite", "invalid"],
+    must_ask: &[],
     always_is_for_session: true,
     signs_in: None,
+    error_in_reply: None,
     own_notices: None,
     title_ends_at: None,
     session: None,
 };
 
-pub(crate) fn write(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fs::write(path, text)
-}
+/// What Codex would do by itself. A goal goes on using the AI after its turn, after
+/// Stop and after a restart, and openform would not see what helpers do.
+const CODEX_ALONE: &[&str] = &["features.goals=false", "features.multi_agent=false"];
 
 /// On macOS, Codex uses the system's own sandbox, which is always there. On Linux
 /// it needs user namespaces, which Ubuntu 24.04 and most containers keep from it. On

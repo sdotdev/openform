@@ -31,11 +31,14 @@ One program holds one session. Sharing one would save memory (OpenCode uses abou
 - **A change that the agent leaves out is taken from the tool's input.** OpenCode 1.19.6 leaves it out of its question when all lines around the change are indented, as in most code, and sends it once it is made.
 - **Two open questions under one number end the agent,** because a yes to one would be a yes to the other.
 - **Stop is not believed.** Questions are withdrawn first. When a tool was at work, or the turn does not end in 10 seconds, the whole program is ended and its session opened again. No prompt is sent then.
-- **Late messages change nothing.** Whatever belongs to another session, an earlier turn or a finished tool is noted and passed over, and a late question is refused.
+- **Late messages change nothing.** Whatever belongs to an earlier turn or a finished tool is noted and passed over, and a late question is refused.
 - **Messages are read field by field.** Codex's published schema is strict, and one new word in a message could make a turn that never ends.
 - **OpenCode's download of its plugin kit is switched off.** At its first start in a user account, version 1.19.6 fetches about 140 MB from npm and can hang for good while it unpacks them, at full load and in the middle of a turn. Only packages under `@opencode-ai` are affected, also for the commands that the agent runs.
 - **OpenCode needs ripgrep supplied.** If no `rg` is on the PATH it is given, version 1.19.6 downloads one from GitHub during its first search and does not check it. In a test on Windows the first search had not finished after 30 seconds, most likely because of this. Whoever starts OpenCode puts a pinned ripgrep first on its PATH. The tests use the npm package `@vscode/ripgrep` 1.18.0 (MIT; ripgrep itself is MIT or Unlicense), which is only downloaded for them.
-- **An unknown message is kept** as `provider.unknown`, without what looks like a key, a password or an email address. This goes by names and shapes, so it cannot find them all. The program's log is not kept at all.
+- **Whoever starts a connection says who pays:** the user's plan or a key. There is no default, and OpenCode has a third answer, "as set up", because each of its models has its own way. A choice that cannot be kept is refused before the start: a key was chosen and there is none, or a plan was chosen and a key is there as well. Codex and Claude Code use whatever they find, so openform also looks at what they say. Codex says it before its session opens. If it does not match, or Codex cannot tell, it is not used. Claude Code says it a little later, and is ended.
+- **An agent that works without a prompt is ended,** and the user is told. Codex's goals went on after the turn, after Stop and after a restart, 72 requests in 4 seconds, and the user saw nothing of it. Goals and helpers are switched off. Work in another session counts too, because openform opens only one, so it is a helper's. The rule holds for all programs, whatever a later version adds. Only right after a Stop is it dealt with as a Stop that did not work.
+- **An error that comes as a reply is an error.** Antigravity ends such a turn as a good one, for a wrong key as well. And the test button takes only the word it asked for as an answer.
+- **An unknown message is kept** as `provider.unknown`, without what looks like a key, a password or an email address. The old text of a file that a change replaces is cleaned in the same way before it is shown and kept. This goes by names and shapes, so it cannot find them all. The program's log is not kept at all.
 
 ## How each program is made to ask
 
@@ -46,10 +49,16 @@ Each was tried with a user whose own settings allow everything. Without these me
 | Codex | Sends its limits with each session, and Codex confirms them. | The user's own rules in `~/.codex/rules`. |
 | Claude Code | Sends its rules with each session: a fixed list of tools, and all that act have to ask. No settings of the user or the project are loaded. | Rules that a company sets for the whole computer, which we did not try. |
 | OpenCode | Gives its rules in the environment, where they come after the user's. | Rules for the user's own tool servers. |
-| Antigravity | Starts it with a settings folder of openform's own, because neither the command line nor ACP can tighten the user's. Hooks in it refuse helpers and timers, and ask before a web search. | Nothing of the user's. They sign in once more, for openform alone. |
-| Grok Build | The same, with a plugin for this one start that answers "ask" for every tool but reading, searching and planning. | Nothing of the user's. They sign in once more. |
+| Antigravity | Starts it with a settings folder of openform's own, because neither the command line nor ACP can tighten the user's. Hooks in it refuse helpers and timers, and ask before a web search and before it types into a running command or ends one. | Nothing of the user's. They sign in once more, for openform alone. |
+| Grok Build | The same, with a plugin for this one start that answers "ask" for every tool but reading, searching and its list of steps. | Nothing of the user's. They sign in once more. |
 
-openform writes its rules again right before every start, because an agent could change them if the user let it write there. The helpers of all five are switched off, because openform would not see what they do.
+openform writes its rules again right before every start, because an agent could change them if the user let it write there. **Everything else in its folders for Antigravity and Grok goes as well,** but for the sign-in, the sessions, and lists and logs that run nothing. What stays is listed, not what goes, because a later version may read other files. `/hooks-trust`, typed as a prompt, trusts a project for good in Grok, and a hook or plugin left there would run at the next start. **A key and an account have a folder each,** because two starts at the same moment would else write each other's choice.
+
+**Antigravity lets a tool through when the hook that should stop it fails,** by its own documentation. So a helper, a timer, a web search or input to a command that comes without a question ends the agent. Grok refuses the tool then.
+
+Some tools show a screen that ACP does not have: Antigravity's `ask_question`, and Grok's plan mode and `ask_user_question`. They are refused, and the agent is told to ask in its reply.
+
+The helpers of all five are switched off, because openform would not see what they do.
 
 ## Setting up a connection
 
@@ -58,6 +67,7 @@ openform writes its rules again right before every start, because an agent could
 - **openform never sees a password.** The program itself signs in, in a window that the user sees. For Claude there is no sign-in at all: Anthropic does not allow another app to offer one, so the user does it in their own Claude Code.
 - **Signing out removes only openform's own folder.** For Codex, Claude and OpenCode openform keeps nothing, and says how to sign out in the program itself. Antigravity may keep its sign-in in the system's key store, and the screen says so.
 - **Grok is off until a person has read xAI's terms.** Its site refuses automated reading. The screen says "not read".
+- **Still to come:** "off by default" and "whether a crew may use the plan" are only facts so far. Once the core starts the agents, it has to refuse a provider that the user has not turned on, and a crew's use of a personal plan that they have not allowed.
 - **A crew uses a Gemini key,** unless the user turned on their own plan for it, on a screen that names the risk. See the build plan.
 - **OpenCode stays at 1.19.6.** 2.6.7 is a rewrite: seven of twelve tests failed, and it offers a tool that runs code without asking.
 
@@ -85,9 +95,11 @@ A project can come from anyone. What openform does, and what the permission gate
 - What a change replaces is what the file held when the question came. If something else changes it before the answer, the question is out of date.
 - After an edit that failed, the user sees that it failed, and not the change that it did not make. A tool that ran unasked and failed is noticed only when it shows an exit code or an output.
 - The question calls Codex "without a sandbox" also where it may have one that openform cannot confirm.
+- Antigravity tries again by itself for more than a minute when a limit is reached or Google is too busy, and says nothing meanwhile. Claude Code does so when a key is not accepted.
+- `/goal`, typed as a prompt to Grok, starts a helper with a session of its own, and ends the agent by the rule above.
 - A plugin that is put in the project between the last check and the start is not seen.
 - OpenCode probably does not read a project's `AGENTS.md`, because the switch for project settings covers it.
-- Reading does not ask in Grok, also outside the project.
+- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. The setup screen says so.
 - A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
 
 ## Licences

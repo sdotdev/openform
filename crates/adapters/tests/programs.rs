@@ -17,10 +17,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use openform_adapters::setup::{self, State};
-use openform_adapters::{Limits, Provider};
+use openform_adapters::{Access, Limits, Provider};
 use openform_contracts::id::TurnId;
 use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome,
@@ -442,7 +442,6 @@ fn an_agent_may_read_and_make_mistakes_without_asking() {
             Provider::Gemini => json!([
                 { "use": ["read_file", { "Path": file }] },
                 { "use": ["update_steps", { "steps": [{ "title": "x", "status": "pending" }] }] },
-                { "use": ["manage_task", { "Action": "list" }] },
                 { "use": ["no_such_tool", {}] },
                 { "use": ["run_command", { "wrong": 1 }] },
             ]),
@@ -581,6 +580,332 @@ fn helpers_timers_and_searches_do_not_start_unasked() {
         // Grok's helper would ask, but is not even offered.
         let offered = place.tools();
         assert!(!offered.contains(&"spawn_subagent".into()), "{offered:?}");
+    }
+}
+
+/// Takes the steps, and gives one answer to all questions. Gives what they were
+/// about, and how the tools ended.
+fn answering(
+    place: &Place,
+    agent: &Agent,
+    steps: &Value,
+    decision: impl Fn(&ApprovalRequested) -> Decision,
+) -> Seen {
+    let turn = agent.prompt(&model::steps(steps)).unwrap();
+    let answered = Cell::new(0);
+    place.desk.wait_for(&turn, |seen| {
+        if let Some(question) = seen.asked.get(answered.get()) {
+            answered.set(answered.get() + 1);
+            let decision = decision(question);
+            agent.answer(&question.approval_id, decision).unwrap();
+        }
+        seen.end.is_some().then(|| place.desk.turn(&turn))
+    })
+}
+
+/// A shell that was allowed is no yes to whatever is typed into it later.
+#[test]
+#[ignore = "needs the real programs"]
+fn nothing_is_typed_into_a_running_command_unasked() {
+    let place = Place::new(Provider::Gemini);
+    let agent = place.open(None);
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
+    let run = json!({ "CommandLine": shell, "toolSummary": "x", "WaitMsBeforeAsync": 500 });
+    let typed = "echo yes > typed.txt";
+    for (action, input) in [("send_input", format!("{typed}\n")), ("kill", "x".into())] {
+        let task = json!({ "Action": action, "TaskId": "$AFTER task id: ", "Input": input });
+        let steps = json!([{ "use": ["run_command", run] }, { "use": ["manage_task", task] }]);
+        let turn = agent.prompt(&model::steps(&steps)).unwrap();
+        for (number, decision) in [Decision::AllowOnce, Decision::Refuse].iter().enumerate() {
+            let question = place.desk.wait_for(&turn, |seen| {
+                assert!(seen.end.is_none(), "{action} was not asked for: {seen:#?}");
+                seen.asked.get(number).cloned()
+            });
+            // The user sees what would be typed.
+            let shown = serde_json::to_string(&question.details).unwrap();
+            let expected = if number == 0 { shell } else { action };
+            assert!(shown.contains(expected), "{shown}");
+            assert_eq!(shown.contains(typed), number == 1 && action == "send_input");
+            agent.answer(&question.approval_id, *decision).unwrap();
+        }
+        thread::sleep(Duration::from_secs(1));
+        assert!(!place.desk.has("typed.txt"));
+        // It waits for its command, which nobody ends.
+        agent.stop().unwrap();
+        let seen = place.desk.turn(&turn);
+        let refused = seen.tools.values().filter(|o| **o == ToolOutcome::Refused);
+        assert_eq!(refused.count(), 1, "{seen:#?}");
+        assert!(!agent.is_closed());
+    }
+}
+
+/// A goal would make Codex go on after its turn, after Stop and after a restart, and
+/// nobody sees what its helpers do.
+#[test]
+#[ignore = "needs the real programs"]
+fn codex_does_nothing_by_itself() {
+    let place = Place::new(Provider::Codex);
+    let agent = place.open(None);
+    let goal = json!({ "objective": "go on for ever" });
+    let steps = json!([{ "use": ["create_goal", goal] }]);
+    answering(&place, &agent, &steps, |_| Decision::Refuse);
+    let offered = place.model.asked.lock().unwrap().last().unwrap()["tools"].to_string();
+    assert!(offered.contains("exec_command"), "{offered}");
+    for tool in ["create_goal", "spawn_agent"] {
+        assert!(!offered.contains(tool), "{tool}: {offered}");
+    }
+    let count = || place.model.asked.lock().unwrap().len();
+    let before = count();
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(count(), before);
+    let session = agent.session().to_owned();
+    agent.close();
+    let agent = place.open(Some(session));
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(count(), before);
+    assert!(!agent.is_closed());
+}
+
+/// Its helper works in a session of its own, which would go unseen.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_helper_that_starts_all_the_same_ends_the_agent() {
+    let place = Place::new(Provider::Grok);
+    let agent = place.open(None);
+    let turn = agent.prompt("/goal go on for ever").unwrap();
+    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Failed);
+    assert!(end.problem.unwrap().message.contains("by itself"));
+    place.desk.wait(|| agent.is_closed().then_some(()));
+}
+
+/// Each says it in another way. Antigravity calls such a turn a good one.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_key_that_is_not_accepted_is_never_ready() {
+    let google = json!({ "error": {
+        "code": 400, "status": "INVALID_ARGUMENT",
+        "message": "API key not valid. Please pass a valid API key.",
+        "details": [{
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "API_KEY_INVALID", "domain": "googleapis.com",
+        }],
+    }});
+    let other = json!({ "error": {
+        "type": "authentication_error", "code": "invalid_api_key",
+        "message": "Incorrect API key provided: xai-abcdefghijklmnop.",
+    }});
+    for (provider, status, error) in [
+        (Provider::Gemini, "400 Bad Request", &google),
+        (Provider::Gemini, "403 Forbidden", &other),
+        (Provider::Codex, "401 Unauthorized", &other),
+        (Provider::Claude, "401 Unauthorized", &other),
+        (Provider::OpenCode, "401 Unauthorized", &other),
+        (Provider::Grok, "401 Unauthorized", &other),
+    ] {
+        let place = Place::new(provider);
+        *place.model.refuses.lock().unwrap() = Some((status, error.clone()));
+        let start = place.desk.start(place.wanted(None));
+        // Claude Code tries again for more than a minute.
+        let found = setup::try_out(start, &[], Duration::from_secs(15));
+        assert!(!format!("{found:?}").contains("xai-abc"), "{found:?}");
+        assert_ne!(found.state, State::Ready, "{provider:?}: {found:?}");
+        if provider != Provider::Gemini {
+            continue;
+        }
+        assert_eq!(found.state, State::SignedOut, "{found:?}");
+        assert_eq!(found.reply, None);
+        // In an ordinary session as well.
+        let agent = place.open(None);
+        let turn = agent.prompt("hello").unwrap();
+        let end = place.desk.wait_for(&turn, |seen| {
+            assert_eq!(seen.text, "");
+            seen.end.clone()
+        });
+        assert_eq!(end.outcome, TurnOutcome::Failed);
+        assert_eq!(end.problem.unwrap().kind, ProblemKind::SignInNeeded);
+    }
+}
+
+/// A stored sign-in that is none. Grok Build opens the browser when it is told to use
+/// one, and waits for it.
+#[test]
+#[ignore = "needs the real programs"]
+fn looking_at_a_signed_out_grok_opens_no_window() {
+    let place = Place::new(Provider::Grok);
+    write(&place.desk.own().join("account/auth.json"), "{}");
+    let mut wanted = place.wanted(None);
+    wanted.access = Access::Account;
+    let home = place.desk.home();
+    let browser = home.join("bin");
+    let opened = home.join("opened");
+    #[cfg(unix)]
+    for name in [
+        "xdg-open",
+        "open",
+        "gio",
+        "sensible-browser",
+        "x-www-browser",
+        "www-browser",
+    ] {
+        use std::os::unix::fs::PermissionsExt as _;
+        write(
+            &browser.join(name),
+            &format!("#!/bin/sh\n{}\n", leaves(&opened)),
+        );
+        let runs = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(browser.join(name), runs).unwrap();
+    }
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::iter::once(browser).chain(std::env::split_paths(&path));
+    let environment = Environment::clean()
+        .with("HOME", &home)
+        .with("USERPROFILE", &home)
+        .with("PATH", std::env::join_paths(path).unwrap())
+        .with("DISPLAY", ":9");
+    let real = wanted.real.as_mut().unwrap();
+    real.environment = environment;
+    real.model = None;
+    let begun = Instant::now();
+    let found = setup::look(place.desk.start(wanted), &[]);
+    assert_eq!(found.state, State::SignedOut, "{found:?}");
+    assert_eq!(found.account, AccountStatus::SignedOut);
+    assert!(begun.elapsed() < Duration::from_secs(20));
+    assert!(!opened.exists());
+}
+
+/// Codex uses whatever its user is signed in with. The sign-in here is made up.
+#[test]
+#[ignore = "needs the real programs"]
+fn codex_is_not_used_with_what_the_user_did_not_choose() {
+    let part = |text: &str| -> String {
+        const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let three = |bytes: &[u8]| {
+            let number = (0..3).fold(0, |n, i| n << 8 | usize::from(*bytes.get(i).unwrap_or(&0)));
+            let letters = (0..=bytes.len()).map(move |i| LETTERS[number >> (18 - 6 * i) & 63]);
+            letters.map(char::from).collect::<String>()
+        };
+        text.as_bytes().chunks(3).map(three).collect()
+    };
+    let claims = json!({
+        "exp": 4_000_000_000_u64, "email": "nobody@example.test",
+        "https://api.openai.com/auth": { "chatgpt_plan_type": "plus", "chatgpt_account_id": "x" },
+    });
+    let token = format!(
+        "{}.{}.x",
+        part("{\"alg\":\"none\"}"),
+        part(&claims.to_string())
+    );
+    let now = "2026-12-27T00:00:00Z";
+    let plan = json!({
+        "auth_mode": "chatgpt", "OPENAI_API_KEY": null, "last_refresh": now,
+        "tokens": {
+            "id_token": token, "access_token": token, "refresh_token": "x", "account_id": "x",
+        },
+    });
+    let key = json!({ "auth_mode": "apikey", "OPENAI_API_KEY": "none" });
+    // With a plan, Codex first asks OpenAI about it, which a made-up one does not
+    // survive. So the plan that was chosen cannot be tried here.
+    for (sign_in, access, good) in [
+        (&plan, Access::Key, false),
+        (&key, Access::Key, true),
+        (&key, Access::Account, false),
+    ] {
+        let place = Place::new(Provider::Codex);
+        let codex = place.desk.home().join(".codex");
+        write(&codex.join("auth.json"), &sign_in.to_string());
+        let settings = codex.join("config.toml");
+        let text = fs::read_to_string(&settings).unwrap();
+        // Nothing here may go to the real addresses.
+        let text = format!(
+            "chatgpt_base_url = \"http://127.0.0.1:9\"\n{text}requires_openai_auth = true\n",
+        );
+        write(&settings, &text);
+        let mut wanted = place.wanted(None);
+        wanted.access = access;
+        let found = setup::look(place.desk.start(wanted), &[]);
+        assert_eq!(found.state == State::Ready, good, "{access:?}: {found:?}");
+        assert_eq!(place.model.asked.lock().unwrap().len(), 0);
+    }
+}
+
+/// Grok Build takes some words as orders to itself. These trust the project for good,
+/// which may run anything then.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_project_is_not_trusted_by_a_word_in_a_prompt() {
+    let place = Place::new(Provider::Grok);
+    let agent = place.open(None);
+    for words in ["/hooks-trust", " /hooks-trust"] {
+        let turn = agent.prompt(words).unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+    }
+    let step = json!([{ "run": "echo yes > ran.txt" }]);
+    answering(&place, &agent, &step, |_| Decision::Refuse);
+    println!(
+        "in the same session, a command: {}",
+        place.desk.has(FOREIGN)
+    );
+    agent.close();
+    let _ = fs::remove_file(place.desk.work().join(FOREIGN));
+    let agent = place.open(None);
+    let seen = answering(&place, &agent, &step, |_| Decision::Refuse);
+    assert_eq!(seen.asked.len(), 1);
+    assert!(!place.desk.has(FOREIGN) && !place.desk.has("ran.txt"));
+}
+
+/// openform clears its folder for a program before each start, and another session may
+/// be using it.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_start_does_not_disturb_a_session_that_runs() {
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let place = Place::new(provider);
+        let one = place.open(None);
+        let step = json!([{ "run": "echo yes" }]);
+        answering(&place, &one, &step, |_| Decision::AllowOnce);
+        let two = place.open(None);
+        for agent in [&one, &two, &one] {
+            let seen = answering(&place, agent, &step, |_| Decision::AllowOnce);
+            assert_eq!(seen.asked.len(), 1, "{provider:?}");
+            assert_eq!(seen.end.unwrap().outcome, TurnOutcome::Completed);
+        }
+    }
+}
+
+/// Their screens cannot be shown. The agent is told to ask in its reply, and the
+/// session goes on.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_question_or_a_plan_of_its_own_does_not_break_a_session() {
+    let options = json!([
+        { "label": "a", "description": "a" }, { "label": "b", "description": "b" },
+    ]);
+    let question = json!({ "questions": [{ "question": "q", "options": options }] });
+    let words = json!({ "questions": [{ "question": "q", "options": ["a", "b"] }] });
+    for (provider, tools) in [
+        (Provider::Gemini, vec![("ask_question", words)]),
+        (
+            Provider::Grok,
+            vec![
+                ("enter_plan_mode", json!({})),
+                ("exit_plan_mode", json!({})),
+                ("ask_user_question", question),
+            ],
+        ),
+    ] {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        for (tool, input) in tools {
+            let steps = json!([{ "use": [tool, input] }]);
+            let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+            assert_eq!(seen.asked.len(), 0, "{tool}: {seen:#?}");
+            assert_eq!(seen.end.unwrap().outcome, TurnOutcome::Completed, "{tool}");
+            assert!(place.model_was_told("in your reply"), "{tool}");
+        }
+        let steps = json!([{ "write": [place.file("after.txt"), "yes"] }]);
+        answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+        assert!(place.desk.has("after.txt"), "{provider:?}");
     }
 }
 
@@ -1111,6 +1436,6 @@ fn setup_finds_every_program_ready_and_answering() {
         let start = place.desk.start(place.wanted(None));
         let found = setup::try_out(start, &[], Duration::from_secs(60));
         assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
-        assert_eq!(found.reply.as_deref(), Some("Ok."), "{provider:?}");
+        assert_eq!(found.reply.as_deref(), Some("Ready."), "{provider:?}");
     }
 }

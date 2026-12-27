@@ -89,12 +89,17 @@ pub struct Habits {
     pub tool_name: &'static str,
     /// Tools of no particular kind that need not ask, by their names.
     pub harmless: &'static [&'static str],
+    /// Tools that have to ask, whatever kind the program calls them.
+    pub must_ask: &'static [&'static str],
     /// Whether its "always allow" ends with the session. Others keep it for good, so
     /// it is not offered to the user.
     pub always_is_for_session: bool,
     /// The names of its two ways in, for a stored sign-in and for a key, when it
     /// wants to be told. The one that opens a window is not used here.
     pub signs_in: Option<(&'static str, &'static str)>,
+    /// How a reply begins that is really an error, in a program that calls such a turn
+    /// a good one.
+    pub error_in_reply: Option<&'static str>,
     /// How the names of its own notices begin, which ACP leaves room for. They are
     /// passed over.
     pub own_notices: Option<&'static str>,
@@ -121,6 +126,8 @@ pub struct Acp {
     /// does not name turns, so only these show that a piece of text came late.
     messages: BTreeSet<String>,
     past: BTreeSet<String>,
+    /// An error that came as a reply, if nothing came after it.
+    failed: Option<Problem>,
 }
 
 const SKIPPED: &[&str] = &[
@@ -165,6 +172,26 @@ fn problem(error: &Json) -> Problem {
             _ => ProblemKind::Other,
         },
     };
+    // It can repeat a part of the key.
+    let message = limits::clean(&message);
+    Problem { kind, message }
+}
+
+/// What went wrong, from words such as "Error 429, Message: You exceeded your current
+/// quota". Google says 400 for a key that is not valid.
+fn said_problem(text: &str) -> Problem {
+    let code = text.split_once("Error ").map(|(_, after)| {
+        let end = after.find(|c: char| !c.is_ascii_digit());
+        &after[..end.unwrap_or(after.len())]
+    });
+    let kind = match code {
+        Some("401" | "403") => ProblemKind::SignInNeeded,
+        Some("400") if text.contains("API_KEY_INVALID") => ProblemKind::SignInNeeded,
+        Some("402" | "429") => ProblemKind::UsageLimit,
+        Some(code) if code.len() == 3 && code.starts_with('5') => ProblemKind::Overloaded,
+        _ => ProblemKind::Other,
+    };
+    let message = limits::clean(text.trim());
     Problem { kind, message }
 }
 
@@ -332,7 +359,9 @@ impl Known {
     }
 
     /// Works out what the tool is, from everything that is known of it.
-    fn judge(&mut self, kind: Option<&str>, free: bool) {
+    /// `named` says whether it is one that need not ask, or must, when its name tells.
+    fn judge(&mut self, kind: Option<&str>, named: Option<bool>) {
+        let free = named == Some(true);
         // Whatever the agent calls it, this is what it does.
         let acts = if command_in(&self.input).is_some() {
             Some(ToolKind::Command)
@@ -344,6 +373,7 @@ impl Known {
         let (kind, must_ask) = match (acts, kind) {
             (Some(kind), _) => (kind, true),
             (None, _) if self.certain => return,
+            (None, _) if named == Some(false) => (ToolKind::Other, true),
             (None, Some("execute")) => (ToolKind::Command, true),
             (None, Some("edit" | "delete" | "move")) => (ToolKind::Edit, true),
             (None, Some("fetch")) => (ToolKind::Search, true),
@@ -357,7 +387,7 @@ impl Known {
         };
         self.kind = kind;
         self.must_ask = must_ask;
-        self.certain = must_ask && kind != ToolKind::Other;
+        self.certain = must_ask && (kind != ToolKind::Other || named == Some(false));
     }
 
     /// Takes the change from the tool's input when nothing else tells it. OpenCode
@@ -609,6 +639,7 @@ impl Acp {
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
             past: BTreeSet::new(),
+            failed: None,
         }
     }
 
@@ -686,11 +717,23 @@ impl Acp {
         let Some((account, key)) = self.habits.signs_in else {
             return self.open_session();
         };
-        let way = match self.open.access {
-            Access::Account => account,
-            Access::Key => key,
-        };
-        self.request("authenticate", json!({ "methodId": way }), Pending::SignIn);
+        if self.open.access == Access::Key {
+            // Grok Build does not list a key that it could not check.
+            return self.request("authenticate", json!({ "methodId": key }), Pending::SignIn);
+        }
+        // It lists a stored sign-in only when there is one. When it is told to use one
+        // all the same, it can open a window to sign in.
+        let mut ways = result["authMethods"].as_array().into_iter().flatten();
+        if !ways.any(|way| way["id"] == account) {
+            self.account_is(AccountStatus::SignedOut);
+            let message = "Nobody is signed in to the agent in openform.";
+            return self.unusable(ProblemKind::SignInNeeded, message);
+        }
+        self.request(
+            "authenticate",
+            json!({ "methodId": account }),
+            Pending::SignIn,
+        );
     }
 
     fn open_session(&mut self) {
@@ -737,6 +780,7 @@ impl Acp {
     fn finished(&mut self, result: &Json) {
         let failed = |kind, message: String| Some(Problem { kind, message });
         let (outcome, problem) = match text(result, "stopReason") {
+            "end_turn" if self.failed.is_some() => (TurnOutcome::Failed, self.failed.take()),
             "end_turn" => (TurnOutcome::Completed, None),
             "cancelled" => (TurnOutcome::Stopped, None),
             "refusal" => (TurnOutcome::ModelRefused, None),
@@ -762,6 +806,7 @@ impl Acp {
         }
         self.tools.clear();
         self.past.append(&mut self.messages);
+        self.failed = None;
     }
 
     fn notice(&mut self, method: &str, params: &Json) {
@@ -776,6 +821,13 @@ impl Acp {
             return self.turn.unknown(method, params.clone());
         }
         if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+            let works = matches!(
+                text(&params["update"], "sessionUpdate"),
+                "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update"
+            );
+            if works && self.is_another(params) {
+                return self.turn.unasked_turn();
+            }
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let update = &params["update"];
@@ -805,6 +857,17 @@ impl Acp {
             _ => AccountStatus::NotReported,
         };
         self.account_is(status);
+        // Claude Code takes whatever it finds, and a key before a plan.
+        let other = match (self.open.access, status) {
+            (Access::Key, AccountStatus::SignedIn) => {
+                "You chose to use a key, and Claude Code would use the plan of your account. openform has ended it. Check your key, or choose your plan."
+            }
+            (Access::Account, AccountStatus::NotNeeded) => {
+                "You chose your plan, and Claude Code would use a key that it found. openform has ended it. Sign in to your plan in Claude Code, or choose the key."
+            }
+            _ => return,
+        };
+        self.unusable(ProblemKind::SignInNeeded, other);
     }
 
     fn account_is(&mut self, status: AccountStatus) {
@@ -818,28 +881,50 @@ impl Acp {
 
     fn piece(&mut self, of: PreviewOf, update: &Json) {
         let message = &*limits::name(text(update, "messageId"));
-        if !self.turn.is_running() || self.past.contains(message) {
+        if self.past.contains(message) {
             return self
                 .turn
                 .ignore("session/update text", IgnoredReason::OtherTurn);
         }
+        if !self.turn.is_running() {
+            return self.turn.outside();
+        }
         if !message.is_empty() {
             self.messages.insert(message.into());
+        }
+        self.went_on();
+        let said = text(&update["content"], "text");
+        let error = self.habits.error_in_reply;
+        if of == PreviewOf::Reply && error.is_some_and(|e| said.trim_start().starts_with(e)) {
+            self.failed = Some(said_problem(said));
+            return;
         }
         // Pictures and links have no place in a reply yet.
         self.turn
             .text(of, message, text(&update["content"], "text"));
     }
 
+    /// After an error it tried again by itself.
+    fn went_on(&mut self) {
+        if let Some(Problem { kind, message }) = self.failed.take() {
+            self.turn.problem(kind, &message, false);
+        }
+    }
+
     /// The first sight of a tool starts it, whichever message that is. Gives false
     /// when it has no place in this turn, or ended it.
     fn see(&mut self, name: &str, call: &str, update: &Json, new: bool) -> bool {
+        if self.turn.is_new_outside(call) {
+            self.turn.outside();
+            return false;
+        }
         if self.turn.is_late(name, call, new) {
             if matches!(text(update, "status"), "in_progress" | "completed") {
                 self.turn.still_moves();
             }
             return false;
         }
+        self.went_on();
         let first = !self.tools.contains_key(call);
         let known = self.tools.entry(call.into()).or_insert_with(Known::new);
         let next = known.next(update, &self.open.folder);
@@ -868,11 +953,15 @@ impl Acp {
         let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
         // A title at the end is a result, not a name.
         let is_name = !ended || self.habits.tool_name != TITLE;
-        let free = is_name && real.is_some_and(|n| self.habits.harmless.contains(&n));
+        let named = real.filter(|_| is_name).and_then(|name| {
+            let is_in = |all: &[&str]| all.contains(&name);
+            let free = is_in(self.habits.harmless);
+            (free || is_in(self.habits.must_ask)).then_some(free)
+        });
         if let Some(called) = owned(&update["kind"]) {
             known.called = Some(called);
         }
-        known.judge(update["kind"].as_str(), free);
+        known.judge(update["kind"].as_str(), named);
         // The real command counts for more than what the agent calls it.
         let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
         if let Some(title) = title {
@@ -986,6 +1075,13 @@ impl Acp {
         }
     }
 
+    /// Whether this is about a session beside the one that is open. openform opens no
+    /// other, so it is that of a helper which the program started.
+    fn is_another(&self, params: &Json) -> bool {
+        let session = params["sessionId"].as_str();
+        self.session.is_some() && session.is_some_and(|it| self.session.as_deref() != Some(it))
+    }
+
     fn asked(&mut self, id: &Json, method: &str, params: &Json) {
         if method != ASKS {
             let reply = self.rpc.not_supported(id, method);
@@ -997,6 +1093,9 @@ impl Acp {
         let no = outcome(&self.rpc, json!({ "outcome": "cancelled" }));
         if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
             self.turn.push(Output::Send(no));
+            if self.is_another(params) {
+                return self.turn.unasked_turn();
+            }
             // One that names no session at all cannot be read either.
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }

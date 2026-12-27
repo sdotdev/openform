@@ -1,6 +1,7 @@
 //! What a setup screen is told, with the fake agent in every state.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+// One test runs a program without the gate, to see what it is given.
+#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
 
 mod desk;
 
@@ -8,8 +9,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use openform_adapters::Provider;
 use openform_adapters::setup::{self, Crew, Found, State};
+use openform_adapters::{Access, Connection, Provider};
+use openform_contracts::command::ErrorCode;
 use openform_contracts::kinds::AccountStatus;
 use openform_processes::{Environment, Program};
 
@@ -82,11 +84,101 @@ fn signed_out_is_told_before_a_prompt() {
 fn the_test_shows_that_its_ai_answers() {
     for provider in Provider::ALL {
         let desk = Desk::new();
-        let found = tried(&desk, provider, "reply");
+        let found = tried(&desk, provider, "ready");
         assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
-        assert!(found.reply.is_some());
+        assert_eq!(found.reply.as_deref(), Some("Ready."));
         assert_eq!(desk.sent_prompts(), 1);
+        // Antigravity gives the error for a wrong key as its reply. Another program
+        // may do so in other words.
+        let found = tried(&Desk::new(), provider, "reply");
+        assert_eq!(found.state, State::Broken, "{provider:?}: {found:?}");
+        assert!(found.says.unwrap().contains("not with the word"));
+        assert_eq!(found.reply.as_deref(), Some("openform can hear you."));
     }
+}
+
+/// Without a sign-in Grok Build opens the browser as soon as it is told to use one.
+#[test]
+fn a_choice_that_cannot_be_kept_starts_nothing() {
+    let cases = [
+        // Nothing here, so nobody is signed in.
+        (Provider::Grok, Access::Account, None, State::SignedOut),
+        (Provider::Grok, Access::Key, None, State::SignedOut),
+        (Provider::Claude, Access::Key, None, State::SignedOut),
+        (Provider::Gemini, Access::Key, None, State::SignedOut),
+        // A key would be used in place of the plan.
+        (
+            Provider::Grok,
+            Access::Account,
+            Some("XAI_API_KEY"),
+            State::Broken,
+        ),
+        (
+            Provider::Claude,
+            Access::Account,
+            Some("ANTHROPIC_API_KEY"),
+            State::Broken,
+        ),
+        (
+            Provider::Claude,
+            Access::Account,
+            Some("ANTHROPIC_AUTH_TOKEN"),
+            State::Broken,
+        ),
+        (
+            Provider::Gemini,
+            Access::Account,
+            Some("GEMINI_API_KEY"),
+            State::Broken,
+        ),
+        (
+            Provider::Codex,
+            Access::Account,
+            Some("OPENAI_API_KEY"),
+            State::Broken,
+        ),
+        (Provider::Codex, Access::AsSetUp, None, State::Broken),
+        (Provider::Claude, Access::AsSetUp, None, State::Broken),
+        (Provider::OpenCode, Access::Key, None, State::Broken),
+        (Provider::OpenCode, Access::Account, None, State::Broken),
+    ];
+    for (provider, access, key, state) in cases {
+        let desk = Desk::new();
+        let start = || {
+            let mut start = desk.start(Wanted {
+                access,
+                ..Wanted::new(provider)
+            });
+            start.program.environment = match key {
+                Some(name) => Environment::clean().with(name, "none"),
+                None => Environment::clean(),
+            };
+            start
+        };
+        let found = setup::look(start(), &[]);
+        assert_eq!(
+            found.state, state,
+            "{provider:?} {access:?} {key:?}: {found:?}"
+        );
+        let agent = Connection::open(start()).unwrap();
+        let why = agent.session().unwrap_err();
+        assert_eq!(why.code, ErrorCode::NotAllowed, "{why:?}");
+        assert!(why.message.contains("was not started"), "{why:?}");
+        assert!(found.says.unwrap().contains(&why.next_step));
+        assert!(!desk.has_run(), "{provider:?} {access:?} {key:?}");
+        // Nor was the user asked about a start that cannot be.
+        assert_eq!(desk.starts.questions().len(), 0);
+    }
+    // With a sign-in it goes on.
+    let desk = Desk::new();
+    let sign_in = desk.own().join("account/auth.json");
+    fs::create_dir_all(sign_in.parent().unwrap()).unwrap();
+    fs::write(sign_in, "{}").unwrap();
+    let start = desk.start(Wanted {
+        access: Access::Account,
+        ..Wanted::new(Provider::Grok)
+    });
+    assert_eq!(setup::look(start, &[]).state, State::Ready);
 }
 
 #[test]
@@ -170,13 +262,32 @@ fn sign_in_uses_the_folder_that_the_agent_uses() {
         let program = provider.sign_in(plain(), &desk.own())?;
         Some((program.args.clone(), format!("{:?}", program.environment)))
     };
-    let own = desk.own();
+    let own = desk.own().join("account");
     assert!(args(Provider::Claude).is_none());
     assert_eq!(args(Provider::Codex).unwrap().0, ["first", "login"]);
     let gemini = args(Provider::Gemini).unwrap().0;
     let after = gemini.iter().skip_while(|arg| *arg != "--gemini-dir");
     assert_eq!(after.collect::<Vec<_>>()[1], own.as_os_str());
-    assert!(args(Provider::Grok).unwrap().1.contains("GROK_HOME"));
+    #[cfg(unix)]
+    {
+        let mut program = plain();
+        program.path = "/bin/sh".into();
+        program.args = vec!["-c".into(), "printf %s \"$GROK_HOME\" > at".into()];
+        let program = Provider::Grok.sign_in(program, &desk.own()).unwrap();
+        let running = desk::launcher(desk.home()).start(&program).unwrap();
+        desk.wait(|| running.ended());
+        let at = fs::read_to_string(desk.work().join("at")).unwrap();
+        assert_eq!(at, own.to_str().unwrap());
+    }
+    // The program itself is started with the same one.
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let clean = Environment::clean();
+        let place = (&*desk.own(), Access::Account);
+        let program = provider.program("/x".into(), vec![], desk.work(), place, clean);
+        let is_own =
+            |arg: &std::ffi::OsString| arg.to_string_lossy().contains(own.to_str().unwrap());
+        assert!(program.args.iter().any(is_own), "{:?}", program.args);
+    }
 }
 
 #[test]

@@ -9,16 +9,19 @@ use std::{fs, io};
 
 use serde_json::json;
 
+use crate::Access;
 use crate::acp::Habits;
-use crate::provider::{Access, write};
+use crate::own::{Keep, clear, write};
 
 pub const HABITS: Habits = Habits {
     provider: "gemini",
     tool_name: "/name",
-    // Its list of steps, and a look at what it left running.
-    harmless: &["update_steps", "manage_task"],
+    // Its list of steps.
+    harmless: &["update_steps"],
+    must_ask: MUST_ASK,
     always_is_for_session: false,
     signs_in: None,
+    error_in_reply: Some("⚠ agent executor error:"),
     own_notices: None,
     title_ends_at: None,
     session: None,
@@ -26,7 +29,23 @@ pub const HABITS: Habits = Habits {
 
 /// Helpers of its own and timers. openform would not see what they do.
 const HELPERS: &str =
-    "^(invoke_subagent|define_subagent|manage_subagents|swarm|schedule|send_message|run_workflow)$";
+    "invoke_subagent|define_subagent|manage_subagents|swarm|schedule|send_message|run_workflow";
+/// These ask for nothing by themselves: a search that sends its words to Google, and
+/// a tool that types into a running command or ends it.
+const ASK: &str = "search_web|manage_task";
+/// Antigravity lets a tool through when the hook that stops it fails. Then its use
+/// ends the agent.
+const MUST_ASK: &[&str] = &[
+    "invoke_subagent",
+    "define_subagent",
+    "manage_subagents",
+    "swarm",
+    "schedule",
+    "send_message",
+    "run_workflow",
+    "search_web",
+    "manage_task",
+];
 
 pub fn args(own: &Path) -> [std::ffi::OsString; 4] {
     [
@@ -55,19 +74,50 @@ pub fn prepare(own: &Path, access: Access) -> io::Result<()> {
         // The key itself comes with the environment.
         "modelProvider": if access == Access::Key { "gemini" } else { "" },
     });
-    // These two ask for nothing by themselves: the helpers, and a search that sends
-    // its words to Google.
-    let refuse = json!({ "decision": "deny", "reason": "openform does not let an agent start helpers of its own" });
+    let deny = |reason: &str| json!({ "decision": "deny", "reason": reason });
+    let hook = |tools: &str, answer| {
+        let hooks = [json!({ "command": says(answer) })];
+        json!({ "matcher": format!("^({tools})$"), "hooks": hooks })
+    };
     let hooks = json!({ "openform": { "PreToolUse": [
-        { "matcher": HELPERS, "hooks": [{ "command": says(&refuse) }] },
-        { "matcher": "^search_web$", "hooks": [{ "command": says(&json!({ "decision": "ask" })) }] },
+        hook(HELPERS, &deny("openform does not let an agent start helpers of its own")),
+        // Its question would come in a form that ACP does not have, and nobody
+        // could answer it.
+        hook("ask_question", &deny("openform cannot show this. Ask the user in your reply, and end your turn")),
+        hook(ASK, &json!({ "decision": "ask" })),
     ]}});
+    clear(own, &keep)?;
     write(
         &own.join("antigravity-cli/settings.json"),
         &settings.to_string(),
     )?;
     write(&own.join("config/hooks.json"), &hooks.to_string())?;
     write(&own.join("config/mcp_config.json"), "{}")
+}
+
+/// Its sign-in and its earlier sessions stay. Its own skills it checks by itself.
+fn keep(name: &str, is_folder: bool) -> Keep {
+    const FOLDERS: &[&str] = &[
+        "annotations",
+        "brain",
+        "builtin",
+        "cache",
+        "conversations",
+        "crashes",
+        "implicit",
+        "log",
+        "media_cas",
+    ];
+    match name.strip_prefix("antigravity-cli/") {
+        Some(name) if is_folder && FOLDERS.contains(&name) => Keep::Yes,
+        Some(_) if is_folder => Keep::No,
+        // Whatever it takes orders from ends in this. The name of its sign-in is not
+        // written down anywhere, and depends on the system.
+        Some(name) if name.ends_with(".json") && !name.contains("oauth") => Keep::No,
+        Some(_) => Keep::Yes,
+        None if ["antigravity-cli", "config"].contains(&name) => Keep::Inside,
+        None => Keep::No,
+    }
 }
 
 /// A command that prints this. It runs in `sh`, or in `cmd.exe` on Windows, which
