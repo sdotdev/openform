@@ -8,7 +8,7 @@ mod common;
 
 use std::fs;
 
-use common::{Desk, in_run, link_folder, part as program_part, unlink_folder};
+use common::{Desk, Done, in_run, link_folder, part as program_part, unlink_folder};
 use openform_contracts::event::Context;
 use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
@@ -251,13 +251,13 @@ fn a_link_that_appears_while_openform_writes() {
                 let _ = fs::create_dir(&way);
             }
         });
+        let _end = Done(&done);
         let begun = std::time::Instant::now();
         let mut written = 0;
         while begun.elapsed().as_millis() < 1500 {
             written += usize::from(folder.write(&path("way/new"), b"x").is_ok());
             tries.fetch_add(1, Ordering::Relaxed);
         }
-        done.store(true, Ordering::Relaxed);
         assert!(written > 0);
     });
     assert_eq!(fs::read_dir(&real).unwrap().count(), 0);
@@ -394,6 +394,7 @@ fn a_folder_is_swapped_while_it_is_asked_about() {
     let done = AtomicBool::new(false);
     let mut seen = std::collections::BTreeSet::new();
     std::thread::scope(|scope| {
+        let _end = Done(&done);
         scope.spawn(|| {
             for to in [&one, &two].into_iter().cycle() {
                 if done.load(Ordering::Relaxed) {
@@ -417,7 +418,6 @@ fn a_folder_is_swapped_while_it_is_asked_about() {
             fs::remove_file(desk.path(&name).join("file")).unwrap();
             seen.insert(name);
         }
-        done.store(true, Ordering::Relaxed);
     });
     assert_eq!(seen.len(), 2, "the link never moved: {seen:?}");
 }
@@ -559,12 +559,12 @@ fn a_link_that_appears_halfway() {
                 }
             }
         });
+        let _end = Done(&done);
         for _ in 0..500 {
             // It may work when the link is not there. It must not follow it.
             let _ = folder.write(&path("way/file"), b"x");
             let _ = folder.write(&path("way/new"), b"x");
         }
-        done.store(true, Ordering::Relaxed);
     });
     untouched(&desk);
 }
