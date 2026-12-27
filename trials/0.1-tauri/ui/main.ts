@@ -10,10 +10,21 @@ if (config?.scenario === "blank") {
   const { runBlankBench } = await import("./bench");
   await runBlankBench(host, config);
 }
-const arm = createArm($<HTMLCanvasElement>("view"));
+const arm = await openView();
 arm.render();
 
 const toggle = $<HTMLButtonElement>("toggle");
+async function openView() {
+  try {
+    return createArm($<HTMLCanvasElement>("view"));
+  } catch (e) {
+    // Chromium-based web views refuse 3D when there is no working graphics driver.
+    $("status").textContent = "3D is not available on this computer";
+    await host.finish({ error: String(e), webview: config?.webviewVersion });
+    throw e;
+  }
+}
+
 let live: { ledger: Ledger; run: number } | null = null;
 let run = 1_000_000;
 

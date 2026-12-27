@@ -141,6 +141,10 @@ fn launch(opts: &Options, scenario: &str, limit: Duration) -> std::io::Result<La
         eprintln!("[{scenario}] {:?}\n{}", out.error, tail.join("\n"));
     }
     out.result = std::fs::read_to_string(dir.join("result.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
+    if let Some(e) = out.result.as_ref().and_then(|r| r["error"].as_str()) {
+        eprintln!("[{scenario}] page reported: {e}");
+        out.error.get_or_insert_with(|| e.to_string());
+    }
     let _ = std::fs::remove_dir_all(&dir);
     // The next launch must not inherit web view processes from this one.
     std::thread::sleep(Duration::from_millis(1500));

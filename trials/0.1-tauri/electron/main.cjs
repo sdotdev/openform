@@ -27,6 +27,11 @@ ipcMain.handle("finish", (_e, result) => {
   app.quit();
 });
 
+// Set on GitHub's machines, which have no graphics driver Chromium accepts.
+for (const flag of (process.env.TRIAL_CHROMIUM_FLAGS ?? "").split(" ").filter(Boolean)) {
+  app.commandLine.appendSwitch(flag.replace(/^--/, ""));
+}
+
 app.whenReady().then(() => {
   const window = new BrowserWindow({
     width: 1280,

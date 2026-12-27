@@ -24,6 +24,12 @@ env:
   # Linux packages Tauri needs, from its own prerequisites page.
   LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf file xdg-utils
 
+  # GitHub's machines have no graphics card, and Chromium refuses 3D without one
+  # unless software drawing is allowed. WebView2 on Windows is Chromium as well.
+  # Never ship these flags: Google names the second one unsafe.
+  TRIAL_CHROMIUM_FLAGS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
+
 jobs:
   click-test:
     strategy:
