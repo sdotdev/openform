@@ -8,7 +8,7 @@ use openform_contracts::id::ProjectId;
 use openform_contracts::stream::Batch;
 use openform_core::Core;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 /// Passes a request to the core, away from the thread that draws the window.
@@ -49,7 +49,7 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn projects_folder(app: AppHandle) -> Result<String, String> {
     #[cfg(not(any(feature = "smoke", feature = "e2e")))]
-    let base = app.path().home_dir();
+    let base = tauri::Manager::path(&app).home_dir();
     #[cfg(any(feature = "smoke", feature = "e2e"))]
     let base = crate::test_data::home_folder(&app);
     let base = base.map_err(|error| error.to_string())?;

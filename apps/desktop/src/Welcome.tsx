@@ -182,7 +182,7 @@ export function Welcome({
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
             }}
-            placeholder="A desk arm that lifts the lid of a box when I press a button"
+            placeholder="A lamp that turns on when I sit down"
             className="w-full resize-none bg-transparent px-1 text-base"
           />
           <div className="flex items-center justify-between gap-3">
@@ -231,6 +231,28 @@ export function Welcome({
           </div>
         </details>
       </form>
+      {recent.length > 0 && (
+        <div>
+          <h2 className="text-muted-foreground">Opened lately</h2>
+          <ul className="mt-1">
+            {recent.map((r) => (
+              <li key={r.folder}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-start py-1.5 text-left whitespace-normal"
+                  onClick={() => void session.open(r.folder)}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium">{r.name}</span>
+                    <span className="block text-xs break-all text-muted-foreground">{r.folder}</span>
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section
         aria-labelledby="example"
         className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3"
@@ -273,28 +295,6 @@ export function Welcome({
           </Button>
         </form>
       </details>
-      {recent.length > 0 && (
-        <div>
-          <h2 className="text-muted-foreground">Opened lately</h2>
-          <ul className="mt-1">
-            {recent.map((r) => (
-              <li key={r.folder}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-auto w-full justify-start py-1.5 text-left whitespace-normal"
-                  onClick={() => void session.open(r.folder)}
-                >
-                  <span className="min-w-0">
-                    <span className="block font-medium">{r.name}</span>
-                    <span className="block text-xs break-all text-muted-foreground">{r.folder}</span>
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <div className="flex items-center justify-center gap-3 text-muted-foreground">
         {/* That all is well needs no line on screen. The version is in Settings. */}
         <p id="status" role="status" className={quiet ? "sr-only" : undefined}>

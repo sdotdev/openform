@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { filesIn, notices } from "./notices.mjs";
+import { example, filesIn, notices } from "./notices.mjs";
 
 const pack = (name, licence, texts) => ({ name, version: "1.0.0", licence, authors: "A. Writer", texts });
 
@@ -48,4 +48,13 @@ test("licence, notice and copying files are read, also from a folder of them", (
   } finally {
     rmSync(folder, { recursive: true });
   }
+});
+
+test("the firmware of the example says what is in it, and where the source is", () => {
+  const all = notices(example([pack("replicad-opencascadejs", "LGPL-2.1-only", ["LGPL words"])]));
+  assert.match(all, /Arduino AVR core 1\.8\.6[\s\S]*ArduinoCore-avr\/tree\/1\.8\.6[\s\S]*LGPL words/);
+  assert.match(all, /Arduino Servo 1\.3\.0[\s\S]*Servo\/tree\/1\.3\.0[\s\S]*LGPL words/);
+  assert.match(all, /Portions of AVR-LibC are Copyright/);
+  // Without the words of the licence, the app is not built.
+  assert.throws(() => notices(example([])), /No licence text for: Arduino AVR core/);
 });

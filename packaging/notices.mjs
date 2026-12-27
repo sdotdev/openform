@@ -13,11 +13,19 @@ const root = join(import.meta.dirname, "..");
 /** Build tools whose own code ends up in the app, such as Tailwind's base styles. */
 const alsoShipped = new Set(["tailwindcss", "vite"]);
 
+const arduino = (
+  source,
+) => `This is in the firmware of the example desk arm, which runs on the simulated Uno. Its source is
+at ${source}. To build the firmware with your own
+version of it, compile firmware/arm.ino of the example for arduino:avr:uno.`;
+
 /** What a licence asks beyond its text. Open CASCADE's: where its source is. */
 const sources = {
   "replicad-opencascadejs": `This is Open CASCADE Technology, built as a WebAssembly file of its own, which you may
 replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and
 the files that build it at https://github.com/sgenoud/replicad (packages/replicad-opencascadejs).`,
+  "Arduino AVR core": arduino("https://github.com/arduino/ArduinoCore-avr/tree/1.8.6"),
+  "Arduino Servo": arduino("https://github.com/arduino-libraries/Servo/tree/1.3.0"),
 };
 
 /** Text that a crate carries for code inside it, beyond its own licence. */
@@ -176,7 +184,27 @@ function scripts() {
   );
 }
 
-export const collect = () => notices([...crates(), ...scripts()]);
+/** What is built into the firmware of the example that comes with openform. */
+export function example(packages) {
+  // The same licence word for word, which the Arduino packages only name.
+  const lgpl = packages.find((p) => p.name === "replicad-opencascadejs")?.texts ?? [];
+  const licence = "LGPL-2.1-or-later";
+  return [
+    { name: "Arduino AVR core", version: "1.8.6", licence, texts: lgpl },
+    { name: "Arduino Servo", version: "1.3.0", licence, texts: lgpl },
+    {
+      name: "avr-libc",
+      version: "of avr-gcc 7.3.0",
+      licence: "BSD",
+      texts: read(join(root, "packaging/texts/avr-libc.txt")),
+    },
+  ];
+}
+
+export function collect() {
+  const packages = scripts();
+  return notices([...crates(), ...packages, ...example(packages)]);
+}
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const text = collect();

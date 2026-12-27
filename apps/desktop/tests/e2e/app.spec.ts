@@ -343,6 +343,10 @@ test("the example opens with one click, as a copy in the folder for projects", a
     { command: "create_example", args: { parent: "/home/me/openform" } },
   ]);
   expect(await sent(page, "create_project")).toEqual([]);
+  // Whoever has work of their own sees that first.
+  await page.getByRole("button", { name: "Close project" }).click();
+  await expect(page.locator("h2")).toHaveText(["Opened lately", "Or start with an example"]);
+  await accessible(page);
 });
 
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
