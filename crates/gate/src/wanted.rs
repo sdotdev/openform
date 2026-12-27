@@ -11,6 +11,8 @@ use openform_processes::{Environment, Program};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
+use crate::agent::Agent;
+use crate::copies::Wide;
 use crate::folder::{Folder, elsewhere};
 use crate::gate::Asking;
 use crate::secret::{Secret, hide};
@@ -34,6 +36,10 @@ pub(crate) struct What {
     /// For each command, what the action does not say of it.
     pub behind: Vec<Behind>,
     pub folders: Vec<Folder>,
+    /// What a yes for all agents of the run would be for.
+    pub wide: Option<Wide>,
+    /// The name of the agent that this starts.
+    pub agent: Option<String>,
     /// The SHA-256 of the program, when it has to be the same at its start.
     pub contents: Option<String>,
 }
@@ -55,6 +61,8 @@ impl What {
             hosts: vec![],
             behind: vec![],
             folders: vec![],
+            wide: None,
+            agent: None,
             contents: None,
         }
     }
@@ -99,6 +107,20 @@ impl Wanted {
     pub(crate) fn on_terms(mut self, terms: Vec<String>) -> Self {
         if let Ok(what) = &mut self.what {
             what.terms.extend(terms.iter().map(|t| plain(t)));
+        }
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn of_agent(mut self, agent: &Agent) -> Self {
+        if let Ok(what) = &mut self.what {
+            what.agent = Some(agent.name.clone());
+        }
+        if let (Ok(what), Some(crew)) = (&mut self.what, &agent.in_crew)
+            && let Action::RunCommand { commands } = &what.action
+        {
+            let command = commands.first();
+            what.wide = command.and_then(|c| Wide::new(crew, &agent.program, c));
         }
         self
     }
@@ -209,6 +231,7 @@ impl Wanted {
                 ..Default::default()
             },
             allows: None,
+            wide: None,
             what: Err(String::new()),
         };
         let short = |s: &Secret| (1..4).contains(&s.reveal().chars().count());
@@ -217,12 +240,17 @@ impl Wanted {
                 // Taking it out would take out half of the text, or show where it was.
                 return Err("a secret in it is too short to be hidden".into());
             }
-            let shown = without(&what.action, &self.secrets)
-                .ok_or("a secret in it is a part of every such question")?;
-            Ok((what, shown))
+            let clean = |action: &Action| {
+                without(action, &self.secrets)
+                    .ok_or("a secret in it is a part of every such question")
+            };
+            let shown = clean(&what.action)?;
+            let wide = what.wide.as_ref().and_then(Wide::action);
+            let wide = wide.as_ref().map(clean).transpose()?;
+            Ok((what, shown, wide))
         });
-        let (what, action) = match shown {
-            Ok(both) => both,
+        let (what, action, wide) = match shown {
+            Ok(all) => all,
             Err(why) => {
                 ready.what = Err(hidden(&plain(&why)));
                 return ready;
@@ -252,9 +280,12 @@ impl Wanted {
                     )
                 }));
             }
+            // Only ever what a yes for a run is for.
+            Action::StartAgents { .. } => {}
         }
         details.extra_access = (!access.is_empty()).then_some(access);
         ready.allows = Some(action);
+        ready.wide = wide;
         ready.what = Ok(what);
         ready
     }
@@ -266,6 +297,8 @@ pub(crate) struct Ready {
     pub details: ApprovalDetails,
     /// The action without its secrets. Absent when nobody will be asked.
     pub allows: Option<Action>,
+    /// The same for all agents of the run.
+    pub wide: Option<Action>,
     pub what: Result<What, String>,
 }
 
@@ -326,7 +359,7 @@ pub(crate) fn exact(program: &Program) -> Result<(ExactCommand, Behind), String>
     Ok((command, behind))
 }
 
-fn text(path: &Path) -> Result<String, String> {
+pub(crate) fn text(path: &Path) -> Result<String, String> {
     let name = path
         .to_str()
         .ok_or_else(|| format!("{} is not text", path.display()))?;

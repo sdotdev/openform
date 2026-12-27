@@ -379,6 +379,16 @@ fn a_yes_for_the_run_covers_only_what_it_names() {
     assert!(!install.cover(&run(vec![command(&["install"]), command(&["publish"])]), 0));
     assert!(install.cover(&run(vec![command(&["install"])]), 1));
     assert!(!install.cover(&run(vec![command(&["install"])]), 2));
+    // Only the gate knows which folders are work copies.
+    let agents = Action::StartAgents {
+        program: command(&[]).program,
+        arguments: vec!["install".into()],
+        inside: root.into(),
+        at_once: 3,
+        pays: "your plan".into(),
+    };
+    assert!(!yes(agents.clone(), None).cover(&run(vec![command(&["install"])]), 0));
+    assert!(!yes(agents.clone(), None).cover(&agents, 0));
     // Another kind of action, and a request that names nothing.
     let write = |folders: &[String]| Action::WriteFiles {
         folders: folders.to_vec(),

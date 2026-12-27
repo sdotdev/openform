@@ -27,9 +27,11 @@ use openform_contracts::connection::{
     ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
 };
 use openform_contracts::event::{Context, Draft, Source};
-use openform_contracts::id::{AgentId, ApprovalId, ProjectId, RunId, SessionId, TurnId};
+use openform_contracts::id::{
+    AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
+};
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate};
+use openform_gate::{BadAnswer, Gate, InCrew};
 use openform_processes::{Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +39,7 @@ use crate::error::At as _;
 use crate::history::Stream;
 use crate::recorder::Histories;
 use crate::{files, folder, hold, registry};
+pub use book::Heard;
 use book::{Book, Books};
 use setups::{Checked, Setups};
 
@@ -68,6 +71,13 @@ struct Kept {
     model: Option<String>,
     run: Option<RunId>,
     agent: Option<AgentId>,
+    #[serde(default)]
+    task: Option<TaskId>,
+    #[serde(default)]
+    attempt: Option<AttemptId>,
+    /// Where it works, when that is not the project's folder.
+    #[serde(default)]
+    folder: Option<PathBuf>,
     /// The project's folder at its last start.
     #[serde(default)]
     root: Option<PathBuf>,
@@ -79,12 +89,38 @@ struct Live {
     project: ProjectId,
     provider: Provider,
     access: Access,
-    in_crew: bool,
+    /// Set for an agent of a crew.
+    run: Option<RunId>,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
     /// Waits for the session to open.
     watch: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// One agent of a crew, and where it works.
+pub struct Seat {
+    pub provider: String,
+    pub model: Option<String>,
+    /// What the user approved for the run. It is refused when they chose otherwise
+    /// for this provider since.
+    pub access: Access,
+    /// The agent's own copy of the project, which openform's crew made in its folder
+    /// for this project. Absent: the project itself, where it only reads.
+    pub folder: Option<PathBuf>,
+    /// How many agents the run may have at the same time.
+    pub at_once: u32,
+    pub run: RunId,
+    pub task: Option<TaskId>,
+    pub attempt: Option<AttemptId>,
+    pub agent: AgentId,
+}
+
+/// What only an agent of a crew has.
+#[derive(Default)]
+struct OfCrew {
+    heard: Option<Heard>,
+    in_crew: Option<InCrew>,
 }
 
 /// Where things are on this computer.
@@ -176,12 +212,129 @@ impl Agents {
             model,
             run,
             agent,
+            task: None,
+            attempt: None,
+            folder: None,
             root: Some(place.root.clone()),
             name: None,
         };
         let session = SessionId::new();
-        self.open(place, known, access, session.clone(), kept)?;
+        self.open(
+            place,
+            known,
+            access,
+            session.clone(),
+            kept,
+            OfCrew::default(),
+        )?;
         Ok(session)
+    }
+
+    /// The same for an agent of a crew. `heard` also learns what comes of it.
+    pub fn seat(&self, place: Place, seat: Seat, heard: Heard) -> Result<SessionId, CommandError> {
+        let known = known(&seat.provider)?;
+        let _choosing = hold(&self.choosing);
+        let access = choices::access(&self.choices(), known, true)?;
+        if access != seat.access {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                &format!(
+                    "This run was approved with another way to pay for {} than you have chosen, so openform did not start it.",
+                    known.title()
+                ),
+                "Look at who pays for it in the settings, then approve the run again.",
+            ));
+        }
+        let in_crew = seat
+            .folder
+            .as_deref()
+            .map(|folder| self.in_crew(&place, &seat, folder, access, known))
+            .transpose()?;
+        let of_crew = OfCrew {
+            heard: Some(heard),
+            in_crew,
+        };
+        let kept = Kept {
+            project: place.project.clone(),
+            provider: seat.provider,
+            access: word(access).into(),
+            model: seat.model,
+            run: Some(seat.run),
+            agent: Some(seat.agent),
+            task: seat.task,
+            attempt: seat.attempt,
+            folder: seat.folder,
+            root: Some(place.root.clone()),
+            name: None,
+        };
+        let session = SessionId::new();
+        self.open(place, known, access, session.clone(), kept, of_crew)?;
+        Ok(session)
+    }
+
+    /// Tells the gate that this folder is a copy, which it takes from nobody else.
+    fn in_crew(
+        &self,
+        place: &Place,
+        seat: &Seat,
+        folder: &Path,
+        access: Access,
+        provider: Provider,
+    ) -> Result<InCrew, CommandError> {
+        let refused = |why: String| {
+            error(
+                ErrorCode::Invalid,
+                &format!(
+                    "openform did not start this agent, because its folder is not one that openform made for it: {why}."
+                ),
+                "Start the task again. If it happens again, report it, because it is a mistake in openform.",
+            )
+        };
+        // The crew keeps its copies there, and nobody else's. Below openform's own folder
+        // no step may be a link, so what it leads to is the path as it is written.
+        let real = |path: &Path| fs::canonicalize(path).map_err(|e| refused(e.to_string()));
+        let data = real(self.folder.parent().unwrap_or(&self.folder))?;
+        let inside = data
+            .join("crew")
+            .join(place.project.as_str())
+            .join("copies");
+        let name = folder.file_name().unwrap_or_default();
+        if name.is_empty() || real(folder)? != inside.join(name) {
+            return Err(refused("it lies somewhere else".into()));
+        }
+        let context = Context {
+            project_id: Some(place.project.clone()),
+            run_id: Some(seat.run.clone()),
+            ..Context::default()
+        };
+        let copy = self.gate.work_copy(&context, folder, &place.root);
+        let title = provider.title();
+        Ok(InCrew {
+            copy: copy.map_err(|why| refused(why.to_string()))?,
+            inside,
+            at_once: seat.at_once,
+            pays: match access {
+                Access::Account => format!("your plan for {title}"),
+                Access::Key => format!("your key for {title}, which costs money"),
+                Access::AsSetUp => {
+                    format!("what you set up in {title}, which can cost money")
+                }
+            },
+        })
+    }
+
+    /// Ends all that belongs to one run of a crew, and every yes for it. Work that
+    /// goes on later is a new run.
+    pub fn end_run(&self, project: &ProjectId, run: &RunId) {
+        self.gate.end_run(Some(project), run);
+        self.end_those(|live| live.project == *project && live.run.as_ref() == Some(run));
+    }
+
+    /// Ends one session, and returns when its program is gone.
+    pub fn end_session(&self, project: &ProjectId, session: &SessionId) {
+        if let Some(live) = self.live(project, session) {
+            self.end(vec![(session.clone(), live)]);
+        }
     }
 
     /// Goes on with an earlier session, unless it is open. No prompt is sent again.
@@ -204,6 +357,13 @@ impl Agents {
                     "Start a new session. What was said in this one stays here to read.",
                 )
             })?;
+        if kept.folder.is_some() {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "This session belongs to a crew, which starts its agents itself.",
+                "Go on with the run, or start a session of your own.",
+            ));
+        }
         let provider = known(&kept.provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, kept.run.is_some())?;
@@ -228,7 +388,14 @@ impl Agents {
                 "Start a new session here, or open that copy.",
             ));
         }
-        self.open(place, provider, access, session.clone(), kept)
+        self.open(
+            place,
+            provider,
+            access,
+            session.clone(),
+            kept,
+            OfCrew::default(),
+        )
     }
 
     fn open(
@@ -238,9 +405,11 @@ impl Agents {
         access: Access,
         session: SessionId,
         kept: Kept,
+        OfCrew { heard, in_crew }: OfCrew,
     ) -> Result<(), CommandError> {
-        let (program, own) = self.program(provider, access, &place.root)?;
-        let folder = place.root.to_str().ok_or_else(|| {
+        let root = kept.folder.clone().unwrap_or(place.root);
+        let (program, own) = self.program(provider, access, &root)?;
+        let folder = root.to_str().ok_or_else(|| {
             error(
                 ErrorCode::Invalid,
                 "The name of this project's folder has letters that an agent program cannot be told.",
@@ -253,6 +422,8 @@ impl Agents {
             project_id: Some(place.project.clone()),
             run_id: kept.run.clone(),
             agent_id: kept.agent.clone(),
+            task_id: kept.task.clone(),
+            attempt_id: kept.attempt.clone(),
             session_id: Some(session.clone()),
             ..Context::default()
         };
@@ -265,6 +436,7 @@ impl Agents {
         let book = Book {
             project: place.history,
             app: place.app,
+            heard,
         };
         let record = self.books.open(&session, book);
         let start = Start {
@@ -280,6 +452,7 @@ impl Agents {
                 resume: kept.name.clone(),
             },
             context: context.clone(),
+            in_crew,
             source: self.source,
             record: record.clone(),
             files: Arc::new(Disk),
@@ -290,7 +463,7 @@ impl Agents {
             project: place.project,
             provider,
             access,
-            in_crew: context.run_id.is_some(),
+            run: context.run_id.clone(),
             connection,
             closing: AtomicBool::new(false),
             watch: Mutex::default(),
@@ -480,9 +653,10 @@ impl Agents {
         choices::choose(&self.choices(), provider, choice)?;
         self.setups.forget(provider);
         self.end_those(|live| {
-            let access = choices::access(&self.choices(), provider, live.in_crew);
+            let access = choices::access(&self.choices(), provider, live.run.is_some());
             live.provider == provider && access != Ok(live.access)
         });
+        self.gate.forget_agent(provider.title());
         self.changed(provider);
         Ok(())
     }
@@ -505,6 +679,7 @@ impl Agents {
                 resume: None,
             },
             context: Context::default(),
+            in_crew: None,
             source: self.source,
             record: setup::no_record(),
             files: Arc::new(Disk),
@@ -546,6 +721,7 @@ impl Agents {
         project: &ProjectId,
         session: &SessionId,
         text: &str,
+        asked_by: Asker,
     ) -> Result<TurnId, CommandError> {
         let live = self.live(project, session).ok_or_else(closed)?;
         if live.connection.is_closed() {
@@ -559,7 +735,7 @@ impl Agents {
                 "If openform asks whether it may start, answer that first. Then send your request again.",
             ));
         }
-        live.connection.prompt(text, Asker::User)
+        live.connection.prompt(text, asked_by)
     }
 
     /// The project of an open question. None when it is of no project.
@@ -604,6 +780,7 @@ impl Agents {
 
     /// Ends every agent of one project, and returns when nothing of them is left.
     pub fn close_project(&self, project: &ProjectId) {
+        self.gate.close_project(project);
         self.end_those(|live| live.project == *project);
     }
 

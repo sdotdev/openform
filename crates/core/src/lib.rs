@@ -17,6 +17,7 @@ mod store;
 pub mod units;
 mod upgrade;
 
+pub use agents::{Heard, Seat};
 pub use error::ProjectError;
 pub use handler::Core;
 pub use store::{Figures, ProjectStore};

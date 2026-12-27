@@ -99,7 +99,19 @@ export type AccountStatus = "signed_in" | "signed_out" | "not_needed" | "not_rep
 /**
  * Every action names exactly what it acts on. An empty list allows nothing.
  */
-export type Action = { "action": "run_command", commands: Array<ExactCommand>, } | { "action": "write_files", folders: Array<string>, } | { "action": "use_network", hosts: Array<string>, } | { "action": "use_device", devices: Array<string>, } | { "action": "install", programs: Array<ExactProgram>, };
+export type Action = { "action": "run_command", commands: Array<ExactCommand>, } | { "action": "write_files", folders: Array<string>, } | { "action": "use_network", hosts: Array<string>, } | { "action": "use_device", devices: Array<string>, } | { "action": "install", programs: Array<ExactProgram>, } | { "action": "start_agents", program: string, 
+/**
+ * The agent's own folder is written as `<its own folder>`.
+ */
+arguments: Array<string>, 
+/**
+ * The folder that holds the copies.
+ */
+inside: string, at_once: number, 
+/**
+ * What each of them may use, for the user to read, such as "your plan".
+ */
+pays: string, };
 
 /**
  * What a motor or servo can do.

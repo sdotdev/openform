@@ -439,6 +439,7 @@ impl Desk {
                 resume: wanted.resume,
             },
             context: self.context.clone(),
+            in_crew: None,
             source: Source::Test,
             record: self.memory.clone(),
             files: Arc::new(Disk),

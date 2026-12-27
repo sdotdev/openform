@@ -407,6 +407,20 @@ pub enum Action {
     Install {
         programs: Vec<ExactProgram>,
     },
+    /// Only ever for a run: the same agent program with the same arguments, in each
+    /// work copy that openform makes for the run. It is for starting it, and for
+    /// nothing that the agent does afterwards. Which folders are work copies is known
+    /// to openform's gate alone, so [`RunLimits::cover`] never says yes to this one.
+    StartAgents {
+        program: String,
+        /// The agent's own folder is written as `<its own folder>`.
+        arguments: Vec<String>,
+        /// The folder that holds the copies.
+        inside: String,
+        at_once: u32,
+        /// What each of them may use, for the user to read, such as "your plan".
+        pays: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

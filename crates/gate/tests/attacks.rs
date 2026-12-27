@@ -7,13 +7,15 @@
 mod common;
 
 use std::fs;
+use std::path::PathBuf;
 
 use common::{Desk, Done, in_run, link_folder, part as program_part, unlink_folder};
 use openform_contracts::event::Context;
-use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
+use openform_contracts::kinds::{Action, ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
 use openform_gate::{
-    Agent, Asking, BadAnswer, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted,
+    Agent, Asking, BadAnswer, Gate, InCrew, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted,
+    WorkCopy,
 };
 use openform_processes::Environment;
 
@@ -797,7 +799,9 @@ fn an_agent_starts_around_the_gate() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: true,
+        in_crew: None,
         notes: vec![],
+        model: None,
     };
     let start = || {
         let context = Context::default();
@@ -903,7 +907,9 @@ fn a_question_that_was_taken_back() {
         program: desk.program(),
         sandbox: Sandbox::None,
         asks_first: false,
+        in_crew: None,
         notes: vec![],
+        model: None,
     };
     let ask = |asking: &Asking| desk.gate.ask_agent(&context, &agent, "Again", asking);
     // While it is open.
@@ -962,7 +968,9 @@ fn an_agent_loses_its_sandbox_during_a_run() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: false,
+        in_crew: None,
         notes: vec![],
+        model: None,
     };
     for (sandbox, answer) in [
         (Sandbox::Maker, Decision::AllowForRun),
@@ -982,6 +990,362 @@ fn an_agent_loses_its_sandbox_during_a_run() {
             assert_eq!(started.is_ok(), answer == Decision::AllowForRun);
             assert_eq!(desk.ran(), answer == Decision::AllowForRun);
         });
+    }
+}
+
+// A yes for all agents of a run --------------------------------------------------
+
+/// The folders of a run's agents, as openform's core would make them.
+struct Crowd {
+    desk: Desk,
+    context: Context,
+    tool: PathBuf,
+}
+
+impl Crowd {
+    fn new() -> Self {
+        let desk = Desk::new();
+        desk.folder("project");
+        let tool = desk.path(&format!("tool{}", std::env::consts::EXE_SUFFIX));
+        fs::copy(std::env::current_exe().unwrap(), &tool).unwrap();
+        let context = in_run("arm", "run-1");
+        Self {
+            desk,
+            context,
+            tool,
+        }
+    }
+
+    fn copy(&self, context: &Context, name: &str) -> WorkCopy {
+        let folder = self.desk.folder(&format!("copies/{name}"));
+        let project = self.desk.path("project");
+        let copy = self.desk.gate.work_copy(context, &folder, &project);
+        copy.unwrap()
+    }
+
+    fn agent(&self, copy: WorkCopy, name: &str) -> Agent {
+        let folder = self.desk.path("copies").join(name);
+        let mut program = self.desk.program();
+        program.path = self.tool.clone();
+        // Codex is told its folder in such a way.
+        let told = serde_json::to_string(folder.to_str().unwrap()).unwrap();
+        program.args.push("--skip".into());
+        program.args.push(format!("folder={told}").into());
+        program.folder = folder;
+        Agent {
+            name: "Example".into(),
+            program,
+            sandbox: Sandbox::None,
+            asks_first: false,
+            notes: vec![],
+            model: None,
+            in_crew: Some(InCrew {
+                copy,
+                inside: self.desk.path("copies"),
+                at_once: 2,
+                pays: "your plan".into(),
+            }),
+        }
+    }
+
+    /// Whether the user was asked, and what came of it.
+    fn start(
+        &self,
+        context: &Context,
+        agent: &Agent,
+        answer: Decision,
+    ) -> (bool, Result<Permit, Refused>) {
+        let mut asked = false;
+        let result = std::thread::scope(|scope| {
+            let _end = self.desk.until_a_panic();
+            let ask = || {
+                let asking = Asking::default();
+                self.desk.gate.ask_agent(context, agent, "Work", &asking)
+            };
+            let asking = scope.spawn(ask);
+            while !asking.is_finished() {
+                let Some(question) = self.desk.question_soon() else {
+                    continue;
+                };
+                asked = true;
+                let id = &question.approval_id;
+                self.desk.gate.answer(id, answer).unwrap();
+            }
+            asking.join().unwrap()
+        });
+        (asked, result)
+    }
+
+    /// Nothing but the user lets this one start.
+    fn is_asked(&self, context: &Context, agent: &Agent) {
+        let (_, result) = self.start(context, agent, Decision::Refuse);
+        assert_eq!(result.unwrap_err(), Refused::ByTheUser);
+    }
+
+    /// The first agent, and a yes for all of them.
+    fn allowed(&self) -> Agent {
+        let first = self.agent(self.copy(&self.context, "a"), "a");
+        let (_, permit) = self.start(&self.context, &first, Decision::AllowForRun);
+        let mut permit = permit.unwrap();
+        permit
+            .start(&self.desk.launcher(), &first.program)
+            .unwrap()
+            .wait();
+        assert!(self.desk.ran());
+        first
+    }
+}
+
+#[test]
+fn one_yes_starts_the_agents_of_a_run() {
+    let crowd = Crowd::new();
+    let (desk, context) = (&crowd.desk, &crowd.context);
+    let first = crowd.allowed();
+    let question = desk.last_question();
+    assert_eq!(
+        question.choices,
+        [Decision::AllowOnce, Decision::AllowForRun, Decision::Refuse]
+    );
+    let Some(Action::StartAgents {
+        arguments,
+        inside,
+        at_once,
+        pays,
+        ..
+    }) = question.for_run.map(|run| run.allows)
+    else {
+        panic!("the user is not told what it is for");
+    };
+    assert_eq!(arguments[3], "folder=\"<its own folder>\"");
+    assert!(inside.ends_with("copies"), "{inside}");
+    assert_eq!((at_once, pays.as_str()), (2, "your plan"));
+
+    let second = crowd.agent(crowd.copy(context, "b"), "b");
+    let (asked, permit) = crowd.start(context, &second, Decision::Refuse);
+    assert!(!asked);
+    let mut permit = permit.unwrap();
+    // It is for this folder, not for a neighbour's.
+    let wrong = permit.start(&desk.launcher(), &first.program);
+    assert!(matches!(wrong.err().unwrap(), NotAllowed::NotCovered(_)));
+    let program = &second.program;
+    permit.start(&desk.launcher(), program).unwrap().wait();
+    assert!(desk.ran());
+
+    // Two at once was what the user read.
+    let third = crowd.agent(crowd.copy(context, "c"), "c");
+    crowd.is_asked(context, &third);
+    drop(first);
+    let (asked, permit) = crowd.start(context, &third, Decision::Refuse);
+    assert!(!asked && permit.is_ok());
+}
+
+/// They all ask at the same moment, and the user answers one of them.
+#[test]
+fn one_yes_answers_the_questions_that_are_open() {
+    let crowd = Crowd::new();
+    let (desk, context) = (&crowd.desk, &crowd.context);
+    let agents = ["a", "b"].map(|name| crowd.agent(crowd.copy(context, name), name));
+    let ask = |agent| {
+        let asking = Asking::default();
+        desk.gate.ask_agent(context, agent, "Work", &asking)
+    };
+    std::thread::scope(|scope| {
+        let _end = desk.until_a_panic();
+        let starting = agents
+            .each_ref()
+            .map(|agent| scope.spawn(move || ask(agent)));
+        let questions = [desk.next_question(), desk.next_question()];
+        let yes = Decision::AllowForRun;
+        desk.gate.answer(&questions[0].approval_id, yes).unwrap();
+        for start in starting {
+            assert!(start.join().unwrap().is_ok());
+        }
+        let late = desk
+            .gate
+            .answer(&questions[1].approval_id, Decision::Refuse);
+        assert_eq!(late, Err(BadAnswer::NotWaiting));
+    });
+    let yes = (ApprovalOutcome::Allowed, Some(Decision::AllowForRun));
+    assert_eq!(desk.closed(), [yes, yes]);
+}
+
+/// Another program, or the same in another way, is another question.
+#[test]
+fn another_agent_leans_on_the_yes_for_the_crew() {
+    let crowd = Crowd::new();
+    let context = &crowd.context;
+    let _first = crowd.allowed();
+    let agent = || crowd.agent(crowd.copy(context, "b"), "b");
+    let changes: [fn(&mut Agent); 7] = [
+        |a| a.program.args.push("--more".into()),
+        |a| a.program.path = std::env::current_exe().unwrap(),
+        |a| a.program.environment = a.program.environment.clone().with("KEY", "2"),
+        |a| a.in_crew.as_mut().unwrap().pays = "your key".into(),
+        |a| a.in_crew = None,
+        |a| a.asks_first = true,
+        // It is told another agent's folder.
+        |a| {
+            let other = a.program.folder.with_file_name("a");
+            let told = serde_json::to_string(other.to_str().unwrap()).unwrap();
+            a.program.args[3] = format!("folder={told}").into();
+        },
+    ];
+    for change in changes {
+        let mut agent = agent();
+        change(&mut agent);
+        crowd.is_asked(context, &agent);
+    }
+    let (asked, permit) = crowd.start(context, &agent(), Decision::Refuse);
+    assert!(!asked && permit.is_ok());
+
+    // An update, or something put in its place.
+    let agent = agent();
+    let mut tool = fs::OpenOptions::new();
+    let mut tool = tool.append(true).open(&crowd.tool).unwrap();
+    std::io::Write::write_all(&mut tool, b" ").unwrap();
+    drop(tool);
+    crowd.is_asked(context, &agent);
+}
+
+/// The program is another one by the time the user says yes.
+#[test]
+fn a_crews_program_is_replaced_while_the_user_thinks() {
+    let crowd = Crowd::new();
+    let first = crowd.agent(crowd.copy(&crowd.context, "a"), "a");
+    let (_, permit) = crowd.start(&crowd.context, &first, Decision::AllowForRun);
+    let bytes = fs::read(&crowd.tool).unwrap();
+    fs::write(&crowd.tool, [&bytes[..], b" "].concat()).unwrap();
+    let started = permit
+        .unwrap()
+        .start(&crowd.desk.launcher(), &first.program);
+    assert!(matches!(started.err().unwrap(), NotAllowed::NotCovered(_)));
+    assert!(!crowd.desk.ran());
+}
+
+/// An agent can make folders beside its own, and links in place of a copy.
+#[test]
+fn a_folder_that_openform_did_not_make() {
+    let crowd = Crowd::new();
+    let (desk, context) = (&crowd.desk, &crowd.context);
+    let first = crowd.allowed();
+    let copy = first.in_crew.clone().unwrap().copy;
+
+    // In the same parent, with the name of a copy that openform did make.
+    desk.folder("copies/made");
+    crowd.is_asked(context, &crowd.agent(copy.clone(), "made"));
+    // In its own copy.
+    desk.folder("copies/a/inner");
+    crowd.is_asked(context, &crowd.agent(copy.clone(), "a/inner"));
+    // The project itself, and the folder that holds the copies.
+    for wrong in ["../project", "."] {
+        crowd.is_asked(context, &crowd.agent(copy.clone(), wrong));
+    }
+
+    // The question would name a folder that the copy is not in.
+    let mut astray = crowd.agent(copy.clone(), "a");
+    astray.in_crew.as_mut().unwrap().inside = desk.path("project");
+    crowd.is_asked(context, &astray);
+    let allows = desk.last_question().for_run.unwrap().allows;
+    assert!(matches!(allows, Action::RunCommand { .. }), "{allows:?}");
+
+    // A link in place of a copy.
+    let second = crowd.agent(crowd.copy(context, "b"), "b");
+    let (asked, permit) = crowd.start(context, &second, Decision::Refuse);
+    assert!(!asked);
+    fs::remove_dir(&second.program.folder).unwrap();
+    link_folder(&desk.path("project"), &second.program.folder);
+    let started = permit
+        .unwrap()
+        .start(&desk.launcher(), &second.program)
+        .err()
+        .unwrap();
+    assert!(matches!(started, NotAllowed::NotCovered(_)), "{started}");
+    crowd.is_asked(context, &second);
+    assert!(!desk.ran());
+
+    // And openform itself takes none of these for a copy.
+    let project = desk.path("project");
+    desk.folder("project/inner");
+    fs::write(desk.path("file"), "").unwrap();
+    link_folder(&desk.path("copies/made"), &desk.path("copies/link"));
+    for wrong in [
+        "copies/link",
+        "copies/b",
+        "project",
+        "project/inner",
+        ".",
+        "none",
+        "file",
+    ] {
+        let made = desk.gate.work_copy(context, &desk.path(wrong), &project);
+        assert!(made.is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn a_copy_of_another_run() {
+    let crowd = Crowd::new();
+    let _first = crowd.allowed();
+    // Of another run, or of a copied project with the same run.
+    for other in [in_run("arm", "run-2"), in_run("arm-copy", "run-1")] {
+        let agent = crowd.agent(crowd.copy(&other, "b"), "b");
+        crowd.is_asked(&other, &agent);
+        // It says that it is of the first run.
+        crowd.is_asked(&crowd.context, &agent);
+        let question = crowd.desk.last_question();
+        let allows = question.for_run.unwrap().allows;
+        assert!(matches!(allows, Action::RunCommand { .. }), "{allows:?}");
+    }
+}
+
+/// The agent has ended, so its folder is no place for a new one.
+#[test]
+fn a_copy_that_is_no_longer_in_use() {
+    let crowd = Crowd::new();
+    let context = &crowd.context;
+    let first = crowd.allowed();
+    let copy = first.in_crew.unwrap().copy;
+    drop(copy);
+    let copy = crowd.copy(context, "b");
+    crowd.is_asked(context, &crowd.agent(copy, "a"));
+}
+
+/// The run ended, its project closed, or openform did, a moment ago.
+#[test]
+fn an_agent_starts_after_the_run() {
+    for how in 0..3 {
+        let crowd = Crowd::new();
+        let (desk, context) = (&crowd.desk, &crowd.context);
+        let project = context.project_id.clone();
+        let end = move |gate: &Gate, context: &Context| match how {
+            0 => gate.end_run(project.as_ref(), context.run_id.as_ref().unwrap()),
+            1 => gate.close_project(project.as_ref().unwrap()),
+            _ => gate.close(),
+        };
+        let _first = crowd.allowed();
+        let second = crowd.agent(crowd.copy(context, "b"), "b");
+        let (asked, permit) = crowd.start(context, &second, Decision::Refuse);
+        assert!(!asked);
+        // While the use of the yes is being recorded.
+        let (gate, of) = (desk.gate.clone(), context.clone());
+        *desk.log.meanwhile.lock().unwrap() = Some(Box::new(move || end(&gate, &of)));
+        let asking = Asking::default();
+        let refused = desk.gate.ask_agent(context, &second, "Work", &asking);
+        assert_eq!(refused.unwrap_err(), Refused::Withdrawn, "{how}");
+        // And the yes from just before is over.
+        let started = permit.unwrap().start(&desk.launcher(), &second.program);
+        assert!(matches!(started.err().unwrap(), NotAllowed::Over(_)));
+        assert!(!desk.ran());
+
+        let folder = desk.path("copies/b");
+        let again = desk.gate.work_copy(context, &folder, &desk.path("project"));
+        if how == 1 {
+            // The project was opened again, and its run goes on. It asks again.
+            let agent = crowd.agent(again.unwrap(), "b");
+            crowd.is_asked(context, &agent);
+        } else {
+            assert_eq!(again.unwrap_err(), Refused::Withdrawn);
+        }
     }
 }
 

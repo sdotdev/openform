@@ -146,6 +146,7 @@ impl Setup {
                 resume,
             },
             context: self.context.clone(),
+            in_crew: None,
             source: Source::Test,
             record: seen.clone(),
             files: Arc::new(Disk),
