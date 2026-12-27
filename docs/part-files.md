@@ -26,7 +26,8 @@ It is written for every source, also when only `format` is in it. It is a `Store
 | File | Holds | Read by |
 | --- | --- | --- |
 | `view.bin` | Triangles to draw: corners, normals, corner numbers | The 3D view |
-| `shape.json` | Everything below | The twin, the weights and the app |
+| `part.solids.json` | What `make` gives as `contact`: `solids`, `past_mm` and `mesh_mm`, or no solids and `why_none` | The twin and the 3D view. The core checks it first |
+| `shape.json` | Everything below | The weights and the app |
 
 | In `shape.json` | Why |
 | --- | --- |
@@ -34,9 +35,10 @@ It is written for every source, also when only `format` is in it. It is a `Store
 | `from.unit_mm`, `from.options` | The unit, the bodies and how fine. Other choices give other shapes |
 | `from.tool` | Name and version, for `ArtifactVersion.tool` |
 | `view`: how many corners and triangles, `colours`, `mesh_mm` | How to read `view.bin`, and how far it is from the true surface |
-| `contact`: `pieces`, `past_mm`, `mesh_mm`, or a reason why there are none | The twin. Both distances have to be shown |
 | `geometry` | A copy of what goes in the part's record, for `weighParts` |
 | `notes` | Sentences the user has to see |
+
+A name that ends in `.solids.json` is how the core finds the contact pieces, so the source artifact must not hold one. Both distances have to be shown to the user, and `why_none` is a sentence for them too.
 
 `view.bin` is little-endian: the positions as 32-bit floats, the normals the same if there are any, then the triangles as 32-bit whole numbers. Nothing in it needs a parser, so it can go to the graphics card as it is.
 
@@ -66,7 +68,7 @@ Making them takes 1 to 7 seconds. The twin and the view must read the files and 
 
 ## When it is out of date
 
-Make the second artifact again when the source has a new version, when the unit, the bodies or the options change, or when the tool's version goes up. The part's `geometry` comes from the same run, so it is out of date at the same moment. Its material is not a source: the shape stays the same, and only the weight changes.
+Make the second artifact again when the source has a new version, when the unit, the bodies or the options change, or when the tool's version goes up. `from.options` also holds `date`, which is only for the evidence of the figures. Another date alone changes no shape, so leave it out when you compare. The part's `geometry` comes from the same run, so it is out of date at the same moment. Its material is not a source: the shape stays the same, and only the weight changes.
 
 ## What is still open
 

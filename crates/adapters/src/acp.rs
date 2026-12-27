@@ -1,0 +1,1111 @@
+//! The Agent Client Protocol, version 1. Written for `opencode acp`, but nothing
+//! here depends on it.
+//!
+//! ACP leaves much to each agent, so messages are read by hand and field by
+//! field. A word that openform does not know costs that word, not the message.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use openform_contracts::command::CommandError;
+use openform_contracts::kinds::{
+    AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
+    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+};
+use openform_contracts::stream::PreviewOf;
+use serde_json::{Value as Json, json};
+
+use crate::rpc::{Message, NOT_JSON, Rpc};
+use crate::turn::{About, NewTool, Question, Said, Turn};
+use crate::{Adapter, Open, Output, limits};
+
+const VERSION: u64 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pending {
+    Initialize,
+    Open,
+    Model,
+    /// Its reply is what ends the turn.
+    Prompt,
+}
+
+/// What is known of a tool so far. Agents tell it bit by bit.
+struct Known {
+    title: String,
+    kind: ToolKind,
+    /// The agent's word for that.
+    called: Option<String>,
+    /// Whether it has to ask, and whether that is certain by now.
+    must_ask: bool,
+    certain: bool,
+    input: Json,
+    edits: Vec<Edit>,
+    /// The files and folders that it names.
+    places: Vec<String>,
+    output: String,
+    /// What the user was shown, or would have been.
+    asked: Option<Asked>,
+}
+
+/// A change to a file, as ACP sends it: the text before and after.
+#[derive(Clone)]
+struct Edit {
+    path: String,
+    old: String,
+    new: String,
+}
+
+struct Asked {
+    input: Json,
+    edits: Vec<Edit>,
+    places: Vec<String>,
+    /// The agent's word for what kind of tool it is.
+    called: Option<String>,
+    folder: Option<String>,
+    /// The tool as the request has it.
+    request: Json,
+}
+
+/// What an agent says about a tool, next to what it had asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Next {
+    Same,
+    /// It adds something that the question did not say.
+    More,
+    Other,
+}
+
+pub struct Acp {
+    provider: &'static str,
+    /// Tools of no particular kind that need not ask, by their names.
+    harmless: &'static [&'static str],
+    rpc: Rpc<Pending>,
+    turn: Turn,
+    open: Open,
+    session: Option<String>,
+    tools: BTreeMap<String, Known>,
+    /// The agent's names for its messages, in this turn and in earlier ones. ACP
+    /// does not name turns, so only these show that a piece of text came late.
+    messages: BTreeSet<String>,
+    past: BTreeSet<String>,
+}
+
+const SKIPPED: &[&str] = &[
+    "available_commands_update",
+    "config_option_update",
+    "current_mode_update",
+    "plan",
+    "session_info_update",
+    "usage_update",
+    "user_message_chunk",
+];
+
+fn text<'a>(value: &'a Json, name: &str) -> &'a str {
+    value[name].as_str().unwrap_or_default()
+}
+
+fn owned(value: &Json) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+fn name(value: &Json) -> Option<String> {
+    value.as_str().filter(|n| !n.is_empty()).map(limits::name)
+}
+
+/// ACP has a code for a missing sign-in and none for a usage limit.
+fn problem(error: &Json) -> Problem {
+    let mut message =
+        owned(&error["message"]).unwrap_or_else(|| "The agent did not say what went wrong.".into());
+    if let Some(more) = error["data"]["message"].as_str() {
+        message = format!("{message}: {more}");
+    }
+    let kind = if error["code"] == -32000 {
+        ProblemKind::SignInNeeded
+    } else {
+        ProblemKind::Other
+    };
+    Problem { kind, message }
+}
+
+/// What agents call the command in a tool's input, and what they put beside it.
+const COMMAND: &[&str] = &[
+    "command",
+    "cmd",
+    "CommandLine",
+    "commandLine",
+    "command_line",
+];
+const WORDS: &[&str] = &["args", "argv", "arguments"];
+const HOST: &[&str] = &["url", "uri", "host"];
+/// The first one counts, and is within the second when it is not a whole path.
+/// OpenCode gives its own folder as `cwd`, and the command's as `workdir`.
+const FOLDER: &[&str] = &["workdir", "cwd", "Cwd"];
+/// The agent's own words about what it does.
+const REASON: &str = "description";
+
+/// Where a tool works, when its input says so.
+fn folder_in(input: &Json, session: &str) -> Option<String> {
+    let mut named = FOLDER.iter().filter_map(|name| input[*name].as_str());
+    let first = named.find(|folder| !folder.is_empty())?;
+    if is_whole(first) {
+        return Some(first.into());
+    }
+    let within = named.find(|folder| is_whole(folder)).unwrap_or(session);
+    let between = if within.contains('\\') { '\\' } else { '/' };
+    Some(format!("{within}{between}{first}"))
+}
+
+fn has(value: &Json) -> bool {
+    match value {
+        Json::Null => false,
+        Json::String(text) => !text.is_empty(),
+        Json::Array(all) => !all.is_empty(),
+        Json::Object(fields) => !fields.is_empty(),
+        _ => true,
+    }
+}
+
+/// The command in a tool's input. When it is spread over several fields, it is
+/// the whole input, so that no part of it goes unseen.
+fn command_in(input: &Json) -> Option<String> {
+    let mut named = COMMAND.iter().map(|n| &input[*n]).filter(|v| has(v));
+    let command = named.next()?;
+    if named.next().is_some() || WORDS.iter().any(|n| has(&input[*n])) {
+        return Some(input.to_string());
+    }
+    let plain = |word: &Json| {
+        let word = word.as_str()?;
+        let odd = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\\');
+        (!word.is_empty() && !word.contains(odd)).then(|| word.to_owned())
+    };
+    Some(match command {
+        Json::String(command) => command.clone(),
+        Json::Array(words) => {
+            let words: Option<Vec<_>> = words.iter().map(plain).collect();
+            words.map_or_else(|| command.to_string(), |words| words.join(" "))
+        }
+        _ => input.to_string(),
+    })
+}
+
+/// Whether the input says what the tool is for, apart from its folder and what
+/// the agent says about it.
+fn says_what(input: &Json) -> bool {
+    match input {
+        Json::Object(fields) => fields
+            .iter()
+            .any(|(name, value)| has(value) && name != REASON && !FOLDER.contains(&&**name)),
+        other => has(other),
+    }
+}
+
+/// Only a command that ran has an exit code. ACP has no field for it, so this
+/// knows the names that agents use.
+fn has_exit_code(output: &Json) -> bool {
+    [output, &output["metadata"]].iter().any(|place| {
+        ["exit", "exit_code", "exitCode"]
+            .iter()
+            .any(|name| place[*name].is_number())
+    })
+}
+
+impl Edit {
+    fn read(content: &Json) -> Self {
+        Self {
+            path: text(content, "path").into(),
+            old: text(content, "oldText").into(),
+            new: text(content, "newText").into(),
+        }
+    }
+
+    /// The piece to replace and what comes in its place, as a tool's input has them.
+    fn in_input(input: &Json) -> Option<Self> {
+        let named = |names: [&str; 2]| names.iter().find_map(|name| input[*name].as_str());
+        let old = named(["oldString", "old_string"]);
+        let new = named(["newString", "new_string"]);
+        (old.is_some() || new.is_some()).then(|| Self {
+            path: String::new(),
+            old: old.unwrap_or_default().into(),
+            new: new.unwrap_or_default().into(),
+        })
+    }
+
+    /// Whether this is no more than the change that was asked for. Some name only
+    /// the piece that changed, once it is done.
+    fn is_part_of(&self, asked: &Self) -> bool {
+        let plain = |text: &str| text.replace('\r', "");
+        let (old, new) = (plain(&self.old), plain(&self.new));
+        let (from, to) = (plain(&asked.old), plain(&asked.new));
+        if to == new {
+            return old == from || old.is_empty();
+        }
+        !old.is_empty() && (from.replacen(&old, &new, 1) == to || from.replace(&old, &new) == to)
+    }
+
+    /// Agents send the whole file, so this keeps what changes and three lines
+    /// around it. Without that, no file of some size could be shown.
+    fn shown(&self) -> FileChange {
+        const AROUND: usize = 3;
+        let old: Vec<_> = self.old.split_inclusive('\n').collect();
+        let new: Vec<_> = self.new.split_inclusive('\n').collect();
+        let same = |pairs: &mut dyn Iterator<Item = (&&str, &&str)>| {
+            pairs.take_while(|(a, b)| a == b).count()
+        };
+        let before = same(&mut old.iter().zip(&new));
+        let after = same(&mut old[before..].iter().rev().zip(new[before..].iter().rev()));
+        let from = before.saturating_sub(AROUND);
+        let until = |lines: &[&str]| (lines.len() - after + AROUND).min(lines.len());
+        let mut diff = String::new();
+        if from > 0 || after > AROUND {
+            let place = |lines: &[&str]| format!("{},{}", from + 1, until(lines) - from);
+            diff = format!("@@ -{} +{} @@\n", place(&old), place(&new));
+        }
+        for (sign, lines) in [
+            (' ', &old[from..before]),
+            ('-', &old[before..old.len() - after]),
+            ('+', &new[before..new.len() - after]),
+            (' ', &old[old.len() - after..until(&old)]),
+        ] {
+            for line in lines {
+                diff.push(sign);
+                diff.push_str(line.strip_suffix('\n').unwrap_or(line));
+                diff.push('\n');
+            }
+        }
+        FileChange {
+            path: self.path.clone(),
+            diff: Some(diff),
+            left_out_bytes: None,
+        }
+    }
+}
+
+/// Whether a path does not depend on the folder it is seen from.
+fn is_whole(path: &str) -> bool {
+    path.starts_with(['/', '\\']) || path.get(1..2) == Some(":")
+}
+
+/// The parts of a path, from the top. Agents give one and the same file with the
+/// session's folder and without. Nothing when there is no path.
+fn place(path: &str, folder: &str) -> Option<Vec<String>> {
+    if path.is_empty() {
+        return None;
+    }
+    let from = if is_whole(path) { "" } else { folder };
+    let mut parts: Vec<String> = vec![];
+    for part in format!("{from}/{path}").replace('\\', "/").split('/') {
+        match part {
+            "." | "" | "?" => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part.into()),
+        }
+    }
+    // Windows does not tell small letters from capitals. macOS keeps these three
+    // elsewhere, and agents name them both ways.
+    if parts.first().is_some_and(|p| p.ends_with(':')) {
+        parts.iter_mut().for_each(|p| *p = p.to_lowercase());
+    }
+    if let [first, second, ..] = &*parts
+        && first == "private"
+        && ["var", "tmp", "etc"].contains(&&**second)
+    {
+        parts.remove(0);
+    }
+    Some(parts)
+}
+
+fn same_path(one: &str, other: &str, folder: &str) -> bool {
+    place(one, folder) == place(other, folder)
+}
+
+impl Known {
+    /// Until it says what it is, it has to ask.
+    fn new() -> Self {
+        Self {
+            title: String::new(),
+            kind: ToolKind::Other,
+            called: None,
+            must_ask: true,
+            certain: false,
+            input: Json::Null,
+            edits: vec![],
+            places: vec![],
+            output: String::new(),
+            asked: None,
+        }
+    }
+
+    /// Works out what the tool is, from everything that is known of it.
+    fn judge(&mut self, kind: Option<&str>, free: bool) {
+        // Whatever the agent calls it, this is what it does.
+        let acts = if command_in(&self.input).is_some() {
+            Some(ToolKind::Command)
+        } else if self.edits.is_empty() {
+            None
+        } else {
+            Some(ToolKind::Edit)
+        };
+        let (kind, must_ask) = match (acts, kind) {
+            (Some(kind), _) => (kind, true),
+            (None, _) if self.certain => return,
+            (None, Some("execute")) => (ToolKind::Command, true),
+            (None, Some("edit" | "delete" | "move")) => (ToolKind::Edit, true),
+            (None, Some("fetch")) => (ToolKind::Search, true),
+            // From here on, a later message can change it. Grok Build says what
+            // kind it is only after the first one.
+            (None, Some("search")) => (ToolKind::Search, false),
+            (None, Some("read")) => (ToolKind::Read, false),
+            (None, Some(_)) => (ToolKind::Other, !free),
+            (None, None) if free => (ToolKind::Other, false),
+            (None, None) => return,
+        };
+        self.kind = kind;
+        self.must_ask = must_ask;
+        self.certain = must_ask && kind != ToolKind::Other;
+    }
+
+    /// Takes the change from the tool's input when nothing else tells it. OpenCode
+    /// leaves it out of its question when all lines around the change are indented,
+    /// which is so for most code, and sends it once the change is made.
+    fn find_change(&mut self) {
+        let [path] = &*self.places else {
+            return;
+        };
+        if self.kind != ToolKind::Edit || !self.edits.is_empty() {
+            return;
+        }
+        let whole = || {
+            let new = self.input["content"].as_str()?;
+            Some(Edit {
+                path: String::new(),
+                old: String::new(),
+                new: new.into(),
+            })
+        };
+        if let Some(edit) = Edit::in_input(&self.input).or_else(whole) {
+            let path = path.clone();
+            self.edits = vec![Edit { path, ..edit }];
+        }
+    }
+
+    /// Compares a new message with what the user was asked.
+    fn next(&self, update: &Json, folder: &str) -> Next {
+        let Some(asked) = &self.asked else {
+            return Next::Same;
+        };
+        // To delete a file is not the same as to change it.
+        if let Some(kind) = update["kind"].as_str()
+            && asked.called.as_deref() != Some(kind)
+            && [Some(kind), asked.called.as_deref()]
+                .iter()
+                .any(|kind| matches!(kind, Some("delete" | "move")))
+        {
+            return Next::Other;
+        }
+        let nothing = serde_json::Map::new();
+        let mut next = Next::Same;
+        match (&asked.input, &update["rawInput"]) {
+            (_, Json::Null) => {}
+            (Json::Null | Json::Object(_), Json::Object(now)) => {
+                let before = asked.input.as_object().unwrap_or(&nothing);
+                for (name, value) in now {
+                    match before.get(name).filter(|b| !b.is_null()) {
+                        // See `Acp::moved`.
+                        _ if name == REASON || FOLDER.contains(&&**name) => {}
+                        Some(before) if before == value => {}
+                        Some(_) => return Next::Other,
+                        None if !has(value) => {}
+                        None => next = Next::More,
+                    }
+                }
+            }
+            (before, now) if before == now => {}
+            (before, _) if !has(before) => next = Next::More,
+            _ => return Next::Other,
+        }
+        for edit in content(update, "diff").map(Edit::read) {
+            let mut same = asked
+                .edits
+                .iter()
+                .filter(|a| same_path(&a.path, &edit.path, folder));
+            // OpenCode also finds a piece whose spaces are not quite right, and names
+            // it in the end as its input did.
+            let input = Edit::in_input(&asked.input);
+            let as_input = input.is_some_and(|i| i.old == edit.old && i.new == edit.new);
+            if asked.edits.is_empty() {
+                next = Next::More;
+            } else if !same.any(|asked| as_input || edit.is_part_of(asked)) {
+                return Next::Other;
+            }
+        }
+        // For a command, a location is only the folder that it runs in.
+        if self.kind != ToolKind::Command {
+            let shown = asked.edits.iter().map(|edit| &edit.path);
+            let shown: Vec<_> = shown.chain(&asked.places).collect();
+            for place in places_in(update) {
+                if shown.is_empty() {
+                    next = Next::More;
+                } else if !shown.iter().any(|shown| same_path(shown, &place, folder)) {
+                    return Next::Other;
+                }
+            }
+        }
+        next
+    }
+}
+
+fn places_in(call: &Json) -> Vec<String> {
+    let all = call["locations"].as_array().into_iter().flatten();
+    let all = all.map(|place| text(place, "path"));
+    all.filter(|p| !p.is_empty()).map(str::to_owned).collect()
+}
+
+/// Takes the parts out of a long request that only repeat the changes, which are
+/// shown beside it. When one of them says anything else, all of it stays, and then
+/// the request is too long to be allowed.
+fn without_changes(raw: &mut Json, edits: &[Edit]) {
+    const SHOWN: &str = "[shown as the change]";
+    const PARTS: &[&str] = &[
+        "content",
+        "diff",
+        "oldString",
+        "newString",
+        "old_string",
+        "new_string",
+    ];
+    // The head of a diff names the file. After it, each line must be one that the
+    // user sees as well, or one of the lines around the change.
+    let repeats = |diff: &str| {
+        let head = diff.lines().take_while(|line| !line.starts_with("@@ "));
+        let named = ["Index: ", "--- ", "+++ "];
+        let is_head = |line: &str| {
+            let file = named.iter().find_map(|name| line.strip_prefix(name));
+            let file = file.and_then(|file| file.split('\t').next());
+            line.starts_with("====") || edits.iter().any(|edit| file == Some(&edit.path))
+        };
+        let is_around = |line: &str| {
+            let place = |c: char| c.is_ascii_digit() || " ,+-@".contains(c);
+            let hunk = line.starts_with("@@ ") && line.chars().all(place);
+            hunk || line.is_empty() || line.starts_with([' ', '\\'])
+        };
+        let body: Vec<_> = diff.lines().skip(head.clone().count()).collect();
+        let shown: Vec<_> = edits.iter().filter_map(|e| e.shown().diff).collect();
+        let shown = || shown.iter().flat_map(|diff| diff.lines());
+        // OpenCode takes away the space that all of the lines begin with.
+        let with = |indent: &str, line: &str| format!("{}{indent}{}", &line[..1], &line[1..]);
+        let in_order = |sign: char, indent: &str| {
+            let mut shown = shown();
+            let mut lines = body.iter().filter(|line| line.starts_with(sign));
+            // Each one is looked for after the last, so none counts twice.
+            lines.all(|line| shown.any(|shown| shown == with(indent, line)))
+        };
+        let first = body.iter().find(|line| line.starts_with(['-', '+']));
+        let indents: BTreeSet<&str> = first
+            .into_iter()
+            .flat_map(|first| {
+                shown().filter_map(|line| line.strip_prefix(&first[..1])?.strip_suffix(&first[1..]))
+            })
+            .filter(|indent| indent.trim().is_empty())
+            .collect();
+        head.clone().all(is_head)
+            && (first.is_none()
+                || indents
+                    .iter()
+                    .any(|indent| in_order('-', indent) && in_order('+', indent)))
+            && body
+                .iter()
+                .all(|line| line.starts_with(['-', '+']) || is_around(line))
+    };
+    let known = |fields: &Json| {
+        let text = |name: &str| fields[name].as_str();
+        let whole = text("content").is_none_or(|all| edits.iter().any(|edit| edit.new == all));
+        let piece = Edit::in_input(fields)
+            .is_none_or(|piece| edits.iter().any(|edit| piece.is_part_of(edit)));
+        // One of two spellings would be believed for both.
+        let once = [["oldString", "old_string"], ["newString", "new_string"]]
+            .iter()
+            .all(|names| {
+                names
+                    .iter()
+                    .filter(|name| !fields[**name].is_null())
+                    .count()
+                    < 2
+            });
+        whole && piece && once && text("diff").is_none_or(repeats)
+    };
+    let inputs = ["/input", "/request/rawInput"];
+    if !inputs
+        .iter()
+        .all(|part| raw.pointer(part).is_none_or(known))
+    {
+        return;
+    }
+    for part in inputs {
+        let fields = raw.pointer_mut(part).and_then(Json::as_object_mut);
+        for (name, value) in fields.into_iter().flatten() {
+            if PARTS.contains(&&**name) && value.is_string() {
+                *value = SHOWN.into();
+            }
+        }
+    }
+    let content = raw.pointer_mut("/request/content");
+    for item in content.and_then(Json::as_array_mut).into_iter().flatten() {
+        if item["type"] == "diff" {
+            for name in ["oldText", "newText"] {
+                item[name] = SHOWN.into();
+            }
+        }
+    }
+}
+
+fn content<'a>(call: &'a Json, kind: &'static str) -> impl Iterator<Item = &'a Json> {
+    let all = call["content"].as_array().into_iter().flatten();
+    all.filter(move |c| c["type"] == kind)
+}
+
+fn said_in(call: &Json) -> String {
+    content(call, "content")
+        .map(|c| text(&c["content"], "text"))
+        .collect()
+}
+
+fn model_in(options: &Json) -> Option<&Json> {
+    options
+        .as_array()?
+        .iter()
+        .find(|o| o["category"] == "model")
+}
+
+impl Acp {
+    pub fn new(provider: &'static str, harmless: &'static [&'static str], open: Open) -> Self {
+        Self {
+            provider,
+            harmless,
+            rpc: Rpc::new(true),
+            turn: Turn::new(provider),
+            open,
+            session: None,
+            tools: BTreeMap::new(),
+            messages: BTreeSet::new(),
+            past: BTreeSet::new(),
+        }
+    }
+
+    fn request(&mut self, method: &str, params: Json, what: Pending) {
+        let message = self.rpc.request(method, params, what);
+        self.turn.push(Output::Send(message));
+    }
+
+    fn unusable(&mut self, kind: ProblemKind, message: impl Into<String>) {
+        let message = message.into();
+        self.turn.push(Output::Unusable(Problem { kind, message }));
+    }
+
+    fn reply(&mut self, to: Pending, result: Result<Json, Json>) {
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => {
+                let found = problem(&error);
+                return match to {
+                    Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
+                    _ => self.turn.push(Output::Unusable(found)),
+                };
+            }
+        };
+        match to {
+            Pending::Initialize => self.initialized(&result),
+            Pending::Open => {
+                if self.session.is_none() {
+                    self.session = owned(&result["sessionId"]);
+                }
+                if self.session.is_none() {
+                    let message = "The agent started a session without a name.";
+                    return self.unusable(ProblemKind::Protocol, message);
+                }
+                self.choose_model(&result["configOptions"]);
+            }
+            Pending::Model => {
+                let now =
+                    model_in(&result["configOptions"]).and_then(|m| owned(&m["currentValue"]));
+                if now == self.open.model {
+                    return self.ready(now);
+                }
+                let wanted = self.open.model.clone().unwrap_or_default();
+                let now = now.unwrap_or_else(|| "another model".into());
+                let message =
+                    format!("openform asked for the model {wanted}, and the agent uses {now}.");
+                self.unusable(ProblemKind::Other, message);
+            }
+            Pending::Prompt => self.finished(&result),
+        }
+    }
+
+    fn initialized(&mut self, result: &Json) {
+        if result["protocolVersion"].as_u64() != Some(VERSION) {
+            let message = format!(
+                "The agent speaks version {} of ACP, and openform speaks {VERSION}. Install the version that openform offers.",
+                result["protocolVersion"]
+            );
+            return self.unusable(ProblemKind::Protocol, message);
+        }
+        let agent = &result["agentInfo"];
+        let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
+        self.turn.event(Body::ConnectionOpened(ConnectionOpened {
+            provider: self.provider.into(),
+            program: owned(&agent["name"]).unwrap_or_else(|| "ACP agent".into()),
+            version: owned(&agent["version"]),
+            can_resume,
+        }));
+        self.turn.event(Body::AccountChanged(AccountChanged {
+            provider: self.provider.into(),
+            status: AccountStatus::NotReported,
+        }));
+        let mut params = json!({ "cwd": self.open.folder, "mcpServers": [] });
+        match self.open.resume.clone() {
+            None => self.request("session/new", params, Pending::Open),
+            Some(_) if !can_resume => self.unusable(
+                ProblemKind::Other,
+                "This agent cannot go on with an earlier session. Start a new one.",
+            ),
+            Some(session) => {
+                params["sessionId"] = json!(session);
+                self.session = Some(session);
+                self.request("session/resume", params, Pending::Open);
+            }
+        }
+    }
+
+    fn choose_model(&mut self, options: &Json) {
+        let option = model_in(options);
+        let now = option.and_then(|m| owned(&m["currentValue"]));
+        let Some(wanted) = self.open.model.clone().filter(|w| Some(w) != now.as_ref()) else {
+            return self.ready(now);
+        };
+        let Some(id) = option.map(|o| o["id"].clone()) else {
+            let message = "This agent does not let openform choose the model.";
+            return self.unusable(ProblemKind::Other, message);
+        };
+        let params = json!({ "sessionId": self.session, "configId": id, "value": wanted });
+        self.request("session/set_config_option", params, Pending::Model);
+    }
+
+    fn ready(&mut self, model: Option<String>) {
+        self.turn.push(Output::Ready {
+            session: self.session.clone().unwrap_or_default(),
+            resumed: self.open.resume.is_some(),
+            model,
+        });
+    }
+
+    fn finished(&mut self, result: &Json) {
+        let failed = |kind, message: String| Some(Problem { kind, message });
+        let (outcome, problem) = match text(result, "stopReason") {
+            "end_turn" => (TurnOutcome::Completed, None),
+            "cancelled" => (TurnOutcome::Stopped, None),
+            "refusal" => (TurnOutcome::ModelRefused, None),
+            "max_tokens" => (
+                TurnOutcome::Failed,
+                failed(ProblemKind::ContextFull, "The agent ran out of room for its answer. Start a new session, or ask for less at once.".into()),
+            ),
+            "max_turn_requests" => (
+                TurnOutcome::Failed,
+                failed(ProblemKind::Other, "The agent reached its limit of steps for one prompt. Send another to go on.".into()),
+            ),
+            other => (
+                TurnOutcome::Failed,
+                failed(ProblemKind::Protocol, format!("The agent ended the turn in a way that openform does not know: {other}")),
+            ),
+        };
+        self.end(outcome, problem);
+    }
+
+    fn end(&mut self, outcome: TurnOutcome, problem: Option<Problem>) {
+        for reply in self.turn.end(outcome, problem) {
+            self.turn.push(Output::Send(reply));
+        }
+        self.tools.clear();
+        self.past.append(&mut self.messages);
+    }
+
+    fn notice(&mut self, method: &str, params: &Json) {
+        if method != "session/update" {
+            return self.turn.unknown(method, params.clone());
+        }
+        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+            return self.turn.ignore(method, IgnoredReason::OtherSession);
+        }
+        let update = &params["update"];
+        match text(update, "sessionUpdate") {
+            "agent_message_chunk" => self.piece(PreviewOf::Reply, update),
+            "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
+            "tool_call" => self.tool(update, true),
+            "tool_call_update" => self.tool(update, false),
+            skipped if SKIPPED.contains(&skipped) => {}
+            other => self
+                .turn
+                .unknown(&format!("session/update {other}"), update.clone()),
+        }
+    }
+
+    fn piece(&mut self, of: PreviewOf, update: &Json) {
+        let message = &*limits::name(text(update, "messageId"));
+        if !self.turn.is_running() || self.past.contains(message) {
+            return self
+                .turn
+                .ignore("session/update text", IgnoredReason::OtherTurn);
+        }
+        if !message.is_empty() {
+            self.messages.insert(message.into());
+        }
+        // Pictures and links have no place in a reply yet.
+        self.turn
+            .text(of, message, text(&update["content"], "text"));
+    }
+
+    /// The first sight of a tool starts it, whichever message that is. Gives false
+    /// when it has no place in this turn, or ended it.
+    fn see(&mut self, name: &str, call: &str, update: &Json, new: bool) -> bool {
+        if self.turn.is_late(name, call, new) {
+            if matches!(text(update, "status"), "in_progress" | "completed") {
+                self.turn.still_moves();
+            }
+            return false;
+        }
+        let first = !self.tools.contains_key(call);
+        let known = self.tools.entry(call.into()).or_insert_with(Known::new);
+        let next = known.next(update, &self.open.folder);
+        if let Some(input) = update.get("rawInput").filter(|i| !i.is_null()) {
+            // Later messages often repeat only a part. OpenCode's question leaves
+            // out the folder, for example. The newest value of each field counts.
+            match (&mut known.input, input) {
+                (Json::Object(old), Json::Object(new)) => old.extend(new.clone()),
+                (old, new) => *old = new.clone(),
+            }
+        }
+        let edits: Vec<_> = content(update, "diff").map(Edit::read).collect();
+        if !edits.is_empty() {
+            known.edits = edits;
+        }
+        let places = places_in(update);
+        if !places.is_empty() {
+            known.places = places;
+        }
+        // What it calls itself at its end is a result, not a name.
+        let title = update["title"].as_str();
+        let ended = matches!(text(update, "status"), "completed" | "failed");
+        let free = title.is_some_and(|t| !ended && self.harmless.contains(&t));
+        if let Some(called) = owned(&update["kind"]) {
+            known.called = Some(called);
+        }
+        known.judge(update["kind"].as_str(), free);
+        // The real command counts for more than what the agent calls it.
+        let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
+        if let Some(title) = title {
+            known.title = title;
+        }
+        let title = if known.title.is_empty() {
+            "A tool without a name".into()
+        } else {
+            known.title.clone()
+        };
+        let (kind, must_ask) = (known.kind, known.must_ask);
+        if first {
+            self.turn.tool_started(NewTool {
+                call: call.into(),
+                kind,
+                label: title,
+                must_ask,
+            });
+        } else {
+            self.turn.tool_renamed(call, &title);
+            self.turn.tool_is(call, kind, must_ask);
+        }
+        let asks = name == ASKS;
+        match next {
+            Next::Same if asks => {}
+            Next::Same => self.moved(call),
+            // It asks for the new thing, which is as it should be.
+            Next::More | Next::Other if asks => self.turn.replaced(call),
+            Next::More => self.turn.uncovered(call),
+            Next::Other => return !self.turn.changed(call),
+        }
+        true
+    }
+
+    /// Tells the user when a tool works in another folder than the question said.
+    /// OpenCode names the right one only just after it has asked.
+    fn moved(&mut self, call: &str) {
+        let session = &self.open.folder;
+        let Some(known) = self.tools.get_mut(call) else {
+            return;
+        };
+        let now = folder_in(&known.input, session);
+        let Some(asked) = &mut known.asked else {
+            return;
+        };
+        let place = |folder: &Option<String>| folder.clone().unwrap_or_else(|| session.clone());
+        let (before, after) = (place(&asked.folder), place(&now));
+        asked.folder = now;
+        if same_path(&before, &after, session) {
+            return;
+        }
+        let request = asked.request.clone();
+        let again = question(known, &request, session);
+        let shown =
+            again.is_some_and(|(title, details)| self.turn.show_again(call, title, details));
+        if !shown && self.turn.is_allowed(call) {
+            let label = self.turn.label(call);
+            let message = format!(
+                "The agent works in another folder than its question showed: {label}\nThe question showed {before}, and it works in {after}. Check what it changed there."
+            );
+            self.turn.problem(ProblemKind::Protocol, &message, false);
+        }
+    }
+
+    fn tool(&mut self, update: &Json, new: bool) {
+        let Some(call) = &name(&update["toolCallId"]) else {
+            let message = "The agent used a tool without giving it a name.";
+            return self.turn.problem(ProblemKind::Protocol, message, false);
+        };
+        if !self.see("tool call", call, update, new) {
+            return;
+        }
+        let status = text(update, "status");
+        let said = said_in(update);
+        let runs = self
+            .tools
+            .get(call)
+            .is_some_and(|k| command_in(&k.input).is_some());
+        if runs && matches!(status, "in_progress" | "completed") {
+            self.output(call, &said);
+        }
+        match status {
+            "in_progress" => self.turn.tool_works(call),
+            "completed" => {
+                let edits = self.tools.remove(call).map(|k| k.edits);
+                let files = edits.filter(|e| !e.is_empty());
+                let files = files.map(|e| e.iter().map(Edit::shown).collect());
+                self.turn.tool_ended(call, Said::Completed, files, None);
+            }
+            "failed" => {
+                self.tools.remove(call);
+                let why = Some(said).filter(|s| !s.is_empty());
+                // Its words alone prove nothing: a refusal by the program's own
+                // rules, or a wrong input, looks just the same.
+                let ran = has_exit_code(&update["rawOutput"]);
+                self.turn.tool_ended(call, Said::Failed { ran }, None, why);
+            }
+            _ => {}
+        }
+    }
+
+    /// Each message carries all of the output so far, so only the rest is new.
+    fn output(&mut self, call: &str, all: &str) {
+        let Some(known) = self.tools.get_mut(call) else {
+            return;
+        };
+        if let Some(new) = all.strip_prefix(&known.output) {
+            let new = new.to_owned();
+            known.output = all.into();
+            self.turn.tool_output(call, &new);
+        }
+    }
+
+    fn asked(&mut self, id: &Json, method: &str, params: &Json) {
+        if method != ASKS {
+            let reply = self.rpc.not_supported(id, method);
+            self.turn.push(Output::Send(reply));
+            return self.turn.unknown(method, params.clone());
+        }
+        let outcome =
+            |rpc: &Rpc<Pending>, outcome: Json| rpc.answer(id, json!({ "outcome": outcome }));
+        let no = outcome(&self.rpc, json!({ "outcome": "cancelled" }));
+        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+            self.turn.push(Output::Send(no));
+            // One that names no session at all cannot be read either.
+            return self.turn.ignore(method, IgnoredReason::OtherSession);
+        }
+        let asked = &params["toolCall"];
+        let Some(call) = &name(&asked["toolCallId"]) else {
+            return self.turn.refuse(None, no, "openform cannot read");
+        };
+        if !self.see(method, call, asked, false) {
+            self.turn.push(Output::Send(no));
+            return self.turn.still_moves();
+        }
+        let Some(options) = options_in(params) else {
+            return self.turn.refuse(Some(call), no, "openform cannot read");
+        };
+        let Some(known) = self.tools.get_mut(call) else {
+            return;
+        };
+        known.find_change();
+        known.asked = Some(Asked {
+            input: known.input.clone(),
+            edits: known.edits.clone(),
+            places: known.places.clone(),
+            called: known.called.clone(),
+            folder: folder_in(&known.input, &self.open.folder),
+            request: asked.clone(),
+        });
+        let Some((title, details)) = question(known, asked, &self.open.folder) else {
+            let why = "does not say what it wants to do";
+            return self.turn.refuse(Some(call), no, why);
+        };
+        let option = |kind: &str| {
+            let option = options.iter().find(|o| o["kind"] == kind)?;
+            let chosen = json!({ "outcome": "selected", "optionId": option["optionId"] });
+            Some(outcome(&self.rpc, chosen))
+        };
+        let mut answers = vec![];
+        for (decision, kind) in [
+            (Decision::AllowOnce, "allow_once"),
+            (Decision::AllowForSession, "allow_always"),
+        ] {
+            answers.extend(option(kind).map(|reply| (decision, reply)));
+        }
+        // A person can always say no. "reject_always" is never used for that: one
+        // no must not become a rule.
+        let refuse = option("reject_once").unwrap_or_else(|| no.clone());
+        answers.push((Decision::Refuse, refuse));
+        self.turn.asked(Question {
+            call: call.clone(),
+            title,
+            details,
+            about: About::Use,
+            answers,
+            withdraw: no,
+        });
+    }
+}
+
+const ASKS: &str = "session/request_permission";
+
+/// The answers that the agent takes. Two with one name cannot be told apart, and
+/// a no could be taken for a yes.
+fn options_in(params: &Json) -> Option<&[Json]> {
+    let options = params["options"].as_array()?;
+    let mut names = BTreeSet::new();
+    let clear = options.iter().all(|o| {
+        o["optionId"]
+            .as_str()
+            .is_some_and(|name| names.insert(name))
+    });
+    clear.then_some(options)
+}
+
+/// What to show the user, or nothing when the agent does not say what it wants.
+/// `asked` is the tool as the request has it, and `session` the session's folder.
+fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, ApprovalDetails)> {
+    let command = command_in(&known.input);
+    let mut files: Vec<_> = known.edits.iter().map(Edit::shown).collect();
+    // For a command, a location is only the folder that it runs in.
+    if known.kind != ToolKind::Command {
+        for path in &known.places {
+            if !files.iter().any(|f| f.path == *path) {
+                files.push(FileChange {
+                    path: path.clone(),
+                    diff: None,
+                    left_out_bytes: None,
+                });
+            }
+        }
+    }
+    let hosts: Vec<_> = HOST
+        .iter()
+        .filter_map(|name| owned(&known.input[*name]))
+        .collect();
+    let says_what = says_what(&known.input);
+    if !says_what && files.is_empty() || files.iter().any(|f| f.path.is_empty()) {
+        return None;
+    }
+    // OpenCode asks for these first, and then once more for the command itself.
+    let outside = asked["rawInput"]["directories"].as_array();
+    let outside = outside.into_iter().flatten().filter_map(Json::as_str);
+    let outside: Vec<_> = outside
+        .map(|folder| format!("Use a folder outside the project: {folder}"))
+        .collect();
+    // A name that the agent made up must not stand for a command.
+    let title = if known.kind == ToolKind::Command && command.is_none() && says_what {
+        known.input.to_string()
+    } else {
+        known.title.clone()
+    };
+    let mut raw = json!({ "request": asked, "input": known.input });
+    let mut left_out = None;
+    if limits::is_long(&raw) {
+        let before = raw.to_string().len();
+        without_changes(&mut raw, &known.edits);
+        left_out = Some(before.saturating_sub(raw.to_string().len()) as u64);
+    }
+    let details = ApprovalDetails {
+        command,
+        folder: folder_in(&known.input, session),
+        reason: owned(&known.input[REASON]),
+        hosts: (!hosts.is_empty()).then_some(hosts),
+        files: (!files.is_empty()).then_some(files),
+        extra_access: (!outside.is_empty()).then_some(outside),
+        raw,
+        raw_left_out_bytes: left_out,
+    };
+    Some((title, details))
+}
+
+impl Adapter for Acp {
+    fn connect(&mut self) -> Vec<Output> {
+        // No file or terminal access is offered, so the agent uses its own tools,
+        // and asks first.
+        let params = json!({
+            "protocolVersion": VERSION,
+            "clientCapabilities": {},
+            "clientInfo": { "name": "openform", "version": env!("CARGO_PKG_VERSION") },
+        });
+        self.request("initialize", params, Pending::Initialize);
+        self.turn.take()
+    }
+
+    fn can_prompt(&self) -> Result<(), CommandError> {
+        Ok(())
+    }
+
+    fn prompt(&mut self, text: &str) -> Vec<Output> {
+        self.turn.begin();
+        let prompt = json!([{ "type": "text", "text": text }]);
+        let params = json!({ "sessionId": self.session, "prompt": prompt });
+        self.request("session/prompt", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn stop(&mut self) -> Vec<Output> {
+        // Every open question must still be answered after a cancel.
+        let replies = self.turn.stop();
+        let cancel = self
+            .rpc
+            .notice("session/cancel", Some(json!({ "sessionId": self.session })));
+        self.turn.push(Output::Send(cancel));
+        for reply in replies {
+            self.turn.push(Output::Send(reply));
+        }
+        self.turn.take()
+    }
+
+    fn receive(&mut self, line: &[u8]) -> Vec<Output> {
+        match self.rpc.read(line) {
+            Message::Request { id, method, params } => self.asked(&id, &method, &params),
+            Message::Notice { method, params } => self.notice(&method, &params),
+            Message::Reply { to, result } => self.reply(to, result),
+            Message::NotJson(line) => self.turn.unknown(NOT_JSON, line),
+            Message::Stray => {
+                let message = "The agent answered a question that openform never asked. openform passed over the answer.";
+                self.turn.problem(ProblemKind::Protocol, message, false);
+            }
+        }
+        self.turn.take()
+    }
+
+    fn turn(&mut self) -> &mut Turn {
+        &mut self.turn
+    }
+}

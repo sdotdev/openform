@@ -20,6 +20,13 @@ export function inOrder(crew: Crew): { agent: Agent; depth: number }[] {
   return out;
 }
 
+/** As `inOrder`, with those who wait for the user moved to the top. */
+export function waitingFirst(crew: Crew): { agent: Agent; depth: number }[] {
+  const all = inOrder(crew);
+  const waiting = all.filter((r) => r.agent.status === "waiting").map((r) => ({ agent: r.agent, depth: 0 }));
+  return [...waiting, ...all.filter((r) => r.agent.status !== "waiting")];
+}
+
 /** Everything the map shows, as a table. */
 export function CrewList({
   crew,
@@ -48,7 +55,7 @@ export function CrewList({
           </tr>
         </thead>
         <tbody>
-          {inOrder(crew).map(({ agent: a, depth }) => {
+          {waitingFirst(crew).map(({ agent: a, depth }) => {
             const sent = crew.handoffs.filter((h) => h.from === a.id);
             const said = crew.message?.agentId === a.id ? crew.message : undefined;
             return (

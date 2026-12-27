@@ -164,13 +164,19 @@ export interface Remembered {
   sides: Map<number, Vector>;
 }
 
+/** One ball around all the balls of a part. */
+function around(balls: Vector[], bodies: Body[]): Body["ball"] {
+  const at = ballAround(balls).at;
+  return { at, radius: Math.max(...balls.map((ball, n) => length(minus(ball, at)) + (bodies[n] as Body).ball.radius)) };
+}
+
 /**
  * The smallest distance between two parts, over every pair of their solids. Most
  * pairs need no measuring, because two things say how near a pair can be at
  * most, also when it overlaps: the gap between the balls around the two, and the
- * gap between the two seen from any side. The side tried is the one that the
- * last measurement of this pair gave. The answer is the same as with every pair
- * measured, whatever is remembered.
+ * gap between the two seen from any side. The sides tried are that of the
+ * nearest pair so far, and the one that this pair was last measured from. The
+ * answer is the same as with every pair measured, whatever is remembered.
  */
 export function measure(
   a: Body[],
@@ -180,18 +186,6 @@ export function measure(
   last: Remembered = { sides: new Map() },
 ): { distance: number; at: Vector } {
   const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
-  const least = new Float64Array(a.length * b.length);
-  let nearest = 0;
-  for (let i = 0, n = 0; i < a.length; i++) {
-    const [x, y, z] = ones[i] as Vector;
-    const radius = (a[i] as Body).ball.radius;
-    for (let j = 0; j < b.length; j++, n++) {
-      const [u, v, w] = twos[j] as Vector;
-      const between = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2);
-      least[n] = between - radius - (b[j] as Body).ball.radius;
-      if ((least[n] as number) < (least[nearest] as number)) nearest = n;
-    }
-  }
   const [backA, backB] = [undo(poseA.turn), undo(poseB.turn)];
   /** Both parts seen from one side: that side in the space of each, and how far apart their own zeros are. */
   const from = (side: Vector) => {
@@ -199,6 +193,8 @@ export function measure(
     return { a: side, b: turnBy(backB, scale(way, -1)), zeros: dot(minus(poseB.at, poseA.at), way) };
   };
   let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
+  /** How far each solid reaches, seen from the side of the nearest pair so far. Worked out when it is asked for. */
+  let seen: { by: ReturnType<typeof from>; a: number[]; b: number[] } | undefined;
   const look = (n: number) => {
     const one = a[Math.floor(n / b.length)];
     const two = b[n % b.length];
@@ -207,7 +203,8 @@ export function measure(
     const { distance, point1, point2, normal1 } = hit;
     const way: Vector = [normal1.x, normal1.y, normal1.z];
     const size = length(way);
-    if (size > 0) last.sides.set(n, turnBy(backA, scale(way, 1 / size)));
+    const side = size > 0 ? turnBy(backA, scale(way, 1 / size)) : undefined;
+    if (side) last.sides.set(n, side);
     // Of two that are as near, the first counts, whatever the order of looking.
     if (distance > best.distance || (distance === best.distance && n > best.n)) return;
     best = {
@@ -215,24 +212,47 @@ export function measure(
       at: [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2],
       n,
     };
+    if (side) seen = { by: from(side), a: [], b: [] };
   };
   /** Whether a pair is further apart than the nearest so far, without measuring it. */
   const further = (n: number) => {
+    const [i, j] = [Math.floor(n / b.length), n % b.length];
+    const [one, two] = [a[i] as Body, b[j] as Body];
+    const limit = best.distance + MARGIN;
+    if (seen) {
+      seen.a[i] ??= reach(one, seen.by.a);
+      seen.b[j] ??= reach(two, seen.by.b);
+      if (seen.by.zeros - seen.a[i] - seen.b[j] > limit) return true;
+    }
     const side = last.sides.get(n);
     if (!side) return false;
     const by = from(side);
-    const [one, two] = [a[Math.floor(n / b.length)] as Body, b[n % b.length] as Body];
-    return by.zeros - reach(one, by.a) - reach(two, by.b) > best.distance + MARGIN;
+    return by.zeros - reach(one, by.a) - reach(two, by.b) > limit;
   };
-  const first = last.nearest !== undefined && last.nearest < least.length ? last.nearest : nearest;
-  look(first);
-  const could = (n: number) => (least[n] as number) <= best.distance + MARGIN;
-  const left: number[] = [];
-  for (let n = 0; n < least.length; n++) if (n !== first && could(n)) left.push(n);
-  left.sort((m, n) => (least[m] as number) - (least[n] as number));
-  for (const n of left) {
-    if (!could(n)) break;
-    if (!further(n)) look(n);
+  // What was nearest last time still is, or nearly. That leaves out most solids at once.
+  if (last.nearest !== undefined) look(last.nearest);
+  const near = (balls: Vector[], bodies: Body[], other: Body["ball"]) =>
+    balls.flatMap((ball, n) =>
+      length(minus(ball, other.at)) - (bodies[n] as Body).ball.radius - other.radius <= best.distance + MARGIN
+        ? [n]
+        : [],
+    );
+  const [rows, columns] = [near(ones, a, around(twos, b)), near(twos, b, around(ones, a))];
+  const left: { n: number; least: number }[] = [];
+  for (const i of rows) {
+    const [x, y, z] = ones[i] as Vector;
+    const radius = (a[i] as Body).ball.radius;
+    for (const j of columns) {
+      const [u, v, w] = twos[j] as Vector;
+      const between = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2);
+      const least = between - radius - (b[j] as Body).ball.radius;
+      if (least <= best.distance + MARGIN) left.push({ n: i * b.length + j, least });
+    }
+  }
+  left.sort((m, n) => m.least - n.least);
+  for (const { n, least } of left) {
+    if (least > best.distance + MARGIN) break;
+    if (n !== last.nearest && !further(n)) look(n);
   }
   last.nearest = best.n;
   return { distance: best.distance, at: best.at };

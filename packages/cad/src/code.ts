@@ -1,0 +1,342 @@
+import {
+  DefaultIntrinsics,
+  type QuickJSContext,
+  type QuickJSHandle,
+  type QuickJSWASMModule,
+} from "quickjs-emscripten-core";
+import type { Shape3D } from "replicad";
+import { INSIDE } from "./code-inside.ts";
+import type { Engine } from "./engine.ts";
+import { openStep } from "./open-step.ts";
+import { Refused } from "./refused.ts";
+import type { Built, Size } from "./wire.ts";
+
+/*
+ * Runs the code of a part, which an agent wrote, so it is taken for hostile.
+ *
+ * It runs in QuickJS, a JavaScript engine of its own inside WebAssembly. In
+ * there is no network, no file, no page and no worker, because nobody put them
+ * in. The one way out is `send`, which takes a text, and everything in it is
+ * checked here: only the names in these lists can be called, and only with
+ * numbers, texts, lists and shapes that were made here.
+ */
+
+const LIMITS = {
+  /** What the code itself may hold, in MB. Shapes are in the CAD engine, which has its own limit. */
+  memory_mb: 64,
+  stack_kb: 512,
+  seconds: 5,
+  letters: 1_000_000,
+  calls: 50_000,
+  /** The longest text that one call may hand over. */
+  message: 1_000_000,
+  sizes: 200,
+  bodies: 1000,
+};
+
+const words = (text: string) => text.trim().split(/\s+/);
+
+export const FUNCTIONS = words(`
+  draw drawCircle drawEllipse drawPolysides drawRectangle drawRoundedRectangle drawSingleCircle drawSingleEllipse
+  makeBaseBox makeBox makeCylinder makeSphere makeEllipsoid measureVolume`);
+
+export const KINDS: Record<string, string[]> = {
+  drawing: words(`clone cut fuse intersect fillet chamfer offset translate rotate scale mirror stretch sketchOnPlane`),
+  pen: words(`
+    movePointerTo lineTo line vLine hLine vLineTo hLineTo polarLineTo polarLine tangentLine threePointsArcTo
+    threePointsArc sagittaArcTo sagittaArc vSagittaArc hSagittaArc bulgeArcTo bulgeArc vBulgeArc hBulgeArc
+    tangentArcTo tangentArc ellipseTo ellipse halfEllipseTo halfEllipse bezierCurveTo quadraticBezierCurveTo
+    cubicBezierCurveTo smoothSplineTo smoothSpline customCorner done close closeWithMirror closeWithCustomCorner`),
+  sketch: words(`clone extrude revolve loftWith`),
+  shape: words(`
+    clone fuse cut intersect fillet chamfer shell draft simplify translate translateX translateY translateZ rotate
+    mirror scale`),
+};
+
+export const FINDERS = words(`
+  and either not inDirection ofLength ofCurveType parallelTo inPlane ofSurfaceType atAngleWith atDistance
+  containsPoint near withinDistance inBox atPoint ofAngle`);
+
+/** One value on its way out, as `INSIDE` packs it. */
+type Packed = Record<string, unknown>;
+
+/** The shapes that the code has made, by number. It only ever sees the numbers. */
+export class Bench {
+  readonly #engine: Engine;
+  readonly #made: unknown[] = [undefined];
+  readonly #at = new Map<unknown, number>();
+  #calls = 0;
+  /** How long the CAD engine has worked. */
+  busy_ms = 0;
+
+  constructor(engine: Engine) {
+    this.#engine = engine;
+  }
+
+  take(message: string): string {
+    const start = performance.now();
+    try {
+      if (++this.#calls > LIMITS.calls) throw new Refused(`The code asked for more than ${LIMITS.calls} steps.`);
+      if (message.length > LIMITS.message) throw new Refused("One step was given too much at once.");
+      const [at, name, given] = JSON.parse(message) as [unknown, unknown, unknown];
+      if (typeof at !== "number" || typeof name !== "string" || !Array.isArray(given))
+        throw new Refused("A step was not readable.");
+      return JSON.stringify(this.#answer(this.#call(at, name, given)));
+    } catch (error) {
+      return JSON.stringify({ error: error instanceof Refused ? error.message : why(error) });
+    } finally {
+      this.busy_ms += performance.now() - start;
+    }
+  }
+
+  shape(at: unknown): Shape3D {
+    const made = typeof at === "number" ? this.#made[at] : undefined;
+    if (this.#kindOf(made) !== "shape") {
+      throw new Refused("`main` has to return a solid shape, or a list of { shape, name, colour }.");
+    }
+    return made as Shape3D;
+  }
+
+  #call(at: number, name: string, given: unknown[]): unknown {
+    const { cad } = this.#engine;
+    const target = at === 0 ? cad : this.#made[at];
+    const allowed = at === 0 ? FUNCTIONS : (KINDS[this.#kindOf(target) ?? ""] ?? []);
+    // Only names from the lists above get past this, so nothing that JavaScript itself hangs on every object does.
+    if (!allowed.includes(name)) throw new Refused(`There is no \`${name}\` here.`);
+    const method = (target as Record<string, unknown>)[name];
+    if (typeof method !== "function") throw new Refused(`There is no \`${name}\` here.`);
+    const values = given.map((v) => this.#unpack(v as Packed));
+    try {
+      return method.apply(target, values);
+    } catch (error) {
+      if (this.#engine.full()) throw new Refused("The CAD engine is out of memory.");
+      if (error instanceof Refused) throw error;
+      throw new Refused(`\`${name}\` did not work here: ${why(error)}`);
+    }
+  }
+
+  #kindOf(value: unknown): keyof typeof KINDS | undefined {
+    const { cad } = this.#engine;
+    if (value instanceof cad.Drawing) return "drawing";
+    if (value instanceof cad.DrawingPen) return "pen";
+    if (value instanceof cad.Sketch || value instanceof cad.Sketches || value instanceof cad.CompoundSketch)
+      return "sketch";
+    if (value instanceof cad.Solid || value instanceof cad.Compound || value instanceof cad.CompSolid) return "shape";
+    return undefined;
+  }
+
+  #answer(value: unknown): object {
+    if (typeof value === "number") return { is: value };
+    const kind = this.#kindOf(value);
+    if (!kind) throw new Refused("This step gave something that is not a drawing, a sketch or a solid.");
+    let at = this.#at.get(value);
+    if (at === undefined) {
+      at = this.#made.push(value) - 1;
+      this.#at.set(value, at);
+    }
+    return { ref: at, kind };
+  }
+
+  #unpack(value: Packed, depth = 0): unknown {
+    if (depth > 12 || typeof value !== "object" || value === null) throw new Refused("A value could not be read.");
+    if (value.none === true) return undefined;
+    if ("is" in value) {
+      const { is } = value;
+      if (typeof is === "number") {
+        if (!Number.isFinite(is) || Math.abs(is) > 1e6) throw new Refused("A number is too large. Sizes are in mm.");
+        return is;
+      }
+      if (is === null || typeof is === "boolean" || (typeof is === "string" && is.length < 100)) return is;
+    }
+    if ("ref" in value) {
+      const made = this.#made[value.ref as number];
+      if (typeof value.ref === "number" && made !== undefined) return made;
+    }
+    if (Array.isArray(value.list)) return value.list.map((v) => this.#unpack(v, depth + 1));
+    if (Array.isArray(value.map)) {
+      const made: Record<string, unknown> = Object.create(null);
+      for (const [key, inner] of value.map as [string, Packed][]) {
+        if (typeof key !== "string" || !/^[a-z]\w{0,40}$/i.test(key)) {
+          throw new Refused("An option has a name that is not possible.");
+        }
+        made[key] = this.#unpack(inner, depth + 1);
+      }
+      return { ...made };
+    }
+    if (Array.isArray(value.find)) return this.#filter(value.find, depth + 1);
+    throw new Refused("A value could not be read.");
+  }
+
+  /** Does on a real finder what the code's own filter did on a pretended one. */
+  #filter(steps: unknown[], depth: number): (finder: unknown) => unknown {
+    const ready = steps.map((step) => {
+      const [name, given] = step as [string, Packed[]];
+      if (!FINDERS.includes(name) || !Array.isArray(given)) throw new Refused("There is no such filter.");
+      return [name, given.map((v) => this.#unpack(v, depth))] as const;
+    });
+    return (finder) => {
+      for (const [name, values] of ready) {
+        const method = (finder as Record<string, unknown>)[name];
+        if (typeof method !== "function") throw new Refused(`There is no filter \`${name}\` for this.`);
+        method.apply(finder, values);
+      }
+      return finder;
+    };
+  }
+}
+
+/** The engine throws numbers and objects of its own, which say nothing to people. */
+function why(error: unknown): string {
+  const text = error instanceof Error ? error.message : "";
+  return /^[\x20-\x7e]{3,200}$/.test(text)
+    ? text
+    : "the CAD engine cannot make this shape. A radius may be too large, or two shapes may not meet.";
+}
+
+export async function build(
+  engine: Engine,
+  quick: () => Promise<QuickJSWASMModule>,
+  { code, sizes = {}, date }: { code: string; sizes?: Record<string, number>; date: string },
+): Promise<Built> {
+  if (typeof code !== "string" || code.length > LIMITS.letters) throw new Refused("The code of this part is too long.");
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw new Refused("Give the date as 2026-12-31.");
+  const bench = new Bench(engine);
+  // A new box for each part. It is thrown away whole, with all that the code left behind.
+  const runtime = (await quick()).newRuntime();
+  runtime.setMemoryLimit(LIMITS.memory_mb * 2 ** 20);
+  runtime.setMaxStackSize(LIMITS.stack_kb * 1024);
+  const start = performance.now();
+  // The time that the CAD engine takes has a limit of its own.
+  runtime.setInterruptHandler(() => performance.now() - start - bench.busy_ms > LIMITS.seconds * 1000);
+  // The same code has to give the same part, so it cannot know the time.
+  const box = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
+  const [listed, shapes] = run(box, bench, code, sizes);
+  const step = await exportStep(engine, shapes, date);
+  return { sizes: listed, step, opened: openStep(engine, step, undefined) };
+}
+
+interface Shaped {
+  shape: Shape3D;
+  name: string;
+  colour?: string;
+}
+
+function run(box: QuickJSContext, bench: Bench, code: string, given: Record<string, number>): [Size[], Shaped[]] {
+  const text = (name: string, source: string, from: QuickJSHandle[] = []) => {
+    const made = checked(box, box.evalCode(source, name, { type: "global" }));
+    if (!from.length) return made;
+    return checked(box, box.callFunction(made, box.undefined, from));
+  };
+  const send = box.newFunction("send", (message) => box.newString(bench.take(box.getString(message))));
+  const lists = [KINDS, FINDERS, FUNCTIONS].map((list) => text("openform.js", `(${JSON.stringify(list)})`));
+  const start = text("openform.js", INSIDE, [send, ...lists]);
+
+  text("part.js", code);
+  const found = text("openform.js", `JSON.stringify([typeof main, typeof sizes === "undefined" ? {} : sizes])`);
+  const [main, listed] = JSON.parse(box.getString(found)) as [string, unknown];
+  if (main !== "function") throw new Refused("The code has no function `main(cad, sizes)` that returns the part.");
+  const sizes = readSizes(listed, given);
+  const values = Object.fromEntries(sizes.map((s) => [s.id, s.value]));
+  const end = text("openform.js", `(start) => start(${JSON.stringify(values)}, main)`, [start]);
+  const answer = JSON.parse(box.getString(end)) as unknown;
+  if (!Array.isArray(answer) || !answer.length || answer.length > LIMITS.bodies) {
+    throw new Refused(`\`main\` has to return between 1 and ${LIMITS.bodies} shapes.`);
+  }
+  const shapes = answer.map((one: Record<string, unknown>, at): Shaped => {
+    const { ref, name, colour } = one ?? {};
+    if (colour !== undefined && !(typeof colour === "string" && /^#[0-9a-f]{6}$/i.test(colour))) {
+      throw new Refused("A colour has to look like #ff8800.");
+    }
+    return {
+      shape: bench.shape(ref),
+      // The engine misreads some texts with a straight quote in them, though it writes them well.
+      name:
+        (typeof name === "string" &&
+          name
+            .replace(/\p{Cc}/gu, " ")
+            .replace(/'/g, "’")
+            .trim()
+            .slice(0, 100)) ||
+        `Part ${at + 1}`,
+      ...(colour !== undefined && { colour }),
+    };
+  });
+  return [sizes, shapes];
+}
+
+type Result = ReturnType<QuickJSContext["evalCode"]>;
+
+/** What the code gave, or an error that names the line. */
+function checked(box: QuickJSContext, result: Result): QuickJSHandle {
+  if (!result.error) return result.value;
+  const thrown = box.dump(result.error) as unknown;
+  const { name, message, stack } = (typeof thrown === "object" && thrown ? thrown : { message: thrown }) as Record<
+    string,
+    unknown
+  >;
+  const said = String(message ?? "").slice(0, 500);
+  if (said === "interrupted") {
+    throw new Refused(
+      `The code of this part ran for more than ${LIMITS.seconds} seconds and was stopped. It may never end.`,
+    );
+  }
+  if (said === "out of memory")
+    throw new Refused(`The code of this part needs more than ${LIMITS.memory_mb} MB of memory.`);
+  const [, line] = /part\.js:(\d+)/.exec(String(stack ?? "")) ?? [];
+  const kind = name && name !== "Error" ? `${String(name).slice(0, 40)}: ` : "";
+  throw new Refused(
+    `The code of this part has an error${line ? ` in line ${line}` : ""}: ${kind}${said || "it gave no reason."}`,
+  );
+}
+
+/** The list of sizes in the code, with the values that were asked for. */
+function readSizes(listed: unknown, given: Record<string, number>): Size[] {
+  if (typeof listed !== "object" || listed === null || Array.isArray(listed))
+    throw new Refused("`sizes` has to be a list by name.");
+  const all = Object.entries(listed as Record<string, Partial<Size> | null>);
+  if (all.length > LIMITS.sizes) throw new Refused(`A part can have ${LIMITS.sizes} sizes at most.`);
+  const sizes = all.map(([id, size]): Size => {
+    if (!/^[a-z_]\w{0,40}$/i.test(id) || id === "__proto__")
+      throw new Refused(`A size cannot be called "${id.slice(0, 50)}".`);
+    const { label = id, value, min, max, unit = "mm" } = size ?? {};
+    const real = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+    if (!real(value) || !real(min) || !real(max) || !(min <= value && value <= max)) {
+      throw new Refused(`The size "${id}" needs a value, a min and a max, with the value between them.`);
+    }
+    if (typeof label !== "string" || !label || label.length > 100)
+      throw new Refused(`The label of "${id}" is not possible.`);
+    if (!["mm", "deg", "count"].includes(unit)) throw new Refused(`The unit of "${id}" has to be mm, deg or count.`);
+    return { id, label, value, min, max, unit };
+  });
+  for (const [id, value] of Object.entries(given)) {
+    const size = sizes.find((s) => s.id === id);
+    if (!size) throw new Refused(`This part has no size "${id.slice(0, 50)}".`);
+    if (!(value >= size.min && value <= size.max)) {
+      throw new Refused(`${size.label} has to be between ${size.min} and ${size.max}, and not ${value}.`);
+    }
+    size.value = value;
+  }
+  for (const { label, unit, value } of sizes) {
+    if (unit === "count" && !Number.isInteger(value)) throw new Refused(`${label} has to be a whole number.`);
+  }
+  return sizes;
+}
+
+async function exportStep({ cad }: Engine, shapes: Shaped[], date: string): Promise<Uint8Array> {
+  const list = shapes.map(({ shape, name, colour }) => ({ shape, name, ...(colour && { color: colour }) }));
+  const file = await cad.exportSTEP(list, { unit: "MM", modelUnit: "MM" }).text();
+  return new TextEncoder().encode(tidy(file, date));
+}
+
+/** Puts right what the engine writes, so that the same part gives the same file. */
+export function tidy(step: string, date: string): string {
+  return (
+    step
+      .replace(/(FILE_NAME\('[^']*',\s*)'[^']*'/, (_, name: string) => `${name}'${date}T00:00:00'`)
+      // replicad hands colours over as if they were linear light, so they come out too bright.
+      .replace(/COLOUR_RGB\('',([^)]*)\)/g, (_, numbers: string) => {
+        const back = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return `COLOUR_RGB('',${numbers.split(",").map((n) => back(Number(n)).toFixed(9))})`;
+      })
+  );
+}

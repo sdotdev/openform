@@ -1,5 +1,7 @@
 import { Button, Label, Status } from "@openform/ui";
-import { useState } from "react";
+import { useKept } from "../kept";
+import { useChosen } from "./chosen";
+import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
 
@@ -10,7 +12,8 @@ const select = "h-8 rounded-lg border border-input bg-background px-2";
 export function Run() {
   const { store, state, project } = useTwin();
   const { simulation, frame, pace } = state;
-  const [step, setStep] = useState(0.1);
+  const [step, setStep] = useKept("run.step", 0.1);
+  const [chosen, choose] = useChosen(store);
   if (!simulation) {
     return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
   }
@@ -22,11 +25,37 @@ export function Run() {
   const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
     held_by
       ? [
-          `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+          {
+            text: `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+            pieces: held_by.by === "contact" ? held_by.with : [],
+          },
         ]
       : [],
   );
-  const touches = (frame?.touches ?? []).filter((t) => t.now).map((t) => `${t.pieces.map(piece).join(" touches ")}.`);
+  const touches = (frame?.touches ?? [])
+    .filter((t) => t.now)
+    .map((t) => ({ text: `${t.pieces.map(piece).join(" touches ")}.`, pieces: t.pieces }));
+  /** A key that lights the parts of one problem in the 3D view. */
+  const find = (ids: readonly string[]) => {
+    const drawn = [...new Set(ids)].filter((id) => {
+      const part = project.instances.find((i) => i.id === id)?.part_id;
+      return part !== undefined && state.shapes[part] !== undefined;
+    });
+    if (drawn.length === 0) return null;
+    const on = chosen.join(" ") === drawn.join(" ");
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="mt-1"
+        aria-pressed={on}
+        aria-label={`Show ${drawn.map(piece).join(" and ")} in 3D`}
+        onClick={() => choose(on ? [] : drawn)}
+      >
+        Show in 3D
+      </Button>
+    );
+  };
 
   return (
     <div className="grid content-start gap-3">
@@ -88,6 +117,11 @@ export function Run() {
         </p>
       )}
       <div>
+        <Timeline
+          seconds={frame?.seconds ?? 0}
+          length={simulation.seconds}
+          began={problems.map((p) => p.first_seconds)}
+        />
         <p data-testid="time" className="tabular-nums">
           Simulated time {(frame?.seconds ?? 0).toFixed(2)} of {simulation.seconds} s
         </p>
@@ -106,33 +140,29 @@ export function Run() {
         {problems.length + stops.length + touches.length === 0 ? (
           <p className="text-muted-foreground">{frame ? "None found so far." : "Nothing has run yet."}</p>
         ) : (
-          <ul className="list-disc pl-5">
+          <ul className="mt-1 grid gap-2">
             {problems.map((p) => (
-              <li key={`${p.kind}-${p.text}`}>
+              <li key={`${p.kind}-${p.text}`} className="border-l-2 border-status-clash pl-3">
+                {/* The parts it is about, so that it can be found on the product. */}
+                {p.pins.length > 0 && (
+                  <span className="block text-xs text-muted-foreground">
+                    {[...new Set(p.pins.map((pin) => piece(pin.instance_id)))].join(" · ")}
+                  </span>
+                )}
                 {p.text}{" "}
                 <span className="text-muted-foreground">
                   {p.now ? "Happening now." : `Last at ${p.last_seconds.toFixed(2)} s.`}
                 </span>
+                <span className="block">{find(p.pins.map((pin) => pin.instance_id))}</span>
               </li>
             ))}
-            {[...stops, ...touches].map((text) => (
-              <li key={text}>{text}</li>
+            {[...stops, ...touches].map(({ text, pieces }) => (
+              <li key={text} className="border-l-2 border-status-clash pl-3">
+                {text}
+                <span className="block">{find(pieces)}</span>
+              </li>
             ))}
           </ul>
-        )}
-      </section>
-      <section aria-labelledby="limits">
-        <h2 id="limits" className="font-medium">
-          What this simulation leaves out
-        </h2>
-        {frame ? (
-          <ul className="list-disc pl-5 text-muted-foreground">
-            {frame.limits.map((limit) => (
-              <li key={limit}>{limit}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">Listed once the run has started.</p>
         )}
       </section>
       {frame && Object.keys(frame.readings).length > 0 && (
@@ -161,6 +191,20 @@ export function Run() {
           <pre className="font-mono text-xs">{frame.serial.text}</pre>
         </section>
       )}
+      <section aria-labelledby="limits">
+        <h2 id="limits" className="font-medium">
+          What this simulation leaves out
+        </h2>
+        {frame ? (
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {frame.limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">Listed once the run has started.</p>
+        )}
+      </section>
     </div>
   );
 }

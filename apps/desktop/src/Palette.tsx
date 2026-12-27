@@ -10,7 +10,7 @@ import {
 } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { focusWhenDrawn, move, reset, resize, show } from "./dock";
+import { focusWhenDrawn, move, offers, reset, resize, show } from "./dock";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
 
@@ -64,7 +64,7 @@ export function Palette({
           {dock && (
             <>
               <CommandGroup heading="Show">
-                {PANELS.filter((p) => dock.getPanel(p.id)).map((p) => (
+                {PANELS.filter((p) => offers(dock, p.id)).map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
                     Show {p.title}
                   </CommandItem>

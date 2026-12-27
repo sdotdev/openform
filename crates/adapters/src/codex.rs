@@ -1,0 +1,740 @@
+//! Codex app-server 0.180.0, v2 protocol.
+//!
+//! Messages are read by hand, field by field, because Codex's own schema is
+//! strict: one new word in a message could make all of it unreadable, and then a
+//! turn would never end.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use openform_contracts::command::{CommandError, ErrorCode};
+use openform_contracts::kinds::{
+    AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
+    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+};
+use openform_contracts::stream::PreviewOf;
+use serde_json::{Value as Json, json};
+
+use crate::rpc::{Message, NOT_JSON, Rpc};
+use crate::turn::{About, NewTool, Question, Said, Turn, error};
+use crate::{Adapter, Open, Output, limits};
+
+pub const NAME: &str = "codex";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pending {
+    Initialize,
+    Account,
+    Open,
+    Prompt,
+    Interrupt,
+}
+
+pub struct Codex {
+    rpc: Rpc<Pending>,
+    turn: Turn,
+    open: Open,
+    account: Option<AccountStatus>,
+    /// Codex's own names. A thread is a session.
+    thread: Option<String>,
+    current: Option<String>,
+    /// Turns that ended. Anything late from them is passed over, also while the
+    /// next turn's name is not known yet.
+    past: BTreeSet<String>,
+    /// Stop was pressed before Codex told us the turn's name.
+    stop_when_known: bool,
+    /// What each open edit would change. The question itself does not say.
+    edits: BTreeMap<String, Json>,
+    /// The command of each open tool.
+    commands: BTreeMap<String, String>,
+}
+
+/// Messages that openform has no use for yet.
+const SKIPPED: &[&str] = &[
+    "account/rateLimits/updated",
+    "app/list/updated",
+    "configWarning",
+    "deprecationNotice",
+    "item/commandExecution/terminalInteraction",
+    "item/fileChange/outputDelta",
+    "item/fileChange/patchUpdated",
+    "item/reasoning/summaryPartAdded",
+    "mcpServer/startupStatus/updated",
+    "remoteControl/status/changed",
+    "skills/changed",
+    "thread/closed",
+    "thread/goal/cleared",
+    "thread/name/updated",
+    "thread/settings/updated",
+    "thread/started",
+    "thread/status/changed",
+    "thread/tokenUsage/updated",
+    "turn/diff/updated",
+    "turn/plan/updated",
+    "warning",
+];
+/// Parts of a turn that are not tools. What the agent says arrives as pieces.
+const NOT_TOOLS: &[&str] = &[
+    "agentMessage",
+    "contextCompaction",
+    "enteredReviewMode",
+    "exitedReviewMode",
+    "hookPrompt",
+    "plan",
+    "reasoning",
+    "userMessage",
+];
+
+const ASK: &str = "untrusted";
+const SANDBOX: &str = "workspace-write";
+
+fn text<'a>(value: &'a Json, name: &str) -> &'a str {
+    value[name].as_str().unwrap_or_default()
+}
+
+fn owned(value: &Json) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+fn problem(error: &Json) -> Problem {
+    // A plain word, or an object with one field that carries more.
+    let info = &error["codexErrorInfo"];
+    let name = match info {
+        Json::String(name) => name.as_str(),
+        Json::Object(fields) => fields.keys().next().map_or("", String::as_str),
+        _ => "",
+    };
+    let kind = match (name, info[name]["httpStatusCode"].as_u64()) {
+        ("unauthorized", _) | (_, Some(401)) => ProblemKind::SignInNeeded,
+        ("usageLimitExceeded" | "rateLimitExceeded" | "sessionBudgetExceeded", _)
+        | (_, Some(429)) => ProblemKind::UsageLimit,
+        (name, _) if name.ends_with("SpendLimitExceeded") => ProblemKind::UsageLimit,
+        ("serverOverloaded" | "flexUnavailable" | "policyCapacityUnavailable", _) => {
+            ProblemKind::Overloaded
+        }
+        ("contextWindowExceeded", _) => ProblemKind::ContextFull,
+        (
+            "httpConnectionFailed"
+            | "responseStreamConnectionFailed"
+            | "responseStreamDisconnected"
+            | "responseTooManyFailedAttempts",
+            _,
+        ) => ProblemKind::Network,
+        _ => ProblemKind::Other,
+    };
+    let message = owned(&error["message"]);
+    Problem {
+        kind,
+        message: message.unwrap_or_else(|| "Codex did not say what went wrong.".into()),
+    }
+}
+
+fn name(value: &Json) -> Option<String> {
+    value.as_str().filter(|n| !n.is_empty()).map(limits::name)
+}
+
+fn protocol(message: String) -> Problem {
+    Problem {
+        kind: ProblemKind::Protocol,
+        message,
+    }
+}
+
+impl Codex {
+    pub fn new(open: Open) -> Self {
+        Self {
+            rpc: Rpc::new(false),
+            turn: Turn::new(NAME),
+            open,
+            account: None,
+            thread: None,
+            current: None,
+            past: BTreeSet::new(),
+            stop_when_known: false,
+            edits: BTreeMap::new(),
+            commands: BTreeMap::new(),
+        }
+    }
+
+    fn request(&mut self, method: &str, params: Json, what: Pending) {
+        let message = self.rpc.request(method, params, what);
+        self.turn.push(Output::Send(message));
+    }
+
+    /// The limits are sent with every start. A resumed session must not fall back
+    /// to looser ones from a settings file.
+    fn open(&mut self) {
+        let mut params = json!({
+            "cwd": self.open.folder,
+            "approvalPolicy": ASK,
+            // Codex can also let another model answer for the user.
+            "approvalsReviewer": "user",
+            "sandbox": SANDBOX,
+        });
+        if let Some(model) = &self.open.model {
+            params["model"] = json!(model);
+        }
+        let method = if let Some(thread) = &self.open.resume {
+            params["threadId"] = json!(thread);
+            "thread/resume"
+        } else {
+            "thread/start"
+        };
+        self.request(method, params, Pending::Open);
+    }
+
+    fn interrupt(&mut self, turn: &str) {
+        let params = json!({ "threadId": self.thread, "turnId": turn });
+        self.request("turn/interrupt", params, Pending::Interrupt);
+    }
+
+    /// Whether a message is about another session or another turn. Codex can run
+    /// several sessions in one program, and can start helpers of its own.
+    fn not_ours(&self, params: &Json) -> Option<IgnoredReason> {
+        let thread = params["threadId"].as_str();
+        if thread.is_some_and(|thread| self.thread.as_deref() != Some(thread)) {
+            return Some(IgnoredReason::OtherSession);
+        }
+        let turn = params["turnId"]
+            .as_str()
+            .or(params["turn"]["id"].as_str())?;
+        let ours = self.turn.is_running()
+            && match &self.current {
+                Some(current) => current == turn,
+                None => !self.past.contains(turn),
+            };
+        (!ours).then_some(IgnoredReason::OtherTurn)
+    }
+
+    fn known(&mut self, turn: &str) {
+        if self.current.is_some() || !self.turn.is_running() || self.past.contains(turn) {
+            return;
+        }
+        self.current = Some(turn.into());
+        let thread = self.thread.clone().unwrap_or_default();
+        self.turn.named(&thread, turn);
+        if std::mem::take(&mut self.stop_when_known) {
+            self.interrupt(turn);
+        }
+    }
+
+    fn end(&mut self, outcome: TurnOutcome, problem: Option<Problem>) {
+        for reply in self.turn.end(outcome, problem) {
+            self.turn.push(Output::Send(reply));
+        }
+        self.past.extend(self.current.take());
+        self.stop_when_known = false;
+        self.edits.clear();
+        self.commands.clear();
+    }
+
+    fn unusable(&mut self, kind: ProblemKind, message: impl Into<String>) {
+        let message = message.into();
+        self.turn.push(Output::Unusable(Problem { kind, message }));
+    }
+
+    fn reply(&mut self, to: Pending, result: Result<Json, Json>) {
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => return self.refused(to, &error),
+        };
+        match to {
+            Pending::Initialize => {
+                // "openform/0.180.0 (Ubuntu ...)"
+                let version = text(&result, "userAgent").split(['/', ' ']).nth(1);
+                self.turn.event(Body::ConnectionOpened(ConnectionOpened {
+                    provider: NAME.into(),
+                    program: "Codex".into(),
+                    version: version.map(str::to_owned),
+                    can_resume: true,
+                }));
+                let ready = self.rpc.notice("initialized", None);
+                self.turn.push(Output::Send(ready));
+                self.request("account/read", json!({}), Pending::Account);
+                self.open();
+            }
+            Pending::Account => {
+                // Only the fact is kept. The reply also holds an email address.
+                let status = match (
+                    result["account"].is_object(),
+                    result["requiresOpenaiAuth"].as_bool(),
+                ) {
+                    (true, _) => AccountStatus::SignedIn,
+                    (false, Some(true)) => AccountStatus::SignedOut,
+                    (false, Some(false)) => AccountStatus::NotNeeded,
+                    (false, None) => AccountStatus::NotReported,
+                };
+                if self.account.replace(status) != Some(status) {
+                    self.turn.event(Body::AccountChanged(AccountChanged {
+                        provider: NAME.into(),
+                        status,
+                    }));
+                }
+            }
+            Pending::Open => self.opened(&result),
+            Pending::Prompt => {
+                if let Some(turn) = result["turn"]["id"].as_str() {
+                    self.known(turn);
+                }
+            }
+            Pending::Interrupt => {}
+        }
+    }
+
+    /// The reply also carries the whole earlier conversation, which is not read.
+    fn opened(&mut self, result: &Json) {
+        let Some(thread) = result["thread"]["id"].as_str() else {
+            return self.unusable(
+                ProblemKind::Protocol,
+                "Codex started a session without a name.",
+            );
+        };
+        // What was asked for is not proof. A company's settings can overrule it.
+        let sandbox = text(&result["sandbox"], "type");
+        let asks = result["approvalPolicy"] == ASK && result["approvalsReviewer"] == "user";
+        let held = matches!(sandbox, "workspaceWrite" | "readOnly");
+        if !asks || !held {
+            let what = if asks {
+                "stay inside its sandbox"
+            } else {
+                "ask the user first"
+            };
+            return self.unusable(
+                ProblemKind::Other,
+                format!("Codex did not agree to {what}, so openform did not start it. Look in Codex's settings for a rule that overrules this, or ask whoever manages this computer."),
+            );
+        }
+        self.thread = Some(thread.into());
+        self.turn.push(Output::Ready {
+            session: thread.into(),
+            resumed: self.open.resume.is_some(),
+            model: owned(&result["model"]),
+        });
+    }
+
+    fn refused(&mut self, to: Pending, error: &Json) {
+        let found = problem(error);
+        match to {
+            Pending::Initialize | Pending::Open => self.turn.push(Output::Unusable(found)),
+            Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
+            // Then nobody can say, and a prompt will show it.
+            Pending::Account => self.account = Some(AccountStatus::NotReported),
+            // The turn can end before the interrupt arrives. If it did not, the
+            // deadline for Stop sees to it.
+            Pending::Interrupt => {}
+        }
+    }
+
+    fn notice(&mut self, method: &str, params: &Json) {
+        if SKIPPED.contains(&method) {
+            return;
+        }
+        if let Some(reason) = self.not_ours(params) {
+            self.turn.ignore(method, reason);
+            let item = text(&params["item"], "type");
+            let tool = method == "item/commandExecution/outputDelta"
+                || matches!(item, "commandExecution" | "fileChange");
+            if reason == IgnoredReason::OtherTurn && tool {
+                self.turn.still_moves();
+            }
+            return;
+        }
+        let delta = text(params, "delta");
+        let item = &*limits::name(text(params, "itemId"));
+        match method {
+            "account/updated" => self.request("account/read", json!({}), Pending::Account),
+            "turn/started" => {
+                if let Some(turn) = params["turn"]["id"].as_str() {
+                    self.known(turn);
+                }
+            }
+            // This must always end the turn, whatever it says.
+            "turn/completed" => self.completed(&params["turn"]),
+            "item/started" | "item/completed" => {
+                self.item(&params["item"], method == "item/completed");
+            }
+            // Codex closed a question itself, for example because its turn moved on.
+            "serverRequest/resolved" => {
+                let id = &params["requestId"];
+                self.turn.withdrawn(|reply| reply["id"] == *id);
+            }
+            "item/agentMessage/delta" => self.turn.text(PreviewOf::Reply, item, delta),
+            "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
+                self.turn.text(PreviewOf::Thinking, item, delta);
+            }
+            "item/commandExecution/outputDelta" => self.turn.tool_output(item, delta),
+            "error" => {
+                // The last error also comes with the turn's end.
+                if params["willRetry"] == true {
+                    let Problem { kind, message } = problem(&params["error"]);
+                    self.turn.problem(kind, &message, true);
+                }
+            }
+            _ => self.turn.unknown(method, params.clone()),
+        }
+    }
+
+    fn completed(&mut self, turn: &Json) {
+        let found = (!turn["error"].is_null()).then(|| problem(&turn["error"]));
+        match text(turn, "status") {
+            "completed" => self.end(TurnOutcome::Completed, found),
+            "interrupted" => self.end(TurnOutcome::Stopped, found),
+            "failed" => self.end(TurnOutcome::Failed, found),
+            other => {
+                let unknown =
+                    format!("Codex ended the turn in a way that openform does not know: {other}");
+                let found = found.unwrap_or_else(|| protocol(unknown));
+                self.end(TurnOutcome::Failed, Some(found));
+            }
+        }
+    }
+
+    fn item(&mut self, item: &Json, ended: bool) {
+        let kind = text(item, "type");
+        if NOT_TOOLS.contains(&kind) {
+            return;
+        }
+        let (tool, label, must_ask) = match kind {
+            "commandExecution" => (ToolKind::Command, text(item, "command").to_owned(), true),
+            "fileChange" => {
+                let (title, _) =
+                    changes(&item["changes"]).unwrap_or_else(|| ("Change files".into(), vec![]));
+                (ToolKind::Edit, title, true)
+            }
+            "mcpToolCall" => {
+                let label = format!("{}: {}", text(item, "server"), text(item, "tool"));
+                (ToolKind::Other, label, false)
+            }
+            "webSearch" => (ToolKind::Search, text(item, "query").to_owned(), false),
+            other => return self.turn.unknown(&format!("item {other}"), item.clone()),
+        };
+        let Some(call) = &name(&item["id"]) else {
+            let message = "Codex used a tool without giving it a name.";
+            return self.turn.problem(ProblemKind::Protocol, message, false);
+        };
+        let message = if ended {
+            "item/completed"
+        } else {
+            "item/started"
+        };
+        if self.turn.is_late(message, call, !ended) {
+            return;
+        }
+        if !self.turn.has_open(call) {
+            // An old name can be used again.
+            self.edits.remove(call);
+            self.commands.remove(call);
+            self.turn.tool_started(NewTool {
+                call: call.clone(),
+                kind: tool,
+                label,
+                must_ask,
+            });
+        }
+        let changed = match tool {
+            ToolKind::Edit => {
+                let now = item["changes"].clone();
+                let before = self.edits.insert(call.clone(), now.clone());
+                before.is_some_and(|before| before != now)
+            }
+            ToolKind::Command => {
+                let now = text(item, "command").to_owned();
+                let before = self.commands.insert(call.clone(), now.clone());
+                before.is_some_and(|before| before != now)
+            }
+            _ => false,
+        };
+        if changed && self.turn.changed(call) {
+            return;
+        }
+        if !ended {
+            return self.turn.tool_works(call);
+        }
+        let exit = item["exitCode"].as_i64();
+        let said = match text(item, "status") {
+            "completed" => Said::Completed,
+            "declined" => Said::Declined,
+            _ if kind == "webSearch" => Said::Completed,
+            // Only a command that ran has an exit code.
+            _ => Said::Failed {
+                ran: exit.is_some(),
+            },
+        };
+        let changed = (said == Said::Completed && tool == ToolKind::Edit)
+            .then(|| changes(&item["changes"]))
+            .flatten()
+            .map(|(_, files)| files);
+        let summary = exit
+            .filter(|code| *code != 0)
+            .map(|c| format!("Exit code {c}"));
+        self.edits.remove(call);
+        self.commands.remove(call);
+        self.turn.tool_ended(call, said, changed, summary);
+    }
+
+    fn asked(&mut self, id: &Json, method: &str, params: &Json) {
+        let edit = match method {
+            "item/commandExecution/requestApproval" => false,
+            "item/fileChange/requestApproval" => true,
+            _ => {
+                let reply = self.rpc.not_supported(id, method);
+                self.turn.push(Output::Send(reply));
+                return self.turn.unknown(method, params.clone());
+            }
+        };
+        let say = |rpc: &Rpc<Pending>, word: &str| rpc.answer(id, json!({ "decision": word }));
+        let no = say(&self.rpc, "decline");
+        if let Some(reason) = self.not_ours(params) {
+            self.turn.push(Output::Send(no));
+            self.turn.ignore(method, reason);
+            if reason == IgnoredReason::OtherTurn {
+                self.turn.still_moves();
+            }
+            return;
+        }
+        let Some(call) = &name(&params["itemId"]) else {
+            return self.turn.refuse(None, no, "openform cannot read");
+        };
+        if self.turn.is_late(method, call, false) {
+            return self.turn.push(Output::Send(no));
+        }
+        let read = if edit {
+            self.edit(call, params)
+        } else {
+            command(params)
+        };
+        let Some((title, details)) = read else {
+            let why = "does not say what it wants to do";
+            return self.turn.refuse(Some(call), no, why);
+        };
+        if let Some(command) = &details.command {
+            let known = self.commands.entry(call.clone());
+            if known.or_insert_with(|| command.clone()) != command {
+                let why = "is not what it had said it would run";
+                return self.turn.refuse(Some(call), no, why);
+            }
+        }
+        if !self.turn.has_open(call) {
+            let kind = if edit {
+                ToolKind::Edit
+            } else {
+                ToolKind::Command
+            };
+            self.turn.tool_started(NewTool {
+                call: call.clone(),
+                kind,
+                label: title.clone(),
+                must_ask: true,
+            });
+        }
+        // The last two come while the command runs, or after its first try.
+        // One that is both means more than the network alone.
+        let about = if is_retry(params) {
+            About::Retry
+        } else if details.hosts.is_some() {
+            About::Network
+        } else {
+            About::Use
+        };
+        // Codex lists the answers that it takes, in a field that its schema leaves
+        // out. Without the list only the narrowest are offered. "decline" is never
+        // listed, but it is documented and works.
+        //
+        // It also offers to allow every command that begins like this one. That
+        // answer is kept in Codex's own settings for good, so it is not offered.
+        let listed = params["availableDecisions"].as_array();
+        let offers = |word: &str, unlisted: bool| {
+            listed.map_or(unlisted, |all| all.iter().any(|d| d == word))
+        };
+        let mut answers = vec![];
+        if offers("accept", true) {
+            answers.push((Decision::AllowOnce, say(&self.rpc, "accept")));
+        }
+        if offers("acceptForSession", false) {
+            answers.push((
+                Decision::AllowForSession,
+                say(&self.rpc, "acceptForSession"),
+            ));
+        }
+        answers.push((Decision::Refuse, no));
+        self.turn.asked(Question {
+            call: call.clone(),
+            title,
+            details,
+            about,
+            answers,
+            // Refuses, and stops the turn as well.
+            withdraw: say(&self.rpc, "cancel"),
+        });
+    }
+
+    fn edit(&self, call: &str, params: &Json) -> Option<(String, ApprovalDetails)> {
+        let (mut title, files) = match self.edits.get(call) {
+            Some(edit) => changes(edit).map(|(title, files)| (title, Some(files)))?,
+            None => (String::new(), None),
+        };
+        let root = owned(&params["grantRoot"]);
+        if let Some(root) = &root {
+            title = format!("Write anywhere in {root}");
+        }
+        if title.is_empty() {
+            return None;
+        }
+        let extra =
+            root.map(|r| vec![format!("Write anywhere in {r} for the rest of the session")]);
+        let details = ApprovalDetails {
+            reason: owned(&params["reason"]),
+            files,
+            extra_access: extra,
+            raw: params.clone(),
+            ..ApprovalDetails::default()
+        };
+        Some((title, details))
+    }
+}
+
+/// What an edit does, in words and file by file. Nothing when openform cannot tell,
+/// because to delete a file is not the same as to write one with the same text.
+fn changes(all: &Json) -> Option<(String, Vec<FileChange>)> {
+    let (mut said, mut files) = (vec![], vec![]);
+    for change in all.as_array()? {
+        let path = text(change, "path");
+        let signed = |sign: char| {
+            let lines = change["diff"].as_str()?.lines();
+            Some(lines.map(|line| format!("{sign}{line}\n")).collect())
+        };
+        let to = change["kind"]["move_path"].as_str();
+        let (what, diff): (_, String) = match text(&change["kind"], "type") {
+            "add" => (format!("Create {path}"), signed('+')?),
+            "delete" => (format!("Delete {path}"), signed('-')?),
+            "update" => {
+                let what = to.map_or_else(
+                    || format!("Edit {path}"),
+                    |to| format!("Move {path} to {to}"),
+                );
+                (what, owned(&change["diff"])?)
+            }
+            _ => return None,
+        };
+        if path.is_empty() {
+            return None;
+        }
+        said.push(what);
+        let file = |path: &str, diff| FileChange {
+            path: path.into(),
+            diff,
+            left_out_bytes: None,
+        };
+        files.push(file(path, Some(diff)));
+        files.extend(to.map(|to| file(to, None)));
+    }
+    (!said.is_empty()).then(|| (said.join(", "), files))
+}
+
+/// Where Codex's sandbox does not work, it asks for the same command again.
+fn is_retry(params: &Json) -> bool {
+    text(params, "approvalId").starts_with("sandbox-retry")
+}
+
+fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
+    let command = match &params["command"] {
+        Json::Null => None,
+        Json::String(command) => Some(command.clone()),
+        _ => return None,
+    };
+    let network = &params["networkApprovalContext"];
+    let hosts = network["host"].as_str().map(|host| {
+        let protocol = network["protocol"].as_str().unwrap_or("unknown");
+        vec![format!("{protocol}://{host}")]
+    });
+    let permissions = &params["additionalPermissions"];
+    let mut extra = vec![];
+    // Nothing else in the question would show that this yes means much more.
+    if is_retry(params) {
+        extra.push(
+            "Run it outside Codex's sandbox, where it can change any of your files and use the network"
+                .into(),
+        );
+    }
+    if !permissions.is_null() {
+        extra.push(format!("More permissions: {permissions}"));
+    }
+    let title = match (&hosts, &command) {
+        (Some(_), Some(command)) if is_retry(params) => command.clone(),
+        (Some(hosts), _) => format!("Connect to {}", hosts.join(", ")),
+        (None, Some(command)) => command.clone(),
+        (None, None) => return None,
+    };
+    let details = ApprovalDetails {
+        command,
+        folder: owned(&params["cwd"]),
+        reason: owned(&params["reason"]),
+        hosts,
+        files: None,
+        extra_access: (!extra.is_empty()).then_some(extra),
+        raw: params.clone(),
+        raw_left_out_bytes: None,
+    };
+    Some((title, details))
+}
+
+impl Adapter for Codex {
+    fn connect(&mut self) -> Vec<Output> {
+        let version = env!("CARGO_PKG_VERSION");
+        let client = json!({ "name": "openform", "title": "openform", "version": version });
+        self.request(
+            "initialize",
+            json!({ "clientInfo": client }),
+            Pending::Initialize,
+        );
+        self.turn.take()
+    }
+
+    fn can_prompt(&self) -> Result<(), CommandError> {
+        // Codex would take the prompt and try for a while before it fails.
+        if self.account == Some(AccountStatus::SignedOut) {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "Codex is not signed in, so the prompt was not sent.",
+                "Sign in to Codex, then send it again.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn prompt(&mut self, text: &str) -> Vec<Output> {
+        self.turn.begin();
+        let input = json!([{ "type": "text", "text": text }]);
+        let params = json!({ "threadId": self.thread, "input": input });
+        self.request("turn/start", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn stop(&mut self) -> Vec<Output> {
+        for reply in self.turn.stop() {
+            self.turn.push(Output::Send(reply));
+        }
+        match self.current.clone() {
+            Some(turn) => self.interrupt(&turn),
+            None => self.stop_when_known = true,
+        }
+        self.turn.take()
+    }
+
+    fn receive(&mut self, line: &[u8]) -> Vec<Output> {
+        match self.rpc.read(line) {
+            Message::Request { id, method, params } => self.asked(&id, &method, &params),
+            Message::Notice { method, params } => self.notice(&method, &params),
+            Message::Reply { to, result } => self.reply(to, result),
+            Message::NotJson(line) => self.turn.unknown(NOT_JSON, line),
+            Message::Stray => {
+                let message = "Codex answered a question that openform never asked. openform passed over the answer.";
+                self.turn.problem(ProblemKind::Protocol, message, false);
+            }
+        }
+        self.turn.take()
+    }
+
+    fn turn(&mut self) -> &mut Turn {
+        &mut self.turn
+    }
+}

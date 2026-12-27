@@ -5,13 +5,13 @@
 @source "./";
 
 .dockview-theme-openform {
-  --dv-background-color: var(--background);
-  --dv-group-view-background-color: var(--background);
-  --dv-tabs-and-actions-container-background-color: var(--surface);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface);
+  --dv-background-color: transparent;
+  --dv-group-view-background-color: transparent;
+  --dv-tabs-and-actions-container-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
@@ -36,8 +36,9 @@
   outline-offset: -2px;
 }
 
-/* The crew's table wants 760px. In a narrower panel each agent becomes a block,
-   so that nothing is cut off at the side. */
+/* The crew's table wants 760px. In a narrower panel each agent is one line: who,
+   how it stands and what it is doing. The rest is under the list once picked,
+   and is still read out. */
 #panel-agents {
   container-type: inline-size;
 }
@@ -46,40 +47,48 @@
     display: block;
     min-width: 0;
   }
-  #panel-agents .crew-list thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
   #panel-agents .crew-list tbody {
     display: block;
   }
   #panel-agents .crew-list tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 2fr) 11rem minmax(0, 3fr);
+    align-items: center;
     border-bottom: 1px solid var(--border);
   }
   #panel-agents .crew-list tbody :is(th, td) {
-    grid-column: 1 / -1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     border: 0;
-    padding-block: 4px;
+    padding-block: 0;
   }
-  #panel-agents .crew-list tbody th {
-    grid-column: 1;
+  #panel-agents .crew-list tbody th button {
+    min-height: 36px;
+    gap: 8px;
   }
-  #panel-agents .crew-list tbody td:nth-of-type(1) {
-    grid-column: 2;
-    align-self: center;
+  #panel-agents .crew-list tbody th svg {
+    width: auto;
+    height: 24px;
   }
-  #panel-agents .crew-list tbody td:nth-of-type(3)::before {
-    content: "Task: ";
-    color: var(--muted-foreground);
+  #panel-agents .crew-list-name {
+    min-width: 0;
   }
-  #panel-agents .crew-list tbody td:nth-of-type(4)::before {
-    content: "Handed over: ";
-    color: var(--muted-foreground);
+  #panel-agents .crew-list-name > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #panel-agents .crew-list td small {
+    display: inline;
+    margin-left: 8px;
+  }
+  #panel-agents .crew-list :is(thead, .crew-list-name small, td:nth-of-type(3), td:nth-of-type(4)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -118,4 +127,30 @@
   color: var(--muted-foreground);
   font: 12px var(--font-mono, ui-monospace, monospace);
   white-space: nowrap;
+}
+
+/* Each group of panels is one frosted sheet on the blueprint. */
+.dockview-theme-openform .dv-groupview {
+  background: var(--glass);
+}
+
+/* The stages: a row of keys, numbered in the order of the work. */
+.stages button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 14px 3px 10px;
+  border: 1px solid var(--border);
+  background: var(--glass);
+  color: var(--muted-foreground);
+  box-shadow: inset 0 -2px 0 var(--bevel);
+  font-weight: 500;
+}
+.stages button span {
+  font: 11px var(--font-mono, ui-monospace, monospace);
+}
+.stages button[aria-current] {
+  border-color: var(--ink);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--ink);
 }

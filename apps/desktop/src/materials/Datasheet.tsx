@@ -2,6 +2,7 @@ import type { Material, MaterialFamily, Reading } from "@openform/contracts";
 import { accept, type Proposal, readDatasheet } from "@openform/materials";
 import { Button, Input, Label, Textarea } from "@openform/ui";
 import { useState } from "react";
+import { useKept } from "../kept";
 import { PROPERTY, today } from "./words";
 
 const select = "h-8 rounded-lg border border-input bg-background px-2";
@@ -20,15 +21,15 @@ const NEW = "";
 
 /** Reads figures out of pasted text. None counts until the user has compared it with the line it is from. */
 export function Datasheet({ have, add }: { have: readonly Material[]; add: (material: Material) => Promise<boolean> }) {
-  const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState("");
-  const [into, setInto] = useState(NEW);
-  const [name, setName] = useState("");
-  const [family, setFamily] = useState<MaterialFamily>("plastic");
-  const [found, setFound] = useState<Proposal[]>();
-  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
-  const [settled, setSettled] = useState<ReadonlySet<number>>(new Set());
+  const [text, setText] = useKept("sheet.text", "");
+  const [title, setTitle] = useKept("sheet.title", "");
+  const [date, setDate] = useKept("sheet.date", "");
+  const [into, setInto] = useKept("sheet.into", NEW);
+  const [name, setName] = useKept("sheet.name", "");
+  const [family, setFamily] = useKept<MaterialFamily>("sheet.family", "plastic");
+  const [found, setFound] = useKept<Proposal[] | undefined>("sheet.found", undefined);
+  const [chosen, setChosen] = useKept<ReadonlySet<number>>("sheet.chosen", new Set());
+  const [settled, setSettled] = useKept<ReadonlySet<number>>("sheet.settled", new Set());
   const [problem, setProblem] = useState<string>();
 
   const flip = (set: ReadonlySet<number>, at: number) => {

@@ -12,7 +12,9 @@ use common::{Desk, Done, in_run, link_folder, part as program_part, unlink_folde
 use openform_contracts::event::Context;
 use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
-use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted};
+use openform_gate::{
+    Agent, Asking, BadAnswer, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted,
+};
 use openform_processes::Environment;
 
 /// Not a test by itself.
@@ -867,6 +869,64 @@ fn an_answer_is_used_again() {
     let _ = desk.ask(&context, wanted(), Decision::AllowOnce).unwrap();
     let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
     assert_eq!(refused, Refused::ByTheUser);
+}
+
+/// The session was closed, but its question was not, or its yes still works.
+#[test]
+fn a_question_that_was_taken_back() {
+    let desk = Desk::new();
+    let context = Context::default();
+    let agent = Agent {
+        name: "Example".into(),
+        program: desk.program(),
+        sandbox: Sandbox::None,
+        asks_first: false,
+    };
+    let ask = |asking: &Asking| desk.gate.ask_agent(&context, &agent, "Again", asking);
+    // While it is open.
+    let asking = Asking::default();
+    std::thread::scope(|scope| {
+        let _end = desk.until_a_panic();
+        let waiting = scope.spawn(|| ask(&asking));
+        let question = desk.next_question();
+        assert_eq!(question.details.reason.as_deref(), Some("Again"));
+        desk.gate.withdraw(&asking);
+        assert_eq!(waiting.join().unwrap().unwrap_err(), Refused::Withdrawn);
+        let late = desk
+            .gate
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap_err();
+        assert_eq!(late, BadAnswer::NotWaiting);
+    });
+    assert_eq!(desk.closed(), [(ApprovalOutcome::Withdrawn, None)]);
+    // Before it was asked.
+    assert_eq!(ask(&asking).unwrap_err(), Refused::Withdrawn);
+    assert_eq!(desk.closed().len(), 1);
+    // After the yes, and while the yes is being saved.
+    for late in [false, true] {
+        let asking = Asking::default();
+        let permit = std::thread::scope(|scope| {
+            let _end = desk.until_a_panic();
+            let waiting = scope.spawn(|| ask(&asking));
+            let question = desk.next_question();
+            if late {
+                let (gate, asking) = (desk.gate.clone(), asking.clone());
+                let back = Box::new(move || gate.withdraw(&asking));
+                *desk.log.meanwhile.lock().unwrap() = Some(back);
+            }
+            let yes = Decision::AllowOnce;
+            desk.gate.answer(&question.approval_id, yes).unwrap();
+            waiting.join().unwrap()
+        });
+        if late {
+            assert_eq!(permit.unwrap_err(), Refused::Withdrawn);
+            continue;
+        }
+        desk.gate.withdraw(&asking);
+        let started = permit.unwrap().start(&desk.launcher(), &agent.program);
+        assert!(matches!(started.err().unwrap(), NotAllowed::Over(_)));
+    }
+    assert!(!desk.ran());
 }
 
 /// It had a sandbox when the user said yes, and has none now.

@@ -3,7 +3,7 @@
 use openform_contracts::event::Context;
 use openform_processes::{Launcher, Program, Running};
 
-use crate::gate::{Gate, NotAllowed};
+use crate::gate::{Asking, Gate, NotAllowed, Permit, Refused};
 use crate::wanted::Wanted;
 
 /// What keeps an agent's own commands in check on this computer.
@@ -49,22 +49,43 @@ impl Agent {
 }
 
 impl Gate {
-    /// Starts an agent that the user chose to connect. Where something is
-    /// missing it says so, and starts only after a yes. Either way it is recorded
-    /// first.
+    /// Asks to start an agent that the user chose to connect. Where something is
+    /// missing it says so, and waits for a yes. Either way it is recorded first.
+    ///
+    /// The user can take long. So whoever starts it looks at the project's folder
+    /// between this and [`Permit::start`], and can take the question back with
+    /// [`Gate::withdraw`]. `why` is for the user to read.
+    pub fn ask_agent(
+        &self,
+        context: &Context,
+        agent: &Agent,
+        why: &str,
+        asking: &Asking,
+    ) -> Result<Permit, Refused> {
+        let warnings = agent.warnings();
+        let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program)
+            .because(why)
+            .while_wanted(asking);
+        if warnings.is_empty() {
+            self.by_hand(context, wanted)
+        } else {
+            self.ask(context, wanted.on_terms(warnings))
+        }
+    }
+
+    /// The same for an agent that nobody takes back, and starts it.
     pub fn start_agent(
         &self,
         context: &Context,
         launcher: &Launcher,
         agent: &Agent,
     ) -> Result<Running, NotAllowed> {
-        let warnings = agent.warnings();
-        let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program);
-        let permit = if warnings.is_empty() {
-            self.by_hand(context, wanted.because("You chose to connect it"))
-        } else {
-            self.ask(context, wanted.on_terms(warnings))
-        };
+        let permit = self.ask_agent(
+            context,
+            agent,
+            "You chose to connect it",
+            &Asking::default(),
+        );
         let mut permit = permit.map_err(NotAllowed::Refused)?;
         permit.start(launcher, &agent.program)
     }

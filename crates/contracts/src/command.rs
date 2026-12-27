@@ -12,9 +12,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::artifact::{ArtifactRef, Content, PartShape};
 use crate::event::StreamId;
 use crate::id::{AgentId, ApprovalId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use crate::kinds::Decision;
+use crate::path::ProjectPath;
 use crate::project::{Notice, OpenedProject};
 use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
 use crate::stream::Batch;
@@ -56,6 +58,17 @@ pub enum Command {
         project_id: ProjectId,
     },
     CloseProject {
+        project_id: ProjectId,
+    },
+    /// Reads one file of one version of a result, such as the hex text of a
+    /// firmware. It is checked against its SHA-256 first.
+    ReadResult {
+        project_id: ProjectId,
+        result: ArtifactRef,
+        path: ProjectPath,
+    },
+    /// The shape of every part that has one.
+    ReadShapes {
         project_id: ProjectId,
     },
 
@@ -110,6 +123,9 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_records", 15_000),
     ("make_independent", 15_000),
     ("close_project", 15_000),
+    // Large files take a while.
+    ("read_result", 60_000),
+    ("read_shapes", 60_000),
     ("read_events", 15_000),
     // Programs can be slow to start the first time.
     ("connect", 60_000),
@@ -144,6 +160,9 @@ pub enum Answer {
     Project(Box<OpenedProject>),
     Changed(Changed),
     Records(Read),
+    File(Content),
+    /// A part that has no shape yet is not among them.
+    Shapes(Vec<PartShape>),
     Events(Batch),
     Session(SessionId),
     Turn(TurnId),

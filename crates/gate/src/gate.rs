@@ -88,6 +88,23 @@ impl Live {
     }
 }
 
+/// Lets another thread take back a question, and the yes to it. See
+/// [`Gate::ask_agent`].
+#[derive(Debug, Clone)]
+pub struct Asking(pub(crate) Live);
+
+impl Default for Asking {
+    fn default() -> Self {
+        Self(Live::now())
+    }
+}
+
+impl Asking {
+    fn is_over(&self) -> bool {
+        self.0.during(|| ()).is_none()
+    }
+}
+
 struct State {
     waiting: HashMap<ApprovalId, Waiting>,
     /// Every run that asked for something, also after its end.
@@ -190,6 +207,10 @@ impl Gate {
             .run_id
             .clone()
             .map(|run| (context.project_id.clone(), run));
+        let asking = wanted.asking.clone();
+        if asking.is_over() {
+            return Err(Refused::Withdrawn);
+        }
         self.state().live(run.as_ref())?;
         let approval_id = ApprovalId::new();
         let ready = wanted.ready();
@@ -264,14 +285,14 @@ impl Gate {
             self.save(context, events)?;
             // The run may have ended meanwhile.
             let live = self.state().live(run.as_ref())?;
-            return Ok(Permit::new(what, live));
+            return Ok(Permit::new(what, live, asking));
         }
 
         if let Err(refused) = self.save(context, vec![Body::ApprovalRequested(request)]) {
             self.state().waiting.remove(&approval_id);
             return Err(refused);
         }
-        let decision = self.wait(&approval_id);
+        let decision = self.wait(&approval_id, &asking);
         let outcome = match decision {
             None => ApprovalOutcome::Withdrawn,
             Some(Decision::AllowOnce | Decision::AllowForRun) => ApprovalOutcome::Allowed,
@@ -284,11 +305,12 @@ impl Gate {
         let gone = state
             .waiting
             .remove(&approval_id)
-            .is_none_or(|waiting| waiting.withdrawn);
+            .is_none_or(|waiting| waiting.withdrawn)
+            || asking.is_over();
         saved?;
         match outcome {
             ApprovalOutcome::Refused => return Err(Refused::ByTheUser),
-            // The run may also have ended while the answer was being saved.
+            // It may also have ended while the answer was being saved.
             _ if gone => return Err(Refused::Withdrawn),
             _ => {}
         }
@@ -304,7 +326,7 @@ impl Gate {
                 behind: what.behind.clone(),
             });
         }
-        Ok(Permit::new(what, live))
+        Ok(Permit::new(what, live, asking))
     }
 
     /// Records what was refused without a question.
@@ -331,9 +353,12 @@ impl Gate {
         }
     }
 
-    fn wait(&self, id: &ApprovalId) -> Option<Decision> {
+    fn wait(&self, id: &ApprovalId, asking: &Asking) -> Option<Decision> {
         let mut state = self.state();
         loop {
+            if asking.is_over() {
+                return None;
+            }
             match state.waiting.get(id) {
                 Some(waiting) if waiting.withdrawn => return None,
                 Some(Waiting {
@@ -364,6 +389,15 @@ impl Gate {
         waiting.answer = Some(decision);
         self.changed.notify_all();
         Ok(())
+    }
+
+    /// Takes back one question, and the yes to it. When this returns, whatever it
+    /// was for has either been started or never will be.
+    pub fn withdraw(&self, asking: &Asking) {
+        asking.0.end();
+        // Whoever waits looks again. It holds this while it looks.
+        let _state = self.state();
+        self.changed.notify_all();
     }
 
     /// Ends every yes for this run, also one that is being used, and withdraws its
@@ -421,6 +455,7 @@ impl Allowed {
 pub struct Permit {
     what: What,
     live: Live,
+    asking: Asking,
 }
 
 /// Without what was asked, because that can hold a key.
@@ -431,11 +466,11 @@ impl fmt::Debug for Permit {
 }
 
 impl Permit {
-    fn new(mut what: What, live: Live) -> Self {
+    fn new(mut what: What, live: Live, asking: Asking) -> Self {
         for folder in &mut what.folders {
             folder.live = live.clone();
         }
-        Self { what, live }
+        Self { what, live, asking }
     }
 
     /// Starts a program, once for each time it was asked for.
@@ -458,7 +493,8 @@ impl Permit {
             launcher.start(program)
         };
         let over = || NotAllowed::Over(program.path.display().to_string());
-        Ok(self.live.during(start).ok_or_else(over)??)
+        let start = || self.asking.0.during(start);
+        Ok(self.live.during(start).flatten().ok_or_else(over)??)
     }
 
     /// The folders that may be written in, in the order they were asked for. They go

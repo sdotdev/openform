@@ -85,7 +85,7 @@ const ALWAYS_LEFT_OUT = [
   "Each motor feels the weight, friction and inertia of what it moves. What pieces do to each other when they touch, and the jolts that one joint gives another, are left out.",
   "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
   "The board gets its power over USB.",
-  "What the pins of a board give is not added to what its 5 V pin gives.",
+  "Power taken from a board's signal pins is not added to power taken from its 5 V pin, so the two together are not checked.",
   "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
   "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];

@@ -24,6 +24,8 @@ use crate::journal::{self, KeptAside, Plan, Reason};
 use crate::rules;
 use crate::upgrade;
 
+mod results;
+
 const LOCK: &str = ".openform/lock";
 
 /// How often to read again when another window is saving. Each try reads the

@@ -88,7 +88,7 @@ export function Welcome({
         <Problem error={state.error} />
         <form
           aria-labelledby="create-title"
-          className="grid content-start gap-3 rounded-xl border bg-card p-4"
+          className="grid content-start gap-3 glass rounded-md border p-4"
           onSubmit={(e) => {
             e.preventDefault();
             void session.create(newFolder.trim(), name.trim());

@@ -9,6 +9,7 @@ use openform_processes::{Environment, Program};
 use serde_json::Value;
 
 use crate::folder::{Folder, elsewhere};
+use crate::gate::Asking;
 use crate::secret::{Secret, hide};
 
 /// Something that needs the user's yes. What cannot be shown whole cannot be
@@ -17,6 +18,7 @@ pub struct Wanted {
     title: String,
     reason: Option<String>,
     secrets: Vec<Secret>,
+    pub(crate) asking: Asking,
     pub(crate) what: Result<What, String>,
 }
 
@@ -58,6 +60,7 @@ impl Wanted {
             title: plain(title),
             reason: None,
             secrets: vec![],
+            asking: Asking::default(),
             what,
         }
     }
@@ -66,6 +69,14 @@ impl Wanted {
     #[must_use]
     pub fn because(mut self, reason: &str) -> Self {
         self.reason = Some(plain(reason));
+        self
+    }
+
+    /// Only until [`crate::Gate::withdraw`] is called with the same one. A permit
+    /// looks at it when it starts a program, and at nothing else.
+    #[must_use]
+    pub(crate) fn while_wanted(mut self, asking: &Asking) -> Self {
+        self.asking = asking.clone();
         self
     }
 

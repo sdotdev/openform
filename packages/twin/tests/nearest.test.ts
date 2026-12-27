@@ -67,18 +67,21 @@ describe("the nearest pair of solids", () => {
   });
 });
 
-it("hardly measures a bearing that swings through another", () => {
+// Out of 2,304 pairs. Without the sides that the last pose left, the first takes more than 80 for each pose.
+it.each([
+  ["swings through another", 41, 0.05, 2.8],
+  ["passes 0.5 mm from another, in larger steps", 70.5, 3, 6.5],
+])("hardly measures a bearing that %s", (_, away, step, most) => {
   const bearing = ring(48, 11, 15, 7).map((s) => body(s, "bearing"));
   const asked = vi.spyOn(RAPIER.Shape.prototype, "contactShape");
   const last: Remembered = { sides: new Map() };
   const start: Pose = { at: [40, 0, 0], turn: [0, 0, 0, 1] };
-  const other: Pose = { at: [0, 41, 0], turn: [0, 0, 0, 1] };
+  const other: Pose = { at: [0, away, 0], turn: [0, 0, 0, 1] };
   let steps = 0;
-  for (let at = 45; at < 135; at += 0.05, steps++) {
+  for (let at = 45; at < 135; at += step, steps++) {
     measure(bearing, after(about([0, 0, 0], [0, 0, 1], at), start), bearing, other, last);
   }
   const each = asked.mock.calls.length / steps;
   asked.mockRestore();
-  // Out of 2,304 pairs. Without the sides that the last pose left, it is more than 80.
-  expect(each).toBeLessThan(2.8);
+  expect(each).toBeLessThan(most);
 });

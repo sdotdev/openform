@@ -20,7 +20,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className="h-full overflow-auto bg-background p-3 focus-visible:-outline-offset-2"
+      className="h-full overflow-auto p-3 focus-visible:-outline-offset-2"
     >
       {children}
     </section>
@@ -353,5 +353,5 @@ export const PANELS = [
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
   { id: "view3d", title: "3D", view: when(View3dPanel) },
   { id: "run", title: "Run", view: when(RunPanel) },
-  { id: "session", title: "Session", view: when(SessionPanelView) },
+  { id: "session", title: "Ask an agent", view: when(SessionPanelView) },
 ] as const;

@@ -4,6 +4,8 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use base64::prelude::*;
+use openform_contracts::artifact::Content;
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
 };
@@ -135,6 +137,17 @@ impl Core {
                 let closed = all.remove(&project_id).ok_or_else(not_open)?;
                 closed.recorder.close();
                 Ok(Answer::Done)
+            }
+            Command::ReadResult {
+                project_id,
+                result,
+                path,
+            } => self.with(&project_id, |store| {
+                let bytes = store.read_result(&result, &path)?;
+                Ok(Answer::File(content(bytes)))
+            }),
+            Command::ReadShapes { project_id } => {
+                self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
             Command::Connect { .. }
@@ -288,6 +301,13 @@ impl Core {
     }
 }
 
+/// As text when it is text, because that is shorter and can be read.
+fn content(bytes: Vec<u8>) -> Content {
+    String::from_utf8(bytes)
+        .map(Content::Text)
+        .unwrap_or_else(|e| Content::Base64(BASE64_STANDARD.encode(e.as_bytes())))
+}
+
 fn insert(
     all: &mut HashMap<ProjectId, OpenProject>,
     id: ProjectId,
@@ -325,6 +345,7 @@ fn not_open() -> CommandError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::folder::tests::{copy, fixture};
     use openform_contracts::command::Reply;
     use openform_contracts::project::OpenedProject;
     use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
@@ -361,18 +382,6 @@ mod tests {
     fn open(folder: &Path) -> Command {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
-        }
-    }
-
-    fn copy(from: &Path, to: &Path) {
-        for list in ["", "parts", "materials", "requirements", "tasks"] {
-            let Ok(entries) = fs::read_dir(from.join(list)) else {
-                continue;
-            };
-            fs::create_dir_all(to.join(list)).unwrap();
-            for entry in entries.map(Result::unwrap).filter(|e| e.path().is_file()) {
-                fs::copy(entry.path(), to.join(list).join(entry.file_name())).unwrap();
-            }
         }
     }
 
@@ -558,6 +567,44 @@ mod tests {
             [Notice::Moved { from }]
         );
         assert_eq!(opened(&core, open(&three)).notices, []);
+    }
+
+    #[test]
+    fn a_file_comes_as_text_only_when_it_is_text() {
+        assert_eq!(
+            content(b":00000001FF\n".to_vec()),
+            Content::Text(":00000001FF\n".into())
+        );
+        assert_eq!(content(vec![0xff]), Content::Base64("/w==".into()));
+    }
+
+    /// What the Run panel asks for.
+    #[test]
+    fn firmware_and_shapes_can_be_asked_for() {
+        let dir = TempDir::new().unwrap();
+        let arm = dir.path().join("arm");
+        copy(&fixture("v2"), &arm);
+        let core = Core::new(dir.path().join("data"));
+        let project = opened(&core, open(&arm)).project;
+        let project_id = project.manifest.id;
+        for board in &project.simulations[0].boards {
+            let result = board.firmware.clone();
+            let mut all = project.artifacts.iter();
+            let firmware = all.find(|a| a.id == result.artifact_id).unwrap();
+            let read = Command::ReadResult {
+                project_id: project_id.clone(),
+                path: firmware.versions[result.version as usize - 1].files[0]
+                    .path
+                    .clone(),
+                result,
+            };
+            let Ok(Answer::File(Content::Text(hex))) = ask(&core, read) else {
+                panic!("no text");
+            };
+            assert!(hex.starts_with(':') && hex.trim_end().ends_with(":00000001FF"));
+        }
+        let shapes = Command::ReadShapes { project_id };
+        assert_eq!(ask(&core, shapes), Ok(Answer::Shapes(vec![])));
     }
 
     #[test]

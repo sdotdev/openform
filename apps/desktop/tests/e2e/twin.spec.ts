@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore } from "./fake-core";
+import { tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
@@ -45,7 +46,6 @@ async function open(page: Page, supply?: Supply, core: Core = {}) {
 
 const loaded = (page: Page, part: string) =>
   page.evaluate((part) => performance.getEntriesByType("resource").some((e) => e.name.includes(part)), part);
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 const time = async (page: Page) => Number((await page.getByTestId("time").textContent())?.match(/time ([\d.]+)/)?.[1]);
 const drawn = (page: Page) => page.locator("canvas").getAttribute("data-drawn").then(Number);
 
@@ -73,20 +73,22 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await tab(page, "3D");
   const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
-  await expect(pieces.filter({ hasText: "Uno" })).toContainText("no shape yet");
+  await expect(pieces.filter({ hasText: "Uno" })).toContainText("no 3D shape yet");
   await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 2 of 8 pieces/);
 });
 
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
   await tab(page, "3D");
-  await expect(page.getByText("Nothing to draw: no placed piece has a shape yet.")).toBeVisible();
-  await expect(page.getByText("no shape yet", { exact: true })).toHaveCount(8);
+  await expect(page.getByText("Nothing to draw: no placed piece has a 3D shape yet.")).toBeVisible();
+  await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 
 test("a core that cannot supply firmware has no Run panel", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("tab", { name: "3D", exact: true })).toBeVisible();
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await expect(stages.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
+  await tab(page, "3D");
   await expect(page.getByRole("tab", { name: "Run", exact: true })).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("option", { name: "Show 3D" })).toBeVisible();
@@ -140,6 +142,12 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
+  // A problem can be picked, and its parts are lit until it is picked again.
+  const find = page.getByRole("button", { name: /^Show .*Arm.* in 3D$/ }).first();
+  await find.click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", /arm/);
+  await find.click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", "");
   // Once the run is over its worker has ended, so Reset goes back to the records,
   // where nothing has been checked for contact.
   await page.getByLabel("Speed").selectOption("4");
