@@ -32,6 +32,7 @@ export class CadProblem extends Error {
 interface Waiting {
   message: ToCad;
   seconds: number;
+  slow: string | undefined;
   done(answer: Result<JobName>): void;
   failed(problem: CadProblem): void;
 }
@@ -65,13 +66,19 @@ export class CadClient {
     return this.#engine_mb;
   }
 
-  /** Jobs run one after another. `seconds` counts from when this one begins. */
-  run<N extends JobName>(job: Extract<Job, { job: N }>, seconds = 60, stop?: AbortSignal): Promise<Result<N>> {
+  /** Jobs run one after another. `seconds` counts from when this one begins, and `slow` is what to say after that. */
+  run<N extends JobName>(
+    job: Extract<Job, { job: N }>,
+    seconds = 60,
+    stop?: AbortSignal,
+    slow?: string,
+  ): Promise<Result<N>> {
     if (this.#closed) return Promise.reject(new CadProblem("stopped", "The CAD engine was closed."));
     return new Promise((done, failed) => {
       const waiting: Waiting = {
         message: { ...job, id: ++this.#count } as ToCad,
         seconds,
+        slow,
         done: (answer) => {
           stop?.removeEventListener("abort", cancel);
           (done as Waiting["done"])(answer);
@@ -139,9 +146,10 @@ export class CadClient {
       if (data.say === "loading") return this.#load();
       if (data.say === "started") {
         const text =
-          now.message.job === "build"
+          now.slow ??
+          (now.message.job === "build"
             ? `The code of this part took longer than ${now.seconds} seconds and was stopped. It may never end, or the part may have too much detail.`
-            : `The CAD engine was stopped, because this took longer than ${now.seconds} seconds. The part may have too much detail, or its file may be damaged.`;
+            : `The CAD engine was stopped, because this took longer than ${now.seconds} seconds. The part may have too much detail, or its file may be damaged.`);
         this.#timer = setTimeout(() => this.#end("too_slow", text), now.seconds * 1000);
         return;
       }
