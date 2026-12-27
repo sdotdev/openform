@@ -213,6 +213,17 @@ function Remove({ part, folder, cad }: { part: Part; folder: string | undefined;
   );
 }
 
+export const OldWeight = () => (
+  <div>
+    <Status tone="warn">Weight out of date</Status>
+    <p className="text-muted-foreground">It was worked out from an earlier shape.</p>
+  </div>
+);
+
+/** Whether the weight in the part's record belongs to an earlier shape than this one. */
+export const isOldWeight = (part: Part, shape: Shape | undefined) =>
+  shape?.read === "done" && !weighsThis(part.mass, shape.shape);
+
 function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: CadState; readOnly: boolean }) {
   const { opened } = useProject();
   const { project } = opened;
@@ -223,7 +234,7 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
   const mine = state.work?.partId === part.id;
   // While it is made again it is out of date for a moment, which says nothing new.
   const read = !mine && shape?.read === "done" ? shape : undefined;
-  const oldWeight = read !== undefined && !weighsThis(part.mass, read.shape);
+  const oldWeight = isOldWeight(part, read);
   const again = source && !mine && (!made || shape?.read === "failed" || read?.late || oldWeight);
   return (
     <div className="grid gap-2">
@@ -237,12 +248,7 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
       )}
       <Progress cad={cad} state={state} partId={part.id} />
       <Weight project={project} part={part} choose="Choose what it is made of below." />
-      {oldWeight && (
-        <div>
-          <Status tone="warn">Weight out of date</Status>
-          <p className="text-muted-foreground">It was worked out from an earlier shape.</p>
-        </div>
-      )}
+      {oldWeight && <OldWeight />}
       {made && !readOnly && (
         <Suspense fallback={<p className="text-muted-foreground">Loading the materials…</p>}>
           <MadeOf part={part} project={project} choose={(material) => cad.madeOf(part.id, material)} />

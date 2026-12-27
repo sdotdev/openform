@@ -8,7 +8,7 @@ import { DockContext } from "../NextStep";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
 import { filesOf, isCode } from "./files";
-import { Progress, ShapeOf, Weight } from "./PartsPanel";
+import { isOldWeight, OldWeight, Progress, ShapeOf, Weight } from "./PartsPanel";
 
 export function Picked({ piece, close }: { piece: Instance; close: () => void }) {
   const { opened } = useProject();
@@ -20,6 +20,7 @@ export function Picked({ piece, close }: { piece: Instance; close: () => void })
   if (!part) return null;
   const { source, made } = filesOf(project, part.id);
   const shape = state?.shapes[part.id];
+  const busy = state?.work?.partId === part.id;
   const pieces = project.instances.filter((i) => i.part_id === part.id).length;
   const sizes = source && isCode(source.cad.path) && shape?.read === "done" ? (shape.shape.sizes ?? []) : undefined;
   return (
@@ -42,8 +43,9 @@ export function Picked({ piece, close }: { piece: Instance; close: () => void })
           </Button>
         </div>
       </div>
-      {made && <ShapeOf shape={shape} busy={state?.work?.partId === part.id} />}
+      {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
+      {!busy && isOldWeight(part, shape) && <OldWeight />}
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}
