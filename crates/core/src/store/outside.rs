@@ -270,11 +270,12 @@ impl ProjectStore {
     /// It goes on when another window may have some at work.
     pub fn last_look(&mut self) -> Result<(), ProjectError> {
         self.catch_up(true)?;
-        self.judge_buying(true)?;
+        let is_alone = self.guard.watch.as_mut().is_none_or(Watch::is_alone);
+        self.judge_buying(is_alone)?;
+        if !is_alone {
+            return Ok(());
+        }
         if let Some(watch) = &mut self.guard.watch {
-            if !watch.is_alone() {
-                return Ok(());
-            }
             watch.end().at(WATCHED)?;
         }
         self.guard.watch = None;
