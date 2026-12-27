@@ -16,11 +16,12 @@ An agent works in the project's own folder, so it can write `parts/arm.json` its
 - **Without that copy no agent starts.** If it cannot be read or written, the start stops with the reason. If it is found damaged when a project opens after a crash, it is moved aside as `.damaged`, and the user is told to look at their goals and figures themselves, because otherwise they could never open the project again. While an agent works, openform goes by what it knows itself and writes the copy again. If it cannot, the agent is ended.
 - **Two windows:** when another one takes the project over, it goes on judging until the agents of the first have ended.
 - **A copy of a project has its own list** of what was put aside. A project that was moved, or that got a new id, keeps its list.
+- **`buying.json` is no record, and has rules of its own.** Every choice of the user goes back: the currency, the country, the number to make, each line, and the offer that was taken. So does an offer that the user brought or took. New lines and offers are taken as proposals, `brought_by: outside`, whatever they say of themselves, and nothing in them counts until the user says so. An agent may correct or withdraw a proposal that nobody took. When something went back, the file as it was found is in `.openform/kept`, and the user is told. The list as it was is in the same copy, so a crash changes nothing here either. A list that cannot be read may still be on its way, so it is put back only once no agent works.
 - **An agent of a crew is not affected.** It works in a copy (0012), and what it did comes in through the merge, which has the same rules.
 
 ## Contracts
 
-New: the supplier `outside`, the event `changes.set_aside`, the notice `set_aside`, the commands `list_set_aside`, `take_set_aside` and `drop_set_aside`, and `during` in `project.changed`. A file with `outside` cannot be read by an older openform.
+New: the supplier `outside`, the event `changes.set_aside`, the notice `set_aside`, the commands `list_set_aside`, `take_set_aside` and `drop_set_aside`, and `during` in `project.changed`. For the list: who brought an offer can be `outside`, and `notices` in what `read_buying` and `save_buying` give. A file with `outside` cannot be read by an older openform.
 
 ## Limits
 
@@ -28,7 +29,7 @@ New: the supplier `outside`, the event `changes.set_aside`, the notice `set_asid
 - A project that this openform can only show, because a newer one made it or another window has it, is shown as the files are, not judged.
 - If an agent damages one file of what was put aside, the list cannot be shown until that file is removed. The project itself can still be used.
 - 3,000 refused goals at once take some seconds, because each waits for the disk.
-- Only records are judged. The program code, CAD files and other files that an agent writes are its work. `buying.json` is not judged yet, so an agent could write a price there.
+- Only records are judged. The program code, CAD files and other files that an agent writes are its work. What the merge of a crew brings in `buying.json` is not judged yet, because it comes in as an ordinary file. `judge_buying` is there for that.
 - openform's own folder is outside the project. An agent that the user allows to write there could change the copy. The gate (0010) asks before that, where the program asks.
 - A process that left its group and goes on after the agent has ended is not waited for. What it writes then counts as the user's.
 - While an agent works, or after a crash then, the project's id cannot be changed in `openform.json`: openform puts it back and says so, because otherwise a new id would hide what was there before. So another project that is put in the same folder by hand just then is judged as a change of the first one.

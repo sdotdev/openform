@@ -350,24 +350,17 @@ impl Core {
         offer: &str,
         shown: &str,
     ) -> Result<String, CommandError> {
-        let project_id = project_id.clone();
-        let found = self.run(&CommandId::new(), Command::ReadBuying { project_id })?;
-        let Answer::Buying(buying) = found else {
-            unreachable!("read_buying answers with the list");
-        };
-        let link = buying
-            .list
-            .into_iter()
-            .flat_map(|list| list.items)
-            .flat_map(|item| item.offers)
-            .find(|o| o.id == offer)
-            .map(|o| o.link)
-            .ok_or_else(|| CommandError {
-                code: ErrorCode::NotFound,
-                message: "That offer is not in the list any more.".into(),
-                next_step: "Read the list again.".into(),
-                conflicts: vec![],
-            })?;
+        let mut found = None;
+        self.with(project_id, |store| {
+            found = store.offer_link(offer)?;
+            Ok(Answer::Done)
+        })?;
+        let link = found.ok_or_else(|| CommandError {
+            code: ErrorCode::NotFound,
+            message: "That offer is not in the list any more.".into(),
+            next_step: "Read the list again.".into(),
+            conflicts: vec![],
+        })?;
         if link != shown {
             return Err(CommandError {
                 code: ErrorCode::Conflict,

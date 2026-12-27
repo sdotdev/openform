@@ -246,3 +246,19 @@ test("an agent is asked for prices, and its answer is taken when the turn ends",
   const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
   expect(found.violations).toEqual([]);
 });
+
+test("what an agent may have written is a proposal, and what was put back is said", async ({ page }) => {
+  const proposed = structuredClone(buying);
+  for (const offer of proposed.list?.items[0]?.offers ?? []) offer.brought_by = { who: "outside" };
+  proposed.notices = [{ notice: "kept_aside", file: "buying.json", kept_at: ".openform/kept/1/buying.json" }];
+  // The core never counts such an offer before the user takes it.
+  const line = proposed.tally.lines[0];
+  if (line) line.cost = { from: "unknown", reason: "No offer is taken yet." };
+  await open(page, { buying: proposed });
+  await expect(page.getByText("Added in the file while an agent was working")).toBeVisible();
+  await expect(page.getByText(/buying\.json held changes that openform did not make/)).toBeVisible();
+  // Its link opens like any other: only by a click, on a button that names the shop.
+  await expect(page.getByRole("button", { name: "Open shop.example" })).toBeVisible();
+  await page.getByRole("button", { name: "Take this one" }).click();
+  await expect.poll(async () => (await saved(page))?.list?.items[0]?.chosen).toBe("o");
+});

@@ -1461,6 +1461,42 @@ fn the_first_reading_after_an_agent_ended_is_judged_and_no_later_one() {
     assert_eq!(aside(&core, &project).len(), 1);
 }
 
+/// The user's list, and what an agent writes over it.
+#[test]
+fn an_agent_does_not_choose_what_the_user_buys() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let read = || {
+        let project_id = project.clone();
+        match ask(&core, Command::ReadBuying { project_id }).unwrap() {
+            Answer::Buying(buying) => buying,
+            other => panic!("{other:?}"),
+        }
+    };
+    let list =
+        |units: u32| format!(r#"{{"format":1,"currency":"GBP","units":{units},"items":[]}}"#);
+    let file = bench.arm().join("buying.json");
+    fs::write(&file, list(3)).unwrap();
+    busy(&core, &bench, &project);
+    fs::write(&file, list(1)).unwrap();
+    // Asking for a link shows nothing, so what was put back is said later.
+    core.offer_link(&project, "o", "https://shop.example")
+        .unwrap_err();
+    let found = read();
+    assert_eq!(found.list.unwrap().units, 3);
+    assert!(matches!(&found.notices[..], [Notice::KeptAside { .. }]));
+
+    // The change after the last question is judged when the project is closed.
+    fs::write(&file, list(1)).unwrap();
+    let project_id = project.clone();
+    ask(&core, Command::CloseProject { project_id }).unwrap();
+    bench.project(&core);
+    assert_eq!(read().list.unwrap().units, 3);
+    fs::write(&file, list(5)).unwrap();
+    assert_eq!(read().list.unwrap().units, 5);
+}
+
 #[test]
 fn a_crash_of_openform_lets_nothing_through() {
     let bench = Bench::new();
@@ -1673,6 +1709,13 @@ fn offers_that_an_agent_looks_for_come_in_as_proposals() {
     );
     // A proposal: the line still has no price.
     assert_eq!(taken.buying.tally.unpriced, 1);
+    // It was written as openform writes, so while the agent is at work it keeps
+    // the agent's name and is not judged as a change from outside.
+    let project_id = project.clone();
+    let Ok(Answer::Buying(again)) = ask(&core, Command::ReadBuying { project_id }) else {
+        panic!("no list")
+    };
+    assert_eq!(again.list, taken.buying.list);
 
     // A list of prices after a look through local files only is not one.
     let project_id = project.clone();

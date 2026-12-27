@@ -182,6 +182,96 @@ struct Line<'a> {
 }
 
 /// What the user wants to pay in, and where it is to go.
+/// What becomes of a list that changed while an agent was at work, and whether something
+/// in it was refused. A choice of the user's stays as it was, and so does an offer of
+/// theirs or one that they took. A new offer is a proposal, whatever it says of itself.
+pub fn judged(before: Option<&BuyingList>, written: &BuyingList) -> (BuyingList, bool) {
+    let none = BuyingList {
+        items: vec![],
+        ..written.clone()
+    };
+    let before = before.unwrap_or(&none);
+    let proposed = |offer: &Offer| Offer {
+        brought_by: BroughtBy::Outside,
+        ..offer.clone()
+    };
+    let mut items = Vec::new();
+    for item in &before.items {
+        let mut item = item.clone();
+        if let Some(now) = written.items.iter().find(|i| i.id == item.id) {
+            let (chosen, old) = (item.chosen.take(), std::mem::take(&mut item.offers));
+            let is_new = |o: &&Offer| !old.iter().any(|old| old.id == o.id);
+            let new: Vec<Offer> = now.offers.iter().filter(is_new).map(proposed).collect();
+            for offer in old {
+                let is_theirs =
+                    offer.brought_by == BroughtBy::User || chosen.as_ref() == Some(&offer.id);
+                let found = now.offers.iter().find(|o| o.id == offer.id);
+                match found {
+                    // An agent may correct what is only a proposal, or withdraw it.
+                    Some(now) if !is_theirs && !is_same(now, &offer) => {
+                        item.offers.push(proposed(now));
+                    }
+                    None if !is_theirs => {}
+                    _ => item.offers.push(offer),
+                }
+            }
+            item.offers.extend(new);
+            item.chosen = chosen;
+        }
+        items.push(item);
+    }
+    for item in &written.items {
+        if !before.items.iter().any(|old| old.id == item.id) {
+            items.push(BuyingItem {
+                // That the user has it, or what their filament costs, is theirs to say.
+                supply: Supply::Bought,
+                chosen: None,
+                offers: item.offers.iter().map(proposed).collect(),
+                ..item.clone()
+            });
+        }
+    }
+    let new = BuyingList {
+        items,
+        ..before.clone()
+    };
+    let is_refused = said(&new, None) != said(written, Some(&new));
+    (new, is_refused)
+}
+
+fn is_same(a: &Offer, b: &Offer) -> bool {
+    let by = BroughtBy::Outside;
+    let a = Offer {
+        brought_by: by.clone(),
+        ..a.clone()
+    };
+    a == Offer {
+        brought_by: by,
+        ..b.clone()
+    }
+}
+
+/// The list in an order of its own. Where `like` has a proposal, who brought it makes no
+/// difference to the user.
+fn said(list: &BuyingList, like: Option<&BuyingList>) -> BuyingList {
+    let mut list = list.clone();
+    let offers = like.iter().flat_map(|l| &l.items).flat_map(|i| &i.offers);
+    let proposals: BTreeMap<&String, &BroughtBy> = offers
+        .filter(|o| o.brought_by != BroughtBy::User)
+        .map(|o| (&o.id, &o.brought_by))
+        .collect();
+    for item in &mut list.items {
+        for offer in &mut item.offers {
+            if let Some(by) = proposals.get(&offer.id) {
+                offer.brought_by = (*by).clone();
+            }
+        }
+        item.offers.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+    list.items.sort_by(|a, b| a.id.cmp(&b.id));
+    list
+}
+
 #[derive(Clone, Copy)]
 struct Wanted<'a> {
     currency: &'a str,
@@ -213,7 +303,9 @@ fn why_none(item: Option<&BuyingItem>, wanted: Wanted<'_>) -> &'static str {
         .filter(|o| o.brought_by == BroughtBy::User)
         .collect();
     let same: Vec<&&Offer> = own.iter().filter(|o| o.differs.is_none()).collect();
-    if own.is_empty() {
+    if own.is_empty() && item.is_some_and(|i| !i.offers.is_empty()) {
+        "Prices were found for it, and you have not taken one yet."
+    } else if own.is_empty() {
         "There is no price for it yet."
     } else if same.is_empty() {
         "Only something similar has been found."

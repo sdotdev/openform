@@ -39,10 +39,10 @@ packing up.
 
 ## Who brought an offer
 
-An offer that an agent brought is a proposal, and counts only once the user takes it. Until openform
-runs agents for this (step 3), it cannot tell who wrote the file, so step 3 has to take proposals
-through the core and mark them there, and decide what a merge of an agent's work may change in
-`buying.json`.
+An offer that an agent brought is a proposal, and counts only once the user takes it. openform cannot
+tell who wrote the file, so whatever appears in it while an agent works is a proposal too, and the
+user's choices stay as they were (0024). Step 3 has to take proposals through the core and mark them
+there, and decide what a merge of an agent's work may change in `buying.json`.
 
 ## Looking for offers
 
