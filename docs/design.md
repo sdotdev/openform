@@ -19,6 +19,14 @@ Colour belongs to agents and to status. Material colours in the 3D view are mixe
 
 The pieces are in `packages/ui/src/drawing.tsx`: `Dimension`, `Vector`, `Ground`. Add a piece there when a second screen needs it.
 
+## Surfaces and controls
+
+A black blueprint grid lies under everything. Each group of panels is one lightly frosted sheet (`--glass`) on it. Buttons are keys: square, with a lower edge (`--bevel`) that goes in when pressed. Keep the frost to these sheets, so that it stays cheap and quiet.
+
+## Stages
+
+The workspace is four stages in the order of the work: Plan, Build, Test, Agents (`STAGES` in `apps/desktop/src/dock.ts`). Each shows only its own panels. A new panel belongs to one stage, or to two where it serves both, as 3D does.
+
 ## Words
 
 One main action on a screen. Plain words, and no symbol without its name where a value is shown. An empty screen says what to do next. Detail appears on selection or on request.

@@ -70,14 +70,14 @@ test("a core that keeps no events shows nothing about agents", async ({ page }) 
 test("the agent map loads when first shown, and leaves the page when hidden", async ({ page }) => {
   await start(page, { events: "all" });
   await create(page);
-  await expect(page.getByRole("tab", { name: "Agents" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
   await command(page, "Show Agents");
   await expect(page.locator("#panel-agents")).toBeFocused();
   await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(true);
-  await command(page, "Show Tasks");
+  await command(page, "Show Brief");
   await expect(page.locator(".react-flow")).toHaveCount(0);
 });
 
@@ -121,8 +121,8 @@ test("panels move by keyboard, and stay moved after a restart", async ({ page })
   await create(page);
   const left = async (id: string) => (await page.locator(`#panel-${id}`).boundingBox())?.x ?? Number.NaN;
   await command(page, "Show Requirements");
-  await command(page, "Move this panel right");
-  await expect.poll(() => left("requirements")).toBeGreaterThan(await left("brief"));
+  await command(page, "Move this panel left");
+  await expect.poll(() => left("requirements")).toBeLessThan(await left("brief"));
   const at = await left("requirements");
 
   await page.reload();
@@ -133,7 +133,7 @@ test("panels move by keyboard, and stay moved after a restart", async ({ page })
 
   await command(page, "Reset the layout");
   await command(page, "Show Requirements");
-  await expect.poll(() => left("requirements")).toBeLessThan(at);
+  await expect.poll(() => left("requirements")).toBeGreaterThan(at);
 });
 
 test("a read-only project says why, and cannot be typed in", async ({ page }) => {
@@ -280,4 +280,20 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
     }),
   );
   expect(over).toHaveLength(0);
+});
+
+test("each stage shows only its own panels, and is remembered", async ({ page }) => {
+  await start(page);
+  await create(page);
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
+  await expect(page.getByRole("tab")).toHaveText(["Brief", "Requirements"]);
+  await stages.getByRole("button", { name: "Build" }).press("Enter");
+  await expect(page.getByRole("tab")).toHaveText(["Parts", "Materials", "3D"]);
+  await page.getByRole("button", { name: "Close project" }).click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(stages.getByRole("button", { name: "Build" })).toHaveAttribute("aria-current", "step");
+  await accessible(page);
 });

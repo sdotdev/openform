@@ -67,6 +67,39 @@
   }
 }
 
+/* The blueprint: a fine grid with a heavier line every fifth square. */
+body {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:
+    24px 24px,
+    24px 24px,
+    120px 120px,
+    120px 120px;
+  background-attachment: fixed;
+}
+
+/* A frosted sheet over the blueprint. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* Buttons are keys: square, with a lower edge that goes in when pressed. */
+[data-slot="button"] {
+  border-radius: 3px;
+  letter-spacing: 0.01em;
+}
+[data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]) {
+  border-color: var(--input);
+  box-shadow: inset 0 -2px 0 var(--bevel);
+}
+[data-slot="button"]:not(:disabled):active {
+  box-shadow: none;
+}
+
 /* One visible focus ring everywhere. Unlayered so component classes cannot remove it. */
 :focus-visible {
   outline: 2px solid var(--ring) !important;
