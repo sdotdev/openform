@@ -53,7 +53,7 @@ async function open(page: Page, events: Partial<Event>[], panel: string) {
 }
 
 test("an agent is stopped from its details, with its own session", async ({ page }) => {
-  const problems = await open(page, story, "Agents");
+  const problems = await open(page, story, "Team");
   await page.getByRole("button", { name: /Ann/ }).first().click();
   await page.getByRole("button", { name: "Stop Ann" }).press("Enter");
   await expect(page.getByRole("button", { name: "Stopping Ann" })).toBeVisible();
@@ -63,7 +63,7 @@ test("an agent is stopped from its details, with its own session", async ({ page
 });
 
 test("a change is read from the core, and the timeline can show one agent", async ({ page }) => {
-  await open(page, [...story, ...later], "Agents");
+  await open(page, [...story, ...later], "Team");
   await page.getByRole("button", { name: /Ann/ }).first().click();
   await page.locator("summary", { hasText: "Changes" }).click();
   await page.locator("summary", { hasText: "a.txt" }).click();

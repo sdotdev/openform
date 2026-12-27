@@ -1148,3 +1148,37 @@ fn text_that_cannot_be_seen() {
     assert_eq!(asked.title, r"Check\u{202e}");
     assert_eq!(asked.details.reason.unwrap(), r"no\u{2066}thing\u{a}much");
 }
+
+/// The button that downloads an engine needs no second question, so nothing but
+/// a download may pass through it.
+#[test]
+fn a_button_allows_a_download_and_nothing_else() {
+    let desk = Desk::new();
+    let context = Context::default();
+    let program = ExactProgram {
+        name: "tool".into(),
+        version: "1.0".into(),
+        sha256: "a".repeat(64),
+    };
+    let wanted = Wanted::install(
+        "Fetch",
+        std::slice::from_ref(&program),
+        &[("example.com", 443)],
+    );
+    let permit = desk.gate.fetch_by_hand(&context, wanted).unwrap();
+    assert!(permit.program(&program).is_ok());
+    assert!(permit.host("example.com", 443).is_ok());
+    assert!(permit.host("example.org", 443).is_err());
+    assert_eq!(desk.closed(), [(ApprovalOutcome::Allowed, None)]);
+
+    let mine = desk.folder("mine");
+    for wanted in [
+        Wanted::write("Save", &[&mine]),
+        Wanted::network("Call", &[("example.com", 443)]),
+        Wanted::device("Flash", &["COM3"]),
+    ] {
+        let refused = desk.gate.fetch_by_hand(&context, wanted);
+        assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
+    }
+    assert_eq!(desk.closed().len(), 1);
+}
