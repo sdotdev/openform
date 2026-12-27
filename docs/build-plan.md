@@ -18,7 +18,7 @@ These need you:
 
 - [x] Say go, and allow the lead to merge work into the main branch once it passes tests and review. Given on 27 December 2026.
 - [x] Allow the lead to continue with its recommended look if you have not replied. Given on 27 December 2026. You can change it later.
-- [ ] Confirm the Apache-2.0 licence. It also matters for ChatGPT sign-in, which OpenAI currently opens to open-source projects.
+- [x] Confirm the Apache-2.0 licence. Given on 27 December 2026. It also matters for ChatGPT sign-in, which OpenAI currently opens to open-source projects.
 - [ ] Pick the AI accounts for live tests in Phase 2. Sign-ins happen on your Windows laptop, with you there.
 - [ ] Optional: add test keys with a low spending cap for OpenAI, Gemini and xAI as network secrets in the project’s environment settings, never in chat. Agents can then test those three while you are away. Claude is best tested on your laptop.
 - [ ] Later: an Arduino Uno, a servo and a USB cable for the real board tests, and signing accounts before release.
@@ -144,6 +144,22 @@ How the app stays inside them:
 - Engines are shared between projects, never copied into each one.
 
 AI programs are made by other companies and use their own memory. openform shows that separately and limits how many run.
+
+## Real materials
+
+Every part has a material, and the material changes what openform calculates. The library covers construction materials (steel, aluminium, timber, plywood, concrete, brick, glass, acrylic), engineering plastics, rubber, fasteners and 3D printing filament and resin.
+
+- **Each material records:** density, stiffness, strength, stretch before breaking, friction, thermal expansion, the temperature where it softens, and direction where it matters, such as wood grain or print layers. Finish and typical forms, such as sheet sizes, are included.
+- **Every number has a source, a date, a unit and a range.** A brand's own datasheet beats a generic value, and a user's measurement beats both. A missing number is shown as unknown, never filled in with a guess.
+- **3D prints are not solid blocks.** Weight comes from walls, top and bottom layers, infill, supports and filament density. Once the part is sliced, the slicer's figure replaces the estimate. Strength across layers is treated as weaker than along them.
+- **Whole products add up.** Bought parts such as motors, batteries and screws carry their own measured or datasheet mass, so total weight, centre of gravity and moment of inertia are real.
+- **The twin uses it.** Gravity, friction and inertia come from the materials. A servo whose torque is too small stalls or slows, and the app says why.
+- **Agents use it.** They compare materials on weight, strength, heat, cost and how the part will be made, and changing a material marks weight, motion, cost and packaging checks as out of date.
+- **Users can add their own,** weigh a real part to correct it, or import a datasheet and confirm each value.
+
+Strength results are estimates that help a design along. openform labels them so, and never presents them as approval for a building, a vehicle or anything where failure could hurt someone.
+
+Material data comes only from sources whose licence allows reuse, and each source is credited. Community filament databases and FreeCAD's material library are candidates, once their licences are confirmed.
 
 ## The agent team
 
@@ -275,8 +291,9 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.3 | Task graph and work copies | Crew engine | Three agents work at once and a deliberate conflict is caught |
 | 2.4 | Model choice and limits | Crew engine | A limited provider hands over only to an approved fallback |
 | 2.5 | Crew on screen | Crew visuals | Map, timeline and cursors match the recorded events |
-| 2.6 | Uno twin | Living twin | Servo, button, light, dial, screen and motor models pass known answers |
+| 2.6 | Uno twin | Living twin | Servo, button, light, dial, screen and motor models pass known answers, and a servo with too much weight stalls at the calculated load |
 | 2.7 | Artifacts and versions | Foundation, App shell | Changing a source marks everything that depends on it as out of date |
+| 2.8 | Materials and real weight | CAD, Living twin | Known shapes in at least 40 sourced materials give the calculated mass, centre of gravity and inertia, and a printed part's estimate is checked against a slicer |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |
@@ -314,6 +331,7 @@ Every feature is tested at the lowest level that can prove it, then again inside
 | Crew | Order, conflicts, refusal, stop and recovery | Scripted fake agents | Every change |
 | Twin | Simulated parts match known answers | Reference firmware with expected pin timings | Every change to the twin |
 | CAD | Size, volume and overlap within a stated tolerance | Known shapes, STEP and STL round trips | Every change to CAD |
+| Materials | Mass, balance and motor load are right, and every value has a source | Hand calculations, slicer results and range checks | Every change to CAD, materials or the twin |
 | Whole app | A person’s path works in the installed app | [WebdriverIO’s Tauri service](https://v2.tauri.app/develop/tests/webdriver/) on Windows, macOS and Linux | Every merge |
 | Looks | Nothing shifted, overlapped or lost contrast | Screenshot comparison, then the design reviewer | Every visible change |
 | Security | Previews, paths, skills and secrets stay contained | Deliberate attacks kept as permanent tests | Every merge touching them |

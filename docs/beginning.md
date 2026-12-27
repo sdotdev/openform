@@ -1,6 +1,6 @@
 openform — Open-source AI product creation studio
 Full product vision, requirements and technical architecture
-Revision 1.2 · 27 December 2026 · Working name (not trademark-checked)
+Revision 1.3 · 27 December 2026 · Working name (not trademark-checked)
 From an idea to a complete, inspectable, editable and tested product — software, physical hardware, design, branding and packaging — in one visual workspace powered by the user's own AI agents.
 
 This is the target product, not a reduced MVP. The delivery sequence at the end exists to make the full vision achievable, not to remove features. Proposed technologies and integrations are architectural decisions, not claims that they have already been implemented or tested.
@@ -23,6 +23,11 @@ The owner asked for one complete install that uses only the disk space and memor
 - Only what it needs: engines start on demand, stop when idle, are shared between projects and can be removed in one click. Targets: first download 150 MB, installed 400 MB before extra engines, 350 MB memory when idle, 700 MB running the demo. Automated checks fail a build that exceeds them.
 - Still outside our control: signing in to each AI account, Apple's Xcode for iOS builds, and AI programs whose makers do not allow preinstalling. Those get a one-click Connect that fetches the maker's own program.
 - Consent stays: starting a project that needs an engine shows its name, size and licence once. Purchases, publishing and flashing a board keep their own approvals.
+
+Revision 1.3 decisions
+Agreed with the project owner on 27 December 2026. Where these differ from anything below, these win.
+- Licence: Apache-2.0 for openform's own code. This settles the licence item under "Decisions still to make".
+- Real materials: accurate mass, density and other properties, from construction materials to 3D printing filament, feed the design, the simulation and the agents' advice. The details are in "Real materials" in build-plan.md.
 
 1. Product thesis
 openform is a cross-platform, local-first desktop product engineering IDE. Conventional coding agents operate primarily on files and conversations; openform makes the product and its visual artifacts the primary interface. A user can describe an app, physical device, or combined hardware/software product, then work alongside specialist agents to design, implement, inspect, test and prepare it for release.
