@@ -26,7 +26,7 @@ export async function matchesScreen(name, { without = [] } = {}) {
     const moving = document.getAnimations().filter((each) => each.effect.getComputedTiming().endTime !== Infinity);
     await Promise.all(moving.map((each) => each.finished.catch(() => {})));
   });
-  for (const selector of without) await show(selector, "hidden");
+  for (const selector of without) await show(selector, "0");
   try {
     await compare(name);
   } finally {
@@ -34,14 +34,21 @@ export async function matchesScreen(name, { without = [] } = {}) {
   }
 }
 
-async function show(selector, visibility) {
+// Opacity, not visibility: a button inside fades its visibility over, and stays
+// in the picture until it is done.
+async function show(selector, opacity) {
   await $(selector).waitForExist();
   await browser.execute(
-    (where, how) => {
-      document.querySelector(where).style.visibility = how;
+    async (where, how) => {
+      document.querySelector(where).style.opacity = how;
+      // Two frames, so that the picture is not taken of what was drawn before.
+      await new Promise((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(drawn));
+        setTimeout(drawn, 500);
+      });
     },
     selector,
-    visibility,
+    opacity,
   );
 }
 

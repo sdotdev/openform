@@ -64,12 +64,12 @@ function environment(profile, port) {
  */
 async function inSession(port, work) {
   const sessions = `http://127.0.0.1:${port}/session`;
-  const send = (url, method, body) =>
+  const send = (url, method, body, limitMs = 15_000) =>
     fetch(url, {
       method,
       headers: { "content-type": "application/json" },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(limitMs),
     });
   const reply = await send(sessions, "POST", { capabilities: {} });
   if (!reply.ok) return undefined;
@@ -77,7 +77,7 @@ async function inSession(port, work) {
   const session = `${sessions}/${value.sessionId}`;
   try {
     return await work(async (script) => {
-      const answer = await send(`${session}/execute/sync`, "POST", { script, args: [] });
+      const answer = await send(`${session}/execute/sync`, "POST", { script, args: [] }, 2000);
       return (await answer.json()).value;
     });
   } finally {
@@ -97,7 +97,8 @@ async function assertNothingStored(run) {
   let keys = null;
   while (!Array.isArray(keys)) {
     if (Date.now() > until) throw new Error("The app never showed its first screen.");
-    keys = await run(STORED);
+    // A script sent while the page is still loading is never answered.
+    keys = await run(STORED).catch(() => null);
   }
   if (keys.length > 0) throw new Error(`A new profile starts with web storage that is not empty: ${keys.join(", ")}`);
 }
