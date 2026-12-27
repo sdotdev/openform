@@ -18,7 +18,8 @@ pub const HABITS: Habits = Habits {
     tool_name: "/name",
     // Its list of steps.
     harmless: &["update_steps"],
-    web: &[],
+    // It calls the kind of its search "search", as a look through files is called.
+    web: &["search_web"],
     must_ask: MUST_ASK,
     always_is_for_session: false,
     signs_in: None,

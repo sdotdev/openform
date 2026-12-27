@@ -1120,7 +1120,7 @@ impl Acp {
         if real.is_some_and(|name| is_name && self.habits.web.contains(&name)) {
             known.web = true;
         }
-        if known.web && known.kind == ToolKind::Other {
+        if known.web && matches!(known.kind, ToolKind::Other | ToolKind::Search) {
             known.kind = ToolKind::Web;
         }
         // The real command counts for more than what the agent calls it.

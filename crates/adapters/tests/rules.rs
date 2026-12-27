@@ -2554,12 +2554,15 @@ fn a_web_tool_is_told_from_a_look_through_files() {
             "fetch",
             ToolKind::Web,
         ),
+        // Antigravity has to ask for it, and may call its kind anything.
+        (Provider::Gemini, "search_web", "other", ToolKind::Web),
+        (Provider::Gemini, "search_web", "search", ToolKind::Web),
     ] {
         let mut talk = Talk::ready(provider);
         talk.prompt("t1");
         let mut outputs = talk.update(&json!({
             "sessionUpdate": "tool_call", "toolCallId": "c1", "status": "pending",
-            "kind": kind, "title": name,
+            "kind": kind, "title": name, "name": name,
         }));
         outputs.extend(talk.update(&json!({
             "sessionUpdate": "tool_call_update", "toolCallId": "c1",
