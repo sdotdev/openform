@@ -24,11 +24,13 @@ export function App({
   ask,
   onBatch,
   pickFolder,
+  projectsFolder,
 }: {
   session: Session;
   ask: Ask;
   onBatch: OnBatch;
   pickFolder: PickFolder;
+  projectsFolder: () => Promise<string>;
 }) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [status, setStatus] = useState({ text: "Starting…", failed: false });
@@ -131,6 +133,7 @@ export function App({
             status={status}
             onRetry={hello}
             pickFolder={pickFolder}
+            projectsFolder={projectsFolder}
           />
         )}
       </main>

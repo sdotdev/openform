@@ -3,6 +3,7 @@ import { accept, type Proposal, readDatasheet } from "@openform/materials";
 import { Button, Input, Label, Textarea } from "@openform/ui";
 import { useState } from "react";
 import { useKept } from "../kept";
+import { Fold } from "./Fold";
 import { PROPERTY, today } from "./words";
 
 const select = "h-8 rounded-lg border border-input bg-background px-2";
@@ -78,10 +79,7 @@ export function Datasheet({ have, add }: { have: readonly Material[]; add: (mate
   };
 
   return (
-    <section aria-labelledby="datasheet" className="grid gap-2">
-      <h2 id="datasheet" className="font-medium">
-        Import a datasheet
-      </h2>
+    <Fold id="datasheet" title="Import a datasheet">
       <div className="grid gap-1.5">
         <Label htmlFor="sheet">Text copied from the datasheet</Label>
         <Textarea
@@ -179,6 +177,6 @@ export function Datasheet({ have, add }: { have: readonly Material[]; add: (mate
           {problem}
         </p>
       )}
-    </section>
+    </Fold>
   );
 }

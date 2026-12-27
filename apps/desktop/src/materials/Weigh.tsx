@@ -68,16 +68,13 @@ export function Weigh({
 
   return (
     <form
-      aria-labelledby="weigh"
+      aria-label="Correct by weighing"
       className="grid gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <h2 id="weigh" className="font-medium">
-        Correct by weighing
-      </h2>
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid gap-1.5">
           <Label htmlFor="weighed-part">Part</Label>

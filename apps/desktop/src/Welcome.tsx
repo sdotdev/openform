@@ -7,13 +7,28 @@ import type { Session, SessionState } from "./session";
 
 export type PickFolder = () => Promise<string | null>;
 
+/** A folder name from a project name, that every system takes. */
+const folderName = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    // What Windows refuses in a name, and spaces, which get in the way in a terminal.
+    .replace(/[<>:"/\\|?*\s]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "");
+
+/** `name` inside `folder`, with the separator that `folder` already uses. */
+const inside = (folder: string, name: string) =>
+  `${folder.replace(/[\\/]+$/, "")}${folder.includes("\\") ? "\\" : "/"}${name}`;
+
 function FolderField({
   id,
   label,
   value,
   onChange,
   pickFolder,
+  hint,
 }: {
+  hint?: string;
   id: string;
   label: string;
   value: string;
@@ -34,11 +49,23 @@ function FolderField({
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-2">
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" required />
+        <Input
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          autoComplete="off"
+          required
+        />
         <Button type="button" variant="outline" onClick={choose} aria-label={`Choose a folder: ${label}`}>
           Choose…
         </Button>
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
       <p role="alert" className="text-status-warn empty:hidden">
         {problem}
       </p>
@@ -53,7 +80,9 @@ export function Welcome({
   onRetry,
   pickFolder,
   returning,
+  projectsFolder,
 }: {
+  projectsFolder: () => Promise<string>;
   /** True when a project was just closed. */
   returning: boolean;
   session: Session;
@@ -68,7 +97,19 @@ export function Welcome({
   useEffect(() => {
     if (returning) title.current?.focus();
   }, []);
-  const [newFolder, setNewFolder] = useState("");
+  // Where the new project goes: a folder named after it, until the user types a path.
+  const [parent, setParent] = useState("");
+  const [typed, setTyped] = useState<string>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once.
+  useEffect(() => {
+    // Without an answer the field stays empty, and the user says where.
+    projectsFolder().then(
+      (folder) => setParent((now) => now || (folder ?? "")),
+      () => {},
+    );
+  }, []);
+  const slug = folderName(name);
+  const newFolder = typed ?? (parent && slug ? inside(parent, slug) : "");
   const [folder, setFolder] = useState("");
   const [recent, setRecent] = useState(readRecent);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when a project opens or closes.
@@ -105,8 +146,17 @@ export function Welcome({
             id="new-folder"
             label="Folder for the new project"
             value={newFolder}
-            onChange={setNewFolder}
-            pickFolder={pickFolder}
+            onChange={(folder) => setTyped(folder || undefined)}
+            pickFolder={async () => {
+              // The chosen folder is where the project's own folder goes.
+              const chosen = await pickFolder();
+              if (chosen) {
+                setParent(chosen);
+                setTyped(undefined);
+              }
+              return null;
+            }}
+            hint="Filled in from the name, and made if it is not there. Choose… picks where it goes."
           />
           <Button type="submit" disabled={state.busy !== undefined}>
             Create
