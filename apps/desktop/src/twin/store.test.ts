@@ -124,6 +124,50 @@ it("ends a run when a record it could be made from changes, and not for words", 
   expect(twin.getState().frame).toBeUndefined();
 });
 
+it("begins a run that was asked for just before the records changed, with the new ones", async () => {
+  const turned = (n: number) => ({
+    ...example,
+    manifest: { ...example.manifest, up: [0, n, 1] as [number, number, number] },
+  });
+  const said = () => latest().told.map((m) => m.say);
+  const twin = store();
+  // While its files are still being read.
+  void twin.start();
+  twin.use(turned(1));
+  await vi.waitFor(() => expect(said()).toEqual(["open", "run"]));
+  expect(workers).toHaveLength(1);
+  expect(latest().told[0]).toMatchObject({ setup: { project: turned(1) } });
+  // Once it is open, and before it has run.
+  latest().frame(0);
+  twin.use(turned(2));
+  await vi.waitFor(() => expect(workers).toHaveLength(2));
+  await vi.waitFor(() => expect(said()).toEqual(["open", "run"]));
+  expect(latest().told[0]).toMatchObject({ setup: { project: turned(2) } });
+  // One that was paused, or that has run, does not begin by itself.
+  twin.pause();
+  twin.use(turned(3));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(workers).toHaveLength(2);
+  await twin.start();
+  latest().frame(1, true);
+  twin.use(turned(4));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(workers).toHaveLength(3);
+  // Nor one that was at its end at once, or that could not begin.
+  await twin.start();
+  latest().frame(3);
+  twin.use(turned(5));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(workers).toHaveLength(4);
+  const read = vi.spyOn(supply, "firmware").mockRejectedValueOnce(new Error("No such file."));
+  await twin.start();
+  expect(twin.getState().error).toBe("No such file.");
+  read.mockRestore();
+  twin.use(turned(6));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(workers).toHaveLength(4);
+});
+
 it("pauses a run that nobody sees, even before its first running frame", async () => {
   const twin = new TwinStore(supply, () => {
     const worker = new Worker();
