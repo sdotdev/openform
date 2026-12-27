@@ -374,7 +374,11 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await page.goto("/");
   const folder = page.getByLabel("Folder for the new project", { exact: true });
   await page.getByLabel("Name").fill("Desk arm: 2");
-  await expect(folder).toHaveValue("/home/me/Documents/openform/desk-arm-2");
+  await expect(folder).toHaveValue("/home/me/openform/desk-arm-2");
+  // Names that Windows keeps for itself get a word in front.
+  await page.getByLabel("Name").fill("AUX");
+  await expect(folder).toHaveValue("/home/me/openform/project-aux");
+  await page.getByLabel("Name").fill("Desk arm: 2");
   await page.getByRole("button", { name: "Choose a folder: Folder for the new project" }).click();
   await expect(folder).toHaveValue("/work/chosen/desk-arm-2");
   await folder.fill("/elsewhere/arm");
