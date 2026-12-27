@@ -29,6 +29,7 @@ describe("a saved run", () => {
       interval: 500,
       timeoutMsg: "the servo never turned past 30°",
     });
-    await expect($("#panel-run [role=alert]")).not.toBeExisting();
+    // No error from the run. The panel also has an empty region that speaks of clashes.
+    await expect($("#panel-run p[role=alert]")).not.toBeExisting();
   });
 });
