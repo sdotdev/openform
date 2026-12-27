@@ -1,6 +1,7 @@
 /*
  * The crew's own colours. Everything else (background, text, borders, radius,
- * fonts) comes from the app's shadcn/ui variables.
+ * fonts) comes from the app's shadcn/ui variables, and status colours follow the
+ * app's --status-* ones when it has them.
  * tests/contrast.test.ts checks every pair, so change a value and run `npm test`.
  */
 :root {
@@ -15,9 +16,9 @@
   --crew-packaging: #b3810f;
   --crew-tester: #7f9413;
 
-  --crew-problem: #c8202f;
-  --crew-attention: #8f5a00;
-  --crew-good: #0d7a48;
+  --crew-problem: var(--status-clash, #c8202f);
+  --crew-attention: var(--status-warn, #8f5a00);
+  --crew-good: var(--status-ok, #0d7a48);
 }
 .dark {
   --crew-lead: #a88cff;
@@ -29,7 +30,7 @@
   --crew-packaging: #dba63a;
   --crew-tester: #a9bf38;
 
-  --crew-problem: #ff7a80;
-  --crew-attention: #f2b84b;
-  --crew-good: #56cf92;
+  --crew-problem: var(--status-clash, #ff7a80);
+  --crew-attention: var(--status-warn, #f2b84b);
+  --crew-good: var(--status-ok, #56cf92);
 }

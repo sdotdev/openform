@@ -31,7 +31,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
 
   const marks = drawings.map((d) => ({ ...d, ...shapeOf(d.drawing, surface) }));
   const items: ToPlace[] = [
-    ...marks.flatMap((m) => (m.drawing.text ? [{ id: `label-${m.id}`, outline: m.target, w: Math.min(210, 26 + m.drawing.text.length * 7.3), h: m.drawing.text.length * 7.3 > 184 ? 48 : 30, gap: 14 }] : [])),
+    ...marks.flatMap((m) => (m.drawing.text ? [{ id: `label-${m.id}`, outline: m.target, w: Math.min(214, 34 + m.drawing.text.length * 7.6), h: m.drawing.text.length * 7.6 > 180 ? 48 : 30, gap: 14 }] : [])),
     ...pointing.map((a) => ({ id: `agent-${a.id}`, outline: partOf(a.pointingAt!)!.outline, w: 156, h: 114, gap: 22 })),
   ];
   const area = {
@@ -40,7 +40,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
     w: surface.width - 16 - (inset?.left ?? 0) - (inset?.right ?? 0),
     h: surface.height - 16 - (inset?.top ?? 0) - (inset?.bottom ?? 0),
   };
-  const placed = placeAround(items, area, surface.parts.map((p) => p.outline), slots.current);
+  const placed = placeAround(items, area, surface.parts.map((p) => p.outline), slots.current, marks.filter((m) => m.drawing.type !== "outline").map((m) => m.target));
   useEffect(() => { slots.current = new Map([...placed].map(([id, p]) => [id, p.slot])); });
 
   return (

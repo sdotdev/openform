@@ -108,11 +108,12 @@ const REACH = [0, 34, 74, 124];
  * An item keeps its side while that side still works, so turning the view does
  * not make things jump about.
  */
-export function placeAround(items: readonly ToPlace[], area: Box, keepClear: readonly (readonly Pt[])[], before?: ReadonlyMap<string, number>): Map<string, Placed> {
+export function placeAround(items: readonly ToPlace[], area: Box, keepClear: readonly (readonly Pt[])[], before?: ReadonlyMap<string, number>, marks: readonly (readonly Pt[])[] = []): Map<string, Placed> {
   const out = new Map<string, Placed>();
   const taken: Box[] = [];
   const tips: Pt[] = [];
   const clear = keepClear.map(boxOf);
+  const drawn = marks.map((m) => ({ m, box: boxOf(m) }));
   for (const item of items) {
     const c = centreOf(item.outline);
     const own = boxOf(item.outline);
@@ -141,9 +142,11 @@ export function placeAround(items: readonly ToPlace[], area: Box, keepClear: rea
       }
       cost += (overlap(box, own) / size) * 300;
       for (const k of clear) cost += (overlap(box, k) / size) * 150;
+      // Never hide a drawing under someone else's label.
+      for (const { m, box: b } of drawn) if (m !== item.outline) cost += (overlap(roomy, { x: b.x - 4, y: b.y - 4, w: b.w + 8, h: b.h + 8 }) / ((b.w + 8) * (b.h + 8))) * 500;
       // A slight liking for above and to the side, where a pointer reads best.
       cost += d.y > 0 ? d.y * 14 : 0;
-      if (before?.get(item.id) === slot) cost -= 45;
+      if (before?.get(item.id) === slot) cost -= 120;
       if (cost < bestCost) {
         bestCost = cost;
         best = { box, slot, tip };

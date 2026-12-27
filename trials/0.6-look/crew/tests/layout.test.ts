@@ -45,6 +45,12 @@ describe("drawing on parts", () => {
       boxes.slice(i + 1).forEach((b) => expect(hits(a, b)).toBe(false));
     });
   });
+  it("does not put a label over another drawing", () => {
+    const area = { x: 0, y: 0, w: 900, h: 560 };
+    const [a, b] = [circleOutline({ x: 400, y: 280 }, 24), circleOutline({ x: 470, y: 280 }, 24)];
+    const label = placeAround([{ id: "a", outline: a, w: 150, h: 30, gap: 14 }], area, [], new Map([["a", 6]]), [a, b]).get("a")!.box;
+    expect(hits(label, { x: 446, y: 256, w: 48, h: 48 })).toBe(false);
+  });
   it("keeps a side when the view turns a little", () => {
     const at = (x: number) => placeAround([{ id: "a", outline: circleOutline({ x, y: 200 }, 40), w: 156, h: 114, gap: 22 }], { x: 0, y: 0, w: 900, h: 560 }, [], slots);
     let slots = new Map<string, number>();
