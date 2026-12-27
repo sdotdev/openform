@@ -28,6 +28,7 @@ use crate::upgrade;
 
 mod buying;
 mod results;
+pub use results::Figures;
 
 const LOCK: &str = ".openform/lock";
 
@@ -49,6 +50,8 @@ pub struct ProjectStore {
     /// What the user has not been told yet.
     untold: Vec<Notice>,
     known_files: results::Known,
+    /// Whose figures count as openform's, when this is a copy for trying things on.
+    signs_like: Option<Figures>,
     /// Whether the folder has a note of files that were moved out of the way, which
     /// is there until the user has been told.
     moves_noted: bool,
@@ -261,6 +264,7 @@ impl ProjectStore {
                 .collect(),
             untold: vec![],
             known_files: results::Known::default(),
+            signs_like: None,
             moves_noted: false,
         })
     }
@@ -377,7 +381,10 @@ impl ProjectStore {
                         results.push(result.id.clone());
                         ProjectRecord::Artifact(result)
                     } else {
-                        rules::sign(record, before, by)?
+                        let mut signed = rules::sign(record, before, by)?;
+                        let is_measured = |id: &_, g: &_| self.is_measured(id, g);
+                        rules::keep_measured(&mut signed, record, is_measured);
+                        signed
                     };
                     put(&mut new, record);
                 }
