@@ -166,7 +166,7 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await away();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Ask an agent");
-  await page.getByRole("option", { name: "Show Ask an agent", exact: true }).press("Enter");
+  await page.getByRole("option", { name: "Ask an agent", exact: true }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
   await away();

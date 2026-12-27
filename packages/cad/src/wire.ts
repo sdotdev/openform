@@ -1,5 +1,5 @@
 // What the page and the CAD worker say to each other.
-import type { Geometry } from "@openform/contracts";
+import type { Solids as Checked, Geometry } from "@openform/contracts";
 
 /** Every job says all it needs, because the worker may have been stopped since the last one. */
 export interface Jobs {
@@ -76,17 +76,19 @@ export interface Made {
   notes: string[];
 }
 
-/** What finds contact in the twin. It goes into a file of its own as it is, and the core checks it there. */
-export type Solids =
-  | {
-      /** Each is the smallest solid without dents around its points, in mm. */
-      solids: { solid: "hull"; points_mm: Point[] }[];
-      /** The furthest that any of them reaches past the part. It makes contact seem early. */
-      past_mm: number;
-      /** How far the true surface may lie outside of them. It makes contact seem late. */
-      mesh_mm: number;
-    }
-  | { solids: [] /** For the user to read. */; why_none: string };
+/** What finds contact in the twin. It goes into a file whose name ends in `.solids.json` as it is, and the core checks it there. */
+export type Solids = Checked &
+  (
+    | {
+        /** Each is the smallest solid without dents around its points, in mm. */
+        solids: { solid: "hull"; points_mm: Point[] }[];
+        /** The furthest that any of them reaches past the part. It makes contact seem early. */
+        past_mm: number;
+        /** How far the true surface may lie outside of them. It makes contact seem late. */
+        mesh_mm: number;
+      }
+    | { solids: [] /** For the user to read. */; why_none: string }
+  );
 
 /** Triangles to draw. */
 export interface View {

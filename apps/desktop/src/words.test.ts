@@ -1,6 +1,6 @@
 import type { Notice, ReadOnlyReason } from "@openform/contracts";
 import { expect, it } from "vitest";
-import { noticeText, readOnlyText } from "./words";
+import { massText, noticeText, readOnlyText } from "./words";
 
 it("names the file and the field that make a project read only", () => {
   const text = readOnlyText({ reason: "unknown_field", file: "parts/lid.json", field: "colour" });
@@ -36,4 +36,11 @@ it("says what a repair of the history saved, and what it is known to have lost",
   const repaired = { notice: "history_repaired", kept_at: "/h", saved: 1200, lost: 1 } as const;
   expect(noticeText(repaired)).toContain("saved 1,200 events from it, and at least 1 event could not be read");
   expect(noticeText({ ...repaired, lost: 0 })).not.toContain("could not be read");
+});
+
+it("says how a given weight was come by, and calls a guess a guess", () => {
+  const given = (obtained: string) =>
+    massText({ from: "supplied", mass: { state: "known", evidence: { obtained } } } as never, () => undefined);
+  expect(given("measured")).toBe("Weight measured on a scale");
+  expect(given("estimate")).toBe("Weight is an estimate");
 });

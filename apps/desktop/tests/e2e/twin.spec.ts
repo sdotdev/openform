@@ -31,7 +31,7 @@ async function open(page: Page, supply?: Supply, core: Core = {}) {
   );
   if (supply) {
     await page.addInitScript((supply) => Object.assign(window, { openformSupply: supply }), {
-      ...(supply.firmware && { firmware: { board: hex } }),
+      ...(supply.firmware && { hex }),
       shapes: supply.shapes ? shapes : {},
     });
   }
@@ -84,15 +84,27 @@ test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 
-test("a core that cannot supply firmware has no Run panel", async ({ page }) => {
-  await open(page);
-  const stages = page.getByRole("navigation", { name: "Stages" });
-  await expect(stages.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
+test("a part whose shape could not be read says why, and a rough one is not checked", async ({ page }) => {
+  await open(page, { firmware: true });
+  await page.evaluate(
+    (arm) =>
+      Object.assign((window as unknown as { openformSupply: object }).openformSupply, {
+        shapes: { arm, base: "The shape file is damaged." },
+        rough: ["arm"],
+      }),
+    shapes.arm,
+  );
+  await tab(page, "Run");
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect.poll(() => time(page)).toBeGreaterThan(0);
+  await expect(page.locator("#panel-run")).toContainText("Contact was not checked for: ");
+  await expect(page.locator("#panel-run")).toContainText(/Contact was not checked for: .*Arm/);
+  await expect(page.locator("#panel-run")).not.toContainText("None found so far.");
   await tab(page, "3D");
-  await expect(page.getByRole("tab", { name: "Run", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("option", { name: "Show 3D" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Show Run" })).toHaveCount(0);
+  const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
+  await expect(pieces.filter({ hasText: "Base" })).toContainText("The shape file is damaged.");
+  await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn, contact not checked");
+  await accessible(page);
 });
 
 test("the view draws once for each change, and not at all while nothing changes or it is hidden", async ({ page }) => {
@@ -143,7 +155,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
   // A problem can be picked, and its parts are lit until it is picked again.
-  const find = page.getByRole("button", { name: /^Show .*Arm.* in 3D$/ }).first();
+  const find = page.getByRole("button", { name: /^Show in 3D: .*Arm/ }).first();
   await find.click();
   await expect(page.locator("canvas")).toHaveAttribute("data-lit", /arm/);
   await find.click();
@@ -199,6 +211,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.getByRole("button", { name: "Step", exact: true }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.10 of 3 s");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
+  await page.getByText(/^What this simulation leaves out \(\d+\)$/).click();
   await expect(page.getByText("Each motor feels the weight, friction and inertia", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Start" }).press("Enter");
@@ -241,14 +254,6 @@ test("a run goes on behind another panel in view, and pauses when none shows it"
   await page.waitForTimeout(400);
   await tab(page, "Run");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
-});
-
-test("a run that cannot start says why", async ({ page }) => {
-  await open(page, { firmware: true });
-  await page.evaluate(() => Object.assign(window, { openformSupply: { firmware: {}, shapes: {} } }));
-  await tab(page, "Run");
-  await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.locator("#panel-run").getByRole("alert")).toContainText("There is no built firmware for Uno.");
 });
 
 test("firmware that cannot be read says why", async ({ page }) => {

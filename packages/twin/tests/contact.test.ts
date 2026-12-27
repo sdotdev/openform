@@ -183,6 +183,19 @@ describe("boxes that overlap by 6 mm from the start", () => {
     twin.give(turn("rail", 20));
     expect(twin.frame().joints.rail?.position).toBe(20);
   });
+  it("do not creep deeper by less than a ten thousandth of a mm", () => {
+    const twin = b.twin({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [0, 9, 0] },
+      joints: [slides("rail", "base", "box")],
+      // The second half of the wall stands out by 0.00005 mm.
+      shapes: { box: b.box(10, 10, 10), wall: [...b.box(40, 10, 10), ...b.box(40, 10, 10, [40, -5e-5, 0])] },
+      run: { contact: "blocks" },
+    });
+    twin.give(turn("rail", 40));
+    // The box is 1 mm deep in the first half, and the second starts at 20 mm.
+    expect(Math.abs((twin.frame().joints.rail?.position ?? 0) - 16)).toBeLessThan(0.02);
+  });
   it("have the new depth reported otherwise", () => {
     const twin = overlapping("is_reported");
     twin.give(turn("rail", 1));
@@ -338,4 +351,31 @@ describe("a shape that is not close to the real part", () => {
     }).frame();
     expect(contact_unsure).toEqual(["base", "lid"]);
   });
+});
+
+it("two pieces on one joint do not share how far they swing", () => {
+  // The first is close to the joint and hardly moves. The second is far out, and passes a sheet 0.02 mm thick.
+  const twin = b.twin({
+    pieces: {
+      base: b.plain("base"),
+      arm: b.plain("arm"),
+      inner: b.plain("small"),
+      outer: b.plain("small"),
+      sheet: b.plain("sheet"),
+    },
+    at: { base: [0, 0, 0], arm: [0, 0, 0], inner: [3, 0, 0], outer: [200, 0, 0], sheet: [0, 200, 0] },
+    joints: [
+      b.turns("shoulder", "base", "arm", [0, 0, 0]),
+      ...["inner", "outer"].map((id) => ({
+        id,
+        name: id,
+        parent: "arm",
+        child: id,
+        moves: { motion: "fixed" as const },
+      })),
+    ],
+    shapes: { small: b.box(2, 0.02, 2), sheet: b.box(0.02, 10, 10) },
+  });
+  twin.give(turn("shoulder", 170));
+  expect(twin.frame().touches).toMatchObject([{ pieces: ["outer", "sheet"], now: false, times: 1 }]);
 });

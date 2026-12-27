@@ -24,7 +24,10 @@ class Worker {
   }
 }
 
-const supply: TwinSupply = { runs: true, firmware: async () => ({ board: "" }), shapes: async () => ({}) };
+const supply: TwinSupply = {
+  firmware: async () => ({ board: "" }),
+  shapes: async () => ({ solids: {}, closeness: {}, failed: {} }),
+};
 let workers: Worker[] = [];
 const latest = () => workers.at(-1) as Worker;
 
