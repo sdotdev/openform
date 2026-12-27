@@ -256,7 +256,9 @@ function growsInto(setup: Setup, now: Setup, part: PartId): boolean {
 /** Tries another size in a whole run. */
 export function trySize(from: Search, resized: Resized): Fix {
   const { part, size, before, after } = resized;
-  const pieces = from.setup.project.instances.filter((i) => i.part_id === part.id).length;
+  const { project } = from.setup;
+  const pieces = project.instances.filter((i) => i.part_id === part.id);
+  const moves = pieces.some(({ id, held }) => !held && !standsStill(project, id));
   const { unsure } = from.clash ?? {};
   return judge(
     from,
@@ -267,7 +269,10 @@ export function trySize(from: Search, resized: Resized): Fix {
       records: [],
       look_at: [
         `${part.name} gets another shape. openform looked at how it moves and at whether it goes into another part, and not at how it looks or how it is held.`,
-        ...(pieces > 1 ? [`All ${pieces} pieces of ${part.name} change.`] : []),
+        ...(moves
+          ? [`${part.name} moves when the product is used, so check that it still reaches what it has to.`]
+          : []),
+        ...(pieces.length > 1 ? [`All ${pieces.length} pieces of ${part.name} change.`] : []),
         ...(unsure ? [unsure] : []),
       ],
     },
@@ -321,7 +326,7 @@ function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [Inst
 }
 
 /** Nothing moves it, so it can be put somewhere else without changing how the product moves. */
-function standsStill({ instances, joints }: Project, id: InstanceId): boolean {
+export function standsStill({ instances, joints }: Project, id: InstanceId): boolean {
   if (instances.find((i) => i.id === id)?.held) return false;
   for (let at = joints.find((j) => j.child === id); at; at = joints.find((j) => j.child === at?.parent)) {
     if (at.moves.motion !== "fixed") return false;

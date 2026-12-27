@@ -94,6 +94,8 @@ interface Task {
   partId?: string;
   /** Opens a file, so it counts among those that wait. */
   opens?: boolean;
+  /** Told when nothing will come of it any more, because the work was stopped before its turn. */
+  dropped?(): void;
   /** Gives nothing back when something newer takes its place. */
   run(stop: AbortSignal): Promise<News | undefined>;
 }
@@ -197,7 +199,7 @@ export class Cad {
   close() {
     this.#closed = true;
     clearTimeout(this.#settle);
-    this.#queue.length = 0;
+    this.#empty();
     this.#stop?.abort();
     this.#deafen();
     this.#client.close();
@@ -222,11 +224,15 @@ export class Cad {
 
   /** Leaves what is being done, and all that waits. */
   stop() {
-    this.#queue.length = 0;
+    this.#empty();
     this.#due.clear();
     clearTimeout(this.#settle);
     this.#set({ waiting: 0, wanted: {} });
     this.#stop?.abort();
+  }
+
+  #empty() {
+    for (const task of this.#queue.splice(0)) task.dropped?.();
   }
 
   answer(answer: Answer) {
@@ -297,6 +303,57 @@ export class Cad {
     this.#due.delete(partId);
     this.#unwant(partId);
     this.forget();
+  }
+
+  /** A part made by code, to look at with other sizes. Nothing is saved. Undefined when it is not made by code. */
+  async sized(partId: string) {
+    const { source, made } = this.files(partId);
+    if (!source || !made || !isCode(source.cad.path)) return undefined;
+    const { bytes, said } = await this.#source(partId);
+    const { sizes } = await this.#shape(made);
+    const code = new TextDecoder().decode(bytes);
+    return {
+      sizes: sizes ?? [],
+      changed: said.sizes ?? {},
+      make: async (changed: Record<string, number>, stop: AbortSignal): Promise<Made> => {
+        const date = today();
+        const { step } = await this.#client.run({ job: "build", code, sizes: changed, date }, BUILD_S, stop);
+        return this.#client.run({ job: "make", bytes: step, date }, MAKE_S, stop);
+      },
+    };
+  }
+
+  /** Gives a part made by code just these changed sizes, and saves it. Gives back why it could not. */
+  setSizes(partId: string, sizes: Record<string, number>): Promise<string | undefined> {
+    const stopped = "This was stopped before the part was made.";
+    return new Promise((done) => {
+      if (this.#opened().access.mode !== "read_write") return done("This project is open for reading only.");
+      this.keepSizes(partId);
+      this.#add({
+        file: this.#part(partId).name,
+        partId,
+        dropped: () => done(stopped),
+        run: async (stop) => {
+          try {
+            const { name, bytes, said: was } = await this.#source(partId);
+            const { sizes: _, ...rest } = was;
+            const source: Source = {
+              name,
+              bytes,
+              said: { ...rest, ...(Object.keys(sizes).length > 0 && { sizes }) },
+            };
+            const shaped = await this.#make(source, stop);
+            this.#step("saving");
+            const news = await this.#save(source, shaped, partId);
+            done(undefined);
+            return news;
+          } catch (error) {
+            done(stop.aborted ? stopped : said(error));
+            throw error;
+          }
+        },
+      });
+    });
   }
 
   /** Makes the part from other code. Nothing changes when that does not work out. */

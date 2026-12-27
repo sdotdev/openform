@@ -357,6 +357,8 @@ describe("another size of a part", () => {
   it("runs with the new weight of a part that moves", () => {
     const small = sized(b.box(20, 12, 16, [10, 0, 0]), "arm");
     const heavy = { ...small, part: b.weighs(small.part, 40, [10, 0, 0], [1, 1, 1]) };
+    expect(trySize(from, small).look_at.join()).toContain("check that it still reaches what it has to");
+    expect(trySize(from, sized(LID(140))).look_at.join()).not.toContain("still reaches");
     expect(trySize(from, small).why_not ?? "").not.toContain("stalls");
     const fix = trySize(from, heavy);
     expect(fix.works).toBe(false);
