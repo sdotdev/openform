@@ -61,7 +61,8 @@ export const TIME_LIMITS_MS = {
   convert: 5000,
   read_result: 60000,
   read_shapes: 60000,
-  read_buying_list: 15000,
+  read_buying: 15000,
+  save_buying: 15000,
   read_events: 15000,
   connect: 60000,
   start_session: 60000,
@@ -110,7 +111,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "buying", "value": Buying } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -292,9 +293,55 @@ head: number, };
 export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
 
 /**
+ * An agent's offer is a proposal: it counts only once the user takes it.
+ */
+export type BroughtBy = { "who": "user" } | { "who": "agent", name: string, };
+
+/**
  * What may be used. Whatever is absent has no limit.
  */
 export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
+
+/**
+ * The list and what openform makes of it.
+ */
+export type Buying = { 
+/**
+ * Absent when the project has none yet.
+ */
+list?: BuyingList, 
+/**
+ * Send it back with a save.
+ */
+revision?: Revision, tally: Tally, };
+
+export type BuyingItem = { id: string, 
+/**
+ * The part it is, when it is one of the project's.
+ */
+part?: PartId, name: string, 
+/**
+ * How many one product uses. For a part of the project its `count` is used.
+ */
+each: number, supply: Supply, offers: Array<Offer>, 
+/**
+ * The offer that the user took.
+ */
+chosen?: string, };
+
+export type BuyingList = { format: number, 
+/**
+ * The one the user wants to pay in, such as "GBP".
+ */
+currency: string, 
+/**
+ * Where it is to be delivered, as the user put it.
+ */
+country?: string, 
+/**
+ * How many products are to be made.
+ */
+units: number, items: Array<BuyingItem>, };
 
 export type Cause = { "cause": "changed", source: SourceRef, } | { "cause": "gone", source: SourceRef, } | { "cause": "unreadable", source: SourceRef, why: string, } | { "cause": "behind", artifact_id: ArtifactId, first: SourceRef, };
 
@@ -319,7 +366,7 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_buying_list", "args": { project_id: ProjectId, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -663,6 +710,12 @@ export type Kept = "project" | "attempt" | "neither";
  */
 export type Lease = { task_id: TaskId, attempt_id: AttemptId, number: number, until: string, };
 
+export type LineCost = { "from": "offer", offer: string, packs: number, 
+/**
+ * What arrives. What is over `needed` is money bound.
+ */
+pieces: number, cost: Money, } | { "from": "printed", cost: Money, } | { "from": "have" } | { "from": "unknown", reason: string, };
+
 /**
  * Where one version stands between others. A report belongs to the exact version
  * that it tested, and to no other.
@@ -855,6 +908,47 @@ lost: number, } | { "notice": "work_interrupted" } | { "notice": "history_failed
 export type Obtained = "measured" | "datasheet" | "reference" | "calculated" | "sliced" | "estimate";
 
 /**
+ * Something that was seen on a shop's page. openform has not checked it.
+ */
+export type Offer = { 
+/**
+ * Its own in the whole list.
+ */
+id: string, maker?: string, part_number?: string, shop: string, 
+/**
+ * Always `https`.
+ */
+link: string, 
+/**
+ * Of one pack. Its currency holds for the steps and the delivery too.
+ */
+price: Money, 
+/**
+ * How many pieces one pack holds.
+ */
+pack: number, 
+/**
+ * The fewest packs that the shop sends.
+ */
+min_packs: number, 
+/**
+ * Other prices for one pack, from so many packs on.
+ */
+price_steps: Array<PriceStep>, 
+/**
+ * For one order from this shop, in millionths. Absent when unknown.
+ */
+delivery?: number, tax: Tax, 
+/**
+ * The country that the price holds for.
+ */
+country?: string, seen: string, brought_by: BroughtBy, 
+/**
+ * Set when it is only similar to what is needed, and says what differs.
+ */
+differs?: string, };
+
+/**
  * A project as the screen gets it.
  */
 export type OpenedProject = { project: Project, 
@@ -988,6 +1082,8 @@ block: string,
 piece: number, text: string, };
 
 export type PreviewOf = "reply" | "thinking" | "tool_output";
+
+export type PriceStep = { from_packs: number, millionths: number, };
 
 /**
  * What the user asks the printer for. These are choices, not measurements.
@@ -1137,7 +1233,7 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_buying_list", "args": { project_id: ProjectId, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -1357,6 +1453,35 @@ export type StreamId = { "stream": "app" } | { "stream": "project", project_id: 
 export type Supplier = "user" | "manufacturer" | "published_reference" | "agent" | "openform";
 
 /**
+ * How the user gets it.
+ */
+export type Supply = { "by": "bought" } | { "by": "have" } | { "by": "printed", per_kg?: Money, };
+
+export type Tally = { lines: Array<TallyLine>, 
+/**
+ * One for each currency. They are never added together.
+ */
+totals: Array<Total>, 
+/**
+ * Lines with no price. Above nought, every total is only "at least".
+ */
+unpriced: number, 
+/**
+ * Items of parts that the project no longer has. They are not counted.
+ */
+gone: Array<string>, 
+/**
+ * Offers seen so long ago that the price may well have changed.
+ */
+old: Array<string>, };
+
+export type TallyLine = { 
+/**
+ * Absent for a part that the list does not name yet.
+ */
+item?: string, part?: PartId, name: string, needed: number, cost: LineCost, };
+
+/**
  * Something to be done. Together, `waits_for` makes the tasks a graph with no
  * rings. Who does it is not here: see [`Attempt`](crate::run::Attempt).
  *
@@ -1382,6 +1507,8 @@ export type TaskChanged = { state: TaskState, reason?: string, waits_for: Array<
 export type TaskId = string;
 
 export type TaskState = "queued" | "running" | "blocked" | "awaiting_approval" | "interrupted" | "submitted" | "accepted" | "failed" | "cancelled";
+
+export type Tax = "included" | "not_included" | "unknown";
 
 export type TestRecorded = { name: string, passed: boolean, 
 /**
@@ -1433,6 +1560,20 @@ export type ToolStarted = { call: string, tool: ToolKind, label: string,
  * The part it is working on, when it is known.
  */
 part_id?: PartId, };
+
+export type Total = { 
+/**
+ * The lines in this currency, with delivery once for each shop.
+ */
+money: Money, 
+/**
+ * Shops with no delivery price, so it is not in the sum.
+ */
+delivery_unknown: Array<string>, 
+/**
+ * Whether some price in it may not have its tax in it.
+ */
+tax_unknown: boolean, };
 
 /**
  * Where the whole product balances, with every joint at zero.

@@ -408,31 +408,6 @@ impl ProjectStore {
 
     /// The shape of every part that has one, in the order of the parts. One that
     /// cannot be used does not hide the others.
-    pub fn read_buying_list(&self) -> Result<Option<Vec<u8>>, ProjectError> {
-        const NAME: &str = "buying.json";
-        const MOST: u64 = 1 << 20;
-        let disk = |why| ProjectError::Disk {
-            file: NAME.into(),
-            why,
-        };
-        let path = self.root().join(NAME);
-        let found = match std::fs::symlink_metadata(&path) {
-            Ok(found) => found,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(disk(e)),
-        };
-        if found.is_symlink() {
-            return Err(ProjectError::Link(NAME.into()));
-        }
-        if !found.is_file() || found.len() > MOST {
-            return Err(ProjectError::damaged(
-                NAME,
-                "it is not a file of under 1 MB",
-            ));
-        }
-        std::fs::read(&path).map(Some).map_err(disk)
-    }
-
     pub fn read_shapes(&mut self) -> Result<Vec<PartShape>, ProjectError> {
         let late = self.out_of_date()?.into_iter();
         let late = late.map(|l| (l.artifact_id, l.because)).collect();

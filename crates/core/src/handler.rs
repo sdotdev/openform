@@ -186,10 +186,19 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
-            Command::ReadBuyingList { project_id } => self.with(&project_id, |store| {
-                Ok(store
-                    .read_buying_list()?
-                    .map_or(Answer::Done, |bytes| Answer::File(content(bytes))))
+            Command::ReadBuying { project_id } => self.with(&project_id, |store| {
+                store
+                    .read_buying(today())
+                    .map(|buying| Answer::Buying(Box::new(buying)))
+            }),
+            Command::SaveBuying {
+                project_id,
+                list,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .save_buying(&list, based_on.as_ref(), today())
+                    .map(|buying| Answer::Buying(Box::new(buying)))
             }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
@@ -354,6 +363,13 @@ impl Core {
 }
 
 /// As text when it is text, because that is shorter and can be read.
+/// The day by the clock of the world, which is near enough to say a price is old.
+fn today() -> jiff::civil::Date {
+    jiff::tz::TimeZone::UTC
+        .to_datetime(jiff::Timestamp::now())
+        .date()
+}
+
 fn content(bytes: Vec<u8>) -> Content {
     String::from_utf8(bytes)
         .map(Content::Text)

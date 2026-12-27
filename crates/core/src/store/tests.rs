@@ -2423,29 +2423,57 @@ fn a_shape_is_read_as_the_folder_is_now() {
     assert!(matches!(&lid.shape, ShapeRead::Failed { why } if why.contains("one file")));
 }
 
-#[test]
-fn a_buying_list_is_read_when_there_is_one() {
+/// The project of the fixture, for tests of what is worked out from one.
+pub fn fixture_project() -> Project {
     let dir = fixture();
-    let root = dir.path();
-    let store = open(root);
-    assert_eq!(store.read_buying_list().unwrap(), None);
-    std::fs::write(root.join("buying.json"), b"{}").unwrap();
-    assert_eq!(store.read_buying_list().unwrap(), Some(b"{}".to_vec()));
-    std::fs::write(root.join("buying.json"), vec![b' '; (1 << 20) + 1]).unwrap();
-    assert!(store.read_buying_list().is_err());
+    open(dir.path()).project().clone()
+}
+
+fn a_list(units: u32) -> openform_contracts::buying::BuyingList {
+    openform_contracts::buying::BuyingList {
+        format: 1,
+        currency: "GBP".into(),
+        country: None,
+        units,
+        items: vec![],
+    }
+}
+
+#[test]
+fn a_buying_list_is_saved_read_and_never_written_over_blind() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    assert_eq!(store.read_buying(today).unwrap().list, None);
+    let saved = store.save_buying(&a_list(2), None, today).unwrap();
+    assert_eq!(saved.list, Some(a_list(2)));
+    assert_eq!(store.read_buying(today).unwrap(), saved);
+    // Made before the list was there.
+    assert!(matches!(
+        store.save_buying(&a_list(3), None, today),
+        Err(ProjectError::Conflict(_))
+    ));
+    store
+        .save_buying(&a_list(3), saved.revision.as_ref(), today)
+        .unwrap();
+    // What another program wrote wrongly is said, and left as it is.
+    let file = dir.path().join("buying.json");
+    std::fs::write(&file, b"{").unwrap();
+    assert!(store.read_buying(today).is_err());
+    assert!(store.save_buying(&a_list(1), None, today).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
 }
 
 #[cfg(unix)]
 #[test]
 fn a_buying_list_that_is_a_link_is_not_followed() {
     let dir = fixture();
-    let root = dir.path();
-    let store = open(root);
-    let elsewhere = root.join("elsewhere.txt");
+    let mut store = open(dir.path());
+    let elsewhere = dir.path().join("elsewhere.txt");
     std::fs::write(&elsewhere, b"private").unwrap();
-    std::os::unix::fs::symlink(&elsewhere, root.join("buying.json")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, dir.path().join("buying.json")).unwrap();
     assert!(matches!(
-        store.read_buying_list(),
+        store.read_buying(jiff::civil::date(2026, 12, 27)),
         Err(ProjectError::Link(_))
     ));
 }

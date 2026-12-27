@@ -1,0 +1,37 @@
+# 0022: Buying the parts
+
+27 December 2026. The first part of package 4.7. The plan is in [buying.md](../briefs/buying.md).
+
+## The list is one file, `buying.json`
+
+It holds the currency and country that the user chose, how many products are to be made, and for
+each thing how the user gets it (bought, already there, or printed), the offers seen for it, and the
+one taken. It is not a record of the project format, so it needs no upgrade, and an older openform
+leaves it alone. The screen saves it with `save_buying`, which refuses to write over a change it has
+not seen. A file that openform cannot read is said and left as it is, and one with a field or a
+format that this openform does not know is not read at all, so that nothing is lost on saving.
+
+## openform does the sum
+
+- Money is in whole millionths, as for the cost of AI (`Money`). The one figure that is not exact to
+  begin with is the mass of a printed part, and its filament cost is rounded up.
+- Packs round up, smallest orders hold, and a price step is taken when buying up to it costs less.
+- Delivery counts once for each shop. An unknown one is named. So is unknown tax.
+- Currencies are never added. There are no rates yet.
+- A missing price is never nothing: `unpriced` counts it, and the total then means "at least". A
+  part of the project that the list does not name counts as unpriced. An item of a removed part is
+  named and not counted.
+- With no offer taken, openform picks as few shops as it can, then the cheapest.
+- An offer is old **30 days** after it was seen.
+
+## Who brought an offer
+
+An offer that an agent brought is a proposal, and counts only once the user takes it. Until openform
+runs agents for this (step 3), it cannot tell who wrote the file, so step 3 has to take proposals
+through the core and mark them there, and decide what a merge of an agent's work may change in
+`buying.json`.
+
+## Links
+
+Only `https`, with nothing before the host, no spaces and only ASCII, so that a link cannot pass for
+another. openform opens none by itself.
