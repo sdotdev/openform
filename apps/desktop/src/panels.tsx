@@ -9,7 +9,7 @@ import { useProject } from "./context";
 import { CrewContext } from "./crew";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
-import { massText, taskStateText } from "./words";
+import { taskStateText } from "./words";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -120,28 +120,15 @@ function BriefPanel() {
   );
 }
 
+// Weights come from the materials package, so it loads when first shown.
+const Parts = lazy(async () => ({ default: (await import("./cad/PartsPanel")).Parts }));
+
 function PartsPanel() {
-  const { opened } = useProject();
-  const { parts, materials } = opened.project;
-  const material = (id: string) => materials.find((m) => m.id === id)?.name;
   return (
     <Panel id="parts" title="Parts">
-      {parts.length === 0 ? (
-        <Empty>
-          No parts yet. They are listed here once a design has them, and openform cannot run agents to make one yet.
-        </Empty>
-      ) : (
-        <ul className="divide-y">
-          {parts.map((part) => (
-            <li key={part.id} className="py-2">
-              <p className="font-medium">
-                {part.name} <span className="text-muted-foreground">× {part.count}</span>
-              </p>
-              <p className="text-muted-foreground">{massText(part.mass, material)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Suspense fallback={<Empty>Loading the parts…</Empty>}>
+        <Parts />
+      </Suspense>
     </Panel>
   );
 }

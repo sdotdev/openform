@@ -1,6 +1,7 @@
 export { accept, type Proposal, readDatasheet } from "./datasheet";
 export { type Compared, compare, credits, find, materials, type Source, sources, withoutSource } from "./library";
 export {
+  massFigure,
   massOf,
   type PartMass,
   type PartWeight,

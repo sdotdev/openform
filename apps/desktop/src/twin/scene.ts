@@ -5,6 +5,7 @@ import {
   AmbientLight,
   Box3,
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -29,14 +30,27 @@ import { extent } from "./extent";
 export interface Piece {
   id: string;
   solids: Solid[];
+  /** Its true surface as triangles, drawn in place of the solids. */
+  mesh?: Mesh3d | undefined;
   /** By what it is made of. Bought parts, and parts of nothing known, are grey. */
   colour?: number | undefined;
+}
+
+export interface Mesh3d {
+  positions: Float32Array;
+  /** Null when every triangle is flat. */
+  normals: Float32Array | null;
+  triangles: Uint32Array;
+  /** Which triangles have which colour, in order. Null means the colour of what it is made of. */
+  colours: { triangles: number; colour: string | null }[];
 }
 
 export type Places = Frame["places"];
 
 /** Grey that material colours are mixed towards, so that the lines carry the drawing. */
 const DIM = 0x5a616c;
+/** Two faces that meet at a larger angle than this have a line between them, in degrees. Curves are drawn in finer steps. */
+const SHARP = 20;
 /** The most points kept of one piece's path. */
 const TRAIL = 600;
 /** How far a piece must go, in millimetres, to add a point to its path. */
@@ -48,6 +62,26 @@ function geometry(solid: Solid): BufferGeometry {
   const box = new BoxGeometry(2 * x, 2 * y, 2 * z);
   if (solid.turn) box.applyQuaternion(new Quaternion(...solid.turn));
   return box.translate(...solid.at_mm);
+}
+
+function surface({ positions, normals, triangles, colours }: Mesh3d): BufferGeometry {
+  let shape = new BufferGeometry();
+  shape.setAttribute("position", new BufferAttribute(positions, 3));
+  shape.setIndex(new BufferAttribute(triangles, 1));
+  if (normals) shape.setAttribute("normal", new BufferAttribute(normals, 3));
+  else {
+    // Corners that share a normal would look round.
+    const shared = shape;
+    shape = shape.toNonIndexed();
+    shared.dispose();
+    shape.computeVertexNormals();
+  }
+  let first = 0;
+  for (const [at, { triangles: count }] of colours.entries()) {
+    shape.addGroup(first, 3 * count, at);
+    first += 3 * count;
+  }
+  return shape;
 }
 
 export class View {
@@ -145,13 +179,19 @@ export class View {
 
   show(pieces: readonly Piece[]) {
     this.#clear();
-    for (const { id, solids, colour } of pieces) {
+    for (const { id, solids, mesh, colour } of pieces) {
       const group = new Group();
       const material = colour === undefined ? this.#solid : this.#colour(colour);
-      group.userData.material = material;
-      for (const solid of solids) {
-        const shape = geometry(solid);
-        group.add(new Mesh(shape, material), new LineSegments(new EdgesGeometry(shape, 20), this.#edge));
+      // A colour that the file gives counts before that of the material.
+      const own = mesh?.colours.map((c) =>
+        c.colour ? this.#colour(Number.parseInt(c.colour.slice(1), 16)) : material,
+      );
+      group.userData.material = own ?? material;
+      for (const shape of mesh ? [surface(mesh)] : solids.map(geometry)) {
+        group.add(
+          new Mesh(shape, group.userData.material),
+          new LineSegments(new EdgesGeometry(shape, SHARP), this.#edge),
+        );
       }
       group.visible = false;
       this.#pieces.set(id, group);

@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/geist": "6.0.0",
     "@fontsource-variable/geist-mono": "6.0.0",
+    "@openform/cad": "workspace:*",
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
     "@openform/materials": "workspace:*",

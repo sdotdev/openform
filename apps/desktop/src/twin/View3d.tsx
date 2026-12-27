@@ -1,6 +1,7 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useMeshes } from "../cad/use-meshes";
 import { useChosen } from "./chosen";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
@@ -36,13 +37,15 @@ export function View3d() {
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
-  const up = project.manifest.up;
+  // By its value: every reading of the project gives a new list. A canvas whose
+  // view was taken down cannot be drawn on again, so another way up gets a new one.
+  const up = JSON.stringify(project.manifest.up ?? [0, 1, 0]);
 
   useEffect(() => {
     if (!canvas.current || !pixel.current || !labels.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, labels.current, up ?? [0, 1, 0], setLost, setSizes);
+      made = new View(canvas.current, pixel.current, labels.current, JSON.parse(up), setLost, setSizes);
     } catch {
       setFailed(true);
       return;
@@ -60,6 +63,8 @@ export function View3d() {
   }, [up]);
 
   const { shapes } = state;
+  const meshes = useMeshes();
+  const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
   useEffect(() => {
     if (!view) return;
     const colour = (partId: string) => {
@@ -68,8 +73,8 @@ export function View3d() {
     };
     view.show(
       project.instances.flatMap((i) => {
-        const solids = shapes[i.part_id];
-        return solids ? [{ id: i.id, solids, colour: colour(i.part_id) }] : [];
+        const [solids, mesh] = [shapes[i.part_id], meshes[i.part_id]];
+        return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, colour: colour(i.part_id) }] : [];
       }),
     );
     // Before a run, each piece sits where its record says.
@@ -94,13 +99,13 @@ export function View3d() {
     };
     place();
     return store.onFrame(place);
-  }, [view, store, project, shapes]);
+  }, [view, store, project, shapes, meshes]);
 
   const [chosen] = useChosen(store);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
-  useEffect(() => view?.light(new Set(run ? chosen : [])), [view, chosen, run, shapes]);
+  useEffect(() => view?.light(new Set(run ? chosen : [])), [view, chosen, run, shapes, meshes]);
 
   const press = (key: string) => {
     const by = KEYS[key];
@@ -114,7 +119,7 @@ export function View3d() {
   const clashes = (state.frame?.touches ?? []).filter((t) => t.now).map((t) => t.pieces.map(name).join(" touches "));
 
   const unsure = new Set(state.frame?.contact_unsure);
-  const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
+  const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -132,6 +137,7 @@ export function View3d() {
       </p>
       <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
         <canvas
+          key={up}
           ref={canvas}
           tabIndex={0}
           role="img"
@@ -194,7 +200,7 @@ export function View3d() {
           <li key={i.id} className="flex justify-between gap-3">
             <span>{i.name}</span>
             <span className="text-muted-foreground">
-              {!shapes[i.part_id]
+              {!shaped(i.part_id)
                 ? (state.unread[i.part_id] ?? "no 3D shape yet")
                 : i.place.state !== "known"
                   ? "not placed yet"

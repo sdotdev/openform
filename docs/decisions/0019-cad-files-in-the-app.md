@@ -1,0 +1,19 @@
+# 0019: Opening CAD files in the app
+
+27 December 2026. Package 3.1.
+
+## Decided
+
+- **One file is one part.** A file with several named parts asks which of them belong to this one. They move as one piece. The others can be added by opening the file again. Importing an assembly as a product, with each copy in its place, needs its own step.
+- **A missing unit is always asked, and nothing is chosen beforehand.** The question shows how large the part would be in each unit, because a size is easier to judge than a unit.
+- **The part is saved first, then the user's file, then what was made from it.** When the file cannot be saved, the new part is taken away again. When only the shape cannot be saved, the part and its file stay, and "Make its shape again" goes on from there.
+- **The first part stands where its file has it. Later ones stand beside what is there,** and the app says that nobody has said yet where they belong. It never guesses a position in the product.
+- **A part has no weight until a material is chosen.** Then its record says `calculated`, with the geometry from `shape.json`. Filament counts as printed, so an outside shape alone gives a range and not one figure.
+- **The CAD work belongs to the open project, not to a panel** (`src/cad/store.ts`). A file goes on opening while the user looks at something else. One file is opened at a time, and the engine loads with the first.
+- **Files are dropped on the page, not on the shell** (`dragDropEnabled: false`). The page gets the contents and never a path, so it needs no right to read files.
+- **The 3D view and the parts list only read what was made.** They never start the CAD engine.
+
+## Not chosen
+
+- **Opening through the core by path.** Then the page would need a right to name files anywhere on the computer.
+- **Adding every part of an assembly at once.** Without places and joints they would be a pile that looks like a product.

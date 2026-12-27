@@ -1,0 +1,300 @@
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
+
+const file = (name: string) => new URL(`../../../../packages/cad/tests/files/${name}`, import.meta.url);
+
+/** A box of 40 × 20 × 5 as text STL, which names no unit. */
+function box(x: number, y: number, z: number) {
+  const corner = (n: number) => [n & 1 ? x : 0, n & 2 ? y : 0, n & 4 ? z : 0].join(" ");
+  const sides = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ];
+  const facets = sides.flatMap(([a, b, c, d]) => [
+    [a, b, c],
+    [a, c, d],
+  ]);
+  const text = facets.map(
+    (f) =>
+      `facet normal 0 0 0\nouter loop\n${f.map((n) => `vertex ${corner(n as number)}`).join("\n")}\nendloop\nendfacet`,
+  );
+  return Buffer.from(`solid box\n${text.join("\n")}\nendsolid box\n`);
+}
+
+async function open(page: Page, core: Core = {}) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await fakeCore(page, { empty: true, ...core });
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  await tab(page, "Parts");
+  return problems;
+}
+
+const choose = (page: Page, name: string, buffer: Buffer) =>
+  page
+    .getByLabel("Open a CAD file")
+    .and(page.locator("input"))
+    .setInputFiles({ name, mimeType: "application/octet-stream", buffer });
+
+const part = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: "Parts" })
+    .locator("> li")
+    .filter({ has: page.getByText(`${name} × 1`, { exact: true }) });
+
+const problem = (page: Page) => page.locator("#panel-parts").getByRole("alert");
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+test("an STL file: its unit is asked, and it becomes a part with a size, a weight and a place in 3D", async ({
+  page,
+}) => {
+  const problems = await open(page);
+  await choose(page, "Lid <a>.stl", box(40, 20, 5));
+  const ask = page.getByRole("form", { name: "About this file" });
+  await expect(ask).toContainText("40 × 20 × 5 mm");
+  await expect(ask).toContainText("1,016 × 508 × 127 mm");
+  // Nothing is taken for granted.
+  await expect(ask.getByRole("button", { name: "Add the part" })).toBeDisabled();
+  await accessible(page);
+  await ask.getByLabel("Centimetres").check();
+  await ask.getByRole("button", { name: "Add the part" }).press("Enter");
+  const lid = part(page, "Lid a");
+  await expect(lid).toContainText("400 × 200 × 50 mm, 4,000 cm³", { timeout: 20_000 });
+  await expect(lid).toContainText("Weight not known. Choose what it is made of below.");
+  await expect(lid).not.toContainText("Contact not to be trusted");
+  await lid.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await expect(lid).toContainText("10900 g (10800 to 10900)");
+  await lid.getByText("Where this weight comes from").click();
+  await expect(lid).toContainText("Source: Its volume times the density of Aluminium");
+  await accessible(page);
+  await tab(page, "3D");
+  await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 1 of 1 pieces/);
+  await expect(page.locator("#panel-view3d")).toContainText("400 mm wide");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lid.png` });
+
+  const saved = (await sent(page, "save_result")).map((s) => (s.args as { result: Saved }).result);
+  expect(saved.map((s) => s.files.map((f) => f.path))).toEqual([
+    ["cad/Lid a/Lid a.stl", "cad/Lid a/source.json"],
+    ["cad/Lid a/made/view.bin", "cad/Lid a/made/part.solids.json", "cad/Lid a/made/shape.json"],
+  ]);
+  // So that a newer file makes the shape out of date.
+  expect(saved[1]?.sources.map((s) => s.source.artifact_id)).toEqual([saved[0]?.id]);
+  // The user's file as it was, to the byte.
+  expect(Buffer.from(saved[0]?.files[0]?.content.content ?? "", "base64")).toEqual(box(40, 20, 5));
+  expect(JSON.parse(saved[0]?.files[1]?.content.content ?? "")).toEqual({ format: 1, unit_mm: 10 });
+  expect(problems).toEqual([]);
+});
+
+interface Saved {
+  id: string;
+  sources: { source: { artifact_id: string }; revision: string }[];
+  files: { path: string; content: { content: string } }[];
+}
+
+test("a STEP file is dropped on the window, and only the chosen parts of it are taken", async ({ page }) => {
+  const problems = await open(page);
+  const bytes = readFileSync(file("assembly-named.step")).toString("base64");
+  const files = await page.evaluateHandle((bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], "servo.step"));
+    return data;
+  }, bytes);
+  await page.dispatchEvent("#panel-parts", "dragover", { dataTransfer: files });
+  await expect(page.getByText("Drop a STEP or STL file to add it as a part")).toBeVisible();
+  await page.dispatchEvent("#panel-parts", "drop", { dataTransfer: files });
+  const ask = page.getByRole("form", { name: "About this file" });
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  await expect(ask).not.toContainText("unit");
+  await expect(page.getByText("Drop a STEP or STL file to add it as a part")).toBeHidden();
+  await ask.getByRole("checkbox").first().uncheck();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask.png` });
+  await ask.getByRole("button", { name: "Add the part" }).click();
+  await expect(part(page, "servo")).toContainText("mm", { timeout: 20_000 });
+  const [source] = (await sent(page, "save_result")).map((s) => (s.args as { result: Saved }).result);
+  const said = source?.files[1]?.content.content ?? "";
+  expect(JSON.parse(said).bodies).not.toContain(0);
+  expect(problems).toEqual([]);
+});
+
+test("a file that cannot be read says why, and changes nothing", async ({ page }) => {
+  await open(page);
+  await choose(page, "notes.stl", Buffer.from("hello"));
+  await expect(problem(page)).toContainText("notes.stl could not be opened. This is not a STEP or STL file");
+  expect(await sent(page, "change_project")).toEqual([]);
+  expect(await sent(page, "save_result")).toEqual([]);
+});
+
+test("after a file that cannot be read, those that wait are not opened, and it says so", async ({ page }) => {
+  await open(page);
+  await page
+    .locator("#panel-parts input[type=file]")
+    .setInputFiles(["a.stl", "b.stl"].map((name) => ({ name, mimeType: "", buffer: Buffer.from("hello") })));
+  await expect(problem(page)).toContainText("a.stl could not be opened.");
+  await expect(problem(page)).toContainText("The other file was not opened.");
+});
+
+test("a file that is too large is refused before it is read", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const file = new File(["x"], "huge.step");
+    Object.defineProperty(file, "size", { value: 201 * 2 ** 20 });
+    const drop = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+    Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [file] } });
+    document.body.dispatchEvent(drop);
+  });
+  await expect(problem(page)).toContainText("huge.step could not be opened. It is larger than 200 MB");
+});
+
+test("a file that is stopped leaves nothing behind", async ({ page }) => {
+  await open(page);
+  await choose(page, "lid.stl", box(4, 2, 1));
+  await expect(page.getByRole("form", { name: "About this file" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("button", { name: "Open a CAD file" })).toBeVisible();
+  await expect(problem(page)).toHaveCount(0);
+  expect(await sent(page, "change_project")).toEqual([]);
+});
+
+const add = async (page: Page, name: string, buffer: Buffer) => {
+  await choose(page, name, buffer);
+  await page.getByLabel("Millimetres").check();
+  await page.getByRole("button", { name: "Add the part" }).click();
+};
+
+test("a save that fails takes the half-made part away again", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => Object.assign(window, { refuseResult: "the file" }));
+  await add(page, "lid.stl", box(4, 2, 1));
+  await expect(problem(page)).toContainText("lid.stl could not be saved. The disk is full. Free some space.");
+  await expect(page.getByText("No parts yet.")).toBeVisible();
+});
+
+test("a shape that could not be saved is made again from the kept file", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => Object.assign(window, { refuseResult: "the shape" }));
+  await add(page, "lid.stl", box(4, 2, 1));
+  await expect(problem(page)).toContainText("The disk is full.");
+  await expect(part(page, "lid")).toContainText("its shape has not been made yet");
+  await page.evaluate(() => Object.assign(window, { refuseResult: undefined }));
+  await part(page, "lid").getByRole("button", { name: "Make its shape again" }).click();
+  await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm, 8 mm³");
+});
+
+test("a newer file whose shape could not be saved leaves the old shape, marked as out of date", async ({ page }) => {
+  await open(page);
+  await add(page, "lid.stl", box(4, 2, 1));
+  await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm");
+  await expect(part(page, "lid")).not.toContainText("Shape out of date");
+  await page.evaluate(() => Object.assign(window, { refuseResult: "the shape" }));
+  await part(page, "lid")
+    .locator("input[type=file]")
+    .setInputFiles({ name: "new.stl", mimeType: "", buffer: box(8, 2, 1) });
+  await page.getByLabel("Millimetres").check();
+  await page.getByRole("button", { name: "Add the part" }).click();
+  await expect(part(page, "lid")).toContainText("Shape out of date");
+  await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm");
+  await page.evaluate(() => Object.assign(window, { refuseResult: undefined }));
+  await part(page, "lid").getByRole("button", { name: "Make its shape again" }).click();
+  await expect(part(page, "lid")).toContainText("8 × 2 × 1 mm");
+  await expect(part(page, "lid")).not.toContainText("Shape out of date");
+});
+
+test("a second part stands beside the first, a newer file replaces one, and one can be removed", async ({ page }) => {
+  await open(page);
+  await add(page, "lid.stl", box(40, 20, 5));
+  await expect(part(page, "lid")).toContainText("40 × 20 × 5 mm");
+  await add(page, "lid.stl", box(10, 10, 10));
+  await expect(page.getByRole("status").filter({ hasText: "beside" })).toContainText(
+    "lid 2 was added. It stands beside the other parts, because nobody has said yet where it belongs.",
+  );
+  const pieces = (await sent(page, "change_project")).flatMap(
+    (s) => (s.args as { edits: { record: { record: string; value: { place: { at_mm: number[] } } } }[] }).edits,
+  );
+  expect(pieces.flatMap((e) => (e.record?.record === "instance" ? [e.record.value.place.at_mm] : []))).toEqual([
+    [0, 0, 0],
+    [60, 0, 0],
+  ]);
+
+  const second = part(page, "lid 2");
+  await second.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await expect(second).toContainText(/2\.7\d? g/);
+  await second.locator("input[type=file]").setInputFiles({ name: "new.stl", mimeType: "", buffer: box(20, 10, 10) });
+  await page.getByLabel("Millimetres").check();
+  await page.getByRole("button", { name: "Add the part" }).click();
+  // The weight follows the new shape.
+  await expect(second).toContainText("20 × 10 × 10 mm");
+  await expect(second).toContainText(/5\.4\d? g/);
+  await expect(second).toContainText("cad/lid 2/new.stl");
+
+  await second.getByRole("button", { name: "Remove lid 2" }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/remove.png` });
+  await expect(second).toContainText("Its files stay in the folder cad/lid 2.");
+  await second.getByRole("button", { name: "Remove it" }).click();
+  await expect(second).toHaveCount(0);
+  await expect(part(page, "lid")).toHaveCount(1);
+  const last = async () => (await sent(page, "change_project")).at(-1)?.args as { edits: Edited[] };
+  expect((await last()).edits.map((e) => `${e.edit} ${e.target?.record}`)).toEqual([
+    "remove artifact",
+    "remove artifact",
+    "remove instance",
+    "remove part",
+  ]);
+
+  // A material that the project has is not written again, and filament counts as printed.
+  await part(page, "lid").getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await expect(part(page, "lid")).toContainText(/10\.\d g/);
+  expect((await last()).edits.map((e) => e.record?.record)).toEqual(["part"]);
+  await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
+  await expect.poll(async () => (await last()).edits.map((e) => e.record?.record)).toEqual(["material", "part"]);
+  expect((await last()).edits[1]?.record?.value).toMatchObject({ mass: { process: { process: "printed" } } });
+});
+
+interface Edited {
+  edit: string;
+  target?: { record: string };
+  record?: { record: string; value: unknown };
+}
+
+test("a very detailed part says that its contact is not to be trusted", async ({ page }) => {
+  await open(page);
+  await choose(page, "nist.stp", readFileSync(file("nist_ctc_03_asme1_rc.stp")));
+  const nist = part(page, "nist");
+  await expect(nist).toContainText("Contact not to be trusted", { timeout: 35_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/nist.png` });
+  await expect(nist).toContainText(/a touch can seem to start up to [\d.]+ mm too early/);
+});
+
+test("a project that is read only shows its parts and opens no file", async ({ page }) => {
+  await open(page, { readOnly: { reason: "open_elsewhere" }, empty: false });
+  await expect(page.getByRole("list", { name: "Parts" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open a CAD file" })).toHaveCount(0);
+});
+
+test("the CAD engine loads only when a file is opened", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("button", { name: "Open a CAD file" })).toBeVisible();
+  const loaded = () =>
+    page.evaluate(() => performance.getEntriesByType("resource").some((e) => /worker|\.wasm/.test(e.name)));
+  expect(await loaded()).toBe(false);
+});

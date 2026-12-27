@@ -418,6 +418,37 @@ describe("writing records", () => {
     expect(asked.at(-1)?.command).toBe("open_project");
   });
 
+  it("takes away what is there, and skips what is gone already", async () => {
+    const { session, asked } = fake(withMaterial(), changed("r1"), withMaterial());
+    await session.open("/work/x");
+    const gone = { record: "part" as const, id: "gone" };
+    expect(await session.remove([{ record: "material", id: "pla" }, gone])).toBeUndefined();
+    expect(asked[1]?.command === "change_project" && asked[1].args.edits).toEqual([
+      { edit: "remove", target: { record: "material", id: "pla" }, based_on: "m1" },
+    ]);
+  });
+
+  it("saves a result, keeps what the reply told, and reads the project again", async () => {
+    const notice = { notice: "kept", path: "cad/x.stl" } as never;
+    const saved: Reply = {
+      command_id: "",
+      result: "done",
+      answer: {
+        answer: "saved",
+        value: {
+          result: { artifact_id: "a", version: 1 },
+          changed: { changes: [], outside: [], notices: [notice] },
+        },
+      },
+    };
+    const { session, asked } = fake(withMaterial(), saved, withMaterial());
+    await session.open("/work/x");
+    const result = { id: "a", name: "A", kind: "shape" as const, sources: [], files: [] };
+    expect(await session.saveResult(result)).toBeUndefined();
+    expect(asked.map((c) => c.command)).toEqual(["open_project", "save_result", "open_project"]);
+    expect(session.getState().notices).toEqual([notice]);
+  });
+
   it("writes nothing to a project that cannot be changed", async () => {
     const { session, asked } = fake(opened("", "r1", "read_only"));
     await session.open("/work/x");
