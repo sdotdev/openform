@@ -32,3 +32,11 @@ An agent starts only when the memory that is free now is enough for three things
 - Each open project counts only its own agents that still grow. Two projects that start agents in the same minute can together take more than is free.
 - With less than 600 MB free, only Codex starts, also as the first agent of a run.
 - Without a wider yes in the gate, the user is asked for each agent, because each works in another folder. One yes for all work copies of a run comes with the way that a live session takes a folder from outside.
+
+## What the screen asks for
+
+`start_run`, `pause_run`, `resume_run`, `stop_run` and `read_run` go to `Runs` in `crates/crew`, which holds the crew of each open project.
+
+- **`start_run` carries everything that the user agreed to:** who may do which work, on a plan or with a key, the limits, and the files that agents may see. What is missing is refused with words and never guessed.
+- **What could never send a prompt is refused at the start:** a limit on money with a key whose price nobody named, a price above the limit, and any limit on tokens, because no program says beforehand how many it will use.
+- **No event says that a run is paused.** The history is about work, and only the open window needs to know. The screen asks with `read_run`.

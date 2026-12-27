@@ -67,6 +67,11 @@ export const TIME_LIMITS_MS = {
   connect: 60000,
   start_session: 60000,
   resume_session: 60000,
+  start_run: 15000,
+  pause_run: 15000,
+  resume_run: 15000,
+  stop_run: 15000,
+  read_run: 15000,
   prompt: 15000,
   answer: 15000,
   stop: 20000,
@@ -111,7 +116,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "buying", "value": Buying } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "buying", "value": Buying } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -370,7 +375,7 @@ export type Command = { "command": "about" } | { "command": "create_project", "a
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -845,6 +850,12 @@ export type MessagePublic = { text: string,
  */
 to?: Asker, };
 
+export type ModelsFor = { discipline?: Discipline, 
+/**
+ * The first choice first. The next one takes over when a limit is reached.
+ */
+models: Array<WorkModel>, };
+
 /**
  * In whole millionths, because fractions of a cent add up wrongly otherwise.
  */
@@ -898,6 +909,34 @@ kind: ArtifactKind, about?: RecordRef, tool?: Tool,
  * changes while the work goes on, the result is then out of date at once.
  */
 sources: Array<SourceAt>, files: Array<NewFile>, };
+
+/**
+ * What the user agrees to when they start a run. Nothing here has a default that costs
+ * money: whatever they did not choose is refused, and never guessed.
+ */
+export type NewRun = { 
+/**
+ * A few words, such as "Build the desk arm".
+ */
+name: string, 
+/**
+ * Who may do the work. A discipline without an entry of its own goes by the entry
+ * that names none, and without that one nobody does its tasks.
+ */
+models: Array<ModelsFor>, budget: Budget, 
+/**
+ * The user agreed to a paid key without a limit on money. Without this, such a run
+ * does not start.
+ */
+without_cap: boolean, 
+/**
+ * How many agents work at once. Absent means three.
+ */
+at_once?: number, 
+/**
+ * Files that agents may see although they look like secrets, or are ignored.
+ */
+allowed?: Array<ProjectPath>, };
 
 export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_late", file: string, why: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
 /**
@@ -969,6 +1008,8 @@ export type OutOfDate = { artifact_id: ArtifactId,
  * At least one.
  */
 because: Array<Cause>, };
+
+export type Paid = "plan" | "key";
 
 export type Part = { id: PartId, name: string, 
 /**
@@ -1237,7 +1278,7 @@ export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -1293,11 +1334,18 @@ export type RunLimits = { allows: Action,
  */
 times?: number, };
 
+/**
+ * A run as it is now.
+ */
+export type RunNow = { run_id: RunId, state: RunState, budget: Budget, used: Used, };
+
 export type RunStarted = { 
 /**
  * A few words for a list of runs, such as "Build the desk arm".
  */
 name: string, started_by: Asker, };
+
+export type RunState = "going" | "paused" | "stopping" | "ended";
 
 /**
  * The version that was saved, or the one that was the same already.
@@ -1640,6 +1688,20 @@ export type UnknownPieces = { part_id: PartId,
 count: number, reason: string, };
 
 /**
+ * What a run has used so far.
+ */
+export type Used = { 
+/**
+ * In each currency by itself. A cost that nobody reported counts with all that was
+ * set aside for it.
+ */
+money: Array<Money>, tokens: number, prompts: number, 
+/**
+ * Prompts whose cost nobody reported. Say so beside the sum.
+ */
+cost_unknown: number, };
+
+/**
  * The moments of a shape's volume about its own centre, along the part's axes, in
  * mm⁵. Times the density in kg/mm³, they are moments of inertia in kg·mm².
  */
@@ -1663,3 +1725,22 @@ export type Wire = { id: WireId, from: PinAt, to: PinAt,
 colour?: string, };
 
 export type WireId = string;
+
+/**
+ * One way to have work done. The same model on a plan and with a paid key are two of
+ * them, because a yes to one is no yes to the other.
+ */
+export type WorkModel = { 
+/**
+ * The connection's short name, such as "codex".
+ */
+provider: string, 
+/**
+ * Absent for whatever the provider picks.
+ */
+model?: string, paid: Paid, 
+/**
+ * With a key: the most that one prompt may cost, as the user says. Without it, a
+ * limit on money lets no prompt leave, because nobody knows what to set aside.
+ */
+most_per_prompt?: Money, };
