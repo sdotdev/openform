@@ -15,7 +15,7 @@ use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
 use crate::rpc::{Message, NOT_JSON, Rpc};
-use crate::turn::{NewTool, Question, Said, Turn};
+use crate::turn::{About, NewTool, Question, Said, Turn};
 use crate::{Adapter, Open, Output, limits};
 
 const VERSION: u64 = 1;
@@ -38,6 +38,8 @@ struct Known {
     certain: bool,
     input: Json,
     edits: Vec<Edit>,
+    /// The files and folders that it names.
+    places: Vec<String>,
     output: String,
     /// What the user was shown, or would have been.
     asked: Option<Asked>,
@@ -54,6 +56,7 @@ struct Edit {
 struct Asked {
     input: Json,
     edits: Vec<Edit>,
+    places: Vec<String>,
 }
 
 /// What an agent says about a tool, next to what it had asked for.
@@ -198,6 +201,30 @@ impl Edit {
         }
     }
 
+    /// The piece to replace and what comes in its place, as a tool's input has them.
+    fn in_input(input: &Json) -> Option<Self> {
+        let named = |names: [&str; 2]| names.iter().find_map(|name| input[*name].as_str());
+        let old = named(["oldString", "old_string"]);
+        let new = named(["newString", "new_string"]);
+        (old.is_some() || new.is_some()).then(|| Self {
+            path: String::new(),
+            old: old.unwrap_or_default().into(),
+            new: new.unwrap_or_default().into(),
+        })
+    }
+
+    /// Whether this is no more than the change that was asked for. Some name only
+    /// the piece that changed, once it is done.
+    fn is_part_of(&self, asked: &Self) -> bool {
+        let plain = |text: &str| text.replace('\r', "");
+        let (old, new) = (plain(&self.old), plain(&self.new));
+        let (from, to) = (plain(&asked.old), plain(&asked.new));
+        if to == new {
+            return old == from || old.is_empty();
+        }
+        !old.is_empty() && (from.replacen(&old, &new, 1) == to || from.replace(&old, &new) == to)
+    }
+
     /// Agents send the whole file, so this keeps what changes and three lines
     /// around it. Without that, no file of some size could be shown.
     fn shown(&self) -> FileChange {
@@ -236,29 +263,40 @@ impl Edit {
     }
 }
 
-/// Whether two paths can be the same one. Agents give one and the same file with
-/// its folder and without.
-fn same_path(one: &str, other: &str) -> bool {
-    let parts = |path: &str| -> Vec<String> {
-        let mut parts: Vec<String> = vec![];
-        for part in path.replace('\\', "/").split('/') {
-            match part {
-                "." | "" => {}
-                ".." if parts.last().is_some_and(|p| p != "..") => {
-                    parts.pop();
-                }
-                part => parts.push(part.into()),
-            }
-        }
-        parts
-    };
-    let full = |path: &str| path.starts_with(['/', '\\']) || path.contains(':');
-    let (a, b) = (parts(one), parts(other));
-    match (full(one), full(other)) {
-        (false, true) => b.ends_with(&a),
-        (true, false) => a.ends_with(&b),
-        _ => a == b,
+/// The parts of a path, from the top. Agents give one and the same file with the
+/// session's folder and without. Nothing when there is no path.
+fn place(path: &str, folder: &str) -> Option<Vec<String>> {
+    if path.is_empty() {
+        return None;
     }
+    let whole = path.starts_with(['/', '\\']) || path.get(1..2) == Some(":");
+    let from = if whole { "" } else { folder };
+    let mut parts: Vec<String> = vec![];
+    for part in format!("{from}/{path}").replace('\\', "/").split('/') {
+        match part {
+            "." | "" | "?" => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part.into()),
+        }
+    }
+    // Windows does not tell small letters from capitals. macOS keeps these three
+    // elsewhere, and agents name them both ways.
+    if parts.first().is_some_and(|p| p.ends_with(':')) {
+        parts.iter_mut().for_each(|p| *p = p.to_lowercase());
+    }
+    if let [first, second, ..] = &*parts
+        && first == "private"
+        && ["var", "tmp", "etc"].contains(&&**second)
+    {
+        parts.remove(0);
+    }
+    Some(parts)
+}
+
+fn same_path(one: &str, other: &str, folder: &str) -> bool {
+    place(one, folder) == place(other, folder)
 }
 
 impl Known {
@@ -271,6 +309,7 @@ impl Known {
             certain: false,
             input: Json::Null,
             edits: vec![],
+            places: vec![],
             output: String::new(),
             asked: None,
         }
@@ -306,64 +345,114 @@ impl Known {
     }
 
     /// Compares a new message with what the user was asked.
-    fn next(&self, update: &Json) -> Next {
+    fn next(&self, update: &Json, folder: &str) -> Next {
         let Some(asked) = &self.asked else {
             return Next::Same;
         };
+        let nothing = serde_json::Map::new();
         let mut next = Next::Same;
-        for (name, value) in update["rawInput"].as_object().into_iter().flatten() {
-            let before = &asked.input[name.as_str()];
-            let acts = [COMMAND, WORDS, HOST].iter().any(|n| n.contains(&&**name));
-            if name == REASON || before == value || !has(value) {
-                continue;
+        match (&asked.input, &update["rawInput"]) {
+            (_, Json::Null) => {}
+            (Json::Null | Json::Object(_), Json::Object(now)) => {
+                let before = asked.input.as_object().unwrap_or(&nothing);
+                for (name, value) in now {
+                    match before.get(name).filter(|b| !b.is_null()) {
+                        _ if name == REASON => {}
+                        Some(before) if before == value => {}
+                        Some(_) => return Next::Other,
+                        None if !has(value) || FOLDER.contains(&&**name) => {}
+                        None => next = Next::More,
+                    }
+                }
             }
-            if has(before) {
-                return Next::Other;
-            }
-            if acts {
-                next = Next::More;
-            }
+            (before, now) if before == now => {}
+            (before, _) if !has(before) => next = Next::More,
+            _ => return Next::Other,
         }
         for edit in content(update, "diff").map(Edit::read) {
-            let mut files = asked
+            let mut same = asked
                 .edits
                 .iter()
-                .filter(|e| same_path(&e.path, &edit.path));
-            // Some name only the piece that changed, once it is done.
-            let plain = |text: &str| text.replace('\r', "");
+                .filter(|a| same_path(&a.path, &edit.path, folder));
+            // OpenCode also finds a piece whose spaces are not quite right, and names
+            // it in the end as its input did.
+            let input = Edit::in_input(&asked.input);
+            let as_input = input.is_some_and(|i| i.old == edit.old && i.new == edit.new);
             if asked.edits.is_empty() {
                 next = Next::More;
-            } else if !files.any(|e| plain(&e.new).contains(&plain(&edit.new))) {
+            } else if !same.any(|asked| as_input || edit.is_part_of(asked)) {
                 return Next::Other;
+            }
+        }
+        // For a command, a location is only the folder that it runs in.
+        if self.kind != ToolKind::Command {
+            let shown = asked.edits.iter().map(|edit| &edit.path);
+            let shown: Vec<_> = shown.chain(&asked.places).collect();
+            for place in places_in(update) {
+                if shown.is_empty() {
+                    next = Next::More;
+                } else if !shown.iter().any(|shown| same_path(shown, &place, folder)) {
+                    return Next::Other;
+                }
             }
         }
         next
     }
 }
 
+fn places_in(call: &Json) -> Vec<String> {
+    let all = call["locations"].as_array().into_iter().flatten();
+    let all = all.map(|place| text(place, "path"));
+    all.filter(|p| !p.is_empty()).map(str::to_owned).collect()
+}
+
 /// Takes the parts out of a long request that only repeat the changes, which are
-/// shown whole beside it.
+/// shown beside it. When one of them says anything else, all of it stays, and then
+/// the request is too long to be allowed.
 fn without_changes(raw: &mut Json, edits: &[Edit]) {
     const SHOWN: &str = "[shown as the change]";
-    let shown: BTreeSet<&str> = edits
-        .iter()
-        .flat_map(|e| e.old.lines().chain(e.new.lines()))
-        .collect();
-    let repeats = |name: &str, text: &str| {
-        text.lines().all(|line| match name {
-            "content" | "oldString" | "newString" => shown.contains(line),
-            "diff" => {
-                let head = ["Index: ", "====", "--- ", "+++ ", "@@ ", "\\ "];
-                head.iter().any(|h| line.starts_with(h))
-                    || line.get(1..).is_some_and(|line| shown.contains(line))
-            }
-            _ => false,
-        })
+    const PARTS: &[&str] = &[
+        "content",
+        "diff",
+        "oldString",
+        "newString",
+        "old_string",
+        "new_string",
+    ];
+    let shown: Vec<_> = edits.iter().filter_map(|e| e.shown().diff).collect();
+    let shown: BTreeSet<&str> = shown.iter().flat_map(|diff| diff.lines()).collect();
+    // The head of a diff names the file. After it, each line that changes something
+    // must be among those that the user sees.
+    let repeats = |diff: &str| {
+        let head = diff.lines().take_while(|line| !line.starts_with("@@ "));
+        let named = ["Index: ", "--- ", "+++ "];
+        let is_head = |line: &str| {
+            let file = named.iter().find_map(|name| line.strip_prefix(name));
+            let file = file.and_then(|file| file.split('\t').next());
+            line.starts_with("====") || edits.iter().any(|edit| file == Some(&edit.path))
+        };
+        let mut body = diff.lines().skip(head.clone().count());
+        head.clone().all(is_head)
+            && body.all(|line| !line.starts_with(['+', '-']) || shown.contains(line))
     };
-    for part in ["/input", "/request/rawInput"] {
+    let known = |fields: &Json| {
+        let text = |name: &str| fields[name].as_str();
+        let whole = text("content").is_none_or(|all| edits.iter().any(|edit| edit.new == all));
+        let piece = Edit::in_input(fields)
+            .is_none_or(|piece| edits.iter().any(|edit| piece.is_part_of(edit)));
+        whole && piece && text("diff").is_none_or(repeats)
+    };
+    let inputs = ["/input", "/request/rawInput"];
+    if !inputs
+        .iter()
+        .all(|part| raw.pointer(part).is_none_or(known))
+    {
+        return;
+    }
+    for part in inputs {
         let fields = raw.pointer_mut(part).and_then(Json::as_object_mut);
         for (name, value) in fields.into_iter().flatten() {
-            if value.as_str().is_some_and(|text| repeats(name, text)) {
+            if PARTS.contains(&&**name) && value.is_string() {
                 *value = SHOWN.into();
             }
         }
@@ -593,7 +682,7 @@ impl Acp {
         }
         let first = !self.tools.contains_key(call);
         let known = self.tools.entry(call.into()).or_insert_with(Known::new);
-        let next = known.next(update);
+        let next = known.next(update, &self.open.folder);
         if let Some(input) = update.get("rawInput").filter(|i| !i.is_null()) {
             // Later messages often repeat only a part. OpenCode's question leaves
             // out the folder, for example. The newest value of each field counts.
@@ -605,6 +694,10 @@ impl Acp {
         let edits: Vec<_> = content(update, "diff").map(Edit::read).collect();
         if !edits.is_empty() {
             known.edits = edits;
+        }
+        let places = places_in(update);
+        if !places.is_empty() {
+            known.places = places;
         }
         // What it calls itself at its end is a result, not a name.
         let title = update["title"].as_str();
@@ -724,6 +817,7 @@ impl Acp {
         known.asked = Some(Asked {
             input: known.input.clone(),
             edits: known.edits.clone(),
+            places: known.places.clone(),
         });
         let Some((title, details)) = question(known, asked) else {
             let why = "does not say what it wants to do";
@@ -749,7 +843,7 @@ impl Acp {
             call: call.clone(),
             title,
             details,
-            extra: false,
+            about: About::Use,
             answers,
             withdraw: no,
         });
@@ -777,11 +871,10 @@ fn question(known: &Known, asked: &Json) -> Option<(String, ApprovalDetails)> {
     let mut files: Vec<_> = known.edits.iter().map(Edit::shown).collect();
     // For a command, a location is only the folder that it runs in.
     if known.kind != ToolKind::Command {
-        for place in asked["locations"].as_array().into_iter().flatten() {
-            let path = text(place, "path");
-            if !path.is_empty() && !files.iter().any(|f| f.path == path) {
+        for path in &known.places {
+            if !files.iter().any(|f| f.path == *path) {
                 files.push(FileChange {
-                    path: path.into(),
+                    path: path.clone(),
                     diff: None,
                     left_out_bytes: None,
                 });
@@ -793,7 +886,7 @@ fn question(known: &Known, asked: &Json) -> Option<(String, ApprovalDetails)> {
         .filter_map(|name| owned(&known.input[*name]))
         .collect();
     let says_what = says_what(&known.input);
-    if !says_what && files.is_empty() {
+    if !says_what && files.is_empty() || files.iter().any(|f| f.path.is_empty()) {
         return None;
     }
     // OpenCode asks for these first, and then once more for the command itself.

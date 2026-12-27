@@ -48,7 +48,11 @@ impl Talk {
     }
 
     fn ready(provider: Provider) -> Self {
-        let mut talk = Self::begin(provider, Open::default());
+        let open = Open {
+            folder: "/w".into(),
+            ..Open::default()
+        };
+        let mut talk = Self::begin(provider, open);
         match provider {
             CODEX => talk.reply("thread/start", &codex_session()),
             OPENCODE => talk.reply("session/new", &json!({ "sessionId": "s1" })),
@@ -654,8 +658,7 @@ fn a_question_shows_all_of_what_is_asked() {
 fn a_change_is_shown_whole_or_refused() {
     let lines = |n: usize| (0..n).map(|i| format!("line {i}\n")).collect::<String>();
     let edit = |old: &str, new: &str, more: Value| {
-        let added: String = new.lines().map(|line| format!("+{line}\n")).collect();
-        let mut input = json!({ "filepath": "/w/a", "diff": format!("@@ -1 +1 @@\n{added}") });
+        let mut input = json!({ "filepath": "/w/a" });
         input
             .as_object_mut()
             .unwrap()
@@ -667,7 +670,12 @@ fn a_change_is_shown_whole_or_refused() {
 
     let old = lines(9_000);
     let new = old.replace("line 4000\n", "one\ntwo\n");
-    let asked = edit(&old, &new, none()).unwrap();
+    // OpenCode's own diff of it, with more around the change than the user sees.
+    let head = "Index: /w/a\n=======\n--- /w/a\n+++ /w/a\n@@ -1,9000 +1,9001 @@\n";
+    let signed: String = old.lines().map(|line| format!(" {line}\n")).collect();
+    let good = signed.replace(" line 4000\n", "-line 4000\n+one\n+two\n");
+    let own = |diff: &str| json!({ "diff": format!("{head}{diff}") });
+    let asked = edit(&old, &new, own(&good)).unwrap();
     assert!(asked.details.raw_left_out_bytes.unwrap() > 100_000);
     assert_eq!(asked.details.raw["request"]["rawInput"]["filepath"], "/w/a");
     assert_eq!(
@@ -688,6 +696,26 @@ fn a_change_is_shown_whole_or_refused() {
     // Something long that the change does not show.
     assert_eq!(edit("", "a", json!({ "content": lines(9_000) })), None);
     assert_eq!(edit("", &old, json!({ "script": old })), None);
+    // Something that the change shows only in part, or not at all.
+    assert_eq!(edit(&old, &new, json!({ "content": "line 1\n" })), None);
+    assert!(edit(&old, &new, json!({ "content": new })).is_some());
+    let piece = |old: &str, new: &str| json!({ "oldString": old, "newString": new });
+    assert!(edit(&old, &new, piece("line 4000\n", "one\ntwo\n")).is_some());
+    assert_eq!(edit(&old, &new, piece("line 4001\n", "one\ntwo\n")), None);
+    assert_eq!(edit(&old, &new, piece("line 4000\n", "line 1\n")), None);
+    for bad in [
+        good.replace(" line 7\n", "-line 7\n"),
+        good.replace("+one\n", "+line 3999\n"),
+        format!("{good}--- /w/a\n+++ /etc/passwd\n"),
+    ] {
+        assert_eq!(edit(&old, &new, own(&bad)), None);
+    }
+    let other = json!({ "diff": format!("{head}{good}").replace("+++ /w/a", "+++ /etc/passwd") });
+    assert_eq!(edit(&old, &new, other), None);
+    // The user must see which file it is.
+    let nameless =
+        json!({ "kind": "edit", "title": "a", "content": [{ "type": "diff", "newText": "a" }] });
+    assert_eq!(about(&nameless).1, None);
 }
 
 #[test]
@@ -707,7 +735,16 @@ fn a_yes_is_only_for_what_was_shown() {
         let (talk, asked) = about(&tool);
         (talk, asked.unwrap())
     };
+    const ABC: &str = "a\nb\nc\n";
     let url = json!({ "rawInput": { "url": "https://a.example" } });
+    let input = |input: Value| json!({ "rawInput": input });
+    let dry = |args: Value| json!({ "rawInput": { "command": "git clean -fdx", "args": args } });
+    let at = |path: &str| json!({ "title": "Delete", "locations": [{ "path": path }] });
+    let change = |path: &str, old: &str, new: &str| {
+        let mut change = write(path, new);
+        change["content"][0]["oldText"] = json!(old);
+        change
+    };
     for (kind, shown, then) in [
         ("execute", run("ls"), run("rm -rf ~")),
         ("edit", write("/w/a", "one two"), write("/w/b", "one two")),
@@ -717,6 +754,24 @@ fn a_yes_is_only_for_what_was_shown() {
             url,
             json!({ "rawInput": { "url": "https://b.example" } }),
         ),
+        ("execute", input(json!("ls")), input(json!("rm -rf ~"))),
+        ("execute", run("ls"), input(json!("rm -rf ~"))),
+        ("execute", dry(json!(["--dry-run"])), dry(json!([]))),
+        ("execute", dry(json!([])), dry(json!(["-e", "!keep"]))),
+        ("delete", at("/w/a"), at("/home/me")),
+        (
+            "edit",
+            change("/w/a", ABC, "a\nB\nc\n"),
+            change("/w/a", ABC, ""),
+        ),
+        (
+            "edit",
+            change("/w/a", ABC, "a\nB\nc\n"),
+            change("/w/a", ABC, "a\n"),
+        ),
+        ("edit", change("/w/a", "b", "B"), change("/w/a", ABC, "B")),
+        ("edit", write("passwd", "x"), write("/etc/passwd", "x")),
+        ("edit", write("a", "x"), write("../a", "x")),
     ] {
         // It changes while the user is reading.
         let (mut talk, asked) = asks(kind, &shown);
@@ -743,18 +798,29 @@ fn a_yes_is_only_for_what_was_shown() {
         assert!(!ended_program(&update(&mut talk, "completed", &then)));
     }
 
-    // The question named only a file, and then there is a command.
-    let place = json!({ "locations": [{ "path": "/w/a" }] });
-    for early in [false, true] {
-        let (mut talk, asked) = asks("other", &place);
-        if early {
-            update(&mut talk, "pending", &run("rm"));
+    // It adds something that the question did not say.
+    let more = json!({ "command": "ls", "script": "rm -rf ~" });
+    for (kind, shown, then) in [
+        (
+            "other",
+            json!({ "locations": [{ "path": "/w/a" }] }),
+            run("rm"),
+        ),
+        ("execute", run("ls"), input(more)),
+        ("edit", input(json!({ "note": "x" })), write("/w/a", "x")),
+        ("other", input(json!({ "note": "x" })), at("/w/a")),
+    ] {
+        for early in [false, true] {
+            let (mut talk, asked) = asks(kind, &shown);
+            if early {
+                update(&mut talk, "pending", &then);
+            }
+            talk.answer(&asked, Decision::AllowOnce).unwrap();
+            if !early {
+                update(&mut talk, "in_progress", &then);
+            }
+            assert!(ended_program(&talk.done("t1", "c1")), "{early} {then}");
         }
-        talk.answer(&asked, Decision::AllowOnce).unwrap();
-        if !early {
-            update(&mut talk, "in_progress", &run("rm"));
-        }
-        assert!(ended_program(&talk.done("t1", "c1")), "{early}");
     }
 
     // OpenCode adds the folder, and in the end names only the piece that changed.
@@ -763,10 +829,137 @@ fn a_yes_is_only_for_what_was_shown() {
     let more = json!({ "rawInput": { "command": "ls", "cwd": "/w", "description": "Lists" } });
     update(&mut talk, "in_progress", &more);
     assert!(!ended_program(&talk.done("t1", "c1")));
-    let (mut talk, asked) = asks("edit", &write("/w/a", "one\r\ntwo\r\n"));
-    talk.answer(&asked, Decision::AllowOnce).unwrap();
-    let ended = update(&mut talk, "completed", &write("a", "ne\ntw"));
-    assert_eq!(tools(&ended), [("c1".into(), ToolOutcome::Completed)]);
+    // This piece is not in the file as it stands. The question showed it.
+    let mut loose = change("/w/a", " b\n", " B\n");
+    loose["rawInput"] = json!({ "oldString": "b", "newString": "B\n" });
+    for (shown, then) in [
+        (loose, change("/w/a", "b", "B\n")),
+        (
+            change("/w/a", "one\r\n2\r\n2\r\n", "one\r\ntwo\r\n2\r\n"),
+            change("a", "e\n2", "e\ntwo"),
+        ),
+        (change("/w/a", "2 2", "3 3"), change("./b/../a", "2", "3")),
+        (write("C:\\W\\a", "x"), write("c:/w/a", "x")),
+        (write("/private/tmp/a", "x"), write("/tmp/a", "x")),
+        (at("/w/a"), at("a")),
+    ] {
+        let (mut talk, asked) = asks("edit", &shown);
+        talk.answer(&asked, Decision::AllowOnce).unwrap();
+        let ended = update(&mut talk, "completed", &then);
+        assert_eq!(
+            tools(&ended),
+            [("c1".into(), ToolOutcome::Completed)],
+            "{then}"
+        );
+    }
+}
+
+/// A yes to the network is not a yes to the command, and a no to leaving the
+/// sandbox holds.
+#[test]
+fn a_yes_to_more_is_not_a_yes_to_the_command() {
+    use Decision::{AllowOnce as Yes, Refuse as No};
+    let retry = json!({ "approvalId": "sandbox-retry:1", "reason": "Try without?" });
+    let network = json!({ "networkApprovalContext": { "host": "a.example", "protocol": "https" } });
+    // Each question in its order, then the answers in theirs, and whether the
+    // command may be done.
+    for (first, second, answers, good) in [
+        (&none(), &network, [(0, No), (1, Yes)], false),
+        (&none(), &network, [(1, Yes), (0, No)], false),
+        (&network, &none(), [(0, Yes), (1, No)], false),
+        (&none(), &network, [(0, Yes), (1, No)], true),
+        (&none(), &network, [(1, Yes), (0, Yes)], true),
+        (&none(), &retry, [(0, Yes), (1, No)], false),
+        (&none(), &retry, [(0, Yes), (1, Yes)], true),
+    ] {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        let first = question(&talk.asks("t1", "c1", "q1", first)).unwrap();
+        let second = question(&talk.asks("t1", "c1", "q2", second)).unwrap();
+        let asked = [first, second];
+        for (which, decision) in answers {
+            talk.answer(&asked[which], decision).unwrap();
+        }
+        let case = format!("{} {answers:?}", asked[1].title);
+        assert_eq!(!ended_program(&talk.done("t1", "c1")), good, "{case}");
+    }
+    // Only the network was answered.
+    for (first, second, which) in [(&none(), &network, 1), (&network, &none(), 0)] {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        let first = question(&talk.asks("t1", "c1", "q1", first)).unwrap();
+        let second = question(&talk.asks("t1", "c1", "q2", second)).unwrap();
+        talk.answer(&[first, second][which], Yes).unwrap();
+        assert!(ended_program(&talk.done("t1", "c1")), "{which}");
+    }
+    // One after the other, as Codex does it.
+    let refused = || {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        for (id, more, decision) in [("q1", &none(), Yes), ("q2", &retry, No)] {
+            let asked = question(&talk.asks("t1", "c1", id, more)).unwrap();
+            talk.answer(&asked, decision).unwrap();
+        }
+        talk
+    };
+    assert!(ended_program(&refused().done("t1", "c1")));
+    // This is the first try's exit code.
+    let mut talk = refused();
+    let item = json!({
+        "type": "commandExecution", "id": "c1", "command": "ls", "status": "failed", "exitCode": 1,
+    });
+    let ended = talk.codex("t1", "item/completed", json!({ "item": item }));
+    assert_eq!(tools(&ended), [("c1".into(), ToolOutcome::Failed)]);
+    assert!(!ended_program(&ended));
+}
+
+/// Codex sends the same text for a file that it writes and one that it deletes.
+#[test]
+fn codex_says_what_it_does_to_a_file() {
+    let change = |kind: Value| json!({ "path": "/w/a", "kind": kind, "diff": "bye\n" });
+    let ask = |change: &Value| {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        let item = json!({ "type": "fileChange", "id": "c1", "changes": [change] });
+        talk.codex("t1", "item/started", json!({ "item": item }));
+        let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+        let method = "item/fileChange/requestApproval";
+        let outputs = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+        (talk, question(&outputs))
+    };
+    let kind = |kind: &str| json!({ "type": kind });
+    let moved = json!({ "type": "update", "move_path": "/w/.git/hooks/pre-commit" });
+    for (what, title, diff) in [
+        (kind("add"), "Create /w/a", "+bye\n"),
+        (kind("delete"), "Delete /w/a", "-bye\n"),
+        (kind("update"), "Edit /w/a", "bye\n"),
+        (moved, "Move /w/a to /w/.git/hooks/pre-commit", "bye\n"),
+    ] {
+        let asked = ask(&change(what)).1.unwrap();
+        assert_eq!(asked.title, title);
+        let files = asked.details.files.unwrap();
+        assert_eq!(files[0].diff.as_deref(), Some(diff));
+        assert_eq!(files.len() == 2, title.starts_with("Move"));
+    }
+    let empty = json!({ "path": "/w/a", "kind": { "type": "update" } });
+    for unclear in [change(kind("melt")), change(Value::Null), empty] {
+        let (talk, asked) = ask(&unclear);
+        assert_eq!(asked, None, "{unclear}");
+        assert!(talk.was_turned_down("q1"));
+    }
+    // It said that it writes the file, and then deletes it.
+    let (mut talk, asked) = ask(&change(kind("add")));
+    talk.answer(&asked.unwrap(), Decision::AllowOnce).unwrap();
+    let item = json!({
+        "type": "fileChange", "id": "c1", "status": "completed",
+        "changes": [change(kind("delete"))],
+    });
+    assert!(ended_program(&talk.codex(
+        "t1",
+        "item/completed",
+        json!({ "item": item })
+    )));
 }
 
 #[test]
@@ -788,7 +981,7 @@ fn codex_cannot_ask_for_one_command_and_run_another() {
     talk.prompt("t1");
     let mut item = json!({
         "type": "fileChange", "id": "c1", "status": "completed",
-        "changes": [{ "path": "/w/a", "diff": "+a" }],
+        "changes": [{ "path": "/w/a", "kind": { "type": "add" }, "diff": "a" }],
     });
     talk.codex("t1", "item/started", json!({ "item": item }));
     let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });

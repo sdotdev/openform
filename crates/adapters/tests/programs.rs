@@ -345,6 +345,90 @@ fn a_change_in_a_long_file_can_be_shown_and_allowed() {
     assert_eq!(now, text.replace("line 777\n", "changed\n"));
 }
 
+/// The strict comparison of a change with what was asked must not end an agent that
+/// keeps its word, and the question must say what kind of change it is.
+#[test]
+#[ignore = "needs the real programs"]
+fn every_kind_of_change_is_named_and_can_be_allowed() {
+    let patch = |lines: &str| json!({ "run": format!("apply_patch <<'EOF'\n*** Begin Patch\n{lines}\n*** End Patch\nEOF\n") });
+    let start = "one\n  two\n  three\ntwo\n";
+    for protocol in BOTH {
+        let place = Place::new(protocol);
+        let work = place.desk.work();
+        let at = |name: &str| work.join(name).display().to_string();
+        let edit = |old: &str, new: &str, all: bool| json!({ "use": ["edit", { "filePath": at("a.txt"), "oldString": old, "newString": new, "replaceAll": all }] });
+        let agent = place.open(None);
+        let cases = match protocol {
+            Protocol::Codex => vec![
+                (
+                    patch("*** Update File: a.txt\n@@\n one\n-  two\n+  2"),
+                    "Edit",
+                    "one\n  2\n  three\ntwo\n",
+                ),
+                (
+                    patch("*** Update File: a.txt\n*** Move to: b.txt\n@@\n-one\n+1"),
+                    "Move",
+                    "",
+                ),
+                (patch("*** Delete File: a.txt"), "Delete", ""),
+                (patch("*** Add File: b.txt\n+new"), "Create", start),
+            ],
+            Protocol::Acp => vec![
+                (edit("one", "1", false), "a.txt", "1\n  two\n  three\ntwo\n"),
+                (edit("two", "2", true), "a.txt", "one\n  2\n  three\n2\n"),
+                // OpenCode also finds text whose spaces are not quite right.
+                (
+                    edit("two\nthree", "2\n3", false),
+                    "a.txt",
+                    "one\n2\n3\ntwo\n",
+                ),
+                (
+                    json!({ "use": ["write", { "filePath": at("a.txt"), "content": "all new\n" }] }),
+                    "a.txt",
+                    "all new\n",
+                ),
+            ],
+        };
+        for (step, title, after) in cases {
+            for windows in [false, true] {
+                let ends = |text: &str| {
+                    if windows {
+                        text.replace('\n', "\r\n")
+                    } else {
+                        text.into()
+                    }
+                };
+                fs::write(work.join("a.txt"), ends(start)).unwrap();
+                let _ = fs::remove_file(work.join("b.txt"));
+                // OpenCode changes only what it has read.
+                let read = json!({ "use": ["read", { "filePath": at("a.txt") }] });
+                let steps = if protocol == Protocol::Acp {
+                    json!([read, step])
+                } else {
+                    json!([step])
+                };
+                let turn = agent.prompt(&model::steps(&steps)).unwrap();
+                let question = place.desk.wait_for(&turn, |seen| {
+                    assert!(seen.end.is_none(), "{step}: {:?}", seen.end);
+                    seen.asked.first().cloned()
+                });
+                assert!(question.title.contains(title), "{}", question.title);
+                agent
+                    .answer(&question.approval_id, Decision::AllowOnce)
+                    .unwrap();
+                let end = allowing(&place, &agent, &turn, |seen| seen.end.clone());
+                assert_eq!(
+                    end.outcome,
+                    TurnOutcome::Completed,
+                    "{step} {windows}: {end:?}"
+                );
+                let now = fs::read_to_string(work.join("a.txt")).unwrap_or_default();
+                assert_eq!(now.replace('\r', ""), after, "{step} {windows}");
+            }
+        }
+    }
+}
+
 /// Stop ends the command as well, and the session goes on where it was.
 #[test]
 #[ignore = "needs the real programs"]

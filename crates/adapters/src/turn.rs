@@ -46,14 +46,23 @@ pub enum Said {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    /// Whether the tool may be used at all.
+    Use,
+    /// The network, while the tool runs. A no leaves the tool as it was, and a yes
+    /// does not allow a tool that nobody has said yes to.
+    Network,
+    /// Trying once more with wider access, after the first try went wrong.
+    Retry,
+}
+
 /// A question from the program.
 pub struct Question {
     pub call: String,
     pub title: String,
     pub details: ApprovalDetails,
-    /// Asks for more while the tool runs, such as for the network. A no then
-    /// leaves the tool as it was.
-    pub extra: bool,
+    pub about: About,
     /// The message to send for each choice that is offered.
     pub answers: Vec<(Decision, Json)>,
     /// The message that says nobody will answer. It must never allow anything.
@@ -88,6 +97,8 @@ struct Tool {
     /// Only after the question was shown did the program say what it is for, so
     /// a yes does not cover that.
     uncovered: bool,
+    /// It may not try again with wider access, so it cannot end well.
+    no_retry: bool,
     /// The program says that it works on it.
     working: bool,
 }
@@ -312,6 +323,7 @@ impl Turn {
             asked: Asked::No,
             begun: false,
             uncovered: false,
+            no_retry: false,
             working: false,
         });
     }
@@ -439,6 +451,11 @@ impl Turn {
         if matches!(said, Said::Completed | Said::Failed { ran: true }) && self.ran(call) {
             return;
         }
+        // The first try went wrong, so this was another one. "Failed" can still be
+        // about the first.
+        if said == Said::Completed && self.find(call).is_some_and(|t| t.no_retry) {
+            return self.overstepped(call);
+        }
         let Some(tool) = self.find(call) else {
             return;
         };
@@ -517,8 +534,21 @@ impl Turn {
             for_run: None,
         }));
         let mut decides = true;
+        if question.about == About::Use {
+            // From here on this one says whether the tool may be used.
+            let others = self.questions.iter_mut();
+            for other in others.filter(|q| q.question.call == question.call) {
+                other.decides &= other.question.about != About::Network;
+            }
+        }
         if let Some(tool) = self.find(&question.call) {
-            decides = !question.extra || tool.asked != Asked::Allowed;
+            decides = match question.about {
+                About::Use => true,
+                About::Network => {
+                    !matches!(tool.asked, Asked::Allowed | Asked::Waiting | Asked::Refused)
+                }
+                About::Retry => tool.asked != Asked::Allowed,
+            };
             if decides {
                 tool.asked = Asked::Waiting;
                 tool.uncovered = false;
@@ -564,6 +594,9 @@ impl Turn {
         };
         if let Some(tool) = self.find(&question.call) {
             tool.begun |= asked == Asked::Allowed;
+            if question.about == About::Retry {
+                tool.no_retry = asked == Asked::Refused;
+            }
             if decides {
                 tool.asked = asked;
             }

@@ -15,7 +15,7 @@ use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
 use crate::rpc::{Message, NOT_JSON, Rpc};
-use crate::turn::{NewTool, Question, Said, Turn, error};
+use crate::turn::{About, NewTool, Question, Said, Turn, error};
 use crate::{Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
@@ -43,7 +43,7 @@ pub struct Codex {
     /// Stop was pressed before Codex told us the turn's name.
     stop_when_known: bool,
     /// What each open edit would change. The question itself does not say.
-    edits: BTreeMap<String, Vec<FileChange>>,
+    edits: BTreeMap<String, Json>,
     /// The command of each open tool.
     commands: BTreeMap<String, String>,
 }
@@ -393,22 +393,12 @@ impl Codex {
         if NOT_TOOLS.contains(&kind) {
             return;
         }
-        let files = || -> Vec<FileChange> {
-            let changes = item["changes"].as_array().into_iter().flatten();
-            changes
-                .map(|c| FileChange {
-                    path: text(c, "path").into(),
-                    diff: owned(&c["diff"]),
-                    left_out_bytes: None,
-                })
-                .collect()
-        };
         let (tool, label, must_ask) = match kind {
             "commandExecution" => (ToolKind::Command, text(item, "command").to_owned(), true),
             "fileChange" => {
-                let files = files();
-                let names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
-                (ToolKind::Edit, format!("Edit {}", names.join(", ")), true)
+                let (title, _) =
+                    changes(&item["changes"]).unwrap_or_else(|| ("Change files".into(), vec![]));
+                (ToolKind::Edit, title, true)
             }
             "mcpToolCall" => {
                 let label = format!("{}: {}", text(item, "server"), text(item, "tool"));
@@ -442,7 +432,7 @@ impl Codex {
         }
         let changed = match tool {
             ToolKind::Edit => {
-                let now = files();
+                let now = item["changes"].clone();
                 let before = self.edits.insert(call.clone(), now.clone());
                 before.is_some_and(|before| before != now)
             }
@@ -469,7 +459,10 @@ impl Codex {
                 ran: exit.is_some(),
             },
         };
-        let changed = (said == Said::Completed && tool == ToolKind::Edit).then(files);
+        let changed = (said == Said::Completed && tool == ToolKind::Edit)
+            .then(|| changes(&item["changes"]))
+            .flatten()
+            .map(|(_, files)| files);
         let summary = exit
             .filter(|code| *code != 0)
             .map(|c| format!("Exit code {c}"));
@@ -533,8 +526,14 @@ impl Codex {
                 must_ask: true,
             });
         }
-        // Both come while the command runs, or after its first try.
-        let extra = details.hosts.is_some() || is_retry(params);
+        // The last two come while the command runs, or after its first try.
+        let about = if details.hosts.is_some() {
+            About::Network
+        } else if is_retry(params) {
+            About::Retry
+        } else {
+            About::Use
+        };
         // Codex lists the answers that it takes, in a field that its schema leaves
         // out. Without the list only the narrowest are offered. "decline" is never
         // listed, but it is documented and works.
@@ -560,7 +559,7 @@ impl Codex {
             call: call.clone(),
             title,
             details,
-            extra,
+            about,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
@@ -568,14 +567,17 @@ impl Codex {
     }
 
     fn edit(&self, call: &str, params: &Json) -> Option<(String, ApprovalDetails)> {
-        let files = self.edits.get(call).cloned();
-        let root = owned(&params["grantRoot"]);
-        let title = match (&root, files.as_deref().unwrap_or_default()) {
-            (Some(root), _) => format!("Write anywhere in {root}"),
-            (None, []) => return None,
-            (None, [one]) => format!("Edit {}", one.path),
-            (None, many) => format!("Edit {} files", many.len()),
+        let (mut title, files) = match self.edits.get(call) {
+            Some(edit) => changes(edit).map(|(title, files)| (title, Some(files)))?,
+            None => (String::new(), None),
         };
+        let root = owned(&params["grantRoot"]);
+        if let Some(root) = &root {
+            title = format!("Write anywhere in {root}");
+        }
+        if title.is_empty() {
+            return None;
+        }
         let extra =
             root.map(|r| vec![format!("Write anywhere in {r} for the rest of the session")]);
         let details = ApprovalDetails {
@@ -587,6 +589,44 @@ impl Codex {
         };
         Some((title, details))
     }
+}
+
+/// What an edit does, in words and file by file. Nothing when openform cannot tell,
+/// because to delete a file is not the same as to write one with the same text.
+fn changes(all: &Json) -> Option<(String, Vec<FileChange>)> {
+    let (mut said, mut files) = (vec![], vec![]);
+    for change in all.as_array()? {
+        let path = text(change, "path");
+        let signed = |sign: char| {
+            let lines = change["diff"].as_str()?.lines();
+            Some(lines.map(|line| format!("{sign}{line}\n")).collect())
+        };
+        let to = change["kind"]["move_path"].as_str();
+        let (what, diff): (_, String) = match text(&change["kind"], "type") {
+            "add" => (format!("Create {path}"), signed('+')?),
+            "delete" => (format!("Delete {path}"), signed('-')?),
+            "update" => {
+                let what = to.map_or_else(
+                    || format!("Edit {path}"),
+                    |to| format!("Move {path} to {to}"),
+                );
+                (what, owned(&change["diff"])?)
+            }
+            _ => return None,
+        };
+        if path.is_empty() {
+            return None;
+        }
+        said.push(what);
+        let file = |path: &str, diff| FileChange {
+            path: path.into(),
+            diff,
+            left_out_bytes: None,
+        };
+        files.push(file(path, Some(diff)));
+        files.extend(to.map(|to| file(to, None)));
+    }
+    (!said.is_empty()).then(|| (said.join(", "), files))
 }
 
 /// Where Codex's sandbox does not work, it asks for the same command again.
