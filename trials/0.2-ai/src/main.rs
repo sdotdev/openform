@@ -16,8 +16,9 @@ Options for run:
   --model <name>   Ask for this model.
   --record <dir>   Save cleaned recordings. Read them before you share them.
   --verbose        Print every event.
-Scenarios: reply approve refuse stop stop_waiting stop_command resume kill_command (default: all of these)
-           no_account usage_limit default_permissions (OpenCode only)";
+Scenarios: reply approve refuse stop stop_waiting stop_command resume kill_command
+           close_command (default: all of these)
+           no_account usage_limit stop_alone default_permissions (OpenCode only)";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

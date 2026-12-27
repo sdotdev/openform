@@ -5,6 +5,8 @@ pub mod codex;
 #[allow(clippy::all, dead_code)]
 pub mod codex_types;
 pub mod event;
+#[cfg(windows)]
+mod job;
 pub mod recording;
 pub mod scenario;
 pub mod scripted_model;

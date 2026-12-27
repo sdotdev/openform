@@ -60,13 +60,11 @@ fn kind(kind: t::ToolKind) -> ToolKind {
     }
 }
 
-fn option_kinds(decision: Decision) -> &'static [t::PermissionOptionKind] {
-    use t::PermissionOptionKind as K;
+fn option_kind(decision: Decision) -> t::PermissionOptionKind {
     match decision {
-        Decision::Allow => &[K::AllowOnce],
-        Decision::AllowForSession => &[K::AllowAlways],
-        // A plain refusal must not quietly become a standing rule, so once comes first.
-        Decision::Refuse => &[K::RejectOnce, K::RejectAlways],
+        Decision::Allow => t::PermissionOptionKind::AllowOnce,
+        Decision::AllowForSession => t::PermissionOptionKind::AllowAlways,
+        Decision::Refuse => t::PermissionOptionKind::RejectOnce,
     }
 }
 
@@ -267,9 +265,10 @@ impl Acp {
         let tool = p.tool_call.tool_call_id.to_string();
         self.tool(&tool, p.tool_call.fields.kind, p.tool_call.fields.title, &mut out);
         let title = self.open_tools.get(&tool).cloned().unwrap_or_default();
+        // A person can always refuse, even when the agent offers no way to refuse just once.
         let choices = [Decision::Allow, Decision::AllowForSession, Decision::Refuse]
             .into_iter()
-            .filter(|d| p.options.iter().any(|o| option_kinds(*d).contains(&o.kind)))
+            .filter(|d| *d == Decision::Refuse || p.options.iter().any(|o| o.kind == option_kind(*d)))
             .collect();
         let request = id.to_string();
         self.approvals
@@ -316,13 +315,18 @@ impl Adapter for Acp {
             }
             Command::Answer { request, decision } => {
                 let approval = self.approvals.remove(request).ok_or("that request is no longer open")?;
-                let option = option_kinds(*decision)
-                    .iter()
-                    .find_map(|k| approval.options.iter().find(|o| o.kind == *k))
-                    .map(|o| o.option_id.clone());
-                let Some(option) = option else {
-                    self.approvals.insert(request.clone(), approval);
-                    return Err("the agent does not offer that choice".into());
+                let option = approval.options.iter().find(|o| o.kind == option_kind(*decision));
+                let reply = match option {
+                    Some(o) => {
+                        let result = json!({ "outcome": { "outcome": "selected", "optionId": o.option_id } });
+                        Output::Send(json!({ "jsonrpc": "2.0", "id": approval.id, "result": result }))
+                    }
+                    // Never pick "reject always" for them: one refusal must not become a standing rule.
+                    None if *decision == Decision::Refuse => cancelled(&approval.id),
+                    None => {
+                        self.approvals.insert(request.clone(), approval);
+                        return Err("the agent does not offer that choice".into());
+                    }
                 };
                 let outcome = if *decision == Decision::Refuse {
                     self.refused.insert(approval.tool);
@@ -330,11 +334,7 @@ impl Adapter for Acp {
                 } else {
                     ApprovalOutcome::Allowed
                 };
-                let result = json!({ "outcome": { "outcome": "selected", "optionId": option } });
-                vec![
-                    Output::Send(json!({ "jsonrpc": "2.0", "id": approval.id, "result": result })),
-                    Output::Event(Event::ApprovalClosed { request: request.clone(), outcome }),
-                ]
+                vec![reply, Output::Event(Event::ApprovalClosed { request: request.clone(), outcome })]
             }
             Command::Stop => {
                 if !self.in_turn {

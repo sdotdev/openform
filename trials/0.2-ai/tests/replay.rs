@@ -91,7 +91,7 @@ fn each_step_means_what_it_says() {
                 has(&|e| matches!(e, Event::SessionReady { resumed: true, .. }))
                     && scenario::text(&events).to_lowercase().contains("marmalade")
             }
-            "kill_command" => closed(ApprovalOutcome::Allowed) && last.is_none(),
+            "kill_command" | "close_command" => closed(ApprovalOutcome::Allowed) && last.is_none(),
             "no_account" => last == Some((TurnOutcome::Failed, Some(ProblemKind::SignInNeeded))),
             "usage_limit" => last == Some((TurnOutcome::Failed, Some(ProblemKind::UsageLimit))),
             "default_permissions" => {
@@ -103,12 +103,12 @@ fn each_step_means_what_it_says() {
     }
 }
 
-/// Every tool and every approval that opens must close, unless we killed the program.
+/// Every tool and every approval that opens must close, unless we ended the program first.
 #[test]
 fn nothing_is_left_open() {
     for (name, text) in recordings() {
         let entries = parse(&text).unwrap();
-        if header(&entries).scenario == "kill_command" {
+        if ["kill_command", "close_command"].contains(&header(&entries).scenario.as_str()) {
             continue;
         }
         let (mut tools, mut approvals) = (BTreeSet::new(), BTreeSet::new());

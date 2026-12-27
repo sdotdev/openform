@@ -70,13 +70,26 @@ fn acp_refusal_uses_reject_once_before_a_standing_rule() {
 }
 
 #[test]
-fn acp_only_offers_choices_the_agent_gave() {
+fn acp_refusal_never_becomes_a_standing_rule() {
     let mut a = acp_in_turn();
-    let out = a.receive(&permission(9, json!([{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }])));
+    let options = json!([
+        { "optionId": "never", "name": "Never", "kind": "reject_always" },
+        { "optionId": "yes", "name": "Yes", "kind": "allow_once" },
+    ]);
+    let out = a.receive(&permission(9, options));
     let Event::ApprovalRequested { choices, .. } = events(&out).last().unwrap() else { panic!() };
-    assert_eq!(choices, &[Decision::Allow]);
-    let refuse = Command::Answer { request: "9".into(), decision: Decision::Refuse };
-    assert!(a.command(&refuse).is_err());
+    assert_eq!(choices, &[Decision::Allow, Decision::Refuse]);
+    let out = a.command(&Command::Answer { request: "9".into(), decision: Decision::Refuse }).unwrap();
+    assert_eq!(sent(&out)[0]["result"], json!({ "outcome": { "outcome": "cancelled" } }));
+    assert!(matches!(events(&out)[0], Event::ApprovalClosed { outcome: ApprovalOutcome::Refused, .. }));
+}
+
+#[test]
+fn acp_will_not_send_an_allowance_the_agent_did_not_offer() {
+    let mut a = acp_in_turn();
+    a.receive(&permission(9, json!([{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }])));
+    let always = Command::Answer { request: "9".into(), decision: Decision::AllowForSession };
+    assert!(a.command(&always).is_err());
     // The request is still open afterwards, so stopping closes it.
     let out = a.command(&Command::Stop).unwrap();
     assert_eq!(sent(&out)[1]["result"]["outcome"]["outcome"], "cancelled");

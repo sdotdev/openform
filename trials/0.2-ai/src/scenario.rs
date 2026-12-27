@@ -5,8 +5,17 @@ use crate::session::Session;
 use std::path::Path;
 use std::time::Duration;
 
-pub const ALL: &[&str] =
-    &["reply", "approve", "refuse", "stop", "stop_waiting", "stop_command", "resume", "kill_command"];
+pub const ALL: &[&str] = &[
+    "reply",
+    "approve",
+    "refuse",
+    "stop",
+    "stop_waiting",
+    "stop_command",
+    "resume",
+    "kill_command",
+    "close_command",
+];
 
 const TURN: Duration = Duration::from_secs(120);
 const START: Duration = Duration::from_secs(60);
@@ -51,6 +60,15 @@ fn begin(s: &mut Session, cwd: &Path, model: Option<&str>) -> Result<String, Str
     let seen =
         s.until(START, |e| matches!(e, Event::SessionReady { .. } | Event::Problem { retrying: false, .. }))?;
     session_id(&seen).ok_or(format!("no session: {seen:?}"))
+}
+
+/// Picks a session up again in a program that was just started.
+fn resume(s: &mut Session, cwd: &Path, session: &str) -> Result<(), String> {
+    connect(s)?;
+    s.command(Command::Resume { cwd: cwd.display().to_string(), session: session.into() })?;
+    let seen =
+        s.until(START, |e| matches!(e, Event::SessionReady { .. } | Event::Problem { retrying: false, .. }))?;
+    s.check("the same session came back", session_id(&seen).as_deref() == Some(session))
 }
 
 fn prompt(s: &mut Session, text: &str) -> Result<Vec<Event>, String> {
@@ -134,18 +152,27 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
             s.check("the command never ran", !cwd.join("waiting.txt").exists())
         }
-        "stop_command" | "kill_command" => {
-            begin(s, cwd, model)?;
+        // `stop_alone` trusts the program to end its own command. It is not in ALL because
+        // Codex 0.180.0 fails it on Windows. `stop_command` adds our own safeguard.
+        "stop_command" | "stop_alone" | "kill_command" | "close_command" => {
+            let session = begin(s, cwd, model)?;
             let command = "echo begun > begun.txt; sleep 8; echo stray > stray.txt";
             let (request, _) = ask_to_run(s, command)?;
             answer(s, request, Decision::Allow)?;
             wait_for(&cwd.join("begun.txt"))?;
-            if name == "stop_command" {
+            if name.starts_with("stop") {
                 s.command(Command::Stop)?;
                 let seen = s.until(Duration::from_secs(20), ended)?;
                 s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
-            } else {
+                if cfg!(windows) && name == "stop_command" {
+                    // Ending the whole job is the only sure way to end the command there.
+                    s.restart()?;
+                    resume(s, cwd, &session)?;
+                }
+            } else if name == "kill_command" {
                 s.kill();
+            } else {
+                s.close();
             }
             std::thread::sleep(Duration::from_secs(10));
             s.check("the command did not carry on afterwards", !cwd.join("stray.txt").exists())
@@ -154,12 +181,7 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             let session = begin(s, cwd, model)?;
             prompt(s, "Remember this word: marmalade. Reply with only: ok")?;
             s.restart()?;
-            connect(s)?;
-            s.command(Command::Resume { cwd: cwd.display().to_string(), session: session.clone() })?;
-            let seen = s.until(START, |e| {
-                matches!(e, Event::SessionReady { .. } | Event::Problem { retrying: false, .. })
-            })?;
-            s.check("the same session came back", session_id(&seen) == Some(session))?;
+            resume(s, cwd, &session)?;
             let seen = prompt(s, "What word did I ask you to remember? Reply with only that word.")?;
             s.check("it still knew the word", text(&seen).to_lowercase().contains("marmalade"))
         }

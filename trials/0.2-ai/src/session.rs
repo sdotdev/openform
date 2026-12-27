@@ -24,6 +24,8 @@ pub struct Program {
 pub struct Session {
     program: Program,
     child: Child,
+    #[cfg(windows)]
+    job: Option<crate::job::Job>,
     stdin: Option<ChildStdin>,
     lines: Receiver<Value>,
     stderr: Arc<Mutex<Vec<String>>>,
@@ -75,27 +77,52 @@ fn launch(p: &Program) -> Result<Running, String> {
     Ok((child, stdin, rx, stderr))
 }
 
-/// Everything started by `root`, directly or not.
+/// A running program: its number, its parent's number, and when it started.
+/// The start time tells it apart from a later program that was given the same number.
 #[cfg(unix)]
-fn descendants(root: u32) -> Vec<u32> {
-    let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output() else {
-        return vec![];
-    };
-    let list: Vec<(u32, u32)> = String::from_utf8_lossy(&out.stdout)
+type Process = (u32, u32, String);
+
+#[cfg(unix)]
+fn processes() -> Vec<Process> {
+    let ps = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid=,lstart="]).output();
+    let Ok(out) = ps else { return vec![] };
+    String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| {
-            let mut n = l.split_whitespace().map(|n| n.parse().ok());
-            Some((n.next()??, n.next()??))
+            let mut words = l.split_whitespace();
+            let pid = words.next()?.parse().ok()?;
+            let parent = words.next()?.parse().ok()?;
+            Some((pid, parent, words.collect::<Vec<_>>().join(" ")))
         })
-        .collect();
-    let mut found = vec![root];
-    let mut at = 0;
-    while at < found.len() {
-        let now = found[at];
-        found.extend(list.iter().filter(|(_, parent)| *parent == now).map(|(pid, _)| *pid));
-        at += 1;
+        .collect()
+}
+
+/// Everything started by `root`, directly or not.
+#[cfg(unix)]
+fn descendants(root: u32) -> Vec<Process> {
+    let list = processes();
+    let mut parents = vec![root];
+    let mut found = vec![];
+    while let Some(now) = parents.pop() {
+        for p in list.iter().filter(|(_, parent, _)| *parent == now) {
+            parents.push(p.0);
+            found.push(p.clone());
+        }
     }
-    found.split_off(1)
+    found
+}
+
+/// Ends those of `family` that are still running.
+#[cfg(unix)]
+fn end_all(family: &[Process]) {
+    for (pid, _, started) in processes() {
+        if family.iter().any(|(p, _, s)| *p == pid && *s == started) {
+            // SAFETY: plain system call, on a program we just confirmed belongs to our child's tree.
+            unsafe {
+                libc::kill(pid as i32, libc::SIGKILL);
+            }
+        }
+    }
 }
 
 /// Ends the program and the programs it started, as far as the system lets us.
@@ -108,15 +135,7 @@ fn kill_tree(child: &mut Child) {
         return;
     }
     #[cfg(unix)]
-    for pid in descendants(child.id()) {
-        // SAFETY: plain system call. The number was read a moment ago from our child's own tree.
-        unsafe {
-            libc::kill(pid as i32, libc::SIGKILL);
-        }
-    }
-    #[cfg(windows)]
-    let _ =
-        std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).output();
+    end_all(&descendants(child.id()));
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -125,6 +144,8 @@ impl Session {
     pub fn open(program: Program, cleaner: Cleaner) -> Result<Self, String> {
         let (child, stdin, lines, stderr) = launch(&program)?;
         Ok(Session {
+            #[cfg(windows)]
+            job: Some(crate::job::Job::around(&child)?),
             adapter: adapter(program.provider),
             program,
             child,
@@ -140,6 +161,10 @@ impl Session {
     pub fn restart(&mut self) -> Result<(), String> {
         self.close();
         let (child, stdin, lines, stderr) = launch(&self.program)?;
+        #[cfg(windows)]
+        {
+            self.job = Some(crate::job::Job::around(&child)?);
+        }
         (self.child, self.stdin, self.lines, self.stderr) = (child, Some(stdin), lines, stderr);
         self.adapter = adapter(self.program.provider);
         self.log.push(Entry::Restarted);
@@ -210,7 +235,12 @@ impl Session {
     }
 
     /// Asks politely by closing its input, then forces it.
+    ///
+    /// The family is listed first: once the program is gone, what it left behind can no
+    /// longer be traced to it. On Windows the job object keeps track instead.
     pub fn close(&mut self) {
+        #[cfg(unix)]
+        let family = descendants(self.child.id());
         self.stdin = None;
         let end = Instant::now() + Duration::from_secs(3);
         while Instant::now() < end {
@@ -220,16 +250,22 @@ impl Session {
             std::thread::sleep(Duration::from_millis(50));
         }
         kill_tree(&mut self.child);
+        #[cfg(unix)]
+        end_all(&family);
+        #[cfg(windows)]
+        drop(self.job.take());
     }
 
     /// Ends the program at once, while openform itself keeps running.
     pub fn kill(&mut self) {
+        #[cfg(windows)]
+        drop(self.job.take());
         kill_tree(&mut self.child);
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        kill_tree(&mut self.child);
+        self.kill();
     }
 }
