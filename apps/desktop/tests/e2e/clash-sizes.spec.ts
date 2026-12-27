@@ -115,7 +115,8 @@ test("a size whose part is never done is stopped after 3 minutes, and the other 
   const extra = deskArm();
   const lid = Object.values(extra.contents).find((file) => file.content.startsWith("// The lid:"));
   if (!lid) throw new Error("The example has no code for its lid.");
-  lid.content = lid.content.replace("const floor", "if (height !== 60) for (;;);\n  const floor");
+  // The code itself has a limit of 5 seconds. The triangles of a ball this large take many minutes.
+  lid.content = lid.content.replace("const floor", "if (height !== 60) return cad.makeSphere(1e5);\n  const floor");
   await clash(page, { extra });
   await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
   await expect(run(page)).toContainText("Looking at Lid with", { timeout: 60_000 });
