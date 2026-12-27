@@ -8,13 +8,16 @@ import type { Session, SessionState } from "./session";
 export type PickFolder = () => Promise<string | null>;
 
 /** A folder name from a project name, that every system takes. */
-const folderName = (name: string) =>
-  name
+const folderName = (name: string) => {
+  const folder = name
     .trim()
     .toLowerCase()
     // What Windows refuses in a name, and spaces, which get in the way in a terminal.
     .replace(/[<>:"/\\|?*\s]+/g, "-")
     .replace(/^[-.]+|[-.]+$/g, "");
+  // Names that Windows keeps for devices, also with an ending such as "con.v2".
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/.test(folder) ? `project-${folder}` : folder;
+};
 
 /** `name` inside `folder`, with the separator that `folder` already uses. */
 const inside = (folder: string, name: string) =>

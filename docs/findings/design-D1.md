@@ -57,7 +57,7 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | Run the arm and find a clash | Test, Start, "Show in 3D" | 2: where is 3D, which part | 0 |
 | Answer an agent | "Agents, 1 question", read, Deny or Allow | not possible on main | 0, with sample data |
 
-What was left, the folder question and Materials as one long scroll, is changed with this note: the folder is filled in from the name (`openform` in the documents folder, or in the home folder where there is none), "What the parts are made of" comes right after the weight, and weighing and datasheets are folded away until asked for.
+What was left, the folder question and Materials as one long scroll, is changed with this note: the folder is filled in from the name (`openform` in the home folder, because the documents folder is often copied to a cloud while programs work in it), "What the parts are made of" comes right after the weight, and weighing and datasheets are folded away until asked for.
 
 ## At rest and scrolling, on Linux
 
