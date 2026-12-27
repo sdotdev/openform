@@ -1,0 +1,169 @@
+{
+  "simulated": true,
+  "seconds": 3,
+  "moving": false,
+  "places": {
+    "arm": {
+      "at_mm": [
+        40,
+        34,
+        0
+      ],
+      "turn": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "base": {
+      "at_mm": [
+        0,
+        0,
+        0
+      ],
+      "turn": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "board": {
+      "at_mm": [
+        0,
+        10,
+        45
+      ],
+      "turn": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "lid": {
+      "at_mm": [
+        0,
+        60,
+        0
+      ],
+      "turn": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "shoulder": {
+      "at_mm": [
+        0,
+        10,
+        0
+      ],
+      "turn": [
+        0,
+        0.7071067811865476,
+        0,
+        0.7071067811865476
+      ]
+    }
+  },
+  "joints": {
+    "shoulder-turn": {
+      "position": 0
+    }
+  },
+  "readings": {
+    "button": {
+      "kind": "switch",
+      "closed": false
+    },
+    "light": {
+      "kind": "light",
+      "colour": "red",
+      "amps": 0,
+      "average_amps": 0,
+      "lit": "no"
+    },
+    "resistor": {
+      "kind": "resistor",
+      "amps": 0
+    },
+    "shoulder": {
+      "kind": "servo",
+      "position": 0,
+      "signal": "present",
+      "target": 0,
+      "pulse_seconds": 0.0005434375000001879
+    }
+  },
+  "serial": {
+    "text": "",
+    "dropped": 0
+  },
+  "problems": [
+    {
+      "kind": "too_much_current",
+      "text": "Shoulder servo can take 700 mA from Uno 5V at worst, and it gives 400 mA. Use a separate supply, and join the grounds.",
+      "pins": [
+        {
+          "instance_id": "board",
+          "pin_id": "5v"
+        },
+        {
+          "instance_id": "shoulder",
+          "pin_id": "power"
+        }
+      ],
+      "first_seconds": 0,
+      "last_seconds": 0,
+      "times": 1,
+      "now": true
+    }
+  ],
+  "touches": [
+    {
+      "pieces": [
+        "arm",
+        "lid"
+      ],
+      "now": false,
+      "first": {
+        "seconds": 0.625,
+        "at_mm": [
+          4.999280214309692,
+          60.00032043457031,
+          -1.1920928955078125e-7
+        ],
+        "joint": {
+          "joint_id": "shoulder-turn",
+          "position": 66.0200000000001
+        }
+      },
+      "times": 2,
+      "deepest_mm": 8.369451522827148
+    }
+  ],
+  "limits": [
+    "Weight, friction and load are not simulated yet. Motors move as if nothing were attached.",
+    "Loose pieces do not fall, and nothing bends or breaks.",
+    "The board gets its power over USB.",
+    "What the pins of a board give is not added to what its 5 V pin gives.",
+    "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
+    "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
+    "Push button: A real button bounces: it opens and closes for a few milliseconds. This one does not.",
+    "Red light: The small rise of its voltage with the current.",
+    "Red light: Heat, and damage from too much current.",
+    "Resistor 220 Ω: Heat, and the power it can take.",
+    "The record of Shoulder servo does not give how long it waits for a pulse. In the twin, nobody can say when it lets go.",
+    "Servo: Load: it moves as fast as its maker says it does with nothing attached, and it never stalls.",
+    "Servo: The time it takes to speed up and slow down, overshoot, and play in its gears.",
+    "Where Button sits is not known, so it is not drawn or checked for contact.",
+    "Where Light sits is not known, so it is not drawn or checked for contact.",
+    "Where Resistor sits is not known, so it is not drawn or checked for contact.",
+    "Base has no shape, so whether anything touches it is not checked.",
+    "Uno has no shape, so whether anything touches it is not checked.",
+    "Shoulder servo has no shape, so whether anything touches it is not checked."
+  ]
+}

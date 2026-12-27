@@ -34,6 +34,20 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Moves a file of the user's to another folder, and waits until both what it holds
+/// and its new name are on the disk. Its old place can be used after that.
+pub fn move_away(from: &Path, to: &Path) -> io::Result<()> {
+    fault::step("flush contents", from)?;
+    // Windows flushes only what may be written. It keeps a read-only file, which
+    // nobody has changed just now, as it is.
+    match File::options().read(true).write(cfg!(windows)).open(from) {
+        Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {}
+        file => flush(&file?, from)?,
+    }
+    replace(from, to)?;
+    to.parent().map_or(Ok(()), flush_folder)
+}
+
 pub fn remove(path: &Path) -> io::Result<()> {
     fault::step("remove", path)?;
     match patiently(|| fs::remove_file(path)) {
@@ -48,6 +62,17 @@ pub fn remove_folder(path: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
     }
+}
+
+/// Removes the folders from here upwards that hold nothing, but never `top`.
+pub fn remove_empty<'a>(mut path: &'a Path, top: &'a Path) -> io::Result<()> {
+    while path != top && path.starts_with(top) {
+        fault::step("remove empty folder", path)?;
+        // One that holds something is refused, and so are those above it.
+        fs::remove_dir(path)?;
+        path = path.parent().unwrap_or(top);
+    }
+    Ok(())
 }
 
 pub fn make_folder(path: &Path) -> io::Result<()> {
@@ -148,13 +173,26 @@ pub mod fault {
         pub contents: Vec<PathBuf>,
         /// Files whose arrival or removal is not on the disk yet.
         pub names: Vec<PathBuf>,
+        /// What it waited for.
+        pub flushed: Vec<PathBuf>,
         /// How often it waited for the disk.
         pub flushes: usize,
         /// What was renamed while something it stands for was not on the disk.
         pub too_early: Vec<PathBuf>,
     }
 
+    /// What someone else does just before a step, and at which one: its name and
+    /// the end of its path.
+    type Meanwhile = (&'static str, &'static str, Box<dyn FnOnce()>);
+
     thread_local!(static WATCH: RefCell<Watch> = RefCell::default());
+    thread_local!(static MEANWHILE: RefCell<Vec<Meanwhile>> = RefCell::default());
+
+    /// Does something just before the first step with this name on such a path, as
+    /// another program could.
+    pub fn meanwhile(what: &'static str, at: &'static str, act: impl FnOnce() + 'static) {
+        MEANWHILE.with(|m| m.borrow_mut().push((what, at, Box::new(act))));
+    }
 
     /// Starts counting again from zero.
     pub fn watch(stop: Option<(usize, Then)>) {
@@ -172,6 +210,14 @@ pub mod fault {
     }
 
     pub fn step(what: &str, path: &Path) -> io::Result<()> {
+        let act = MEANWHILE.with(|m| {
+            let mut all = m.borrow_mut();
+            let found = all.iter().position(|m| m.0 == what && path.ends_with(m.1));
+            found.map(|n| all.remove(n).2)
+        });
+        if let Some(act) = act {
+            act();
+        }
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.count += 1;
@@ -195,6 +241,7 @@ pub mod fault {
             let mut w = w.borrow_mut();
             w.contents.retain(|p| p != path);
             w.flushes += 1;
+            w.flushed.push(path.to_owned());
             // A folder's own list of names says nothing about what is in them.
             w.names.retain(|p| p.parent() != Some(path));
         });
@@ -206,7 +253,13 @@ pub mod fault {
             // The plan speaks for every file beside it, so their names count too.
             let speaks_for_all = to.ends_with("plan.json");
             let beside = |p: &PathBuf| p != to && p.parent() == from.parent();
-            if !w.contents.is_empty() || (speaks_for_all && w.names.iter().any(beside)) {
+            // What the user wrote is safe in its new place before its old one is used.
+            let kept = |p: &Path| p.components().any(|c| c.as_os_str() == "kept");
+            let theirs = match kept(to) {
+                true => !w.flushed.iter().any(|p| p == from),
+                false => w.names.iter().any(|p| kept(p)),
+            };
+            if theirs || !w.contents.is_empty() || (speaks_for_all && w.names.iter().any(beside)) {
                 w.too_early.push(to.to_owned());
             }
         });
