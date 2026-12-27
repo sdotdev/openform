@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { affected } from "./affected.mjs";
+
+test("documents and trials run nothing", () => {
+  const files = ["docs/build-plan.md", "trials/0.1/x.rs", "README.md", "LICENSE", ".github/workflows/trial-0.7.yml"];
+  assert.deepEqual(affected(files), { code: false, rust: false });
+});
+
+test("a change to the screen alone leaves the Rust tests out", () => {
+  const files = ["apps/desktop/src/main.ts", "packages/ui/button.tsx", "docs/README.md"];
+  assert.deepEqual(affected(files), { code: true, rust: false });
+});
+
+test("Rust, lockfiles, fixtures and workflows run everything", () => {
+  for (const file of [
+    "crates/core/src/handler.rs",
+    "crates/contracts/ts/generated.ts",
+    "apps/desktop/src-tauri/src/main.rs",
+    "tests/fixtures/projects/v1/openform.json",
+    "Cargo.lock",
+    "pnpm-lock.yaml",
+    ".github/workflows/check.yml",
+  ]) {
+    assert.deepEqual(affected([file]), { code: true, rust: true }, file);
+  }
+});
+
+test("a path nobody listed counts as affecting everything", () => {
+  assert.deepEqual(affected(["something/new.txt"]), { code: true, rust: true });
+});
