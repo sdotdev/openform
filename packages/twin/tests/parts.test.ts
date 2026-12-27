@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadContact, MODELS, type Reading, type Twin } from "../src/index.ts";
-import { freeSpeed } from "../src/parts/motors.ts";
+import { figureAt } from "../src/parts/motors.ts";
 import { readHex } from "../src/uno.ts";
 import * as b from "./build.ts";
 
@@ -90,11 +90,11 @@ describe("servo", () => {
       idle_amps: b.nobodyKnows,
     });
     const both = [rating(6, 600), rating(4.8, 500)];
-    expect(freeSpeed(both, 4.8)).toBe(500);
-    expect(freeSpeed(both, 5.4)).toBeCloseTo(550, 9);
-    expect(freeSpeed([rating(4.8, 500)], 5)).toBe(500);
-    expect(freeSpeed(both, 7)).toBeUndefined();
-    expect(freeSpeed([], 5)).toBeUndefined();
+    expect(figureAt(both, "free_speed", 4.8)).toBe(500);
+    expect(figureAt(both, "free_speed", 5.4)).toBeCloseTo(550, 9);
+    expect(figureAt([rating(4.8, 500)], "free_speed", 5)).toBe(500);
+    expect(figureAt(both, "free_speed", 7)).toBeUndefined();
+    expect(figureAt([], "free_speed", 5)).toBeUndefined();
   });
 });
 
@@ -156,24 +156,30 @@ describe("motor behind a driver", () => {
     return reading(twin, "motor", "motor");
   };
 
-  // 12 V less the driver's 2 V, for a motor that turns 1200 degrees a second at 12 V.
-  it("full speed forward and backward is 10 / 12 × 1200 degrees a second", () => {
+  // Its winding is 12 V / 1 A = 12 ohm. With nothing to move it takes 0.1 A, so of the 12 V it makes 10.8 V
+  // itself at 1200 degrees a second: 0.009 V for each. The driver leaves 10 V, so it turns at (10 - 1.2) / 0.009.
+  const steady = (share: number) => (10 - 1.2 / share) / 0.009;
+  it("full speed forward and backward is what 10 V leaves after its own friction", () => {
     const twin = start();
     expect(twin.frame().serial.text).toBe("ready\r\n");
-    expect(say(twin, "f255\n")).toMatchObject({ speed: expect.closeTo(1000, 3), volts: expect.closeTo(10, 6) });
-    expect(say(twin, "b255\n")).toMatchObject({ speed: expect.closeTo(-1000, 3) });
+    expect(say(twin, "f255\n")).toMatchObject({
+      speed: expect.closeTo(steady(1), 1),
+      amps: expect.closeTo(0.1, 5),
+      volts: expect.closeTo(10, 6),
+    });
+    expect(say(twin, "b255\n")).toMatchObject({ speed: expect.closeTo(-steady(1), 1) });
     expect(twin.frame().problems).toEqual([]);
   });
   // avr8js keeps the pin high for n of 256 counts. The datasheet says n + 1. The README names this.
-  it("analogWrite(127) gives 127 / 256 of that", () => {
+  it("analogWrite(127) leaves it less push, and the same friction", () => {
     const now = say(start(), "f127\n");
-    expect(Math.abs((now.speed ?? 0) - (127 / 256) * 1000)).toBeLessThan(15);
+    expect(Math.abs((now.speed ?? 0) - steady(127 / 256))).toBeLessThan(15);
   });
   it("covers the right distance, however the voltage is chopped", () => {
     const twin = start();
     const before = say(twin, "f63\n").position;
     twin.runTo(twin.seconds + 4);
-    expect((reading(twin, "motor", "motor").position - before) / 4).toBeCloseTo((63 / 256) * 1000, 0);
+    expect((reading(twin, "motor", "motor").position - before) / 4).toBeCloseTo(steady(63 / 256), -1);
   });
   it("stops when both inputs are the same", () => {
     const twin = start();

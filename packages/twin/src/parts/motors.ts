@@ -1,32 +1,58 @@
 // Things that move a joint, and the driver that a plain motor needs.
 import type { Actuator, Rating } from "@openform/contracts";
+import { NO_LOAD, nextSpeed, PER_DEGREE } from "../load.ts";
 import { inVolts, known, range } from "../values.ts";
-import type { PartModel, Surroundings } from "./model.ts";
+import type { Effort, PartModel, Surroundings } from "./model.ts";
 
 /** A maker often gives figures for 4.8 V only, and an Uno gives 5 V. This is how far a figure is stretched. */
 const NEAR = 0.1;
+/** Steps of a millisecond that a plain motor's figures are averaged over. They cover ten cycles of analogWrite. */
+const WINDOW = 20;
+
+type Figure = "free_speed" | "stall_strength" | "free_amps" | "stall_amps" | "idle_amps";
 
 /**
- * How fast it turns with no load at this voltage. Between two of the maker's
+ * One of the maker's figures at this voltage. Between two of the maker's
  * voltages it takes the line between them. Close to one of them it takes that
  * one's figure. Anywhere else it is not known.
  */
-export function freeSpeed(ratings: readonly Rating[], volts: number): number | undefined {
+export function figureAt(ratings: readonly Rating[], name: Figure, volts: number): number | undefined {
   const figures = ratings
     .flatMap((rating) => {
       const at = known(rating.volts);
-      const speed = known(rating.free_speed);
-      return at === undefined || speed === undefined ? [] : [{ at, speed }];
+      const value = known(rating[name]);
+      return at === undefined || value === undefined ? [] : [{ at, value }];
     })
     .sort((a, b) => a.at - b.at);
   const above = figures.find((f) => f.at >= volts);
   const below = figures.findLast((f) => f.at <= volts);
   if (above && below) {
-    if (above.at === below.at) return above.speed;
-    return below.speed + ((above.speed - below.speed) * (volts - below.at)) / (above.at - below.at);
+    if (above.at === below.at) return above.value;
+    return below.value + ((above.value - below.value) * (volts - below.at)) / (above.at - below.at);
   }
   const nearest = above ?? below;
-  return nearest && Math.abs(nearest.at - volts) <= NEAR * nearest.at ? nearest.speed : undefined;
+  return nearest && Math.abs(nearest.at - volts) <= NEAR * nearest.at ? nearest.value : undefined;
+}
+
+/** What turns the maker's units into those of a load, and what its own moving parts add to one. */
+function ownParts(around: Surroundings) {
+  const { actuator } = around.part;
+  const perUnit = actuator?.moves === "slides" ? 1 : PER_DEGREE;
+  const inertia = known(actuator?.inertia);
+  if (inertia === undefined) {
+    around.unsure(
+      `The inertia inside ${around.name} is not known, so it reaches its speed here sooner than a real one.`,
+    );
+  }
+  return { perUnit, inertia: ((inertia ?? 0) * perUnit * perUnit) / 1000 };
+}
+
+/** The resistance of a plain motor's winding: what limits its current when it is stuck. */
+export function windingOhms(actuator: Actuator | undefined): number | undefined {
+  if (actuator?.control.control !== "voltage") return undefined;
+  const first = actuator.ratings.find((r) => known(r.volts) && known(r.free_speed));
+  const [volts, stuck] = [known(first?.volts), known(first?.stall_amps)];
+  return volts && stuck ? volts / stuck : undefined;
 }
 
 /** At and above which voltage an input counts as high: the lowest that its record accepts. */
@@ -55,10 +81,12 @@ export const servo: PartModel = {
   name: "servo",
   pins: ["signal", "power", "ground"],
   settings: {},
-  currents: "Not worked out yet. The wiring check compares its stall current with what its supply can give.",
+  currents:
+    "From its maker's figures: its free current while it moves, its idle current while it rests, and from there up to its stall current in proportion to its strength in use.",
   leavesOut: [
-    "Load: it moves as fast as its maker says it does with nothing attached, and it never stalls.",
-    "The time it takes to speed up and slow down, overshoot, and play in its gears.",
+    "Overshoot, and play in its gears. It stops exactly where its pulse tells it to.",
+    "A load that pushes it backwards. A servo that is too weak stays where it is here, also when it lets go.",
+    "The short peaks of current when it starts and stops.",
   ],
   start(around) {
     const control = pulseControl(around.part.actuator);
@@ -96,6 +124,31 @@ export const servo: PartModel = {
     let rose: number | undefined;
     let last: number | undefined;
     let high = false;
+    let speed = 0;
+    let effort: Effort | undefined;
+    /** What it draws when it moves freely, rests, and is stuck, at the voltage of now. */
+    let amps: number | undefined;
+    let aimed = 0;
+    let stuckAmps: number | undefined;
+    const own = ownParts(around);
+    const ratings = around.part.actuator?.ratings ?? [];
+    if (ratings.every((r) => known(r.stall_strength) === undefined)) {
+      around.unsure(
+        `The record of ${around.name} gives no stall strength, so whether a load slows or stalls it is not checked.`,
+      );
+    }
+    if (ratings.every((r) => known(r.free_amps) === undefined || known(r.stall_amps) === undefined)) {
+      around.unsure(`How much current ${around.name} takes is not known.`);
+    } else if (ratings.every((r) => known(r.idle_amps) === undefined)) {
+      around.unsure(`How much current ${around.name} takes while it rests is not known.`);
+    }
+    const rest = () => {
+      speed = 0;
+      const supply = around.volts("power").volts;
+      amps = around.powered === true && supply !== undefined ? figureAt(ratings, "idle_amps", supply) : undefined;
+      if (around.powered === false) amps = 0;
+      return position;
+    };
     let speedProblem: string | undefined;
 
     const follow = (length: number) => {
@@ -122,25 +175,87 @@ export const servo: PartModel = {
         get position() {
           return position;
         },
-        aim(seconds) {
-          if (target === undefined) return position;
-          if (last !== undefined && gap !== undefined && around.seconds - last > gap) return position;
+        get effort() {
+          return effort;
+        },
+        aim(seconds, load) {
+          effort = undefined;
+          stuckAmps = undefined;
+          if (target === undefined) return rest();
+          if (last !== undefined && gap !== undefined && around.seconds - last > gap) return rest();
           const supply = around.volts("power").volts;
-          const speed = supply === undefined ? undefined : freeSpeed(around.part.actuator?.ratings ?? [], supply);
-          if (speed === undefined) {
+          const free = supply === undefined ? undefined : figureAt(ratings, "free_speed", supply);
+          if (supply === undefined || free === undefined) {
             speedProblem = around.problem(
               "unknown_value",
               `The record of ${around.name} gives no speed for a supply of ${supply === undefined ? "unknown voltage" : inVolts(supply)}, so the twin leaves it where it is.`,
               ["power"],
             );
+            rest();
+            amps = undefined;
             return position;
           }
           around.solved(speedProblem);
-          const reach = speed * seconds;
-          return position + Math.min(reach, Math.max(-reach, target - position));
+          const left = Math.abs(target - position) < 1e-9 ? 0 : target - position;
+          const way = Math.sign(left);
+          const wanted = left / seconds;
+          const strength = figureAt(ratings, "stall_strength", supply);
+          if (strength === undefined && ratings.some((r) => known(r.stall_strength) !== undefined)) {
+            around.unsure(
+              `The record of ${around.name} gives no stall strength for ${inVolts(supply)}, so whether a load slows or stalls it is not checked.`,
+            );
+          }
+          let share: number | undefined;
+          if (strength === undefined || strength === 0 || free === 0 || !load) {
+            speed = Math.min(free, Math.max(-free, wanted));
+          } else {
+            const push = strength * own.perUnit;
+            const all = { ...load, inertia: load.inertia + (load.inertiaKnown ? own.inertia : 0) };
+            const next = (by: number) => nextSpeed({ speed, seconds, push: by, drag: push / free, load: all });
+            const [least, most] = [next(-push), next(push)];
+            // It brakes in time, with what strength the load leaves it.
+            const brake = push + load.friction + load.hold * way;
+            const step = all.inertia > 0 ? (Math.max(0, brake) * seconds) / all.inertia : Number.POSITIVE_INFINITY;
+            const distance = Math.abs(left);
+            const inTime =
+              step === Number.POSITIVE_INFINITY
+                ? Math.abs(wanted)
+                : (Math.sqrt(step * step + (8 * step * distance) / seconds) - step) / 2;
+            const before = speed;
+            speed = Math.min(most, Math.max(least, way * Math.min(Math.abs(wanted), inTime)));
+            // Never backwards from a standstill, however heavy the load.
+            if (before === 0 && speed * way <= 0) speed = 0;
+            // At its target it only has to hold, and friction helps.
+            const needs = Math.max(0, way === 0 ? Math.abs(load.hold) - load.toStart : load.hold * way + load.toStart);
+            const rubs = speed === 0 ? 0 : Math.sign(speed) * load.friction;
+            const used = (all.inertia * (speed - before)) / seconds + load.hold + rubs;
+            const stalled = speed === 0 && needs > push;
+            share = stalled
+              ? 1
+              : Math.min(
+                  1,
+                  speed === 0 ? Math.max(0, Math.abs(load.hold) - load.friction) / push : Math.abs(used) / push,
+                );
+            effort = { needs: needs / own.perUnit, gives: strength, sure: load.sure, stalled };
+          }
+          const [none, stuck, idle] = (["free_amps", "stall_amps", "idle_amps"] as const).map((name) =>
+            figureAt(ratings, name, supply),
+          );
+          stuckAmps = stuck;
+          const from = speed === 0 && share !== 1 ? idle : none;
+          amps =
+            share === undefined || from === undefined || none === undefined || stuck === undefined
+              ? undefined
+              : Math.min(stuck, from + (stuck - none) * share);
+          aimed = position + speed * seconds;
+          return aimed;
         },
         put(where) {
           position = where;
+          if (Math.abs(where - aimed) < 1e-9 || target === undefined || speed === 0) return;
+          // Something is in the way, and it pushes against that as hard as it can.
+          speed = 0;
+          amps = stuckAmps;
         },
       },
       read() {
@@ -155,6 +270,9 @@ export const servo: PartModel = {
           kind: "servo",
           position,
           signal,
+          speed,
+          ...(amps !== undefined && { amps }),
+          ...(effort && { effort }),
           ...(target !== undefined && { target }),
           ...(pulse !== undefined && { pulse_seconds: pulse }),
         };
@@ -167,41 +285,77 @@ export const motor: PartModel = {
   name: "dc-motor",
   pins: ["a", "b"],
   settings: {},
-  currents: "Not worked out yet. The wiring check compares its stall current with what drives it.",
+  currents:
+    "The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding. Both come from its maker's stall and free figures.",
   leavesOut: [
-    "Load: it turns as fast as it does with nothing attached, and it never stalls.",
-    "The time it takes to speed up and slow down. When its driver lets go, it stops at once.",
+    "The winding's inductance. When its driver lets go, its current stops at once, so a chopped enable pin turns it faster here than a real one.",
+    "Heat, which makes a real motor weaker.",
   ],
   start(around) {
-    // With no load, the speed of a DC motor is in proportion to its voltage.
-    const rated = (around.part.actuator?.ratings ?? []).flatMap((rating) => {
+    // One full set of figures says everything about a simple DC motor.
+    const ratings = around.part.actuator?.ratings ?? [];
+    const rated = ratings.flatMap((rating) => {
       const [at, speed] = [known(rating.volts), known(rating.free_speed)];
-      return at && speed !== undefined ? [{ at, speed }] : [];
+      return at && speed ? [{ at, speed, rating }] : [];
     });
-    const perVolt = rated[0] && rated[0].speed / rated[0].at;
+    const [first] = rated;
     /** Above this, the maker's figures say nothing. */
     const most = Math.max(...rated.map((r) => r.at)) * (1 + NEAR);
-    if (perVolt === undefined) {
+    const stuck = known(first?.rating.stall_amps);
+    const free = known(first?.rating.free_amps);
+    const strength = known(first?.rating.stall_strength);
+    const own = ownParts(around);
+    if (!first) {
       around.problem(
         "unknown_value",
         `The record of ${around.name} gives no speed, so the twin cannot say how it turns.`,
         ["a", "b"],
       );
     }
+    if (!stuck) around.unsure(`The stall current of ${around.name} is not known, so its current is not worked out.`);
+    if (free === undefined) {
+      around.unsure(`The free current of ${around.name} is not known, so the twin leaves out what rubs inside it.`);
+    }
+    if (!strength) {
+      around.unsure(
+        `The record of ${around.name} gives no stall strength, so whether a load slows or stalls it is not checked.`,
+      );
+    }
+    const ohms = windingOhms(around.part.actuator);
+    /** Volts that it makes for each degree or mm a second. */
+    const backPerSpeed = first ? (first.at - (free ?? 0) * (ohms ?? 0)) / first.speed : 0;
+    /** Its push for each ampere, in the unit of a load. Without a strength, any unit will do, as nothing is compared. */
+    const pushPerAmp = strength && stuck ? (strength * own.perUnit) / (stuck - (free ?? 0)) : 1;
+    const winding =
+      ohms === undefined
+        ? undefined
+        : around.add({ kind: "winding", a: around.net("a"), b: around.net("b"), ohms, back: 0 });
+
     let position = 0;
+    let speed = 0;
     let volts: number | undefined = 0;
+    let amps: number | undefined = 0;
     let since = 0;
-    /** Volts × seconds since the last step. Chopped voltages add up exactly this way. */
-    let sum = 0;
-    let recent: { seconds: number; sum: number }[] = [];
+    /** Since the last step: volts × seconds, amperes × seconds, and the seconds in which current flowed. */
+    let sum = { volts: 0, amps: 0, flowed: 0 };
+    let recent: { seconds: number; volts: number; amps: number; moved: number }[] = [];
+    let pushes: { seconds: number; push: number; drag: number }[] = [];
     let unknown = false;
+    let effort: Effort | undefined;
+    let aimed = 0;
     let across: string | undefined;
     let weak: string | undefined;
     let tooHigh: string | undefined;
     const settle = () => {
-      if (volts === undefined) unknown = true;
-      else sum += volts * (around.seconds - since);
+      const length = around.seconds - since;
       since = around.seconds;
+      if (length <= 0) return;
+      if (volts === undefined || amps === undefined) unknown = true;
+      else {
+        sum.volts += volts * length;
+        sum.amps += amps * length;
+        if (Math.abs(amps) > 1e-9) sum.flowed += length;
+      }
     };
     return {
       changed() {
@@ -211,6 +365,7 @@ export const motor: PartModel = {
         const sure = a.volts !== undefined && b.volts !== undefined;
         if (sure) volts = (a.volts ?? 0) - (b.volts ?? 0);
         else volts = a.state === "floating" || b.state === "floating" ? 0 : undefined;
+        amps = winding ? around.amps(winding) : 0;
         if (volts === undefined) {
           across = around.problem(
             "unknown_value",
@@ -218,15 +373,15 @@ export const motor: PartModel = {
             ["a", "b"],
           );
         } else around.solved(across);
-        if (volts && !(around.held("a") && around.held("b"))) {
+        if (volts && !winding && !(around.held("a") && around.held("b"))) {
           weak = around.problem(
-            "not_simulated",
-            `The current of ${around.name} goes through a resistance, and the twin cannot work out yet how much voltage is left. How it turns is not known, so the twin leaves it where it is.`,
+            "unknown_value",
+            `The current of ${around.name} goes through a resistance, and its record does not say how much it takes. How it turns is not known, so the twin leaves it where it is.`,
             ["a", "b"],
           );
           volts = undefined;
         } else around.solved(weak);
-        if (volts && perVolt !== undefined && Math.abs(volts) > most) {
+        if (volts && first && Math.abs(volts) > most) {
           tooHigh = around.problem(
             "wrong_voltage",
             `${around.name} gets ${inVolts(Math.abs(volts))}, and its record has figures up to ${inVolts(most / (1 + NEAR))} only. This can break it. How it turns is not known, so the twin leaves it where it is.`,
@@ -239,28 +394,88 @@ export const motor: PartModel = {
         get position() {
           return position;
         },
-        aim(seconds) {
+        get effort() {
+          return effort;
+        },
+        aim(seconds, known_) {
           settle();
-          recent.push({ seconds, sum: unknown ? Number.NaN : sum });
-          // Twenty milliseconds cover ten cycles of analogWrite, which makes the speed on screen steady.
-          if (recent.length > 20) recent = recent.slice(-20);
-          const turned = unknown || perVolt === undefined ? 0 : sum * perVolt;
-          sum = 0;
+          const load = strength ? (known_ ?? NO_LOAD) : NO_LOAD;
+          effort = undefined;
+          if (unknown || !first) {
+            speed = 0;
+            pushes = [];
+          } else if (!winding || ohms === undefined) speed = ((sum.volts / seconds) * first.speed) / first.at;
+          else {
+            // While current flows, turning faster makes it smaller.
+            const slope = (pushPerAmp * backPerSpeed) / ohms;
+            const latest = {
+              seconds,
+              /** The push that it would have at standstill, over the time. */
+              push: sum.amps * pushPerAmp + slope * sum.flowed * speed,
+              drag: slope * sum.flowed,
+            };
+            pushes = [...pushes, latest].slice(-WINDOW);
+            const total = (list: typeof pushes) =>
+              list.reduce((a, b) => ({ seconds: a.seconds + b.seconds, push: a.push + b.push, drag: a.drag + b.drag }));
+            const lately = total(pushes);
+            const rubs = (free ?? 0) * pushPerAmp;
+            const inertia = strength && load.inertiaKnown ? load.inertia + own.inertia : 0;
+            // Without any inertia, single steps of analogWrite would start and stop it.
+            const now = inertia > 0 ? latest : lately;
+            speed = nextSpeed({
+              speed,
+              seconds,
+              push: now.push / now.seconds,
+              drag: now.drag / now.seconds,
+              load: { ...load, inertia, friction: load.friction + rubs, toStart: load.toStart + rubs },
+            });
+            const push = lately.push / lately.seconds;
+            if (strength && known_ && Math.abs(push) > 1e-9) {
+              const needs = Math.max(0, load.hold * Math.sign(push) + load.toStart);
+              const gives = Math.max(0, Math.abs(push) - rubs);
+              const moved = recent.reduce((sum_, r) => sum_ + r.moved, 0) + speed * seconds;
+              effort = {
+                needs: needs / own.perUnit,
+                gives: gives / own.perUnit,
+                sure: load.sure,
+                stalled: needs >= gives && moved * push <= 0,
+              };
+            }
+          }
+          recent.push({
+            seconds,
+            volts: unknown ? Number.NaN : sum.volts,
+            amps: unknown || !winding ? Number.NaN : sum.amps,
+            moved: speed * seconds,
+          });
+          recent = recent.slice(-WINDOW);
+          sum = { volts: 0, amps: 0, flowed: 0 };
           unknown = false;
-          return position + turned;
+          aimed = position + speed * seconds;
+          return aimed;
         },
         put(where) {
           position = where;
+          if (Math.abs(where - aimed) >= 1e-9) speed = 0;
+          const back = speed * backPerSpeed;
+          if (!winding || Math.abs(winding.back - back) < 1e-6) return;
+          around.change(() => {
+            winding.back = back;
+          });
         },
       },
       read() {
         const seconds = recent.reduce((total, r) => total + r.seconds, 0);
-        const average = seconds > 0 ? recent.reduce((total, r) => total + r.sum, 0) / seconds : 0;
+        const average = (of: (r: (typeof recent)[number]) => number) =>
+          seconds > 0 ? recent.reduce((total, r) => total + of(r), 0) / seconds : 0;
+        const [v, a] = [average((r) => r.volts), average((r) => r.amps)];
         return {
           kind: "motor",
           position,
-          ...(!Number.isNaN(average) && { volts: average }),
-          ...(!Number.isNaN(average) && perVolt !== undefined && { speed: average * perVolt }),
+          ...(!Number.isNaN(v) && { volts: v }),
+          ...(!Number.isNaN(v) && first && { speed: average((r) => r.moved) }),
+          ...(winding && !Number.isNaN(a) && { amps: a }),
+          ...(effort && { effort }),
         };
       },
     };
@@ -271,9 +486,11 @@ export const motor: PartModel = {
 export const driver: PartModel = {
   name: "motor-driver",
   pins: ["in_1", "in_2", "enable", "out_1", "out_2", "motor_power", "power", "ground"],
+  outputs: ["out_1", "out_2"],
   settings: { voltage_drop: "What the motor gets less than the supply, in V, for both sides together" },
   units: { voltage_drop: "V" },
-  currents: "Not worked out yet. The wiring check compares the motor's stall current with what each output can give.",
+  currents:
+    "What its outputs give comes from its motor supply. The wiring check adds the most its record says it takes.",
   leavesOut: [
     "The drop is the same at every current.",
     "The time it takes to switch, and heat.",

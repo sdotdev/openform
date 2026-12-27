@@ -1,0 +1,420 @@
+// Weight, friction and inertia against calculations by hand. Every part here is made up, and none is a real product.
+import type { Joint, Part, Quantity } from "@openform/contracts";
+import { beforeAll, describe, expect, it } from "vitest";
+import { type Effort, loadContact, type Reading, type Twin } from "../src/index.ts";
+import { Mechanism } from "../src/motion.ts";
+import type { Vector } from "../src/space.ts";
+import { readWiring } from "../src/wiring.ts";
+import * as b from "./build.ts";
+
+beforeAll(loadContact);
+
+const G = 9.80665;
+const reading = <K extends Reading["kind"]>(twin: Twin, id: string, kind: K) => {
+  const found = twin.frame().readings[id];
+  if (found?.kind !== kind) throw new Error(`${id} is not a ${kind}.`);
+  return found as Extract<Reading, { kind: K }>;
+};
+const stalls = (twin: Twin) => twin.frame().problems.filter((p) => p.kind === "stalled");
+const drives = (motor: string, ratio = 1, efficiency: Quantity = b.is(1, "1")) => ({
+  driven_by: { motor, ratio, offset: 0, efficiency },
+});
+const free = { friction: b.is(0, "N*mm"), to_start: b.is(0, "N*mm") };
+const turning = (more: Partial<Joint>, rubs: object = free, axis: Vector = [0, 0, 1]) =>
+  b.turns("shoulder", "base", "arm", [0, 0, 0], {
+    moves: {
+      motion: "turns",
+      about_mm: [0, 0, 0],
+      axis,
+      lowest: b.is(-1e6, "deg"),
+      highest: b.is(1e6, "deg"),
+      ...free,
+      ...rubs,
+    },
+    ...more,
+  });
+const lifting = (more: Partial<Joint>, highest = 1e6): Joint => ({
+  id: "lift",
+  name: "lift",
+  parent: "base",
+  child: "arm",
+  moves: {
+    motion: "slides",
+    axis: [0, 0, 1],
+    lowest: b.is(-1e6, "mm"),
+    highest: b.is(highest, "mm"),
+    friction: b.is(0, "N"),
+    to_start: b.is(0, "N"),
+  },
+  ...more,
+});
+
+const servoWires = ["uno.d9 servo.signal", "uno.5v servo.power", "uno.gnd-1 servo.ground"];
+/** The sketch sends the servo to 0 degrees, and to 135 when the button goes down at 0.5 s. */
+const withServo = (
+  arm: Part,
+  joint: Joint,
+  up: Vector = [0, 1, 0],
+  more: Partial<b.Plan> = {},
+  servo = b.servo,
+): b.Plan => ({
+  pieces: { uno: b.uno, button: b.button, base: b.plain("base"), servo, arm },
+  wires: [...servoWires, "uno.d2 button.a1", "button.b1 uno.gnd-1"],
+  joints: [joint],
+  at: { base: [0, 0, 0] as Vector, arm: [0, 0, 0] as Vector },
+  hex: b.armHex,
+  run: { up, inputs: [{ at_seconds: 0.5, input: { input: "press" as const, instance_id: "button" } }] },
+  ...more,
+});
+const armOf = (kg: number, at_mm: Vector = [100, 0, 0]) => b.weighs(b.plain("arm"), kg, at_mm, [0, 0, 0]);
+const runFor = (what: b.Plan, seconds: number) => {
+  const twin = b.twin(what);
+  twin.runTo(seconds);
+  return twin;
+};
+/** The 150 N·mm of the test servo hold this many kg, 100 mm away from its axis. */
+const HOLDS = 150 / (G * 100);
+
+describe("the load at which a servo stalls", () => {
+  it.each([
+    ["straight on it", HOLDS, 1, 1],
+    ["behind gears of 2 to 1", 2 * HOLDS, 0.5, 1],
+    ["behind gears that lose a fifth", 1.6 * HOLDS, 0.5, 0.8],
+    ["behind gears that turn it round", 2 * HOLDS, -0.5, 1],
+  ])("%s: 1% below the calculated load it lifts, and 1% above it does not", (_, kg, ratio, efficiency) => {
+    const joint = turning(drives("servo", ratio, b.is(efficiency, "1")));
+    const arm = (of: number) => armOf(of, [100 * Math.sign(ratio), 0, 0]);
+    const below = runFor(withServo(arm(0.99 * kg), joint), 8);
+    expect(stalls(below)).toEqual([]);
+    expect(Math.abs(reading(below, "servo", "servo").position - 135)).toBeLessThan(0.5);
+
+    const above = runFor(withServo(arm(1.01 * kg), joint), 1.5);
+    expect(reading(above, "servo", "servo").position).toBeCloseTo(0, 6);
+    expect(reading(above, "servo", "servo").amps).toBeCloseTo(0.3, 9);
+    const [stall] = stalls(above);
+    expect(stall).toMatchObject({ now: true, times: 1 });
+    expect(stall?.text).toContain("servo stalls. It needs 152 N·mm (1.54 kg·cm) here, and it gives 150 N·mm");
+    expect(stall?.text).toContain("the weight of arm");
+  });
+
+  it("counts friction, and what it takes to start", () => {
+    // The arm stands upright, so only friction holds it.
+    const rubs = (to_start: number) => ({ friction: b.is(100, "N*mm"), to_start: b.is(to_start, "N*mm") });
+    const moves = (to_start: number) =>
+      runFor(withServo(armOf(0), turning(drives("servo"), rubs(to_start))), 3).frame().joints.shoulder?.position ?? 0;
+    expect(Math.abs(moves(148.5) - 135)).toBeLessThan(0.5);
+    expect(moves(151.5)).toBe(0);
+  });
+
+  it("uses the figure for the voltage that it gets", () => {
+    const [rating] = b.servoActuator().ratings;
+    if (!rating) throw new Error("The servo of the tests has no figures.");
+    const at = (volts: number, strength: number) => ({
+      ...rating,
+      volts: b.is(volts, "V"),
+      stall_strength: b.is(strength, "N*mm"),
+    });
+    // 5 V is halfway between the two, which makes 150 N·mm.
+    const servo = { ...b.servo, actuator: { ...b.servoActuator(), ratings: [at(4, 100), at(6, 200)] } };
+    const moved = (kg: number) => {
+      const twin = runFor(withServo(armOf(kg), turning(drives("servo")), [0, 1, 0], {}, servo), 8);
+      return twin.frame().joints.shoulder?.position ?? 0;
+    };
+    expect(moved(0.99 * HOLDS)).toBeGreaterThan(134);
+    expect(moved(1.01 * HOLDS)).toBeCloseTo(0, 6);
+  });
+});
+
+describe("speed and current under a load", () => {
+  it("a servo that lifts loses speed in proportion, and takes current in proportion", () => {
+    // 0.2 kg on a rack of 0.5 mm a degree needs 0.2 × 9.80665 × 0.5 × 180 / π = 56.19 N·mm.
+    const share = (0.2 * G * 0.5 * 180) / Math.PI / 150;
+    const twin = runFor(withServo(armOf(0.2), lifting(drives("servo", 0.5)), [0, 0, 1]), 0.7);
+    const from = reading(twin, "servo", "servo").position;
+    twin.runTo(0.75);
+    const now = reading(twin, "servo", "servo");
+    expect((now.position - from) / 0.05).toBeCloseTo(600 * (1 - share), 3);
+    expect(now.amps).toBeCloseTo(0.1 + 0.2 * share, 9);
+    expect(now.effort).toMatchObject({ needs: expect.closeTo(share * 150, 6), gives: 150, sure: true, stalled: false });
+    // It holds the load there, for 0.01 A of its own.
+    twin.runTo(3);
+    expect(reading(twin, "servo", "servo")).toMatchObject({ speed: 0, amps: expect.closeTo(0.01 + 0.2 * share, 9) });
+  });
+
+  it("a servo with nothing on it moves at its free speed, takes its free current, and rests on its idle current", () => {
+    const twin = runFor(withServo(armOf(0), turning(drives("servo"))), 0.6);
+    expect(reading(twin, "servo", "servo")).toMatchObject({ speed: 600, amps: expect.closeTo(0.1, 9) });
+    twin.runTo(2);
+    expect(reading(twin, "servo", "servo")).toMatchObject({ speed: 0, amps: expect.closeTo(0.01, 9) });
+  });
+
+  // 0.1 kg at 100 mm is 1000 kg·mm² about the axis. That axis stands upright, so gravity does nothing.
+  const upright = (joint: Partial<Joint>) => turning(joint, free, [0, 1, 0]);
+  it("a servo never goes past its target, however heavy the arm", () => {
+    const twin = b.twin(withServo(armOf(1), upright(drives("servo"))));
+    let most = 0;
+    for (let at = 0.5; at < 4; at += 0.01) {
+      twin.runTo(at);
+      most = Math.max(most, reading(twin, "servo", "servo").position);
+    }
+    const { position, target } = reading(twin, "servo", "servo");
+    expect(position).toBeCloseTo(target ?? 0, 6);
+    expect(most).toBeLessThanOrEqual((target ?? 0) + 0.2);
+    // It takes a while: 600 degrees a second would need 0.23 s.
+    const early = runFor(withServo(armOf(1), upright(drives("servo"))), 0.75);
+    expect(reading(early, "servo", "servo").position).toBeLessThan(60);
+  });
+
+  const plain = { ...b.motor, actuator: b.motorActuator({}, b.is(0, "kg*mm2")) };
+  const onBattery = (arm: Part, joint: Joint, up: Vector, more: Partial<b.Plan> = {}): b.Plan => ({
+    pieces: { battery: b.battery, motor: plain, base: b.plain("base"), arm },
+    wires: ["battery.plus motor.a", "motor.b battery.minus"],
+    joints: [joint],
+    at: { base: [0, 0, 0], arm: [0, 0, 0] },
+    run: { up },
+    ...more,
+  });
+
+  it("a plain motor speeds up as its inertia lets it", () => {
+    // 1000 kg·mm² × 20.944 rad/s / 100 N·mm / 1000 is 0.20944 s, and after that it has 1 - 1/e of its speed.
+    const time = (1000 * 1200 * Math.PI) / 180 / 100 / 1000;
+    const speedAt = (what: b.Plan) => {
+      const twin = runFor(what, time - 0.01);
+      const from = reading(twin, "motor", "motor").position;
+      twin.runTo(time + 0.01);
+      return (reading(twin, "motor", "motor").position - from) / 0.02;
+    };
+    const expected = 1200 * (1 - 1 / Math.E);
+    const off = (speed: number) => Math.abs(speed / expected - 1);
+    const at = (arm: Part, joint = drives("motor")) => speedAt(onBattery(arm, upright(joint), [0, 1, 0]));
+    expect(off(at(armOf(0.1)))).toBeLessThan(0.01);
+    // The same inertia, all of it in how the piece turns about its own centre.
+    expect(off(at(b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 1000, 0])))).toBeLessThan(0.01);
+    // Gears of 1 to 2 make it four times as small to the motor.
+    expect(off(at(b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 4000, 0]), drives("motor", 0.5)))).toBeLessThan(0.01);
+    // A record that takes it about the axis, and not about the centre.
+    const about = armOf(0.1);
+    if (about.mass.from !== "supplied" || about.mass.inertia.state !== "known") throw new Error("No inertia.");
+    const inertia = { ...about.mass.inertia, about_mm: [0, 0, 0] as Vector, moments: [0, 1000, 1000] as Vector };
+    expect(off(at({ ...about, mass: { ...about.mass, inertia } }))).toBeLessThan(0.01);
+  });
+
+  it("the inertia inside a motor counts too", () => {
+    const heavy = { ...b.motor, actuator: b.motorActuator({}, b.is(1000, "kg*mm2")) };
+    const what = onBattery(armOf(0), upright(drives("motor")), [0, 1, 0]);
+    const twin = runFor({ ...what, pieces: { ...what.pieces, motor: heavy } }, 0.2094);
+    expect(reading(twin, "motor", "motor").position / 1200).toBeCloseTo(0.2094 / Math.E, 2);
+  });
+
+  it("turned moments and products give the inertia about the joint", () => {
+    // A thin rod of 1000 kg·mm² that lies at 45 degrees between y and z: about y it has 500.
+    const rod = (inertia: object) => {
+      const arm = b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [1000, 500, 500]);
+      if (arm.mass.from !== "supplied") throw new Error("No mass.");
+      const mass = { ...arm.mass, inertia: { ...arm.mass.inertia, ...inertia } } as Part["mass"];
+      const twin = runFor(onBattery({ ...arm, mass }, turning(drives("motor"), free, [0, 0.6, 0.8]), [0, 1, 0]), 0.1);
+      return reading(twin, "motor", "motor").position;
+    };
+    // About (0, 0.6, 0.8), with Iyz = 500 as a positive product: 500 - 2 × 500 × 0.48 = 20.
+    const products = rod({ products: [0, 0, 500] });
+    const s = Math.SQRT1_2;
+    const axes = [
+      [1, 0, 0],
+      [0, s, s],
+      [0, -s, s],
+    ];
+    const turned = rod({ moments: [1000, 0, 1000], axes });
+    expect(products).toBeCloseTo(turned, 6);
+    expect(products).toBeGreaterThan(1.5 * rod({}));
+  });
+
+  it("a plain motor lifts 1% less than its stall load, and not 1% more", () => {
+    // 100 N·mm on 0.5 mm a degree lift 100 × π / 180 / 0.5 N.
+    const kg = (100 * Math.PI) / 180 / 0.5 / G;
+    const lift = (of: number, seconds = 5) =>
+      runFor(onBattery(armOf(of), lifting(drives("motor", 0.5)), [0, 0, 1]), seconds);
+    const below = lift(0.99 * kg);
+    expect(reading(below, "motor", "motor").position).toBeGreaterThan(20);
+    expect(stalls(below)).toEqual([]);
+    const above = lift(1.01 * kg);
+    expect(reading(above, "motor", "motor").position).toBe(0);
+    expect(stalls(above)[0]?.text).toContain("motor stalls. It needs 101 N·mm (1.03 kg·cm) here, and it gives 100");
+    // Halfway there it has half its speed, and halfway between its free and its stall current.
+    const half = reading(lift(0.5 * kg), "motor", "motor");
+    expect(half).toMatchObject({ speed: expect.closeTo(600, 1), amps: expect.closeTo(0.55, 4) });
+  });
+
+  it("a plain motor behind a resistor gets what the resistor leaves", () => {
+    // 0.1 A of its own friction through 12 + 10 ohm leaves 9.8 V, at 0.009 V for each degree a second.
+    const twin = runFor(
+      {
+        pieces: { battery: b.battery, motor: b.motor, r: b.resistor(10) },
+        wires: ["battery.plus r.a", "r.b motor.a", "motor.b battery.minus"],
+      },
+      1,
+    );
+    const now = reading(twin, "motor", "motor");
+    expect(now).toMatchObject({ speed: expect.closeTo(9.8 / 0.009, 1), amps: expect.closeTo(0.1, 5) });
+    expect(now.volts).toBeCloseTo(11, 4);
+    expect(twin.frame().problems).toEqual([]);
+  });
+
+  it("a plain motor that gets less than its own friction needs stays still, and says why", () => {
+    const what = onBattery(armOf(0), upright(drives("motor")), [0, 1, 0]);
+    const wires = ["battery.plus r.a", "r.b motor.a", "motor.b battery.minus"];
+    const twin = runFor({ ...what, pieces: { ...what.pieces, r: b.resistor(200) }, wires }, 0.5);
+    expect(reading(twin, "motor", "motor").position).toBe(0);
+    expect(stalls(twin)[0]?.text).toContain("does not get enough current to turn itself");
+  });
+});
+
+describe("a motor that something stops", () => {
+  it("says so at the stop of its joint, and ends when it lets go", () => {
+    const joint = b.turns("shoulder", "base", "arm", [0, 0, 0], {
+      ...drives("servo"),
+      moves: { ...turning({}).moves, highest: b.is(90, "deg") } as Joint["moves"],
+    });
+    const what = withServo(armOf(0), joint);
+    const letGo = { at_seconds: 1.5, input: { input: "let_go" as const, instance_id: "button" } };
+    const twin = runFor({ ...what, run: { ...what.run, inputs: [...(what.run?.inputs ?? []), letGo] } }, 1.4);
+    expect(twin.frame().joints.shoulder).toEqual({ position: 90, held_by: { by: "its_stop" } });
+    expect(reading(twin, "servo", "servo").amps).toBeCloseTo(0.3, 9);
+    expect(stalls(twin)).toMatchObject([
+      { now: true, text: expect.stringContaining("keeps pushing, and shoulder is at its stop") },
+    ]);
+    twin.runTo(2.5);
+    expect(stalls(twin)).toMatchObject([{ now: false, times: 1 }]);
+    expect(twin.frame().joints.shoulder?.held_by).toBeUndefined();
+  });
+
+  it("keeps the reason when the motor drives two joints", () => {
+    const joint = (id: string, child: string, highest: number) => ({
+      ...b.turns(id, "base", child, [0, 0, 0], drives("servo")),
+      moves: { ...turning({}).moves, highest: b.is(highest, "deg") } as Joint["moves"],
+    });
+    const what = withServo(armOf(0), joint("left", "arm", 180));
+    for (const joints of [
+      [joint("left", "arm", 180), joint("right", "hand", 90)],
+      [joint("right", "hand", 90), joint("left", "arm", 180)],
+    ]) {
+      const twin = runFor({ ...what, joints, pieces: { ...what.pieces, hand: b.plain("hand") } }, 1.4);
+      expect(twin.frame().joints).toEqual({
+        left: { position: 90 },
+        right: { position: 90, held_by: { by: "its_stop" } },
+      });
+    }
+  });
+});
+
+describe("what nobody knows", () => {
+  const limits = (twin: Twin) => twin.frame().limits.join("\n");
+  const heavy = armOf(2 * HOLDS);
+  const effort = (twin: Twin): Effort | undefined => reading(twin, "servo", "servo").effort;
+
+  it("without a mass or its centre, the servo moves freely and stall is not checked", () => {
+    const { mass } = heavy;
+    if (mass.from !== "supplied") throw new Error("No mass.");
+    const unknown = { state: "unknown", reason: "Test." } as const;
+    for (const [missing, what] of [
+      [{ ...mass, mass: unknown }, "the mass of arm"],
+      [{ ...mass, centre_of_gravity: unknown }, "the centre of gravity of arm"],
+      [{ from: "calculated" }, "the mass of arm"],
+    ] as const) {
+      const twin = runFor(withServo({ ...heavy, mass: missing } as Part, turning(drives("servo"))), 1);
+      expect(Math.abs(reading(twin, "servo", "servo").position - 135)).toBeLessThan(0.5);
+      expect(reading(twin, "servo", "servo").amps).toBeUndefined();
+      expect(effort(twin)).toBeUndefined();
+      expect(limits(twin)).toContain(`nobody knows ${what}. It moves here as if nothing were attached`);
+    }
+  });
+
+  it("weights from another package count in place of the record", () => {
+    const { mass } = heavy;
+    if (mass.from !== "supplied") throw new Error("No mass.");
+    const arm: Part = { ...heavy, mass: { from: "calculated" } as Part["mass"] };
+    const twin = runFor(withServo(arm, turning(drives("servo")), [0, 1, 0], { weights: { arm: mass } }), 1);
+    expect(stalls(twin)).toHaveLength(1);
+  });
+
+  it("without a stall strength, stall is not checked", () => {
+    const servo = { ...b.servo, actuator: b.servoActuator({ stall_strength: b.nobodyKnows }) };
+    const twin = runFor(withServo(heavy, turning(drives("servo")), [0, 1, 0], {}, servo), 1);
+    expect(stalls(twin)).toEqual([]);
+    expect(effort(twin)).toBeUndefined();
+    expect(limits(twin)).toContain("servo gives no stall strength, so whether a load slows or stalls it is not");
+  });
+
+  it("without friction or efficiency, a stall is sure and the figure is a least one", () => {
+    for (const joint of [
+      turning(drives("servo", 1, b.nobodyKnows)),
+      turning(drives("servo"), { friction: b.nobodyKnows }),
+      turning(drives("servo"), { to_start: b.nobodyKnows }),
+    ]) {
+      const twin = runFor(withServo(heavy, joint), 1);
+      expect(stalls(twin)[0]?.text).toContain("It needs at least 300 N·mm");
+      expect(effort(twin)?.sure).toBe(false);
+    }
+  });
+
+  it("names the figures that are only an estimate", () => {
+    const { mass } = heavy;
+    if (mass.from !== "supplied" || mass.mass.state !== "known") throw new Error("No mass.");
+    const guessed = { ...mass.mass, evidence: { ...mass.mass.evidence, obtained: "estimate" as const } };
+    const arm: Part = { ...heavy, mass: { ...mass, mass: guessed } };
+    expect(runFor(withServo(arm, turning(drives("servo"))), 0.01).frame().estimates).toEqual(["The mass of arm"]);
+    expect(runFor(withServo(heavy, turning(drives("servo"))), 0.01).frame().estimates).toEqual([]);
+  });
+
+  it("refuses an efficiency above 1", () => {
+    expect(() => b.twin(withServo(heavy, turning(drives("servo", 1, b.is(80, "1")))))).toThrow(
+      "The efficiency at shoulder is 80, and it must be more than 0 and at most 1.",
+    );
+  });
+});
+
+describe("records that cannot work", () => {
+  it("a board without a ground pin is named, and so is the servo that stays off", () => {
+    const uno = { ...b.uno, pins: b.uno.pins.filter((p) => p.role !== "ground"), joined_pins: [] };
+    const twin = runFor({ pieces: { uno, servo: b.servo }, wires: servoWires.slice(0, 2), hex: b.armHex }, 0.1);
+    const texts = twin.frame().problems.map((p) => p.text);
+    expect(texts).toContainEqual(expect.stringContaining("The record of uno has no ground pin"));
+    expect(texts).toContainEqual(expect.stringContaining("servo GROUND is not joined to the ground of any supply"));
+  });
+
+  it("a driver whose outputs are not marked is a wiring problem, and the run goes on", () => {
+    const pins = b.driver.pins.map((p) => (p.id === "out_1" ? { ...p, role: "passive" as const } : p));
+    const twin = runFor({ pieces: { uno: b.uno, driver: { ...b.driver, pins } }, wires: ["uno.d7 driver.in_1"] }, 0.1);
+    expect(twin.frame().problems.map((p) => p.text)).toContainEqual(
+      expect.stringContaining(`sets "out_1", and the record of driver does not mark it as an output`),
+    );
+  });
+});
+
+describe("thousands of pieces in a row", () => {
+  const LONG = 5000;
+  it("wired one after another", () => {
+    const pieces: Record<string, Part> = { one: b.battery, two: b.battery };
+    for (let n = 0; n < LONG; n++) pieces[`r${n}`] = b.resistor(10);
+    const wires = ["one.plus r0.a", `r${LONG - 1}.b two.plus`];
+    for (let n = 1; n < LONG; n++) wires.push(`r${n - 1}.b r${n}.a`);
+    const wiring = readWiring(b.plan({ pieces, wires }).project, undefined);
+    // Nothing flows between the two batteries, so each keeps its own ground.
+    expect(wiring.ground("one")).toEqual({ instance_id: "one", pin_id: "minus" });
+    expect(wiring.ground("two")).toEqual({ instance_id: "two", pin_id: "minus" });
+  });
+
+  it("fixed one onto another", () => {
+    const pieces: Record<string, Part> = { p0: b.plain("p") };
+    const joints: Joint[] = [];
+    for (let n = 1; n <= LONG; n++) {
+      pieces[`p${n}`] = b.plain("p");
+      const more = n === 1 ? {} : { moves: { motion: "fixed" as const } };
+      joints.push(b.turns(`j${n}`, `p${n - 1}`, `p${n}`, [0, 0, 0], more));
+    }
+    const { project } = b.plan({ pieces, joints, at: { [`p${LONG}`]: [10, 0, 0] } });
+    const mechanism = new Mechanism(project, [{ joint_id: "j1", position: 90 }], new Set());
+    const at = mechanism.pose(`p${LONG}`)?.at;
+    expect(at?.[0]).toBeCloseTo(0, 9);
+    expect(at?.[1]).toBeCloseTo(10, 9);
+  });
+});

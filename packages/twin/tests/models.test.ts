@@ -99,10 +99,10 @@ describe("servo", () => {
     servo.pulse(2400);
     servo.wait(0.05);
     expect(servo.see().signal).toBe("present");
-    expect(servo.run.motor?.aim(0.001)).toBeCloseTo(0.6, 9);
+    expect(servo.run.motor?.aim(0.001, undefined)).toBeCloseTo(0.6, 9);
     servo.wait(0.05);
     expect(servo.see().signal).toBe("lost");
-    expect(servo.run.motor?.aim(0.001)).toBe(0);
+    expect(servo.run.motor?.aim(0.001, undefined)).toBe(0);
   });
   it("without that figure, it does not claim to know", () => {
     const actuator = b.servoActuator();

@@ -1,0 +1,234 @@
+// What a motor has to move: weight, friction and inertia, seen from the motor through its joints.
+import type {
+  Drive,
+  Inertia,
+  InstanceId,
+  Joint,
+  JointId,
+  Location,
+  PartId,
+  Project,
+  Quantity,
+} from "@openform/contracts";
+import type { Mechanism } from "./motion.ts";
+import { add, cross, dot, minus, scale, turnBy, type Vector } from "./space.ts";
+import { known } from "./values.ts";
+
+/**
+ * What the twin needs to know about the weight of one piece of a part, in the
+ * part's own space. The materials package fills it in, and the twin works out
+ * none of it. A figure with a range counts with its middle value.
+ */
+export interface Weight {
+  mass: Quantity;
+  centre_of_gravity: Location;
+  inertia: Inertia;
+}
+export type Weights = Record<PartId, Weight>;
+
+/**
+ * Forces and torques share one unit here, the energy in N·mm for each degree or
+ * mm of motion, so that gears and racks need no special care. Inertia is the
+ * force in that unit for one degree or mm per second, each second.
+ */
+export const PER_DEGREE = Math.PI / 180;
+/** N is kg·m/s², and lengths are in mm. */
+const MM_PER_M = 1000;
+const GRAVITY_MM = 9.80665 * MM_PER_M;
+
+export interface Load {
+  /** What holds it still, positive when the motor must push forwards. */
+  hold: number;
+  /** What rubs while it moves, and what must be overcome to start. Always positive. */
+  friction: number;
+  toStart: number;
+  /** Zero when `inertiaKnown` is false, and then it reaches its speed at once. */
+  inertia: number;
+  inertiaKnown: boolean;
+  /** False when a friction or an efficiency is not known. Then it needs at least this much. */
+  sure: boolean;
+  /** The pieces that weigh on it, the heaviest load first. */
+  from: { name: string; kg: number; hold: number }[];
+}
+
+export const NO_LOAD: Load = {
+  hold: 0,
+  friction: 0,
+  toStart: 0,
+  inertia: 0,
+  inertiaKnown: true,
+  sure: true,
+  from: [],
+};
+
+interface Carried {
+  id: InstanceId;
+  name: string;
+  weight: Weight | undefined;
+}
+
+interface Driven {
+  joint: Joint;
+  drive: Drive;
+  carried: Carried[];
+}
+
+export class Loads {
+  readonly #mechanism: Mechanism;
+  readonly #down: Vector;
+  readonly #driven = new Map<InstanceId, Driven[]>();
+  /** Motors whose load nobody can work out. */
+  readonly #unknown = new Set<InstanceId>();
+
+  constructor(project: Project, mechanism: Mechanism, weights: Weights, up: Vector, limits: Set<string>) {
+    this.#mechanism = mechanism;
+    this.#down = scale(up, -GRAVITY_MM);
+    const parts = new Map(project.parts.map((p) => [p.id, p]));
+    const nameOf = new Map(project.instances.map((i) => [i.id, i.name]));
+    const carriedBy = new Map<JointId, typeof project.instances>();
+    for (const piece of project.instances) {
+      for (const joint of mechanism.chain(piece.id)) {
+        if (joint.driven_by) carriedBy.set(joint.id, [...(carriedBy.get(joint.id) ?? []), piece]);
+      }
+    }
+    const placed = new Set(mechanism.placed());
+    for (const joint of mechanism.joints) {
+      const drive = joint.driven_by;
+      if (!drive) continue;
+      const motor = nameOf.get(drive.motor) ?? drive.motor;
+      const carried: Carried[] = [];
+      for (const { id, name, part_id } of carriedBy.get(joint.id) ?? []) {
+        const { mass } = parts.get(part_id) ?? {};
+        const weight = weights[part_id] ?? (mass?.from === "supplied" ? mass : undefined);
+        carried.push({ id, name, weight });
+        const kg = known(weight?.mass);
+        const missing =
+          kg === undefined
+            ? `the mass of ${name}`
+            : kg > 0 && weight?.centre_of_gravity.state !== "known"
+              ? `the centre of gravity of ${name}`
+              : kg > 0 && !placed.has(id)
+                ? `where ${name} sits`
+                : undefined;
+        if (missing !== undefined) {
+          this.#unknown.add(drive.motor);
+          limits.add(
+            `What ${motor} has to move is not known, because nobody knows ${missing}. It moves here as if nothing were attached, and neither its current nor whether it stalls is checked.`,
+          );
+        } else if (kg !== undefined && kg > 0 && weight?.inertia.state !== "known") {
+          limits.add(`The inertia of ${name} is not known, so ${motor} reaches its speed here without any delay.`);
+        }
+      }
+      const { moves } = joint;
+      if (moves.motion === "fixed") continue;
+      if (known(moves.friction) === undefined) {
+        limits.add(
+          `The friction of ${joint.name} is not known, so ${motor} may need more strength than the twin says.`,
+        );
+      } else if (known(moves.to_start) === undefined) {
+        limits.add(`What it takes to start ${joint.name} is not known, so ${motor} may need more strength to start.`);
+      }
+      if (known(drive.efficiency) === undefined) {
+        limits.add(
+          `How much of the strength of ${motor} reaches ${joint.name} is not known, so it may need more than the twin says.`,
+        );
+      }
+      this.#driven.set(drive.motor, [...(this.#driven.get(drive.motor) ?? []), { joint, drive, carried }]);
+    }
+  }
+
+  /** The load as everything is placed now. Undefined when nobody can say. */
+  on(motor: InstanceId): Load | undefined {
+    if (this.#unknown.has(motor)) return undefined;
+    const all = this.#driven.get(motor);
+    if (!all) return NO_LOAD;
+    const load: Load = { ...NO_LOAD, from: [] };
+    // One motor can turn several joints, and what sits behind two of them moves with both.
+    const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector; at: Vector }>();
+    for (const { joint, drive, carried } of all) {
+      const { moves } = joint;
+      const line = this.#mechanism.line(joint.id);
+      if (moves.motion === "fixed" || !line) continue;
+      const perUnit = line.turns ? PER_DEGREE : 1;
+      const ratio = Math.abs(drive.ratio) * perUnit;
+      const friction = known(moves.friction);
+      const toStart = Math.max(friction ?? 0, known(moves.to_start) ?? 0);
+      const efficiency = known(drive.efficiency);
+      if (friction === undefined || known(moves.to_start) === undefined || efficiency === undefined) load.sure = false;
+      let hold = 0;
+      for (const piece of carried) {
+        const kg = known(piece.weight?.mass) ?? 0;
+        const pose = this.#mechanism.pose(piece.id);
+        if (kg === 0 || !pose || piece.weight?.centre_of_gravity.state !== "known") continue;
+        const at = add(pose.at, turnBy(pose.turn, piece.weight.centre_of_gravity.at_mm));
+        // How its centre moves, and how it turns, for one degree or mm of the motor.
+        const spin = line.turns ? scale(line.axis, drive.ratio * PER_DEGREE) : ([0, 0, 0] as Vector);
+        const push = line.turns ? cross(spin, minus(at, line.point)) : scale(line.axis, drive.ratio);
+        const pull = -(kg * dot(push, this.#down)) / MM_PER_M;
+        hold += pull;
+        const old = moved.get(piece.id);
+        moved.set(piece.id, {
+          carried: piece,
+          at,
+          push: old ? add(old.push, push) : push,
+          spin: old ? add(old.spin, spin) : spin,
+        });
+      }
+      load.hold += hold;
+      // What gets lost on the way must be pushed too.
+      const loss = 1 / (efficiency ?? 1);
+      load.friction += (Math.abs(hold) + (friction ?? 0) * ratio) * loss - Math.abs(hold);
+      load.toStart += (Math.abs(hold) + toStart * ratio) * loss - Math.abs(hold);
+    }
+    for (const { carried, push, spin } of moved.values()) {
+      const kg = known(carried.weight?.mass) ?? 0;
+      load.from.push({ name: carried.name, kg, hold: -(kg * dot(push, this.#down)) / MM_PER_M });
+      const about = this.#about(carried, kg, spin);
+      if (about === undefined) load.inertiaKnown = false;
+      else load.inertia += (kg * dot(push, push) + about) / MM_PER_M;
+    }
+    if (!load.inertiaKnown) load.inertia = 0;
+    load.from.sort((a, b) => Math.abs(b.hold) - Math.abs(a.hold));
+    return load;
+  }
+
+  /** Twice the energy of a piece that turns about its own centre, for this rate in radians. */
+  #about({ id, weight }: Carried, kg: number, spin: Vector): number | undefined {
+    if (dot(spin, spin) === 0) return 0;
+    const pose = this.#mechanism.pose(id);
+    if (!pose || weight?.inertia.state !== "known" || weight.centre_of_gravity.state !== "known") return undefined;
+    const { moments, products, axes, about_mm } = weight.inertia;
+    const [x, y, z, w] = pose.turn;
+    const own = turnBy([-x, -y, -z, w], spin);
+    const [a, b, c] = axes.map((axis) => dot(axis as Vector, own)) as Vector;
+    const taken =
+      moments[0] * a * a +
+      moments[1] * b * b +
+      moments[2] * c * c -
+      2 * (products[0] * a * b + products[1] * a * c + products[2] * b * c);
+    // The record may take it about another point than the centre, which makes it larger.
+    const off = cross(own, minus(weight.centre_of_gravity.at_mm, about_mm));
+    return taken - kg * dot(off, off);
+  }
+}
+
+/** One step of a motion that something pushes, with friction that only ever slows it down. */
+export function nextSpeed(now: {
+  speed: number;
+  seconds: number;
+  /** The push at standstill, and how much of it goes for each unit of speed. */
+  push: number;
+  drag: number;
+  load: Pick<Load, "hold" | "friction" | "toStart" | "inertia">;
+}): number {
+  const { speed, seconds, push, drag, load } = now;
+  const net = push - load.hold;
+  if (speed === 0 && Math.abs(net) <= load.toStart) return 0;
+  const mass = load.inertia / seconds + drag;
+  if (mass === 0) return 0;
+  const free = ((load.inertia / seconds) * speed + net) / mass;
+  const slowed = Math.max(0, Math.abs(free) - load.friction / mass);
+  const next = Math.sign(free) * slowed;
+  // Friction can stop it, but cannot turn it round.
+  return speed !== 0 && Math.sign(next) === -Math.sign(speed) && Math.abs(net) <= load.toStart ? 0 : next;
+}

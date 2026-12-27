@@ -4,13 +4,14 @@ import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { Contacts, type Shapes, type Touch } from "./contact.ts";
 import { checkFigures } from "./figures.ts";
+import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
 import { MODELS } from "./parts/index.ts";
 import type { I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
-import { inAmps, inVolts, known, pinKey, range } from "./values.ts";
+import { inAmps, inStrength, inVolts, known, pinKey, range } from "./values.ts";
 import {
   checkWiring,
   type Eaters,
@@ -39,6 +40,8 @@ export interface Setup {
   firmware: Record<InstanceId, string>;
   /** The solids of each part, by part id. A part without any is not checked for contact. */
   shapes?: Shapes;
+  /** What each part weighs, by part id. Without it, only the figures that a user supplied in the record count. */
+  weights?: Weights;
 }
 
 export interface JointNow {
@@ -64,11 +67,13 @@ export interface Frame {
   touches: Touch[];
   /** What this run leaves out or could not check, in plain words. Show it wherever a result is shown. */
   limits: string[];
+  /** The figures behind this run that are only somebody's estimate, such as "The mass of arm". */
+  estimates: string[];
 }
 
 const ALWAYS_LEFT_OUT = [
-  "Weight, friction and load are not simulated yet. Motors move as if nothing were attached.",
-  "Loose pieces do not fall, and nothing bends or breaks.",
+  "Each motor feels the weight, friction and inertia of what it moves. What pieces do to each other when they touch, and the jolts that one joint gives another, are left out.",
+  "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
   "The board gets its power over USB.",
   "What the pins of a board give is not added to what its 5 V pin gives.",
   "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
@@ -92,6 +97,10 @@ export class Twin {
   readonly #limits = new Set(ALWAYS_LEFT_OUT);
   readonly #mechanism: Mechanism;
   readonly #contacts: Contacts;
+  readonly #loads: Loads;
+  readonly #estimates: string[];
+  /** Motors that want to move and cannot. */
+  readonly #stuck = new Map<InstanceId, { since: number; seen: number; problem?: string }>();
   readonly #parts: Running[] = [];
   readonly #devices: { device: I2cDevice; id: InstanceId; name: string }[] = [];
 
@@ -127,7 +136,7 @@ export class Twin {
   readonly #givenInputs: Simulation["inputs"] = [];
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
-  constructor({ project, simulation, firmware, shapes = {} }: Setup) {
+  constructor({ project, simulation, firmware, shapes = {}, weights = {} }: Setup) {
     this.#project = project;
     this.#simulation = simulation;
     this.#ahead = [...simulation.inputs];
@@ -135,7 +144,7 @@ export class Twin {
       throw new Error("This run has more than one board, and the twin can run only one at a time for now.");
     }
     this.#board = simulation.boards[0]?.instance_id;
-    checkFigures(project);
+    this.#estimates = checkFigures(project, weights);
     const wiring = readWiring(project, this.#board);
     this.#wiring = wiring;
     if (this.#board !== undefined) {
@@ -175,6 +184,7 @@ export class Twin {
     for (const { instance, part } of wiring.pieces.values()) {
       const model = instance.id === this.#board ? undefined : MODELS.get(part.twin_model ?? "");
       if (!model?.pins.every((id) => part.pins.some((p) => p.id === id))) continue;
+      if (model.outputs?.some((id) => part.pins.some((p) => p.id === id && p.role !== "output"))) continue;
       const run = model.start(this.#surroundings(instance.id, elements));
       starting.push({ id: instance.id, run });
       for (const text of model.leavesOut) this.#limits.add(`${part.name}: ${text}`);
@@ -209,6 +219,7 @@ export class Twin {
     }
 
     this.#mechanism = new Mechanism(project, simulation.start, this.#limits);
+    this.#loads = new Loads(project, this.#mechanism, weights, simulation.up ?? project.manifest.up, this.#limits);
     const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,
@@ -313,6 +324,7 @@ export class Twin {
       problems: this.#problems.list(),
       touches: this.#contacts.touches(),
       limits: [...this.#limits],
+      estimates: [...this.#estimates],
     };
   }
 
@@ -718,26 +730,78 @@ export class Twin {
     this.#ticks++;
     this.#chip?.tick();
     const length = 1 / TICKS_PER_SECOND;
-    for (const { run, drives } of this.#parts) {
-      run.tick?.(length);
-      if (run.motor) this.#moveMotor(run.motor, drives, length);
+    for (const part of this.#parts) {
+      part.run.tick?.(length);
+      if (part.run.motor) this.#moveMotor(part.id, part.run.motor, part.drives, length);
     }
     this.#settle();
     if (this.#ticks % 10 === 0) this.#checkInputs();
   }
 
-  #moveMotor(motor: Motor, drives: Running["drives"], length: number) {
+  #moveMotor(id: InstanceId, motor: Motor, drives: Running["drives"], length: number) {
     const from = motor.position;
-    let to = motor.aim(length);
+    const load = this.#loads.on(id);
+    const aimed = motor.aim(length, load);
+    let to = aimed;
+    let blocked: JointId | undefined;
     // Joints on one motor turn together, so the first that stops it stops them all.
     for (const { joint, ratio, offset } of drives) {
       const wanted = ratio * to + offset;
       const reached = this.#moveJoint(joint, wanted);
-      if (reached !== wanted) to = (reached - offset) / ratio;
+      if (reached === wanted) continue;
+      to = (reached - offset) / ratio;
+      blocked = joint;
     }
-    if (drives.length > 1) for (const { joint, ratio, offset } of drives) this.#moveJoint(joint, ratio * to + offset);
+    // The others go back to where the stopped one is, and it stays marked as the one that was stopped.
+    if (to !== aimed) {
+      for (const { joint, ratio, offset } of drives) {
+        if (joint !== blocked) this.#moveJoint(joint, ratio * to + offset);
+      }
+    }
     if (to !== from) this.#lastMove = this.#now;
     motor.put(to);
+    this.#checkStall(id, motor, blocked, load);
+  }
+
+  /** Says so when a motor wants to move and cannot, once it lasts. */
+  #checkStall(id: InstanceId, motor: Motor, blocked: JointId | undefined, load: Load | undefined) {
+    const { effort } = motor;
+    const old = this.#stuck.get(id);
+    if (blocked === undefined && !effort?.stalled) {
+      // With analogWrite it pushes and lets go many times a second.
+      if (!old || this.#now - old.seen < LASTING_SECONDS) return;
+      if (old.problem !== undefined) this.#problems.end(this.#now, old.problem);
+      this.#stuck.delete(id);
+      return;
+    }
+    const now = old ?? { since: this.#now, seen: this.#now };
+    now.seen = this.#now;
+    this.#stuck.set(id, now);
+    if (now.problem !== undefined || this.#now - now.since < LASTING_SECONDS) return;
+    const piece = this.#wiring.pieces.get(id);
+    const name = piece?.instance.name ?? id;
+    const say = (n: number) => inStrength(n, piece?.part.actuator?.moves !== "slides");
+    let text = "";
+    if (effort?.stalled && effort.gives === 0) {
+      text = `${name} stalls. It does not get enough current to turn itself, even with nothing attached. Give it more voltage, or take out what holds the current back.`;
+    } else if (effort?.stalled) {
+      const most = load?.from[0];
+      const share = effort.needs * (piece?.part.actuator?.moves === "slides" ? 1 : PER_DEGREE);
+      const weight =
+        most && Math.abs(most.hold) > share / 2
+          ? ` Most of that is the weight of ${most.name}, ${Number(most.kg.toPrecision(3))} kg.`
+          : "";
+      text = `${name} stalls. It needs ${effort.sure ? "" : "at least "}${say(effort.needs)} here, and it gives ${say(effort.gives)} at most.${weight} Use a stronger motor, gears, or a lighter load.`;
+    } else {
+      const joint = [...this.#mechanism.joints].find((j) => j.id === blocked)?.name;
+      const by = blocked === undefined ? undefined : this.#held.get(blocked);
+      const other = (piece_: string) => this.#wiring.pieces.get(piece_)?.instance.name ?? piece_;
+      const what =
+        by?.by === "contact" ? `${other(by.with[0])} touches ${other(by.with[1])}` : `${joint} is at its stop`;
+      text = `${name} stalls. It keeps pushing, and ${what}. A real motor gets hot this way. Change where the sketch sends it.`;
+    }
+    const pins = (piece?.part.pins ?? []).map((p) => ({ instance_id: id, pin_id: p.id }));
+    now.problem = this.#problems.begin(this.#now, "stalled", text, pins);
   }
 
   /** Moves a joint as far as its stops and other pieces allow, and returns where it is. */
