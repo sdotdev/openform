@@ -128,14 +128,38 @@ test("a search can be stopped, and a change that cannot be saved is not called a
   await expect(page.getByRole("region", { name: "Applied change" })).toHaveCount(0);
 });
 
-test("closing the project ends a search that is still going", async ({ page }) => {
-  await clash(page);
-  const before = page.workers().length;
-  await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
-  await expect.poll(() => page.workers().length).toBe(before + 1);
-  await page.getByRole("button", { name: "Close project" }).click();
-  await expect.poll(() => page.workers().length, { timeout: 2000 }).toBe(0);
-});
+for (const when of ["is still going", "has only just begun"])
+  test(`closing the project ends a search that ${when}`, async ({ page }) => {
+    // Every worker that openform starts, and whether openform has ended it.
+    await page.addInitScript(() => {
+      const workers: { ended: boolean }[] = [];
+      window.Worker = class extends Worker {
+        readonly kept = { ended: false };
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          workers.push(this.kept);
+        }
+        override terminate() {
+          this.kept.ended = true;
+          super.terminate();
+        }
+      };
+      Object.assign(window, { workers });
+    });
+    const workers = () => page.evaluate(() => (window as unknown as { workers: { ended: boolean }[] }).workers);
+    await clash(page);
+    const before = (await workers()).length;
+    await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+    if (when === "is still going") await expect.poll(async () => (await workers()).length).toBe(before + 1);
+    await page.getByRole("button", { name: "Close project" }).click();
+    await expect(page.getByText("Name and folder")).toBeVisible();
+    const left = await workers();
+    expect(left.filter((worker) => !worker.ended)).toEqual([]);
+    // Chromium lets a worker that is busy go on for up to 2 seconds after it was ended.
+    await expect.poll(() => page.workers().length, { timeout: 10_000 }).toBe(0);
+    // And none was started after the project was closed.
+    expect(await workers()).toHaveLength(left.length);
+  });
 
 test("a project that is open for reading only offers no yes", async ({ page }) => {
   await clash(page, { readOnly: { reason: "open_elsewhere" } });

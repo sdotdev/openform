@@ -99,6 +99,14 @@ it("ends its worker with the answer, and when it is stopped", async () => {
   expect(workers[1]?.ended).toBe(true);
 });
 
+it("starts no worker when it is stopped before the files were read", async () => {
+  const { store, workers, settle } = make();
+  void store.look(["arm", "lid"]);
+  store.stop();
+  await settle();
+  expect(workers).toEqual([]);
+});
+
 it("throws away what it found once the product is another one, and not for a mere reload", async () => {
   const { store, settle, answer, reload, change, written } = make();
   void store.look(["arm", "lid"]);
