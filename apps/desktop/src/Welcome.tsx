@@ -1,5 +1,6 @@
 import { Button, Input, Label } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
+import { ArmDrawing } from "./ArmDrawing";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -75,15 +76,16 @@ export function Welcome({
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
 
   return (
-    <div className="mx-auto grid min-h-full max-w-4xl content-center gap-6 px-6 py-8">
+    <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-10 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div>
         <h1 ref={title} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-balance">
           Your product runs before it exists.
         </h1>
         <p className="mt-2 text-muted-foreground">Start a project, or open one. Your files stay on this computer.</p>
+        <ArmDrawing />
       </div>
-      <Problem error={state.error} />
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6">
+        <Problem error={state.error} />
         <form
           aria-labelledby="create-title"
           className="grid content-start gap-3 rounded-xl border bg-card p-4"
@@ -112,7 +114,7 @@ export function Welcome({
         </form>
         <form
           aria-labelledby="open-title"
-          className="grid content-start gap-3 rounded-xl border bg-card p-4"
+          className="grid content-start gap-3 px-4"
           onSubmit={(e) => {
             e.preventDefault();
             void session.open(folder.trim());
@@ -149,7 +151,7 @@ export function Welcome({
           )}
         </form>
       </div>
-      <div className="flex items-center gap-3 text-muted-foreground">
+      <div className="flex items-center gap-3 text-muted-foreground lg:col-span-2">
         {/* That all is well needs no line on screen. The version is in Settings. */}
         <p id="status" role="status" className={quiet ? "sr-only" : undefined}>
           {state.busy ?? status.text}

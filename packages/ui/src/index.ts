@@ -20,4 +20,5 @@ export { Input } from "./components/input";
 export { Label } from "./components/label";
 export { Status, type Tone } from "./components/status";
 export { Textarea } from "./components/textarea";
+export { Dimension, Ground, Vector } from "./drawing";
 export { type Theme, ThemeProvider, useTheme } from "./theme";
