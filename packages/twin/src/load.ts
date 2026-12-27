@@ -115,7 +115,7 @@ export class Loads {
           limits.add(
             `What ${motor} has to move is not known, because nobody knows ${missing}. It moves here as if nothing were attached, and neither its current nor whether it stalls is checked.`,
           );
-        } else if (kg !== undefined && kg > 0 && weight?.inertia.state !== "known") {
+        } else if (joint.moves.motion === "turns" && kg !== undefined && kg > 0 && weight?.inertia.state !== "known") {
           limits.add(`The inertia of ${name} is not known, so ${motor} reaches its speed here without any delay.`);
         }
       }
@@ -144,7 +144,7 @@ export class Loads {
     if (!all) return NO_LOAD;
     const load: Load = { ...NO_LOAD, from: [] };
     // One motor can turn several joints, and what sits behind two of them moves with both.
-    const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector; at: Vector }>();
+    const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector }>();
     for (const { joint, drive, carried } of all) {
       const { moves } = joint;
       const line = this.#mechanism.line(joint.id);
@@ -169,7 +169,6 @@ export class Loads {
         const old = moved.get(piece.id);
         moved.set(piece.id, {
           carried: piece,
-          at,
           push: old ? add(old.push, push) : push,
           spin: old ? add(old.spin, spin) : spin,
         });
