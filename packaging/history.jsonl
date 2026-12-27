@@ -1,0 +1,1 @@
+{"system":"linux","commit":"82f29b4d24955e507bfd5d6deaba14fc24cad7cf","by_hand":"PR 32: release build, no GPU, one example project, PSS of all the app's processes","memory_mb":{"3d_and_run_never_opened":229,"3d_opened_then_hidden":328,"after_a_run_worker_ended":353,"after_a_run_worker_kept":415}}
