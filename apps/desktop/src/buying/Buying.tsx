@@ -116,11 +116,11 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
     void save({ ...rest, currency: code, units: many, ...(place && { country: place }) });
   };
   return (
-    <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" />
-      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" />
+    <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-44" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-40" />
       <Field label="How many to make" value={units} onChange={setUnits} />
-      <Button type="submit" variant="outline" disabled={locked}>
+      <Button type="submit" variant="outline" disabled={locked} className="mt-6">
         {list ? "Change" : "Start the list"}
       </Button>
       {wrong && (
