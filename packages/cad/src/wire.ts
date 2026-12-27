@@ -1,0 +1,109 @@
+// What the page and the CAD worker say to each other.
+import type { Geometry } from "@openform/contracts";
+import type { ContactPieces } from "@openform/materials/contact";
+
+/** Every job says all it needs, because the worker may have been stopped since the last one. */
+export interface Jobs {
+  /**
+   * Reads a STEP or STL file and measures its bodies. The bytes are only read.
+   * `unit_mm` is how many mm one unit of the file is, for a file that does not say.
+   */
+  open: { ask: { bytes: Uint8Array; unit_mm?: number }; answer: Opened };
+  /** Makes everything that the app needs of one part. */
+  make: { ask: { bytes: Uint8Array; unit_mm?: number } & MakeOptions; answer: Made };
+}
+
+export type JobName = keyof Jobs;
+export type Job = { [N in JobName]: { job: N } & Jobs[N]["ask"] }[JobName];
+export type Result<N extends JobName> = Jobs[N]["answer"];
+
+export interface MakeOptions {
+  /** Which bodies belong to the part, by their place in `Opened.bodies`. All of them when left out. */
+  bodies?: number[];
+  /** Today, as 2026-12-31, for the evidence of the figures. */
+  date: string;
+  /** How far the triangles to draw may be from the true surface, in mm, and how far they may turn from one to the next, in radians. */
+  view?: { mesh_mm?: number; turn?: number };
+  /** As `contactPieces` takes it. */
+  contact?: { within_mm?: number; mesh_mm?: number; most?: number };
+}
+
+/** The options with every choice made. */
+export interface Chosen {
+  bodies: number[];
+  date: string;
+  view: { mesh_mm: number; turn: number };
+  contact: { within_mm: number; mesh_mm: number; most: number };
+}
+
+/** All of it is in the space of the file, in mm. */
+export interface Made {
+  /** The file that it was made from, by its SHA-256, and what made it. The same file, options and tool give the same shapes. */
+  from: { sha256: string; unit_mm: number; tool: { name: string; version: string }; options: Chosen };
+  view: View;
+  contact: ({ state: "known" } & ContactPieces) | { state: "unknown"; reason: string };
+  /** For the part's record. */
+  geometry: Geometry;
+  /** What to tell the user, in sentences that are ready to show. */
+  notes: string[];
+}
+
+/** Triangles to draw. */
+export interface View {
+  /** x, y and z of each corner, in mm. */
+  positions: Float32Array;
+  /** The way out of the surface at each corner. Null means that each triangle is flat, as in STL. */
+  normals: Float32Array | null;
+  /** Three corners for each triangle, seen anticlockwise from outside. */
+  triangles: Uint32Array;
+  /** Which triangles have which colour, in order. `null` means that the file gives none. */
+  colours: { triangles: number; colour: string | null }[];
+  /** How far they may be from the true surface. Null when the file does not say, as with STL. */
+  mesh_mm: number | null;
+}
+
+export interface Unit {
+  name: string;
+  mm: number;
+}
+
+export interface Opened {
+  format: "STEP" | "STL";
+  /** The unit of the file, or null when it does not say. Then ask the user, show `size`, and open it again with `unit_mm`. */
+  unit: Unit | null;
+  /** Length along x, y and z of everything in it, in the unit of the file. */
+  size: Point;
+  bodies: Body[];
+  /** What the file has that was not read, in sentences that are ready to show. */
+  not_read: string[];
+}
+
+export type Point = [number, number, number];
+
+export interface Body {
+  /** The part that it belongs to, as the file has it. Several bodies can share it. */
+  part: string | null;
+  /** Its own name. */
+  name: string | null;
+  /** As #rrggbb, the one on most faces first. Empty when the file gives none. */
+  colours: string[];
+  /** Length along x, y and z, or null as long as the unit is not known. */
+  size_mm: Point | null;
+  /** Null as long as the unit is not known, and for a body that is not closed. */
+  volume_mm3: number | null;
+  /** Whether its surface has no gaps. Only then does it have a volume. */
+  closed: boolean;
+  /** What is wrong with it, in sentences that are ready to show. */
+  faults: string[];
+}
+
+export type ToCad = { id: number } & Job;
+
+export type FromCad =
+  /** The job needs the engine, which loads first. */
+  | { say: "loading"; id: number }
+  /** The job begins, or goes on now that the engine is there. */
+  | { say: "started"; id: number }
+  | { say: "done"; id: number; answer: Result<JobName>; engine_mb: number }
+  /** `broken` means that the engine cannot be used again. */
+  | { say: "failed"; id: number; message: string; broken: boolean; engine_mb: number };

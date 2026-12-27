@@ -317,6 +317,17 @@ function RunPanel() {
   );
 }
 
+const Talk = lazy(() => import("./sessions/SessionPanel"));
+
+// It draws its own section, so that focus moved to it can go on to Deny.
+function SessionPanelView() {
+  return (
+    <Suspense fallback={<Empty>Loading the session…</Empty>}>
+      <Talk />
+    </Suspense>
+  );
+}
+
 export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
   const [visible, setVisible] = useState(api.isVisible);
   useEffect(() => {
@@ -342,4 +353,5 @@ export const PANELS = [
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
   { id: "view3d", title: "3D", view: when(View3dPanel) },
   { id: "run", title: "Run", view: when(RunPanel) },
+  { id: "session", title: "Session", view: when(SessionPanelView) },
 ] as const;

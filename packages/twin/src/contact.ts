@@ -1,8 +1,8 @@
 // Finds where moving pieces touch. Rapier measures the distance between two shapes, and this file decides where to measure.
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { Contact, Joint, JointId } from "@openform/contracts";
+import type { Contact, InstanceId, Joint, JointId, PartId } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
-import { add, after, cross, length, minus, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
+import { add, after, dot, length, minus, type Pose, scale, type Turn, turnBy, type Vector } from "./space.ts";
 
 /** A solid without dents, in its part's own space. Cut a part with dents into several. */
 export type Solid =
@@ -12,6 +12,17 @@ export type Solid =
 
 /** The solids of each part, by part id. */
 export type Shapes = Record<string, Solid[]>;
+
+/**
+ * How far the solids of a part are from its real shape, as `contactPieces` in
+ * the materials package gives it.
+ */
+export interface Closeness {
+  /** No solid reaches further than this past the part. It makes contact seem early. */
+  past_mm: number;
+  /** How far the part's surface may lie outside its solids. It makes contact seem late. */
+  mesh_mm: number;
+}
 
 export interface Touch {
   /** The two pieces, in order of id. */
@@ -38,11 +49,20 @@ const NOISE = 1e-5;
 /** Rapier is asked for distances up to this. */
 const FAR = 1e6;
 
+/**
+ * The most that a part's solids may be off, in mm, before its contacts count as
+ * not to be trusted. A home 3D printer is about this far off too. The figure is
+ * openform's own.
+ */
+const CLOSE = 0.2;
+
 interface Body {
   shape: RAPIER.Shape;
   local: Pose;
   /** Points that hold the solid between them, in the part's space. */
   corners: Vector[];
+  /** A ball around the solid, in the part's space. */
+  ball: { at: Vector; radius: number };
 }
 
 interface Pair {
@@ -50,6 +70,8 @@ interface Pair {
   names: [string, string];
   a: Body[];
   b: Body[];
+  /** The corners of both, each once. */
+  corners: [Vector[], Vector[]];
   /** How far the pieces must still travel, at least, before they touch or come apart. */
   slack: number;
   /** Below zero when they overlap. */
@@ -64,42 +86,158 @@ export const loadContact = () => {
   return ready;
 };
 
-function body(solid: Solid, part: string): Body {
+function ballAround(points: Vector[]): Body["ball"] {
+  const middle = [0, 1, 2].map((n) => {
+    const all = points.map((p) => p[n] as number);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  }) as Vector;
+  return { at: middle, radius: Math.max(...points.map((p) => length(minus(p, middle)))) };
+}
+
+export function body(solid: Solid, part: string): Body {
   if (solid.solid === "box") {
     const [x, y, z] = solid.half_mm;
     const local: Pose = { at: solid.at_mm, turn: solid.turn ?? [0, 0, 0, 1] };
     const corners = [-1, 1].flatMap((i) =>
       [-1, 1].flatMap((j) => [-1, 1].map((k) => add(local.at, turnBy(local.turn, [i * x, j * y, k * z])))),
     );
-    return { shape: new RAPIER.Cuboid(x, y, z), local, corners };
+    return { shape: new RAPIER.Cuboid(x, y, z), local, corners, ball: ballAround(corners) };
   }
   const points = new Float32Array(solid.points_mm.flat());
   const shape = new RAPIER.ConvexPolyhedron(points, null);
   if (solid.points_mm.length < 4 || !points.every(Number.isFinite)) {
     throw new Error(`The shape of "${part}" has too few corners, or a corner that is not a number.`);
   }
-  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners: solid.points_mm };
+  const corners = solid.points_mm;
+  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners, ball: ballAround(corners) };
 }
+
+/** Solids that a part was cut into share most of their corners. */
+const eachOnce = (bodies: Body[]) => [
+  ...new Map(bodies.flatMap(({ corners }) => corners.map((c) => [c.join(), c]))).values(),
+];
 
 const xyz = ([x, y, z]: Vector) => ({ x, y, z });
 const xyzw = ([x, y, z, w]: Turn) => ({ x, y, z, w });
 
-function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
-  let distance = Number.POSITIVE_INFINITY;
-  let at: Vector = poseA.at;
-  for (const one of a) {
-    const p = after(poseA, one.local);
-    for (const two of b) {
-      const q = after(poseB, two.local);
-      const hit = one.shape.contactShape(xyz(p.at), xyzw(p.turn), two.shape, xyz(q.at), xyzw(q.turn), FAR);
-      if (!hit) throw new Error("The distance between two pieces could not be measured.");
-      if (hit.distance >= distance) continue;
-      distance = hit.distance;
-      const { point1, point2 } = hit;
-      at = [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2];
+/** How far a shape is pushed aside, in mm, when Rapier gives no answer. */
+const NUDGES = [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3].flatMap((by) =>
+  [-by, by].flatMap((x) => [-by, by].flatMap((y) => [-by, by].map((z): Vector => [x, y, z]))),
+);
+
+/**
+ * The distance between two shapes, below zero when they overlap. About once in
+ * 50,000 times Rapier gives none for shapes that are less than 0.02 mm apart.
+ * The same question a hair further on has an answer, which is as good.
+ */
+function gap(one: RAPIER.Shape, p: Pose, two: RAPIER.Shape, q: Pose): RAPIER.ShapeContact {
+  const ask = (aside: Vector) =>
+    one.contactShape(xyz(p.at), xyzw(p.turn), two, xyz(add(q.at, aside)), xyzw(q.turn), FAR);
+  let hit = ask([0, 0, 0]);
+  for (let n = 0; !hit && n < NUDGES.length; n++) hit = ask(NUDGES[n] as Vector);
+  if (!hit) {
+    throw new Error("The distance between two pieces could not be measured. Move one of them a little and run again.");
+  }
+  return hit;
+}
+
+/** Where the balls around a part's solids are, once the part is placed. */
+const centres = (bodies: Body[], pose: Pose) => bodies.map(({ ball }) => add(pose.at, turnBy(pose.turn, ball.at)));
+
+/** Rapier's distances are a hair off, so a pair of balls this much further away, in mm, is still looked at. */
+const MARGIN = 1e-2;
+
+/** How far each solid of a placed part reaches one way, as places on a line that goes that way. */
+function reaches(bodies: Body[], pose: Pose, way: Vector): Float64Array {
+  const [x, y, z, w] = pose.turn;
+  const [u, v, n] = turnBy([-x, -y, -z, w], way);
+  const start = dot(pose.at, way);
+  return Float64Array.from(bodies, ({ corners }) => {
+    let most = Number.NEGATIVE_INFINITY;
+    for (const [p, q, r] of corners) most = Math.max(most, u * p + v * q + n * r);
+    return start + most;
+  });
+}
+
+/**
+ * The smallest distance between two parts, over every pair of their solids. Most
+ * pairs need no measuring, because two things say how near a pair can be at
+ * most, also when it overlaps: the gap between the balls around the two, and the
+ * gap between them seen from the side of the nearest pair so far. The answer is
+ * the same as with every pair measured.
+ */
+export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
+  const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
+  const least = new Float64Array(a.length * b.length);
+  let nearest = 0;
+  for (let i = 0, n = 0; i < a.length; i++) {
+    const [x, y, z] = ones[i] as Vector;
+    const radius = (a[i] as Body).ball.radius;
+    for (let j = 0; j < b.length; j++, n++) {
+      const [u, v, w] = twos[j] as Vector;
+      const between = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2);
+      least[n] = between - radius - (b[j] as Body).ball.radius;
+      if ((least[n] as number) < (least[nearest] as number)) nearest = n;
     }
   }
-  return { distance, at };
+  let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
+  /** How far the solids of one part reach towards the other, and those of the other back. */
+  let towards: Float64Array | undefined;
+  let back: Float64Array | undefined;
+  const look = (n: number) => {
+    const one = a[Math.floor(n / b.length)];
+    const two = b[n % b.length];
+    if (!one || !two) return;
+    const { distance, point1, point2, normal1 } = gap(
+      one.shape,
+      after(poseA, one.local),
+      two.shape,
+      after(poseB, two.local),
+    );
+    // Of two that are as near, the first counts, whatever the order of looking.
+    if (distance > best.distance || (distance === best.distance && n > best.n)) return;
+    best = {
+      distance,
+      at: [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2],
+      n,
+    };
+    const way: Vector = [normal1.x, normal1.y, normal1.z];
+    const size = length(way);
+    if (!(size > 0)) return;
+    const unit = scale(way, 1 / size);
+    towards = reaches(a, poseA, unit);
+    back = reaches(b, poseB, scale(unit, -1));
+  };
+  look(nearest);
+  const could = (n: number) => (least[n] as number) <= best.distance + MARGIN;
+  const left: number[] = [];
+  for (let n = 0; n < least.length; n++) if (n !== nearest && could(n)) left.push(n);
+  left.sort((m, n) => (least[m] as number) - (least[n] as number));
+  for (const n of left) {
+    if (!could(n)) break;
+    const seen = -(towards?.[Math.floor(n / b.length)] ?? 0) - (back?.[n % b.length] ?? 0);
+    if (towards && back && seen > best.distance + MARGIN) continue;
+    look(n);
+  }
+  return { distance: best.distance, at: best.at };
+}
+
+/** What to say about a piece whose solids are not close enough to trust, or not known to be. */
+function howFarOff(name: string, close: Closeness | undefined): string | undefined {
+  if (!close) {
+    return `Nobody knows how close the shape that openform uses for ${name} is to the real one. So its contacts are not sure, and neither is that it touches nothing.`;
+  }
+  const { past_mm: past, mesh_mm: mesh } = close;
+  if (![past, mesh].every((mm) => Number.isFinite(mm) && mm >= 0)) {
+    throw new Error(`How far the shape of ${name} is off must be 0 mm or more. Work out its contact shape again.`);
+  }
+  const mm = (n: number) => `${Number(n.toPrecision(2))} mm`;
+  const how = [
+    ...(past > CLOSE ? [`reaches up to ${mm(past)} past the real one, so a touch can be false or too early`] : []),
+    ...(mesh > CLOSE ? [`leaves out up to ${mm(mesh)} of the real one, so a touch can be missed or too late`] : []),
+  ];
+  if (how.length === 0) return undefined;
+  return `Do not trust the contacts of ${name}, or that it touches nothing. The shape that openform uses for it ${how.join(", and ")}. Check this by hand, or give the part a simpler shape.`;
 }
 
 export class Contacts {
@@ -108,32 +246,39 @@ export class Contacts {
   /** The pairs that each joint can change, with the piece that it moves first. */
   readonly #moved = new Map<JointId, { pair: Pair; mover: 0 | 1 }[]>();
   readonly #pairs: Pair[] = [];
+  /** Pieces that may touch something without the twin seeing it as it is. */
+  readonly unsure: InstanceId[] = [];
 
   constructor(
     mechanism: Mechanism,
     pieces: { id: string; name: string; part: string }[],
     shapes: Shapes,
+    closeness: Record<PartId, Closeness>,
     mode: Contact,
     limits: Set<string>,
   ) {
     this.#mechanism = mechanism;
     this.#mode = mode;
-    const bodies = new Map<string, Body[]>();
+    const bodies = new Map<string, { bodies: Body[]; corners: Vector[] }>();
     const shaped = [];
     const placed = new Set(mechanism.placed());
     for (const piece of pieces) {
-      if (!placed.has(piece.id)) continue;
       const solids = shapes[piece.part];
+      const off = solids?.length ? howFarOff(piece.name, closeness[piece.part]) : undefined;
+      if (off !== undefined) limits.add(off);
+      if (off !== undefined || !solids?.length || !placed.has(piece.id)) this.unsure.push(piece.id);
+      if (!placed.has(piece.id)) continue;
       if (!solids || solids.length === 0) {
         limits.add(`${piece.name} has no shape, so whether anything touches it is not checked.`);
         continue;
       }
       let made = bodies.get(piece.part);
       if (!made) {
-        made = solids.map((solid) => body(solid, piece.part));
+        const all = solids.map((solid) => body(solid, piece.part));
+        made = { bodies: all, corners: eachOnce(all) };
         bodies.set(piece.part, made);
       }
-      shaped.push({ ...piece, bodies: made });
+      shaped.push({ ...piece, ...made });
     }
     const movable = (list: Joint[]) => list.filter((j) => j.moves.motion !== "fixed");
     for (const [index, a] of shaped.entries()) {
@@ -153,6 +298,7 @@ export class Contacts {
           names: [a.name, b.name],
           a: a.bodies,
           b: b.bodies,
+          corners: [a.corners, b.corners],
           slack: 0,
           distance: 0,
         };
@@ -203,14 +349,17 @@ export class Contacts {
     if (!line) return 0;
     if (!line.turns) return 1;
     const pose = this.#mechanism.pose(pair.ids[mover]) as Pose;
+    // The line as the piece sees it, so that no corner has to be moved.
+    const [x, y, z, w] = pose.turn;
+    const back: Turn = [-x, -y, -z, w];
+    const [u, v, n] = turnBy(back, line.axis);
+    const [p, q, r] = turnBy(back, minus(line.point, pose.at));
     let most = 0;
-    for (const { corners } of mover === 0 ? pair.a : pair.b) {
-      for (const corner of corners) {
-        const from = minus(after(pose, { at: corner, turn: [0, 0, 0, 1] }).at, line.point);
-        most = Math.max(most, length(cross(line.axis, from)));
-      }
+    for (const corner of pair.corners[mover]) {
+      const [a, b, c] = [corner[0] - p, corner[1] - q, corner[2] - r];
+      most = Math.max(most, (v * c - n * b) ** 2 + (n * a - u * c) ** 2 + (u * b - v * a) ** 2);
     }
-    return (most * Math.PI) / 180;
+    return (Math.sqrt(most) * Math.PI) / 180;
   }
 
   /**

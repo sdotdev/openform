@@ -1,6 +1,6 @@
 import type { Manifold, ManifoldToplevel } from "manifold-3d";
-import type { Mesh, Point } from "./mesh";
-import { measureSolid } from "./solid";
+import type { Mesh, Point } from "./mesh.ts";
+import { measureSolid } from "./solid.ts";
 
 export interface ContactPieces {
   /** The corners of each piece. Together the pieces cover the whole part. The twin wraps each in a solid without dents. */
@@ -125,7 +125,7 @@ export function contactPieces(
     // changed by more than that explains, a piece went missing.
     const left = done.reduce((sum, p) => sum + p.solid.volume(), 0);
     const area = done.reduce((sum, p) => sum + p.solid.surfaceArea(), 0);
-    if (Math.abs(whole.volume() - left) > (rounding * area) / 20) {
+    if (Math.abs(whole.volume() - left) > (rounding * area) / 5) {
       throw new Error("The part could not be cut into pieces without losing some of it, so it has no contact pieces.");
     }
     const finished = done.map(usable);

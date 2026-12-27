@@ -1,0 +1,30 @@
+{
+  "name": "@openform/cad",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The CAD engine, kept in a worker that starts when it is needed and stops when it is idle.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run --testTimeout 60000",
+    "test:browser": "node tests/browser/run.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@openform/contracts": "workspace:*",
+    "@openform/materials": "workspace:*",
+    "manifold-3d": "4.0.0",
+    "replicad": "1.2.2",
+    "replicad-opencascadejs": "1.2.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "26.6.12",
+    "vite": "8.4.6"
+  }
+}

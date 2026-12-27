@@ -7,14 +7,21 @@ import { pathToFileURL } from "node:url";
 /** Changes that no check reads. Tests do read Markdown further down, in project fixtures. */
 const nothing = [/^docs\//, /^trials\//, /^[^/]+\.md$/, /^LICENSE$/, /^\.github\/workflows\/trial-[^/]*\.yml$/];
 /** Changes that only the screen's side reads, so the Rust tests cannot change. */
-const screen = [/^apps\/desktop\/src\//, /^apps\/desktop\/index\.html$/, /^packages\//];
+const screen = [
+  /^apps\/desktop\/(src|tests)\//,
+  /^apps\/desktop\/(index\.html|playwright\.config\.ts|vite\.config\.ts)$/,
+  /^packages\//,
+  /^\.github\/workflows\/cad-browser\.yml$/,
+];
+
+const everywhere = ["ubuntu-24.04", "windows-latest", "macos-latest"];
+/** GitHub often has no Mac for half an hour, and Rust is what differs there. Main always runs on all three. */
+const withoutMac = everywhere.slice(0, 2);
 
 export function affected(files) {
   const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
-  return {
-    code: code.length > 0,
-    rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
-  };
+  const rust = code.some((file) => !screen.some((pattern) => pattern.test(file)));
+  return { code: code.length > 0, rust, systems: rust ? everywhere : withoutMac };
 }
 
 function main() {
@@ -27,8 +34,8 @@ function main() {
             .split("\n")
             .filter(Boolean),
         )
-      : { code: true, rust: true };
-  const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
+      : { code: true, rust: true, systems: everywhere };
+  const lines = Object.entries(result).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }

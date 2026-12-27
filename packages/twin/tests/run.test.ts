@@ -268,6 +268,8 @@ it("refuses what is not a message and a step that is too long, and goes on", asy
 });
 
 it("the page's side waits while the page is hidden, and then goes on", () => {
+  // A real worker fits too, which only the type check can tell.
+  ((real: Worker): WorkerLike => real) satisfies object;
   const told: unknown[] = [];
   const worker: WorkerLike = { postMessage: (m) => told.push(m), onmessage: null, onerror: null, terminate: () => {} };
   let seen = () => {};

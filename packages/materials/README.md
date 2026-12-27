@@ -36,9 +36,11 @@ The work is capped too, so any part of up to 20,000 triangles takes about 4 seco
 
 A piece with almost no thickness is made 0.0005 mm thicker on both sides, and a piece as thin as a wire is made 0.15% as wide as it is long, because Rapier 0.21 refuses it otherwise. `past_mm` counts both. Rapier itself measures sheets of 0.01 mm or less wrong by about their own thickness.
 
+In the twin, place each piece near its own middle and move the body to match. Rapier works in single precision, and it refused a few slivers that lay 3 m from the origin.
+
 At 40 mm from a hinge, 0.1° is 0.07 mm, so ask for about 0.02 mm. A lid with one hole then takes 28 pieces, a bearing with 48 sides takes 48, a plate with four round holes takes 94 and a coarse hollow ball 128. Fewer sides on small holes save the most.
 
-Measuring every pair of pieces is slow: 36 ms for two bearings and 97 ms for two such plates, in Rapier 0.21. Sorting the pairs by the distance between their bounding balls, and stopping once none can be nearer, took 2 ms and 3.4 ms. The twin does not do this yet.
+Measuring every pair of pieces is slow: 36 ms for two bearings and 97 ms for two such plates, in Rapier 0.21. Sorting the pairs by the distance between their bounding balls, and stopping once none can be nearer, took 2 ms and 3.4 ms. The twin does the same.
 
 ## Adding a figure
 

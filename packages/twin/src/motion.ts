@@ -60,21 +60,25 @@ export class Mechanism {
 
   /** How everything on `piece` has moved since all joints were at zero. */
   #moved(piece: string): Pose {
-    const kept = this.#poses.get(piece);
-    if (kept) return kept;
-    const joint = this.#carrier.get(piece);
-    let pose = STILL;
-    if (joint) {
-      const { moves } = joint;
-      const position = this.position(joint.id);
-      const parent = this.#moved(joint.parent);
-      if (moves.motion === "turns") pose = after(parent, about(moves.about_mm, moves.axis, position));
+    // Up to the first that is worked out already, and then down again. Chains can be long.
+    const way: Joint[] = [];
+    let top = piece;
+    while (!this.#poses.has(top)) {
+      const joint = this.#carrier.get(top);
+      if (!joint) break;
+      way.push(joint);
+      top = joint.parent;
+    }
+    let pose = this.#poses.get(top) ?? STILL;
+    for (const { id, child, moves } of way.reverse()) {
+      const position = this.position(id);
+      if (moves.motion === "turns") pose = after(pose, about(moves.about_mm, moves.axis, position));
       else if (moves.motion === "slides") {
         const [x, y, z] = moves.axis;
-        pose = after(parent, { at: [x * position, y * position, z * position], turn: STILL.turn });
-      } else pose = parent;
+        pose = after(pose, { at: [x * position, y * position, z * position], turn: STILL.turn });
+      }
+      this.#poses.set(child, pose);
     }
-    this.#poses.set(piece, pose);
     return pose;
   }
 

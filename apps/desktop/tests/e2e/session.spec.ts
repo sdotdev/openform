@@ -1,0 +1,358 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { type Core, fakeCore, sent } from "./fake-core";
+
+async function open(page: Page, core: Core = {}, agent = true) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  // A core that keeps events, with none yet: each test makes up its own.
+  await fakeCore(page, { events: "live", ...core });
+  if (agent) await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  return problems;
+}
+
+/** Sends events of the open project, numbered on from the last ones. */
+async function events(page: Page, list: [string, object, object?][], previews: object[] = []) {
+  await page.evaluate(
+    ({ list, previews }) => {
+      const w = window as unknown as {
+        fake: { tell: (batch: unknown) => void };
+        head?: number;
+        sent: { command: string; args?: { stream?: { project_id: string } } }[];
+      };
+      const project = w.sent.find((s) => s.command === "read_events")?.args?.stream?.project_id;
+      const batch = list.map(([kind, payload, ids]) => {
+        w.head = (w.head ?? 0) + 1;
+        return {
+          event_id: `ev-${w.head}`,
+          sequence: w.head,
+          timestamp: "2026-01-01T00:00:00Z",
+          source: "test",
+          schema_version: 1,
+          project_id: project,
+          session_id: "ses-1",
+          turn_id: "turn-1",
+          ...ids,
+          kind,
+          payload,
+        };
+      });
+      w.fake.tell({
+        stream: { stream: "project", project_id: project },
+        events: batch,
+        previews,
+        head: w.head ?? 0,
+      });
+    },
+    { list, previews },
+  );
+}
+
+const approval = (id: string, title: string) =>
+  [
+    "approval.requested",
+    {
+      approval_id: id,
+      asked_by: "agent",
+      title,
+      details: { command: "rm -r build", folder: "/work/desk-arm", reason: "To start again", raw: { cmd: "rm" } },
+      choices: ["allow_once", "allow_for_session", "refuse"],
+    },
+  ] as [string, object];
+
+async function begin(page: Page) {
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
+  await page.getByRole("button", { name: "Send" }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
+  await events(page, [["turn.started", { prompt: "Make the arm longer", asked_by: { who: "user" } }]]);
+}
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+const deny = (page: Page) => page.getByRole("button", { name: "Deny" }).first();
+
+test("there is no Session panel while the core starts no agent", async ({ page }) => {
+  await open(page, {}, false);
+  await expect(page.getByRole("tab", { name: "Session" })).toHaveCount(0);
+});
+
+test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
+  const problems = await open(page);
+  await begin(page);
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1", text: "Make the arm longer" });
+  const piece = (n: number, text: string) => ({
+    session_id: "ses-1",
+    turn_id: "turn-1",
+    of: "reply",
+    block: "b1",
+    piece: n,
+    text,
+  });
+  await events(page, [], [piece(0, "I will "), piece(1, "change ")]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list).toContainText("I will change");
+  await events(page, [["reply.text", { block: "b1", first_piece: 0, last_piece: 1, text: "I will change " }]]);
+  await events(page, [], [piece(2, "it.")]);
+  await expect(list.getByText("I will change it.", { exact: true })).toBeVisible();
+  await events(page, [["tool.started", { call: "c1", tool: "command", label: "pnpm test" }]]);
+  await expect(list).toContainText("Running");
+  await events(page, [
+    ["tool.output", { call: "c1", first_piece: 0, last_piece: 0, text: "3 passed" }],
+    ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
+  ]);
+  await expect(list).toContainText("Done");
+  await list.getByText("Output").press("Enter");
+  await expect(list).toContainText("3 passed");
+  await accessible(page);
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("Deny takes the focus when a question arrives, and comes first", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(deny(page)).toBeFocused();
+  await expect(page.getByText("rm -r build")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow once" })).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Allow once" })).toBeFocused();
+  await accessible(page);
+  await deny(page).press("Enter");
+  expect((await sent(page, "answer"))[0]?.args).toEqual({ approval_id: "ap-1", decision: "refuse" });
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "refused", interrupted: false }],
+  ]);
+  await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
+});
+
+test("from another panel, the notice and the palette both land on Deny", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page);
+  await begin(page);
+  const brief = page.getByRole("tab", { name: "Requirements" });
+  // Dockview marks the tabs a moment after the click, so wait for it.
+  const away = async () => {
+    await brief.click();
+    await expect(page.getByRole("tab", { name: "Session", exact: true })).toHaveAttribute("aria-selected", "false");
+  };
+  await away();
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(page.getByText("Waiting for your answer: Run a command")).toBeVisible();
+  await page.getByRole("button", { name: "Review" }).press("Enter");
+  await expect(deny(page)).toBeFocused();
+
+  await away();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Session");
+  await page.getByRole("option", { name: "Show Session", exact: true }).press("Enter");
+  await expect(deny(page)).toBeFocused();
+
+  await away();
+  await page.getByRole("tab", { name: "Session" }).press("Enter");
+  await expect(deny(page)).toBeFocused();
+});
+
+test("a second question takes the focus once the first is answered", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [approval("ap-1", "First"), approval("ap-2", "Second")]);
+  await expect(deny(page)).toBeFocused();
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "refused", interrupted: false }],
+  ]);
+  await expect(page.getByRole("heading", { name: "The agent asks: Second" })).toBeVisible();
+  await expect(deny(page)).toBeFocused();
+});
+
+test("after Stop nothing can be allowed", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [approval("ap-1", "Run a command")]);
+  await page.getByRole("button", { name: "Stop" }).press("Enter");
+  await expect(page.getByRole("button", { name: /^Allow/ })).toHaveCount(0);
+  await expect(deny(page)).toBeVisible();
+  await events(page, [["turn.ended", { outcome: "stopped", interrupted: false }]]);
+  await expect(page.getByText("Stopped.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
+});
+
+test("cut-off work and trouble are said in words, and a failed send keeps the text", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [
+    ["problem.reported", { problem: { kind: "network", message: "The connection dropped." }, retrying: true }],
+  ]);
+  await expect(page.locator("#panel-session").getByRole("alert")).toContainText("The connection dropped.");
+  await events(page, [["turn.ended", { outcome: "failed", interrupted: true }]]);
+  await expect(page.getByText(/^Cut off: openform ended/)).toBeVisible();
+  await page.evaluate(() =>
+    Object.assign((window as never as { openformAgent: object }).openformAgent, { refuse: "prompt" }),
+  );
+  await page.getByRole("textbox", { name: "Request" }).fill("Again");
+  await page.getByRole("button", { name: "Send" }).press("Enter");
+  await expect(page.locator("#panel-session").getByRole("alert").filter({ hasText: "did not answer" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("Again");
+  await page.getByRole("button", { name: "Resume this session" }).press("Enter");
+  expect(await sent(page, "resume_session")).toHaveLength(1);
+});
+
+test("a read-only project asks no agent for anything", async ({ page }) => {
+  await open(page, { readOnly: { reason: "open_elsewhere" } });
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
+});
+
+test("a press meant for one question cannot allow the next", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [approval("ap-1", "First"), approval("ap-2", "Second")]);
+  const allow = page.getByRole("button", { name: "Allow once" }).first();
+  await expect(allow).toBeEnabled();
+  const place = await allow.boundingBox();
+  if (!place) throw new Error("no button");
+  const press = () => page.mouse.click(place.x + 5, place.y + 5);
+  await press();
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "allowed", interrupted: false }],
+  ]);
+  // The next question has moved under the pointer.
+  await expect(page.getByRole("heading", { name: "The agent asks: Second" })).toBeVisible();
+  await press();
+  await expect(allow).toBeDisabled();
+  expect(await sent(page, "answer")).toHaveLength(1);
+  await expect(allow).toBeEnabled();
+});
+
+test("Deny goes through while something else is still being sent", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await page.evaluate(() => Object.assign(window.openformAgent ?? {}, { hang: "answer" }));
+  await events(page, [approval("ap-1", "Run a command")]);
+  const allow = page.getByRole("button", { name: "Allow once" });
+  await allow.click();
+  // The answer has no reply yet.
+  await expect(allow).toBeDisabled();
+  await deny(page).press("Enter");
+  expect((await sent(page, "answer")).map((s) => (s.args as { decision: string }).decision)).toEqual([
+    "allow_once",
+    "refuse",
+  ]);
+});
+
+test("hidden characters are shown, and long text says it is long", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const command = Array.from({ length: 48 }, (_, i) => `echo ${i}`).join("\n");
+  const title = `Run \u202Etxt.exe ${"long ".repeat(60)}END`;
+  await events(page, [
+    [
+      "approval.requested",
+      {
+        approval_id: "ap-1",
+        asked_by: "agent",
+        title,
+        details: { command, hosts: ["exa\u200Bmple.org"], raw: { a: "\u2066" } },
+        choices: ["allow_once"],
+      },
+    ],
+  ]);
+  const card = page.getByRole("region", { name: /^The agent asks/ });
+  await expect(card.getByRole("heading")).toContainText("Run [U+202E]txt.exe");
+  await expect(card.getByRole("heading")).not.toContainText("END");
+  await expect(card).toContainText("END");
+  await expect(card).toContainText("exa[U+200B]mple.org");
+  await expect(card).toContainText("48 lines, scroll to read all of it.");
+  await expect(page.getByText(/^Waiting for your answer/)).toContainText("[U+202E]");
+  await accessible(page);
+});
+
+test("each session keeps its own typed text", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Request" });
+  const ready = (id: string) =>
+    events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
+  await ready("ses-1");
+  await box.fill("For the first");
+  await ready("ses-2");
+  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-2" });
+  await expect(box).toHaveValue("");
+  await box.fill("For the second");
+  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-1" });
+  await expect(box).toHaveValue("For the first");
+});
+
+test("a quiet turn is told, naming a tool that runs, and nothing is stopped", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await open(page);
+  await begin(page);
+  const quiet = page.getByText("Nothing from the agent for 2 minutes.");
+  await page.clock.fastForward("01:00");
+  await expect(quiet).toHaveCount(0);
+  await page.clock.fastForward("01:30");
+  await expect(quiet).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop the agent" })).toBeVisible();
+  // While a question waits the agent is waiting for the user, so it is not called quiet.
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(quiet).toHaveCount(0);
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "allowed", interrupted: false }],
+    ["tool.started", { call: "c1", tool: "command", label: "cargo build" }],
+  ]);
+  await page.clock.fastForward("02:30");
+  await expect(page.getByText(/^Running for \d+ minutes: cargo build$/)).toBeVisible();
+  expect(await sent(page, "stop")).toHaveLength(0);
+});
+
+test("a long session draws the last 50 requests and offers the earlier ones", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await events(
+    page,
+    Array.from({ length: 53 }, (_, i) => [
+      "turn.started",
+      { prompt: `Request ${i + 1}`, asked_by: { who: "user" } },
+      { turn_id: `turn-${i}` },
+    ]),
+  );
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list.getByText("Request 53")).toBeVisible();
+  await expect(list.getByText(/Request 3$/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Show 3 earlier requests" }).press("Enter");
+  await expect(list.getByText(/Request 3$/)).toHaveCount(1);
+});
+
+test("hidden characters in a tool's name, result and files are shown too", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const hidden = "a\u202Eb";
+  await events(page, [
+    ["tool.started", { call: "c1", tool: "edit", label: `Edit ${hidden}` }],
+    [
+      "tool.ended",
+      { call: "c1", outcome: "completed", interrupted: false, summary: `Wrote ${hidden}`, files: [{ path: hidden }] },
+    ],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  for (const words of ["Edit a[U+202E]b", "Wrote a[U+202E]b"]) await expect(list).toContainText(words);
+  await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
+});
