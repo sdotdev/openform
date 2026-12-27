@@ -210,6 +210,9 @@ importers:
         specifier: 0.21.2
         version: 0.21.2
     devDependencies:
+      '@openform/materials':
+        specifier: workspace:*
+        version: link:../materials
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
