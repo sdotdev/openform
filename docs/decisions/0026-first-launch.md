@@ -13,5 +13,5 @@
 ## Limits
 
 - The firmware holds code of Arduino's libraries under the LGPL. The licences in Settings name them and say where their source is, and the sketch comes with the example.
-- On Linux the whole-app tests run in a network without a way out. Windows and macOS have no such switch for one program, so there the same tests only show that no account is needed.
+- On Linux the whole-app tests run in a network without a way out. On GitHub's Windows machines the firewall stops the app and its web view. macOS has no such switch for one program, so there the same tests only show that no account is needed.
 - Each click makes another copy of 0.3 MB. openform never removes one by itself.

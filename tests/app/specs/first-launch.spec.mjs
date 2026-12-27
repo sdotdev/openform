@@ -1,6 +1,6 @@
 // The first thing a newcomer can do: one click opens the example, and the run, the
-// clash and the fix work. No account is connected, and on Linux there is no network at
-// all (run.mjs).
+// clash and the fix work. No account is connected, and on Linux and
+// GitHub's Windows machines the network is off (run.mjs).
 import { readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
