@@ -122,10 +122,10 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
   };
   return (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
-      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-44" />
-      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-40" />
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-40" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-36" />
       <Field label="How many to make" value={units} onChange={setUnits} />
-      <Button type="submit" variant="outline" disabled={locked} className="mt-6">
+      <Button type="submit" variant="outline" disabled={locked} className="mt-4.5">
         {list ? "Change" : "Start the list"}
       </Button>
       {wrong && (
@@ -343,7 +343,8 @@ function Line({
                 </Button>
               ) : (
                 <Button variant="outline" size="sm" disabled={locked} onClick={() => void edit((i) => take(i, o.id))}>
-                  Take this one
+                  {/* The counted one is taken already, until another becomes cheaper. */}
+                  {o.id === picked && line.cost.from === "offer" ? "Always count this one" : "Take this one"}
                 </Button>
               )}
               <Button
