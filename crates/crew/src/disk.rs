@@ -1,0 +1,230 @@
+//! Every change to a disk goes through here, so that a test can stop at each one.
+
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use sha2::{Digest, Sha256};
+
+use crate::error::CrewError;
+
+/// Outside of tests, this is nothing.
+#[cfg(not(test))]
+#[inline(always)]
+pub fn step() {}
+
+#[cfg(test)]
+pub use fault::step;
+
+/// Writes a file and waits until it is on the disk, not only in memory.
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    step();
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    step();
+    file.sync_all()
+}
+
+/// Moves a file over another in one step. Nobody ever sees half of it.
+pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    step();
+    patiently(|| fs::rename(from, to))
+}
+
+pub fn remove(path: &Path) -> io::Result<()> {
+    step();
+    gone(patiently(|| fs::remove_file(path)))
+}
+
+/// Removes a link, and never what it leads to. Windows has two kinds.
+pub fn remove_link(path: &Path) -> io::Result<()> {
+    fs::remove_file(path).or_else(|_| fs::remove_dir(path))
+}
+
+/// Git keeps its objects read-only, and Windows will not delete such a file.
+pub fn remove_folder(path: &Path) -> io::Result<()> {
+    step();
+    let removed = gone(patiently(|| fs::remove_dir_all(path)));
+    if cfg!(windows) && removed.is_err() {
+        allow_removal(path)?;
+        return gone(patiently(|| fs::remove_dir_all(path)));
+    }
+    removed
+}
+
+fn allow_removal(path: &Path) -> io::Result<()> {
+    let found = fs::symlink_metadata(path)?;
+    if found.is_dir() {
+        for entry in fs::read_dir(path)? {
+            allow_removal(&entry?.path())?;
+        }
+    } else if !found.is_symlink() {
+        let mut rights = found.permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        rights.set_readonly(false);
+        fs::set_permissions(path, rights)?;
+    }
+    Ok(())
+}
+
+fn gone(done: io::Result<()>) -> io::Result<()> {
+    match done {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    }
+}
+
+pub fn make_folder(path: &Path) -> io::Result<()> {
+    if !path.is_dir() {
+        step();
+        fs::create_dir_all(path)?;
+    }
+    Ok(())
+}
+
+/// Waits until the names in a folder are on the disk. Windows has no way to ask
+/// for this, and NTFS journals names by itself.
+pub fn flush_folder(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+/// On Windows a virus scanner or a search index can hold a file for a moment.
+fn patiently<T>(mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut wait = Duration::from_millis(5);
+    loop {
+        match act() {
+            // Access denied, sharing violation, lock violation.
+            Err(e)
+                if cfg!(windows)
+                    && matches!(e.raw_os_error(), Some(5 | 32 | 33))
+                    && wait.as_millis() < 1000 =>
+            {
+                std::thread::sleep(wait);
+                wait *= 2;
+            }
+            done => return done,
+        }
+    }
+}
+
+pub fn locate(root: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(root.to_owned(), |at, part| at.join(part))
+}
+
+/// Whether a path exists. Refuses a link anywhere along it, so that nothing is
+/// read from or written to somewhere else.
+pub fn no_link(root: &Path, path: &str) -> Result<bool, CrewError> {
+    let mut at = root.to_owned();
+    for part in path.split('/') {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(found) if found.is_symlink() => return Err(CrewError::Link(path.into())),
+            Ok(_) => {}
+            // A file where a folder should be reads as "not a directory".
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return Ok(false);
+            }
+            Err(why) => {
+                return Err(CrewError::Disk {
+                    file: path.into(),
+                    why,
+                });
+            }
+        }
+    }
+    Ok(true)
+}
+
+pub fn hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Copies from one to the other, and gives the size and fingerprint of what went
+/// through.
+pub fn pour(from: &mut impl Read, to: &mut impl Write) -> io::Result<(u64, String)> {
+    let mut sum = Sha256::new();
+    let mut size = 0;
+    let mut buffer = vec![0; 128 * 1024];
+    loop {
+        let n = match from.read(&mut buffer) {
+            Ok(0) => return Ok((size, hex(&sum.finalize()))),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            n => n?,
+        };
+        sum.update(&buffer[..n]);
+        to.write_all(&buffer[..n])?;
+        size += n as u64;
+    }
+}
+
+#[cfg(unix)]
+pub fn is_program(found: &fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    found.permissions().mode() & 0o100 != 0
+}
+
+/// Windows goes by the name of a file instead.
+#[cfg(not(unix))]
+pub fn is_program(_: &fs::Metadata) -> bool {
+    false
+}
+
+/// Sets the rights of a new file, whatever the file it was copied from had.
+#[cfg(unix)]
+pub fn set_program(path: &Path, program: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = fs::metadata(path)?.permissions().mode();
+    let new = if program {
+        // Whoever may read it may run it.
+        mode | (mode & 0o444) >> 2
+    } else {
+        mode & !0o111
+    };
+    if new != mode {
+        fs::set_permissions(path, fs::Permissions::from_mode(new & 0o777))?;
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub fn set_program(_: &Path, _: bool) -> io::Result<()> {
+    Ok(())
+}
+
+/// Ends the program at the nth change, just as after `kill -9`.
+#[cfg(test)]
+pub mod fault {
+    use std::cell::Cell;
+
+    pub const DIED: i32 = 70;
+
+    thread_local!(static LEFT: Cell<Option<u64>> = const { Cell::new(None) });
+
+    pub fn die_at(n: u64) {
+        LEFT.set(Some(n));
+    }
+
+    pub fn step() {
+        if let Some(left) = LEFT.get() {
+            if left <= 1 {
+                std::process::exit(DIED);
+            }
+            LEFT.set(Some(left - 1));
+        }
+    }
+}

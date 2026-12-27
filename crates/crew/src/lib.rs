@@ -1,0 +1,30 @@
+//! Runs a crew of agents: who does which task, in which copy of the project, at
+//! what cost, and how the work comes back.
+//!
+//! It decides and remembers. It starts no program and talks to no model: whoever
+//! uses it does that, and says what happened. The time is passed in as well, so a
+//! test can let two hours go by at once. See `docs/decisions/0012-work-copies.md`.
+
+mod book;
+mod budget;
+mod crew;
+mod disk;
+mod error;
+mod git;
+mod graph;
+mod leave_out;
+mod merge;
+mod records;
+#[cfg(test)]
+mod tests;
+mod text;
+mod tree;
+mod work;
+
+pub use book::{AttemptRow, Limits, Passed, RunRow, RunState};
+pub use budget::{Day, Price, Used};
+pub use crew::{Allowed, Begun, Choice, Crew, Cut, EndNow, Events, Plan, Ready, Recovered};
+pub use error::CrewError;
+pub use leave_out::{LeftOut, Why};
+pub use merge::Answer;
+pub use work::{HandedIn, Outcome, Prepared};
