@@ -29,6 +29,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
+import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { extent } from "./extent";
 
 export interface Piece {
@@ -142,6 +143,7 @@ export class View {
   #moving = false;
   #waiting = 0;
   readonly #watching = new Set<() => void>();
+  #arrows: Arrows | undefined;
   readonly #unlisten: () => void;
 
   constructor(
@@ -458,6 +460,11 @@ export class View {
         .multiplyScalar(this.#far)
         .add(this.#centre);
       this.#camera.lookAt(this.#centre);
+      // Arrows and measures would cross. The sizes are also given in words.
+      for (const { line, label } of this.#dimensions) {
+        line.visible = !this.#arrows;
+        label.toggleAttribute("hidden", !line.visible);
+      }
       this.#renderer.render(this.#scene, this.#camera);
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
@@ -465,6 +472,16 @@ export class View {
         label.style.left = `${((on.x + 1) / 2) * clientWidth}px`;
         label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
       }
+      this.#arrows?.drawn(
+        {
+          renderer: this.#renderer,
+          scene: this.#scene,
+          camera: this.#camera,
+          pieces: this.#pieces,
+          clear: (group) => group.children.some((child) => child instanceof Mesh && child.material === this.#solid),
+        },
+        () => this.draw(),
+      );
       this.#awake.drawn(time, this.#moving);
       for (const drawn of this.#watching) drawn();
       // For tests and measuring: how many drawings there have been.
@@ -488,6 +505,19 @@ export class View {
       if (distance < nearest) [nearest, found] = [distance, id];
     }
     return found;
+  }
+
+  /** Points at these, with labels in `host`, until the function it gives back is called. */
+  point(host: HTMLElement, targets: readonly Target[], told: (missing: ReadonlyMap<string, Missing>) => void) {
+    const arrows = new Arrows(host, targets, told);
+    this.#arrows = arrows;
+    this.draw();
+    return () => {
+      arrows.dispose();
+      if (this.#arrows !== arrows) return;
+      this.#arrows = undefined;
+      this.draw();
+    };
   }
 
   /** Calls `drawn` after each drawing, until the function it gives back is called. */
@@ -521,6 +551,7 @@ export class View {
   }
 
   dispose() {
+    this.#arrows = undefined;
     this.#unlisten();
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);

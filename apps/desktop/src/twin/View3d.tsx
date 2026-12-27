@@ -1,11 +1,22 @@
 import type { Project } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  MinusIcon,
+  PlusIcon,
+} from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
+import type { Missing, Target } from "../learn/arrows";
+import { useExplain } from "../learn/explain";
+import { missingWords, targetsOf } from "../learn/targets";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
@@ -14,6 +25,10 @@ import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
 const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
+
+// Its texts are read only by who asks for them.
+const Explanation = lazy(async () => ({ default: (await import("../learn/Explanation")).Explanation }));
+const NONE: ReadonlyMap<string, Missing> = new Map();
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
 const STILL = 4;
@@ -149,6 +164,23 @@ export function View3d() {
     [view, chosen, run, lit, shapes, meshes, preview, project],
   );
 
+  const [explain, setExplain] = useExplain(store);
+  const arrows = useRef<HTMLDivElement>(null);
+  const [missing, setMissing] = useState(NONE);
+  const placed = (id: string) => {
+    const piece = project.instances.find((i) => i.id === id);
+    return piece !== undefined && shaped(piece.part_id) && piece.place.state === "known";
+  };
+  const targets = explain && lit && !preview ? targetsOf(project, lit, placed, state.frame?.touches) : [];
+  // As text, because the words follow the run ten times a second and the arrows need not be made again.
+  const pointed = JSON.stringify(targets);
+  useEffect(() => {
+    setMissing(NONE);
+    const wanted: Target[] = JSON.parse(pointed);
+    if (!view || !arrows.current || !wanted.length) return;
+    return view.point(arrows.current, wanted, setMissing);
+  }, [view, pointed]);
+
   const press = (key: string) => {
     const by = KEYS[key];
     if (by === undefined || !view) return false;
@@ -223,6 +255,11 @@ export function View3d() {
           aria-hidden="true"
           className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
         />
+        <div
+          ref={arrows}
+          aria-hidden="true"
+          className="view-arrows pointer-events-none absolute inset-0 overflow-hidden"
+        />
         {/* Gravity points down the screen, as the camera is always upright. */}
         {drawn > 0 && (
           <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
@@ -250,18 +287,38 @@ export function View3d() {
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
         <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
       </div>
-      {!failed && drawn > 0 && (
-        <fieldset className="flex flex-wrap items-center gap-1">
-          <legend className="sr-only">Move the 3D view</legend>
-          {MOVES.map(([name, key, Icon]) => (
-            <Button key={key} variant="ghost" size="icon-sm" aria-label={name} title={name} onClick={() => press(key)}>
-              <Icon aria-hidden />
+      <div className="flex flex-wrap items-center gap-1">
+        {!failed && drawn > 0 && (
+          <fieldset className="flex flex-wrap items-center gap-1">
+            <legend className="sr-only">Move the 3D view</legend>
+            {MOVES.map(([name, key, Icon]) => (
+              <Button
+                key={key}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={name}
+                title={name}
+                onClick={() => press(key)}
+              >
+                <Icon aria-hidden />
+              </Button>
+            ))}
+            <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
+              Show all
             </Button>
-          ))}
-          <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
-            Show all
+          </fieldset>
+        )}
+        {project.instances.length > 0 && (
+          <Button variant="outline" size="sm" aria-pressed={explain} onClick={() => setExplain(!explain)}>
+            {explain && <CheckIcon aria-hidden />}
+            Explain
           </Button>
-        </fieldset>
+        )}
+      </div>
+      {explain && !picked && (
+        <p className="text-muted-foreground">
+          Pick a piece in the picture or the list. openform says what it does here and points at it.
+        </p>
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
@@ -290,7 +347,17 @@ export function View3d() {
       </ul>
       {picked && (
         <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-          <Picked key={picked.id} piece={picked} close={() => pick(undefined)} />
+          <Picked key={picked.id} piece={picked} close={() => pick(undefined)}>
+            {explain && (
+              <Explanation
+                project={project}
+                piece={picked}
+                shaped={shaped(picked.part_id)}
+                frame={state.frame}
+                arrows={missingWords(targets, missing)}
+              />
+            )}
+          </Picked>
         </Suspense>
       )}
     </div>

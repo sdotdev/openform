@@ -3,6 +3,7 @@ import type { InstanceId, Project } from "@openform/contracts";
 import { type Clash, clashes, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { StartYourself } from "../learn/Yourself";
 import type { TwinStore } from "../twin/store";
 import type { Offer } from "./sizes";
 import { useFixes } from "./use-fixes";
@@ -50,6 +51,9 @@ export function Clashes({
             >
               Find a fix
             </Button>
+          )}
+          {!(mine && (state.looking || state.found)) && (
+            <StartYourself twin={twin} project={project} clash={clash} names={names} />
           )}
         </span>
         {mine && <Found twin={twin} />}
@@ -197,13 +201,30 @@ function Change({ fix, twin }: { fix: Offer; twin: TwinStore }) {
 }
 
 /** What was changed, and what the new run says about it. */
-export function Applied({ twin, frame, finished }: { twin: TwinStore; frame: Frame | undefined; finished: boolean }) {
+export function Applied({
+  twin,
+  project,
+  frame,
+  finished,
+}: {
+  twin: TwinStore;
+  project: Project;
+  frame: Frame | undefined;
+  finished: boolean;
+}) {
   const { store, state } = useFixes(twin);
   const { applied, problem, writing, pieces, found, looking } = state;
   const place = useFocus<HTMLElement>(applied);
   if (!applied || !pieces) {
     // A problem with a search that is no longer on screen.
-    return found || looking || pieces ? null : <Alert problem={problem} />;
+    if (!found && !looking && !pieces) return <Alert problem={problem} />;
+    // A search can be asked for before the two have touched in the run on screen.
+    if (!pieces || (frame && clashes(project, frame).some((c) => both(pieces, c.pieces)))) return null;
+    return (
+      <section aria-label="Changes for the clash" className="rounded-lg border p-3">
+        <Found twin={twin} />
+      </section>
+    );
   }
   const touched = frame?.touches.some((t) => both(pieces, t.pieces)) === true;
   const unsure = frame?.contact_unsure.some((id) => pieces.includes(id)) === true;

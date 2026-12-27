@@ -3,13 +3,15 @@
 import type { InstanceId, Joint, Location, Part, PinAt, Project, Quantity } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { readingText } from "../twin/words";
-import { JOINT, PART, ROLE, type Text } from "./texts";
+import { ABILITY, JOINT, PART, ROLE, type Text } from "./texts";
 
 /** One wired pin of the piece. */
 export interface Wired {
   pin: string;
   /** What the pin is for, in general. */
   role: Text;
+  /** What else it can do, in general. */
+  can: Text[];
   /** Such as "Uno ~9", with the colour of the wire when the project gives one. */
   to: { colour?: string; other: string }[];
 }
@@ -66,12 +68,12 @@ function wired(project: Project, id: InstanceId, part: Part): Wired[] {
     const pin = partOf(project, instance_id)?.pins.find((p) => p.id === pin_id);
     return `${nameOf(project, instance_id)} ${pin?.label ?? pin_id}`;
   };
-  return part.pins.flatMap(({ id: pin_id, label: pin, role }) => {
+  return part.pins.flatMap(({ id: pin_id, label: pin, role, can }) => {
     const mine = (at: PinAt) => at.instance_id === id && at.pin_id === pin_id;
     const to = project.wires
       .filter((w) => mine(w.from) || mine(w.to))
       .map((w) => ({ ...(w.colour && { colour: w.colour }), other: label(mine(w.from) ? w.to : w.from) }));
-    return to.length ? [{ pin, role: ROLE[role], to }] : [];
+    return to.length ? [{ pin, role: ROLE[role], can: can.map((it) => ABILITY[it]), to }] : [];
   });
 }
 
