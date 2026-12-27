@@ -1,0 +1,45 @@
+# Design audit, D.1 first pass
+
+27 December 2026, on main at 624826d. This is a first pass, not all of D.1: recordings and the smallest window size are still to do. Looked at in a browser with the test core at 1280 by 800, in dark. Light was compared after the first changes. Not yet covered: full screen, the installed app, and screens not on main (sessions, engine consent, storage).
+
+Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfinished.
+
+| # | Screen | Finding | Severity | State |
+| --- | --- | --- | --- | --- |
+| 1 | First screen | Two forms of equal weight and nothing that shows what openform does | major | Fixed: a drawing beside the forms, and Create leads |
+| 2 | First screen | No demo project to try | major | Open, package 3.4 |
+| 3 | All | Filled fields look disabled | minor | Fixed |
+| 4 | All | The open tab is told apart by shade alone | minor | Fixed: underlined |
+| 5 | 3D | No sizes and no sense of up | major | Fixed: overall sizes and gravity |
+| 6 | 3D, Run | Where a part moved cannot be seen after it moves | major | Fixed: its path stays until Reset or a change to the records, which ends the run |
+| 7 | 3D | Seven text buttons compete with the view | minor | Fixed: icons with names |
+| 8 | 3D | A long path can leave the picture | minor | Open |
+| 9 | 3D | "no shape yet" on most pieces gives no next step | major | Open, with the CAD import |
+| 10 | 3D | A clash is a tint and a sentence, with no size of the overlap | major | Open, package 3.2 |
+| 11 | Run | A column of text; a problem is not linked to its part | major | Open |
+| 12 | Run | "What this simulation leaves out" pushes readings off screen | minor | Open: fold it under a count |
+| 13 | Agents | In a narrow panel, each agent takes five lines and the list hides who is waiting | major | Open |
+| 14 | Materials | Weight, list, assignment, weighing and library in one long scroll | major | Open |
+| 15 | Tasks, Parts | Empty states say openform cannot run agents, with no other step | minor | Open |
+| 16 | Project | Reload sits beside Close as an equal action | minor | Open: move to the palette |
+
+## Movement
+
+| What moves | Now | Finding |
+| --- | --- | --- |
+| Dialogs and palette | 100 ms fade and zoom | Fine |
+| Parts in a run | As the run says | Fine; draws only on change (tested) |
+| Crew characters and handovers | On events only; still with reduced motion | Fine; check again with real agents |
+| Crew map pan and zoom | 180 ms | Should use the shared tokens |
+| Theme change | Instant | Fine |
+| First screen drawing | New: once, 900 ms | Still with reduced motion |
+
+## Five jobs as a newcomer
+
+| Job | Steps | Doubts |
+| --- | --- | --- |
+| Make a project | Name, folder, Create | What folder to choose, if typing a path |
+| Add a requirement | Type, priority, Add | None |
+| Give a part a material | Open Materials, scroll to "What the parts are made of", choose | Finding it below the list |
+| Run the arm and find a clash | Open Run, Start, open 3D | Run and 3D are in different places; the problem does not point at the part |
+| Answer an agent | Not possible on main | Comes with 1.9 |

@@ -29,6 +29,8 @@ pub fn watch(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(100));
         }
         println!("The page never showed the core's answer and a live event.");
-        app.exit(1);
+        // Not `app.exit`: that closes the open window first (`close.rs`), and the
+        // app then ends with 0, as if all were well.
+        std::process::exit(1);
     });
 }

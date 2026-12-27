@@ -9,7 +9,7 @@ Object.assign(window, {
   async open(address: string) {
     const bytes = new Uint8Array(await (await fetch(address)).arrayBuffer());
     const start = performance.now();
-    const { bodies } = await client.run({ job: "open_step", bytes });
+    const { bodies } = await client.run({ job: "open", bytes });
     return {
       bodies: bodies.length,
       first: bodies[0],

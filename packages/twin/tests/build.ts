@@ -321,6 +321,19 @@ export const turns = (
 export const box = (x: number, y: number, z: number, at_mm: Vector = [0, 0, 0]) => [
   { solid: "box" as const, half_mm: [x / 2, y / 2, z / 2] as Vector, at_mm },
 ];
+/** A flat ring about z, such as a bearing, cut into pieces without dents. */
+export const ring = (pieces: number, inner: number, outer: number, high: number) =>
+  Array.from({ length: pieces }, (_, n) => ({
+    solid: "hull" as const,
+    points_mm: [n, n + 1].flatMap((at) =>
+      [inner, outer].flatMap((r) =>
+        [-high / 2, high / 2].map((z): Vector => {
+          const angle = (at / pieces) * 2 * Math.PI;
+          return [r * Math.cos(angle), r * Math.sin(angle), z];
+        }),
+      ),
+    ),
+  }));
 export const drivenBy = (id: string, ratio = 1, offset = 0) => ({
   driven_by: { motor: id, ratio, offset, efficiency: nobodyKnows },
 });

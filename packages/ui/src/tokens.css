@@ -6,7 +6,12 @@
  */
 :root {
   color-scheme: light;
-  --radius: 0.5rem;
+  --radius: 0.375rem;
+  /* Movement explains a change. Nothing moves longer than it has to. */
+  --motion-quick: 140ms;
+  --motion-move: 220ms;
+  --motion-draw: 900ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --background: #f6f6f4;
   --surface: #fcfcfb;
@@ -27,6 +32,10 @@
   --input: #86858b;
   --ring: #2563c9;
 
+  /* Lines of the drawing: what is shown, and what measures it. */
+  --ink: #2a2d33;
+  --line: #80848e;
+
   --destructive: #b42318;
   --status-ok: #1d6b3f;
   --status-warn: #855300;
@@ -41,24 +50,28 @@
 .dark {
   color-scheme: dark;
 
-  --background: #121214;
-  --surface: #17171a;
-  --card: #1c1c20;
-  --popover: #202025;
-  --foreground: #ededf0;
-  --card-foreground: #ededf0;
-  --popover-foreground: #ededf0;
-  --muted: #252529;
-  --muted-foreground: #a6a6b0;
-  --accent: #2a2a30;
-  --accent-foreground: #ededf0;
-  --primary: #ededf0;
-  --primary-foreground: #17171a;
-  --secondary: #252529;
-  --secondary-foreground: #ededf0;
-  --border: #2e2e34;
-  --input: #6c6c77;
+  --background: #0a0b0d;
+  --surface: #0a0b0d;
+  --card: #101215;
+  --popover: #14171b;
+  --foreground: #e9ebef;
+  --card-foreground: #e9ebef;
+  --popover-foreground: #e9ebef;
+  --muted: #171a1f;
+  --muted-foreground: #9aa1ad;
+  --accent: #1d2127;
+  --accent-foreground: #e9ebef;
+  --primary: #e9ebef;
+  --primary-foreground: #0a0b0d;
+  --secondary: #171a1f;
+  --secondary-foreground: #e9ebef;
+  --border: #23272e;
+  --input: #626976;
   --ring: #7fb0f5;
+
+  /* Lines of the drawing: what is shown, and what measures it. */
+  --ink: #c9ced8;
+  --line: #6b7280;
 
   --destructive: #ff8a80;
   --status-ok: #6fd39a;
