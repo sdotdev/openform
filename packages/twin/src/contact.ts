@@ -2,7 +2,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { Contact, Joint, JointId } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
-import { add, after, cross, length, minus, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
+import { add, after, dot, length, minus, type Pose, scale, type Turn, turnBy, type Vector } from "./space.ts";
 
 /** A solid without dents, in its part's own space. Cut a part with dents into several. */
 export type Solid =
@@ -43,6 +43,8 @@ interface Body {
   local: Pose;
   /** Points that hold the solid between them, in the part's space. */
   corners: Vector[];
+  /** A ball around the solid, in the part's space. */
+  ball: { at: Vector; radius: number };
 }
 
 interface Pair {
@@ -50,6 +52,8 @@ interface Pair {
   names: [string, string];
   a: Body[];
   b: Body[];
+  /** The corners of both, each once. */
+  corners: [Vector[], Vector[]];
   /** How far the pieces must still travel, at least, before they touch or come apart. */
   slack: number;
   /** Below zero when they overlap. */
@@ -64,22 +68,36 @@ export const loadContact = () => {
   return ready;
 };
 
-function body(solid: Solid, part: string): Body {
+function ballAround(points: Vector[]): Body["ball"] {
+  const middle = [0, 1, 2].map((n) => {
+    const all = points.map((p) => p[n] as number);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  }) as Vector;
+  return { at: middle, radius: Math.max(...points.map((p) => length(minus(p, middle)))) };
+}
+
+export function body(solid: Solid, part: string): Body {
   if (solid.solid === "box") {
     const [x, y, z] = solid.half_mm;
     const local: Pose = { at: solid.at_mm, turn: solid.turn ?? [0, 0, 0, 1] };
     const corners = [-1, 1].flatMap((i) =>
       [-1, 1].flatMap((j) => [-1, 1].map((k) => add(local.at, turnBy(local.turn, [i * x, j * y, k * z])))),
     );
-    return { shape: new RAPIER.Cuboid(x, y, z), local, corners };
+    return { shape: new RAPIER.Cuboid(x, y, z), local, corners, ball: ballAround(corners) };
   }
   const points = new Float32Array(solid.points_mm.flat());
   const shape = new RAPIER.ConvexPolyhedron(points, null);
   if (solid.points_mm.length < 4 || !points.every(Number.isFinite)) {
     throw new Error(`The shape of "${part}" has too few corners, or a corner that is not a number.`);
   }
-  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners: solid.points_mm };
+  const corners = solid.points_mm;
+  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners, ball: ballAround(corners) };
 }
+
+/** Solids that a part was cut into share most of their corners. */
+const eachOnce = (bodies: Body[]) => [
+  ...new Map(bodies.flatMap(({ corners }) => corners.map((c) => [c.join(), c]))).values(),
+];
 
 const xyz = ([x, y, z]: Vector) => ({ x, y, z });
 const xyzw = ([x, y, z, w]: Turn) => ({ x, y, z, w });
@@ -105,21 +123,85 @@ function gap(one: RAPIER.Shape, p: Pose, two: RAPIER.Shape, q: Pose): RAPIER.Sha
   return hit;
 }
 
-function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
-  let distance = Number.POSITIVE_INFINITY;
-  let at: Vector = poseA.at;
-  for (const one of a) {
-    const p = after(poseA, one.local);
-    for (const two of b) {
-      const q = after(poseB, two.local);
-      const hit = gap(one.shape, p, two.shape, q);
-      if (hit.distance >= distance) continue;
-      distance = hit.distance;
-      const { point1, point2 } = hit;
-      at = [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2];
+/** Where the balls around a part's solids are, once the part is placed. */
+const centres = (bodies: Body[], pose: Pose) => bodies.map(({ ball }) => add(pose.at, turnBy(pose.turn, ball.at)));
+
+/** Rapier's distances are a hair off, so a pair of balls this much further away, in mm, is still looked at. */
+const MARGIN = 1e-2;
+
+/** How far each solid of a placed part reaches one way, as places on a line that goes that way. */
+function reaches(bodies: Body[], pose: Pose, way: Vector): Float64Array {
+  const [x, y, z, w] = pose.turn;
+  const [u, v, n] = turnBy([-x, -y, -z, w], way);
+  const start = dot(pose.at, way);
+  return Float64Array.from(bodies, ({ corners }) => {
+    let most = Number.NEGATIVE_INFINITY;
+    for (const [p, q, r] of corners) most = Math.max(most, u * p + v * q + n * r);
+    return start + most;
+  });
+}
+
+/**
+ * The smallest distance between two parts, over every pair of their solids. Most
+ * pairs need no measuring, because two things say how near a pair can be at
+ * most, also when it overlaps: the gap between the balls around the two, and the
+ * gap between them seen from the side of the nearest pair so far. The answer is
+ * the same as with every pair measured.
+ */
+export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
+  const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
+  const least = new Float64Array(a.length * b.length);
+  let nearest = 0;
+  for (let i = 0, n = 0; i < a.length; i++) {
+    const [x, y, z] = ones[i] as Vector;
+    const radius = (a[i] as Body).ball.radius;
+    for (let j = 0; j < b.length; j++, n++) {
+      const [u, v, w] = twos[j] as Vector;
+      const between = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2);
+      least[n] = between - radius - (b[j] as Body).ball.radius;
+      if ((least[n] as number) < (least[nearest] as number)) nearest = n;
     }
   }
-  return { distance, at };
+  let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
+  /** How far the solids of one part reach towards the other, and those of the other back. */
+  let towards: Float64Array | undefined;
+  let back: Float64Array | undefined;
+  const look = (n: number) => {
+    const one = a[Math.floor(n / b.length)];
+    const two = b[n % b.length];
+    if (!one || !two) return;
+    const { distance, point1, point2, normal1 } = gap(
+      one.shape,
+      after(poseA, one.local),
+      two.shape,
+      after(poseB, two.local),
+    );
+    // Of two that are as near, the first counts, whatever the order of looking.
+    if (distance > best.distance || (distance === best.distance && n > best.n)) return;
+    best = {
+      distance,
+      at: [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2],
+      n,
+    };
+    const way: Vector = [normal1.x, normal1.y, normal1.z];
+    const size = length(way);
+    if (!(size > 0)) return;
+    const unit = scale(way, 1 / size);
+    towards = reaches(a, poseA, unit);
+    back = reaches(b, poseB, scale(unit, -1));
+  };
+  look(nearest);
+  const could = (n: number) => (least[n] as number) <= best.distance + MARGIN;
+  const left: number[] = [];
+  for (let n = 0; n < least.length; n++) if (n !== nearest && could(n)) left.push(n);
+  left.sort((m, n) => (least[m] as number) - (least[n] as number));
+  for (const n of left) {
+    if (!could(n)) break;
+    const seen = -(towards?.[Math.floor(n / b.length)] ?? 0) - (back?.[n % b.length] ?? 0);
+    if (towards && back && seen > best.distance + MARGIN) continue;
+    look(n);
+  }
+  return { distance: best.distance, at: best.at };
 }
 
 export class Contacts {
@@ -138,7 +220,7 @@ export class Contacts {
   ) {
     this.#mechanism = mechanism;
     this.#mode = mode;
-    const bodies = new Map<string, Body[]>();
+    const bodies = new Map<string, { bodies: Body[]; corners: Vector[] }>();
     const shaped = [];
     const placed = new Set(mechanism.placed());
     for (const piece of pieces) {
@@ -150,10 +232,11 @@ export class Contacts {
       }
       let made = bodies.get(piece.part);
       if (!made) {
-        made = solids.map((solid) => body(solid, piece.part));
+        const all = solids.map((solid) => body(solid, piece.part));
+        made = { bodies: all, corners: eachOnce(all) };
         bodies.set(piece.part, made);
       }
-      shaped.push({ ...piece, bodies: made });
+      shaped.push({ ...piece, ...made });
     }
     const movable = (list: Joint[]) => list.filter((j) => j.moves.motion !== "fixed");
     for (const [index, a] of shaped.entries()) {
@@ -173,6 +256,7 @@ export class Contacts {
           names: [a.name, b.name],
           a: a.bodies,
           b: b.bodies,
+          corners: [a.corners, b.corners],
           slack: 0,
           distance: 0,
         };
@@ -223,14 +307,17 @@ export class Contacts {
     if (!line) return 0;
     if (!line.turns) return 1;
     const pose = this.#mechanism.pose(pair.ids[mover]) as Pose;
+    // The line as the piece sees it, so that no corner has to be moved.
+    const [x, y, z, w] = pose.turn;
+    const back: Turn = [-x, -y, -z, w];
+    const [u, v, n] = turnBy(back, line.axis);
+    const [p, q, r] = turnBy(back, minus(line.point, pose.at));
     let most = 0;
-    for (const { corners } of mover === 0 ? pair.a : pair.b) {
-      for (const corner of corners) {
-        const from = minus(after(pose, { at: corner, turn: [0, 0, 0, 1] }).at, line.point);
-        most = Math.max(most, length(cross(line.axis, from)));
-      }
+    for (const corner of pair.corners[mover]) {
+      const [a, b, c] = [corner[0] - p, corner[1] - q, corner[2] - r];
+      most = Math.max(most, (v * c - n * b) ** 2 + (n * a - u * c) ** 2 + (u * b - v * a) ** 2);
     }
-    return (most * Math.PI) / 180;
+    return (Math.sqrt(most) * Math.PI) / 180;
   }
 
   /**
