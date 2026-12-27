@@ -2240,3 +2240,144 @@ fn what_was_confirmed_in_another_project_is_not_believed() {
     assert_eq!((damage.saved, damage.lost), (100, 0));
     drop(stream);
 }
+
+/// Whoever ends a turn need not remember what is open in it.
+#[test]
+fn what_is_open_in_a_turn_ends_with_it() {
+    for (outcome, tools) in [
+        (TurnOutcome::Failed, ToolOutcome::Failed),
+        (TurnOutcome::Stopped, ToolOutcome::Stopped),
+        (TurnOutcome::Completed, ToolOutcome::Stopped),
+    ] {
+        let place = Place::new();
+        let stream = place.fine();
+        let (context, other) = (turn(&place.id), turn(&place.id));
+        let (agents, ours) = (ApprovalId::new(), ApprovalId::new());
+        stream
+            .add(vec![
+                draft(&context, started()),
+                draft(&other, started()),
+                draft(&other, tool("a")),
+                draft(&context, tool("a")),
+                draft(&context, tool("b")),
+                draft(&context, asked(&agents, ApprovalAsker::Agent)),
+                draft(&context, asked(&ours, ApprovalAsker::Openform)),
+            ])
+            .unwrap();
+        let mut feed = stream.follow(7);
+        let end = Body::TurnEnded(TurnEnded {
+            outcome,
+            problem: None,
+            interrupted: false,
+        });
+        let end = draft(&context, end);
+        // The caller hears only of its own events.
+        let saved = stream
+            .add(vec![draft(&context, tool_ended("a")), end.clone()])
+            .unwrap();
+        assert_eq!(saved.len(), 2);
+        let events = read_all(&stream);
+        let added = &events[7..];
+        assert_eq!(
+            kinds(added),
+            ["tool.ended", "approval.closed", "tool.ended", "turn.ended"]
+        );
+        assert!(matches!(&saved[1], Saved::New(e) if *e == added[3]));
+        let live = feed.next(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(live.events, added);
+        for event in &added[1..3] {
+            event.check().unwrap();
+            assert_eq!(event.context, context);
+            match event.known().unwrap() {
+                Body::ApprovalClosed(x) => {
+                    assert_eq!(x.approval_id, agents);
+                    assert_eq!(x.outcome, ApprovalOutcome::Withdrawn);
+                }
+                Body::ToolEnded(x) => {
+                    assert_eq!((&*x.call, x.outcome, x.interrupted), ("b", tools, false));
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        // Again, it is a repeat and closes nothing.
+        assert_eq!(stream.add(vec![end]).unwrap(), [Saved::Repeat(11)]);
+        drop(stream);
+        // openform's own question, and the other turn with its tool.
+        assert_eq!(place.open().interrupted, 3);
+    }
+}
+
+#[test]
+fn text_for_an_ended_turn_is_refused_after_a_restart_too() {
+    let place = Place::new();
+    let context = turn(&place.id);
+    let stream = place.fine();
+    stream
+        .add(vec![draft(&context, started()), draft(&context, ended())])
+        .unwrap();
+    stream.close().unwrap();
+    let stream = place.fine();
+    let say = |context: &Context| stream.text(text(context, PreviewOf::Reply, "1", "late"));
+    assert_eq!(say(&context), Err(HistoryError::TurnEnded));
+    let next = Context {
+        turn_id: Some(TurnId::new()),
+        ..context
+    };
+    stream.add(vec![draft(&next, started())]).unwrap();
+    say(&next).unwrap();
+    stream.close().unwrap();
+    let opened = place.open();
+    assert_eq!(
+        kinds(&read_all(&opened.stream)),
+        [
+            "turn.started",
+            "turn.ended",
+            "turn.started",
+            "reply.text",
+            "turn.ended"
+        ]
+    );
+}
+
+/// On Windows, a virus scanner can hold a file for a moment. That is no damage.
+#[test]
+fn a_mark_that_cannot_be_read_for_a_moment_starts_no_repair() {
+    let (place, before) = filled(20);
+    let mark = mark::place(&place.file(1));
+    let aside = mark.with_extension("aside");
+    // Reading a folder fails everywhere, and not because it is missing.
+    let block = || {
+        fs::rename(&mark, &aside).unwrap();
+        fs::create_dir(&mark).unwrap();
+    };
+    let free = || {
+        fs::remove_dir(&mark).unwrap();
+        fs::rename(&aside, &mark).unwrap();
+    };
+    block();
+    let failed = place.history().project(&place.id, Mode::Write).err();
+    assert!(failed.is_some_and(|e| !matches!(e, HistoryError::Damaged(_))));
+    assert!(!place.file(2).exists());
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(300));
+            free();
+        });
+        let stream = place.fine();
+        assert_eq!(read_all(&stream).len(), before.len());
+    });
+    assert!(!place.file(2).exists());
+}
+
+#[test]
+fn a_claim_does_not_read_every_command() {
+    let place = Place::new();
+    place.fine();
+    let db = Connection::open(place.file(1)).unwrap();
+    let sql = format!(
+        "EXPLAIN QUERY PLAN SELECT command_id FROM commands WHERE {}",
+        db::IS_UNSURE
+    );
+    let plan: String = db.query_row(&sql, [], |row| row.get("detail")).unwrap();
+    assert!(plan.starts_with("SEARCH"), "{plan}");
+}

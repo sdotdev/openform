@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use openform_contracts::command::{Reply, Request};
+use openform_contracts::stream::Batch;
 use openform_core::Core;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -15,6 +17,14 @@ pub async fn request(core: State<'_, Arc<Core>>, request: Request) -> Result<Rep
     tauri::async_runtime::spawn_blocking(move || core.handle(request))
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Sends every batch of events to the page from now on. A page that was loaded
+/// again asks again, and takes the place of the old one.
+#[tauri::command]
+pub fn listen(core: State<'_, Arc<Core>>, batches: Channel<Batch>) {
+    // It fails only when the page is gone, and then nobody misses anything.
+    core.listen(move |batch| drop(batches.send(batch)));
 }
 
 /// The system's folder chooser. The page gets only the folder the user picked,

@@ -6,8 +6,9 @@
 
 use openform_contracts::event::{Context, Draft, Event};
 use openform_contracts::kinds::{
-    ApprovalClosed, ApprovalOutcome, AttemptEnded, Body, CloseReason, ConnectionClosed, Field,
-    Problem, ProblemKind, RunEnded, ToolEnded, ToolOutcome, TurnEnded, TurnOutcome,
+    ApprovalAsker, ApprovalClosed, ApprovalOutcome, AttemptEnded, Body, CloseReason,
+    ConnectionClosed, Field, Problem, ProblemKind, RunEnded, ToolEnded, ToolOutcome, TurnEnded,
+    TurnOutcome,
 };
 use openform_contracts::run::{AttemptState, Cost, Tokens};
 use rusqlite::{Connection, params};
@@ -153,9 +154,71 @@ pub fn is_too_late(db: &Connection, event: &Event) -> Result<bool, HistoryError>
     if !inside {
         return Ok(false);
     }
+    has_ended(db, &event.context)
+}
+
+/// Whether the turn that this names has ended.
+pub fn has_ended(db: &Connection, of: &Context) -> Result<bool, HistoryError> {
     Ok(db
         .prepare_cached("SELECT 1 FROM ended_turns WHERE turn = ?1")?
-        .exists([turn(&event.context)])?)
+        .exists([turn(of)])?)
+}
+
+/// When an event ends a turn: the ends of the tools and the agent's questions that
+/// are still open in it. Nobody can add those later.
+pub fn left_in_turn(db: &Connection, end: &Event) -> Result<Vec<db::Ready>, HistoryError> {
+    let Some(Body::TurnEnded(turn_ended)) = end.known() else {
+        return Ok(vec![]);
+    };
+    let outcome = match turn_ended.outcome {
+        TurnOutcome::Failed => ToolOutcome::Failed,
+        _ => ToolOutcome::Stopped,
+    };
+    let mut query = db.prepare_cached("SELECT sequence FROM unfinished ORDER BY sequence DESC")?;
+    let open: Vec<i64> = query
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut endings = Vec::new();
+    for sequence in open {
+        let Some(event) = db::read_one(db, sequence)? else {
+            continue;
+        };
+        if turn(&event.context) != turn(&end.context) {
+            continue;
+        }
+        let (order, body) = match event.known() {
+            Some(Body::ApprovalRequested(x)) if x.asked_by == ApprovalAsker::Agent => (
+                0,
+                Body::ApprovalClosed(ApprovalClosed {
+                    approval_id: x.approval_id.clone(),
+                    asked_by: x.asked_by,
+                    outcome: ApprovalOutcome::Withdrawn,
+                    decision: None,
+                    interrupted: turn_ended.interrupted,
+                }),
+            ),
+            Some(Body::ToolStarted(x)) => (
+                1,
+                Body::ToolEnded(ToolEnded {
+                    call: x.call.clone(),
+                    outcome,
+                    summary: Some(
+                        "The turn ended before this did. It may or may not have done its work."
+                            .into(),
+                    ),
+                    files: None,
+                    interrupted: turn_ended.interrupted,
+                }),
+            ),
+            _ => continue,
+        };
+        let mut context = event.context;
+        context.provider_key = None;
+        let draft = Draft::new(event.source, end.timestamp, context, body);
+        endings.push((order, db::Ready::new(draft)?));
+    }
+    endings.sort_by_key(|(order, _)| *order);
+    Ok(endings.into_iter().map(|(_, ready)| ready).collect())
 }
 
 /// Keeps the list of open things in step with an event, in the same transaction.
