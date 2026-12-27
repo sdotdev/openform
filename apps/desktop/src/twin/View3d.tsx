@@ -126,7 +126,7 @@ export function View3d() {
         </span>
       </div>
       {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}
-      <p className="min-h-lh text-muted-foreground">
+      <p className="min-h-lh shrink-0 text-muted-foreground">
         {sizes && `${drawn < project.instances.length ? "The pieces drawn are" : "The product is"} ${sizes}.`}
       </p>
       <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">

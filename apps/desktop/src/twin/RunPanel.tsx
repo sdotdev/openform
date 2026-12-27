@@ -45,11 +45,12 @@ export function Run() {
     const on = chosen.join(" ") === drawn.join(" ");
     return (
       <Button
-        variant="outline"
+        variant={on ? "default" : "outline"}
         size="sm"
         className="mt-1"
         aria-pressed={on}
-        aria-label={`Show ${drawn.map(piece).join(" and ")} in 3D`}
+        // Starts with the words on the key, so that voice control finds it by them.
+        aria-label={`Show in 3D: ${drawn.map(piece).join(" and ")}`}
         onClick={() => choose(on ? [] : drawn)}
       >
         Show in 3D
@@ -191,20 +192,21 @@ export function Run() {
           <pre className="font-mono text-xs">{frame.serial.text}</pre>
         </section>
       )}
-      <section aria-labelledby="limits">
-        <h2 id="limits" className="font-medium">
-          What this simulation leaves out
-        </h2>
-        {frame ? (
-          <ul className="list-disc pl-5 text-muted-foreground">
+      {/* Folded to one line, so that it never pushes the readings out of sight. */}
+      {frame ? (
+        <details>
+          <summary className="cursor-pointer font-medium">
+            What this simulation leaves out ({frame.limits.length})
+          </summary>
+          <ul className="mt-1 list-disc pl-5 text-muted-foreground">
             {frame.limits.map((limit) => (
               <li key={limit}>{limit}</li>
             ))}
           </ul>
-        ) : (
-          <p className="text-muted-foreground">Listed once the run has started.</p>
-        )}
-      </section>
+        </details>
+      ) : (
+        <p className="text-muted-foreground">What this simulation leaves out is listed once the run has started.</p>
+      )}
     </div>
   );
 }
