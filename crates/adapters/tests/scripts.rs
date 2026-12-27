@@ -25,10 +25,15 @@ fn play(script: &Script, protocol: Protocol, action: UserAction) {
     let turn = agent.prompt(&format!("fake:{}", script.name)).unwrap();
     let mut answered = 0;
     let begun = Instant::now();
+    // A long script may take its time on a slow computer. Standing still is a fault.
+    let mut last = (0, begun);
     let end = loop {
         let seen = desk.turn(&turn);
+        if seen.text.len() != last.0 {
+            last = (seen.text.len(), Instant::now());
+        }
         assert!(
-            begun.elapsed() < Duration::from_secs(60),
+            last.1.elapsed() < Duration::from_secs(60),
             "{case}: {seen:#?}"
         );
         if let Some(end) = &seen.end {

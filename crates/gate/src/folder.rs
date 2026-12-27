@@ -28,6 +28,8 @@ pub struct Folder {
 pub enum FolderError {
     #[error("{0} is not a full path to a folder: {1}")]
     NoFolder(PathBuf, io::Error),
+    #[error("nobody may write anywhere on the whole disk. Choose a folder")]
+    WholeDisk,
     /// Git or an agent program would obey what is written there.
     #[error("nobody may write in {0}. {1}")]
     Obeyed(PathBuf, &'static str),
@@ -62,6 +64,11 @@ impl Folder {
         let path = place(&open).map_err(failed)?;
         if elsewhere(&path) {
             return Err(FolderError::Elsewhere(path));
+        }
+        // Nobody needs that much. Linux has also been seen to open it for a link that
+        // was replaced at that moment.
+        if path == Path::new("/") {
+            return Err(FolderError::WholeDisk);
         }
         if let Some(why) = forbidden(&path) {
             return Err(FolderError::Obeyed(path, why));
