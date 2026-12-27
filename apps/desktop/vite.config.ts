@@ -12,6 +12,7 @@ const standIns = [
   // Only the sessions folder and the screens above it have a file of this name.
   { find: /^(\.\/sessions|\.)\/link$/, replacement: testFile("session-link") },
   { find: /^(\.\/engines|\.)\/manager$/, replacement: testFile("engines") },
+  { find: /^(\.\/connections|\.)\/core$/, replacement: testFile("connections") },
 ];
 
 export default defineConfig(({ mode }) => ({
