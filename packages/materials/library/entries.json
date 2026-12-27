@@ -1,0 +1,2947 @@
+[
+  {
+    "id": "steel-structural",
+    "name": "Structural steel",
+    "family": "metal",
+    "also": ["mild steel", "A36", "S275", "S355", "carbon steel"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "7850",
+          "unit": "kg/m³",
+          "at": "table 2, page 16",
+          "conditions": "Listed as steel, with no temperature. The source collected it from another work (its reference 22)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nist-1907",
+          "number": "206",
+          "unit": "GPa",
+          "at": "section 4.2.1, page 69",
+          "conditions": "At 20 °C, fitted to published tests."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nist-1907",
+          "number": "0.3",
+          "unit": "",
+          "at": "chapter 3, page 52",
+          "conditions": "The figure NIST used in its calculations, not a new measurement."
+        }
+      ]
+    }
+  },
+  {
+    "id": "steel-1025",
+    "name": "Steel 1025",
+    "family": "metal",
+    "also": ["carbon steel", "AISI 1025"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.284",
+          "unit": "lb/in³",
+          "at": "table 2.2.1.0(b), page 2-8",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "29.0",
+          "unit": "10³ ksi",
+          "at": "table 2.2.1.0(b), page 2-8",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "steel-4130",
+    "name": "Steel 4130",
+    "family": "metal",
+    "also": ["chromoly", "alloy steel", "AISI 4130"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.283",
+          "unit": "lb/in³",
+          "at": "table 2.3.1.0(g1), page 2-24",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "29.0",
+          "unit": "10³ ksi",
+          "at": "table 2.3.1.0(g1), page 2-24",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "stainless-301",
+    "name": "Stainless steel 301",
+    "family": "metal",
+    "also": ["inox"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.286",
+          "unit": "lb/in³",
+          "at": "table 2.7.1.0(b), page 2-223",
+          "conditions": "Room temperature, annealed."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "29.0",
+          "unit": "10³ ksi",
+          "at": "table 2.7.1.0(b), page 2-223",
+          "conditions": "Room temperature, annealed."
+        }
+      ]
+    }
+  },
+  {
+    "id": "stainless-304",
+    "name": "Stainless steel 304",
+    "family": "metal",
+    "also": ["inox", "18/8", "A2", "1.4301"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "8,018",
+          "unit": "kg/m³",
+          "at": "section 5.1.1, room temperature table, page 229",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "197.0",
+          "unit": "GPa",
+          "at": "section 5.1.1, room temperature table, page 229",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.265",
+          "unit": "",
+          "at": "section 5.1.1, room temperature table, page 229",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "14.83",
+          "unit": "μm/(m·K)",
+          "at": "section 5.1.1, room temperature table, page 229",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "stainless-347",
+    "name": "Stainless steel 347",
+    "family": "metal",
+    "also": ["inox"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "7,959",
+          "unit": "kg/m³",
+          "at": "section 5.1.2, room temperature table, page 251",
+          "conditions": "Room temperature. The source calls it a theoretical density, so it is for metal with no pores."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "198.3",
+          "unit": "GPa",
+          "at": "section 5.1.2, room temperature table, page 251",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.260",
+          "unit": "",
+          "at": "section 5.1.2, room temperature table, page 251",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "15.69",
+          "unit": "μm/(m·K)",
+          "at": "section 5.1.2, room temperature table, page 251",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "stainless-17-4ph",
+    "name": "Stainless steel 17-4PH",
+    "family": "metal",
+    "also": ["inox", "630"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.283",
+          "unit": "lb/in³",
+          "at": "table 2.6.9.0(b), page 2-197",
+          "conditions": "Room temperature. The range covers heat treatments H900, H1075 and H1150.",
+          "range": "0.282–0.284"
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "28.5",
+          "unit": "10³ ksi",
+          "at": "table 2.6.9.0(b), page 2-197",
+          "conditions": "Room temperature. The range covers heat treatments H900, H1075 and H1150."
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-2024",
+    "name": "Aluminium 2024",
+    "family": "metal",
+    "also": ["aluminum", "aluminium 2024-T3", "dural"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.100",
+          "unit": "lb/in³",
+          "at": "table 3.2.3.0(b1), page 3-71",
+          "conditions": "Room temperature, sheet and plate."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "10.5",
+          "unit": "10³ ksi",
+          "at": "table 3.2.3.0(b1), page 3-71",
+          "conditions": "Room temperature, sheet and plate. The range covers the thicknesses listed.",
+          "range": "10.5–10.7"
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-5052",
+    "name": "Aluminium 5052",
+    "family": "metal",
+    "also": ["aluminum"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.097",
+          "unit": "lb/in³",
+          "at": "table 3.5.1.0(b1), page 3-220",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "10.1",
+          "unit": "10³ ksi",
+          "at": "table 3.5.1.0(b1), page 3-220",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-5083",
+    "name": "Aluminium 5083",
+    "family": "metal",
+    "also": ["aluminum", "marine aluminium"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.096",
+          "unit": "lb/in³",
+          "at": "table 3.5.2.0(b), page 3-232",
+          "conditions": "Room temperature, sheet and plate."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "10.2",
+          "unit": "10³ ksi",
+          "at": "table 3.5.2.0(b), page 3-232",
+          "conditions": "Room temperature, sheet and plate."
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-6061",
+    "name": "Aluminium 6061",
+    "family": "metal",
+    "also": ["aluminum", "6061-T6"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.098",
+          "unit": "lb/in³",
+          "at": "table 3.6.2.0(b1), page 3-264",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "9.9",
+          "unit": "10³ ksi",
+          "at": "table 3.6.2.0(b1), page 3-264",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-7075",
+    "name": "Aluminium 7075",
+    "family": "metal",
+    "also": ["aluminum", "7075-T6"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "2,800",
+          "unit": "kg/m³",
+          "at": "section 1.1.1, room temperature table, page 2",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "69.4",
+          "unit": "GPa",
+          "at": "section 1.1.1, room temperature table, page 2",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.330",
+          "unit": "",
+          "at": "section 1.1.1, room temperature table, page 2",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "22.44",
+          "unit": "μm/(m·K)",
+          "at": "section 1.1.1, room temperature table, page 2",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "al-356",
+    "name": "Cast aluminium 356",
+    "family": "metal",
+    "also": ["aluminum", "A356", "casting"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.097",
+          "unit": "lb/in³",
+          "at": "table 3.9.4.0(b), page 3-504",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "10.3",
+          "unit": "10³ ksi",
+          "at": "table 3.9.4.0(b), page 3-504",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "magnesium-az31b",
+    "name": "Magnesium AZ31B",
+    "family": "metal",
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.0639",
+          "unit": "lb/in³",
+          "at": "table 4.2.1.0(b), page 4-7",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "6.5",
+          "unit": "10³ ksi",
+          "at": "table 4.2.1.0(b), page 4-7",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "titanium-pure",
+    "name": "Titanium, commercially pure",
+    "family": "metal",
+    "also": ["CP titanium", "grade 2"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.163",
+          "unit": "lb/in³",
+          "at": "table 5.2.1.0(b), page 5-7",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "15.5",
+          "unit": "10³ ksi",
+          "at": "table 5.2.1.0(b), page 5-7",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "titanium-6al-4v",
+    "name": "Titanium 6Al-4V",
+    "family": "metal",
+    "also": ["Ti64", "grade 5"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "4,430",
+          "unit": "kg/m³",
+          "at": "section 1.2.1, room temperature table, page 18",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "110.5",
+          "unit": "GPa",
+          "at": "section 1.2.1, room temperature table, page 18",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.310",
+          "unit": "",
+          "at": "section 1.2.1, room temperature table, page 18",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "9.59",
+          "unit": "μm/(m·K)",
+          "at": "section 1.2.1, room temperature table, page 18",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "inconel-718",
+    "name": "Inconel 718",
+    "family": "metal",
+    "also": ["nickel alloy", "IN718"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "8,220",
+          "unit": "kg/m³",
+          "at": "section 2.1.1, room temperature table, page 34",
+          "conditions": "Room temperature. The source calls it a theoretical density, so it is for metal with no pores."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "202.3",
+          "unit": "GPa",
+          "at": "section 2.1.1, room temperature table, page 34",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.293",
+          "unit": "",
+          "at": "section 2.1.1, room temperature table, page 34",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "12.09",
+          "unit": "μm/(m·K)",
+          "at": "section 2.1.1, room temperature table, page 34",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "tungsten",
+    "name": "Tungsten",
+    "family": "metal",
+    "also": ["wolfram"],
+    "properties": {
+      "density": [
+        {
+          "source": "nasa-snp",
+          "number": "19,250",
+          "unit": "kg/m³",
+          "at": "section 3.2.1, room temperature table, page 137",
+          "conditions": "Room temperature. The source calls it a theoretical density, so it is for metal with no pores."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nasa-snp",
+          "number": "399.6",
+          "unit": "GPa",
+          "at": "section 3.2.1, room temperature table, page 137",
+          "conditions": "Room temperature."
+        }
+      ],
+      "poissons_ratio": [
+        {
+          "source": "nasa-snp",
+          "number": "0.249",
+          "unit": "",
+          "at": "section 3.2.1, room temperature table, page 137",
+          "conditions": "Room temperature."
+        }
+      ],
+      "thermal_expansion": [
+        {
+          "source": "nasa-snp",
+          "number": "4.58",
+          "unit": "μm/(m·K)",
+          "at": "section 3.2.1, room temperature table, page 137",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "bronze-c86500",
+    "name": "Manganese bronze C86500",
+    "family": "metal",
+    "also": ["cast bronze"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.301",
+          "unit": "lb/in³",
+          "at": "table 7.3.1.0(c), page 7-10",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "15.0",
+          "unit": "10³ ksi",
+          "at": "table 7.3.1.0(c), page 7-10",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "beryllium-copper-c17200",
+    "name": "Beryllium copper C17200",
+    "family": "metal",
+    "also": ["spring copper"],
+    "properties": {
+      "density": [
+        {
+          "source": "dod-5j",
+          "number": "0.298",
+          "unit": "lb/in³",
+          "at": "table 7.3.2.0(d), page 7-15",
+          "conditions": "Room temperature."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "dod-5j",
+          "number": "18.5",
+          "unit": "10³ ksi",
+          "at": "table 7.3.2.0(d), page 7-15",
+          "conditions": "Room temperature."
+        }
+      ]
+    }
+  },
+  {
+    "id": "copper",
+    "name": "Copper",
+    "family": "metal",
+    "also": ["pure metal"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-447",
+          "number": "8.96",
+          "unit": "g/cm³",
+          "at": "table 67, pages 459–460",
+          "conditions": "20 °C."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nbs-447",
+          "number": "16,000",
+          "unit": "kips/in²",
+          "at": "table 67, pages 459–460",
+          "conditions": "The table gives no temperature for stiffness."
+        }
+      ]
+    }
+  },
+  {
+    "id": "nickel",
+    "name": "Nickel",
+    "family": "metal",
+    "also": ["pure metal"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-447",
+          "number": "8.9",
+          "unit": "g/cm³",
+          "at": "table 67, pages 459–460",
+          "conditions": "20 °C."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nbs-447",
+          "number": "30,000",
+          "unit": "kips/in²",
+          "at": "table 67, pages 459–460",
+          "conditions": "The table gives no temperature for stiffness."
+        }
+      ]
+    }
+  },
+  {
+    "id": "zinc",
+    "name": "Zinc",
+    "family": "metal",
+    "also": ["pure metal"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-447",
+          "number": "7.14",
+          "unit": "g/cm³",
+          "at": "table 67, pages 459–460",
+          "conditions": "20 °C."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nbs-447",
+          "number": "12,000",
+          "unit": "kips/in²",
+          "at": "table 67, pages 459–460",
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+        }
+      ]
+    }
+  },
+  {
+    "id": "tin",
+    "name": "Tin",
+    "family": "metal",
+    "also": ["pure metal"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-447",
+          "number": "7.30",
+          "unit": "g/cm³",
+          "at": "table 67, pages 459–460",
+          "conditions": "20 °C."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nbs-447",
+          "number": "5,900",
+          "unit": "kips/in²",
+          "at": "table 67, pages 459–460",
+          "conditions": "The table gives no temperature for stiffness."
+        }
+      ]
+    }
+  },
+  {
+    "id": "lead",
+    "name": "Lead",
+    "family": "metal",
+    "also": ["pure metal"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-447",
+          "number": "11.34",
+          "unit": "g/cm³",
+          "at": "table 67, pages 459–460",
+          "conditions": "20 °C."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "nbs-447",
+          "number": "2,600",
+          "unit": "kips/in²",
+          "at": "table 67, pages 459–460",
+          "conditions": "The table gives no temperature for stiffness."
+        }
+      ]
+    }
+  },
+  {
+    "id": "red-alder",
+    "name": "Red alder",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.41",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "9,500",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "68,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "40,100",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "white-ash",
+    "name": "White ash",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.60",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "12,000",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "103,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "51,100",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "beech",
+    "name": "American beech",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.64",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "11,900",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "103,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "50,300",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "yellow-birch",
+    "name": "Yellow birch",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.62",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "13,900",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "114,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "56,300",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "black-cherry",
+    "name": "Black cherry",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.50",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "10,300",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "85,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "49,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "sugar-maple",
+    "name": "Sugar maple",
+    "family": "wood",
+    "also": ["hardwood", "hard maple"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.63",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "12,600",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "109,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "54,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "red-oak",
+    "name": "Northern red oak",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.63",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "12,500",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "99,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "46,600",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "white-oak",
+    "name": "White oak",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.68",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "12,300",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "105,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "51,300",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "walnut",
+    "name": "Black walnut",
+    "family": "wood",
+    "also": ["hardwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.55",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "11,600",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "101,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "52,300",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "yellow-poplar",
+    "name": "Yellow-poplar",
+    "family": "wood",
+    "also": ["hardwood", "tulipwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.42",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "10,900",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "70,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "38,200",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "red-cedar",
+    "name": "Western redcedar",
+    "family": "wood",
+    "also": ["softwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.32",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "7,700",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "51,700",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "31,400",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "douglas-fir",
+    "name": "Douglas-fir, coast",
+    "family": "wood",
+    "also": ["softwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.48",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "13,400",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "85,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "49,900",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "white-pine",
+    "name": "Eastern white pine",
+    "family": "wood",
+    "also": ["softwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.35",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "8,500",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "59,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "33,100",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "longleaf-pine",
+    "name": "Longleaf pine",
+    "family": "wood",
+    "also": ["softwood", "pitch pine", "yellow pine"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.59",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "13,700",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "100,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "58,400",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "redwood",
+    "name": "Redwood, old-growth",
+    "family": "wood",
+    "also": ["softwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.40",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "9,200",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "69,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "42,400",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "sitka-spruce",
+    "name": "Sitka spruce",
+    "family": "wood",
+    "also": ["softwood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.40",
+          "unit": "specific gravity",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "moisture": 0.12,
+          "spread": 0.2,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "10,800",
+          "unit": "MPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "70,000",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "38,700",
+          "unit": "kPa",
+          "at": "table 5–3a, pages 5–4 to 5–8",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "balsa",
+    "name": "Balsa",
+    "family": "wood",
+    "also": ["model wood"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.16",
+          "unit": "specific gravity, green",
+          "at": "table 5–5a, page 5–18",
+          "moisture": 0,
+          "spread": 0.2,
+          "conditions": "Oven dry. The source divides by the volume of wet wood, and wood shrinks as it dries, so dry balsa is a little denser than this. Weigh yours for a better figure. The range is the spread for woods in general (table 5–6)."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "3,400",
+          "unit": "MPa",
+          "at": "table 5–5a, page 5–18",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.44,
+          "conditions": "Air dry at 12% moisture. The range is the spread for woods in general (table 5–6)."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "21,600",
+          "unit": "kPa",
+          "at": "table 5–5a, page 5–18",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.32,
+          "conditions": "Air dry at 12% moisture. The range is the spread for woods in general (table 5–6)."
+        }
+      ],
+      "compressive_strength": [
+        {
+          "source": "fpl-190",
+          "number": "14,900",
+          "unit": "kPa",
+          "at": "table 5–5a, page 5–18",
+          "direction": "along_grain",
+          "moisture": 0.12,
+          "spread": 0.36,
+          "conditions": "Air dry at 12% moisture. The range is the spread for woods in general (table 5–6)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "plywood",
+    "name": "Plywood",
+    "family": "wood",
+    "also": ["ply"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.4–0.6",
+          "unit": "specific gravity, dry",
+          "at": "table 12–1, page 12–2",
+          "moisture": 0,
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
+        }
+      ],
+      "stiffness": "The source does not say which way the panel was bent, and it matters.",
+      "bending_strength": "The source does not say which way the panel was bent, and it matters."
+    }
+  },
+  {
+    "id": "osb",
+    "name": "Oriented strandboard (OSB)",
+    "family": "wood",
+    "also": ["sterling board"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.5–0.8",
+          "unit": "specific gravity, dry",
+          "at": "table 12–1, page 12–2",
+          "moisture": 0,
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
+        }
+      ],
+      "stiffness": "The source does not say which way the panel was bent, and it matters.",
+      "bending_strength": "The source does not say which way the panel was bent, and it matters."
+    }
+  },
+  {
+    "id": "mdf",
+    "name": "MDF",
+    "family": "wood",
+    "also": ["fibreboard", "fiberboard", "medium-density fibreboard"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.7–0.9",
+          "unit": "specific gravity, dry",
+          "at": "table 12–1, page 12–2",
+          "moisture": 0,
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "3.59",
+          "unit": "GPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "35.85",
+          "unit": "MPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
+        }
+      ]
+    }
+  },
+  {
+    "id": "particleboard",
+    "name": "Particleboard",
+    "family": "wood",
+    "also": ["chipboard"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.6–0.8",
+          "unit": "specific gravity, dry",
+          "at": "table 12–1, page 12–2",
+          "moisture": 0,
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "2.76–4.14",
+          "unit": "GPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "15.17–24.13",
+          "unit": "MPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hardboard",
+    "name": "Hardboard",
+    "family": "wood",
+    "also": ["masonite"],
+    "properties": {
+      "density": [
+        {
+          "source": "fpl-190",
+          "number": "0.9–1.0",
+          "unit": "specific gravity, dry",
+          "at": "table 12–1, page 12–2",
+          "moisture": 0,
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "fpl-190",
+          "number": "3.10–5.52",
+          "unit": "GPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "fpl-190",
+          "number": "31.02–56.54",
+          "unit": "MPa",
+          "at": "table 12–1, page 12–2",
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
+        }
+      ]
+    }
+  },
+  {
+    "id": "concrete",
+    "name": "Concrete, normal weight",
+    "family": "masonry",
+    "also": ["cement"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "2200",
+          "unit": "kg/m³",
+          "at": "table 2, page 10",
+          "conditions": "Normal weight. Steel bars add weight and are not mentioned. The source collected it from other works (its references 17 and 18)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "concrete-light",
+    "name": "Concrete, lightweight",
+    "family": "masonry",
+    "also": ["cement"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "brick",
+    "name": "Clay brick",
+    "family": "masonry",
+    "also": ["house brick"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "1900",
+          "unit": "kg/m³",
+          "at": "table 2, page 9",
+          "conditions": "Room temperature. The source collected it from another work (its reference 17)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "plasterboard",
+    "name": "Plasterboard",
+    "family": "masonry",
+    "also": ["drywall", "gypsum board", "gyprock", "sheetrock"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "790",
+          "unit": "kg/m³",
+          "at": "table 2, page 11",
+          "conditions": "Room temperature. The source collected it from another work."
+        }
+      ]
+    }
+  },
+  {
+    "id": "plasterboard-type-x",
+    "name": "Plasterboard, fire-resistant (Type X)",
+    "family": "masonry",
+    "also": ["drywall", "gypsum board"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "770",
+          "unit": "kg/m³",
+          "at": "table 2, page 11",
+          "conditions": "Room temperature. The source collected it from another work."
+        }
+      ]
+    }
+  },
+  {
+    "id": "plaster",
+    "name": "Gypsum plaster",
+    "family": "masonry",
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "1700",
+          "unit": "kg/m³",
+          "at": "table 3, page 21",
+          "conditions": "Room temperature. The source does not say where the figure is from."
+        }
+      ]
+    }
+  },
+  {
+    "id": "mineral-wool",
+    "name": "Insulation, rock or glass fibre",
+    "family": "other",
+    "also": ["rockwool", "glass wool", "batts"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "50",
+          "unit": "kg/m³",
+          "at": "table 3, page 21",
+          "conditions": "Room temperature. The source does not say where the figure is from. Insulation is sold in many densities, so weigh yours."
+        }
+      ]
+    }
+  },
+  {
+    "id": "fibre-insulation-board",
+    "name": "Fibre insulation board",
+    "family": "other",
+    "also": ["softboard"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "240",
+          "unit": "kg/m³",
+          "at": "table 3, page 21",
+          "conditions": "Room temperature. The source does not say where the figure is from."
+        }
+      ]
+    }
+  },
+  {
+    "id": "glass",
+    "name": "Soda-lime glass",
+    "family": "glass",
+    "also": ["window glass", "float glass", "bottle glass"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "2500",
+          "unit": "kg/m³",
+          "at": "table 3, page 21",
+          "conditions": "Room temperature. The source does not say where the figure is from."
+        }
+      ]
+    }
+  },
+  {
+    "id": "glass-srm-1826b",
+    "name": "Soda-lime glass, NIST SRM 1826b",
+    "family": "glass",
+    "also": ["reference glass"],
+    "based_on": "glass",
+    "maker": "NIST",
+    "properties": {
+      "density": [
+        {
+          "source": "srm-1826b",
+          "number": "2548.668 ± 0.032",
+          "unit": "kg/m³",
+          "at": "certificate, page 1",
+          "conditions": "20 °C. One batch, measured by NIST.",
+          "measured": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "glass-srm-1827b",
+    "name": "Lead silica glass, NIST SRM 1827b",
+    "family": "glass",
+    "also": ["crystal", "lead glass", "reference glass"],
+    "maker": "NIST",
+    "properties": {
+      "density": [
+        {
+          "source": "srm-1827b",
+          "number": "3593.800 ± 0.033",
+          "unit": "kg/m³",
+          "at": "certificate, page 1",
+          "conditions": "20 °C. One batch, measured by NIST.",
+          "measured": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "acrylic",
+    "name": "Acrylic (PMMA)",
+    "family": "plastic",
+    "also": ["perspex", "plexiglass", "plexiglas", "lucite"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "1180",
+          "unit": "kg/m³",
+          "at": "page 17",
+          "conditions": "Room temperature. The source collected it from another work (its reference 25)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pvc",
+    "name": "PVC, rigid",
+    "family": "plastic",
+    "also": ["vinyl", "uPVC"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "1400",
+          "unit": "kg/m³",
+          "at": "page 18",
+          "conditions": "Room temperature. The source collected it from another work (its reference 26)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "polystyrene",
+    "name": "Polystyrene, solid",
+    "family": "plastic",
+    "also": ["PS", "styrene"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "1050",
+          "unit": "kg/m³",
+          "at": "page 19",
+          "conditions": "Room temperature. The source collected it from another work (its reference 26)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "polystyrene-foam",
+    "name": "Polystyrene foam",
+    "family": "plastic",
+    "also": ["EPS", "styrofoam"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbsir-3223",
+          "number": "34",
+          "unit": "kg/m³",
+          "at": "page 20",
+          "conditions": "Room temperature. The source collected it from another work (its references 17 and 26). Foam is sold in many densities, so weigh yours."
+        }
+      ]
+    }
+  },
+  {
+    "id": "ptfe",
+    "name": "PTFE",
+    "family": "plastic",
+    "also": ["teflon"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-132",
+          "number": "2.1–2.3",
+          "unit": "g/cm³",
+          "at": "page 19",
+          "conditions": "22 °C (295 K). The range covers how crystalline it is."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pet",
+    "name": "PET",
+    "family": "plastic",
+    "also": ["polyester", "mylar"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-132",
+          "number": "1.38",
+          "unit": "g/cm³",
+          "at": "page 445",
+          "conditions": "22 °C (295 K)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "polycarbonate",
+    "name": "Polycarbonate",
+    "family": "plastic",
+    "also": ["PC", "lexan", "makrolon"],
+    "properties": {
+      "density": [
+        {
+          "source": "nbs-132",
+          "number": "1.2",
+          "unit": "g/cm³",
+          "at": "page 711",
+          "conditions": "22 °C (295 K). The source says \"about\"."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pa6-oil",
+    "name": "Cast nylon 6 with oil",
+    "family": "plastic",
+    "also": ["PA6-G", "nylon"],
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "1.14",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "filled-plastics",
+          "number": "3.1",
+          "unit": "GPa",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "nylon",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "pa6-mos2",
+    "name": "Cast nylon 6 with MoS₂",
+    "family": "plastic",
+    "also": ["PA6-G", "nylon"],
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "1.15",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "filled-plastics",
+          "number": "3.2",
+          "unit": "GPa",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "nylon",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "pom-al",
+    "name": "Acetal with aluminium",
+    "family": "plastic",
+    "also": ["POM", "delrin"],
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "1.38",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "acetal",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "pet-ptfe",
+    "name": "PET with PTFE",
+    "family": "plastic",
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "1.6",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "filled-plastics",
+          "number": "3.2",
+          "unit": "GPa",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "pet",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "ptfe-bronze",
+    "name": "PTFE with bronze",
+    "family": "plastic",
+    "also": ["teflon"],
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "3.8",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "ptfe",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "ptfe-graphite",
+    "name": "PTFE with graphite",
+    "family": "plastic",
+    "also": ["teflon"],
+    "properties": {
+      "density": [
+        {
+          "source": "filled-plastics",
+          "number": "2.15",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "filled-plastics",
+          "number": "0.72",
+          "unit": "GPa",
+          "at": "table 1",
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
+        }
+      ]
+    },
+    "based_on": "ptfe",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "rubber-nr-plate",
+    "name": "Natural rubber plate",
+    "family": "rubber",
+    "properties": {
+      "density": [
+        {
+          "source": "rubber-plates",
+          "number": "1.05",
+          "unit": "g/cm³",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as NR. The supplier's figure, quoted in the paper."
+        }
+      ],
+      "tensile_strength": [
+        {
+          "source": "rubber-plates",
+          "number": "16.0",
+          "unit": "MPa",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as NR. The supplier's figure, quoted in the paper."
+        }
+      ]
+    },
+    "based_on": "rubber-natural",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "rubber-sbr-plate",
+    "name": "SBR rubber plate",
+    "family": "rubber",
+    "properties": {
+      "density": [
+        {
+          "source": "rubber-plates",
+          "number": "1.6",
+          "unit": "g/cm³",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as SBR. The supplier's figure, quoted in the paper."
+        }
+      ],
+      "tensile_strength": [
+        {
+          "source": "rubber-plates",
+          "number": "3.0",
+          "unit": "MPa",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as SBR. The supplier's figure, quoted in the paper."
+        }
+      ]
+    },
+    "based_on": "rubber-sbr",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "rubber-cr-plate",
+    "name": "Chloroprene rubber plate",
+    "family": "rubber",
+    "also": ["neoprene"],
+    "properties": {
+      "density": [
+        {
+          "source": "rubber-plates",
+          "number": "1.5",
+          "unit": "g/cm³",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as CR. The supplier's figure, quoted in the paper."
+        }
+      ],
+      "tensile_strength": [
+        {
+          "source": "rubber-plates",
+          "number": "4.0",
+          "unit": "MPa",
+          "at": "table 3",
+          "conditions": "One plate, 11 mm thick, listed as CR. The supplier's figure, quoted in the paper."
+        }
+      ]
+    },
+    "based_on": "rubber-chloroprene",
+    "maker": "Not named by the source"
+  },
+  {
+    "id": "pla",
+    "name": "PLA",
+    "family": "filament",
+    "also": ["polylactic acid"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.24",
+          "unit": "g/cm³",
+          "at": "density of 1,005 filaments from 160 brands",
+          "range": "1.20–1.31",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "petg",
+    "name": "PETG",
+    "family": "filament",
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.27",
+          "unit": "g/cm³",
+          "at": "density of 342 filaments from 118 brands",
+          "range": "1.23–1.32",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "abs-filament",
+    "name": "ABS filament",
+    "family": "filament",
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.04",
+          "unit": "g/cm³",
+          "at": "density of 172 filaments from 82 brands",
+          "range": "1.03–1.15",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "asa",
+    "name": "ASA",
+    "family": "filament",
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.07",
+          "unit": "g/cm³",
+          "at": "density of 132 filaments from 75 brands",
+          "range": "1.04–1.16",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "tpu",
+    "name": "TPU",
+    "family": "filament",
+    "also": ["flexible filament", "TPU 95A"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.21",
+          "unit": "g/cm³",
+          "at": "density of 209 filaments from 77 brands",
+          "range": "1.09–1.25",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pc-filament",
+    "name": "Polycarbonate filament",
+    "family": "filament",
+    "also": ["PC"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.20",
+          "unit": "g/cm³",
+          "at": "density of 58 filaments from 31 brands",
+          "range": "1.08–1.32",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pa12-filament",
+    "name": "Nylon 12 filament",
+    "family": "filament",
+    "also": ["PA12"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.06",
+          "unit": "g/cm³",
+          "at": "density of 54 filaments from 26 brands",
+          "range": "1.01–1.24",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pa6-filament",
+    "name": "Nylon 6 filament",
+    "family": "filament",
+    "also": ["PA6"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.14",
+          "unit": "g/cm³",
+          "at": "density of 80 filaments from 32 brands",
+          "range": "1.03–1.34",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pp-filament",
+    "name": "Polypropylene filament",
+    "family": "filament",
+    "also": ["PP"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "0.90",
+          "unit": "g/cm³",
+          "at": "density of 32 filaments from 21 brands",
+          "range": "0.89–1.12",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "hips",
+    "name": "HIPS filament",
+    "family": "filament",
+    "also": ["polystyrene"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.04",
+          "unit": "g/cm³",
+          "at": "density of 22 filaments from 16 brands",
+          "range": "1.02–1.05",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pctg",
+    "name": "PCTG",
+    "family": "filament",
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.24",
+          "unit": "g/cm³",
+          "at": "density of 28 filaments from 15 brands",
+          "range": "1.23–1.31",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pva",
+    "name": "PVA",
+    "family": "filament",
+    "also": ["water-soluble support"],
+    "properties": {
+      "density": [
+        {
+          "source": "ofd",
+          "number": "1.23",
+          "unit": "g/cm³",
+          "at": "density of 25 filaments from 15 brands",
+          "range": "1.16–1.29",
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pla-prusament",
+    "name": "Prusament PLA",
+    "family": "filament",
+    "also": ["PLA"],
+    "based_on": "pla",
+    "maker": "Prusa Research",
+    "properties": {
+      "density": [
+        {
+          "source": "vieweger",
+          "number": "1.24",
+          "unit": "g/cm³",
+          "at": "table 1",
+          "conditions": "The maker's figure for solid plastic, quoted in the paper."
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "vieweger",
+          "number": "2.54",
+          "unit": "GPa",
+          "at": "averaged from table 5, rows F, I, J, L and M",
+          "range": "2.328–2.845",
+          "direction": "along_layers",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five. The source prints it in MPa with a dot for thousands, such as 2.845.",
+          "measured": true
+        }
+      ],
+      "tensile_strength": [
+        {
+          "source": "vieweger",
+          "number": "64.1",
+          "unit": "MPa",
+          "at": "averaged from table 5, rows F, I, J, L and M",
+          "range": "63.3–65.0",
+          "direction": "along_layers",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "measured": true
+        }
+      ],
+      "yield_strength": [
+        {
+          "source": "vieweger",
+          "number": "63.5",
+          "unit": "MPa",
+          "at": "averaged from table 5, rows F, I, J, L and M",
+          "range": "61.9–65.0",
+          "direction": "along_layers",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "measured": true
+        }
+      ],
+      "stretch_at_break": [
+        {
+          "source": "vieweger",
+          "number": "2.65",
+          "unit": "%",
+          "at": "averaged from table 5, rows F, I, J, L and M",
+          "range": "2.48–2.76",
+          "direction": "along_layers",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "measured": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "resin-da2",
+    "name": "DA-2 laboratory resin",
+    "family": "resin",
+    "also": ["SLA"],
+    "maker": "Drexel University",
+    "properties": {
+      "density": [
+        {
+          "source": "da2-resin",
+          "number": "1.200 ± 0.002",
+          "unit": "g/cm³",
+          "at": "table 5",
+          "conditions": "One laboratory resin, printed and fully cured.",
+          "measured": true
+        }
+      ],
+      "stiffness": [
+        {
+          "source": "da2-resin",
+          "number": "2.8 ± 0.1",
+          "unit": "GPa",
+          "at": "table 5",
+          "conditions": "One laboratory resin, printed and fully cured.",
+          "measured": true
+        }
+      ],
+      "tensile_strength": [
+        {
+          "source": "da2-resin",
+          "number": "61.9 ± 6.3",
+          "unit": "MPa",
+          "at": "table 5",
+          "conditions": "One laboratory resin, printed and fully cured.",
+          "measured": true
+        }
+      ],
+      "stretch_at_break": [
+        {
+          "source": "da2-resin",
+          "number": "2.5 ± 0.6",
+          "unit": "%",
+          "at": "table 5",
+          "conditions": "One laboratory resin, printed and fully cured.",
+          "measured": true
+        }
+      ],
+      "bending_strength": [
+        {
+          "source": "da2-resin",
+          "number": "110 ± 10",
+          "unit": "MPa",
+          "at": "table 5",
+          "conditions": "One laboratory resin, printed and fully cured.",
+          "measured": true
+        }
+      ]
+    },
+    "based_on": "resin-standard"
+  },
+  {
+    "id": "resin-abs-like",
+    "name": "Alias hard resin (ABS-like)",
+    "family": "resin",
+    "also": ["SLA"],
+    "properties": {
+      "density": [
+        {
+          "source": "hard-resin",
+          "number": "1.209 ± 0.001",
+          "unit": "g/cm³",
+          "at": "page 7, post-cured samples",
+          "conditions": "One product, printed and cured again after printing.",
+          "measured": true
+        }
+      ]
+    },
+    "based_on": "resin-standard",
+    "maker": "Dokuz Kimya"
+  },
+  {
+    "id": "brass",
+    "name": "Brass",
+    "family": "metal",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "cast-iron",
+    "name": "Grey cast iron",
+    "family": "metal",
+    "also": ["gray iron"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "zinc-casting",
+    "name": "Zinc casting alloy",
+    "family": "metal",
+    "also": ["zamak", "mazak"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "bronze-tin",
+    "name": "Tin bronze",
+    "family": "metal",
+    "also": ["bearing bronze"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "nylon",
+    "name": "Nylon, plain",
+    "family": "plastic",
+    "also": ["polyamide", "PA6", "PA66"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "acetal",
+    "name": "Acetal",
+    "family": "plastic",
+    "also": ["POM", "delrin"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "polypropylene",
+    "name": "Polypropylene",
+    "family": "plastic",
+    "also": ["PP"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "hdpe",
+    "name": "Polyethylene, high density (HDPE)",
+    "family": "plastic",
+    "also": ["PE"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "ldpe",
+    "name": "Polyethylene, low density (LDPE)",
+    "family": "plastic",
+    "also": ["PE"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "abs",
+    "name": "ABS sheet",
+    "family": "plastic",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-natural",
+    "name": "Natural rubber",
+    "family": "rubber",
+    "also": ["NR", "latex"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-sbr",
+    "name": "SBR rubber",
+    "family": "rubber",
+    "also": ["styrene-butadiene"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-chloroprene",
+    "name": "Chloroprene rubber",
+    "family": "rubber",
+    "also": ["neoprene", "CR"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "silicone",
+    "name": "Silicone rubber",
+    "family": "rubber",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "epdm",
+    "name": "EPDM rubber",
+    "family": "rubber",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "nitrile",
+    "name": "Nitrile rubber",
+    "family": "rubber",
+    "also": ["NBR", "o-ring"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "resin-standard",
+    "name": "Standard printing resin",
+    "family": "resin",
+    "also": ["SLA"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "concrete-block",
+    "name": "Concrete block",
+    "family": "masonry",
+    "also": ["breeze block", "besser block"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "aerated-concrete",
+    "name": "Aerated concrete",
+    "family": "masonry",
+    "also": ["AAC", "hebel"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "engineering-brick",
+    "name": "Engineering brick",
+    "family": "masonry",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "stone",
+    "name": "Stone",
+    "family": "masonry",
+    "also": ["granite", "marble", "sandstone"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "fibre-cement",
+    "name": "Fibre cement",
+    "family": "masonry",
+    "also": ["villaboard", "hardie"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "glass-borosilicate",
+    "name": "Borosilicate glass",
+    "family": "glass",
+    "also": ["pyrex"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  }
+]
