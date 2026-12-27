@@ -1,5 +1,7 @@
 // The 3D view: the solids of each part, at the places it is given. It draws only
 // when something changed, from one loop.
+import type { PartsSurface } from "@openform/crew/parts";
+import { sceneSurface } from "@openform/crew/three";
 import { Awake, type Frame, type Solid } from "@openform/twin";
 import {
   AmbientLight,
@@ -90,6 +92,7 @@ export class View {
   #fitted = false;
   #moving = false;
   #waiting = 0;
+  readonly #watching = new Set<() => void>();
   readonly #unlisten: () => void;
 
   constructor(
@@ -383,11 +386,32 @@ export class View {
         label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
       }
       this.#awake.drawn(time, this.#moving);
+      for (const drawn of this.#watching) drawn();
       // For tests and measuring: how many drawings there have been.
       const canvas = this.#renderer.domElement;
       canvas.dataset.path = String([...this.#trails.values()].reduce((n, t) => n + t.points.length, 0));
       canvas.dataset.drawn = String(Number(canvas.dataset.drawn ?? 0) + 1);
     });
+  }
+
+  /** Calls `drawn` after each drawing, until the function it gives back is called. */
+  onDrawn(drawn: () => void) {
+    this.#watching.add(drawn);
+    return () => void this.#watching.delete(drawn);
+  }
+
+  /**
+   * Where parts are in the drawing, for marks over it. Of a part that is used
+   * more than once, it takes the first piece that is placed, because nothing
+   * says which one is meant.
+   */
+  surface(parts: readonly { id: string; label: string; pieces: readonly string[] }[]): PartsSurface {
+    const canvas = this.#renderer.domElement;
+    const placed = parts.flatMap(({ id, label, pieces }) => {
+      const object = pieces.map((piece) => this.#pieces.get(piece)).find((group) => group?.visible);
+      return object ? [{ id, label, object }] : [];
+    });
+    return sceneSurface(placed, this.#camera, canvas.clientWidth, canvas.clientHeight);
   }
 
   #clear() {

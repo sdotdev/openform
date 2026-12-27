@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   createContext,
   type KeyboardEvent,
+  memo,
   type ReactNode,
   useContext,
   useEffect,
@@ -38,11 +39,9 @@ export interface CrewMapProps {
 }
 
 interface Shared {
-  artifactName: ArtifactName | undefined;
   crew: Crew;
   selectedId?: AgentId | undefined;
   tabStop: string;
-  shownBefore: number;
   onSelect(id: string): void;
   onKey(e: KeyboardEvent, id: string): void;
   placeOf(id: string): Place;
@@ -63,8 +62,13 @@ type LinkEdge = Edge<
     fresh: boolean;
     quiet: boolean;
     artifact?: ArtifactRef;
+    /** The name of what is handed over. */
+    label?: string;
     sequence?: number;
+    /** Its event came while the map was open. */
+    travels: boolean;
     agent: string;
+    discipline: string | undefined;
   },
   "link"
 >;
@@ -111,18 +115,24 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
     return { x: (dx / len) * 0.95, y: dy / len };
   };
 
-  const nodes: AgentNode[] = agents.map((a) => ({
-    id: a.id,
-    type: "agent",
-    position: places.get(a.id) ?? { x: 0, y: 0 },
-    data: { agentId: a.id },
-    width: NODE.width,
-    height: NODE.height,
-    zIndex: crew.message?.agentId === a.id ? 10 : 1,
-  }));
+  const speaker = crew.message?.agentId;
+  // The same list as long as nobody joins or speaks, so React Flow leaves the nodes alone.
+  const nodes = useMemo(
+    (): AgentNode[] =>
+      [...places].map(([id, position]) => ({
+        id,
+        type: "agent",
+        position,
+        data: { agentId: id },
+        width: NODE.width,
+        height: NODE.height,
+        zIndex: speaker === id ? 10 : 1,
+      })),
+    [places, speaker],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: everything else it reads comes from these.
-  const edges = useMemo(() => {
+  const drawn = useMemo(() => {
     const out: LinkEdge[] = [];
     // The clear space under the lead, inside the ring.
     const open = {
@@ -133,7 +143,7 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
       id: string,
       source: string,
       target: string,
-      d: Omit<NonNullable<LinkEdge["data"]>, "from" | "to" | "via">,
+      d: Omit<NonNullable<LinkEdge["data"]>, "from" | "to" | "via" | "label" | "travels" | "discipline">,
     ) => {
       const [p, q] = [places.get(source), places.get(target)];
       const [s, t] = [crew.agents.get(source), crew.agents.get(target)];
@@ -150,7 +160,15 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
         target,
         type: "link",
         focusable: false,
-        data: { ...d, via, from: towards(a, via, reach(s.tier) + 4), to: towards(b, via, reach(t.tier) + 8) },
+        data: {
+          ...d,
+          via,
+          travels: (d.sequence ?? 0) > shownBefore,
+          discipline: crew.agents.get(d.agent)?.discipline,
+          ...(d.artifact && { label: artifactWords(d.artifact, artifactName) }),
+          from: towards(a, via, reach(s.tier) + 4),
+          to: towards(b, via, reach(t.tier) + 8),
+        },
       });
     };
     for (const a of crew.agents.values()) {
@@ -192,7 +210,8 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
       });
     }
     return out;
-  }, [crew.agents, crew.tasks, crew.handoffs, places]);
+  }, [crew.agents, crew.tasks, crew.handoffs, places, artifactName]);
+  const edges = useSame(drawn);
 
   const onKey = (e: KeyboardEvent, id: string) => {
     const to = e.key === "Home" ? lead?.id : neighbour(places, id, e.key);
@@ -207,10 +226,8 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
     <MapContext.Provider
       value={{
         crew,
-        artifactName,
         selectedId,
         tabStop,
-        shownBefore,
         onSelect,
         onKey,
         lookOf,
@@ -319,54 +336,130 @@ function Camera({ roster }: { roster: string }) {
   );
 }
 
+/**
+ * Keeps the lines that did not change as the very same objects. Most events
+ * change one line or none, and React Flow then draws only that.
+ */
+function useSame(edges: LinkEdge[]): LinkEdge[] {
+  const last = useRef<{ edges: LinkEdge[]; byId: Map<string, { key: string; edge: LinkEdge }> }>({
+    edges: [],
+    byId: new Map(),
+  });
+  return useMemo(() => {
+    const byId = new Map(
+      edges.map((edge) => {
+        // Whether it travels matters only when it is first drawn.
+        const key = JSON.stringify({ ...edge.data, travels: undefined });
+        const old = last.current.byId.get(edge.id);
+        return [edge.id, old?.key === key ? old : { key, edge }];
+      }),
+    );
+    const next = [...byId.values()].map((e) => e.edge);
+    const old = last.current.edges;
+    const same = next.length === old.length && next.every((e, i) => e === old[i]);
+    last.current = { edges: same ? old : next, byId };
+    return last.current.edges;
+  }, [edges]);
+}
+
+/** Works out what to show for one agent. Only a change in that draws it again. */
 function AgentNodeView({ data }: NodeProps<AgentNode>) {
   const s = useShared();
+  // Always calls the newest, without being a change itself.
+  const now = useRef(s);
+  useEffect(() => {
+    now.current = s;
+  });
+  const [does] = useState(() => ({
+    select: () => now.current.onSelect(data.agentId),
+    key: (e: KeyboardEvent) => now.current.onKey(e, data.agentId),
+  }));
   const a = s.crew.agents.get(data.agentId);
   if (!a) return null;
-  const doing = activityOf(s.crew, a);
   const said = s.crew.message?.agentId === a.id ? s.crew.message : undefined;
+  const look = s.lookOf(a.id);
   return (
-    <div className="crew-node" data-tier={a.tier} data-status={a.status}>
+    <Face
+      id={a.id}
+      name={a.name}
+      badge={a.model ?? a.provider}
+      discipline={a.discipline}
+      tier={a.tier}
+      status={a.status}
+      doing={activityOf(s.crew, a)}
+      lookX={look.x}
+      lookY={look.y}
+      selected={s.selectedId === a.id}
+      tabStop={s.tabStop === a.id}
+      said={said?.text}
+      saidTo={said?.to && (said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id))}
+      saidAt={said?.sequence}
+      onLeft={s.placeOf(a.id).x > 1}
+      does={does}
+    />
+  );
+}
+
+const Face = memo(function Face(p: {
+  id: string;
+  name: string;
+  badge: string;
+  discipline: Agent["discipline"];
+  tier: Agent["tier"];
+  status: Agent["status"];
+  doing: string;
+  lookX: number;
+  lookY: number;
+  selected: boolean;
+  tabStop: boolean;
+  said: string | undefined;
+  saidTo: string | undefined;
+  saidAt: number | undefined;
+  onLeft: boolean;
+  does: { select(): void; key(e: KeyboardEvent): void };
+}) {
+  return (
+    <div className="crew-node" data-tier={p.tier} data-status={p.status}>
       <Handle type="target" position={Position.Top} isConnectable={false} aria-hidden />
       <Handle type="source" position={Position.Top} isConnectable={false} aria-hidden />
       <button
         type="button"
         className="crew-node-button nopan nodrag"
-        data-agent={a.id}
-        aria-pressed={s.selectedId === a.id}
-        tabIndex={s.tabStop === a.id ? 0 : -1}
-        onClick={() => s.onSelect(a.id)}
-        onKeyDown={(e) => s.onKey(e, a.id)}
+        data-agent={p.id}
+        aria-pressed={p.selected}
+        tabIndex={p.tabStop ? 0 : -1}
+        onClick={p.does.select}
+        onKeyDown={p.does.key}
       >
         <span className="crew-node-face">
           <AgentCharacter
-            discipline={a.discipline}
-            tier={a.tier}
-            status={a.status}
-            look={s.lookOf(a.id)}
-            size={sizeOf(a.tier)}
+            discipline={p.discipline}
+            tier={p.tier}
+            status={p.status}
+            look={{ x: p.lookX, y: p.lookY }}
+            size={sizeOf(p.tier)}
           />
         </span>
         <span className="crew-node-name">
-          <b>{a.name}</b>
-          <span className="crew-badge">{a.model ?? a.provider}</span>
+          <b>{p.name}</b>
+          <span className="crew-badge">{p.badge}</span>
         </span>
         <span className="crew-node-doing">
-          <StatusMark status={a.status} wordless />
-          <span>{doing}</span>
+          <StatusMark status={p.status} wordless />
+          <span>{p.doing}</span>
         </span>
       </button>
-      {said && (
-        <p className="crew-bubble" data-side={s.placeOf(a.id).x > 1 ? "left" : "right"} key={said.sequence}>
+      {p.said !== undefined && (
+        <p className="crew-bubble" data-side={p.onLeft ? "left" : "right"} key={p.saidAt}>
           <span>
-            {said.to && <b>To {said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id)}. </b>}
-            {said.text}
+            {p.saidTo && <b>To {p.saidTo}. </b>}
+            {p.said}
           </span>
         </p>
       )}
     </div>
   );
-}
+});
 
 const middle = (a: Place, b: Place) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const towards = (p: Place, q: Place, r: number) => {
@@ -424,13 +517,11 @@ function Parcel({
 }
 
 function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
-  const s = useShared();
   if (!data) return null;
-  const { from, to, via: c, kind, fresh, quiet, artifact, agent } = data;
+  const { from, to, via: c, kind, fresh, quiet, label, discipline } = data;
   const path = data.path ?? `M${from.x} ${from.y}Q${c.x} ${c.y} ${to.x} ${to.y}`;
   const at = { x: from.x * 0.25 + c.x * 0.5 + to.x * 0.25, y: from.y * 0.25 + c.y * 0.5 + to.y * 0.25 };
   const angle = Math.atan2(to.y - c.y, to.x - c.x) * (180 / Math.PI);
-  const discipline = s.crew.agents.get(agent)?.discipline;
   return (
     <g className="crew-link" data-kind={kind} data-fresh={fresh} data-quiet={quiet} data-discipline={discipline}>
       <BaseEdge id={id} path={path} />
@@ -441,10 +532,10 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
           transform={`translate(${to.x} ${to.y}) rotate(${angle})`}
         />
       )}
-      {artifact && fresh && (
+      {label && fresh && (
         <EdgeLabelRenderer>
           <Parcel
-            fresh={data.sequence! > s.shownBefore}
+            fresh={data.travels}
             discipline={discipline}
             key={data.sequence}
             style={{
@@ -453,7 +544,7 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
               ["--from-y" as string]: `${from.y - at.y}px`,
             }}
           >
-            <Package size={13} aria-hidden /> <span>{artifactWords(artifact, s.artifactName)}</span>
+            <Package size={13} aria-hidden /> <span>{label}</span>
           </Parcel>
         </EdgeLabelRenderer>
       )}
