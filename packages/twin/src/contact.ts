@@ -72,6 +72,7 @@ interface Pair {
   b: Body[];
   /** The corners of both, each once. */
   corners: [Vector[], Vector[]];
+  last: Remembered;
   /** How far the pieces must still travel, at least, before they touch or come apart. */
   slack: number;
   /** Below zero when they overlap. */
@@ -147,26 +148,37 @@ const centres = (bodies: Body[], pose: Pose) => bodies.map(({ ball }) => add(pos
 /** Rapier's distances are a hair off, so a pair of balls this much further away, in mm, is still looked at. */
 const MARGIN = 1e-2;
 
-/** How far each solid of a placed part reaches one way, as places on a line that goes that way. */
-function reaches(bodies: Body[], pose: Pose, way: Vector): Float64Array {
-  const [x, y, z, w] = pose.turn;
-  const [u, v, n] = turnBy([-x, -y, -z, w], way);
-  const start = dot(pose.at, way);
-  return Float64Array.from(bodies, ({ corners }) => {
-    let most = Number.NEGATIVE_INFINITY;
-    for (const [p, q, r] of corners) most = Math.max(most, u * p + v * q + n * r);
-    return start + most;
-  });
+/** How far one solid reaches a way that is given in its part's own space. */
+function reach({ corners }: Body, [x, y, z]: Vector): number {
+  let most = Number.NEGATIVE_INFINITY;
+  for (const [u, v, w] of corners) most = Math.max(most, x * u + y * v + z * w);
+  return most;
+}
+
+const undo = ([x, y, z, w]: Turn): Turn => [-x, -y, -z, w];
+
+/** What one measurement leaves for the next, which is nearly always about almost the same poses. */
+export interface Remembered {
+  nearest?: number;
+  /** From which side two solids were last seen furthest apart, in the first part's space. */
+  sides: Map<number, Vector>;
 }
 
 /**
  * The smallest distance between two parts, over every pair of their solids. Most
  * pairs need no measuring, because two things say how near a pair can be at
  * most, also when it overlaps: the gap between the balls around the two, and the
- * gap between them seen from the side of the nearest pair so far. The answer is
- * the same as with every pair measured.
+ * gap between the two seen from any side. The side tried is the one that the
+ * last measurement of this pair gave. The answer is the same as with every pair
+ * measured, whatever is remembered.
  */
-export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
+export function measure(
+  a: Body[],
+  poseA: Pose,
+  b: Body[],
+  poseB: Pose,
+  last: Remembered = { sides: new Map() },
+): { distance: number; at: Vector } {
   const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
   const least = new Float64Array(a.length * b.length);
   let nearest = 0;
@@ -180,20 +192,22 @@ export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { dista
       if ((least[n] as number) < (least[nearest] as number)) nearest = n;
     }
   }
+  const [backA, backB] = [undo(poseA.turn), undo(poseB.turn)];
+  /** Both parts seen from one side: that side in the space of each, and how far apart their own zeros are. */
+  const from = (side: Vector) => {
+    const way = turnBy(poseA.turn, side);
+    return { a: side, b: turnBy(backB, scale(way, -1)), zeros: dot(minus(poseB.at, poseA.at), way) };
+  };
   let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
-  /** How far the solids of one part reach towards the other, and those of the other back. */
-  let towards: Float64Array | undefined;
-  let back: Float64Array | undefined;
   const look = (n: number) => {
     const one = a[Math.floor(n / b.length)];
     const two = b[n % b.length];
     if (!one || !two) return;
-    const { distance, point1, point2, normal1 } = gap(
-      one.shape,
-      after(poseA, one.local),
-      two.shape,
-      after(poseB, two.local),
-    );
+    const hit = gap(one.shape, after(poseA, one.local), two.shape, after(poseB, two.local));
+    const { distance, point1, point2, normal1 } = hit;
+    const way: Vector = [normal1.x, normal1.y, normal1.z];
+    const size = length(way);
+    if (size > 0) last.sides.set(n, turnBy(backA, scale(way, 1 / size)));
     // Of two that are as near, the first counts, whatever the order of looking.
     if (distance > best.distance || (distance === best.distance && n > best.n)) return;
     best = {
@@ -201,24 +215,26 @@ export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { dista
       at: [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2],
       n,
     };
-    const way: Vector = [normal1.x, normal1.y, normal1.z];
-    const size = length(way);
-    if (!(size > 0)) return;
-    const unit = scale(way, 1 / size);
-    towards = reaches(a, poseA, unit);
-    back = reaches(b, poseB, scale(unit, -1));
   };
-  look(nearest);
+  /** Whether a pair is further apart than the nearest so far, without measuring it. */
+  const further = (n: number) => {
+    const side = last.sides.get(n);
+    if (!side) return false;
+    const by = from(side);
+    const [one, two] = [a[Math.floor(n / b.length)] as Body, b[n % b.length] as Body];
+    return by.zeros - reach(one, by.a) - reach(two, by.b) > best.distance + MARGIN;
+  };
+  const first = last.nearest !== undefined && last.nearest < least.length ? last.nearest : nearest;
+  look(first);
   const could = (n: number) => (least[n] as number) <= best.distance + MARGIN;
   const left: number[] = [];
-  for (let n = 0; n < least.length; n++) if (n !== nearest && could(n)) left.push(n);
+  for (let n = 0; n < least.length; n++) if (n !== first && could(n)) left.push(n);
   left.sort((m, n) => (least[m] as number) - (least[n] as number));
   for (const n of left) {
     if (!could(n)) break;
-    const seen = -(towards?.[Math.floor(n / b.length)] ?? 0) - (back?.[n % b.length] ?? 0);
-    if (towards && back && seen > best.distance + MARGIN) continue;
-    look(n);
+    if (!further(n)) look(n);
   }
+  last.nearest = best.n;
   return { distance: best.distance, at: best.at };
 }
 
@@ -299,6 +315,7 @@ export class Contacts {
           a: a.bodies,
           b: b.bodies,
           corners: [a.corners, b.corners],
+          last: { sides: new Map() },
           slack: 0,
           distance: 0,
         };
@@ -320,7 +337,7 @@ export class Contacts {
 
   #measure(pair: Pair) {
     const [a, b] = pair.ids.map((id) => this.#mechanism.pose(id)) as [Pose, Pose];
-    return measure(pair.a, a, pair.b, b);
+    return measure(pair.a, a, pair.b, b, pair.last);
   }
 
   #settle(
@@ -350,8 +367,7 @@ export class Contacts {
     if (!line.turns) return 1;
     const pose = this.#mechanism.pose(pair.ids[mover]) as Pose;
     // The line as the piece sees it, so that no corner has to be moved.
-    const [x, y, z, w] = pose.turn;
-    const back: Turn = [-x, -y, -z, w];
+    const back = undo(pose.turn);
     const [u, v, n] = turnBy(back, line.axis);
     const [p, q, r] = turnBy(back, minus(line.point, pose.at));
     let most = 0;

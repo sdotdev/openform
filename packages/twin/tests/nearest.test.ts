@@ -1,8 +1,9 @@
 // Looking at only a few pairs of solids must give the same answer as looking at all of them.
-import { beforeAll, describe, expect, it } from "vitest";
-import { body, measure } from "../src/contact.ts";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { body, measure, type Remembered } from "../src/contact.ts";
 import { loadContact, type Solid } from "../src/index.ts";
-import type { Pose, Vector } from "../src/space.ts";
+import { about, after, type Pose, type Vector } from "../src/space.ts";
 import { box, ring } from "./build.ts";
 
 beforeAll(loadContact);
@@ -44,6 +45,7 @@ describe("the nearest pair of solids", () => {
       };
     };
     let [near, apart] = [0, 0];
+    const last: Remembered = { sides: new Map() };
     for (let n = 0; n < 300; n++) {
       const [p, q] = [pose(5), pose(spread)];
       // One against one leaves nothing out.
@@ -55,10 +57,28 @@ describe("the nearest pair of solids", () => {
         }
       }
       expect(measure(a, p, b, q)).toEqual(all);
+      // Also with what the last pose left behind, however far away that was.
+      expect(measure(a, p, b, q, last)).toEqual(all);
       if (all.distance < 0) near++;
       else apart++;
     }
     // Both kinds came up often.
     expect(Math.min(near, apart)).toBeGreaterThan(20);
   });
+});
+
+it("hardly measures a bearing that swings through another", () => {
+  const bearing = ring(48, 11, 15, 7).map((s) => body(s, "bearing"));
+  const asked = vi.spyOn(RAPIER.Shape.prototype, "contactShape");
+  const last: Remembered = { sides: new Map() };
+  const start: Pose = { at: [40, 0, 0], turn: [0, 0, 0, 1] };
+  const other: Pose = { at: [0, 41, 0], turn: [0, 0, 0, 1] };
+  let steps = 0;
+  for (let at = 45; at < 135; at += 0.05, steps++) {
+    measure(bearing, after(about([0, 0, 0], [0, 0, 1], at), start), bearing, other, last);
+  }
+  const each = asked.mock.calls.length / steps;
+  asked.mockRestore();
+  // Out of 2,304 pairs. Without the sides that the last pose left, it is more than 80.
+  expect(each).toBeLessThan(2.8);
 });
