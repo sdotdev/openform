@@ -196,23 +196,32 @@ test("STL never loads the engine, and other files are refused by what they are",
 });
 
 test("a million triangles take seconds, and more than two million are refused", { timeout: 60_000 }, () => {
-  const side = 700;
   const at = (x: number, y: number, z: number): Point => [x, y, z];
-  const triangles: Triangle[] = [];
-  // A thin plate whose top and bottom are grids, open at its edge.
-  for (let x = 0; x < side; x++) {
-    for (let y = 0; y < side; y++) {
-      triangles.push(
-        [at(x, y, 1), at(x + 1, y, 1), at(x, y + 1, 1)],
-        [at(x + 1, y, 1), at(x + 1, y + 1, 1), at(x, y + 1, 1)],
-      );
+  // A thin plate whose top is a grid, open at its edge.
+  const plate = (side: number) => {
+    const triangles: Triangle[] = [];
+    for (let x = 0; x < side; x++) {
+      for (let y = 0; y < side; y++) {
+        triangles.push(
+          [at(x, y, 1), at(x + 1, y, 1), at(x, y + 1, 1)],
+          [at(x + 1, y, 1), at(x + 1, y + 1, 1), at(x, y + 1, 1)],
+        );
+      }
     }
-  }
-  const start = performance.now();
-  const { bodies } = openStl(binary(triangles), 1);
-  expect(bodies).toHaveLength(1);
-  expect(bodies[0]?.closed).toBe(false);
-  expect(performance.now() - start).toBeLessThan(15_000);
+    return binary(triangles);
+  };
+  const seconds = (file: Uint8Array) => {
+    const start = performance.now();
+    const { bodies } = openStl(file, 1);
+    const took = (performance.now() - start) / 1000;
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.closed).toBe(false);
+    return took;
+  };
+  // Measured against a smaller one on the same machine, because a shared one can be
+  // slow. Work that grew with the square would take 16 times as long.
+  const small = seconds(plate(350));
+  expect(seconds(plate(700))).toBeLessThan(Math.max(5, 10 * small));
   const many = new Uint8Array(84 + 50 * 2_000_001);
   new DataView(many.buffer).setUint32(80, 2_000_001, true);
   expect(() => openStl(many, 1)).toThrow("2 million");

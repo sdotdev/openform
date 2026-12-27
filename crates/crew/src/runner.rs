@@ -70,6 +70,10 @@ pub trait Program: Send + Sync {
     /// Waits until a prompt may be sent, or says why none ever may. A start that the
     /// user did not allow is [`ErrorCode::NotAllowed`]. Returns when it is closed
     /// meanwhile.
+    ///
+    /// It is asked again before every prompt and after every word on the account,
+    /// because the user can sign in to something else in the middle. So it says how the
+    /// next prompt would be paid for, and not how the first one was.
     fn ready(&self) -> Result<Pays, CommandError>;
 
     /// Returns when the prompt is recorded and on its way. An error means that it
@@ -220,6 +224,8 @@ impl Drop for Runner {
 /// What the thread that holds the drive is told.
 enum Word {
     Ready(AttemptId, Result<Pays, CommandError>),
+    /// It is at work, and may not be any more.
+    MayNot(AttemptId, String),
     Heard(AttemptId, Event),
     NotSent(AttemptId, ReservationId, String),
     Log(AttemptId, ReservationId, String),
@@ -238,6 +244,8 @@ enum Event {
     /// The agent wrote this, in this stretch of text.
     Text(String, String),
     Uses(String, Option<String>),
+    /// Something about who pays may have changed.
+    Account,
     TurnEnded(TurnEnded),
     /// The program ended, for this reason.
     Closed(String),
@@ -248,6 +256,7 @@ impl Event {
         match body {
             Body::ReplyText(piece) => Self::Text(piece.block.clone(), piece.text.clone()),
             Body::SessionReady(ready) => Self::Uses(ready.provider.clone(), ready.model.clone()),
+            Body::AccountChanged(_) => Self::Account,
             Body::TurnEnded(ended) => Self::TurnEnded(ended.clone()),
             Body::ConnectionClosed(closed) => Self::Closed(closed.problem.as_ref().map_or_else(
                 || "Its program ended.".to_owned(),
@@ -267,6 +276,8 @@ struct Hand {
     prompt: Option<(ReservationId, jiff::Timestamp)>,
     /// The last stretch of text, and its name.
     said: (String, String),
+    /// It was ready once.
+    open: bool,
     ending: bool,
 }
 
@@ -333,6 +344,7 @@ impl Work {
     fn take(&mut self, word: Word) {
         match word {
             Word::Ready(id, ready) => self.ready(&id, ready),
+            Word::MayNot(id, why) => self.tell(&id, News::MayNot(why)),
             Word::Heard(id, event) => self.heard(&id, event),
             Word::NotSent(id, prompt, why) => {
                 if self.done_with(&id, Some(&prompt)).is_some() {
@@ -504,6 +516,7 @@ impl Work {
             model,
             prompt: None,
             said: Default::default(),
+            open: false,
             ending: false,
         };
         let words = self.words.clone();
@@ -535,26 +548,44 @@ impl Work {
     }
 
     fn ready(&mut self, id: &AttemptId, ready: Result<Pays, CommandError>) {
-        let Some(hand) = self.hands.get(id).filter(|hand| !hand.ending) else {
+        let Some(hand) = self.hands.get_mut(id).filter(|hand| !hand.ending) else {
             return;
         };
-        let provider = &hand.model.provider;
-        let news = match (ready, hand.model.paid) {
-            (Ok(Pays::Plan), _) | (Ok(_), Paid::Key) => News::Opened,
-            (Ok(Pays::Key), Paid::Plan) => News::MayNot(format!(
-                "You chose to use {provider} on your plan, but it would use a paid key. Nothing was sent. Sign in to it with your plan, or allow the paid key for this work."
-            )),
-            (Ok(Pays::NotKnown), Paid::Plan) => News::MayNot(format!(
-                "You chose to use {provider} on a plan, but openform cannot tell whether it would use a paid key. Nothing was sent. Allow it as a paid key, with a limit if you want one, or choose another."
-            )),
-            (Err(e), _) if e.code == ErrorCode::NotAllowed => News::MayNot(words(&e)),
+        let news = match ready {
+            Ok(pays) => match as_chosen(&hand.model, pays) {
+                Ok(()) => {
+                    hand.open = true;
+                    News::Opened
+                }
+                Err(why) => News::MayNot(why),
+            },
+            Err(e) if e.code == ErrorCode::NotAllowed => News::MayNot(words(&e)),
             // What is left of it has to go first.
-            (Err(e), _) => {
+            Err(e) => {
                 self.end(id, words(&e));
                 return;
             }
         };
         self.tell(id, news);
+    }
+
+    /// Asks a program that is at work how it pays by now. One that is still starting is
+    /// asked anyway, and one that ends says so itself.
+    fn look_who_pays(&self, id: &AttemptId) {
+        let Some(hand) = self.hands.get(id).filter(|h| h.open && !h.ending) else {
+            return;
+        };
+        let Some(program) = hand.program.clone() else {
+            return;
+        };
+        let (model, words, id) = (hand.model.clone(), self.words.clone(), id.clone());
+        aside("crew-account", move || {
+            if let Ok(pays) = program.ready()
+                && let Err(why) = as_chosen(&model, pays)
+            {
+                let _ = words.send(Word::MayNot(id, why));
+            }
+        });
     }
 
     fn prompt(&mut self, id: AttemptId, prompt: ReservationId, text: String) {
@@ -567,10 +598,15 @@ impl Work {
         // Its turn can end before the call returns.
         hand.prompt = Some((prompt.clone(), self.around.now()));
         hand.said = Default::default();
-        let to = self.words.clone();
+        let (to, model) = (self.words.clone(), hand.model.clone());
         aside("crew-prompt", move || {
-            if let Err(e) = program.prompt(&text) {
-                let _ = to.send(Word::NotSent(id, prompt, words(&e)));
+            let sent = match program.ready().map(|pays| as_chosen(&model, pays)) {
+                Ok(Ok(())) => program.prompt(&text).map_err(|e| words(&e)),
+                Ok(Err(why)) => Err(why),
+                Err(e) => Err(words(&e)),
+            };
+            if let Err(why) = sent {
+                let _ = to.send(Word::NotSent(id, prompt, why));
             }
         });
     }
@@ -610,7 +646,11 @@ impl Work {
                     said.drain(..from);
                 }
             }
-            Event::Uses(provider, name) => self.tell(id, News::Uses { provider, name }),
+            Event::Uses(provider, name) => {
+                self.look_who_pays(id);
+                self.tell(id, News::Uses { provider, name });
+            }
+            Event::Account => self.look_who_pays(id),
             Event::TurnEnded(ended) => {
                 let said = std::mem::take(&mut hand.said.1);
                 if let Some(prompt) = self.done_with(id, None) {
@@ -705,6 +745,20 @@ fn close(slot: Arc<Mutex<Slot>>) {
     if let Some(command) = inside.command.take() {
         drop(inside);
         aside("crew-check-end", move || command.close());
+    }
+}
+
+/// Whether the user chose to pay in this way. If not, why it may not work.
+fn as_chosen(model: &Model, pays: Pays) -> Result<(), String> {
+    let provider = &model.provider;
+    match (pays, model.paid) {
+        (Pays::Plan, _) | (_, Paid::Key) => Ok(()),
+        (Pays::Key, Paid::Plan) => Err(format!(
+            "You chose to use {provider} on your plan, but it would use a paid key now. No prompt is sent to it. Sign in to it with your plan, or allow the paid key for this work."
+        )),
+        (Pays::NotKnown, Paid::Plan) => Err(format!(
+            "You chose to use {provider} on a plan, but openform cannot tell whether it would use a paid key. No prompt is sent to it. Allow it as a paid key, with a limit if you want one, or choose another."
+        )),
     }
 }
 

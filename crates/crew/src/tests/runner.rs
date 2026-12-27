@@ -11,8 +11,8 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::Context;
 use openform_contracts::id::{AttemptId, RunId, TurnId};
 use openform_contracts::kinds::{
-    Body, CloseReason, ConnectionClosed, Problem, ProblemKind, ReplyText, SessionReady, TaskState,
-    TurnEnded, TurnOutcome,
+    AccountChanged, AccountStatus, Body, CloseReason, ConnectionClosed, Problem, ProblemKind,
+    ReplyText, SessionReady, TaskState, TurnEnded, TurnOutcome,
 };
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::run::{AttemptState, Budget};
@@ -41,6 +41,10 @@ enum Act {
     /// It cannot even be asked to start.
     Missing,
     Pays(Pays),
+    /// It pays with the plan until it was asked once, and then with a key.
+    Switches,
+    /// The user signs in to something else while it works, and it goes on with a key.
+    SwitchesAtWork,
     /// The provider takes no more work.
     Limit,
     /// The program ends in the middle of its work.
@@ -121,14 +125,17 @@ impl Program for Agent {
             }
             Act::Broken => return Err(error(ErrorCode::NotFound, "It is not there.")),
             Act::Pays(pays) => pays,
+            Act::Switches if self.ready.load(Ordering::SeqCst) => Pays::Key,
+            Act::SwitchesAtWork if !self.asked.lock().unwrap().is_empty() => Pays::Key,
             _ => Pays::Plan,
         };
-        (self.heard)(&Body::SessionReady(SessionReady {
-            provider: self.seat.model.provider.clone(),
-            resumed: false,
-            model: None,
-        }));
-        self.ready.store(true, Ordering::SeqCst);
+        if !self.ready.swap(true, Ordering::SeqCst) {
+            (self.heard)(&Body::SessionReady(SessionReady {
+                provider: self.seat.model.provider.clone(),
+                resumed: false,
+                model: None,
+            }));
+        }
         Ok(pays)
     }
 
@@ -155,7 +162,13 @@ impl Program for Agent {
             says("1", "I look around.");
             busy.store(false, Ordering::SeqCst);
             match act {
-                Act::Hang => {
+                Act::Hang | Act::SwitchesAtWork => {
+                    if act == Act::SwitchesAtWork {
+                        heard(&Body::AccountChanged(AccountChanged {
+                            provider: "stand-in".into(),
+                            status: AccountStatus::SignedIn,
+                        }));
+                    }
                     put(&folder, &format!("notes/{task}.txt"), "half");
                     ending.wait();
                     Self::turn_ends(&heard, TurnOutcome::Stopped, None);
@@ -188,7 +201,7 @@ impl Program for Agent {
     fn close(&self) {
         self.ending.come();
         // One that hangs, or dies, says itself that it is gone.
-        let itself = matches!(self.act, Act::Hang | Act::Dies);
+        let itself = matches!(self.act, Act::Hang | Act::SwitchesAtWork | Act::Dies);
         if itself && !self.asked.lock().unwrap().is_empty() {
             self.ended.wait();
         } else if !self.ended.has_come() {
@@ -496,7 +509,24 @@ fn nothing_is_sent_to_a_program_that_may_use_a_key_nobody_chose() {
         assert!(stage.asked(task).is_empty());
         assert_eq!(stage.agents(task).len(), 1);
         let reason = stage.reason(task);
-        assert!(reason.contains("Nothing was sent"), "{reason}");
+        assert!(reason.contains("No prompt is sent"), "{reason}");
+    }
+}
+
+#[test]
+fn a_program_that_changes_how_it_pays_is_ended() {
+    let acts: &[(&str, &[Act])] = &[("a", &[Act::Switches]), ("b", &[Act::SwitchesAtWork])];
+    let stage = Stage::new(acts);
+    for (task, prompts) in [("a", 0), ("b", 1)] {
+        stage.until("its end", |s| {
+            s.attempts(task)
+                .first()
+                .is_some_and(|r| r.attempt.state != AttemptState::Running)
+        });
+        assert_eq!(stage.asked(task).len(), prompts, "{task}");
+        assert_eq!(stage.agents(task).len(), 1);
+        let reason = stage.reason(task);
+        assert!(reason.contains("it would use a paid key now"), "{reason}");
     }
 }
 

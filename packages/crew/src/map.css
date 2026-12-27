@@ -19,6 +19,9 @@
   border: 0;
 }
 .crew-map .react-flow__node {
+  /* biome-ignore lint/complexity/noImportantStyles: the library sets it on the node itself, turning the mouse off
+     for nodes that cannot be dragged, and these hold buttons. */
+  pointer-events: all !important;
   cursor: default;
 }
 .crew-map .react-flow__attribution {

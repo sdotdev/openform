@@ -1,5 +1,6 @@
 {
-  "about": "A reply and a question that belong to another session.",
+  "about": "A reply and a question that belong to another session. openform started none, so it must stop the agent and tell the user.",
+  "agent_lies": true,
   "steps": [
     {
       "do": "bad",
@@ -16,7 +17,8 @@
   ],
   "expect": {
     "wait": {
-      "turn": "completed"
+      "turn": "failed",
+      "problem": "other"
     }
   }
 }

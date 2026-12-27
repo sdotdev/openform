@@ -13,7 +13,7 @@
 ## What it never does
 
 - **It never answers a question.** Each start and each check goes through the gate. A start that the user denies is not tried again. The task waits for the user.
-- **It never sends anything to a program that may use a key nobody chose.** A program says how it pays before its first prompt. Work that was approved on a plan does not begin when the answer is "a key", and not when it is "not known" either. OpenCode is such a one, because the user sets up its models in OpenCode itself. It has to be allowed as a paid key, with a limit or a clear yes to go without one.
+- **It never sends anything to a program that may use a key nobody chose.** A program is asked how it pays before every prompt, and after every word on its account, because the user can sign in to something else in the middle. When that is no longer what they chose, the program is ended. Work that was approved on a plan does not begin when the answer is "a key", and not when it is "not known" either. OpenCode is such a one, because the user sets up its models in OpenCode itself. It has to be allowed as a paid key, with a limit or a clear yes to go without one.
 - **It never takes a missing report for nothing.** When a program does not say what a prompt cost, all that was set aside for it counts.
 - **A check that could not run is no failed check.** The user hears why, and the work waits.
 

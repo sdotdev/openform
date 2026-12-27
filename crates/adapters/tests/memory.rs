@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use openform_adapters::Provider;
 use openform_contracts::kinds::{Decision, TurnOutcome};
-use openform_fake_agent::script::Protocol;
 use serde_json::json;
 
 use desk::place::Place;
@@ -100,9 +100,9 @@ fn work(place: &Place, agent: &Agent, n: usize) {
 fn one_three_and_five_agents() {
     println!("| Program | Agents | Open, MB | At work, most, MB | After, MB | Each, at work |");
     println!("| --- | --- | --- | --- | --- | --- |");
-    for protocol in [Protocol::Codex, Protocol::Acp] {
+    for provider in [Provider::Codex, Provider::OpenCode] {
         for agents in [1, 3, 5] {
-            let places: Vec<Place> = (0..agents).map(|_| Place::new(protocol)).collect();
+            let places: Vec<Place> = (0..agents).map(|_| Place::new(provider)).collect();
             for place in &places {
                 let text = "A line of notes on the motor.\n".repeat(3_400);
                 fs::write(place.desk.work().join("notes.txt"), text).unwrap();

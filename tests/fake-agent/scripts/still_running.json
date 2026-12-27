@@ -1,0 +1,19 @@
+{
+  "about": "A command goes on after the turn and does not end, as in Grok Build.",
+  "only": "acp",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "still_running"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

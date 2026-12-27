@@ -36,4 +36,4 @@ A ninth run, the first, stopped because one turn did not end within 30 seconds a
 - A real model gives longer answers and a session can go on for hours, and then both take more. These are the least that openform has to expect.
 - The commands that agents run, such as a compiler, come on top.
 
-To measure again: `npm ci` in `crates/adapters/programs`, then `cargo test -p openform-adapters --test memory -- --ignored --nocapture`.
+To measure again: `npm ci` in `crates/adapters/programs`, and `node unpack.mjs`, then `cargo test -p openform-adapters --test memory -- --ignored --nocapture`.
