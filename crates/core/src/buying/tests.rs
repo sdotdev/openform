@@ -260,3 +260,23 @@ fn a_list_that_could_mislead_is_refused() {
         assert!(check(&bad).is_err(), "{at}");
     }
 }
+
+#[test]
+fn delivery_counts_when_a_shop_is_picked() {
+    let mut near = offer("a", "A", 1, 1);
+    near.delivery = Some(100_000_000);
+    let mut free = offer("b", "B", 2, 1);
+    free.delivery = Some(0);
+    let found = sum(&list(vec![item("one", 1, vec![near, free])]));
+    assert_eq!(pounds(&found), [(2, "GBP")]);
+}
+
+#[test]
+fn offers_in_two_other_currencies_are_not_compared() {
+    let mut dollars = offer("d", "A", 9, 1);
+    dollars.price.currency = "USD".into();
+    let mut yen = offer("y", "B", 1, 1);
+    yen.price.currency = "JPY".into();
+    let found = sum(&list(vec![item("one", 1, vec![dollars, yen])]));
+    assert_eq!(pounds(&found), [(9, "USD")]);
+}

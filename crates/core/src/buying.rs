@@ -182,22 +182,25 @@ fn open<'a>(item: &'a BuyingItem, currency: &str) -> Vec<&'a Offer> {
             .filter(|o| o.brought_by == BroughtBy::User)
     };
     let wanted: Vec<_> = own().filter(|o| o.price.currency == currency).collect();
-    if wanted.is_empty() {
-        own().collect()
-    } else {
-        wanted
+    if !wanted.is_empty() {
+        return wanted;
     }
+    // Numbers in two currencies cannot be compared, so keep to the first one.
+    let first = own().next().map(|o| &o.price.currency);
+    own().filter(|o| Some(&o.price.currency) == first).collect()
 }
 
 /// The offer for each line that has none taken: as few shops as can be, and then
-/// the cheapest.
+/// the cheapest with delivery. An unknown delivery cannot be weighed here; the
+/// total names it.
 fn pick(lines: &mut [Line<'_>], currency: &str) {
     let mut shops: BTreeSet<&str> = lines
         .iter()
         .filter_map(|l| l.offer.map(|o| o.shop.as_str()))
         .collect();
     loop {
-        let mut reach: BTreeMap<&str, (usize, u128)> = BTreeMap::new();
+        // For each shop not used yet: the lines it has, what they cost and its delivery.
+        let mut reach: BTreeMap<&str, (usize, u128, u64)> = BTreeMap::new();
         for line in lines.iter_mut() {
             let Some(item) = line.item else { continue };
             if line.offer.is_some() || item.supply != Supply::Bought {
@@ -221,12 +224,15 @@ fn pick(lines: &mut [Line<'_>], currency: &str) {
                     let found = reach.entry(shop).or_default();
                     found.0 += 1;
                     found.1 += order(offer, line.needed).1;
+                    found.2 = found.2.max(offer.delivery.unwrap_or(0));
                 }
             }
         }
         let next = reach
             .into_iter()
-            .min_by_key(|&(shop, (lines, cost))| (std::cmp::Reverse(lines), cost, shop));
+            .min_by_key(|&(shop, (lines, cost, delivery))| {
+                (std::cmp::Reverse(lines), cost + u128::from(delivery), shop)
+            });
         match next {
             Some((shop, _)) => shops.insert(shop),
             None => return,
