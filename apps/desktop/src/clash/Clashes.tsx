@@ -2,7 +2,7 @@
 import type { InstanceId, Project } from "@openform/contracts";
 import { type Clash, clashes, type Fix, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { TwinStore } from "../twin/store";
 import { useFixes } from "./use-fixes";
 
@@ -68,16 +68,31 @@ function Words({ clash }: { clash: Clash }) {
   );
 }
 
+/** Not read aloud at each second. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const clock = setInterval(() => setNow(performance.now()), 1000);
+    return () => clearInterval(clock);
+  }, []);
+  return <span className="tabular-nums">{Math.max(0, Math.round((now - since) / 1000))} s so far.</span>;
+}
+
 function Found({ twin }: { twin: TwinStore }) {
   const { store, state } = useFixes(twin);
-  const { looking, found, problem } = state;
+  const { looking, doing, found, problem } = state;
   const place = useFocus<HTMLDivElement>(looking);
   return (
     <div ref={place} tabIndex={-1} className="mt-2 grid gap-2 outline-none">
       <p role="status" className="empty:hidden">
-        {looking && "Trying changes, each in a new run. This takes some seconds. Nothing in your project changes yet."}
+        {doing?.text}
         {found?.none}
       </p>
+      {doing && (
+        <p className="text-muted-foreground">
+          <Elapsed since={doing.since} /> Each change takes as long as a run. Nothing in your project changes yet.
+        </p>
+      )}
       {looking && (
         <Button variant="outline" size="sm" className="justify-self-start" onClick={() => store.stop()}>
           Stop looking

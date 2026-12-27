@@ -42,7 +42,7 @@ A package that imports this one needs `allowImportingTsExtensions` in its `tscon
 
 Each change is tried in a whole new run. `works` is true only when the two stay apart and that run has no contact and no problem that was not there before. A move that would end inside another piece that stands still is left out before that, because no run sees two pieces that do not move past each other. A change that is not enough stays in the list, with `why_not`. Always show `look_at`: it says what nobody checked, such as whether a moved lid still fits where it is fixed.
 
-It changes nothing. `records` holds the whole records to write, and `withRecords` gives the project as it would be. The search takes a few runs' time and the worker answers nothing else meanwhile, so give it a client of its own. Closing that client stops it. [How it goes](../../docs/findings/3.2.md) has the reasons.
+It changes nothing. `records` holds the whole records to write, and `withRecords` gives the project as it would be. The search takes a few runs' time and the worker answers nothing else meanwhile, so give it a client of its own. A third argument hears what it does before each run. Closing that client stops it. [How it goes](../../docs/findings/3.2.md) has the reasons.
 
 ## Parts
 
