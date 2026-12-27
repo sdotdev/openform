@@ -39,8 +39,17 @@ something openform must not believe, such as a stopped command that "completed".
 Two things `expect` asks of an adapter go beyond trial 0.2's adapters:
 
 - A tool stopped while its question is open is `withdrawn`, not `stopped`.
-- A tool that runs without asking means stopping the agent, and a line that is not
-  JSON is a `protocol` problem.
+- A tool that runs without asking means stopping the agent. Its outcome, and the
+  turn's, is `failed`, with a problem that tells the person it ran unasked
+  (`stopped` is only for a person pressing Stop). A line that is not JSON, or not
+  UTF-8, is a `protocol` problem.
+
+`Script` also says what `expect` cannot hold: `reply(protocol, action)` is the
+exact reply to show, `asked(action)` the tools to put to the person with their
+target, reason and choices, and `ignored()` how many messages to pass over. A
+script's `after_stop` still arrives after Stop, and none of it may be allowed.
+
+A tool never replaces a file that is already in the session's folder.
 
 ## Scripts
 

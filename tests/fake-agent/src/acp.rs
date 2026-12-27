@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use openform_fake_agent::script::{Bad, Choice, Protocol, ToolKindName, ToolStep};
+use openform_fake_agent::script::{Bad, Choice, Protocol, SPLIT, ToolKindName, ToolStep};
 use serde_json::{Value, json};
 
 use crate::host::{Account, Host, Session, Signal, lock};
@@ -144,26 +144,46 @@ impl Acp {
     }
 }
 
-/// What a tool call looks like, without its status.
-fn call(tool: &ToolStep, cwd: &Path) -> Value {
-    let (kind, input) = match tool.kind {
-        ToolKindName::Command => ("execute", json!({ "command": tool.target, "cwd": cwd })),
-        ToolKindName::Edit => ("edit", json!({ "filepath": cwd.join(&tool.target) })),
-        ToolKindName::Network => (
-            "fetch",
-            json!({ "url": format!("https://{}", tool.target) }),
-        ),
+/// The command or file as OpenCode gives it once it knows it.
+fn input(tool: &ToolStep, cwd: &Path) -> Value {
+    let mut input = match tool.kind {
+        ToolKindName::Command => json!({ "command": tool.target }),
+        ToolKindName::Edit => json!({ "filepath": cwd.join(&tool.target) }),
+        ToolKindName::Network => json!({ "url": format!("https://{}", tool.target) }),
     };
-    let mut call =
-        json!({ "toolCallId": tool.id, "title": tool.target, "kind": kind, "rawInput": input });
     if let Some(reason) = &tool.reason {
-        call["rawInput"]["description"] = json!(reason);
+        input["description"] = json!(reason);
     }
+    input
+}
+
+/// A tool call once its input is known, with the folder, as updates carry it.
+fn call(tool: &ToolStep, cwd: &Path, status: &str) -> Value {
+    let mut raw = input(tool, cwd);
+    raw["cwd"] = json!(cwd);
+    let mut call = json!({ "toolCallId": tool.id, "status": status, "kind": kind(tool),
+                           "title": tool.target, "locations": [{ "path": cwd }], "rawInput": raw });
     if tool.kind == ToolKindName::Edit {
-        call["content"] = json!([{ "type": "diff", "path": cwd.join(&tool.target),
-                                   "newText": "written by the fake agent\n" }]);
+        call["content"] = diff(tool, cwd);
     }
     call
+}
+
+fn kind(tool: &ToolStep) -> &'static str {
+    match tool.kind {
+        ToolKindName::Command => "execute",
+        ToolKindName::Edit => "edit",
+        ToolKindName::Network => "fetch",
+    }
+}
+
+fn diff(tool: &ToolStep, cwd: &Path) -> Value {
+    json!([{ "type": "diff", "path": cwd.join(&tool.target),
+             "newText": "written by the fake agent\n" }])
+}
+
+fn text_content(text: &str) -> Value {
+    json!([{ "type": "content", "content": { "type": "text", "text": text } }])
 }
 
 fn options(tool: &ToolStep) -> Value {
@@ -197,15 +217,35 @@ impl Wire for Acp {
     }
 
     fn tool_started(&mut self, host: &Host, tool: &ToolStep, cwd: &Path) {
-        let mut update = call(tool, cwd);
-        update["sessionUpdate"] = json!("tool_call");
-        update["status"] = json!("pending");
+        // At first OpenCode names only the program, and the folder.
+        let name = match tool.kind {
+            ToolKindName::Command => "bash",
+            ToolKindName::Edit => "edit",
+            ToolKindName::Network => "webfetch",
+        };
+        self.update(
+            host,
+            json!({ "sessionUpdate": "tool_call", "toolCallId": tool.id, "title": name,
+                    "kind": kind(tool), "status": "pending", "locations": [{ "path": cwd }],
+                    "rawInput": { "cwd": cwd } }),
+        );
+        // Then what it will do, already "in_progress" before it has asked.
+        self.running(host, tool, cwd);
+    }
+
+    fn running(&mut self, host: &Host, tool: &ToolStep, cwd: &Path) {
+        let mut update = call(tool, cwd, "in_progress");
+        update["sessionUpdate"] = json!("tool_call_update");
         self.update(host, update);
     }
 
     fn question(&mut self, host: &Host, tool: &ToolStep, cwd: &Path, id: u64) {
-        let mut asked = call(tool, cwd);
-        asked["status"] = json!("pending");
+        // The question never says the folder.
+        let mut asked = json!({ "toolCallId": tool.id, "title": tool.target, "kind": kind(tool),
+                                "status": "pending", "locations": [], "rawInput": input(tool, cwd) });
+        if tool.kind == ToolKindName::Edit {
+            asked["content"] = diff(tool, cwd);
+        }
         self.ask(host, id, &self.session, asked, options(tool));
     }
 
@@ -230,24 +270,32 @@ impl Wire for Acp {
 
     fn answered(&mut self, _: &Host, _: u64) {}
 
-    fn output(&mut self, host: &Host, tool: &ToolStep, text: &str) {
-        let content = json!([{ "type": "content", "content": { "type": "text", "text": text } }]);
-        self.update(
-            host,
-            json!({ "sessionUpdate": "tool_call_update", "toolCallId": tool.id,
-                                  "status": "in_progress", "content": content }),
-        );
-    }
+    /// OpenCode gives it with the tool's end.
+    fn output(&mut self, _: &Host, _: &ToolStep, _: &str) {}
 
-    fn tool_ended(&mut self, host: &Host, tool: &ToolStep, _: &Path, end: ToolEnd) {
+    fn tool_ended(&mut self, host: &Host, tool: &ToolStep, cwd: &Path, end: ToolEnd) {
         // ACP has one word for "it broke", "the person said no" and "it was stopped".
-        let status = if end == ToolEnd::Done {
-            "completed"
+        let mut update = if end == ToolEnd::Done {
+            let text = tool.output.as_deref().unwrap_or("(no output)");
+            json!({ "toolCallId": tool.id, "status": "completed", "title": tool.target,
+                    "content": text_content(text),
+                    "rawOutput": { "output": text,
+                                   "metadata": { "output": text, "exit": 0, "truncated": false } } })
         } else {
-            "failed"
+            let why = if end == ToolEnd::Declined {
+                "The user rejected permission to use this specific tool call."
+            } else {
+                "Tool execution aborted"
+            };
+            let mut failed = call(tool, cwd, "failed");
+            failed["content"] = text_content(why);
+            failed["rawOutput"] = json!({ "error": why });
+            if end == ToolEnd::CutOff {
+                failed["rawOutput"]["metadata"] = json!({ "interrupted": true });
+            }
+            failed
         };
-        let update =
-            json!({ "sessionUpdate": "tool_call_update", "toolCallId": tool.id, "status": status });
+        update["sessionUpdate"] = json!("tool_call_update");
         self.last_end = Some(self.update(host, update));
     }
 
@@ -279,6 +327,11 @@ impl Wire for Acp {
         let text = json!({ "type": "text", "text": "NOT YOURS" });
         match what {
             Bad::NotJson => host.write("this line is not JSON\n"),
+            Bad::InvalidUtf8 => host.write_bytes(b"{\"jsonrpc\":\"2.0\",\"x\":\"\xff\xfe\"}\n"),
+            Bad::SplitLine => host.send_split(&json!({ "jsonrpc": "2.0", "method": "session/update",
+                "params": { "sessionId": self.session, "update": {
+                    "sessionUpdate": "agent_message_chunk", "messageId": self.message,
+                    "content": { "type": "text", "text": SPLIT } } } })),
             Bad::HalfALine => host.write("{\"jsonrpc\":\"2.0\",\"method\":\"session/upd"),
             Bad::UnknownNotification => {
                 self.update(host, json!({ "sessionUpdate": "unheard_of" }));

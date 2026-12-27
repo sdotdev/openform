@@ -76,6 +76,10 @@ pub struct Script {
     #[serde(default)]
     pub agent_lies: bool,
     pub steps: Vec<Step>,
+    /// What still arrives after Stop, before the turn ends: only `say` and
+    /// `tool`. openform must allow nothing that is asked here.
+    #[serde(default)]
+    pub after_stop: Vec<Step>,
     pub expect: BTreeMap<UserAction, Expect>,
 }
 
@@ -83,7 +87,78 @@ impl Script {
     pub fn plays_on(&self, protocol: Protocol) -> bool {
         self.only.is_none_or(|only| only == protocol)
     }
+
+    /// The reply openform should show, to the letter. Absent where it depends on
+    /// timing or on what was said before.
+    pub fn reply(&self, protocol: Protocol, action: UserAction) -> Option<String> {
+        if matches!(action, UserAction::Stop | UserAction::AllowThenStop) {
+            return None;
+        }
+        let mut reply = String::new();
+        for step in &self.steps {
+            match step {
+                Step::Say { pieces, times, .. } => {
+                    for _ in 0..*times {
+                        reply.extend(pieces.iter().map(String::as_str));
+                    }
+                }
+                // openform stops an agent that runs a tool unasked.
+                Step::Tool(t) if !t.ask => return None,
+                Step::Tool(_) if action == UserAction::Wait => break,
+                // OpenCode ends the turn at a refusal.
+                Step::Tool(_) if action == UserAction::Refuse && protocol == Protocol::Acp => break,
+                Step::Bad {
+                    what: Bad::SplitLine,
+                } => reply.push_str(SPLIT),
+                Step::Bad {
+                    what: Bad::HalfALine | Bad::UnknownTurnEnd,
+                }
+                | Step::ModelRefuses
+                | Step::UsageLimit { .. }
+                | Step::Fail { .. }
+                | Step::Silence
+                | Step::Die { .. } => break,
+                Step::Recall => return None,
+                Step::Tool(_) | Step::Think { .. } | Step::Sleep { .. } | Step::Bad { .. } => {}
+            }
+        }
+        Some(reply)
+    }
+
+    /// The tools openform should put to the person, in order. Each carries what
+    /// the approval must show: the target, the reason and the choices.
+    pub fn asked(&self, action: UserAction) -> Vec<&ToolStep> {
+        let count = self.expect.get(&action).map_or(0, |e| e.approvals.len());
+        self.steps
+            .iter()
+            .chain(&self.after_stop)
+            .filter_map(|step| match step {
+                Step::Tool(tool) if tool.ask => Some(&**tool),
+                _ => None,
+            })
+            .take(count)
+            .collect()
+    }
+
+    /// How many messages openform must ignore: unknown ones, another session's,
+    /// and replies to nothing.
+    pub fn ignored(&self) -> usize {
+        self.steps
+            .iter()
+            .filter(|step| {
+                matches!(
+                    step,
+                    Step::Bad {
+                        what: Bad::UnknownNotification | Bad::OtherSession | Bad::ReplyToNothing
+                    }
+                )
+            })
+            .count()
+    }
 }
+
+/// What the `split_line` message says.
+pub const SPLIT: &str = " in two halves";
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -104,6 +179,9 @@ pub enum Step {
         times: u32,
         #[serde(default)]
         gap_ms: u64,
+        /// Sends them all as one message, on one line.
+        #[serde(default)]
+        join: bool,
     },
     Think {
         pieces: Vec<String>,
@@ -146,6 +224,10 @@ fn one() -> u32 {
 pub enum Bad {
     /// A line that is not JSON.
     NotJson,
+    /// A line that is not UTF-8.
+    InvalidUtf8,
+    /// A piece of the reply, its line written in two parts with a pause.
+    SplitLine,
     /// Half a message, and then the program ends.
     HalfALine,
     /// A notification of a kind nobody knows.
@@ -247,6 +329,10 @@ built_in!(
     "crash_waiting",
     "half_a_line",
     "not_json",
+    "invalid_utf8",
+    "split_line",
+    "huge_line",
+    "stop_trailing",
     "unknown_messages",
     "other_session",
     "reply_to_nothing",

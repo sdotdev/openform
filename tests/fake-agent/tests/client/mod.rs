@@ -143,8 +143,11 @@ impl Agent {
         let stdout = BufReader::new(child.stdout.take().unwrap());
         let (sender, lines) = channel();
         std::thread::spawn(move || {
-            for line in stdout.lines().map_while(Result::ok) {
-                let line = serde_json::from_str(&line).map_or(Line::Garbled(line), Line::Message);
+            for line in stdout.split(b'\n').map_while(Result::ok) {
+                let line = serde_json::from_slice(&line).map_or_else(
+                    |_| Line::Garbled(String::from_utf8_lossy(&line).into_owned()),
+                    Line::Message,
+                );
                 if sender.send(line).is_err() {
                     return;
                 }
@@ -341,6 +344,8 @@ pub struct Turn {
     pub unknown_end: bool,
     pub usage_limit: bool,
     pub garbled: Vec<String>,
+    /// Messages of no use to us: unknown, another session's, or a reply to nothing.
+    pub ignored: usize,
     pub exited: bool,
 }
 
@@ -433,6 +438,15 @@ pub fn run_turn(
                     }
                     agent.stop(session, &turn_id);
                 }
+                // Already stopped, so it is only turned down.
+                UserAction::Stop if stopped => {
+                    let result = if codex {
+                        json!({ "decision": "cancel" })
+                    } else {
+                        json!({ "outcome": { "outcome": "cancelled" } })
+                    };
+                    agent.send(json!({ "id": id, "result": result }));
+                }
                 UserAction::Stop => {
                     // Closes the question first, as the adapters do.
                     stopped = true;
@@ -474,7 +488,9 @@ pub fn run_turn(
             }
             Some("session/update") if params["sessionId"] == session => {
                 let update = &params["update"];
-                if update["sessionUpdate"] == "agent_message_chunk" {
+                if update["sessionUpdate"] == "unheard_of" {
+                    turn.ignored += 1;
+                } else if update["sessionUpdate"] == "agent_message_chunk" {
                     turn.text
                         .push_str(update["content"]["text"].as_str().unwrap());
                 } else if let (Some(id), Some(status)) =
@@ -500,6 +516,10 @@ pub fn run_turn(
                     return turn;
                 }
             }
+            Some("fake/unheardOf") => turn.ignored += 1,
+            Some("session/update") => turn.ignored += 1,
+            Some("item/agentMessage/delta") => turn.ignored += 1,
+            None if message["id"] == 999_999 => turn.ignored += 1,
             _ => {}
         }
         // Stop, when there is no question to stop at, once work has begun.

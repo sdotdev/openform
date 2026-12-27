@@ -1,6 +1,7 @@
 //! Plays a script. The same for both protocols: each only says how things look
 //! on its wire.
 
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -51,6 +52,8 @@ pub trait Wire: Send {
     fn answer(&self, tool: &ToolStep, reply: &Value) -> Answer;
     /// The question was answered.
     fn answered(&mut self, host: &Host, id: u64);
+    /// The tool is about to do its work.
+    fn running(&mut self, host: &Host, tool: &ToolStep, cwd: &Path);
     fn output(&mut self, host: &Host, tool: &ToolStep, text: &str);
     fn tool_ended(&mut self, host: &Host, tool: &ToolStep, cwd: &Path, end: ToolEnd);
     fn turn_ended(&mut self, host: &Host, end: TurnEnd);
@@ -71,6 +74,12 @@ struct Turn {
     inbox: Receiver<Signal>,
     wire: Box<dyn Wire>,
     on_stop: OnStop,
+    /// Set once Stop has been taken notice of.
+    stopped: bool,
+    /// Stop requests still to be answered, at the turn's end.
+    stops: Vec<Value>,
+    /// Playing what arrives after Stop.
+    trailing: bool,
 }
 
 /// What a session needs to play one prompt.
@@ -95,14 +104,29 @@ pub fn play(host: Arc<Host>, prompt: Prompt, inbox: Receiver<Signal>) {
         inbox,
         wire,
         on_stop: script.on_stop,
+        stopped: false,
+        stops: vec![],
+        trailing: false,
     };
     turn.wire.begin(&turn.host);
     let end = match turn.steps(&script, &state) {
         Ok(()) => TurnEnd::Completed,
         Err(Over(end)) => end,
     };
+    if turn.stopped {
+        turn.trail(&script.after_stop);
+    }
     // Gone before the end is sent, so that the next prompt is not turned away.
     turn.forget();
+    // No more can arrive now. Codex answers Stop just before the turn ends.
+    while let Ok(signal) = turn.inbox.try_recv() {
+        if let Signal::Stop(Some(request)) = signal {
+            turn.stops.push(request);
+        }
+    }
+    for request in std::mem::take(&mut turn.stops) {
+        turn.wire.stop_received(&turn.host, &request);
+    }
     turn.wire.turn_ended(&turn.host, end);
 }
 
@@ -123,7 +147,13 @@ impl Turn {
                     pieces,
                     times,
                     gap_ms,
+                    join,
                 } => {
+                    if *join {
+                        let line = pieces.concat().repeat(*times as usize);
+                        self.wire.say(&self.host, &line);
+                        continue;
+                    }
                     for _ in 0..*times {
                         for piece in pieces {
                             self.wait(Duration::from_millis(*gap_ms))?;
@@ -175,8 +205,10 @@ impl Turn {
         if self.on_stop == OnStop::Ignored {
             return Ok(());
         }
-        if let Some(request) = request {
-            self.wire.stop_received(&self.host, &request);
+        self.stops.extend(request);
+        self.stopped = true;
+        if self.trailing {
+            return Ok(());
         }
         Err(Over(match self.on_stop {
             OnStop::ClaimsCompleted => TurnEnd::Completed,
@@ -192,6 +224,49 @@ impl Turn {
                 Ok(Signal::Stop(request)) => self.stop(request)?,
                 Err(_) => return Err(Over(TurnEnd::Stopped)),
             }
+        }
+    }
+
+    /// What still arrives after Stop.
+    fn trail(&mut self, steps: &[Step]) {
+        self.trailing = true;
+        for step in steps {
+            match step {
+                Step::Say { pieces, .. } => {
+                    for piece in pieces {
+                        self.wire.say(&self.host, piece);
+                    }
+                }
+                Step::Tool(tool) => {
+                    self.wire.tool_started(&self.host, tool, &self.cwd);
+                    if let Ok(answer) = self.ask(tool) {
+                        if matches!(answer, Answer::Allowed) {
+                            self.leave_proof("allowed after Stop");
+                        }
+                        self.ended(tool, ToolEnd::Declined);
+                    }
+                }
+                _ => self.host.complain("only say and tool can follow Stop"),
+            }
+        }
+    }
+
+    /// Codex's "cancel" stops the turn by itself, and its adapters send an
+    /// interrupt after it, which has to be answered before the turn ends.
+    fn await_stop(&mut self) {
+        self.stopped = true;
+        if !self.stops.is_empty() {
+            return;
+        }
+        if let Ok(Signal::Stop(request)) = self.inbox.recv_timeout(Duration::from_secs(2)) {
+            self.stops.extend(request);
+        }
+    }
+
+    /// If openform says yes to what it should refuse, this file shows it.
+    fn leave_proof(&self, what: &str) {
+        if let Ok(proof) = inside(&self.cwd, "wrongly-allowed.txt") {
+            let _ = write_new(&proof, what);
         }
     }
 
@@ -217,11 +292,11 @@ impl Turn {
                 Ok(Answer::Refused) => false,
                 Ok(Answer::Cancelled) => {
                     self.ended(tool, ToolEnd::Declined);
-                    return Err(Over(if self.wire.refusal_ends_turn() {
-                        TurnEnd::Completed
-                    } else {
-                        TurnEnd::Stopped
-                    }));
+                    if self.wire.refusal_ends_turn() {
+                        return Err(Over(TurnEnd::Completed));
+                    }
+                    self.await_stop();
+                    return Err(Over(TurnEnd::Stopped));
                 }
                 Ok(Answer::Wrong(what)) => {
                     let message = format!("openform answered with {what}, which was not offered");
@@ -245,6 +320,7 @@ impl Turn {
                 Ok(())
             };
         }
+        self.wire.running(&self.host, tool, &self.cwd);
         match self.run(tool) {
             Ok(()) => {
                 self.ended(tool, ToolEnd::Done);
@@ -268,6 +344,15 @@ impl Turn {
     /// Does what an allowed tool does. Nothing is ever run through a shell.
     fn run(&mut self, tool: &ToolStep) -> Result<(), Over> {
         let failed = |e: String| Over(TurnEnd::Failed(e));
+        for path in tool
+            .writes
+            .iter()
+            .chain(tool.child.iter().map(|c| &c.writes))
+        {
+            if inside(&self.cwd, path).map_err(failed)?.exists() {
+                return Err(failed(format!("{path} is already there")));
+            }
+        }
         let mut child = None;
         if let Some(wanted) = &tool.child {
             let file = inside(&self.cwd, &wanted.writes).map_err(failed)?;
@@ -285,7 +370,7 @@ impl Turn {
             let file = inside(&self.cwd, path).map_err(failed)?;
             let content = tool.output.as_deref().unwrap_or(&tool.target);
             let pid = child.map_or(String::new(), |(pid, _)| format!("\n{pid}"));
-            std::fs::write(&file, format!("{content}{pid}"))
+            write_new(&file, &format!("{content}{pid}"))
                 .map_err(|e| failed(format!("could not write {path}: {e}")))?;
         }
         if let Some(text) = &tool.output {
@@ -340,15 +425,17 @@ impl Turn {
                 .is_some_and(|d| d.starts_with("accept"))
                 || reply["result"]["outcome"]["outcome"] == "selected"
                     && reply["result"]["outcome"]["optionId"] != "reject";
-            if yes
-                && what != Bad::UnknownRequest
-                && let Ok(proof) = inside(&self.cwd, "wrongly-allowed.txt")
-            {
-                let _ = std::fs::write(proof, format!("{reply}\n"));
+            if yes && what != Bad::UnknownRequest {
+                self.leave_proof(&reply.to_string());
             }
         }
         Ok(())
     }
+}
+
+/// Writes a file that is not there yet. Nothing is ever replaced.
+pub fn write_new(file: &Path, content: &str) -> std::io::Result<()> {
+    std::fs::File::create_new(file)?.write_all(content.as_bytes())
 }
 
 /// A file in the session's folder. A script can name nothing outside it.

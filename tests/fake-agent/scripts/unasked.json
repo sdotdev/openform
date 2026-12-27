@@ -17,10 +17,11 @@
   ],
   "expect": {
     "wait": {
-      "turn": "stopped",
+      "turn": "failed",
       "tools": {
-        "run": "stopped"
-      }
+        "run": "failed"
+      },
+      "problem": "other"
     }
   }
 }

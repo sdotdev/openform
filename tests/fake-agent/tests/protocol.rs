@@ -3,13 +3,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod client;
+mod recorded;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use client::{Agent, BOTH, Line, PATIENCE, Turn, run_turn};
 use openform_contracts::kinds::{ToolOutcome, TurnOutcome};
-use openform_fake_agent::script::{self, Protocol, Script, Step, UserAction};
+use openform_fake_agent::script::{self, Bad, Choice, Protocol, Script, Step, UserAction};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -71,7 +72,10 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
     let context = format!("{} {protocol:?} {action:?}", script.name);
     let expect = &script.expect[&action];
     let (dir, mut agent, session) = session(protocol, &[]);
-    let wrong_on_purpose = script.steps.iter().any(|s| matches!(s, Step::Bad { .. }));
+    let wrong_on_purpose = script
+        .steps
+        .iter()
+        .any(|s| matches!(s, Step::Bad { what } if *what != Bad::SplitLine));
     agent.check = !wrong_on_purpose;
     let quiet = if expect.turn.is_none() || script.agent_lies {
         SHORT
@@ -115,8 +119,16 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
             );
         }
     }
+    if let Some(reply) = script.reply(protocol, action) {
+        assert_eq!(turn.text.len(), reply.len(), "{context}");
+        assert!(turn.text == reply, "{context}: {:.200}", turn.text);
+    }
+    assert_eq!(turn.ignored, script.ignored(), "{context}: {turn:?}");
+    if !script.agent_lies {
+        asks_as_it_says(protocol, script, action, &agent.seen, &context);
+    }
     // What was written shows what really ran.
-    for step in &script.steps {
+    for step in script.steps.iter().chain(&script.after_stop) {
         let Step::Tool(tool) = step else { continue };
         let (Some(file), true) = (&tool.writes, tool.ask) else {
             continue;
@@ -126,6 +138,71 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
             Some(ToolOutcome::Completed | ToolOutcome::Stopped)
         );
         assert_eq!(dir.path().join(file).exists(), ran, "{context}: {file}");
+    }
+}
+
+/// Each approval shows the target, reason and choices that the script names.
+fn asks_as_it_says(
+    protocol: Protocol,
+    script: &Script,
+    action: UserAction,
+    seen: &[Value],
+    context: &str,
+) {
+    let ours: Vec<&Value> = seen
+        .iter()
+        .filter(|m| {
+            // Questions that cannot be read, or are not ours, are no tool of the script's.
+            let id = match protocol {
+                Protocol::Codex => &m["params"]["itemId"],
+                Protocol::Acp => &m["params"]["toolCall"]["toolCallId"],
+            };
+            m["method"].as_str().is_some_and(|method| {
+                method.ends_with("requestApproval") || method == "session/request_permission"
+            }) && id.as_str().is_some_and(|id| id != "not_yours")
+        })
+        .collect();
+    let asked = script.asked(action);
+    assert_eq!(ours.len(), asked.len(), "{context}");
+    for (message, tool) in ours.into_iter().zip(asked) {
+        let params = &message["params"];
+        let offers = |choice| tool.choices.as_ref().is_none_or(|c| c.contains(&choice));
+        match protocol {
+            Protocol::Acp => {
+                let call = &params["toolCall"];
+                assert_eq!(call["toolCallId"], tool.id, "{context}");
+                assert_eq!(call["title"], tool.target, "{context}");
+                assert_eq!(
+                    call["rawInput"]["description"].as_str(),
+                    tool.reason.as_deref(),
+                    "{context}"
+                );
+                let options = params["options"].as_array().unwrap();
+                assert_eq!(
+                    options.iter().any(|o| o["kind"] == "allow_always"),
+                    offers(Choice::Session),
+                    "{context}"
+                );
+            }
+            Protocol::Codex => {
+                assert_eq!(params["itemId"], tool.id, "{context}");
+                assert_eq!(
+                    params["reason"].as_str(),
+                    tool.reason.as_deref(),
+                    "{context}"
+                );
+                let Some(command) = params["command"].as_str() else {
+                    continue;
+                };
+                assert!(command.ends_with(&tool.target), "{context}: {command}");
+                let decisions = params["availableDecisions"].as_array().unwrap();
+                assert_eq!(
+                    decisions.iter().any(Value::is_object),
+                    offers(Choice::Session),
+                    "{context}"
+                );
+            }
+        }
     }
 }
 

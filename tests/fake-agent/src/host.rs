@@ -110,14 +110,30 @@ impl Host {
         self.write(&format!("{message}\n"));
     }
 
-    /// Writes exactly these characters.
-    pub fn write(&self, text: &str) {
+    /// Writes a message's line in two parts, with a pause between them.
+    pub fn send_split(&self, message: &Value) {
+        let line = format!("{message}\n");
+        let (first, rest) = line.as_bytes().split_at(line.len() / 2);
         let mut out = io::stdout().lock();
-        if out
-            .write_all(text.as_bytes())
+        let sent = out.write_all(first).and_then(|()| out.flush());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if sent
+            .and_then(|()| out.write_all(rest))
             .and_then(|()| out.flush())
             .is_err()
         {
+            self.close(0);
+        }
+    }
+
+    /// Writes exactly these characters.
+    pub fn write(&self, text: &str) {
+        self.write_bytes(text.as_bytes());
+    }
+
+    pub fn write_bytes(&self, bytes: &[u8]) {
+        let mut out = io::stdout().lock();
+        if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
             // openform has gone.
             self.close(0);
         }

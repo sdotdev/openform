@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use openform_fake_agent::script::{Bad, Choice, Protocol, ToolKindName, ToolStep};
+use openform_fake_agent::script::{Bad, Choice, Protocol, SPLIT, ToolKindName, ToolStep};
 use serde_json::{Value, json};
 
 use crate::host::{Account, Host, Session, Signal, lock};
@@ -157,8 +157,12 @@ impl Codex {
                                  "diff": "+written by the fake agent\n" });
             json!({ "type": "fileChange", "id": tool.id, "changes": [change], "status": status })
         } else {
-            json!({ "type": "commandExecution", "id": tool.id, "command": command(tool), "cwd": cwd,
-                    "status": status, "commandActions": [] })
+            let done = status == "completed";
+            json!({ "type": "commandExecution", "id": tool.id, "pluginId": null, "scriptPath": null,
+                    "command": command(tool), "cwd": cwd, "processId": null, "source": "agent",
+                    "status": status, "commandActions": actions(tool), "aggregatedOutput": null,
+                    "exitCode": done.then_some(0), "durationMs": done.then_some(0),
+                    "startedAtMs": now(), "completedAtMs": (status != "inProgress").then(now) })
         }
     }
 
@@ -182,6 +186,31 @@ fn command(tool: &ToolStep) -> String {
         ToolKindName::Network => format!("curl https://{}", tool.target),
         _ => tool.target.clone(),
     }
+}
+
+fn actions(tool: &ToolStep) -> Value {
+    json!([{ "type": "unknown", "command": command(tool) }])
+}
+
+/// The standing answer Codex offers: allow commands that begin like this one.
+fn amendment(tool: &ToolStep) -> Value {
+    json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": [command(tool)] } })
+}
+
+/// What Codex 0.180.0 offers, as recorded: once, the standing answer, or cancel.
+/// It never lists "decline", but takes it.
+fn decisions(tool: &ToolStep) -> Vec<Value> {
+    tool.choices
+        .as_deref()
+        .unwrap_or(&[Choice::Once, Choice::Session, Choice::Refuse])
+        .iter()
+        .filter_map(|choice| match choice {
+            Choice::Once => Some(json!("accept")),
+            Choice::Session => Some(amendment(tool)),
+            Choice::Refuse => None,
+        })
+        .chain([json!("cancel")])
+        .collect()
 }
 
 impl Wire for Codex {
@@ -236,19 +265,11 @@ impl Wire for Codex {
         } else {
             params["command"] = json!(command(tool));
             params["cwd"] = json!(cwd);
-            params["availableDecisions"] = tool
-                .choices
-                .as_deref()
-                .unwrap_or(&[Choice::Once, Choice::Session, Choice::Refuse])
-                .iter()
-                .filter_map(|c| match c {
-                    Choice::Once => Some("accept"),
-                    Choice::Session => Some("acceptForSession"),
-                    // Codex never lists "decline", but takes it.
-                    Choice::Refuse => None,
-                })
-                .chain(["cancel"])
-                .collect();
+            params["kind"] = json!("command");
+            params["environmentId"] = json!("local");
+            params["commandActions"] = actions(tool);
+            params["proposedExecpolicyAmendment"] = json!([command(tool)]);
+            params["availableDecisions"] = json!(decisions(tool));
             if tool.kind == ToolKindName::Network {
                 params["networkApprovalContext"] =
                     json!({ "host": tool.target, "protocol": "https" });
@@ -259,15 +280,18 @@ impl Wire for Codex {
     }
 
     fn answer(&self, tool: &ToolStep, reply: &Value) -> Answer {
-        let offered = |choice| tool.choices.as_ref().is_none_or(|c| c.contains(&choice));
-        match reply["result"]["decision"].as_str() {
-            Some("accept") if offered(Choice::Once) => Answer::Allowed,
-            Some("acceptForSession") if offered(Choice::Session) => Answer::Allowed,
+        let decision = &reply["result"]["decision"];
+        match decision.as_str() {
             Some("decline") => Answer::Refused,
             Some("cancel") => Answer::Cancelled,
+            // A file's approval lists nothing, and takes a plain "accept".
+            Some("accept") if tool.kind == ToolKindName::Edit => Answer::Allowed,
+            _ if decisions(tool).contains(decision) => Answer::Allowed,
             _ => Answer::Wrong(reply.to_string()),
         }
     }
+
+    fn running(&mut self, _: &Host, _: &ToolStep, _: &Path) {}
 
     fn answered(&mut self, host: &Host, id: u64) {
         let params = json!({ "threadId": self.thread, "requestId": id });
@@ -288,7 +312,8 @@ impl Wire for Codex {
             ToolEnd::Declined => "declined",
             ToolEnd::CutOff => "failed",
         };
-        let mut params = json!({ "item": self.item(tool, cwd, status), "completedAtMs": now() });
+        let mut params = json!({ "item": self.item(tool, cwd, status), "completedAtMs": now(),
+                                 "contentTokenCount": null });
         params["threadId"] = json!(self.thread);
         params["turnId"] = json!(self.turn);
         let message = json!({ "method": "item/completed", "params": params });
@@ -327,6 +352,16 @@ impl Wire for Codex {
         let other = "thread-of-someone-else";
         match what {
             Bad::NotJson => host.write("this line is not JSON\n"),
+            Bad::InvalidUtf8 => host.write_bytes(b"{\"method\":\"\xff\xfe\"}\n"),
+            Bad::SplitLine => {
+                self.say(host, "");
+                let id = self.message.as_mut().map(|(id, text)| {
+                    text.push_str(SPLIT);
+                    id.clone()
+                });
+                host.send_split(&json!({ "method": "item/agentMessage/delta", "params": {
+                    "threadId": self.thread, "turnId": self.turn, "itemId": id, "delta": SPLIT } }));
+            }
             Bad::HalfALine => host.write("{\"method\":\"item/agentMessage/delta\",\"params\":{\"de"),
             Bad::UnknownNotification => self.notify(host, "fake/unheardOf", json!({})),
             Bad::UnknownRequest => host.send(&json!({ "id": id, "method": "fake/unheardOfRequest",

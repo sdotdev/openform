@@ -73,7 +73,7 @@ fn linger(mut args: impl Iterator<Item = std::ffi::OsString>) {
     let after = args.next().and_then(|a| a.to_str()?.parse().ok());
     if let (Some(file), Some(after)) = (file, after) {
         std::thread::sleep(Duration::from_millis(after));
-        if std::fs::write(&file, "the command was still running\n").is_err() {
+        if turn::write_new(&file, "the command was still running\n").is_err() {
             fail("could not write");
         }
     }
