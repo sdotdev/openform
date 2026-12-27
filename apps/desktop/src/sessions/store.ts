@@ -133,7 +133,7 @@ export class SessionStore {
   constructor(
     readonly projectId: ProjectId,
     readonly ask: Ask,
-    batches: (take: (batch: Batch) => void) => () => void,
+    readonly batches: (take: (batch: Batch) => void) => () => void,
   ) {
     this.#reader = new StreamReader({ stream: "project", project_id: projectId });
     this.#stop = batches((batch) => this.take(batch));
