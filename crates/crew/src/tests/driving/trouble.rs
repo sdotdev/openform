@@ -108,6 +108,132 @@ fn an_agent_that_did_nothing_has_not_finished() {
     }
 }
 
+/// What an earlier agent did is not the work of the one that takes over.
+#[test]
+fn whoever_takes_over_and_does_nothing_has_not_finished_either() {
+    for turned_down in [true, false] {
+        let bench = alone();
+        bench.approve(vec![on_plan("one"), on_plan("two")]);
+        let mut stage = Stage::new(bench);
+        stage.tick();
+        let first = stage.open("a");
+        put(&stage.folder("a"), "notes/a.txt", "half");
+        if turned_down {
+            // It waits, so that the user reads it before it is merged.
+            stage.bench.crew.pause(&stage.run).unwrap();
+            stage.tell(&first, done());
+            stage.end(&first);
+            let Bench { crew, project, .. } = &mut stage.bench;
+            crew.send_back(project, &first, "This is wrong.", true, at(5))
+                .unwrap();
+            crew.resume(&stage.run).unwrap();
+            stage.tick();
+        } else {
+            stage.tell(&first, no_more(5_000));
+            stage.end(&first);
+        }
+        let second = stage.open("a");
+        stage.tell(&second, done());
+        stage.end(&second);
+        pass(&mut stage, 2);
+        assert_eq!(stage.bench.state("a"), TaskState::Submitted);
+        assert!(!stage.bench.root().join("notes/a.txt").exists());
+
+        // The next one does something, and that is enough.
+        let Bench { crew, project, .. } = &mut stage.bench;
+        crew.send_back(project, &second, "Finish it.", true, at(99))
+            .unwrap();
+        stage.tick();
+        let third = stage.open("a");
+        put(&stage.folder("a"), "notes/a.txt", "whole");
+        stage.tell(&third, done());
+        stage.end(&third);
+        assert_eq!(stage.bench.read("notes/a.txt"), "whole");
+        assert!(stage.over());
+        stage.quiet();
+    }
+}
+
+/// As when git changes the branch and back.
+#[test]
+fn a_task_file_that_is_gone_for_a_moment_leaves_nothing_stuck() {
+    for submitted in [false, true] {
+        for run_goes_on in [true, false] {
+            let mut bench = alone();
+            if submitted {
+                bench.conditions("a", vec![command("one")]);
+            }
+            let mut stage = Stage::new(bench);
+            stage.tick();
+            let attempt = stage.open("a");
+            put(&stage.folder("a"), "notes/a.txt", "a");
+            if submitted {
+                stage.tell(&attempt, done());
+                stage.end(&attempt);
+            }
+            let file = stage.bench.root().join("tasks/a.json");
+            let text = std::fs::read(&file).unwrap();
+            std::fs::remove_file(&file).unwrap();
+            if run_goes_on {
+                stage.bench.set_task("b", |t| t.state = TaskState::Queued);
+            }
+            pass(&mut stage, 2);
+            if !submitted {
+                stage.end(&attempt);
+            }
+            assert_eq!(stage.over(), !run_goes_on);
+            std::fs::write(&file, text).unwrap();
+            stage.bench.project.read(&[]).unwrap();
+            if run_goes_on {
+                pass(&mut stage, 1);
+                assert_eq!(stage.bench.state("a"), TaskState::Interrupted);
+            }
+            let Bench { crew, project, .. } = &mut stage.bench;
+            crew.choose(project, &id("a"), crate::Choice::Continue, at(stage.now))
+                .unwrap();
+            stage.tick();
+            if run_goes_on {
+                assert!(stage.folder("a").join("notes/a.txt").is_file());
+            }
+            stage.quiet();
+        }
+    }
+}
+
+#[test]
+fn a_switch_to_a_model_without_a_price_is_a_prompt_without_a_price() {
+    let named = |name: &str| Model {
+        name: Some(name.into()),
+        ..with_key("one")
+    };
+    for approved in [true, false] {
+        let bench = Bench::new();
+        let mut models = vec![named("small"), named("large")];
+        models.truncate(1 + usize::from(approved));
+        bench.approve(models);
+        costs(&bench, &named("small"), 1.0);
+        let limits = Limits {
+            at_once: 1,
+            ..Limits::default()
+        };
+        let mut stage = Stage::with(bench, money(3.0), limits);
+        stage.tick();
+        let attempt = stage.open("a");
+        let uses = News::Uses {
+            provider: "one".into(),
+            name: Some("large".into()),
+        };
+        stage.tell(&attempt, uses);
+        stage.end(&attempt);
+        let used = stage.bench.crew.used(&stage.run).unwrap();
+        assert_eq!((used.unpriced, used.money), (1, vec![]), "{approved}");
+        // So the next one waits until the user has looked at it.
+        let next = stage.open("b");
+        assert!(stage.programs[&next].asked.is_empty());
+        assert_eq!(stage.problems.len(), 1);
+    }
+}
+
 #[test]
 fn nothing_to_do_is_fine_when_a_check_says_so() {
     let mut bench = alone();

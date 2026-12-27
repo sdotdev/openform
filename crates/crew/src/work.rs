@@ -221,6 +221,9 @@ impl Crew {
         for row in self.attempts()? {
             let kept = row.base.iter().chain(&row.work).chain(&row.vetted);
             trees.extend(kept.cloned());
+            if row.attempt.state == AttemptState::Running {
+                trees.extend(row.given.clone());
+            }
             wanted.extend(row.plan.iter().chain(&row.placed).cloned());
             if row.placed.is_some() {
                 let placed = self.placed_by(&row)?;
@@ -320,6 +323,10 @@ impl Crew {
         self.lay_out(&folder, &files)?;
         git::make(&folder, &base, &self.store, now.as_second())?;
         row.has_copy = true;
+        if from.is_some() {
+            let (_, given, _) = self.collect(row)?;
+            row.given = Some(self.store.put_json(&given)?);
+        }
         Ok(())
     }
 
@@ -567,9 +574,11 @@ impl Crew {
         };
         let mut row = self.book.read(ready)?;
         let handed_in;
+        let same_as_given;
         {
             let _files = self.hold_files();
             let (base, tree, left_out) = self.collect(&row)?;
+            same_as_given = row.given.is_some() && tree == self.tree(row.given.as_ref())?;
             let vetted = match &row.vetted {
                 Some(_) => &self.tree(row.vetted.as_ref())?,
                 None => &base,
@@ -614,7 +623,8 @@ impl Crew {
             row.attempt.state = AttemptState::Submitted;
             row.attempt.ended_at = Some(now);
             row.carry_on = false;
-            row.nothing_done = handed_in.files.is_empty() && !conditions.get();
+            row.nothing_done =
+                (handed_in.files.is_empty() || same_as_given) && !conditions.get();
             row.passed.clear();
             row.unwanted.clear();
             row.prepared = None;

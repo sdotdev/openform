@@ -323,15 +323,19 @@ impl Crew {
                 let fits = self.fits(page, project, &row, &says, &price, one.most, day);
                 one.state = state;
                 one.model = says.clone();
-                if let Price::AtMost { money } = price {
-                    match &mut one.reservation {
+                match price {
+                    // Nobody knows what it costs by now, and the old price says nothing
+                    // about that. A limit on money then holds the next prompt back.
+                    Price::Unknown => one.reservation = None,
+                    Price::Included => {}
+                    Price::AtMost { money } => match &mut one.reservation {
                         // It never sets aside less than before.
                         Some(r)
                             if r.held.currency == money.currency
                                 && r.held.millionths >= money.millionths => {}
                         Some(r) => r.held = money,
                         none => *none = Some(self.set_aside(&id, &row, money, now)?),
-                    }
+                    },
                 }
                 page.change_use(&id, &one)?;
                 allowed = allowed.and(fits);

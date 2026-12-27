@@ -17,7 +17,8 @@
 ## Coming back
 
 - **Handing in is a moment.** What the agent writes afterwards counts for nothing.
-- **Nothing is not finished work.** When an agent changed nothing and the task names no condition, the user reads what it said and decides.
+- **Nothing is not finished work.** When an agent changed nothing and the task names no condition, the user reads what it said and decides. For an agent that goes on from another, nothing means nothing beyond what it was given.
+- **A task that says somebody has it when nobody does is marked as interrupted,** so that the user can go on with it. That happens when its file is gone for a moment, as when git changes the branch.
 - **Every edit in a copy is that agent's,** whatever the file says. It goes through the core's rules, which sign its figures and refuse an easier test, a bigger budget or a new state. The agent is told, still holds the task, and can put it right.
 - **Both changed it: a conflict.** That holds for the same or touching lines, for one record even in two different fields, and for two new wires on one signal pin. Git would join the last two. Ground and power pins take many wires. A conflict waits for the user, no agent can settle it, and an answer holds only for the three versions the user saw.
 - **What another program obeys needs the user's own yes,** for exactly those contents: an agent's settings, hooks, a workflow. The list is `openform_contracts::obeyed`, shared with the permission gate (0010). So does a `.gitignore` that hides less, because the agents of the next run would see more. A change to `AGENTS.md` and the like holds nothing up, but it is pointed out.

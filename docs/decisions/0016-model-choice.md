@@ -27,7 +27,7 @@ The task, its conditions and requirements, why it changed hands, what agents sai
 
 ## Money
 
-- **openform works out the most a prompt can cost,** from the price and the most tokens, and sets it aside first. When a price goes up, prompts under way set aside more. When it goes down, they keep what they have. The same holds when a program switches to another model, and a prompt that then no longer fits the limit is ended.
+- **openform works out the most a prompt can cost,** from the price and the most tokens, and sets it aside first. When a price goes up, prompts under way set aside more. When it goes down, they keep what they have. The same holds when a program switches to another model, and a prompt that then no longer fits the limit is ended. When nobody knows the price of the other model, the prompt counts as one without a price, and a limit on money holds the next one back.
 - **A prompt on a paid key needs a limit,** or the user's own yes to a run without one. With a limit, a prompt of unknown price does not start.
 - **A cost that is missing or cannot be right,** such as nothing for a paid prompt, counts as the most. It is never nothing.
 - **What was set aside decides what may start. What was reported decides what must stop.** Otherwise one agent would be stopped for money that another has not spent.

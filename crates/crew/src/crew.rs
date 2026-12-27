@@ -700,6 +700,7 @@ impl Crew {
         self.deliver(project)?;
         let read = project.read(&[])?;
         self.note(read.notices);
+        self.let_go(project, run, now)?;
         let stuck = graph::stuck(&project.project().tasks);
         if !stuck.is_empty() {
             self.book.change(|page| {
@@ -732,6 +733,51 @@ impl Crew {
             }
             Ok(found)
         })
+    }
+
+    /// Finds tasks that say that somebody has them when nobody does. A task file can be
+    /// gone for a moment, as when git changes the branch, and then come back as it was.
+    fn let_go(
+        &self,
+        project: &mut ProjectStore,
+        run: &RunId,
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        let left = self.book.read(|page| {
+            let mut left = Vec::new();
+            for task in &project.project().tasks {
+                if self.nobody_has(page, task)? {
+                    left.push(task.id.clone());
+                }
+            }
+            Ok(left)
+        })?;
+        if left.is_empty() {
+            return Ok(());
+        }
+        self.book.change(|page| {
+            for task in left {
+                let why = "Its file was gone for a while, and nobody works on it any more.";
+                let state = (TaskState::Interrupted, Some(why.into()));
+                self.set_task(page, run, &task, state, now)?;
+            }
+            Ok(())
+        })?;
+        self.deliver(project)
+    }
+
+    fn nobody_has(&self, page: &Page, task: &Task) -> Result<bool, CrewError> {
+        if !matches!(task.state, TaskState::Running | TaskState::Submitted) {
+            return Ok(false);
+        }
+        let rows = page.attempts_at(&self.project, &task.id)?;
+        Ok(!rows.iter().any(|row| {
+            row.attempt.helps.is_none()
+                && matches!(
+                    row.attempt.state,
+                    AttemptState::Running | AttemptState::Submitted
+                )
+        }))
     }
 
     /// Gives a task to an agent, with a copy of the project to work in. `model` is
@@ -1532,11 +1578,12 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         self.deliver(project)?;
-        let state = self.task(project, task)?.state;
+        let known = self.task(project, task)?;
+        let state = known.state;
         let open = matches!(
             state,
             TaskState::Interrupted | TaskState::Failed | TaskState::Cancelled
-        );
+        ) || self.book.read(|page| self.nobody_has(page, &known))?;
         if !open
             && !(choice == Choice::Drop && matches!(state, TaskState::Queued | TaskState::Blocked))
         {
@@ -1697,6 +1744,7 @@ fn new_row(attempt: Attempt, title: String, model: &Model) -> AttemptRow {
         model: Some(model.clone()),
         ended_because: None,
         refused: false,
+        given: None,
         nothing_done: false,
         said: vec![],
         results: vec![],

@@ -222,6 +222,10 @@ pub struct AttemptRow {
     /// What was not taken from the copy, and that the user does not want either.
     #[serde(default)]
     pub unwanted: Vec<String>,
+    /// Everything in its copy when it began, if it goes on from another attempt. What
+    /// that one did is not its own work.
+    #[serde(default)]
+    pub given: Option<String>,
     /// It changed nothing, and the task names no condition that could show that it is
     /// done. Only the user can take that for finished work.
     #[serde(default)]
