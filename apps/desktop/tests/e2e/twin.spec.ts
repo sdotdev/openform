@@ -143,7 +143,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
   // A problem can be picked, and its parts are lit until it is picked again.
-  const find = page.getByRole("button", { name: /^Show .*Arm.* in 3D$/ }).first();
+  const find = page.getByRole("button", { name: /^Show in 3D: .*Arm/ }).first();
   await find.click();
   await expect(page.locator("canvas")).toHaveAttribute("data-lit", /arm/);
   await find.click();
@@ -199,6 +199,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.getByRole("button", { name: "Step", exact: true }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.10 of 3 s");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
+  await page.getByText(/^What this simulation leaves out \(\d+\)$/).click();
   await expect(page.getByText("Each motor feels the weight, friction and inertia", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Start" }).press("Enter");
