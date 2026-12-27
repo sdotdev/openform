@@ -1,0 +1,204 @@
+import type { Joint } from "@openform/contracts";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadContact } from "../src/index.ts";
+import * as b from "./build.ts";
+
+beforeAll(loadContact);
+
+const degrees = (radians: number) => (radians * 180) / Math.PI;
+
+/** The desk arm of trial 0.3: an arm of 120 × 12 × 16 mm that turns under a lid. */
+const LENGTH = 120;
+const HALF = 6;
+const CLEARANCE = 70;
+/** Its upper corner meets the lid when L sin(a) + h cos(a) is the clearance. */
+const MEETS = degrees(Math.asin(CLEARANCE / Math.hypot(LENGTH, HALF)) - Math.atan2(HALF, LENGTH));
+
+const desk = (more: Partial<b.Plan> = {}) =>
+  b.twin({
+    pieces: { base: b.plain("base"), arm: b.plain("arm"), lid: b.plain("lid") },
+    at: { base: [0, 0, 0], arm: [0, 60, 0], lid: [140, 60 + CLEARANCE, 0] },
+    held: ["base"],
+    joints: [b.turns("shoulder", "base", "arm", [0, 60, 0]), b.turns("hinge", "base", "lid", [140, 130, 0], down())],
+    shapes: { arm: b.box(LENGTH, 2 * HALF, 16, [LENGTH / 2, 0, 0]), lid: b.box(100, 4, 70, [-50, 2, 0]) },
+    ...more,
+  });
+/** The lid opens the other way round. */
+const down = (): Partial<Joint> => ({
+  moves: {
+    motion: "turns",
+    about_mm: [140, 130, 0],
+    axis: [0, 0, -1],
+    lowest: b.is(0, "deg"),
+    highest: b.is(110, "deg"),
+    friction: b.nobodyKnows,
+    to_start: b.nobodyKnows,
+  },
+});
+const turn = (joint_id: string, position: number) => ({ input: "move_joint" as const, joint: { joint_id, position } });
+
+describe("the clash of trial 0.3", () => {
+  it("is at 32.77 degrees by trigonometry, and is found within 0.1", () => {
+    expect(MEETS).toBeCloseTo(32.77, 2);
+    const twin = desk();
+    twin.give(turn("shoulder", 60));
+    const [touch] = twin.frame().touches;
+    expect(touch).toMatchObject({ pieces: ["arm", "lid"], now: true, times: 1 });
+    const found = touch?.first.joint?.position ?? 0;
+    expect(found).toBeGreaterThanOrEqual(MEETS - 0.001);
+    expect(found - MEETS).toBeLessThan(0.1);
+    expect(touch?.first.at_mm[1]).toBeCloseTo(130, 1);
+  });
+  it("is not there just below that angle, and is just above it", () => {
+    for (const [by, count] of [
+      [-0.05, 0],
+      [0.05, 1],
+    ] as const) {
+      const twin = desk();
+      twin.give(turn("shoulder", MEETS + by));
+      expect(twin.frame().touches).toHaveLength(count);
+    }
+  });
+  it("is not there with the lid open", () => {
+    const twin = desk();
+    twin.give(turn("hinge", 90));
+    twin.give(turn("shoulder", 180));
+    expect(twin.frame().touches).toEqual([]);
+  });
+  it("goes away again, and counts how often it came back", () => {
+    const twin = desk();
+    for (const to of [40, 10, 40, 10]) twin.give(turn("shoulder", to));
+    expect(twin.frame().touches).toMatchObject([{ now: false, times: 2 }]);
+  });
+  it("is found when the lid moves instead of the arm", () => {
+    const twin = desk();
+    twin.give(turn("hinge", 90));
+    twin.give(turn("shoulder", 40));
+    twin.give(turn("hinge", 0));
+    expect(twin.frame().touches).toMatchObject([{ now: true, first: { joint: { joint_id: "hinge" } } }]);
+  });
+});
+
+describe("pieces that block", () => {
+  const blocking = () => desk({ run: { contact: "blocks" } });
+  it("stop the arm where they meet, and let it go back", () => {
+    const twin = blocking();
+    twin.give(turn("shoulder", 60));
+    twin.give(turn("shoulder", 60));
+    const { shoulder } = twin.frame().joints;
+    expect(Math.abs((shoulder?.position ?? 0) - MEETS)).toBeLessThan(0.1);
+    expect(shoulder?.held_by).toEqual({ by: "contact", with: ["arm", "lid"] });
+    expect(twin.frame().touches[0]?.deepest_mm).toBeLessThan(0.05);
+    twin.give(turn("shoulder", 20));
+    expect(twin.frame().joints.shoulder).toEqual({ position: 20 });
+    expect(twin.frame().touches).toMatchObject([{ now: false, times: 1 }]);
+  });
+  it("that overlap from the start can move apart, but no closer", () => {
+    const twin = desk({ run: { contact: "blocks", start: [{ joint_id: "shoulder", position: 40 }] } });
+    expect(twin.frame().touches[0]?.first).not.toHaveProperty("joint");
+    twin.give(turn("shoulder", 50));
+    expect(twin.frame().joints.shoulder?.position).toBe(40);
+    twin.give(turn("shoulder", 38));
+    expect(twin.frame().joints.shoulder?.position).toBe(38);
+    twin.give(turn("shoulder", 0));
+    expect(twin.frame().joints.shoulder?.position).toBe(0);
+  });
+  it("hold a servo back too, which then reaches no further", () => {
+    const servoWires = ["uno.d9 servo.signal", "uno.5v servo.power", "uno.gnd-1 servo.ground"];
+    const twin = desk({
+      pieces: {
+        base: b.plain("base"),
+        arm: b.plain("arm"),
+        lid: b.plain("lid"),
+        uno: b.uno,
+        servo: b.servo,
+        button: b.button,
+      },
+      joints: [b.turns("shoulder", "base", "arm", [0, 60, 0], b.drivenBy("servo"))],
+      wires: [...servoWires, "uno.d2 button.a1", "button.b1 uno.gnd-1"],
+      hex: b.armHex,
+      run: { contact: "blocks", inputs: [{ at_seconds: 0, input: { input: "press", instance_id: "button" } }] },
+    });
+    twin.runTo(0.6);
+    const { joints, readings } = twin.frame();
+    expect(Math.abs((joints.shoulder?.position ?? 0) - MEETS)).toBeLessThan(0.1);
+    expect(readings.servo).toMatchObject({ target: expect.closeTo(135, 0), position: joints.shoulder?.position });
+  });
+});
+
+const slides = (id: string, parent: string, child: string, more: Partial<Joint> = {}): Joint => ({
+  id,
+  name: id,
+  parent,
+  child,
+  moves: {
+    motion: "slides",
+    axis: [1, 0, 0],
+    lowest: b.is(-1000, "mm"),
+    highest: b.is(1000, "mm"),
+    friction: b.nobodyKnows,
+    to_start: b.nobodyKnows,
+  },
+  ...more,
+});
+
+it("a thin sheet is not jumped over, however far one move goes", () => {
+  const twin = b.twin({
+    pieces: { base: b.plain("base"), block: b.plain("block"), sheet: b.plain("sheet") },
+    at: { base: [0, 0, 0], block: [0, 0, 0], sheet: [300, 0, 0] },
+    joints: [slides("rail", "base", "block")],
+    shapes: { block: b.box(10, 10, 10), sheet: b.box(0.1, 50, 50) },
+  });
+  twin.give(turn("rail", 900));
+  const [touch] = twin.frame().touches;
+  // 300 less half the block and half the sheet.
+  expect(Math.abs((touch?.first.joint?.position ?? 0) - 294.95)).toBeLessThan(0.02);
+  expect(touch).toMatchObject({ now: false, times: 1 });
+});
+
+it("a hull is measured at its corners, and a part can have several solids", () => {
+  const wedge = {
+    solid: "hull" as const,
+    points_mm: [
+      [0, 0, 0],
+      [20, 0, 0],
+      [0, 20, 0],
+      [0, 0, 20],
+    ] as [number, number, number][],
+  };
+  const twin = b.twin({
+    pieces: { base: b.plain("base"), wedge: b.plain("wedge"), wall: b.plain("wall") },
+    at: { base: [0, 0, 0], wedge: [0, 0, 0], wall: [100, 0, 0] },
+    joints: [slides("rail", "base", "wedge")],
+    shapes: { wedge: [wedge], wall: [...b.box(2, 2, 2, [50, 0, 0]), ...b.box(2, 2, 2)] },
+  });
+  twin.give(turn("rail", 90));
+  expect(Math.abs((twin.frame().touches[0]?.first.joint?.position ?? 0) - 79)).toBeLessThan(0.02);
+});
+
+it("a chain of joints carries everything after it", () => {
+  const twin = b.twin({
+    pieces: { base: b.plain("base"), upper: b.plain("upper"), lower: b.plain("lower") },
+    at: { base: [0, 0, 0], upper: [0, 0, 0], lower: [100, 0, 0] },
+    joints: [b.turns("one", "base", "upper", [0, 0, 0]), b.turns("two", "upper", "lower", [100, 0, 0])],
+  });
+  twin.give(turn("one", 90));
+  twin.give(turn("two", 90));
+  const { lower } = twin.frame().places;
+  expect(lower?.at_mm).toEqual([expect.closeTo(0, 9), expect.closeTo(100, 9), 0]);
+  // Two quarter turns about z.
+  expect(lower?.turn).toEqual([0, 0, expect.closeTo(1, 9), expect.closeTo(0, 9)]);
+});
+
+it("a joint stops at its limit, and says so", () => {
+  const twin = desk();
+  twin.give(turn("hinge", 500));
+  expect(twin.frame().joints.hinge).toEqual({ position: 110, held_by: { by: "its_stop" } });
+});
+
+it("says which pieces were not checked", () => {
+  const { limits } = desk().frame();
+  expect(limits).toContain("base has no shape, so whether anything touches it is not checked.");
+  const twin = desk({ shapes: { arm: b.box(10, 10, 10), base: b.box(10, 10, 10) } });
+  expect(twin.frame().limits).toContain("base and arm meet at a joint, so touching each other is not reported.");
+});

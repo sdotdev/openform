@@ -285,8 +285,8 @@ export const pixelScreen: PartModel = {
       address,
       pins: ON_THE_BUS,
       start() {
+        // An order may be spread over several messages, as many libraries do, so `order` stays.
         expects = "control";
-        order = [];
       },
       write(byte) {
         if (expects === "control") {

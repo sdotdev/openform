@@ -57,6 +57,7 @@ const ALWAYS_LEFT_OUT = [
   "Weight, friction and load are not simulated yet. Motors move as if nothing were attached.",
   "Loose pieces do not fall, and nothing bends or breaks.",
   "The board gets its power over USB.",
+  "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];
 
 interface Running {
@@ -157,7 +158,7 @@ export class Twin {
     const starting: { id: InstanceId; run: PartRun }[] = [];
     for (const { instance, part } of wiring.pieces.values()) {
       const model = instance.id === this.#board ? undefined : MODELS.get(part.twin_model ?? "");
-      if (!model || !model.pins.every((id) => part.pins.some((p) => p.id === id))) continue;
+      if (!model?.pins.every((id) => part.pins.some((p) => p.id === id))) continue;
       const run = model.start(this.#surroundings(instance.id, elements));
       starting.push({ id: instance.id, run });
       for (const text of model.leavesOut) this.#limits.add(`${part.name}: ${text}`);
