@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadKernel } from "../src/kernel.mjs";
 import { makeBase, baseVolume } from "../src/desk-arm.mjs";
 import { EditRefused, findCylinders, findStretchPlane, resizeHole, stretch } from "../src/edit-imported.mjs";
-import { importPart, measure, toSTEP } from "../src/import-export.mjs";
+import { importPart, measure, toSTEP, toSTL } from "../src/import-export.mjs";
 import { VOLUME, fixture, near, nearSize } from "./helpers.mjs";
 
 const { oc, replicad } = await loadKernel();
@@ -124,4 +124,11 @@ test("broken files give a clear error", async () => {
   for (const bad of ["", "hello", whole.subarray(0, 100000)])
     await assert.rejects(importPart(bad, "case.step"), /case\.step is not a readable STEP file/);
   assert.ok((await importPart(whole)).valid, "a good file still opens afterwards");
+});
+
+test("an STL opens as a measured mesh that can be checked for overlap", async () => {
+  const mesh = await replicad.importSTLAsMesh(new Blob([await toSTL(makeBase())]));
+  near(mesh.volume(), baseVolume(), baseVolume() * 1e-3, "volume");
+  const probe = replicad.makeBox([-5, -5, 1], [5, 5, 10]).meshShape({ tolerance: 0.01, angularTolerance: 0.1 });
+  near(mesh.intersect(probe).volume(), 200, 0.001, "overlap with the 3 mm floor");
 });

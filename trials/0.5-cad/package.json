@@ -12,5 +12,8 @@
   },
   "scripts": {
     "test": "node --test --test-concurrency=3 \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

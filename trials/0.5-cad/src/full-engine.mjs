@@ -24,9 +24,8 @@ export function readNamedParts(bytes) {
   const T = oc.XCAFDoc_ShapeTool, out = [];
   const nameOf = (l) => {
     const { returnValue, anAttribute } = l.FindAttribute(oc.TDataStd_Name.GetID());
-    return returnValue ? textOf(anAttribute.Get()) : null;
+    return returnValue ? new oc.TCollection_AsciiString(anAttribute.Get(), 0).ToCString() : null;
   };
-  const textOf = (s) => { let t = ""; for (let i = 1; i <= s.Length(); i++) t += String.fromCharCode(typeof s.Value(i) === "string" ? s.Value(i).charCodeAt(0) : s.Value(i)); return t; };
   const walk = (label) => {
     const kids = new oc.NCollection_Sequence_TDF_Label();
     if (T.GetComponents(label, kids, false)) {

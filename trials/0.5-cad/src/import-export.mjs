@@ -13,7 +13,11 @@ export async function importPart(bytes, name = "file") {
   if (!solids.length) throw new Error(`${name} has no solid body`);
   const solidFaces = solids.reduce((n, s) => n + s.faces.length, 0);
   const shape = solids.length === 1 ? solids[0] : compoundShapes(solids);
-  return { raw, solids, shape, looseFaces: raw.faces.length - solidFaces, ...measure(shape) };
+  let sizes;
+  try { sizes = measure(shape); }
+  catch { throw new Error(`${name} opened, but its body cannot be measured; it may be made of flat facets instead of exact surfaces`); }
+  if (!sizes.valid || !(sizes.volume > 0)) throw new Error(`${name} opened, but its body is damaged`);
+  return { raw, solids, shape, looseFaces: raw.faces.length - solidFaces, ...sizes };
 }
 
 export function measure(shape) {
