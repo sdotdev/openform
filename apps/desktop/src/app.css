@@ -134,6 +134,12 @@
   background: var(--glass);
 }
 
+/* Where there is reading to do, the sheet is solid: grid lines behind words
+   make them harder to read. */
+.dockview-theme-openform .dv-content-container {
+  background: var(--card);
+}
+
 /* The stages: a row of keys, numbered in the order of the work. */
 .stages button {
   display: flex;
