@@ -1,4 +1,5 @@
 import type { AgentId, Asker } from "@openform/contracts";
+import { useRef, useState } from "react";
 import { AgentCharacter } from "./AgentCharacter";
 import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf } from "./crew";
 import { StatusMark } from "./StatusMark";
@@ -20,11 +21,28 @@ export function inOrder(crew: Crew): { agent: Agent; depth: number }[] {
   return out;
 }
 
+type Row = { agent: Agent; depth: number };
+
 /** As `inOrder`, with those who wait for the user moved to the top. */
-export function waitingFirst(crew: Crew): { agent: Agent; depth: number }[] {
+export function waitingFirst(crew: Crew): Row[] {
   const all = inOrder(crew);
-  const waiting = all.filter((r) => r.agent.status === "waiting").map((r) => ({ agent: r.agent, depth: 0 }));
-  return [...waiting, ...all.filter((r) => r.agent.status !== "waiting")];
+  return [...all.filter((r) => r.agent.status === "waiting"), ...all.filter((r) => r.agent.status !== "waiting")];
+}
+
+/**
+ * How far each row is set in. A row is set in only under its own lead. One that
+ * stands elsewhere is not, and `apart` says so, so that its lead can be named.
+ */
+export function indented(rows: Row[]): (Row & { apart: boolean })[] {
+  // The rows that the next one may be set in under: a lead, and theirs above it.
+  const above: { id: string; depth: number }[] = [];
+  return rows.map(({ agent }) => {
+    while (above.length && above.at(-1)?.id !== agent.reportsTo) above.pop();
+    const lead = above.at(-1);
+    const depth = lead ? lead.depth + 1 : 0;
+    above.push({ id: agent.id, depth });
+    return { agent, depth, apart: !lead && agent.reportsTo !== undefined };
+  });
 }
 
 /** Everything the map shows, as a table. */
@@ -40,10 +58,36 @@ export function CrewList({
   artifactName?: ArtifactName | undefined;
 }) {
   const name = (id: AgentId) => nameOf(crew, id);
+  // The order stays put while the pointer or the focus is in the list, so that
+  // no row moves from under a click.
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = useRef<string[]>([]);
+  const fresh = waitingFirst(crew);
+  if (!pointed && !focused) held.current = [];
+  // Whoever joins while the order is held goes to the end, and keeps that place.
+  for (const { agent } of fresh) if (!held.current.includes(agent.id)) held.current.push(agent.id);
+  const place = (r: Row) => held.current.indexOf(r.agent.id);
+  const rows = indented([...fresh].sort((a, b) => place(a) - place(b)));
+  const waiting = fresh.filter((r) => r.agent.status === "waiting").length;
   const who = (asker: Asker) => (asker.who === "user" ? "you" : name(asker.agent_id));
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
-    <section className="crew crew-list" tabIndex={0} aria-label="Agent list">
+    <section
+      className="crew crew-list"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
+      tabIndex={0}
+      aria-label="Agent list"
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+      }}
+    >
+      {/* Its line is always kept, so that the rows below never move. */}
+      <p className="crew-waiting" role="status">
+        {waiting > 0 && `${waiting} ${waiting === 1 ? "waits" : "wait"} for you`}
+      </p>
       <table>
         <thead>
           <tr>
@@ -55,7 +99,7 @@ export function CrewList({
           </tr>
         </thead>
         <tbody>
-          {waitingFirst(crew).map(({ agent: a, depth }) => {
+          {rows.map(({ agent: a, depth, apart }) => {
             const sent = crew.handoffs.filter((h) => h.from === a.id);
             const said = crew.message?.agentId === a.id ? crew.message : undefined;
             return (
@@ -77,8 +121,9 @@ export function CrewList({
                       <span>{a.name}</span>
                       <small>
                         {a.model ?? a.provider}
-                        {a.reportsTo && <span className="crew-sr">, reports to {name(a.reportsTo)}</span>}
+                        {!apart && a.reportsTo && <span className="crew-sr">, reports to {name(a.reportsTo)}</span>}
                       </small>
+                      {apart && a.reportsTo && <em className="crew-list-lead">reports to {name(a.reportsTo)}</em>}
                     </span>
                   </button>
                 </th>

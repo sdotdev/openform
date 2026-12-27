@@ -79,7 +79,7 @@ export function serve(host: Host): (message: ToCad) => void {
       send({ say: "done", id, answer, engine_mb: engine?.mb() ?? 0 });
     } catch (error) {
       // Once it is out of memory, nothing that it says about the file can be trusted.
-      const broken = engine?.full() || !(error instanceof Refused);
+      const broken = engine?.full() || !(error instanceof Refused) || error.broken;
       let text = "The CAD engine ran into a fault with this part, and was stopped. The file may be damaged.";
       if (loading) {
         text = `The CAD engine could not be loaded: ${error instanceof Error ? error.message : String(error)}`;

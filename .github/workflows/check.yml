@@ -28,6 +28,7 @@ jobs:
     outputs:
       code: ${{ steps.affected.outputs.code }}
       rust: ${{ steps.affected.outputs.rust }}
+      packages: ${{ steps.affected.outputs.packages }}
       systems: ${{ steps.affected.outputs.systems }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,5 +92,25 @@ jobs:
         run: pnpm test
       - if: env.RUST_CHANGED != 'true'
         run: pnpm -r run test
+      - name: Every dependency has an approved licence
+        if: runner.os == 'Linux'
+        run: node packaging/licences.mjs licences.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'Linux'
+        with:
+          name: licences
+          path: licences.txt
+          retention-days: 14
+      # The crew package draws in a real browser.
+      - name: Crew browser tests
+        if: runner.os == 'Linux' && needs.changes.outputs.packages == 'true'
+        run: |
+          if ! grep -qs '"test:browser"' packages/crew/package.json; then
+            echo "packages/crew has no browser tests yet"
+            exit 0
+          fi
+          pnpm --filter @openform/crew exec playwright install --with-deps chromium
+          pnpm --filter @openform/crew test:browser
+          pnpm --filter @openform/crew fakes
       # Opens the real window and reads what the core answered from the page.
       - run: pnpm smoke
