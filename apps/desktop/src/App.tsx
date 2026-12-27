@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { OnBatch } from "./crew";
+import { link as engines } from "./engines/manager";
 import { Palette } from "./Palette";
 import { noteRecent } from "./recent";
 import { Settings } from "./Settings";
@@ -15,6 +16,8 @@ const MAC = navigator.platform.startsWith("Mac");
 
 // The panel system is large, so it loads when a project is first opened.
 const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Workspace }));
+
+const Downloads = lazy(() => import("./engines/Downloads"));
 
 export function App({
   session,
@@ -103,6 +106,11 @@ export function App({
           </Button>
         </div>
       </header>
+      {engines.runs && (
+        <Suspense fallback={null}>
+          <Downloads />
+        </Suspense>
+      )}
       <main className="min-h-0 flex-1 overflow-auto">
         {opened ? (
           <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>

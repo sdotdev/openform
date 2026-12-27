@@ -18,17 +18,41 @@ export function freePort() {
   });
 }
 
+/** A folder for one test's app: its data, what its web view keeps, and projects. */
+export const newProfile = () => mkdtempSync(join(tmpdir(), "openform-e2e-"));
+
+// Windows lets go of files a little after the process has gone.
+export const removeProfile = (profile) =>
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+/** Keeps the app, and what its web view stores, out of the user's own folders. */
+function environment(profile, port) {
+  const web = join(profile, "web");
+  return {
+    ...process.env,
+    OPENFORM_TEST_DATA: join(profile, "data"),
+    TAURI_WEBDRIVER_PORT: String(port),
+    RUST_BACKTRACE: "1",
+    XDG_DATA_HOME: web,
+    XDG_CONFIG_HOME: web,
+    XDG_CACHE_HOME: web,
+    // macOS has no switch for this; the test build has a store of its own.
+    WEBVIEW2_USER_DATA_FOLDER: web,
+  };
+}
+
 /**
- * Opens the app with its WebDriver server on `port`, and a data folder of its
- * own, never the user's. What it prints goes to `log`.
+ * Opens the app with its WebDriver server on `port`, on a profile of its own,
+ * never the user's. What it prints goes to `log`. Stopping it kills it, and
+ * removes the profile only if it was made here.
  */
-export async function startApp(port, log, { program = binary, args = [], limitMs = 90_000 } = {}) {
-  const data = mkdtempSync(join(tmpdir(), "openform-e2e-"));
+export async function startApp(port, log, { program = binary, args = [], limitMs = 90_000, profile } = {}) {
+  const own = profile ?? newProfile();
   const child = spawn(program, args, {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, OPENFORM_TEST_DATA: data, TAURI_WEBDRIVER_PORT: String(port), RUST_BACKTRACE: "1" },
+    env: environment(own, port),
   });
-  const out = createWriteStream(log);
+  const out = createWriteStream(log, { flags: "a" });
   child.stdout.pipe(out, { end: false });
   child.stderr.pipe(out, { end: false });
   let ended;
@@ -49,15 +73,14 @@ export async function startApp(port, log, { program = binary, args = [], limitMs
     if (ended === undefined) child.kill("SIGKILL");
     await gone;
     await new Promise((resolve) => out.end(resolve));
-    // Windows lets go of files a little after the process has gone.
-    rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (!profile) removeProfile(own);
   }
 
   const until = Date.now() + limitMs;
   while (Date.now() < until && ended === undefined) {
     try {
       const reply = await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(1000) });
-      if (reply.ok) return { data, stop };
+      if (reply.ok) return { stop, gone };
     } catch {
       // Not listening yet.
     }

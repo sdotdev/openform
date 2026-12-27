@@ -29,7 +29,9 @@ export interface DraftStore {
   write(projectId: string, drafts: Drafts): void;
 }
 
-const key = (projectId: string) => `openform.draft.${projectId}`;
+/** Text typed for a project and never saved to it. It is project work, not a setting. */
+export const DRAFT_KEYS = "openform.draft.";
+const key = (projectId: string) => `${DRAFT_KEYS}${projectId}`;
 const isDraft = (x: unknown): x is BriefDraft => typeof (x as BriefDraft | undefined)?.text === "string";
 
 export const localDrafts: DraftStore = {

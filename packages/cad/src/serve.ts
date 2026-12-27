@@ -1,4 +1,6 @@
+import type { ManifoldToplevel } from "manifold-3d";
 import type { Engine } from "./engine.ts";
+import { make } from "./make.ts";
 import { openStep } from "./open-step.ts";
 import { isStl, openStl } from "./open-stl.ts";
 import { isPart21 } from "./part21.ts";
@@ -12,19 +14,23 @@ const MOST_BYTES = 300 * 2 ** 20;
 
 export interface Host {
   load(): Promise<Engine>;
+  /** The small engine that cuts shapes into contact pieces. */
+  manifold(): Promise<ManifoldToplevel>;
   send(message: FromCad): void;
 }
 
 /** Does a job. It asks for the engine only when it needs it, because that takes time and 100 MB. */
-async function work(job: Job, engine: () => Promise<Engine>): Promise<Result<JobName>> {
+async function work(job: Job, engine: () => Promise<Engine>, manifold: Host["manifold"]): Promise<Result<JobName>> {
   switch (job.job) {
-    case "open": {
+    case "open":
+    case "make": {
       const { bytes, unit_mm } = job;
       if (unit_mm !== undefined && !(unit_mm > 0 && unit_mm <= 1e6)) throw new Refused("That unit is not possible.");
       if (bytes.length > MOST_BYTES) throw new Refused("This file is larger than 300 MB, which is too much to open.");
-      if (isPart21(bytes)) return openStep(await engine(), bytes, unit_mm);
-      if (isStl(bytes)) return openStl(bytes, unit_mm);
-      throw new Refused(strange(bytes));
+      const step = isPart21(bytes);
+      if (!step && !isStl(bytes)) throw new Refused(strange(bytes));
+      if (job.job === "make") return make(job, step, engine, manifold);
+      return step ? openStep(await engine(), bytes, unit_mm) : openStl(bytes, unit_mm);
     }
     default:
       throw new Refused("The CAD engine got a job that it does not know.");
@@ -42,7 +48,7 @@ function strange(bytes: Uint8Array): string {
 }
 
 /** Does the jobs that arrive, one at a time. */
-export function serve({ load, send }: Host): (message: ToCad) => void {
+export function serve({ load, manifold, send }: Host): (message: ToCad) => void {
   let engine: Engine | undefined;
   const obey = async (message: ToCad) => {
     const { id } = message;
@@ -59,7 +65,7 @@ export function serve({ load, send }: Host): (message: ToCad) => void {
     };
     send({ say: "started", id });
     try {
-      const answer = await work(message, ready);
+      const answer = await work(message, ready, manifold);
       if (engine?.full()) throw new Error("Out of memory.");
       send({ say: "done", id, answer, engine_mb: engine?.mb() ?? 0 });
     } catch (error) {

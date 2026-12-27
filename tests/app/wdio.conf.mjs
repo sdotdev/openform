@@ -5,10 +5,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { freePort, startApp } from "./app.mjs";
+import { end, start } from "./running.mjs";
 
 const results = fileURLToPath(new URL("./results/", import.meta.url));
-let app;
 
 /** Keeps what a person would need to see why a test failed. */
 async function keepEvidence(title) {
@@ -35,12 +34,10 @@ export const config = {
   // Each spec file gets an app and a data folder of its own.
   async beforeSession(config, _capabilities, specs) {
     mkdirSync(results, { recursive: true });
-    const port = await freePort();
-    app = await startApp(port, join(results, `${basename(specs[0])}.app.log`));
-    config.port = port;
+    config.port = await start(join(results, `${basename(specs[0])}.app.log`));
   },
   async afterSession() {
-    await app?.stop();
+    await end();
   },
   async afterTest(test, _context, { passed }) {
     if (!passed) await keepEvidence(`${test.parent} ${test.title}`);
