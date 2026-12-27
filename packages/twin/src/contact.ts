@@ -2,7 +2,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { Contact, Joint, JointId } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
-import { add, after, cross, length, minus, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
+import { add, after, cross, length, minus, type Pose, STILL, type Turn, turnBy, type Vector } from "./space.ts";
 
 /** A solid without dents, in its part's own space. Cut a part with dents into several. */
 export type Solid =
@@ -43,6 +43,8 @@ interface Body {
   local: Pose;
   /** Points that hold the solid between them, in the part's space. */
   corners: Vector[];
+  /** A ball around the solid, in the part's space. */
+  ball: { at: Vector; radius: number };
 }
 
 interface Pair {
@@ -64,21 +66,30 @@ export const loadContact = () => {
   return ready;
 };
 
-function body(solid: Solid, part: string): Body {
+function ballAround(points: Vector[]): Body["ball"] {
+  const middle = [0, 1, 2].map((n) => {
+    const all = points.map((p) => p[n] as number);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  }) as Vector;
+  return { at: middle, radius: Math.max(...points.map((p) => length(minus(p, middle)))) };
+}
+
+export function body(solid: Solid, part: string): Body {
   if (solid.solid === "box") {
     const [x, y, z] = solid.half_mm;
     const local: Pose = { at: solid.at_mm, turn: solid.turn ?? [0, 0, 0, 1] };
     const corners = [-1, 1].flatMap((i) =>
       [-1, 1].flatMap((j) => [-1, 1].map((k) => add(local.at, turnBy(local.turn, [i * x, j * y, k * z])))),
     );
-    return { shape: new RAPIER.Cuboid(x, y, z), local, corners };
+    return { shape: new RAPIER.Cuboid(x, y, z), local, corners, ball: ballAround(corners) };
   }
   const points = new Float32Array(solid.points_mm.flat());
   const shape = new RAPIER.ConvexPolyhedron(points, null);
   if (solid.points_mm.length < 4 || !points.every(Number.isFinite)) {
     throw new Error(`The shape of "${part}" has too few corners, or a corner that is not a number.`);
   }
-  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners: solid.points_mm };
+  const corners = solid.points_mm;
+  return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners, ball: ballAround(corners) };
 }
 
 const xyz = ([x, y, z]: Vector) => ({ x, y, z });
@@ -105,21 +116,57 @@ function gap(one: RAPIER.Shape, p: Pose, two: RAPIER.Shape, q: Pose): RAPIER.Sha
   return hit;
 }
 
-function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
-  let distance = Number.POSITIVE_INFINITY;
-  let at: Vector = poseA.at;
-  for (const one of a) {
-    const p = after(poseA, one.local);
-    for (const two of b) {
-      const q = after(poseB, two.local);
-      const hit = gap(one.shape, p, two.shape, q);
-      if (hit.distance >= distance) continue;
-      distance = hit.distance;
-      const { point1, point2 } = hit;
-      at = [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2];
+/** Rapier's distances are a hair off, so a pair of balls this much further away, in mm, is still looked at. */
+const MARGIN = 1e-2;
+
+/**
+ * The smallest distance between two parts, over every pair of their solids. The
+ * gap between two balls is never more than the distance between what they hold,
+ * also when that is below zero. So most pairs of a part in many pieces need no
+ * measuring, and the answer is the same as with all of them.
+ */
+export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
+  const place = (pose: Pose) => (one: Body) => ({
+    ...one,
+    pose: after(pose, one.local),
+    centre: after(pose, { at: one.ball.at, turn: STILL.turn }).at,
+  });
+  const [ones, twos] = [a.map(place(poseA)), b.map(place(poseB))];
+  const least = new Float64Array(ones.length * twos.length);
+  let nearest = 0;
+  for (const [i, one] of ones.entries()) {
+    for (const [j, two] of twos.entries()) {
+      const n = i * twos.length + j;
+      const [x, y, z] = one.centre;
+      const [u, v, w] = two.centre;
+      least[n] = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2) - one.ball.radius - two.ball.radius;
+      if ((least[n] as number) < (least[nearest] as number)) nearest = n;
     }
   }
-  return { distance, at };
+  let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
+  const look = (n: number) => {
+    const one = ones[Math.floor(n / twos.length)];
+    const two = twos[n % twos.length];
+    if (!one || !two) return;
+    const { distance, point1, point2 } = gap(one.shape, one.pose, two.shape, two.pose);
+    // Of two that are as near, the first counts, whatever the order of looking.
+    if (distance > best.distance || (distance === best.distance && n > best.n)) return;
+    best = {
+      distance,
+      at: [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2, (point1.z + point2.z) / 2],
+      n,
+    };
+  };
+  look(nearest);
+  const could = (n: number) => (least[n] as number) <= best.distance + MARGIN;
+  const left: number[] = [];
+  for (let n = 0; n < least.length; n++) if (n !== nearest && could(n)) left.push(n);
+  left.sort((m, n) => (least[m] as number) - (least[n] as number));
+  for (const n of left) {
+    if (!could(n)) break;
+    look(n);
+  }
+  return { distance: best.distance, at: best.at };
 }
 
 export class Contacts {
