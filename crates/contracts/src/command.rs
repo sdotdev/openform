@@ -71,6 +71,11 @@ pub enum Command {
         result: ArtifactRef,
         path: ProjectPath,
     },
+    /// `buying.json` in the project folder, where an AI or the user writes what
+    /// to buy and where. The reply is `done` when there is none.
+    ReadBuyingList {
+        project_id: ProjectId,
+    },
     /// The shape of every part that has one.
     ReadShapes {
         project_id: ProjectId,
@@ -183,6 +188,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // Large files take a while.
     ("read_result", 60_000),
     ("read_shapes", 60_000),
+    ("read_buying_list", 15_000),
     ("read_events", 15_000),
     // Programs can be slow to start the first time.
     ("connect", 60_000),

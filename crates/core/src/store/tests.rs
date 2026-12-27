@@ -2422,3 +2422,30 @@ fn a_shape_is_read_as_the_folder_is_now() {
     let lid = read.iter().find(|s| s.part_id == id("lid")).unwrap();
     assert!(matches!(&lid.shape, ShapeRead::Failed { why } if why.contains("one file")));
 }
+
+#[test]
+fn a_buying_list_is_read_when_there_is_one() {
+    let dir = fixture();
+    let root = dir.path();
+    let store = open(root);
+    assert_eq!(store.read_buying_list().unwrap(), None);
+    std::fs::write(root.join("buying.json"), b"{}").unwrap();
+    assert_eq!(store.read_buying_list().unwrap(), Some(b"{}".to_vec()));
+    std::fs::write(root.join("buying.json"), vec![b' '; (1 << 20) + 1]).unwrap();
+    assert!(store.read_buying_list().is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_buying_list_that_is_a_link_is_not_followed() {
+    let dir = fixture();
+    let root = dir.path();
+    let store = open(root);
+    let elsewhere = root.join("elsewhere.txt");
+    std::fs::write(&elsewhere, b"private").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, root.join("buying.json")).unwrap();
+    assert!(matches!(
+        store.read_buying_list(),
+        Err(ProjectError::Link(_))
+    ));
+}

@@ -19,6 +19,8 @@ export interface Core {
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
+  /** What `buying.json` holds, when there is one. */
+  buying?: string;
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -45,7 +47,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   } as OpenedProject;
   const events = core.events ? sampleEvents.map((e) => ({ ...e, project_id: opened.project.manifest.id })) : undefined;
   await page.addInitScript(
-    ({ opened, events, live, diskFull }) => {
+    ({ opened, events, live, diskFull, buying }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -194,6 +196,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "read_buying_list":
+            return buying === undefined
+              ? done({ answer: "done" })
+              : done({ answer: "file", value: { as: "text", content: buying } });
           case "read_result":
           case "read_shapes": {
             // biome-ignore lint/suspicious/noExplicitAny: set by the test that gives firmware or shapes.
@@ -232,7 +238,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
     },
-    { opened, events, live: core.events === "live", diskFull: core.diskFull === true },
+    { opened, events, live: core.events === "live", diskFull: core.diskFull === true, buying: core.buying },
   );
 }
 

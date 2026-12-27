@@ -186,6 +186,11 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
+            Command::ReadBuyingList { project_id } => self.with(&project_id, |store| {
+                Ok(store
+                    .read_buying_list()?
+                    .map_or(Answer::Done, |bytes| Answer::File(content(bytes))))
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }

@@ -4,6 +4,7 @@ import type { Priority, TaskState } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
@@ -147,6 +148,7 @@ function PartsPanel() {
           ))}
         </ul>
       )}
+      <Buying />
     </Panel>
   );
 }
