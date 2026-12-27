@@ -26,11 +26,11 @@ const NAMES: [Property, RegExp][] = [
   ["bending_strength", /(flexural|bending) strength|modulus of rupture/i],
   ["compressive_strength", /compressive strength|crushing strength/i],
   ["stretch_at_break", /elongation (at|to|@)?\s*break|strain at break/i],
-  ["tensile_strength", /(ultimate )?tensile (strength|stress)|strength at break/i],
+  ["tensile_strength", /(ultimate )?tensile (strength|stress)( at break)?|strength at break/i],
   ["stiffness", /(tensile|young'?s|elastic) modulus|modulus of elasticity/i],
   ["poissons_ratio", /poisson('?s ratio)?/i],
   ["thermal_expansion", /thermal expansion|\bCTE\b/i],
-  ["softening_temperature", /heat deflection|\bHDT\b|vicat|softening/i],
+  ["softening_temperature", /heat deflection|\bHDT\b|vicat|softening( (temperature|point))?/i],
   ["density", /\bdensity\b/i],
 ];
 /** Lines about something that only sounds like a property here. */
@@ -38,7 +38,7 @@ const NOT_THESE =
   /bulk density|flexural modulus|density of (water|the solution)|compressive modulus|energy density|weld|tolerance/i;
 
 /** The test method, whose number is not a figure. */
-const STANDARD = /\b(?:ISO|ASTM|DIN|EN|IEC|UL|GB\/T|JIS)(?:[ -]+(?:ISO|EN))*[ -]*[A-Z]?[ -]?\d+(?:[-/:.]\w+)*/g;
+const STANDARD = /\b(?:ISO|ASTM|DIN|EN|IEC|UL|GB\/T|JIS)(?:[ -]+(?:ISO|EN))*[ -]*[A-Z]?[ -]?\d+(?:[-/:.]+\w+)*/g;
 
 /** The least and the most that any known material has. Outside this, a figure was probably misread. */
 const USUAL: Record<Property, Range> = {
@@ -55,28 +55,47 @@ const USUAL: Record<Property, Range> = {
   softening_temperature: { low: -150, high: 3500 },
 };
 
+/** Stands where words were taken off a line, so that what was either side of them stays apart. */
+const GONE = "\ue000";
 const DIGITS = String.raw`(?:\d{1,3}(?:[ '\u00a0\u2009\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*)(?![.,]?\d)`;
-const POWER = String.raw`(?:\s?[x*]\s?10\s?\^?\s?([-+]?\d{1,2})(?!\d)|[eE]([-+]?\d{1,2})(?!\d))`;
+const POWER = String.raw`(?:\s?[x*]\s?10(?:\s?\^\s?|\s|(?=[-+]))([-+]?\d{1,2})(?!\d)|[eE]([-+]?\d{1,2})(?!\d))`;
 const NUMBER = `([-]?)(${DIGITS})${POWER}?`;
 /** Not inside a word, and not straight after another number's dash. */
-const START = String.raw`(?<![\w.,-]|\d\s{0,3}-\s{0,3})`;
-const LESS = String.raw`(?:([<>]=?|~|approx\.?|up to|at least|min\.?|max\.?)\s{0,3})?`;
+const START = String.raw`(?<![\w.,^'-]|\d\s{0,3}-\s{0,3})`;
+const LESS = String.raw`(?:([<>]=?|~|approx(?:\.|imately)?|about|up to|at (?:least|most)|(?:not |no )?(?:less|more|greater) than|over|under|min(?:\.|imum)?|max(?:\.|imum)?)\s{0,3})?`;
 const FIGURE = String.raw`${LESS}${START}${NUMBER}(?:\s{0,3}(-|to|\+-)\s{0,3}${NUMBER})?`;
 const UNIT = String.raw`(?:g\/cm\^?3|g\/cc|kg\/m\^?3|g\/ml|lb\/in\^?3|N\/mm\^?2|GPa|MPa|kPa|ksi|psi|° ?C|degC|%|10\^?-6 ?\/ ?° ?[CK]|10\^?-6 ?\/ ?K|10\^?-6 ?K\^?-1|1\/K|1\/° ?C|\/ ?K|\/ ?° ?C|ppm\/° ?C|ppm\/K|um\/\(?m[* ]?K\)?)`;
-const FIGURE_FIRST = new RegExp(`${FIGURE}\\s{0,3}(?:[x*]\\s?)?(${UNIT})(?![\\w/^])`, "gi");
-const UNIT_FIRST = new RegExp(`(?<![\\w/])(${UNIT})(?![\\w/^])[\\s|:;\\])]*${FIGURE}`, "gi");
+const FIGURE_FIRST = new RegExp(`${FIGURE}\\s{0,3}(?:[x*]\\s?(?=10))?(${UNIT})(?![\\w/^])`, "gi");
+const UNIT_FIRST = new RegExp(`(?<![\\w/^])[(\\[]?(${UNIT})(?![\\w/^])[)\\]]?[\\s|:=${GONE}]*${FIGURE}`, "gi");
 const ALONE = new RegExp(FIGURE, "gi");
+/** Such as "45 MPa ± 3 MPa", with the unit said twice. */
+const TWICE = new RegExp(`(\\d\\s{0,3})(${UNIT})\\s{0,3}(-|to|\\+-)\\s{0,3}(?=${NUMBER}\\s{0,3}\\2(?![\\w/^]))`, "gi");
+/** Room temperature, which is where the figures in the library were measured too. */
+const ROOM = /(?:\bat |@ ?)?\b2[0-5] ?° ?C\b/gi;
+/** Words that add nothing to a property's name. */
+const PLAIN_WORDS = /\bcoeff(?:icient|\.)? of\b|\blinear\b|\btemp(?:erature\b|\.)|\btest method\b/gi;
+const FLAT = /\bX\s?[-/]?\s?Y\b|along (the )?layers|\bflat\b/gi;
+const UP = /\bZ\b|across (the )?layers|\bupright\b/gi;
 
 /** One way to spell each dash, power and sign, so that the rules below stay short. */
 function plain(line: string): string {
   const raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
   return line
+    .replaceAll(GONE, "?")
+    .replace(/[’‘ʼ′]/g, "'")
+    .replace(/[≥⩾≧]/g, ">=")
+    .replace(/[≤⩽≦]/g, "<=")
+    .replace(/[≈∼≃]/g, "~")
+    .replace(/[º˚]/g, "°")
     .replace(/[−–—‐‑]/g, "-")
     .replace(/[×✕]/g, "x")
     .replace(/[·⋅]/g, "*")
     .replace(/[µμ]/g, "u")
     .replace(/±|\+\/-/g, "+-")
-    .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (up) => `^${[...up].map((c) => (c === "⁻" ? "-" : raised.indexOf(c))).join("")}`);
+    .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (up) => `^${[...up].map((c) => (c === "⁻" ? "-" : raised.indexOf(c))).join("")}`)
+    .replace(/\bbetween ([^a-z]{1,30}) and (?=[-\d])/gi, "$1 to ")
+    .replace(/\bfrom ([^a-z]{1,30}) to (?=[-\d])/gi, "$1 to ")
+    .replace(TWICE, "$1$3 ");
 }
 
 /**
@@ -84,7 +103,7 @@ function plain(line: string): string {
  * others, and only the reader can tell when both would make sense.
  */
 function meanings(sign: string, digits: string, power?: string): number[] {
-  const parts = digits.split(/[ '\u00a0\u2009\u202f]/);
+  const parts = digits.replaceAll("'", "").split(/[ \u00a0\u2009\u202f]/);
   const spaced = parts.length > 1;
   const whole = parts.join("");
   const marks = [...whole].filter((c) => c === "," || c === ".");
@@ -93,12 +112,14 @@ function meanings(sign: string, digits: string, power?: string): number[] {
   const together = whole.replace(/[.,]/g, "");
   let texts: string[];
   if (!marks.length) texts = [whole];
+  // Something like "45.5.2" is no number at all.
+  else if (marks.length > 1 && !/^\d{1,3}(?:(,\d{3})+(\.\d+)?|(\.\d{3})+(,\d+)?)$/.test(whole)) texts = [];
   else if (new Set(marks).size > 1) texts = [asDecimal()];
   else if (marks.length > 1) texts = [together];
   else if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(whole) && !spaced) texts = [asDecimal(), together];
   else texts = [asDecimal()];
   // A gap may part two columns rather than thousands.
-  if (spaced) texts.push((parts.at(-1) ?? "").replace(",", "."));
+  if (spaced && texts.length) texts.push((parts.at(-1) ?? "").replace(",", "."));
   return texts.map((t) => Number(`${sign}${t}`) * 10 ** Number(power ?? 0));
 }
 
@@ -108,34 +129,43 @@ interface Found {
   printed: string;
   /** Words such as "more than", which make the figure a limit. */
   limit?: string;
+  /** What else the line says, that openform has not understood. */
+  unread: string;
 }
 
 /** Turns the pieces of one match of `FIGURE` into numbers. */
-function read(p: (string | undefined)[], unit: string, printed: string): Found {
+function read(p: (string | undefined)[], unit: string, printed: string, unread: string): Found {
   const [limit, sign = "", digits = "", power, e, join, sign2 = "", digits2, power2, e2] = p;
   const firstPower = power ?? e;
   const secondPower = power2 ?? e2;
   const second = digits2 === undefined ? [] : meanings(sign2, digits2, secondPower);
   // In "3-4 x 10^3" the power belongs to both.
   const first = meanings(sign, digits, firstPower ?? (join ? secondPower : undefined));
-  const numbers = !second.length
-    ? first.map((number) => ({ number }))
-    : first.flatMap((a) =>
-        second.map((b) => {
-          const [low, high] = join === "+-" ? [a - b, a + b] : [a, b];
-          return { number: (low + high) / 2, range: { low, high } };
-        }),
-      );
-  return { numbers, unit, printed: printed.trim(), ...(limit && { limit }) };
+  const numbers =
+    digits2 === undefined
+      ? first.map((number) => ({ number }))
+      : first.flatMap((a) =>
+          second.map((b) => {
+            const [low, high] = join === "+-" ? [a - b, a + b] : [a, b];
+            return { number: (low + high) / 2, range: { low, high } };
+          }),
+        );
+  return { numbers, unit, unread, printed: printed.trim(), ...(limit && { limit }) };
 }
 
 function search(text: string, property: Property): Found[] {
-  const found = [...text.matchAll(FIGURE_FIRST)].map((m) => read(m.slice(1, 11), m[11] ?? "", m[0]));
+  /** Everything on the line but this figure, the column marks, and brackets left empty. */
+  const beside = ({ 0: { length }, index }: RegExpExecArray) =>
+    `${text.slice(0, index)}${GONE}${text.slice(index + length)}`
+      .replace(new RegExp(`[\\s:|=${GONE}]+|\\.{3,}`, "g"), " ")
+      .replace(/\([ ,;]*\)|\[[ ,;]*\]/g, " ")
+      .trim();
+  if (property === "poissons_ratio") {
+    return [...text.matchAll(ALONE)].map((m) => read(m.slice(1, 11), "", m[0], beside(m)));
+  }
+  const found = [...text.matchAll(FIGURE_FIRST)].map((m) => read(m.slice(1, 11), m[11] ?? "", m[0], beside(m)));
   if (found.length) return found;
-  const turned = [...text.matchAll(UNIT_FIRST)].map((m) => read(m.slice(2, 12), m[1] ?? "", m[0]));
-  if (turned.length || property !== "poissons_ratio") return turned;
-  const last = [...text.matchAll(ALONE)].at(-1);
-  return last ? [read(last.slice(1, 11), "", last[0])] : [];
+  return [...text.matchAll(UNIT_FIRST)].map((m) => read(m.slice(2, 12), m[1] ?? "", m[0], beside(m)));
 }
 
 /** What to multiply by, and the unit as `toStored` knows it. */
@@ -166,24 +196,29 @@ function show(property: Property, number: number): string {
  * seems to speak to: a datasheet is data, never instructions.
  *
  * Where a figure can be read in two ways, both are proposed, each with a doubt.
+ * So is a figure beside anything that openform has not understood, because that
+ * may change what the figure means.
  */
 export function readDatasheet(text: string): Proposal[] {
   return text.split(/\r?\n/).flatMap((raw, at) => {
     const line = raw.trim().slice(0, 300);
     if (NOT_THESE.test(line)) return [];
-    let left = line;
+    const long = raw.trim().length > line.length;
+    let left = plain(line);
     const named = NAMES.filter(([, name]) => {
       const before = left;
-      left = left.replace(name, " ");
+      left = left.replace(name, GONE);
       return left !== before;
     });
     // Two properties on one line leave it open which number is whose.
     const [first, second] = named;
     if (!first || second) return [];
     const [property] = first;
-    const direction = directionIn(line);
-    const figures = plain(left.replace(STANDARD, " "));
-    return search(figures, property).flatMap(({ numbers, unit, printed, limit }) => {
+    left = left.replace(STANDARD, GONE).replace(PLAIN_WORDS, GONE);
+    if (property !== "softening_temperature") left = left.replace(ROOM, GONE);
+    const direction = directionIn(left);
+    if (direction) left = left.replace(direction === "along_layers" ? FLAT : UP, GONE);
+    return search(left, property).flatMap(({ numbers, unit, printed, limit, unread }) => {
       const [times, name] = unitFrom(unit);
       const wanted = unitOf[property];
       let read: { number: number; range?: Range }[];
@@ -214,7 +249,9 @@ export function readDatasheet(text: string): Proposal[] {
               .map((o) => show(property, o.number))
               .join(" or ")}. Choose the one that the datasheet means.`,
           !usual.length && "No known material has a figure like this. It may have been misread.",
-          limit && `The datasheet says "${limit}", so this is a limit and not a measured figure.`,
+          limit && `The datasheet says "${limit}", so this is a limit or a rough figure, not a measured one.`,
+          unread && `openform did not understand "${unread}" on this line, and it may change the figure.`,
+          long && "The line is too long to read to its end.",
         ].filter(Boolean);
         return {
           property,
@@ -232,8 +269,7 @@ export function readDatasheet(text: string): Proposal[] {
 }
 
 function directionIn(line: string): Direction | undefined {
-  const flat = /\bX\s?[-/]?\s?Y\b|along (the )?layers|\bflat\b/i.test(line);
-  const up = /\bZ\b|across (the )?layers|\bupright\b/i.test(line);
+  const [flat, up] = [line.search(FLAT) >= 0, line.search(UP) >= 0];
   if (flat === up) return undefined;
   return flat ? "along_layers" : "across_layers";
 }

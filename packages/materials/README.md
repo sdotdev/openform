@@ -13,7 +13,7 @@ What things are made of, and what they weigh. The library has 112 materials: 88 
 | Estimate a print | `printMass(wasm, mesh, settings, material, date)` from `@openform/materials/print`. Pass Manifold after `setup()` |
 | Correct by weighing | `onTheScales(grams, step_g, date, pieces)`, then `measuredCopy(...)` for a solid piece, or put it on a print's record |
 | Use the slicer's figure | `fromTheSlicer(grams, program, date)` |
-| Import a datasheet | `readDatasheet(text)` gives proposals. Show `read_as` beside `line`, and `doubt` when it is set. Then `accept(...)` the ones the user agrees with. One with a doubt needs `settled` as well |
+| Import a datasheet | `readDatasheet(text)` gives proposals. Show `read_as` beside `line`, and `doubt` when it is set. Then `accept(...)` the ones the user agrees with. One with a doubt needs `settled` as well. Anything on the line that was not understood raises a doubt |
 | Check strength | `checkStrength(material, load)`. It gives when the part stays bent, when it breaks, and which comes first. That last one is unknown unless both limits are known. Always show `label`, and show `refused` instead of a result when it is set |
 
 Show the range with every number, and `evidence.source`, `as_printed`, `date`, `licence` and `conditions` when the user asks where it is from. The credits screen must show each source's `credit`, licence and `notice`.

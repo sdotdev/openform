@@ -109,7 +109,15 @@ describe("importing a datasheet", () => {
     ["Tensile strength 40-50 MPa", "45 MPa (40 MPa to 50 MPa)"],
     ["Tensile strength 40 – 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
     ["Tensile strength 40 to 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
-    ["Tensile strength - 50 MPa", "50 MPa"],
+    ["Tensile strength between 40 and 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength from 40 to 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength 45 MPa ± 3 MPa", "45 MPa (42 MPa to 48 MPa)"],
+    ["Tensile strength 40 MPa to 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength at break (ISO 527-1/-2) [MPa]: 45", "45 MPa"],
+    ["Density 1’240 kg/m³", "1240 kg/m³"],
+    ["Density 1'240 kg/m³", "1240 kg/m³"],
+    ["Density 1.24 g/cm³ (ISO 1183, 23 °C)", "1240 kg/m³"],
+    ["Poisson’s ratio 0.35 at 23 °C", "0.35"],
     ["Softening temperature -20 °C", "-20 °C"],
     ["Softening temperature −20 °C", "-20 °C"],
     ["Softening temperature -20 to -10 °C", "-15 °C (-20 °C to -10 °C)"],
@@ -138,10 +146,104 @@ describe("importing a datasheet", () => {
     }
   });
 
-  test("a limit, and a figure that no material has, carry a doubt", () => {
-    expect(readDatasheet("Tensile strength > 50 MPa")[0]?.doubt).toContain("a limit");
+  test.each(["45.5.2", "1,24,5", "1.234,567,8", "12,34.5"])("%s is no number, so it is left out", (digits) => {
+    expect(readDatasheet(`Tensile strength ${digits} MPa`)).toEqual([]);
+    expect(readDatasheet(`Tensile strength 40 to ${digits} MPa`)).toEqual([]);
+  });
+
+  test("a figure that no material has carries a doubt", () => {
     expect(readDatasheet("Density 1240 g/cm³")[0]?.doubt).toContain("misread");
     expect(readDatasheet("Tensile strength -20 MPa")[0]?.doubt).toContain("misread");
+  });
+
+  /** Nothing on this line may be accepted unless the user settles it. */
+  const doubted = (line: string) => {
+    for (const p of readDatasheet(line)) {
+      expect(p.doubt, `${line} as ${p.read_as}`).toBeTruthy();
+      expect(() => accept(p, { title: "x", date: today }, today)).toThrow("settle this first");
+    }
+  };
+
+  test.each(
+    ["≥", "≤", "⩾", "⩽", ">", "<", ">=", "min", "min.", "max", "minimum", "maximum"].concat([
+      "not less than",
+      "no more than",
+      "at least",
+      "at most",
+      "up to",
+      "approx.",
+      "~",
+      "≈",
+    ]),
+  )("a limit is never a plain figure: %s", (word) => {
+    for (const line of [`${word} 45 MPa`, `${word}45 MPa`, `45 MPa ${word}`, `MPa ${word} 45`, `${word} MPa 45`]) {
+      doubted(`Tensile strength ${line}`);
+    }
+    expect(readDatasheet(`Tensile strength ${word} 45 MPa`)[0]?.doubt).toMatch(/a limit/);
+  });
+
+  test.each([
+    "Tensile modulus (10³ MPa) 3.5",
+    "Tensile modulus x10³ MPa 3.5",
+    "Tensile modulus 3.5 x 103 MPa",
+    "Tensile strength 40 / 50 MPa",
+    "Tensile strength 40 and 50 MPa",
+    "Tensile strength 45 MPa ± 5 %",
+    "Tensile strength 45 MPa 6500 psi",
+    "Tensile strength XY 45 / Z 30 MPa",
+    "Tensile strength 45 MPa at 80 °C",
+    "Tensile strength - 50 MPa",
+    "Softening temperature - 20 °C",
+    "Heat deflection temperature 95 °C at 0.45 MPa",
+    "Apparent density 0.55 g/cm³",
+    "Density of the pellets 0.55 g/cm³",
+    `Tensile strength 45 MPa ${" ".repeat(300)} dry`,
+  ])("a figure beside something not understood is found, with a doubt: %s", (line) => {
+    expect(readDatasheet(line).length).toBeGreaterThan(0);
+    doubted(line);
+  });
+
+  test("any unknown word or mark, wherever it stands, raises a doubt", () => {
+    const marks = Array.from({ length: 0x24f - 0x21 }, (_, k) => String.fromCodePoint(0x21 + k)).concat(
+      [..."–—−‐…•†‡′″‰→≠≡∓√∞∆Ωπρσεµ½¼²³⁻⁰₂℃％＞＜≧≦ー中"],
+      [
+        "dry",
+        "wet",
+        "typ",
+        "ca",
+        "abc",
+        "N",
+        "factor",
+        "x 2",
+        "10^3",
+        "10³",
+        "×10³",
+        "1000",
+        "0.5",
+        "kilo",
+        "k",
+        "GF30",
+      ],
+    );
+    /** Marks between columns say nothing, neither do these spaces, and Z is a direction. */
+    const silent = /^[\szZ:|=\u0085\u00ad]$/;
+    for (const mark of marks) {
+      if (silent.test(mark)) continue;
+      for (const [a, b] of [
+        ["Tensile strength ", " 45 MPa"],
+        ["Tensile strength ", " MPa 45"],
+        ["Tensile strength 45 ", " MPa"],
+        ["Tensile strength MPa ", " 45"],
+        ["Tensile strength 45 MPa ", ""],
+        ["", " Tensile strength 45 MPa"],
+      ]) {
+        doubted(`${a}${mark}${b}`);
+      }
+      // Straight against the figure, a mark may be part of it. It still may not vanish.
+      for (const line of [`Tensile strength ${mark}45 MPa`, `Tensile strength 45${mark} MPa`]) {
+        if (!/^[\d'.,-]+$/.test(mark)) doubted(line);
+      }
+    }
   });
 
   test("a range stays a range on record", () => {

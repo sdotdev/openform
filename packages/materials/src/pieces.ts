@@ -40,7 +40,9 @@ export function checkPieces(groups: Triangle[][], touching: number): void {
 }
 
 const overlap = () =>
-  new Error("Two lumps of the shape overlap, so it cannot be weighed. Join them into one in the CAD model.");
+  new Error(
+    "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model.",
+  );
 
 function measure(triangles: Triangle[]): Piece {
   const low: Point = [Infinity, Infinity, Infinity];
