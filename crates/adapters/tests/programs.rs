@@ -423,6 +423,15 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                 let case = format!("{step} {windows}: {end:?} {tools:?} {asked:?}");
                 assert_eq!(end.outcome, TurnOutcome::Completed, "{case}");
                 let now = fs::read_to_string(work.join("a.txt")).unwrap_or_default();
+                // Where its sandbox does not work, as on GitHub's Ubuntu, Codex
+                // 0.180.0 asks once more for other changes, but gives up on
+                // deleting. Then the user must see that it failed.
+                let gave_up = cfg!(target_os = "linux")
+                    && title == "Delete"
+                    && tools
+                        .values()
+                        .any(|outcome| *outcome == ToolOutcome::Failed);
+                let after = if gave_up { start } else { after };
                 assert_eq!(now.replace('\r', ""), after, "{case}");
             }
         }
