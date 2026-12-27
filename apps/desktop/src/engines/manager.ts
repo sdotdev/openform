@@ -53,11 +53,15 @@ async function ask(command: Command) {
   return reply.answer;
 }
 
+let asked = 0;
+
 /** Reads the engines, and goes on reading while one downloads. */
 async function refresh() {
   clearTimeout(again);
+  const mine = ++asked;
   const answer = await ask({ command: "read_engines" });
-  if (answer.answer !== "engines") return;
+  // An answer that comes after a later question is out of date.
+  if (mine !== asked || answer.answer !== "engines") return;
   engines = {
     cacheBytes: answer.value.cache_bytes,
     list: answer.value.list.map(({ download_bytes, installed_bytes, received_bytes, problem, ...engine }) => ({
