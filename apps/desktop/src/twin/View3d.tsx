@@ -38,15 +38,22 @@ export function View3d() {
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
-  // By its value: every reading of the project gives a new list. A canvas whose
-  // view was taken down cannot be drawn on again, so another way up gets a new one.
-  const up = JSON.stringify(project.manifest.up ?? [0, 1, 0]);
+  // Its figures, because every reading of the project gives a new list. A canvas
+  // whose view was taken down cannot draw again, so another way up gets a new one.
+  const up = (project.manifest.up ?? [0, 1, 0]).join(" ");
 
   useEffect(() => {
     if (!canvas.current || !pixel.current || !labels.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, labels.current, JSON.parse(up), setLost, setSizes);
+      made = new View(
+        canvas.current,
+        pixel.current,
+        labels.current,
+        up.split(" ").map(Number) as [number, number, number],
+        setLost,
+        setSizes,
+      );
     } catch {
       setFailed(true);
       return;
@@ -64,10 +71,10 @@ export function View3d() {
   }, [up]);
 
   const { shapes } = state;
-  // A change that somebody looks at before saying yes to it.
-  const { preview } = useFixes(store).state;
   const meshes = useMeshes();
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
+  // A change that somebody looks at before saying yes to it.
+  const { preview } = useFixes(store).state;
   useEffect(() => {
     if (!view) return;
     const colour = (partId: string) => {
