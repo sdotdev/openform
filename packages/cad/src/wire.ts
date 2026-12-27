@@ -1,4 +1,6 @@
 // What the page and the CAD worker say to each other.
+import type { Geometry } from "@openform/contracts";
+import type { ContactPieces } from "@openform/materials/contact";
 
 /** Every job says all it needs, because the worker may have been stopped since the last one. */
 export interface Jobs {
@@ -7,11 +9,58 @@ export interface Jobs {
    * `unit_mm` is how many mm one unit of the file is, for a file that does not say.
    */
   open: { ask: { bytes: Uint8Array; unit_mm?: number }; answer: Opened };
+  /** Makes everything that the app needs of one part. */
+  make: { ask: { bytes: Uint8Array; unit_mm?: number } & MakeOptions; answer: Made };
 }
 
 export type JobName = keyof Jobs;
 export type Job = { [N in JobName]: { job: N } & Jobs[N]["ask"] }[JobName];
 export type Result<N extends JobName> = Jobs[N]["answer"];
+
+export interface MakeOptions {
+  /** Which bodies belong to the part, by their place in `Opened.bodies`. All of them when left out. */
+  bodies?: number[];
+  /** Today, as 2026-12-31, for the evidence of the figures. */
+  date: string;
+  /** How far the triangles to draw may be from the true surface, in mm, and how far they may turn from one to the next, in radians. */
+  view?: { mesh_mm?: number; turn?: number };
+  /** As `contactPieces` takes it. */
+  contact?: { within_mm?: number; mesh_mm?: number; most?: number };
+}
+
+/** The options with every choice made. */
+export interface Chosen {
+  bodies: number[];
+  date: string;
+  view: { mesh_mm: number; turn: number };
+  contact: { within_mm: number; mesh_mm: number; most: number };
+}
+
+/** All of it is in the space of the file, in mm. */
+export interface Made {
+  /** The file that it was made from, by its SHA-256, and what made it. The same file, options and tool give the same shapes. */
+  from: { sha256: string; unit_mm: number; tool: { name: string; version: string }; options: Chosen };
+  view: View;
+  contact: ({ state: "known" } & ContactPieces) | { state: "unknown"; reason: string };
+  /** For the part's record. */
+  geometry: Geometry;
+  /** What to tell the user, in sentences that are ready to show. */
+  notes: string[];
+}
+
+/** Triangles to draw. */
+export interface View {
+  /** x, y and z of each corner, in mm. */
+  positions: Float32Array;
+  /** The way out of the surface at each corner. Null means that each triangle is flat, as in STL. */
+  normals: Float32Array | null;
+  /** Three corners for each triangle, seen anticlockwise from outside. */
+  triangles: Uint32Array;
+  /** Which triangles have which colour, in order. `null` means that the file gives none. */
+  colours: { triangles: number; colour: string | null }[];
+  /** How far they may be from the true surface. Null when the file does not say, as with STL. */
+  mesh_mm: number | null;
+}
 
 export interface Unit {
   name: string;

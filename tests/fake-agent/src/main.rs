@@ -2,6 +2,9 @@
 //! app-server (`openform-fake-agent app-server`) or as an ACP agent
 //! (`openform-fake-agent acp`), and plays a script for each prompt.
 
+// A tool for tests, never part of the app, so it does not ask the gate.
+#![allow(clippy::disallowed_methods)]
+
 mod acp;
 mod codex;
 mod host;

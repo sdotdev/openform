@@ -21,6 +21,7 @@ use ts_rs::TS;
 
 use crate::id::ArtifactId;
 use crate::kinds::ChangedBy;
+use crate::obeyed;
 use crate::path::ProjectPath;
 use crate::record::{RecordField, RecordRef, Revision};
 
@@ -144,6 +145,11 @@ pub enum BadArtifact {
     SameSource(u32),
     #[error("\"{0}\" is where openform keeps its own records. Choose another place for this file")]
     RecordPath(ProjectPath),
+    #[error("nobody may save a result at \"{path}\". {why} Choose another place for this file")]
+    Obeyed {
+        path: ProjectPath,
+        why: &'static str,
+    },
     #[error("version {version} has two files at {path}")]
     SamePath { version: u32, path: ProjectPath },
 }
@@ -184,6 +190,12 @@ impl Artifact {
             for StoredFile { path, sha256, .. } in &version.files {
                 if path.is_a_records() {
                     return Err(BadArtifact::RecordPath(path.clone()));
+                }
+                if let Some(why) = obeyed::why(path.as_str()) {
+                    return Err(BadArtifact::Obeyed {
+                        path: path.clone(),
+                        why,
+                    });
                 }
                 if !paths.insert(path.folded()) {
                     return Err(BadArtifact::SamePath {

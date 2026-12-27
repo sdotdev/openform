@@ -1,6 +1,6 @@
 import type { Manifold, ManifoldToplevel } from "manifold-3d";
-import type { Mesh, Point } from "./mesh";
-import { measureSolid } from "./solid";
+import type { Mesh, Point } from "./mesh.ts";
+import { measureSolid } from "./solid.ts";
 
 export interface ContactPieces {
   /** The corners of each piece. Together the pieces cover the whole part. The twin wraps each in a solid without dents. */

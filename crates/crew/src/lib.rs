@@ -17,6 +17,8 @@ mod leave_out;
 mod merge;
 mod records;
 #[cfg(test)]
+// Only for tests, which start git and this test program itself.
+#[allow(clippy::disallowed_methods)]
 mod tests;
 mod text;
 mod tree;

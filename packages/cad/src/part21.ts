@@ -21,6 +21,8 @@ export interface Part21 {
   entities: Map<number, Entity>;
   /** How many there are of each kind that was asked for. */
   counts: Map<string, number>;
+  /** Which one in the file each face is, by its number. There are too many to keep whole. */
+  faces: Map<number, number>;
 }
 
 const [QUOTE, SEMICOLON, SLASH, STAR, HASH, OPEN, EQUALS] = [39, 59, 47, 42, 35, 40, 61];
@@ -38,7 +40,7 @@ export function isPart21(bytes: Uint8Array): boolean {
 const latin = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 
 export function readPart21(bytes: Uint8Array, keep: ReadonlySet<string>, count: ReadonlySet<string>): Part21 {
-  const found: Part21 = { schema: "", entities: new Map(), counts: new Map() };
+  const found: Part21 = { schema: "", entities: new Map(), counts: new Map(), faces: new Map() };
   const text = decoder(bytes);
   let place = 0;
   for (const [from, to] of statements(bytes)) {
@@ -61,6 +63,7 @@ export function readPart21(bytes: Uint8Array, keep: ReadonlySet<string>, count: 
     while (at < to && bytes[at] !== OPEN) at++;
     if (at > start) {
       const kind = at - start < 100 ? latin(bytes.subarray(start, at)).trim().toUpperCase() : "";
+      if (kind === "ADVANCED_FACE" || kind === "FACE_SURFACE") found.faces.set(id, place);
       if (count.has(kind)) found.counts.set(kind, (found.counts.get(kind) ?? 0) + 1);
       if (keep.has(kind) && to - at < LONGEST) {
         const values = valuesOf(text(at, to))?.[0];

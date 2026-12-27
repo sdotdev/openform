@@ -191,13 +191,38 @@ fn looks_like_a_copy(file: String, original: &str) -> Notice {
 fn stray(path: &str, bytes: &[u8]) -> Option<Notice> {
     let (list, name) = path.split_once('/')?;
     let whole: Json = parse(bytes).ok()?;
+    let records = |fields: &[&str]| fields.iter().any(|f| !whole[*f].is_null());
     match whole["id"].as_str() {
+        // It has the right name, but nothing that such a record holds.
+        Some(id) if name.strip_suffix(".json")? == id && !records(holds(list)) => {
+            Some(Notice::LeftOut {
+                file: path.into(),
+                why: "It holds nothing that openform's records there do. If it is your own file, keep it in another folder.".into(),
+            })
+        }
         Some(id) if name.strip_suffix(".json")? == id => None,
         Some(id) => Some(looks_like_a_copy(path.into(), &format!("{list}/{id}.json"))),
         None => Some(Notice::LeftOut {
             file: path.into(),
             why: "It has no id, so it is not one of openform's records. If it is your own file, keep it in another folder.".into(),
         }),
+    }
+}
+
+/// What every record in a folder holds, apart from an id and a name.
+fn holds(list: &str) -> &'static [&'static str] {
+    match list {
+        "parts" => &["count", "mass", "pins", "settings"],
+        "materials" => &["family", "properties"],
+        "requirements" => &["text", "priority"],
+        "tasks" => &["title", "detail", "state", "done_when"],
+        "instances" => &["part_id", "place", "held"],
+        "joints" => &["parent", "child", "moves"],
+        "wires" => &["from", "to", "colour"],
+        "friction" => &["materials", "at_rest", "sliding"],
+        "simulations" => &["boards", "start", "contact", "inputs", "seconds"],
+        "artifacts" => &["kind", "versions"],
+        _ => &[],
     }
 }
 
@@ -523,5 +548,24 @@ pub mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/projects")
             .join(version)
+    }
+
+    /// A real record that lost one of its fields must still be named as damaged.
+    #[test]
+    fn a_record_is_known_by_more_than_one_field() {
+        for list in RECORD_FOLDERS {
+            let mut count = 0;
+            for entry in fs::read_dir(fixture("v2").join(list)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_none_or(|e| e != "json") {
+                    continue;
+                }
+                count += 1;
+                let whole: Json = parse(&fs::read(&path).unwrap()).unwrap();
+                let held = holds(list).iter().filter(|f| !whole[**f].is_null());
+                assert_eq!(held.count(), holds(list).len(), "{path:?}");
+            }
+            assert!(count > 0, "{list}");
+        }
     }
 }

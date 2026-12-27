@@ -198,7 +198,7 @@ pub enum BadEvent {
     Missing { kind: &'static str, field: Field },
     #[error("{kind} belongs in the app stream, but it names a project")]
     AppEventInProject { kind: &'static str },
-    #[error("{kind} comes from openform alone, and this one names an agent or a provider")]
+    #[error("{kind} is about a whole run, and this one names a part of it or a provider")]
     NotFromTheCore { kind: &'static str },
     #[error("a run cannot end as `model_refused`, which is about one turn")]
     RunRefused,
@@ -269,7 +269,10 @@ fn check(context: &Context, body: &Body) -> Result<StreamId, BadEvent> {
     }
     let outside = context.provider_key.is_some()
         || context.session_id.is_some()
-        || context.agent_id.is_some();
+        || context.agent_id.is_some()
+        || context.turn_id.is_some()
+        || context.task_id.is_some()
+        || context.attempt_id.is_some();
     if body.is_core_only() && outside {
         return Err(BadEvent::NotFromTheCore { kind });
     }

@@ -1,6 +1,6 @@
 // Finds where moving pieces touch. Rapier measures the distance between two shapes, and this file decides where to measure.
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { Contact, Joint, JointId } from "@openform/contracts";
+import type { Contact, InstanceId, Joint, JointId, PartId } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
 import { add, after, dot, length, minus, type Pose, scale, type Turn, turnBy, type Vector } from "./space.ts";
 
@@ -12,6 +12,17 @@ export type Solid =
 
 /** The solids of each part, by part id. */
 export type Shapes = Record<string, Solid[]>;
+
+/**
+ * How far the solids of a part are from its real shape, as `contactPieces` in
+ * the materials package gives it.
+ */
+export interface Closeness {
+  /** No solid reaches further than this past the part. It makes contact seem early. */
+  past_mm: number;
+  /** How far the part's surface may lie outside its solids. It makes contact seem late. */
+  mesh_mm: number;
+}
 
 export interface Touch {
   /** The two pieces, in order of id. */
@@ -37,6 +48,13 @@ const STEP = 0.01;
 const NOISE = 1e-5;
 /** Rapier is asked for distances up to this. */
 const FAR = 1e6;
+
+/**
+ * The most that a part's solids may be off, in mm, before its contacts count as
+ * not to be trusted. A home 3D printer is about this far off too. The figure is
+ * openform's own.
+ */
+const CLOSE = 0.2;
 
 interface Body {
   shape: RAPIER.Shape;
@@ -204,17 +222,38 @@ export function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { dista
   return { distance: best.distance, at: best.at };
 }
 
+/** What to say about a piece whose solids are not close enough to trust, or not known to be. */
+function howFarOff(name: string, close: Closeness | undefined): string | undefined {
+  if (!close) {
+    return `Nobody knows how close the shape that openform uses for ${name} is to the real one. So its contacts are not sure, and neither is that it touches nothing.`;
+  }
+  const { past_mm: past, mesh_mm: mesh } = close;
+  if (![past, mesh].every((mm) => Number.isFinite(mm) && mm >= 0)) {
+    throw new Error(`How far the shape of ${name} is off must be 0 mm or more. Work out its contact shape again.`);
+  }
+  const mm = (n: number) => `${Number(n.toPrecision(2))} mm`;
+  const how = [
+    ...(past > CLOSE ? [`reaches up to ${mm(past)} past the real one, so a touch can be false or too early`] : []),
+    ...(mesh > CLOSE ? [`leaves out up to ${mm(mesh)} of the real one, so a touch can be missed or too late`] : []),
+  ];
+  if (how.length === 0) return undefined;
+  return `Do not trust the contacts of ${name}, or that it touches nothing. The shape that openform uses for it ${how.join(", and ")}. Check this by hand, or give the part a simpler shape.`;
+}
+
 export class Contacts {
   readonly #mechanism: Mechanism;
   readonly #mode: Contact;
   /** The pairs that each joint can change, with the piece that it moves first. */
   readonly #moved = new Map<JointId, { pair: Pair; mover: 0 | 1 }[]>();
   readonly #pairs: Pair[] = [];
+  /** Pieces that may touch something without the twin seeing it as it is. */
+  readonly unsure: InstanceId[] = [];
 
   constructor(
     mechanism: Mechanism,
     pieces: { id: string; name: string; part: string }[],
     shapes: Shapes,
+    closeness: Record<PartId, Closeness>,
     mode: Contact,
     limits: Set<string>,
   ) {
@@ -224,8 +263,11 @@ export class Contacts {
     const shaped = [];
     const placed = new Set(mechanism.placed());
     for (const piece of pieces) {
-      if (!placed.has(piece.id)) continue;
       const solids = shapes[piece.part];
+      const off = solids?.length ? howFarOff(piece.name, closeness[piece.part]) : undefined;
+      if (off !== undefined) limits.add(off);
+      if (off !== undefined || !solids?.length || !placed.has(piece.id)) this.unsure.push(piece.id);
+      if (!placed.has(piece.id)) continue;
       if (!solids || solids.length === 0) {
         limits.add(`${piece.name} has no shape, so whether anything touches it is not checked.`);
         continue;

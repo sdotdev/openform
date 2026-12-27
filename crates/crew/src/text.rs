@@ -171,6 +171,8 @@ fn changes(old: &[&str], new: &[&str]) -> Vec<Change> {
 }
 
 #[cfg(test)]
+// Only for tests, which start git and this test program itself.
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
 
