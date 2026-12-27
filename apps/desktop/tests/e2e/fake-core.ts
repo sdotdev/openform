@@ -188,6 +188,29 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "read_result":
+          case "read_shapes": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that gives firmware or shapes.
+            const given = (window as any).openformSupply;
+            if (request.command === "read_shapes") {
+              const shapes = Object.entries(given?.shapes ?? {}).map(([part_id, solids]) => ({
+                part_id,
+                shape:
+                  typeof solids === "string"
+                    ? { read: "failed", why: solids }
+                    : {
+                        read: "done",
+                        result: { artifact_id: `shape-${part_id}`, version: 1 },
+                        solids,
+                        ...(!given?.rough?.includes(part_id) && { past_mm: 0.02, mesh_mm: 0.02 }),
+                      },
+              }));
+              return done({ answer: "shapes", value: shapes });
+            }
+            if (given?.broken || !given?.hex)
+              return failed({ code: "damaged", message: given?.broken ?? "There is no firmware.", next_step: "" });
+            return done({ answer: "file", value: { as: "text", content: given.hex } });
+          }
           case "close_project":
             return done({ answer: "done" });
           case "read_events":

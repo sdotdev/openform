@@ -71,6 +71,8 @@ A plain motor is part of the circuit: a resistance behind the voltage that it ma
 
 `tests/load.test.ts` compares this with calculations by hand. Each servo and motor is checked 1% below and 1% above its calculated stall load. Its parts are made up.
 
+`tests/real-view.test.ts` weighs an arm from its CAD shape with `weighParts` and runs it 1% below and 1% above its stall load. It keeps both runs in `tests/files/stall.json`, and `tests/app/specs/stall.spec.mjs` runs the same two inside the real app.
+
 ## What nobody knows
 
 A figure that is not known is never filled in. The run goes on, and `problems` or `limits` says what cannot be told without it. A light is then `lit: "unknown"`, and a current or speed is absent. Without the mass or the centre of a piece, its motor moves as if nothing were attached, and stall is not checked. Without a friction or an efficiency, `effort.sure` is false, and the motor needs at least that much. `frame.estimates` names the figures that are only somebody's estimate, so that the screen can mark what rests on them. `tests/every-figure.test.ts` checks this for every figure that a run uses. A figure in a wrong unit, or below zero where that cannot be, stops the run with a message.

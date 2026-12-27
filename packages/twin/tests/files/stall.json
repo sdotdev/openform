@@ -1,0 +1,2298 @@
+{
+  "lifts": {
+    "project": {
+      "manifest": {
+        "schema_version": 2,
+        "id": "desk-arm",
+        "name": "Größe – desk arm",
+        "created_at": "2026-12-27T04:00:00Z",
+        "up": [0, 1, 0]
+      },
+      "brief": "# Desk arm\n\nHolds a lamp, and *moves* it. Costs less than 30 €.\n",
+      "parts": [
+        {
+          "id": "uno",
+          "name": "uno",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "d0",
+              "label": "D0",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d1",
+              "label": "D1",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d2",
+              "label": "D2",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d3",
+              "label": "D3",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d4",
+              "label": "D4",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d5",
+              "label": "D5",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d6",
+              "label": "D6",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d7",
+              "label": "D7",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d8",
+              "label": "D8",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d9",
+              "label": "D9",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d10",
+              "label": "D10",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d11",
+              "label": "D11",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d12",
+              "label": "D12",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d13",
+              "label": "D13",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a0",
+              "label": "A0",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a1",
+              "label": "A1",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a2",
+              "label": "A2",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a3",
+              "label": "A3",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a4",
+              "label": "A4",
+              "role": "input_or_output",
+              "can": ["analog_in", "i2c_data"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a5",
+              "label": "A5",
+              "role": "input_or_output",
+              "can": ["analog_in", "i2c_clock"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "5v",
+              "label": "5V",
+              "role": "source",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.4,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "gnd-1",
+              "label": "GND-1",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "gnd-2",
+              "label": "GND-2",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [["gnd-1", "gnd-2"]],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "uno-r3"
+        },
+        {
+          "id": "button",
+          "name": "button",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "a1",
+              "label": "A1",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a2",
+              "label": "A2",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "b1",
+              "label": "B1",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "b2",
+              "label": "B2",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [["a1", "a2"], ["b1", "b2"]],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "push-button"
+        },
+        {
+          "id": "servo",
+          "name": "servo",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "signal",
+              "label": "SIGNAL",
+              "role": "input",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "range": { "low": 2.5, "high": 5.5 },
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "power",
+              "label": "POWER",
+              "role": "supply",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "range": { "low": 4.8, "high": 6 },
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "ground",
+              "label": "GROUND",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "servo",
+          "actuator": {
+            "moves": "turns",
+            "control": {
+              "control": "pulse",
+              "shortest": {
+                "state": "known",
+                "number": 0.000544,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "position_at_shortest": {
+                "state": "known",
+                "number": 0,
+                "unit": "deg",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest": {
+                "state": "known",
+                "number": 0.0024,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "position_at_longest": {
+                "state": "known",
+                "number": 180,
+                "unit": "deg",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "shortest_accepted": {
+                "state": "known",
+                "number": 0.0004,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest_accepted": {
+                "state": "known",
+                "number": 0.0026,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest_gap": {
+                "state": "known",
+                "number": 0.1,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "dead_band": {
+                "state": "known",
+                "number": 0.000005,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              }
+            },
+            "ratings": [
+              {
+                "volts": {
+                  "state": "known",
+                  "number": 5,
+                  "unit": "V",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "stall_strength": {
+                  "state": "known",
+                  "number": 17.115350111999998,
+                  "unit": "N*mm",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "free_speed": {
+                  "state": "known",
+                  "number": 600,
+                  "unit": "deg/s",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "free_amps": {
+                  "state": "known",
+                  "number": 0.1,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "stall_amps": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "idle_amps": {
+                  "state": "known",
+                  "number": 0.01,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                }
+              }
+            ],
+            "inertia": { "state": "unknown", "reason": "Left out for the test." }
+          }
+        },
+        {
+          "id": "base",
+          "name": "base",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {}
+        },
+        {
+          "id": "arm",
+          "name": "arm",
+          "count": 9,
+          "mass": {
+            "from": "calculated",
+            "material_id": "test",
+            "process": { "process": "solid" },
+            "geometry": {
+              "volume": {
+                "state": "known",
+                "number": 23040,
+                "unit": "mm3",
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              },
+              "centre": {
+                "state": "known",
+                "at_mm": [60, 0, 0],
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              },
+              "volume_inertia": {
+                "state": "known",
+                "moments": [768000, 28139520, 27924480],
+                "products": [0, 0, 0],
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              }
+            },
+            "masses": []
+          },
+          "pins": [],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {}
+        }
+      ],
+      "materials": [
+        {
+          "id": "test",
+          "name": "Made up",
+          "family": "metal",
+          "properties": {
+            "density": [
+              {
+                "value": {
+                  "state": "known",
+                  "number": 0.00000125,
+                  "unit": "kg/mm3",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "requirements": [{ "id": "r1", "text": "Lifts 200 g", "priority": "must" }],
+      "tasks": [
+        {
+          "id": "t1",
+          "title": "Clear the lid",
+          "detail": "",
+          "state": "accepted",
+          "waits_for": [],
+          "requirements": ["r1"],
+          "discipline": "mechanical",
+          "done_when": [
+            { "text": "The lid clears the arm by 1 mm at every angle.", "checked_by": { "by": "reviewer" } }
+          ]
+        },
+        {
+          "id": "t2",
+          "title": "Test the lift",
+          "detail": "At full reach.",
+          "state": "queued",
+          "waits_for": ["t1"],
+          "requirements": ["r1"],
+          "done_when": [
+            {
+              "text": "The motion test passes.",
+              "checked_by": { "by": "command", "program": "openform-check", "arguments": ["motion"] }
+            },
+            { "text": "It looks right.", "checked_by": { "by": "user" } }
+          ],
+          "budget": { "money": { "millionths": 2000000, "currency": "USD" }, "minutes": 30 }
+        }
+      ],
+      "instances": [
+        {
+          "id": "uno",
+          "part_id": "uno",
+          "name": "uno",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "button",
+          "part_id": "button",
+          "name": "button",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "servo",
+          "part_id": "servo",
+          "name": "servo",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "base",
+          "part_id": "base",
+          "name": "base",
+          "place": { "state": "known", "at_mm": [0, 0, 0], "turn": [0, 0, 0, 1] },
+          "held": false
+        },
+        {
+          "id": "arm",
+          "part_id": "arm",
+          "name": "arm",
+          "place": { "state": "known", "at_mm": [0, 60, 0], "turn": [0, 0, 0, 1] },
+          "held": false
+        }
+      ],
+      "joints": [
+        {
+          "id": "shoulder",
+          "name": "shoulder",
+          "parent": "base",
+          "child": "arm",
+          "moves": {
+            "motion": "turns",
+            "about_mm": [0, 60, 0],
+            "axis": [0, 0, 1],
+            "lowest": {
+              "state": "known",
+              "number": 0,
+              "unit": "deg",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "highest": {
+              "state": "known",
+              "number": 180,
+              "unit": "deg",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "friction": {
+              "state": "known",
+              "number": 0,
+              "unit": "N*mm",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "to_start": {
+              "state": "known",
+              "number": 0,
+              "unit": "N*mm",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            }
+          },
+          "driven_by": {
+            "motor": "servo",
+            "ratio": 1,
+            "offset": 0,
+            "efficiency": {
+              "state": "known",
+              "number": 1,
+              "unit": "1",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            }
+          }
+        }
+      ],
+      "wires": [
+        {
+          "id": "w0",
+          "from": { "instance_id": "uno", "pin_id": "d9" },
+          "to": { "instance_id": "servo", "pin_id": "signal" }
+        },
+        {
+          "id": "w1",
+          "from": { "instance_id": "uno", "pin_id": "5v" },
+          "to": { "instance_id": "servo", "pin_id": "power" }
+        },
+        {
+          "id": "w2",
+          "from": { "instance_id": "uno", "pin_id": "gnd-1" },
+          "to": { "instance_id": "servo", "pin_id": "ground" }
+        },
+        {
+          "id": "w3",
+          "from": { "instance_id": "uno", "pin_id": "d2" },
+          "to": { "instance_id": "button", "pin_id": "a1" }
+        },
+        {
+          "id": "w4",
+          "from": { "instance_id": "button", "pin_id": "b1" },
+          "to": { "instance_id": "uno", "pin_id": "gnd-1" }
+        }
+      ],
+      "friction": [
+        {
+          "id": "al-on-pla",
+          "materials": ["al-6061", "pla"],
+          "at_rest": [
+            {
+              "state": "known",
+              "number": 0.3,
+              "unit": "1",
+              "range": { "low": 0.2, "high": 0.4 },
+              "evidence": {
+                "supplied_by": "agent",
+                "obtained": "estimate",
+                "source": "A guess, to be measured",
+                "date": "2026-12-24"
+              }
+            }
+          ],
+          "sliding": []
+        }
+      ],
+      "simulations": [
+        {
+          "id": "press",
+          "name": "Hold the button for a second",
+          "boards": [{ "instance_id": "board", "firmware": { "artifact_id": "firmware", "version": 1 } }],
+          "start": [{ "joint_id": "shoulder-turn", "position": 0 }],
+          "contact": "is_reported",
+          "inputs": [
+            { "at_seconds": 0.5, "input": { "input": "press", "instance_id": "button" } },
+            { "at_seconds": 1.5, "input": { "input": "let_go", "instance_id": "button" } }
+          ],
+          "seconds": 3
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "firmware",
+          "name": "Arm firmware",
+          "kind": "firmware",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T10:05:00Z",
+              "made_by": { "who": "openform" },
+              "tool": { "name": "arduino:avr, with Servo 1.3.0", "version": "1.8.6" },
+              "sources": [
+                {
+                  "source": { "from": "artifact", "artifact_id": "sketch" },
+                  "revision": "80a12ef8e3bab787ceda53e9a3cab41895555e02eb924d095ea075816fb798c3"
+                }
+              ],
+              "files": [
+                {
+                  "path": "firmware/arm.hex",
+                  "bytes": 5592,
+                  "sha256": "9eb974ff0a4717e175074a5c14d5efb6a4a48a7d0a29dcbf5144739453b312a1"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "parts-list",
+          "name": "Parts list",
+          "kind": "parts_list",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T11:00:00Z",
+              "made_by": { "who": "openform" },
+              "tool": { "name": "openform", "version": "0.1.0" },
+              "sources": [
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "arm" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "base" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "board" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "button" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "lid" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "light" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "resistor" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "servo" }, "fields": ["count"] },
+                  "revision": "7dc24029c919d7d6fbcc60c9ef21d0b4"
+                }
+              ],
+              "files": [
+                {
+                  "path": "reports/parts.md",
+                  "bytes": 166,
+                  "sha256": "9ff93b960ae3dc61e6ee04cce11e3bcab0090508f91179d3f1f744a9b147a0da"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "reach",
+          "name": "Reach of the shoulder",
+          "kind": "test_report",
+          "about": { "record": "joint", "id": "shoulder-turn" },
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T12:00:00Z",
+              "made_by": { "who": "agent", "agent_id": "ravi" },
+              "sources": [
+                {
+                  "source": {
+                    "from": "record",
+                    "target": { "record": "joint", "id": "shoulder-turn" },
+                    "fields": ["moves", "driven_by"]
+                  },
+                  "revision": "27c4896a5d990b016d414e6c97c5858e"
+                },
+                {
+                  "source": { "from": "artifact", "artifact_id": "firmware" },
+                  "revision": "de3382ccdd5a77e5ca4af5bacb2bc58a0409d4a75e279b140ae911b6d3aae2bf"
+                }
+              ],
+              "files": [
+                {
+                  "path": "reports/reach.md",
+                  "bytes": 94,
+                  "sha256": "131f167ec0ac79c8c68813cd4d140935c8892b9ec7a106edffb28733edafc145"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sketch",
+          "name": "Arm sketch",
+          "kind": "sketch",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-24T10:00:00Z",
+              "made_by": { "who": "agent", "agent_id": "mara" },
+              "sources": [],
+              "files": [
+                {
+                  "path": "firmware/arm.ino",
+                  "bytes": 215,
+                  "sha256": "7f2efcd41e43bc9c50d6b70ce7c72724d02b627dd0bc78362171e8c26147bfa5"
+                }
+              ]
+            },
+            {
+              "version": 2,
+              "made_at": "2026-12-25T10:00:00Z",
+              "made_by": { "who": "user" },
+              "sources": [],
+              "files": [
+                {
+                  "path": "firmware/arm.ino",
+                  "bytes": 281,
+                  "sha256": "f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "simulation": {
+      "id": "test",
+      "name": "Test",
+      "boards": [{ "instance_id": "uno", "firmware": { "artifact_id": "firmware", "version": 1 } }],
+      "start": [],
+      "contact": "is_reported",
+      "inputs": [{ "at_seconds": 0.5, "input": { "input": "press", "instance_id": "button" } }],
+      "seconds": 6,
+      "up": [0, 1, 0]
+    },
+    "firmware": {
+      "uno": ":100000000C9462000C948A000C948A000C948A0070\n:100010000C948A000C948A000C948A000C948A0038\n:100020000C948A000C948A000C948A000C9482012F\n:100030000C948A000C948A000C948A000C948A0018\n:100040000C9438010C948A000C948A000C948A0059\n:100050000C948A000C948A000C948A000C948A00F8\n:100060000C948A000C948A000000000024002700F1\n:100070002A0000000000250028002B0000000000DE\n:1000800023002600290004040404040404040202DA\n:100090000202020203030303030301020408102007\n:1000A0004080010204081020010204081020000012\n:1000B0000008000201000003040700000000000027\n:1000C0000000640311241FBECFEFD8E0DEBFCDBF18\n:1000D00011E0A0E0B1E0ECEEF7E002C005900D9277\n:1000E000A030B107D9F721E0A0E0B1E001C01D9236\n:1000F000A233B207E1F710E0C2E6D0E004C02197D6\n:10010000FE010E94EE03C136D107C9F70E943E02EC\n:100110000C94F4030C940000833081F028F48130B7\n:1001200099F08230A9F008958730A9F08830C9F09D\n:100130008430B1F4809180008F7D03C08091800075\n:100140008F7780938000089584B58F7784BD08955C\n:1001500084B58F7DFBCF8091B0008F778093B00006\n:1001600008958091B0008F7DF9CFCF93DF93E0EBBE\n:10017000F0E08491ECE9F0E0D491E8E8F0E0C4919B\n:10018000CC23A1F081110E948C00EC2FF0E0EE0F47\n:10019000FF1FE458FF4FA591B491EC91ED2381E04E\n:1001A00090E009F480E0DF91CF91089580E090E045\n:1001B000FACF1F93CF93DF93282F30E0F901E25558\n:1001C000FF4F8491F901E656FF4FD491F901EA57A8\n:1001D000FF4FC491CC23A9F0162F81110E948C00EF\n:1001E000EC2FF0E0EE0FFF1FEE58FF4FA591B491FA\n:1001F0008FB7F894EC91111108C0D095DE23DC93F1\n:100200008FBFDF91CF911F910895DE2BF8CFCF9351\n:10021000DF9390E0FC01E656FF4F24918A579F4FF1\n:10022000FC0184918823D1F090E0880F991FFC0194\n:10023000E859FF4FA591B491FC01EE58FF4FC591CD\n:10024000D491623071F49FB7F8943C91822F8095DD\n:1002500083238C93E8812E2B28839FBFDF91CF913E\n:1002600008958FB7F894EC912E2B2C938FBFF6CF77\n:100270001F920F920FB60F9211242F933F938F93DB\n:100280009F93AF93BF9380912E0190912F01A091E6\n:100290003001B091310130912D0123E0230F2D3732\n:1002A00058F50196A11DB11D20932D0180932E01BB\n:1002B00090932F01A0933001B093310180912901D7\n:1002C00090912A01A0912B01B0912C010196A11DC2\n:1002D000B11D8093290190932A01A0932B01B09323\n:1002E0002C01BF91AF919F918F913F912F910F90D2\n:1002F0000FBE0F901F90189526E8230F0296A11DA0\n:10030000B11DD2CF1F920F920FB60F9211242F93CF\n:100310003F934F935F936F937F938F939F93AF938D\n:10032000BF93CF93DF93EF93FF9380910101C0912F\n:100330000001D0E087FF24C0109285001092840055\n:10034000809101018F5F8093010180910101082E4E\n:10035000000C990B8C179D0724F4809101018C30BF\n:10036000C4F18091840090918500049680349C496A\n:1003700008F47AC08091840090918500049676C03C\n:1003800080910101082E000C990B8C179D07C4F673\n:10039000E09101018E2FEE0F990BFC01EE0FFF1F74\n:1003A000E80FF91FEE5FFE4F808186FFC9CFE09115\n:1003B00001018E2FEE0F990BFC01EE0FFF1FE80FCE\n:1003C000F91FEE5FFE4F808160E08F730E94D900BD\n:1003D000B7CF2091840030918500E09101018E2FEC\n:1003E000EE0F990BFC01EE0FFF1FE80FF91FEE5FF8\n:1003F000FE4F81819281820F931F90938900809399\n:100400008800E09101018E2FEE0F990BFC01EE0F99\n:10041000FF1FE80FF91FEE5FFE4F808186FF11C0BE\n:10042000E09101018E2FEE0F990BFC01EE0FFF1FE3\n:10043000E80FF91FEE5FFE4F808161E08F730E942D\n:10044000D900FF91EF91DF91CF91BF91AF919F9133\n:100450008F917F916F915F914F913F912F910F906D\n:100460000FBE0F901F90189580E49CE9909389002F\n:10047000809388008FEF80930101E3CFCF93DF93C8\n:1004800000D01F92CDB7DEB7789484B5826084BD6A\n:1004900084B5816084BD85B5826085BD85B5816088\n:1004A00085BD80916E00816080936E001092810006\n:1004B00080918100826080938100809181008160C1\n:1004C0008093810080918000816080938000809182\n:1004D000B10084608093B1008091B000816080930E\n:1004E000B00080917A00846080937A0080917A00D5\n:1004F000826080937A0080917A00816080937A0094\n:1005000080917A00806880937A001092C10062E046\n:1005100082E00E94070161E08DE00E940701809166\n:1005200026018C3008F051C061E089E00E9407018B\n:1005300080912601282F30E0F901EE0FFF1FE20F16\n:10054000F31FEE5FFE4F9081907C99609083109234\n:100550002701109228012CE0622F0E94E203829F63\n:10056000B001112430E020E0AB01420F531FFA012B\n:10057000EE0FFF1FE40FF51FEE5FFE4F908196FD1B\n:1005800016C02F5F3F4F2C30310571F781110FC01E\n:100590001092800082E0809381001092850010927A\n:1005A0008400B19A80916F00826080936F00E09127\n:1005B00026018E2F90E0FC01EE0FFF1FE80FF91FC0\n:1005C000EE5FFE4F80818064808368E5262E62E0C6\n:1005D000362E78E8C72ED12CE4EB4E2E512C612C10\n:1005E000712C00E010E00E94B50061E0892B09F059\n:1005F00060E08DE00E94D9000E94B500B0E0A0E06C\n:10060000892B11F4A7E8B0E02091260129832C3032\n:1006100008F053C0809128017101E81AF10887FDA4\n:10062000F394EE0CFF1CEE0CFF1C80912701960149\n:10063000281B310987FD3395220F331F220F331FEB\n:100640003B832A834901330FAA08BB0897010F2C6B\n:10065000000C440B550B281939094A095B090E9403\n:10066000A903A30192010E947F03820E931EA41E80\n:10067000B51E2A813B81821693063CF0FB82EA82FA\n:100680008E149F0414F49B828A828A819B81029734\n:10069000880F991F9B838A832FB7F8943981832F02\n:1006A00090E0FC01EE0FFF1FE80FF91FEE5FFE4F19\n:1006B0008A819B81928381832FBF0115110509F4E3\n:1006C00092CF0E9400008FCF809100018C3098F46F\n:1006D00091E0980F909300018093260190E0FC0137\n:1006E000EE0FFF1FE80FF91FEE5FFE4F88EB9BE058\n:1006F0009283818308958FEF809326010895052EBC\n:1007000097FB1EF400940E94960357FD07D00E94A9\n:10071000B10307FC03D04EF40C949603509540951A\n:10072000309521953F4F4F4F5F4F0895909580959D\n:10073000709561957F4F8F4F9F4F08950E94D3030F\n:10074000A59F900DB49F900DA49F800D911D112425\n:100750000895B7FF0C949E030E949E03821B930B87\n:100760000895A1E21A2EAA1BBB1BFD010DC0AA1FF2\n:10077000BB1FEE1FFF1FA217B307E407F50720F00A\n:10078000A21BB30BE40BF50B661F771F881F991F85\n:100790001A9469F760957095809590959B01AC01CE\n:1007A000BD01CF010895A29FB001B39FC001A39FD7\n:1007B000700D811D1124911DB29F700D811D11249A\n:1007C000911D0895991B79E004C0991F961708F0B0\n:1007D000961B881F7A95C9F780950895EE0FFF1F25\n:0C07E0000590F491E02D0994F894FFCFEF\n:00000001FF\n"
+    },
+    "weights": {
+      "uno": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "button": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "servo": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "base": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "arm": {
+        "mass": {
+          "state": "known",
+          "number": 0.028800000000000003,
+          "unit": "kg",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its volume times the density of Made up: the user's own figure",
+            "date": "2026-12-27"
+          }
+        },
+        "centre_of_gravity": {
+          "state": "known",
+          "at_mm": [60, 0, 0],
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its balance point: The shape of the part",
+            "date": "2026-12-27"
+          }
+        },
+        "inertia": {
+          "state": "known",
+          "moments": [0.9600000000000001, 35.174400000000006, 34.90560000000001],
+          "products": [0, 0, 0],
+          "about_mm": [60, 0, 0],
+          "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its moment of inertia, brought to its centre of gravity and its own axes: The shape of the part",
+            "date": "2026-12-27"
+          }
+        }
+      }
+    }
+  },
+  "stalls": {
+    "project": {
+      "manifest": {
+        "schema_version": 2,
+        "id": "desk-arm",
+        "name": "Größe – desk arm",
+        "created_at": "2026-12-27T04:00:00Z",
+        "up": [0, 1, 0]
+      },
+      "brief": "# Desk arm\n\nHolds a lamp, and *moves* it. Costs less than 30 €.\n",
+      "parts": [
+        {
+          "id": "uno",
+          "name": "uno",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "d0",
+              "label": "D0",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d1",
+              "label": "D1",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d2",
+              "label": "D2",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d3",
+              "label": "D3",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d4",
+              "label": "D4",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d5",
+              "label": "D5",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d6",
+              "label": "D6",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d7",
+              "label": "D7",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d8",
+              "label": "D8",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d9",
+              "label": "D9",
+              "role": "input_or_output",
+              "can": ["pwm"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d10",
+              "label": "D10",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d11",
+              "label": "D11",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d12",
+              "label": "D12",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "d13",
+              "label": "D13",
+              "role": "input_or_output",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a0",
+              "label": "A0",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a1",
+              "label": "A1",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a2",
+              "label": "A2",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a3",
+              "label": "A3",
+              "role": "input_or_output",
+              "can": ["analog_in"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a4",
+              "label": "A4",
+              "role": "input_or_output",
+              "can": ["analog_in", "i2c_data"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a5",
+              "label": "A5",
+              "role": "input_or_output",
+              "can": ["analog_in", "i2c_clock"],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.02,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "5v",
+              "label": "5V",
+              "role": "source",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": {
+                "state": "known",
+                "number": 0.4,
+                "unit": "A",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "gnd-1",
+              "label": "GND-1",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "gnd-2",
+              "label": "GND-2",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [["gnd-1", "gnd-2"]],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "uno-r3"
+        },
+        {
+          "id": "button",
+          "name": "button",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "a1",
+              "label": "A1",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "a2",
+              "label": "A2",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "b1",
+              "label": "B1",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "b2",
+              "label": "B2",
+              "role": "passive",
+              "can": [],
+              "volts": { "state": "unknown", "reason": "Left out for the test." },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [["a1", "a2"], ["b1", "b2"]],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "push-button"
+        },
+        {
+          "id": "servo",
+          "name": "servo",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [
+            {
+              "id": "signal",
+              "label": "SIGNAL",
+              "role": "input",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "range": { "low": 2.5, "high": 5.5 },
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "power",
+              "label": "POWER",
+              "role": "supply",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 5,
+                "unit": "V",
+                "range": { "low": 4.8, "high": 6 },
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            },
+            {
+              "id": "ground",
+              "label": "GROUND",
+              "role": "ground",
+              "can": [],
+              "volts": {
+                "state": "known",
+                "number": 0,
+                "unit": "V",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "max_amps": { "state": "unknown", "reason": "Left out for the test." },
+              "place": { "state": "unknown", "reason": "Test." }
+            }
+          ],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {},
+          "twin_model": "servo",
+          "actuator": {
+            "moves": "turns",
+            "control": {
+              "control": "pulse",
+              "shortest": {
+                "state": "known",
+                "number": 0.000544,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "position_at_shortest": {
+                "state": "known",
+                "number": 0,
+                "unit": "deg",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest": {
+                "state": "known",
+                "number": 0.0024,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "position_at_longest": {
+                "state": "known",
+                "number": 180,
+                "unit": "deg",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "shortest_accepted": {
+                "state": "known",
+                "number": 0.0004,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest_accepted": {
+                "state": "known",
+                "number": 0.0026,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "longest_gap": {
+                "state": "known",
+                "number": 0.1,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              },
+              "dead_band": {
+                "state": "known",
+                "number": 0.000005,
+                "unit": "s",
+                "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+              }
+            },
+            "ratings": [
+              {
+                "volts": {
+                  "state": "known",
+                  "number": 5,
+                  "unit": "V",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "stall_strength": {
+                  "state": "known",
+                  "number": 16.776432288,
+                  "unit": "N*mm",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "free_speed": {
+                  "state": "known",
+                  "number": 600,
+                  "unit": "deg/s",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "free_amps": {
+                  "state": "known",
+                  "number": 0.1,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "stall_amps": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                },
+                "idle_amps": {
+                  "state": "known",
+                  "number": 0.01,
+                  "unit": "A",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                }
+              }
+            ],
+            "inertia": { "state": "unknown", "reason": "Left out for the test." }
+          }
+        },
+        {
+          "id": "base",
+          "name": "base",
+          "count": 9,
+          "mass": {
+            "from": "supplied",
+            "mass": { "state": "unknown", "reason": "Left out for the test." },
+            "centre_of_gravity": { "state": "unknown", "reason": "Test." },
+            "inertia": { "state": "unknown", "reason": "Test." }
+          },
+          "pins": [],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {}
+        },
+        {
+          "id": "arm",
+          "name": "arm",
+          "count": 9,
+          "mass": {
+            "from": "calculated",
+            "material_id": "test",
+            "process": { "process": "solid" },
+            "geometry": {
+              "volume": {
+                "state": "known",
+                "number": 23040,
+                "unit": "mm3",
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              },
+              "centre": {
+                "state": "known",
+                "at_mm": [60, 0, 0],
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              },
+              "volume_inertia": {
+                "state": "known",
+                "moments": [768000, 28139520, 27924480],
+                "products": [0, 0, 0],
+                "evidence": {
+                  "supplied_by": "openform",
+                  "obtained": "calculated",
+                  "source": "The shape of the part",
+                  "date": "2026-12-27"
+                }
+              }
+            },
+            "masses": []
+          },
+          "pins": [],
+          "joined_pins": [],
+          "shared_limits": [],
+          "settings": {}
+        }
+      ],
+      "materials": [
+        {
+          "id": "test",
+          "name": "Made up",
+          "family": "metal",
+          "properties": {
+            "density": [
+              {
+                "value": {
+                  "state": "known",
+                  "number": 0.00000125,
+                  "unit": "kg/mm3",
+                  "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "requirements": [{ "id": "r1", "text": "Lifts 200 g", "priority": "must" }],
+      "tasks": [
+        {
+          "id": "t1",
+          "title": "Clear the lid",
+          "detail": "",
+          "state": "accepted",
+          "waits_for": [],
+          "requirements": ["r1"],
+          "discipline": "mechanical",
+          "done_when": [
+            { "text": "The lid clears the arm by 1 mm at every angle.", "checked_by": { "by": "reviewer" } }
+          ]
+        },
+        {
+          "id": "t2",
+          "title": "Test the lift",
+          "detail": "At full reach.",
+          "state": "queued",
+          "waits_for": ["t1"],
+          "requirements": ["r1"],
+          "done_when": [
+            {
+              "text": "The motion test passes.",
+              "checked_by": { "by": "command", "program": "openform-check", "arguments": ["motion"] }
+            },
+            { "text": "It looks right.", "checked_by": { "by": "user" } }
+          ],
+          "budget": { "money": { "millionths": 2000000, "currency": "USD" }, "minutes": 30 }
+        }
+      ],
+      "instances": [
+        {
+          "id": "uno",
+          "part_id": "uno",
+          "name": "uno",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "button",
+          "part_id": "button",
+          "name": "button",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "servo",
+          "part_id": "servo",
+          "name": "servo",
+          "place": { "state": "unknown", "reason": "Test." },
+          "held": false
+        },
+        {
+          "id": "base",
+          "part_id": "base",
+          "name": "base",
+          "place": { "state": "known", "at_mm": [0, 0, 0], "turn": [0, 0, 0, 1] },
+          "held": false
+        },
+        {
+          "id": "arm",
+          "part_id": "arm",
+          "name": "arm",
+          "place": { "state": "known", "at_mm": [0, 60, 0], "turn": [0, 0, 0, 1] },
+          "held": false
+        }
+      ],
+      "joints": [
+        {
+          "id": "shoulder",
+          "name": "shoulder",
+          "parent": "base",
+          "child": "arm",
+          "moves": {
+            "motion": "turns",
+            "about_mm": [0, 60, 0],
+            "axis": [0, 0, 1],
+            "lowest": {
+              "state": "known",
+              "number": 0,
+              "unit": "deg",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "highest": {
+              "state": "known",
+              "number": 180,
+              "unit": "deg",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "friction": {
+              "state": "known",
+              "number": 0,
+              "unit": "N*mm",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            },
+            "to_start": {
+              "state": "known",
+              "number": 0,
+              "unit": "N*mm",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            }
+          },
+          "driven_by": {
+            "motor": "servo",
+            "ratio": 1,
+            "offset": 0,
+            "efficiency": {
+              "state": "known",
+              "number": 1,
+              "unit": "1",
+              "evidence": { "supplied_by": "user", "obtained": "measured", "date": "2026-12-27" }
+            }
+          }
+        }
+      ],
+      "wires": [
+        {
+          "id": "w0",
+          "from": { "instance_id": "uno", "pin_id": "d9" },
+          "to": { "instance_id": "servo", "pin_id": "signal" }
+        },
+        {
+          "id": "w1",
+          "from": { "instance_id": "uno", "pin_id": "5v" },
+          "to": { "instance_id": "servo", "pin_id": "power" }
+        },
+        {
+          "id": "w2",
+          "from": { "instance_id": "uno", "pin_id": "gnd-1" },
+          "to": { "instance_id": "servo", "pin_id": "ground" }
+        },
+        {
+          "id": "w3",
+          "from": { "instance_id": "uno", "pin_id": "d2" },
+          "to": { "instance_id": "button", "pin_id": "a1" }
+        },
+        {
+          "id": "w4",
+          "from": { "instance_id": "button", "pin_id": "b1" },
+          "to": { "instance_id": "uno", "pin_id": "gnd-1" }
+        }
+      ],
+      "friction": [
+        {
+          "id": "al-on-pla",
+          "materials": ["al-6061", "pla"],
+          "at_rest": [
+            {
+              "state": "known",
+              "number": 0.3,
+              "unit": "1",
+              "range": { "low": 0.2, "high": 0.4 },
+              "evidence": {
+                "supplied_by": "agent",
+                "obtained": "estimate",
+                "source": "A guess, to be measured",
+                "date": "2026-12-24"
+              }
+            }
+          ],
+          "sliding": []
+        }
+      ],
+      "simulations": [
+        {
+          "id": "press",
+          "name": "Hold the button for a second",
+          "boards": [{ "instance_id": "board", "firmware": { "artifact_id": "firmware", "version": 1 } }],
+          "start": [{ "joint_id": "shoulder-turn", "position": 0 }],
+          "contact": "is_reported",
+          "inputs": [
+            { "at_seconds": 0.5, "input": { "input": "press", "instance_id": "button" } },
+            { "at_seconds": 1.5, "input": { "input": "let_go", "instance_id": "button" } }
+          ],
+          "seconds": 3
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "firmware",
+          "name": "Arm firmware",
+          "kind": "firmware",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T10:05:00Z",
+              "made_by": { "who": "openform" },
+              "tool": { "name": "arduino:avr, with Servo 1.3.0", "version": "1.8.6" },
+              "sources": [
+                {
+                  "source": { "from": "artifact", "artifact_id": "sketch" },
+                  "revision": "80a12ef8e3bab787ceda53e9a3cab41895555e02eb924d095ea075816fb798c3"
+                }
+              ],
+              "files": [
+                {
+                  "path": "firmware/arm.hex",
+                  "bytes": 5592,
+                  "sha256": "9eb974ff0a4717e175074a5c14d5efb6a4a48a7d0a29dcbf5144739453b312a1"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "parts-list",
+          "name": "Parts list",
+          "kind": "parts_list",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T11:00:00Z",
+              "made_by": { "who": "openform" },
+              "tool": { "name": "openform", "version": "0.1.0" },
+              "sources": [
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "arm" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "base" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "board" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "button" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "lid" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "light" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "resistor" }, "fields": ["count"] },
+                  "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+                },
+                {
+                  "source": { "from": "record", "target": { "record": "part", "id": "servo" }, "fields": ["count"] },
+                  "revision": "7dc24029c919d7d6fbcc60c9ef21d0b4"
+                }
+              ],
+              "files": [
+                {
+                  "path": "reports/parts.md",
+                  "bytes": 166,
+                  "sha256": "9ff93b960ae3dc61e6ee04cce11e3bcab0090508f91179d3f1f744a9b147a0da"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "reach",
+          "name": "Reach of the shoulder",
+          "kind": "test_report",
+          "about": { "record": "joint", "id": "shoulder-turn" },
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-25T12:00:00Z",
+              "made_by": { "who": "agent", "agent_id": "ravi" },
+              "sources": [
+                {
+                  "source": {
+                    "from": "record",
+                    "target": { "record": "joint", "id": "shoulder-turn" },
+                    "fields": ["moves", "driven_by"]
+                  },
+                  "revision": "27c4896a5d990b016d414e6c97c5858e"
+                },
+                {
+                  "source": { "from": "artifact", "artifact_id": "firmware" },
+                  "revision": "de3382ccdd5a77e5ca4af5bacb2bc58a0409d4a75e279b140ae911b6d3aae2bf"
+                }
+              ],
+              "files": [
+                {
+                  "path": "reports/reach.md",
+                  "bytes": 94,
+                  "sha256": "131f167ec0ac79c8c68813cd4d140935c8892b9ec7a106edffb28733edafc145"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sketch",
+          "name": "Arm sketch",
+          "kind": "sketch",
+          "versions": [
+            {
+              "version": 1,
+              "made_at": "2026-12-24T10:00:00Z",
+              "made_by": { "who": "agent", "agent_id": "mara" },
+              "sources": [],
+              "files": [
+                {
+                  "path": "firmware/arm.ino",
+                  "bytes": 215,
+                  "sha256": "7f2efcd41e43bc9c50d6b70ce7c72724d02b627dd0bc78362171e8c26147bfa5"
+                }
+              ]
+            },
+            {
+              "version": 2,
+              "made_at": "2026-12-25T10:00:00Z",
+              "made_by": { "who": "user" },
+              "sources": [],
+              "files": [
+                {
+                  "path": "firmware/arm.ino",
+                  "bytes": 281,
+                  "sha256": "f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "simulation": {
+      "id": "test",
+      "name": "Test",
+      "boards": [{ "instance_id": "uno", "firmware": { "artifact_id": "firmware", "version": 1 } }],
+      "start": [],
+      "contact": "is_reported",
+      "inputs": [{ "at_seconds": 0.5, "input": { "input": "press", "instance_id": "button" } }],
+      "seconds": 6,
+      "up": [0, 1, 0]
+    },
+    "firmware": {
+      "uno": ":100000000C9462000C948A000C948A000C948A0070\n:100010000C948A000C948A000C948A000C948A0038\n:100020000C948A000C948A000C948A000C9482012F\n:100030000C948A000C948A000C948A000C948A0018\n:100040000C9438010C948A000C948A000C948A0059\n:100050000C948A000C948A000C948A000C948A00F8\n:100060000C948A000C948A000000000024002700F1\n:100070002A0000000000250028002B0000000000DE\n:1000800023002600290004040404040404040202DA\n:100090000202020203030303030301020408102007\n:1000A0004080010204081020010204081020000012\n:1000B0000008000201000003040700000000000027\n:1000C0000000640311241FBECFEFD8E0DEBFCDBF18\n:1000D00011E0A0E0B1E0ECEEF7E002C005900D9277\n:1000E000A030B107D9F721E0A0E0B1E001C01D9236\n:1000F000A233B207E1F710E0C2E6D0E004C02197D6\n:10010000FE010E94EE03C136D107C9F70E943E02EC\n:100110000C94F4030C940000833081F028F48130B7\n:1001200099F08230A9F008958730A9F08830C9F09D\n:100130008430B1F4809180008F7D03C08091800075\n:100140008F7780938000089584B58F7784BD08955C\n:1001500084B58F7DFBCF8091B0008F778093B00006\n:1001600008958091B0008F7DF9CFCF93DF93E0EBBE\n:10017000F0E08491ECE9F0E0D491E8E8F0E0C4919B\n:10018000CC23A1F081110E948C00EC2FF0E0EE0F47\n:10019000FF1FE458FF4FA591B491EC91ED2381E04E\n:1001A00090E009F480E0DF91CF91089580E090E045\n:1001B000FACF1F93CF93DF93282F30E0F901E25558\n:1001C000FF4F8491F901E656FF4FD491F901EA57A8\n:1001D000FF4FC491CC23A9F0162F81110E948C00EF\n:1001E000EC2FF0E0EE0FFF1FEE58FF4FA591B491FA\n:1001F0008FB7F894EC91111108C0D095DE23DC93F1\n:100200008FBFDF91CF911F910895DE2BF8CFCF9351\n:10021000DF9390E0FC01E656FF4F24918A579F4FF1\n:10022000FC0184918823D1F090E0880F991FFC0194\n:10023000E859FF4FA591B491FC01EE58FF4FC591CD\n:10024000D491623071F49FB7F8943C91822F8095DD\n:1002500083238C93E8812E2B28839FBFDF91CF913E\n:1002600008958FB7F894EC912E2B2C938FBFF6CF77\n:100270001F920F920FB60F9211242F933F938F93DB\n:100280009F93AF93BF9380912E0190912F01A091E6\n:100290003001B091310130912D0123E0230F2D3732\n:1002A00058F50196A11DB11D20932D0180932E01BB\n:1002B00090932F01A0933001B093310180912901D7\n:1002C00090912A01A0912B01B0912C010196A11DC2\n:1002D000B11D8093290190932A01A0932B01B09323\n:1002E0002C01BF91AF919F918F913F912F910F90D2\n:1002F0000FBE0F901F90189526E8230F0296A11DA0\n:10030000B11DD2CF1F920F920FB60F9211242F93CF\n:100310003F934F935F936F937F938F939F93AF938D\n:10032000BF93CF93DF93EF93FF9380910101C0912F\n:100330000001D0E087FF24C0109285001092840055\n:10034000809101018F5F8093010180910101082E4E\n:10035000000C990B8C179D0724F4809101018C30BF\n:10036000C4F18091840090918500049680349C496A\n:1003700008F47AC08091840090918500049676C03C\n:1003800080910101082E000C990B8C179D07C4F673\n:10039000E09101018E2FEE0F990BFC01EE0FFF1F74\n:1003A000E80FF91FEE5FFE4F808186FFC9CFE09115\n:1003B00001018E2FEE0F990BFC01EE0FFF1FE80FCE\n:1003C000F91FEE5FFE4F808160E08F730E94D900BD\n:1003D000B7CF2091840030918500E09101018E2FEC\n:1003E000EE0F990BFC01EE0FFF1FE80FF91FEE5FF8\n:1003F000FE4F81819281820F931F90938900809399\n:100400008800E09101018E2FEE0F990BFC01EE0F99\n:10041000FF1FE80FF91FEE5FFE4F808186FF11C0BE\n:10042000E09101018E2FEE0F990BFC01EE0FFF1FE3\n:10043000E80FF91FEE5FFE4F808161E08F730E942D\n:10044000D900FF91EF91DF91CF91BF91AF919F9133\n:100450008F917F916F915F914F913F912F910F906D\n:100460000FBE0F901F90189580E49CE9909389002F\n:10047000809388008FEF80930101E3CFCF93DF93C8\n:1004800000D01F92CDB7DEB7789484B5826084BD6A\n:1004900084B5816084BD85B5826085BD85B5816088\n:1004A00085BD80916E00816080936E001092810006\n:1004B00080918100826080938100809181008160C1\n:1004C0008093810080918000816080938000809182\n:1004D000B10084608093B1008091B000816080930E\n:1004E000B00080917A00846080937A0080917A00D5\n:1004F000826080937A0080917A00816080937A0094\n:1005000080917A00806880937A001092C10062E046\n:1005100082E00E94070161E08DE00E940701809166\n:1005200026018C3008F051C061E089E00E9407018B\n:1005300080912601282F30E0F901EE0FFF1FE20F16\n:10054000F31FEE5FFE4F9081907C99609083109234\n:100550002701109228012CE0622F0E94E203829F63\n:10056000B001112430E020E0AB01420F531FFA012B\n:10057000EE0FFF1FE40FF51FEE5FFE4F908196FD1B\n:1005800016C02F5F3F4F2C30310571F781110FC01E\n:100590001092800082E0809381001092850010927A\n:1005A0008400B19A80916F00826080936F00E09127\n:1005B00026018E2F90E0FC01EE0FFF1FE80FF91FC0\n:1005C000EE5FFE4F80818064808368E5262E62E0C6\n:1005D000362E78E8C72ED12CE4EB4E2E512C612C10\n:1005E000712C00E010E00E94B50061E0892B09F059\n:1005F00060E08DE00E94D9000E94B500B0E0A0E06C\n:10060000892B11F4A7E8B0E02091260129832C3032\n:1006100008F053C0809128017101E81AF10887FDA4\n:10062000F394EE0CFF1CEE0CFF1C80912701960149\n:10063000281B310987FD3395220F331F220F331FEB\n:100640003B832A834901330FAA08BB0897010F2C6B\n:10065000000C440B550B281939094A095B090E9403\n:10066000A903A30192010E947F03820E931EA41E80\n:10067000B51E2A813B81821693063CF0FB82EA82FA\n:100680008E149F0414F49B828A828A819B81029734\n:10069000880F991F9B838A832FB7F8943981832F02\n:1006A00090E0FC01EE0FFF1FE80FF91FEE5FFE4F19\n:1006B0008A819B81928381832FBF0115110509F4E3\n:1006C00092CF0E9400008FCF809100018C3098F46F\n:1006D00091E0980F909300018093260190E0FC0137\n:1006E000EE0FFF1FE80FF91FEE5FFE4F88EB9BE058\n:1006F0009283818308958FEF809326010895052EBC\n:1007000097FB1EF400940E94960357FD07D00E94A9\n:10071000B10307FC03D04EF40C949603509540951A\n:10072000309521953F4F4F4F5F4F0895909580959D\n:10073000709561957F4F8F4F9F4F08950E94D3030F\n:10074000A59F900DB49F900DA49F800D911D112425\n:100750000895B7FF0C949E030E949E03821B930B87\n:100760000895A1E21A2EAA1BBB1BFD010DC0AA1FF2\n:10077000BB1FEE1FFF1FA217B307E407F50720F00A\n:10078000A21BB30BE40BF50B661F771F881F991F85\n:100790001A9469F760957095809590959B01AC01CE\n:1007A000BD01CF010895A29FB001B39FC001A39FD7\n:1007B000700D811D1124911DB29F700D811D11249A\n:1007C000911D0895991B79E004C0991F961708F0B0\n:1007D000961B881F7A95C9F780950895EE0FFF1F25\n:0C07E0000590F491E02D0994F894FFCFEF\n:00000001FF\n"
+    },
+    "weights": {
+      "uno": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "button": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "servo": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "base": {
+        "mass": { "state": "unknown", "reason": "Left out for the test." },
+        "centre_of_gravity": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." },
+        "inertia": { "state": "unknown", "reason": "Its mass is not known. Left out for the test." }
+      },
+      "arm": {
+        "mass": {
+          "state": "known",
+          "number": 0.028800000000000003,
+          "unit": "kg",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its volume times the density of Made up: the user's own figure",
+            "date": "2026-12-27"
+          }
+        },
+        "centre_of_gravity": {
+          "state": "known",
+          "at_mm": [60, 0, 0],
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its balance point: The shape of the part",
+            "date": "2026-12-27"
+          }
+        },
+        "inertia": {
+          "state": "known",
+          "moments": [0.9600000000000001, 35.174400000000006, 34.90560000000001],
+          "products": [0, 0, 0],
+          "about_mm": [60, 0, 0],
+          "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "calculated",
+            "source": "Its moment of inertia, brought to its centre of gravity and its own axes: The shape of the part",
+            "date": "2026-12-27"
+          }
+        }
+      }
+    }
+  }
+}

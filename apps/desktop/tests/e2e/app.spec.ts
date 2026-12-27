@@ -358,3 +358,13 @@ test("a row does not move under the pointer when an agent begins to wait", async
   await page.mouse.move(0, 0);
   await expect(rows).toContainText(["Bo", "Di", "Ann", "Cy"]);
 });
+
+test("an empty panel offers the way to Plan", async ({ page }) => {
+  await start(page, { events: "live" });
+  await create(page);
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await command(page, "Show Agents");
+  await page.locator("#panel-agents").getByRole("button", { name: "Go to Plan" }).press("Enter");
+  await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#panel-brief")).toBeFocused();
+});
