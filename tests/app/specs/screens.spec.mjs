@@ -4,7 +4,7 @@ import { matchesScreen } from "../screen.mjs";
 describe("the screens", () => {
   before(async () => {
     await ready();
-    // macOS keeps this between runs (in the test build's own store, see run.mjs),
+    // macOS keeps this between runs (in the test build's own store, see main.rs),
     // and it lists the projects opened lately.
     await browser.execute(() => localStorage.clear());
     await browser.refresh();
