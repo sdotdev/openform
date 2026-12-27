@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use openform_contracts::kinds::TaskState;
+use openform_contracts::kinds::{Body, TaskState};
 use openform_contracts::run::AttemptState;
 
 use super::bench::{Bench, at, edit, everything, git, put};
@@ -404,10 +404,18 @@ fn a_large_project_is_copied_quickly() {
     let begun = bench.begin(&run, "a");
     let took = started.elapsed();
     println!("2000 files copied in {took:?}");
-    put(&begun.folder, "many/new.txt", "one more");
+    // Far more than one event can hold.
+    for n in 0..4000 {
+        let name = format!("many/{}/a longer name for each of them, {n}.txt", n % 40);
+        put(&begun.folder, &name, "one more");
+    }
     let started = std::time::Instant::now();
     bench.finish(&begun);
-    println!("one merged in {:?}", started.elapsed());
+    println!("4000 merged in {:?}", started.elapsed());
+    let told = bench.history.count(
+        |_, b| matches!(b, Body::ProblemReported(p) if p.problem.message.contains("too long")),
+    );
+    assert_eq!(told, 1);
     // Generous, because this also runs on slow machines and without optimising.
     assert!(took.as_secs() < 60);
 }

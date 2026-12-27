@@ -10,6 +10,7 @@ mod budget;
 mod crew;
 mod disk;
 mod error;
+mod fit;
 mod git;
 mod graph;
 mod leave_out;

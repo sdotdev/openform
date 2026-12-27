@@ -10,8 +10,8 @@ use openform_contracts::id::{
     AgentId, AttemptId, EventId, ProjectId, ReservationId, RunId, TaskId,
 };
 use openform_contracts::kinds::{
-    Asker, AttemptEnded, AttemptStarted, Body, ChangedBy, ProjectChanged, RunEnded, RunStarted,
-    TaskChanged, TaskState, TurnOutcome,
+    Asker, AttemptEnded, AttemptStarted, Body, ChangedBy, Problem, ProblemKind, ProblemReported,
+    ProjectChanged, RunEnded, RunStarted, TaskChanged, TaskState, TurnOutcome,
 };
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Access, Notice, Task};
@@ -25,6 +25,7 @@ use openform_core::{ProjectError, ProjectStore};
 use crate::book::{AttemptRow, Book, Limits, Page, RunRow, RunState, Step, Use, UseState, event};
 use crate::budget::{Day, Price, Used, total};
 use crate::error::CrewError;
+use crate::fit;
 use crate::graph;
 use crate::leave_out::LeftOut;
 use crate::tree::Store;
@@ -301,8 +302,25 @@ impl Crew {
         body: Body,
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
-        let event = event(Draft::new(self.source, now, context, body));
-        page.send(&self.project, &Step::Event { event })
+        let (body, shorter) = fit::fit(body)?;
+        let kind = body.kind();
+        let tell = |context: &Context, body: Body| {
+            let event = event(Draft::new(self.source, now, context.clone(), body));
+            page.send(&self.project, &Step::Event { event })
+        };
+        tell(&context, body)?;
+        if shorter {
+            let problem = Problem {
+                kind: ProblemKind::Other,
+                message: format!(
+                    "The history does not list everything in this {kind}, because it was too long. The work itself is complete."
+                ),
+            };
+            let retrying = false;
+            let body = Body::ProblemReported(ProblemReported { problem, retrying });
+            tell(&context, body)?;
+        }
+        Ok(())
     }
 
     /// The same for a task's new state. It goes into the project folder first.
@@ -323,6 +341,7 @@ impl Crew {
             reason,
             waits_for: vec![],
         });
+        let (body, _) = fit::fit(body)?;
         let step = Step::Task {
             task: task.clone(),
             state,
