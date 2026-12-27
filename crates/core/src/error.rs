@@ -80,6 +80,19 @@ impl ProjectError {
         }
     }
 
+    /// Why a readable copy could not be made, and what to do, for the user.
+    pub(crate) fn while_copying(&self) -> String {
+        match self {
+            Self::Disk { why, .. } => match self.code() {
+                ErrorCode::DiskFull => "The disk is full. Free some space on it.".into(),
+                _ => format!("{why}. Close any program that is using it."),
+            },
+            // The save itself was not refused, so this says only why.
+            Self::Invalid(why) => format!("openform cannot put it there, because {why}."),
+            other => format!("{other} {}", other.next_step()),
+        }
+    }
+
     pub fn next_step(&self) -> &'static str {
         match self {
             Self::NoFolder(_) => {

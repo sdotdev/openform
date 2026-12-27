@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useProject } from "../context";
 import { Problem } from "../Problem";
 import { Datasheet } from "./Datasheet";
+import { Fold } from "./Fold";
 import { Library } from "./Library";
 import { Weigh } from "./Weigh";
 import { Where } from "./Where";
@@ -68,26 +69,6 @@ export function Materials() {
     <div className="grid content-start gap-4">
       <Problem error={problem} />
       <Total project={project} />
-      <section aria-labelledby="in-project" className="grid gap-1">
-        <h2 id="in-project" className="font-medium">
-          In this project
-        </h2>
-        {project.materials.length === 0 ? (
-          <p className="text-muted-foreground">No materials yet. Add one from the library below.</p>
-        ) : (
-          <ul aria-label="Materials in this project" className="divide-y">
-            {project.materials.map((m) => (
-              <li key={m.id} className="grid gap-1 py-2">
-                <p>
-                  <span className="font-medium">{m.name}</span>{" "}
-                  <span className="text-muted-foreground">{figureText(figureOf(m, "density"))}</span>
-                </p>
-                <Where material={m} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       {made.length > 0 && project.materials.length > 0 && (
         <section aria-labelledby="made-of" className="grid gap-2">
           <h2 id="made-of" className="font-medium">
@@ -124,8 +105,32 @@ export function Materials() {
           )}
         </section>
       )}
-      {!readOnly && <Weigh parts={project.parts} materials={project.materials} write={write} />}
+      <section aria-labelledby="in-project" className="grid gap-1">
+        <h2 id="in-project" className="font-medium">
+          In this project
+        </h2>
+        {project.materials.length === 0 ? (
+          <p className="text-muted-foreground">No materials yet. Add one from the library below.</p>
+        ) : (
+          <ul aria-label="Materials in this project" className="divide-y">
+            {project.materials.map((m) => (
+              <li key={m.id} className="grid gap-1 py-2">
+                <p>
+                  <span className="font-medium">{m.name}</span>{" "}
+                  <span className="text-muted-foreground">{figureText(figureOf(m, "density"))}</span>
+                </p>
+                <Where material={m} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <Library have={project.materials} readOnly={readOnly} add={(m) => void add(m)} />
+      {!readOnly && project.parts.length > 0 && (
+        <Fold id="weigh" title="Correct by weighing">
+          <Weigh parts={project.parts} materials={project.materials} write={write} />
+        </Fold>
+      )}
       {!readOnly && <Datasheet have={project.materials} add={add} />}
     </div>
   );

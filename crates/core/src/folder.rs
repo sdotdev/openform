@@ -60,7 +60,16 @@ pub fn no_link(root: &Path, path: &str) -> Result<bool, ProjectError> {
         match fs::symlink_metadata(&at) {
             Ok(found) if found.is_symlink() => return Err(ProjectError::Link(path.into())),
             Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            // The second is a file in the place of a folder, which Windows reports
+            // like the first.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return Ok(false);
+            }
             Err(e) => return Err(e).at(path),
         }
     }

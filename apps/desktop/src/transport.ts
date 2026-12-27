@@ -45,6 +45,9 @@ export function listen(): Promise<void> {
 /** The system's own folder chooser. Gives nothing back when the user cancels it. */
 export const pickFolder = () => invoke<string | null>("pick_folder");
 
+/** Where a new project goes unless the user says otherwise. */
+export const projectsFolder = () => invoke<string>("projects_folder");
+
 /**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.
  * The shell holds the window meanwhile (close.rs).
