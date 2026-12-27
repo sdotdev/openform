@@ -57,7 +57,8 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - `event_id`, `sequence`, `timestamp` (UTC), `source` (`live`, `replay`, `sample` or `test`), `kind`, `payload` and `schema_version` are always present.
 - `project_id`, `run_id`, `task_id`, `attempt_id`, `agent_id`, `session_id`, `turn_id` and `provider_key` are optional. Define which kinds need which.
 - There are two streams: one for each project, and one for the app (accounts, connections, engines). Each has its own gap-free `sequence`.
-- `sequence` is given only when the event is committed. A reader that sees a gap asks again. A repeated `event_id` or `provider_key` is ignored.
+- `sequence` is given only when the event is committed. A reader that sees a gap asks again. A repeated `event_id` is ignored.
+- The adapter builds `provider_key` from provider, session, turn, event kind, the provider's item id and a position for repeated pieces. It is unique within a stream, and a repeat is ignored. Where the provider gives no stable identity, leave it empty and never remove repeats by guessing. Test the same tool id used in two turns.
 - Commands carry a `command_id`, so a retried prompt, answer or action runs once.
 
 **Event kinds.** Merge the [0.2 event shape](../findings/0.2-event-shape.md) with the crew events in `trials/0.6-look/crew/src/events.ts`, with no duplicates.
@@ -100,7 +101,7 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 **Permissions.**
 
 - openform's own commands, file writes, network use and device actions all pass one gate: allow once, allow for this run within stated limits, or refuse. The default is to ask.
-- Outside agents act inside their own programs, so openform cannot promise to stop everything they do. Start each with its permissions set to ask, prove with a harmless request that asking works, and do not run an agent that fails this. Use the maker's or the system's sandbox where one exists. Where none exists, say so plainly and ask for informed agreement first.
+- Outside agents act inside their own programs, so openform cannot promise to stop everything they do. 1.3 supplies the start settings, sandbox choice and informed agreement that 1.8 uses. Use the maker's or the system's sandbox where one exists. Where none exists, say so plainly and ask for informed agreement first.
 - An unreadable request counts as refused. A plain refusal never becomes a standing rule.
 - Folder limits hold against symbolic links, `..`, Windows short names and alternate streams.
 - Programs get a clean environment with only what they need. Secrets live in the system keychain and never reach logs, events or project files.
@@ -110,7 +111,6 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - Windows: a job object that ends everything when openform closes, with the program placed in it before it runs.
 - macOS and Linux: a small separate supervisor that notices when openform dies, tracks every descendant and ends them. On the next start, sweep for leftovers by process id and start time together, so an unrelated program is never touched.
 - Everything ends within 5 seconds of a stop, quit or crash. Test a child that starts its own session, and list any escape that cannot be caught.
-- On Windows, stopping Codex ends the whole program and reconnects the session (finding 5 of [0.2](../findings/0.2.md)). Reconnecting after a stop is allowed; sending a prompt is not.
 - A silence timer reports an agent that has gone quiet, so the user can stop it.
 - Supply the supervisor as a program for App shell to bundle.
 
@@ -163,9 +163,14 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 
 - Turn the 0.2 trial into `crates/adapters`: one Codex adapter and one ACP adapter that produce 1.1 events and run through 1.3. Adapters hold no processes, files or clocks of their own.
 - If a program dies mid-turn, close what was open and end the turn once.
+- Force the ask setting at every start, and read back the setting in use where the program allows it. Test each pinned version against a scripted model to show that a request arrives before the action.
+- If a tool that should ask starts without an approval, stop the agent, record it and tell the user. Where a version or a user's own settings cannot be checked, treat asking as unproven and get the informed agreement from 1.3. Never send a hidden prompt to a user's account.
+- An approval carries the exact command or raw input, folder, reason, network host, paths or changes, and any wider scope. Offer only the choices the agent offered. After Stop, nothing can be allowed.
+- Route every message by session and turn. Report a mismatch, and never apply it to another session.
+- On Windows, stopping Codex ends the whole program and reconnects the session (finding 5 of [0.2](../findings/0.2.md)). Reconnecting after a stop is allowed; sending a prompt is not.
 - Cover sessions, prompts, streaming, tools, approvals, stops, resuming, account state and usage limits. Live provider checks belong to 2.1.
 
-**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems.
+**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems, including an action that starts without asking and a Codex stop on Windows.
 
 ## 1.9 Safety and recovery screens (App shell, Sonnet)
 
