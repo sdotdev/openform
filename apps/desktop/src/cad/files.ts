@@ -88,13 +88,19 @@ export function filesOf(project: Project, partId: string): PartFiles {
  */
 export function weighsThis(mass: Part["mass"], { geometry }: ShapeFile): boolean {
   if (mass.from !== "calculated") return true;
-  const { volume, centre, volume_inertia } = mass.geometry;
-  const figures = (g: Geometry) => [
-    g.volume.state === "known" && g.volume.number,
-    g.centre.state === "known" && g.centre.at_mm,
-    g.volume_inertia.state === "known" && [g.volume_inertia.moments, g.volume_inertia.products],
+  // Each in groups that share a unit.
+  const figures = ({ volume, centre, volume_inertia: turns }: Geometry) => [
+    volume.state === "known" ? [volume.number] : [],
+    centre.state === "known" ? centre.at_mm : [],
+    turns.state === "known" ? [...turns.moments, ...turns.products] : [],
   ];
-  return JSON.stringify(figures({ volume, centre, volume_inertia })) === JSON.stringify(figures(geometry));
+  const now = figures(geometry);
+  return figures(mass.geometry).every((was, i) => {
+    const is = now[i] as number[];
+    // The same shape made in another way differs in the last digits.
+    const room = 1e-9 * Math.max(1, ...was.map(Math.abs));
+    return was.length === is.length && was.every((n, k) => Math.abs(n - (is[k] as number)) <= room);
+  });
 }
 
 /**

@@ -182,6 +182,9 @@ it("sees when a weight was worked out from another shape", () => {
   // The core writes that the user vouches for it.
   expect(weighsThis(mass(known(8, "user")), now)).toBe(true);
   expect(weighsThis(mass(known(9, "user")), now)).toBe(false);
+  // Another way to make the same shape gives other last digits.
+  expect(weighsThis(mass(known(8 - 1e-14, "user")), now)).toBe(true);
+  expect(weighsThis(mass(known(8.00001, "user")), now)).toBe(false);
   expect(weighsThis(mass(shape.geometry), now)).toBe(false);
   expect(weighsThis({ from: "supplied" } as Part["mass"], now)).toBe(true);
 });
