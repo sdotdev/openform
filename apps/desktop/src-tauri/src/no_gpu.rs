@@ -9,6 +9,8 @@ const SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
 
 /// Starts openform again with the switch set, when there is no graphics device.
 /// What the user has set themselves is left alone.
+// It is openform itself, before there is a gate or a window to ask in.
+#[allow(clippy::disallowed_methods)]
 pub fn restart_if_needed() {
     let devices = std::fs::read_dir("/dev/dri")
         .map(|found| found.flatten().map(|entry| entry.file_name()).collect())

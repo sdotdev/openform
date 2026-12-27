@@ -3,34 +3,18 @@ name: Installers
 # Builds the installers, installs them, measures them against the limits in the
 # build plan, updates them and removes them again. Everything is unsigned, kept
 # for a few days, and never released. See packaging/README.md.
+# There are few Mac machines, so a pull request builds installers only when the
+# packaging itself changes. Everything else is covered once a night on main.
 on:
   pull_request:
     paths:
-      - apps/**
-      - crates/**
-      - packages/**
       - packaging/**
-      - Cargo.toml
-      - Cargo.lock
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - rust-toolchain.toml
       - .github/workflows/installers.yml
-  push:
-    branches: [main]
-    paths:
-      - apps/**
-      - crates/**
-      - packages/**
-      - packaging/**
-      - Cargo.toml
-      - Cargo.lock
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - rust-toolchain.toml
-      - .github/workflows/installers.yml
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/icons/**
+      - apps/desktop/src-tauri/capabilities/**
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:

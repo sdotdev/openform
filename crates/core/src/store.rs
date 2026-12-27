@@ -795,4 +795,5 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests;

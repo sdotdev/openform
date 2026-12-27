@@ -1,6 +1,7 @@
 //! Careless and hostile programs, and what is left of them. Each is this very file,
 //! started again with a part to play.
 #![allow(
+    clippy::disallowed_methods,
     clippy::unwrap_used,
     clippy::panic,
     clippy::print_stdout,

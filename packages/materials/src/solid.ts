@@ -1,6 +1,6 @@
 import type { Evidence, Geometry } from "@openform/contracts";
-import type { Mesh, Point } from "./mesh";
-import { checkPieces } from "./pieces";
+import type { Mesh, Point } from "./mesh.ts";
+import { checkPieces } from "./pieces.ts";
 
 /** The volume of a closed shape, where it balances, and its moments about that point. */
 export interface Solid {

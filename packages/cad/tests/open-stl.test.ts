@@ -140,6 +140,9 @@ test("a name can be any words, and a file can be one line", () => {
   }
   const line = new TextDecoder().decode(text(block, "a facet")).replaceAll("\n", " ");
   expect(openStl(bytes(line), 1).bodies).toMatchObject([{ name: "a facet", volume_mm3: expect.closeTo(6000, 6) }]);
+  const start = performance.now();
+  expect(() => openStl(bytes(`solid a\n${"\r".repeat(300_000)}`), 1)).toThrow("no end");
+  expect(performance.now() - start).toBeLessThan(2000);
   const marked = new Uint8Array([0xef, 0xbb, 0xbf, ...text(block)]);
   expect(isStl(marked)).toBe(true);
   expect(openStl(marked, 1).bodies).toMatchObject([{ name: "arm bracket", faults: [] }]);

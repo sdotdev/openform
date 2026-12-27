@@ -9,6 +9,9 @@
 //!
 //! What can still escape is listed in `docs/decisions/0008-processes.md`.
 
+// This is where programs are started, for the gate in `crates/gate`.
+#![allow(clippy::disallowed_methods)]
+
 mod environment;
 mod silence;
 

@@ -646,7 +646,8 @@ up: [number, number, number], };
 export type MassOnRecord = { mass: Quantity, 
 /**
  * A fingerprint of the material, process and shape. For a sliced or estimated
- * mass, the density used is in it too. Only the core fills it in.
+ * mass, the density used is in it too. Only the core fills it in. Send it
+ * empty to say that the part was weighed again, and as it was otherwise.
  */
 made_for: Revision, };
 
@@ -936,8 +937,9 @@ export type ProjectId = string;
  * A path from the project folder, with `/` between its parts, on every system.
  *
  * Every path that a project or an agent names is one of these, so none can
- * leave the folder, or reach a place where a file would be obeyed: openform's
- * own corner, or git's.
+ * leave the folder, or reach openform's own corner or git's. It can name a file
+ * that some program obeys, because a project may hold those. Whoever writes asks
+ * `obeyed::why` first.
  */
 export type ProjectPath = string;
 

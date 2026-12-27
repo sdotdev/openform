@@ -70,16 +70,30 @@ test("an engine asks once, with its size and licence, and Not now has the focus"
 test("a download shows how far it is, can be stopped, and says why it failed", async ({ page }) => {
   await open(page, [{ ...node, state: "wanted" }]);
   await page.getByRole("button", { name: "Download", exact: true }).press("Enter");
+  const heard = page.getByRole("status", { name: "Downloads" });
+  await expect(heard).toHaveText("Downloading Node.");
   await change(page, { receivedBytes: 12_000_000 });
+  // The figures change on screen, and are not announced each time.
+  await expect(heard).toHaveText("Downloading Node.");
+  expect(await page.locator("[aria-live]").filter({ hasText: "12 MB" }).count()).toBe(0);
   await expect(page.getByRole("progressbar", { name: "Downloading Node" })).toHaveAttribute("value", "12000000");
   await expect(page.getByText("12 MB of 30 MB")).toBeVisible();
   await accessible(page);
+  // A command that fails is announced too.
+  const refuse = (refuse?: string) =>
+    page.evaluate((refuse) => Object.assign(window.openformEngines ?? {}, { refuse }), refuse);
+  await refuse("cancel");
   await page.getByRole("button", { name: "Stop downloading" }).press("Enter");
-  expect(await done(page)).toEqual(["install node", "cancel node"]);
+  await expect(page.getByRole("alert").filter({ hasText: "The disk is full." })).toBeVisible();
+  await refuse(undefined);
+  await page.getByRole("button", { name: "Stop downloading" }).press("Enter");
+  expect(await done(page)).toEqual(["install node", "cancel node", "cancel node"]);
   await change(page, { state: "failed", problem: "The file did not match, so it was not used." });
-  await expect(page.getByText("Node was not downloaded. The file did not match")).toBeVisible();
+  await expect(heard).toHaveText("Node was not downloaded. The file did not match, so it was not used.");
   await page.getByRole("button", { name: "Try again" }).press("Enter");
   expect(await done(page)).toContain("install node");
+  await change(page, { state: "installed" });
+  await expect(heard).toHaveText("Node is downloaded.");
 });
 
 test("storage says what each engine takes, and removes it", async ({ page }) => {

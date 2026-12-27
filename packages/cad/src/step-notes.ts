@@ -9,6 +9,8 @@ export interface BodyNote {
   part: string | null;
   name: string | null;
   colours: string[];
+  /** The faces that do not have the first of the colours. */
+  other_faces: { id: number; place: number; colour: string | null }[];
   unit: Unit | null;
 }
 
@@ -17,6 +19,8 @@ export interface StepNotes {
   bodies: BodyNote[];
   /** Every unit of length that shapes in the file use. */
   units: Unit[];
+  /** Whether it says a unit of length that is not known here. The engine may know it, so nobody can be asked. */
+  odd_unit: boolean;
   /** What the file has and openform does not read, in plain words. */
   not_read: string[];
 }
@@ -91,12 +95,22 @@ const LEFT_OUT: [string, string[]][] = [
 const COUNT = new Set(LEFT_OUT.flatMap(([, kinds]) => kinds));
 
 const PREFIXES: Record<string, [string, number]> = {
+  ATTO: ["am", 1e-15],
+  FEMTO: ["fm", 1e-12],
+  PICO: ["pm", 1e-9],
   NANO: ["nm", 1e-6],
   MICRO: ["µm", 1e-3],
   MILLI: ["mm", 1],
   CENTI: ["cm", 10],
   DECI: ["dm", 100],
+  DECA: ["dam", 1e4],
+  HECTO: ["hm", 1e5],
   KILO: ["km", 1e6],
+  MEGA: ["Mm", 1e9],
+  GIGA: ["Gm", 1e12],
+  TERA: ["Tm", 1e15],
+  PETA: ["Pm", 1e18],
+  EXA: ["Em", 1e21],
 };
 const COLOURS: Record<string, string> = {
   red: "#ff0000",
@@ -136,28 +150,50 @@ export function readNotes(bytes: Uint8Array): StepNotes {
     const [, items, context] = as(entity, SHAPES) ?? [];
     for (const item of refs(items)) shapeOf.set(item, { id: entity.id, context });
   }
+  const contexts = [...file.entities.values()]
+    .filter((entity) => entity.parts.has("GLOBAL_UNIT_ASSIGNED_CONTEXT"))
+    .map(({ id }) => unitOf(get, id));
+  const said_units = contexts.filter((unit) => unit !== null);
+  const [only] = said_units.every((unit) => unit !== "odd" && unit.mm === (said_units[0] as Unit).mm) ? said_units : [];
   const units = new Map<string, Unit>();
   const notes = bodies.map((entity): BodyNote => {
     const [name, shell, voids] = as(entity, BODIES) as Value[];
     const shape = shapeOf.get(entity.id);
-    const unit = unitOf(get, refs(shape?.context)[0]);
+    // A body in a kind of list that is not known here still has the unit of the file, if there is only one.
+    const found_unit = shape ? unitOf(get, refs(shape.context)[0]) : (only ?? null);
+    const unit = found_unit === "odd" ? null : found_unit;
     if (unit) units.set(unit.name + unit.mm, unit);
     const faces = [...refs(shell), ...refs(voids)].flatMap((id) => {
       const outer = as(get(id), ["ORIENTED_CLOSED_SHELL"]);
       const found = outer ? get(refs(outer[2])[0]) : get(id);
       return refs(as(found, ["CLOSED_SHELL"])?.[1]);
     });
+    const own = colours.get(entity.id) ?? (shape && colours.get(shape.id));
+    const all = mostFirst(faces, colours, own);
+    const other_faces = faces.flatMap((id) => {
+      const [colour, place] = [colours.get(id) ?? own ?? null, file.faces.get(id)];
+      return place === undefined || colour === (all[0] ?? null) ? [] : [{ id, place, colour }];
+    });
     return {
       id: entity.id,
       place: entity.place,
       part: (shape && products.get(shape.id)) ?? null,
       name: said(name),
-      colours: mostFirst(faces, colours, colours.get(entity.id) ?? (shape && colours.get(shape.id))),
+      colours: all,
+      other_faces,
       unit,
     };
   });
+  // The engine converts by these, so nobody may be asked for a unit, also when it is not clear which one counts.
+  if (!units.size) for (const unit of said_units) if (unit !== "odd") units.set(unit.name + unit.mm, unit);
   const not_read = LEFT_OUT.filter(([, kinds]) => kinds.some((k) => file.counts.has(k))).map(([text]) => text);
-  return { schema: file.schema, bodies: notes, units: [...units.values()], not_read };
+  return {
+    schema: file.schema,
+    bodies: notes,
+    units: [...units.values()],
+    odd_unit: contexts.includes("odd"),
+    not_read,
+  };
 }
 
 type Get = (id: number | undefined) => Entity | undefined;
@@ -243,11 +279,11 @@ function mostFirst(faces: number[], colours: Map<number, string>, own: string | 
   return [...seen].sort((a, b) => b[1] - a[1]).map(([colour]) => colour);
 }
 
-/** The unit of length in the context of a shape. */
-function unitOf(get: Get, context: number | undefined): Unit | null {
+/** The unit of length in the context of a shape: null when it has none, and "odd" when it cannot be read. */
+function unitOf(get: Get, context: number | undefined): Unit | "odd" | null {
   for (const id of refs(as(get(context), ["GLOBAL_UNIT_ASSIGNED_CONTEXT"])?.[0])) {
     const unit = get(id);
-    if (unit?.parts.has("LENGTH_UNIT")) return lengthOf(get, unit, 0);
+    if (unit?.parts.has("LENGTH_UNIT")) return lengthOf(get, unit, 0) ?? "odd";
   }
   return null;
 }

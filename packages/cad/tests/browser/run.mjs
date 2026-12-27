@@ -96,6 +96,11 @@ try {
         report.extra = await tab.evaluate(() => window.open("/extra.stp"));
         report.extra_mb = memory(name);
       }
+      const made = await tab.evaluate(() => window.make("/part.stp"));
+      assert.ok(made.pieces > 1 && made.corners > 1000, JSON.stringify(made));
+      const code = "function main(cad) { return cad.makeBaseBox(2, 3, 4).translate([1, 2, 3]); }";
+      assert.equal(Math.round(await tab.evaluate((text) => window.build(text), code)), 24);
+      report.made_mb = memory(name);
       await wait(6);
       assert.equal(await tab.evaluate(() => window.held()), 0, "It must stop when it is idle.");
       report.stopped_mb = memory(name);

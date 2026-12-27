@@ -40,7 +40,7 @@ In the twin, place each piece near its own middle and move the body to match. Ra
 
 At 40 mm from a hinge, 0.1° is 0.07 mm, so ask for about 0.02 mm. A lid with one hole then takes 28 pieces, a bearing with 48 sides takes 48, a plate with four round holes takes 94 and a coarse hollow ball 128. Fewer sides on small holes save the most.
 
-Measuring every pair of pieces is slow: 36 ms for two bearings and 97 ms for two such plates, in Rapier 0.21. Sorting the pairs by the distance between their bounding balls, and stopping once none can be nearer, took 2 ms and 3.4 ms. The twin does not do this yet.
+Measuring every pair of pieces is slow: 36 ms for two bearings and 97 ms for two such plates, in Rapier 0.21. Sorting the pairs by the distance between their bounding balls, and stopping once none can be nearer, took 2 ms and 3.4 ms. The twin does the same.
 
 ## Adding a figure
 
