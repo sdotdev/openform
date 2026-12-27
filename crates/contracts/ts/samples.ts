@@ -50,6 +50,17 @@ export const events: Event[] = [
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
+    "kind": "connection.changed",
+    "payload": {
+      "provider": "codex"
+    }
+  },
+  {
+    "event_id": "e5",
+    "sequence": 5,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
     "project_id": "desk-arm",
     "session_id": "s1",
     "kind": "session.ready",
@@ -59,8 +70,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e5",
-    "sequence": 5,
+    "event_id": "e6",
+    "sequence": 6,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -76,8 +87,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e6",
-    "sequence": 6,
+    "event_id": "e7",
+    "sequence": 7,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -93,8 +104,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e7",
-    "sequence": 7,
+    "event_id": "e8",
+    "sequence": 8,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -110,8 +121,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e8",
-    "sequence": 8,
+    "event_id": "e9",
+    "sequence": 9,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -125,8 +136,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e9",
-    "sequence": 9,
+    "event_id": "e10",
+    "sequence": 10,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -142,8 +153,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e10",
-    "sequence": 10,
+    "event_id": "e11",
+    "sequence": 11,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -164,8 +175,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e11",
-    "sequence": 11,
+    "event_id": "e12",
+    "sequence": 12,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -193,8 +204,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e12",
-    "sequence": 12,
+    "event_id": "e13",
+    "sequence": 13,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -232,8 +243,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e13",
-    "sequence": 13,
+    "event_id": "e14",
+    "sequence": 14,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -261,8 +272,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e14",
-    "sequence": 14,
+    "event_id": "e15",
+    "sequence": 15,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -278,8 +289,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e15",
-    "sequence": 15,
+    "event_id": "e16",
+    "sequence": 16,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -297,8 +308,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e16",
-    "sequence": 16,
+    "event_id": "e17",
+    "sequence": 17,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -313,8 +324,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e17",
-    "sequence": 17,
+    "event_id": "e18",
+    "sequence": 18,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -331,8 +342,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e18",
-    "sequence": 18,
+    "event_id": "e19",
+    "sequence": 19,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -349,8 +360,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e19",
-    "sequence": 19,
+    "event_id": "e20",
+    "sequence": 20,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -370,8 +381,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e20",
-    "sequence": 20,
+    "event_id": "e21",
+    "sequence": 21,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -394,8 +405,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e21",
-    "sequence": 21,
+    "event_id": "e22",
+    "sequence": 22,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -424,8 +435,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e22",
-    "sequence": 22,
+    "event_id": "e23",
+    "sequence": 23,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -479,8 +490,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e23",
-    "sequence": 23,
+    "event_id": "e24",
+    "sequence": 24,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -501,8 +512,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e24",
-    "sequence": 24,
+    "event_id": "e25",
+    "sequence": 25,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -517,8 +528,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e25",
-    "sequence": 25,
+    "event_id": "e26",
+    "sequence": 26,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -534,8 +545,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e26",
-    "sequence": 26,
+    "event_id": "e27",
+    "sequence": 27,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -553,8 +564,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e27",
-    "sequence": 27,
+    "event_id": "e28",
+    "sequence": 28,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -567,8 +578,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e28",
-    "sequence": 28,
+    "event_id": "e29",
+    "sequence": 29,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -579,8 +590,8 @@ export const events: Event[] = [
     "payload": {}
   },
   {
-    "event_id": "e29",
-    "sequence": 29,
+    "event_id": "e30",
+    "sequence": 30,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -595,8 +606,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e30",
-    "sequence": 30,
+    "event_id": "e31",
+    "sequence": 31,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -610,8 +621,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e31",
-    "sequence": 31,
+    "event_id": "e32",
+    "sequence": 32,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -654,8 +665,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e32",
-    "sequence": 32,
+    "event_id": "e33",
+    "sequence": 33,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -669,8 +680,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e33",
-    "sequence": 33,
+    "event_id": "e34",
+    "sequence": 34,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -682,8 +693,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e34",
-    "sequence": 34,
+    "event_id": "e35",
+    "sequence": 35,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -700,8 +711,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e35",
-    "sequence": 35,
+    "event_id": "e36",
+    "sequence": 36,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -722,8 +733,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e36",
-    "sequence": 36,
+    "event_id": "e37",
+    "sequence": 37,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -748,8 +759,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e37",
-    "sequence": 37,
+    "event_id": "e38",
+    "sequence": 38,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -779,8 +790,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e38",
-    "sequence": 38,
+    "event_id": "e39",
+    "sequence": 39,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -810,8 +821,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e39",
-    "sequence": 39,
+    "event_id": "e40",
+    "sequence": 40,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -2232,13 +2243,44 @@ export const requests: Request[] = [
   },
   {
     "command_id": "c9",
-    "command": "connect",
+    "command": "read_connections"
+  },
+  {
+    "command_id": "c10",
+    "command": "check_connection",
+    "args": {
+      "provider": "codex",
+      "ask_ai": true
+    }
+  },
+  {
+    "command_id": "c11",
+    "command": "sign_in",
     "args": {
       "provider": "codex"
     }
   },
   {
-    "command_id": "c10",
+    "command_id": "c12",
+    "command": "sign_out",
+    "args": {
+      "provider": "grok"
+    }
+  },
+  {
+    "command_id": "c13",
+    "command": "choose_connection",
+    "args": {
+      "provider": "codex",
+      "choice": {
+        "on": true,
+        "pays": "plan",
+        "crew_on_plan": false
+      }
+    }
+  },
+  {
+    "command_id": "c14",
     "command": "start_session",
     "args": {
       "project_id": "desk-arm",
@@ -2247,7 +2289,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c11",
+    "command_id": "c15",
     "command": "resume_session",
     "args": {
       "project_id": "desk-arm",
@@ -2255,7 +2297,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c12",
+    "command_id": "c16",
     "command": "prompt",
     "args": {
       "project_id": "desk-arm",
@@ -2264,7 +2306,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c13",
+    "command_id": "c17",
     "command": "answer",
     "args": {
       "approval_id": "approval-1",
@@ -2272,7 +2314,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c14",
+    "command_id": "c18",
     "command": "stop",
     "args": {
       "project_id": "desk-arm",
@@ -9434,6 +9476,75 @@ export const replies: Reply[] = [
   },
   {
     "command_id": "c14",
+    "result": "done",
+    "answer": {
+      "answer": "connections",
+      "value": [
+        {
+          "provider": "codex",
+          "title": "Codex",
+          "state": "ready",
+          "check": {
+            "at": "1970-01-01T00:00:00Z",
+            "version": "0.180.0",
+            "tested": true,
+            "account": "signed_in",
+            "reply": "ready"
+          },
+          "choice": {
+            "on": true,
+            "pays": "plan",
+            "crew_on_plan": false
+          },
+          "facts": {
+            "needs": "An account",
+            "costs": "Counts towards your plan",
+            "data": "The provider gets your prompts",
+            "links": [
+              "https://example.com/terms"
+            ],
+            "at_start": "It can change the project's parts and goals.",
+            "terms_read": "2026-12-27",
+            "asks_who_pays": true,
+            "takes_key": false,
+            "crew_warning": "The risk is yours",
+            "can_sign_in": true,
+            "sign_in": "The browser opens",
+            "can_sign_out": false,
+            "sign_out": "Sign out in the program itself"
+          }
+        },
+        {
+          "provider": "codex",
+          "title": "Codex",
+          "state": "off",
+          "says": "You turned it off",
+          "busy": "signing_in",
+          "choice": {
+            "on": false,
+            "crew_on_plan": false
+          },
+          "facts": {
+            "needs": "An account",
+            "costs": "Counts towards your plan",
+            "data": "The provider gets your prompts",
+            "links": [
+              "https://example.com/terms"
+            ],
+            "at_start": "It can change the project's parts and goals.",
+            "asks_who_pays": true,
+            "takes_key": false,
+            "can_sign_in": true,
+            "sign_in": "The browser opens",
+            "can_sign_out": false,
+            "sign_out": "Sign out in the program itself"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "command_id": "c15",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -9442,7 +9553,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c15",
+    "command_id": "c16",
     "result": "failed",
     "error": {
       "code": "conflict",

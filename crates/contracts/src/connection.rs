@@ -1,0 +1,125 @@
+//! What a setup screen shows of each agent program, and what the user chooses there.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::kinds::AccountStatus;
+
+/// One agent program, as it is now on this computer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ConnectionSetup {
+    /// The short name, as in `start_session`.
+    pub provider: String,
+    pub title: String,
+    pub state: ConnectionState,
+    /// Why it is in this state, in words for the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
+    /// What openform is doing with it now. It may wait for the user's answer to a
+    /// question in openform's own stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<ConnectionWork>,
+    /// The check that `state` comes from. Show its time with the state: whatever it
+    /// found may have changed since. Gone when openform closes, and when the user
+    /// chooses something else or signs in or out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<ConnectionCheck>,
+    pub choice: ConnectionChoice,
+    pub facts: ConnectionFacts,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionState {
+    /// This version of openform cannot start it.
+    NotSupported,
+    NotInstalled,
+    /// The user turned it off, or has not turned it on.
+    Off,
+    /// It is there. Whether it works is not known.
+    NotChecked,
+    SignedOut,
+    /// It opened a session. Only `check.reply` shows that its AI also answers.
+    Ready,
+    /// The provider says that the plan has no more use left for now.
+    Limited,
+    Broken,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionWork {
+    Checking,
+    SigningIn,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ConnectionCheck {
+    /// When it ended. UTC, as in "2026-12-27T04:00:00Z".
+    #[ts(type = "string")]
+    pub at: jiff::Timestamp,
+    /// Absent when the program does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Whether openform was tested with that version.
+    pub tested: bool,
+    pub account: AccountStatus,
+    /// What its AI said to the test prompt, when one was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+}
+
+/// Who pays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Pays {
+    /// The account that the user is signed in with, and its plan.
+    Plan,
+    /// The user's own key. The provider charges for each use.
+    Key,
+}
+
+/// Only the user makes this choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ConnectionChoice {
+    pub on: bool,
+    /// Absent until the user chose. See `facts.asks_who_pays`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pays: Option<Pays>,
+    /// Whether a crew may use the user's plan, where `facts.crew_warning` is.
+    pub crew_on_plan: bool,
+}
+
+/// What the user should know before they connect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ConnectionFacts {
+    pub needs: String,
+    pub costs: String,
+    /// Who can see what the user sends.
+    pub data: String,
+    pub links: Vec<String>,
+    /// What an agent can do to the project. Show it beside Start: when openform has
+    /// nothing else to warn of, pressing Start is the user's yes and no question comes.
+    pub at_start: String,
+    /// The day on which openform's makers read those pages, as in "2026-12-27".
+    /// Absent: never. Say so on the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms_read: Option<String>,
+    /// Whether it needs `pays`. OpenCode does not: each of its models has its own.
+    pub asks_who_pays: bool,
+    /// Whether `key` can be chosen in this version of openform.
+    pub takes_key: bool,
+    /// The risk that the user accepts with `crew_on_plan`. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crew_warning: Option<String>,
+    /// Whether `sign_in` works for it. Else `sign_in` here says what the user does.
+    pub can_sign_in: bool,
+    pub sign_in: String,
+    /// The same for `sign_out`, with what signing out leaves.
+    pub can_sign_out: bool,
+    pub sign_out: String,
+}

@@ -58,16 +58,23 @@ const PROMPT: &str = "Reply with the one word \"ready\". Do not use any tools.";
 /// `needs` are the files without which it is not installed. The history in `start`
 /// is not used.
 pub fn look(start: Start, needs: &[PathBuf]) -> Found {
-    check(start, needs, None)
+    check(start, needs, None, &|_| {})
 }
 
 /// The same, with one short prompt to its AI. It waits at most `patience` for the
 /// answer, because some programs say nothing when a limit is reached.
 pub fn try_out(start: Start, needs: &[PathBuf], patience: Duration) -> Found {
-    check(start, needs, Some(patience))
+    check(start, needs, Some(patience), &|_| {})
 }
 
-fn check(mut start: Start, needs: &[PathBuf], patience: Option<Duration>) -> Found {
+/// Either of the two. `opened` gets the connection as soon as there is one, so that
+/// another thread can close it. The check then ends soon.
+pub fn check(
+    mut start: Start,
+    needs: &[PathBuf],
+    patience: Option<Duration>,
+    opened: &dyn Fn(&Arc<Connection>),
+) -> Found {
     let provider = start.provider;
     let mut found = Found {
         state: State::NotInstalled,
@@ -95,12 +102,14 @@ fn check(mut start: Start, needs: &[PathBuf], patience: Option<Duration>) -> Fou
     }
     let seen = Arc::new(Seen::default());
     start.record = seen.clone();
-    let opened = Connection::open(start).and_then(|agent| {
+    let agent = Connection::open(start).and_then(|agent| {
+        let agent = Arc::new(agent);
+        opened(&agent);
         // As long as the user takes to allow it.
         agent.session()?;
         Ok(agent)
     });
-    let problem = match opened {
+    let problem = match agent {
         Ok(agent) => patience.and_then(|patience| ask(&agent, &seen, patience, &mut found)),
         // The connection's own end says more, when it came that far.
         Err(why) => seen.closed_by().or(Some(Problem {
@@ -215,6 +224,11 @@ impl Seen {
     }
 }
 
+/// For a start that is only checked.
+pub fn no_record() -> Arc<dyn Record> {
+    Arc::new(Seen::default())
+}
+
 impl Record for Seen {
     fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
         let bodies = events.into_iter().map(|draft| draft.body);
@@ -246,7 +260,8 @@ pub fn version_of(
     program: &Program,
 ) -> Option<String> {
     let wanted = Wanted::run("Ask a program for its version", program)
-        .because("To compare it with the version that openform was tested with.");
+        .because("To compare it with the version that openform was tested with.")
+        .with_these_contents();
     let mut permit = gate.ask(context, wanted).ok()?;
     let mut running = permit.start(launcher, program).ok()?;
     let (stdout, stderr) = (running.stdout.take()?, running.stderr.take()?);
@@ -308,6 +323,9 @@ pub struct Facts {
     pub terms_read: Option<&'static str>,
     pub on_by_default: bool,
     pub crew: Crew,
+    /// How the user signs in. For Codex openform starts that, for the others they
+    /// do it themselves.
+    pub sign_in: &'static str,
     /// What signing out in openform leaves, and where the user ends that.
     pub sign_out: &'static str,
 }
@@ -329,6 +347,7 @@ impl Provider {
                 terms_read: READ,
                 on_by_default: true,
                 crew: Crew::Yes,
+                sign_in: "Codex opens your browser, where you sign in to ChatGPT. This also signs in your own Codex. If no browser opens, run `codex login` in a terminal. To use a key, run `codex login --with-api-key` there.",
                 sign_out: "openform uses the sign-in of your own Codex and keeps none. To sign out, run `codex logout`.",
             },
             Self::Claude => Facts {
@@ -342,6 +361,7 @@ impl Provider {
                 terms_read: READ,
                 on_by_default: true,
                 crew: Crew::Yes,
+                sign_in: "Open Claude Code yourself and use `/login`.",
                 sign_out: "openform uses your own Claude Code and keeps no sign-in. To sign out, open Claude Code and use `/logout`.",
             },
             Self::OpenCode => Facts {
@@ -352,6 +372,7 @@ impl Provider {
                 terms_read: READ,
                 on_by_default: true,
                 crew: Crew::Yes,
+                sign_in: "Its free models need none. For others, run `opencode auth login` in a terminal.",
                 sign_out: "openform uses the sign-ins of your own OpenCode and keeps none. To sign out, run `opencode auth logout`.",
             },
             Self::Gemini => Facts {
@@ -369,6 +390,7 @@ impl Provider {
                 crew: Crew::KeyUnlessAgreed(
                     "Google's terms allow running Antigravity from another app, as read on 27 December 2026. Even so, a user has reported that Google banned them. The risk is to your Google account, although Google says that a ban only ends your use of Antigravity. An API key does not carry this risk.",
                 ),
+                sign_in: "This version of openform cannot do that yet.",
                 sign_out: "This removes openform's own folder for Antigravity. Antigravity may also keep the sign-in in your computer's key store, where openform does not touch it. To end it for sure, sign out in Antigravity, or remove its access in your Google account.",
             },
             Self::Grok => Facts {
@@ -379,6 +401,7 @@ impl Provider {
                 terms_read: None,
                 on_by_default: false,
                 crew: Crew::Yes,
+                sign_in: "This version of openform cannot do that yet.",
                 sign_out: "This removes openform's own folder for Grok Build, with its sign-in. That of your own Grok Build stays.",
             },
         }

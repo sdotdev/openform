@@ -9,6 +9,7 @@ pub mod artifact;
 pub mod assembly;
 pub mod buying;
 pub mod command;
+pub mod connection;
 pub mod event;
 pub mod id;
 pub mod kinds;
