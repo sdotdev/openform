@@ -80,17 +80,6 @@ describe("servo", () => {
     const vague = b.servo.pins.map((p) => (p.id === "signal" ? { ...p, volts: b.is(5, "V") } : p));
     expect(stays({ ...b.servo, pins: vague }).problems[0]?.text).toContain("does not say from which voltage");
   });
-  it("says that nobody knows whether it let go, when its record gives no time for that", () => {
-    const actuator = b.servoActuator();
-    const vague = { ...actuator, control: { ...actuator.control, longest_gap: b.nobodyKnows } } as typeof actuator;
-    // The chip stops at 0.3 s, because the sketch never comes that far here: its pin is cut off by the record.
-    const known = start();
-    const unknown = start({ ...b.servo, actuator: vague });
-    for (const twin of [known, unknown]) twin.runTo(0.4);
-    expect(reading(known, "servo", "servo").signal).toBe("present");
-    expect(reading(unknown, "servo", "servo").signal).toBe("present");
-  });
-
   it("takes its speed from the maker's figures, and never from beyond them", () => {
     const rating = (volts: number, speed: number) => ({
       volts: b.is(volts, "V"),

@@ -43,6 +43,17 @@ describe("before anything runs", () => {
     ]);
   });
 
+  it("a supply that shares no ground powers nothing, although its voltage would fit", () => {
+    const pins = b.battery.pins.map((p) => (p.id === "plus" ? { ...p, volts: b.is(5, "V") } : p));
+    const wires = ["uno.d9 servo.signal", "battery.plus servo.power", "uno.gnd-1 servo.ground"];
+    const twin = b.twin({
+      pieces: { uno: b.uno, servo: b.servo, battery: { ...b.battery, pins } },
+      wires,
+      hex: idle,
+    });
+    expect(problems(twin).map(([kind]) => kind)).toEqual(expect.arrayContaining(["missing_ground", "not_powered"]));
+  });
+
   it("a supply with too high a voltage names both ends and both figures", () => {
     const wires = [
       "uno.d9 servo.signal",
