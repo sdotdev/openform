@@ -56,9 +56,24 @@ const MB: u64 = 1024 * 1024;
 /// A file that was changed this recently can change again with the same date.
 const SETTLED: Duration = Duration::from_secs(3);
 
-/// See [`ProjectStore::figures`].
+/// What a copy of a project that has the records alone must know to tell which
+/// figures are openform's. See [`ProjectStore::figures`].
 #[derive(Debug, Clone, Default)]
-pub struct Figures(BTreeMap<PartId, Vec<Geometry>>);
+pub struct Figures {
+    /// What openform's tools worked out, by the SHA-256 of the file that says it.
+    worked_out: BTreeMap<String, Geometry>,
+    /// The SHA-256 of the files that results were made from. Absent when it is not
+    /// there.
+    files: BTreeMap<ProjectPath, Option<String>>,
+    copies: Copies,
+}
+
+impl Figures {
+    /// Counts with a file as it will be. `sha256` is absent when it will be gone.
+    pub fn with_file(&mut self, path: ProjectPath, sha256: Option<String>) {
+        self.files.insert(path, sha256);
+    }
+}
 
 /// The fingerprints of files in the folder, and what they looked like then.
 #[derive(Default)]
@@ -180,6 +195,20 @@ fn kept(sha256: &str) -> String {
     format!("{FILES}/{sha256}")
 }
 
+/// The part that a shape of openform's is about, with the files that hold its figures.
+fn measured_in(artifact: &Artifact) -> Vec<(&ArtifactId, &PartId, &StoredFile)> {
+    let (ArtifactKind::Shape, Some(RecordRef::Part(about))) = (artifact.kind, &artifact.about)
+    else {
+        return Vec::new();
+    };
+    let is_ours = |v: &&ArtifactVersion| v.tool.as_ref().is_some_and(rules::is_ours);
+    let files = artifact.current().filter(is_ours).map(|v| &v.files);
+    let is_it = |f: &&StoredFile| f.path.as_str().rsplit('/').next() == Some(MEASURED);
+    let files = files.into_iter().flatten().filter(is_it);
+    let files = files.filter(|f| f.bytes <= MB);
+    files.map(|file| (&artifact.id, about, file)).collect()
+}
+
 fn find<'a>(project: &'a Project, id: &ArtifactId) -> Result<&'a Artifact, ProjectError> {
     let found = project.artifacts.iter().find(|a| a.id == *id);
     found.ok_or_else(|| ProjectError::Missing(format!("There is no result \"{id}\"")))
@@ -275,7 +304,14 @@ impl ProjectStore {
                 .ok()
                 .and_then(Artifact::current)
                 .map(revision_of)),
-            SourceRef::File { path } => Ok(self.known_files.look(&self.root, path)?.map(Revision)),
+            SourceRef::File { path } => {
+                let told = self.signs_like.as_ref().and_then(|f| f.files.get(path));
+                let sha256 = match told {
+                    Some(sha256) => sha256.clone(),
+                    None => self.known_files.look(&self.root, path)?,
+                };
+                Ok(sha256.map(Revision))
+            }
         }
     }
 
@@ -473,11 +509,37 @@ impl ProjectStore {
         })
     }
 
-    /// The figures of every part that openform's own tools worked out from its shape,
-    /// for a copy of this project that has the records alone.
+    /// What tells openform's figures from others in this project, for a copy of it
+    /// that has the records alone.
     pub fn figures(&mut self) -> Result<Figures, ProjectError> {
         self.catch_up(false)?;
-        Ok(self.measured(None))
+        let project = self.project.clone();
+        let mut figures = Figures {
+            copies: self.copies().unwrap_or_default(),
+            ..Figures::default()
+        };
+        let mut any = false;
+        for (_, _, file) in project.artifacts.iter().flat_map(measured_in) {
+            any = true;
+            if let Some(geometry) = self.worked_out(file) {
+                figures.worked_out.insert(file.sha256.clone(), geometry);
+            }
+        }
+        if !any {
+            return Ok(figures);
+        }
+        let current = project.artifacts.iter().filter_map(Artifact::current);
+        for used in current.flat_map(|v| &v.sources) {
+            if let SourceRef::File { path } = &used.source
+                && !figures.files.contains_key(path)
+            {
+                // One that cannot be read makes its results out of date, like one
+                // that is gone.
+                let sha256 = self.known_files.look(&self.root, path).ok().flatten();
+                figures.files.insert(path.clone(), sha256);
+            }
+        }
+        Ok(figures)
     }
 
     /// Signs figures as the project that these come from would. A copy without the
@@ -487,49 +549,34 @@ impl ProjectStore {
     }
 
     /// Whether openform's own tools worked these figures out from the shape of a part.
+    /// The current results say so, unless they are out of date. An agent cannot save
+    /// one in openform's name. One that cannot be read proves nothing.
     pub(super) fn is_measured(&mut self, part_id: &PartId, geometry: &Geometry) -> bool {
-        let is_there = |f: &Figures| f.0.get(part_id).is_some_and(|all| all.contains(geometry));
-        match &self.signs_like {
-            Some(figures) => is_there(figures),
-            None => is_there(&self.measured(Some(part_id))),
-        }
+        let shapes = self.project.artifacts.iter().flat_map(measured_in);
+        let mut found = shapes.filter(|(_, about, file)| {
+            *about == part_id && self.worked_out(file).as_ref() == Some(geometry)
+        });
+        let Some((first, ..)) = found.next() else {
+            return false;
+        };
+        let mut ids: Vec<ArtifactId> = found.map(|(id, ..)| id.clone()).collect();
+        ids.push(first.clone());
+        let late = self.late();
+        ids.iter()
+            .any(|id| late.iter().all(|l| l.artifact_id != *id))
     }
 
-    /// The figures of one part or of all, as the current results say that are not out
-    /// of date. An agent cannot save one in openform's name. One that cannot be read
-    /// proves nothing.
-    fn measured(&mut self, only: Option<&PartId>) -> Figures {
+    fn worked_out(&self, file: &StoredFile) -> Option<Geometry> {
         #[derive(Deserialize)]
         struct Measured {
             geometry: Geometry,
         }
-        fn shape_of(artifact: &Artifact) -> Option<(&PartId, &ArtifactVersion)> {
-            let Some(RecordRef::Part(part_id)) = &artifact.about else {
-                return None;
-            };
-            let version = artifact.current()?;
-            let ours = version.tool.as_ref().is_some_and(rules::is_ours);
-            (artifact.kind == ArtifactKind::Shape && ours).then_some((part_id, version))
+        if let Some(figures) = &self.signs_like {
+            return figures.worked_out.get(&file.sha256).cloned();
         }
-        let wanted = |a: &Artifact| {
-            shape_of(a).is_some_and(|(part_id, _)| only.is_none_or(|only| only == part_id))
-        };
-        let mut all = Figures::default();
-        if !self.project.artifacts.iter().any(wanted) {
-            return all;
-        }
-        let late: BTreeSet<ArtifactId> = self.late().into_iter().map(|l| l.artifact_id).collect();
-        let shapes = self.project.artifacts.iter();
-        let shapes = shapes.filter(|a| wanted(a) && !late.contains(&a.id));
-        for (part_id, version) in shapes.filter_map(shape_of) {
-            let is_it = |f: &&StoredFile| f.path.as_str().rsplit('/').next() == Some(MEASURED);
-            let files = version.files.iter().filter(is_it).filter(|f| f.bytes <= MB);
-            let read = files.filter_map(|f| self.read_kept(f).ok());
-            let read = read.filter_map(|bytes| folder::parse::<Measured>(&bytes).ok());
-            let figures = all.0.entry(part_id.clone()).or_default();
-            figures.extend(read.map(|read| read.geometry));
-        }
-        all
+        let bytes = self.read_kept(file).ok()?;
+        let read: Measured = folder::parse(&bytes).ok()?;
+        Some(read.geometry)
     }
 
     /// Fails with a sentence for the user.
@@ -1168,7 +1215,10 @@ impl ProjectStore {
                 .and_then(|a| by_id.get(&a.id).copied()),
             SourceRef::Record { .. } => None,
         };
-        let copies = self.copies().unwrap_or_default();
+        let copies = match &self.signs_like {
+            Some(figures) => figures.copies.clone(),
+            None => self.copies().unwrap_or_default(),
+        };
         // Whether a file is the one that was used, and its maker has a newer one that
         // is not there yet. One that the user edited by hand counts as it is.
         let overtaken = |at: usize, used: &SourceAt| {

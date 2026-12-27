@@ -2227,6 +2227,51 @@ fn a_copy_without_contents_signs_like_the_project() {
     }
 }
 
+/// It cannot see the files that shapes were made from either.
+#[test]
+fn a_copy_with_records_alone_knows_which_shapes_are_out_of_date() {
+    let arm = RecordRef::Part(id("arm"));
+    for (change, expected) in [
+        ("none", Supplier::Openform),
+        ("now", Supplier::User),
+        ("later", Supplier::User),
+        ("waits", Supplier::User),
+    ] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let kind = ArtifactKind::Document;
+        save(&mut store, "doc", kind, vec![], &[("out/a", "one")]).unwrap();
+        // The user's own text, which the result above never had.
+        fs::write(dir.path().join("out/a"), "two").unwrap();
+        let sources = store.look_up_sources(&[file("out/a")]).unwrap();
+        measured(&mut store, "made", "arm", "openform CAD", sources, 7.5);
+        let copied = tempfile::TempDir::new().unwrap();
+        copy(dir.path(), copied.path());
+        for gone in ["artifacts/files", ".openform", "out", "cad"] {
+            fs::remove_dir_all(copied.path().join(gone)).unwrap();
+        }
+        let (mut trial, _) = ProjectStore::open(copied.path()).unwrap();
+        match change {
+            "now" => fs::write(dir.path().join("out/a"), "three").unwrap(),
+            "waits" => {
+                let note = dir.path().join(".openform/copies.json");
+                fs::write(note, r#"{"waiting": {"doc": 1}, "placed": {}}"#).unwrap();
+            }
+            _ => {}
+        }
+        let mut figures = store.figures().unwrap();
+        if change == "later" {
+            figures.with_file(path("out/a"), Some("0".repeat(64)));
+            fs::write(dir.path().join("out/a"), "three").unwrap();
+        }
+        trial.sign_like(figures);
+        assert_eq!(claim(&mut trial, 7.5, &USER), expected, "{change}");
+        assert_eq!(claim(&mut store, 7.5, &USER), expected, "{change}");
+        let revision = |store: &ProjectStore| store.records[&arm].revision.clone();
+        assert_eq!(revision(&store), revision(&trial), "{change}");
+    }
+}
+
 /// They are read for every part at once, so they have a limit of their own.
 #[test]
 fn a_shape_with_too_many_solids() {
