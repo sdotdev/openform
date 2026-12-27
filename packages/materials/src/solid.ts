@@ -1,5 +1,6 @@
 import type { Evidence, Geometry } from "@openform/contracts";
 import type { Mesh, Point } from "./mesh";
+import { checkPieces } from "./pieces";
 
 /** The volume of a closed shape, where it balances, and its moments about that point. */
 export interface Solid {
@@ -16,8 +17,12 @@ export interface Solid {
 /** Corners closer than this, in mm, are one corner. */
 const SAME = 1e-5;
 
-/** Measures a closed shape, whatever its form, by adding up a pyramid under each triangle. */
-export function measureSolid({ positions, triangles }: Mesh): Solid {
+/**
+ * Measures a closed shape, whatever its form, by adding up a pyramid under each
+ * triangle. `touching` is how far, in mm, separate lumps may cut into each other
+ * by accident, because their curves were made flat.
+ */
+export function measureSolid({ positions, triangles }: Mesh, touching = 1e-3): Solid {
   if (triangles.length % 3 || positions.length % 3) throw new Error("The shape is damaged: a corner is missing.");
   const corner = (i: number): Point => {
     const at = 3 * (triangles[i] as number);
@@ -36,10 +41,27 @@ export function measureSolid({ positions, triangles }: Mesh): Solid {
     return id;
   });
   const edges = new Map<number, number>();
+  const faces = new Set<string>();
+  /** The first triangle of the closed piece that each triangle belongs to. */
+  const piece = Array.from({ length: triangles.length / 3 }, (_, t) => t);
+  const firstOf = (t: number): number => {
+    let at = t;
+    while (piece[at] !== at) {
+      piece[at] = piece[piece[at] as number] as number;
+      at = piece[at] as number;
+    }
+    return at;
+  };
+  const seen = new Map<number, number>();
   let [volume, area] = [0, 0];
   const first = [0, 0, 0];
   const second = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < triangles.length; i += 3) {
+    const [p, q, r] = [i, i + 1, i + 2].map((k) => placeOf[triangles[k] as number] as number) as Point;
+    const face = p < q && p < r ? [p, q, r] : q < r ? [q, r, p] : [r, p, q];
+    if (p !== q && q !== r && r !== p && faces.size === faces.add(face.join()).size) {
+      throw new Error("The shape has the same face twice, so it cannot be weighed. Remove the copy in the CAD model.");
+    }
     const at = [corner(i), corner(i + 1), corner(i + 2)] as const;
     // Each edge must be passed once each way, or the shape has a hole.
     for (let k = 0; k < 3; k++) {
@@ -50,6 +72,9 @@ export function measureSolid({ positions, triangles }: Mesh): Solid {
       if (a === b) continue;
       const edge = Math.min(a, b) * ids.size + Math.max(a, b);
       edges.set(edge, (edges.get(edge) ?? 0) + (a < b ? 1 : -1));
+      const neighbour = seen.get(edge);
+      if (neighbour === undefined) seen.set(edge, i / 3);
+      else piece[firstOf(i / 3)] = firstOf(neighbour);
     }
     const [a, b, c] = at.map((p) => minus(p, from)) as [Point, Point, Point];
     const six = dot(a, cross(b, c));
@@ -62,6 +87,13 @@ export function measureSolid({ positions, triangles }: Mesh): Solid {
     });
   }
   if ([...edges.values()].some((n) => n !== 0)) throw new Error("The shape is not closed, so it cannot be weighed.");
+  const pieces = new Map<number, (readonly [Point, Point, Point])[]>();
+  piece.forEach((_, t) => {
+    const own = pieces.get(firstOf(t)) ?? [];
+    own.push([corner(3 * t), corner(3 * t + 1), corner(3 * t + 2)]);
+    pieces.set(firstOf(t), own);
+  });
+  checkPieces([...pieces.values()], touching);
   if (!(volume > 0)) throw new Error("The shape is empty or inside out, so it cannot be weighed.");
   const c = first.map((v) => v / volume) as Point;
   const [xx, yy, zz, xy, xz, yz] = PAIRS.map(([j, k], at) => n(second, at) - volume * n(c, j) * n(c, k)) as Six;
@@ -101,7 +133,7 @@ const cross = (a: Point, b: Point): Point => [
  */
 export function geometryOf(mesh: Mesh, tolerance_mm: number, date: string): Geometry {
   if (!(tolerance_mm >= 0)) throw new RangeError("Say how far the triangles may be from the true surface, in mm.");
-  const { volume, area, centre, moments, products } = measureSolid(mesh);
+  const { volume, area, centre, moments, products } = measureSolid(mesh, 2 * tolerance_mm + 1e-3);
   const give = area * tolerance_mm;
   const evidence: Evidence = { supplied_by: "openform", obtained: "calculated", source: "The shape of the part", date };
   return {

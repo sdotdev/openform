@@ -31,6 +31,8 @@ const BRIDGE_ROOM = 0.34;
 const WIDE_BRIDGE = 2.65;
 /** Plastic along the edge of sparse filling, where one line joins the next. */
 const LINK = 0.35;
+/** A print never takes more than this many times what a solid one would, layer for layer. */
+const MOST = 1.07;
 
 /**
  * Works out how much plastic a filament print takes, layer by layer.
@@ -223,9 +225,11 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     return area;
   };
   let part = 0;
+  let whole = 0;
   let last: CrossSection | null = null;
   let below: CrossSection | null = null;
   let area = 0;
+  let outlined = 0;
   let steady = false;
   for (let i = 0; i < layers; i++) {
     const here = sparse(i);
@@ -234,10 +238,12 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     if (!(same && steady)) area = fill(i, here, now);
     steady = same;
     part += area * s.layer_mm;
+    if (!same) outlined = slice(i).outline.area();
+    whole += outlined * s.layer_mm;
     last = here;
     below = now;
   }
-  return { part, supports: s.supports ? supportVolume(slices, at, s, keep) : 0, layers };
+  return { part: Math.min(part, MOST * whole), supports: s.supports ? supportVolume(slices, at, s, keep) : 0, layers };
 }
 
 /** How much of the space a support takes is plastic. Fitted to `hangingShapes` in the tests. */

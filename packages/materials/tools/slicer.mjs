@@ -11,12 +11,15 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import initManifold from "manifold-3d";
 import {
+  edgeSettings,
   gridSettings,
   gridShapes,
   hangingShapes,
   heldShapes,
   knownSettings,
   knownShapes,
+  plainSettings,
+  plainShapes,
   printShapes,
   settings,
   thinShapes,
@@ -32,6 +35,8 @@ const shapes = {
   hanging: hangingShapes,
   held: heldShapes,
   grid: gridShapes,
+  edge: gridShapes,
+  plain: plainShapes,
 }[set](wasm);
 const file = new URL("../tests/prusaslicer.json", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "slice-"));
@@ -113,7 +118,9 @@ let saved = { about, rows: [] };
 try {
   saved = JSON.parse(readFileSync(file, "utf8"));
 } catch {}
-const chosenFor = { known: { ...settings, ...knownSettings }, grid: gridSettings }[set] ?? settings;
+const chosenFor =
+  { known: { ...settings, ...knownSettings }, grid: gridSettings, edge: edgeSettings, plain: plainSettings }[set] ??
+  settings;
 const jobs = Object.entries(shapes)
   .filter(([shape]) => !only || only === shape)
   .flatMap(([shape, solid], at) => {

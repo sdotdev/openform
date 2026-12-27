@@ -19,7 +19,7 @@ This is the list for package 2.8, for the lead to approve. It holds no values. E
 | `ofd` | [Open Filament Database](https://openfilamentdatabase.org), version 2026.12.26 | Density of over 2,300 filaments | [E](#e-open-filament-database) |
 | `vieweger` | [Vieweger and others, 2024](https://doi.org/10.3390/polym16111576) | Stiffness and strength of one brand of printed PLA | [F](#f-creative-commons-papers) |
 | `da2-resin` | [Tu and others, 2020](https://doi.org/10.3390/ma13184109) | Measured density, stiffness and strength of one laboratory resin, DA-2 | F |
-| `hard-resin` | [Poyraz, 2023](https://doi.org/10.1590/1980-5373-mr-2022-0362) | Density of one ABS-like printing resin, before final curing | F |
+| `hard-resin` | [Poyraz, 2023](https://doi.org/10.1590/1980-5373-mr-2022-0362) | Density of one ABS-like printing resin, after final curing | F |
 | `rubber-plates` | [Paper on rubber embossing plates, 2022](https://doi.org/10.3390/polym14122485), table 3 | Density and hardness of three rubber plates | F |
 | `filled-plastics` | [Jozwik and others, 2020](https://doi.org/10.3390/ma13010075), table 1 | Density of six plastics with additives, such as oil-filled nylon | F |
 

@@ -32,11 +32,14 @@ export function best(all: Quantity[]): Quantity | undefined {
   }, undefined);
 }
 
-/** Refuses a figure in the wrong unit, or one that nothing real can have. */
+/** Refuses a figure in the wrong unit, one with no source, or one that nothing real can have. */
 export function positive(value: Quantity, unit: Unit): Quantity {
   if (value.state === "unknown") return value;
   if (value.unit !== unit) return unknown(`Expected ${unit}, but the value is in ${value.unit}.`);
   const { low, high } = value.range ?? { low: value.number, high: value.number };
+  if (value.evidence.supplied_by !== "user" && !value.evidence.source?.trim()) {
+    return unknown("It does not name its source.");
+  }
   if (![low, value.number, high].every(Number.isFinite)) return unknown("It is not a usable number.");
   if (value.number <= 0 || low < 0) return unknown("It must be more than zero.");
   if (!(low <= value.number && value.number <= high)) return unknown("It is outside its own range.");

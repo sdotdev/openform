@@ -1,7 +1,7 @@
 import initManifold from "manifold-3d";
 import { describe, expect, test } from "vitest";
 import { materials } from "../src";
-import { PRINT_ACCURACY, printMass } from "../src/print";
+import { HOLLOW_ACCURACY, PRINT_ACCURACY, printMass } from "../src/print";
 import { meshOf, today } from "./helpers";
 import { compared } from "./slicer-rows";
 
@@ -46,6 +46,53 @@ describe("what a print weighs", () => {
     expect(grams(1) / 9.92).toBeGreaterThan(0.95);
     expect(grams(1) / 9.92).toBeLessThan(1.05);
     expect(grams(0)).toBeLessThan(grams(0.5));
+  });
+
+  const spread = (settings: Partial<typeof everyday>) => {
+    const { part } = printMass(wasm, cube, { ...everyday, ...settings }, pla, today);
+    if (part.state === "unknown" || !part.range) return Number.NaN;
+    return part.range.high / part.number / (1.31 / 1.24);
+  };
+
+  test("almost hollow prints get the wider range that the tests showed they need", () => {
+    expect(spread({})).toBeCloseTo(1 / (1 - PRINT_ACCURACY), 6);
+    for (const hollow of [{ infill: 0 }, { infill: 0.1 }, { top_layers: 0 }, { bottom_layers: 1 }]) {
+      expect(spread(hollow)).toBeCloseTo(1 / (1 - HOLLOW_ACCURACY), 6);
+    }
+  });
+
+  test.each([
+    ["layer height", { layer_mm: 0.05 }],
+    ["layer height", { layer_mm: 0.4 }],
+    ["line width", { line_mm: 0.8 }],
+    ["number of walls", { walls: 0 }],
+    ["number of walls", { walls: 9 }],
+    ["number of top layers", { top_layers: 12 }],
+  ])("a %s that nobody compared gives no figure, and says so", (name, settings) => {
+    const { part } = printMass(wasm, cube, { ...everyday, ...settings }, pla, today);
+    expect(part).toMatchObject({
+      state: "unknown",
+      reason: expect.stringContaining(`not tested at these settings. The ${name} is`),
+    });
+  });
+
+  test("a print never takes much more than a solid one", () => {
+    const thin = meshOf(wasm.Manifold.cube([80, 60, 1]));
+    for (const layer_mm of [0.1, 0.2]) {
+      const { part } = printMass(wasm, thin, { ...everyday, layer_mm, infill: 1 }, pla, today);
+      expect(part.state === "known" && part.number).toBeLessThan(80 * 60 * 1.07 * 1.24e-6 + 1e-12);
+    }
+  });
+
+  test("a shape with a lump counted twice is refused", () => {
+    const { positions, triangles } = cube;
+    const other = Array.from(positions, (x) => x + 5);
+    const from = positions.length / 3;
+    const twice = {
+      positions: [...Array.from(positions), ...other],
+      triangles: [...Array.from(triangles), ...Array.from(triangles, (c) => c + from)],
+    };
+    expect(() => printMass(wasm, twice, everyday, pla, today)).toThrow("overlap");
   });
 
   test("a filament with no density gives no weight", () => {

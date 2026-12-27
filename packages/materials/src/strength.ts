@@ -1,15 +1,20 @@
-import type { Direction, Material, Quantity } from "@openform/contracts";
+import type { Direction, Material, Property, Quantity } from "@openform/contracts";
+import { ends } from "./mass";
 import { figureOf, positive, trustOf, unknown } from "./value";
 
 /** What would come to harm if the part broke. */
 export type Holds = "building" | "vehicle" | "person" | "none_of_these";
 
 export interface StrengthCheck {
-  /** Always shown with the figure. */
+  /** Always shown with the figures. */
   label: string;
-  /** How many times the stress it could take before it breaks or stays bent. */
-  times: Quantity;
-  /** Set when openform will not judge the result. Show it instead of a pass or a fail. */
+  /** How many times the stress it takes until it stays bent. */
+  stays_bent: Quantity;
+  /** How many times the stress it takes until it breaks. */
+  breaks: Quantity;
+  /** Whichever comes first. Unknown unless both are known, because the other might come sooner. */
+  gives_way: Quantity;
+  /** Set when openform will not judge the result. Show it instead of any figure. */
   refused?: string;
 }
 
@@ -22,31 +27,23 @@ export function checkStrength(
   load: { stress: Quantity; direction?: Direction; holds: Holds; date: string },
 ): StrengthCheck {
   const label = "An estimate, not a safety check. It leaves out wear, knocks, heat, sharp corners and weak spots.";
+  const all = (q: Quantity) => ({ label, stays_bent: q, breaks: q, gives_way: q });
   if (load.holds !== "none_of_these") {
     const why =
       "openform does not judge parts that hold up a building, a vehicle or a person. Ask a qualified engineer.";
-    return { label, times: unknown(why), refused: why };
+    return { ...all(unknown(why)), refused: why };
   }
   const stress = positive(load.stress, "N/mm2");
-  if (stress.state === "unknown") return { label, times: unknown(`The stress is not known. ${stress.reason}`) };
-  // Whichever gives way first. One of the two is enough, because many sources give one.
-  const limits = (["yield_strength", "tensile_strength"] as const).map((p) => ({
-    p,
-    value: positive(figureOf(material, p, load.direction), "N/mm2"),
-  }));
-  const known = limits.flatMap(({ value }) => (value.state === "known" ? [value] : []));
-  const [first, ...rest] = known;
-  if (!first) {
-    const reason = limits.map((l) => (l.value.state === "unknown" ? l.value.reason : "")).at(-1);
-    return { label, times: unknown(`The strength of ${material.name} is not known. ${reason}`) };
-  }
-  const limit = rest.reduce((a, b) => (b.number < a.number ? b : a), first);
-  const s = stress.range ?? { low: stress.number, high: stress.number };
-  const l = limit.range ?? { low: limit.number, high: limit.number };
-  if (s.low <= 0) return { label, times: unknown("The stress could be zero, so there is nothing to compare.") };
-  return {
-    label,
-    times: {
+  if (stress.state === "unknown") return all(unknown(`The stress is not known. ${stress.reason}`));
+  const s = ends(stress);
+  if (s.low <= 0) return all(unknown("The stress could be zero, so there is nothing to compare."));
+
+  const times = (property: Property, what: string): Quantity => {
+    const limit = positive(figureOf(material, property, load.direction), "N/mm2");
+    if (limit.state === "unknown")
+      return unknown(`The stress at which ${material.name} ${what} is not known. ${limit.reason}`);
+    const l = ends(limit);
+    return {
       state: "known",
       number: limit.number / stress.number,
       unit: "1",
@@ -54,10 +51,23 @@ export function checkStrength(
       evidence: {
         supplied_by: "openform",
         obtained: "estimate",
-        source: `The strength of ${material.name}: ${limit.evidence.source ?? "the user's own figure"}`,
+        source: `The stress at which ${material.name} ${what}: ${limit.evidence.source ?? "the user's own figure"}`,
         date: load.date,
-        conditions: `${limit.evidence.conditions ?? "Test conditions not given."} The strength figure is ${trustOf(limit.evidence).replaceAll("_", " ")}.`,
+        conditions: `${limit.evidence.conditions ?? "Test conditions not given."} That figure is ${trustOf(limit.evidence).replaceAll("_", " ")}.`,
       },
-    },
+    };
   };
+  const stays_bent = times("yield_strength", "stays bent");
+  const breaks = times("tensile_strength", "breaks");
+  return { label, stays_bent, breaks, gives_way: sooner(stays_bent, breaks) };
+}
+
+function sooner(a: Quantity, b: Quantity): Quantity {
+  const missing = [a, b].flatMap((q) => (q.state === "unknown" ? [q.reason] : []));
+  if (a.state === "unknown" || b.state === "unknown") {
+    return unknown(`It may give way sooner than the figure shown. ${missing.join(" ")}`);
+  }
+  const [first, second] = a.number <= b.number ? [a, b] : [b, a];
+  const [x, y] = [ends(first), ends(second)];
+  return { ...first, range: { low: Math.min(x.low, y.low), high: Math.min(x.high, y.high) } };
 }

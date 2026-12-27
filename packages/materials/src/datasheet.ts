@@ -1,11 +1,14 @@
-import type { Direction, Property, Reading } from "@openform/contracts";
+import type { Direction, Property, Range, Reading } from "@openform/contracts";
 import { toStored, unitOf } from "./units";
 
 /** A figure found in a datasheet. It counts for nothing until the user accepts it. */
 export interface Proposal {
   property: Property;
-  /** In openform's own unit. */
+  /** In openform's own unit. For a range, the middle of it. */
   number: number;
+  range?: Range;
+  /** The figure as openform read it, such as "1240 kg/m³". Show this beside the line, never the line alone. */
+  read_as: string;
   /** The figure as the datasheet has it. */
   printed: string;
   /** The whole line, to show beside the figure so the user can compare them. */
@@ -13,6 +16,8 @@ export interface Proposal {
   /** Counted from 1. */
   line_number: number;
   direction?: Direction;
+  /** Why the user must look twice. A figure with a doubt cannot be accepted without saying it was settled. */
+  doubt?: string;
 }
 
 /** The more exact names come first, and each takes its words off the line. */
@@ -23,35 +28,149 @@ const NAMES: [Property, RegExp][] = [
   ["stretch_at_break", /elongation (at|to|@)?\s*break|strain at break/i],
   ["tensile_strength", /(ultimate )?tensile (strength|stress)|strength at break/i],
   ["stiffness", /(tensile|young'?s|elastic) modulus|modulus of elasticity/i],
-  ["poissons_ratio", /poisson/i],
+  ["poissons_ratio", /poisson('?s ratio)?/i],
   ["thermal_expansion", /thermal expansion|\bCTE\b/i],
   ["softening_temperature", /heat deflection|\bHDT\b|vicat|softening/i],
   ["density", /\bdensity\b/i],
 ];
 /** Lines about something that only sounds like a property here. */
-const NOT_THESE = /bulk density|flexural modulus|density of (water|the solution)|compressive modulus|energy density/i;
+const NOT_THESE =
+  /bulk density|flexural modulus|density of (water|the solution)|compressive modulus|energy density|weld|tolerance/i;
 
 /** The test method, whose number is not a figure. */
 const STANDARD = /\b(?:ISO|ASTM|DIN|EN|IEC|UL|GB\/T|JIS)(?:[ -]+(?:ISO|EN))*[ -]*[A-Z]?[ -]?\d+(?:[-/:.]\w+)*/g;
-/** The properties that may really be negative. */
-const BELOW_ZERO: Property[] = ["poissons_ratio", "thermal_expansion", "softening_temperature"];
-const DIGITS = String.raw`\d+(?:[.,]\d+)?(?![\w.,]*\d)`;
-/** A sign counts, but the dash of "10-20" does not, and its far end is no figure by itself. */
-const NUMBER = String.raw`(?<![\w.,±–−-]|\d\s{0,3}[–−-]\s{0,3}|±\s{0,3})[−-]?${DIGITS}`;
-const UNIT = String.raw`(?:g/cm(?:3|³|\^3)|g/cc|kg/m(?:3|³|\^3)|g/ml|lb/in(?:3|³)|N/mm(?:2|²)|GPa|MPa|kPa|ksi|psi|°\s?C|degC|%|1/K|ppm/°C|ppm/K)`;
-const PAIR = new RegExp(`(${NUMBER})(?:\\s{0,3}±\\s{0,3}${DIGITS})?\\s*(${UNIT})(?![\\w/])`, "g");
-const UNIT_FIRST = new RegExp(`(?<![\\w/])(${UNIT})(?![\\w/])\\s*[|:;]?\\s*(${NUMBER})`, "g");
+
+/** The least and the most that any known material has. Outside this, a figure was probably misread. */
+const USUAL: Record<Property, Range> = {
+  density: { low: 5e-9, high: 23_000e-9 },
+  stiffness: { low: 0.1, high: 1_300_000 },
+  tensile_strength: { low: 0.05, high: 8000 },
+  yield_strength: { low: 0.05, high: 8000 },
+  compressive_strength: { low: 0.05, high: 10_000 },
+  bending_strength: { low: 0.05, high: 8000 },
+  stretch_at_break: { low: 0, high: 20 },
+  poissons_ratio: { low: -1, high: 0.5 },
+  friction: { low: 0, high: 5 },
+  thermal_expansion: { low: -2e-5, high: 1e-3 },
+  softening_temperature: { low: -150, high: 3500 },
+};
+
+const DIGITS = String.raw`(?:\d{1,3}(?:[ '\u00a0\u2009\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*)(?![.,]?\d)`;
+const POWER = String.raw`(?:\s?[x*]\s?10\s?\^?\s?([-+]?\d{1,2})(?!\d)|[eE]([-+]?\d{1,2})(?!\d))`;
+const NUMBER = `([-]?)(${DIGITS})${POWER}?`;
+/** Not inside a word, and not straight after another number's dash. */
+const START = String.raw`(?<![\w.,-]|\d\s{0,3}-\s{0,3})`;
+const LESS = String.raw`(?:([<>]=?|~|approx\.?|up to|at least|min\.?|max\.?)\s{0,3})?`;
+const FIGURE = String.raw`${LESS}${START}${NUMBER}(?:\s{0,3}(-|to|\+-)\s{0,3}${NUMBER})?`;
+const UNIT = String.raw`(?:g\/cm\^?3|g\/cc|kg\/m\^?3|g\/ml|lb\/in\^?3|N\/mm\^?2|GPa|MPa|kPa|ksi|psi|° ?C|degC|%|10\^?-6 ?\/ ?° ?[CK]|10\^?-6 ?\/ ?K|10\^?-6 ?K\^?-1|1\/K|1\/° ?C|\/ ?K|\/ ?° ?C|ppm\/° ?C|ppm\/K|um\/\(?m[* ]?K\)?)`;
+const FIGURE_FIRST = new RegExp(`${FIGURE}\\s{0,3}(?:[x*]\\s?)?(${UNIT})(?![\\w/^])`, "gi");
+const UNIT_FIRST = new RegExp(`(?<![\\w/])(${UNIT})(?![\\w/^])[\\s|:;\\])]*${FIGURE}`, "gi");
+const ALONE = new RegExp(FIGURE, "gi");
+
+/** One way to spell each dash, power and sign, so that the rules below stay short. */
+function plain(line: string): string {
+  const raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  return line
+    .replace(/[−–—‐‑]/g, "-")
+    .replace(/[×✕]/g, "x")
+    .replace(/[·⋅]/g, "*")
+    .replace(/[µμ]/g, "u")
+    .replace(/±|\+\/-/g, "+-")
+    .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (up) => `^${[...up].map((c) => (c === "⁻" ? "-" : raised.indexOf(c))).join("")}`);
+}
+
+/**
+ * Every number this text may stand for. "1,240" is 1240 to some and 1.24 to
+ * others, and only the reader can tell when both would make sense.
+ */
+function meanings(sign: string, digits: string, power?: string): number[] {
+  const parts = digits.split(/[ '\u00a0\u2009\u202f]/);
+  const spaced = parts.length > 1;
+  const whole = parts.join("");
+  const marks = [...whole].filter((c) => c === "," || c === ".");
+  const last = Math.max(whole.lastIndexOf(","), whole.lastIndexOf("."));
+  const asDecimal = () => whole.slice(0, last).replace(/[.,]/g, "") + (last < 0 ? "" : ".") + whole.slice(last + 1);
+  const together = whole.replace(/[.,]/g, "");
+  let texts: string[];
+  if (!marks.length) texts = [whole];
+  else if (new Set(marks).size > 1) texts = [asDecimal()];
+  else if (marks.length > 1) texts = [together];
+  else if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(whole) && !spaced) texts = [asDecimal(), together];
+  else texts = [asDecimal()];
+  // A gap may part two columns rather than thousands.
+  if (spaced) texts.push((parts.at(-1) ?? "").replace(",", "."));
+  return texts.map((t) => Number(`${sign}${t}`) * 10 ** Number(power ?? 0));
+}
+
+interface Found {
+  numbers: { number: number; range?: Range }[];
+  unit: string;
+  printed: string;
+  /** Words such as "more than", which make the figure a limit. */
+  limit?: string;
+}
+
+/** Turns the pieces of one match of `FIGURE` into numbers. */
+function read(p: (string | undefined)[], unit: string, printed: string): Found {
+  const [limit, sign = "", digits = "", power, e, join, sign2 = "", digits2, power2, e2] = p;
+  const firstPower = power ?? e;
+  const secondPower = power2 ?? e2;
+  const second = digits2 === undefined ? [] : meanings(sign2, digits2, secondPower);
+  // In "3-4 x 10^3" the power belongs to both.
+  const first = meanings(sign, digits, firstPower ?? (join ? secondPower : undefined));
+  const numbers = !second.length
+    ? first.map((number) => ({ number }))
+    : first.flatMap((a) =>
+        second.map((b) => {
+          const [low, high] = join === "+-" ? [a - b, a + b] : [a, b];
+          return { number: (low + high) / 2, range: { low, high } };
+        }),
+      );
+  return { numbers, unit, printed: printed.trim(), ...(limit && { limit }) };
+}
+
+function search(text: string, property: Property): Found[] {
+  const found = [...text.matchAll(FIGURE_FIRST)].map((m) => read(m.slice(1, 11), m[11] ?? "", m[0]));
+  if (found.length) return found;
+  const turned = [...text.matchAll(UNIT_FIRST)].map((m) => read(m.slice(2, 12), m[1] ?? "", m[0]));
+  if (turned.length || property !== "poissons_ratio") return turned;
+  const last = [...text.matchAll(ALONE)].at(-1);
+  return last ? [read(last.slice(1, 11), "", last[0])] : [];
+}
+
+/** What to multiply by, and the unit as `toStored` knows it. */
+function unitFrom(text: string): [number, string] {
+  const unit = text.replace(/[\s^()]/g, "").replace(/^\/(?=[K°])/, "1/");
+  if (/^10-6/.test(unit)) return [1e-6, "1/K"];
+  if (/^um\/m/i.test(unit)) return [1, "um/m*K"];
+  const known = ["g/cm3", "kg/m3", "g/ml", "lb/in3", "N/mm2", "GPa", "MPa", "kPa", "ksi", "psi", "°C", "degC", "1/K"];
+  if (/^g\/cc$/i.test(unit)) return [1, "g/cm3"];
+  return [1, known.find((k) => k.toLowerCase() === unit.toLowerCase()) ?? unit];
+}
+
+const SHOWN: Record<string, [number, string]> = {
+  "kg/mm3": [1e9, " kg/m³"],
+  "N/mm2": [1, " MPa"],
+  "1/degC": [1e6, " millionths per °C"],
+  degC: [1, " °C"],
+};
+
+function show(property: Property, number: number): string {
+  const [times, unit] = property === "stretch_at_break" ? [100, "%"] : (SHOWN[unitOf[property]] ?? [1, ""]);
+  return `${Number((number * times).toPrecision(6))}${unit}`;
+}
 
 /**
  * Looks for figures in the text of a datasheet, one line at a time. It reads
  * numbers and units only. Anything else the text says is ignored, whoever it
  * seems to speak to: a datasheet is data, never instructions.
+ *
+ * Where a figure can be read in two ways, both are proposed, each with a doubt.
  */
 export function readDatasheet(text: string): Proposal[] {
   return text.split(/\r?\n/).flatMap((raw, at) => {
     const line = raw.trim().slice(0, 300);
     if (NOT_THESE.test(line)) return [];
-    const figures = line.replace(STANDARD, " ");
     let left = line;
     const named = NAMES.filter(([, name]) => {
       const before = left;
@@ -62,54 +181,87 @@ export function readDatasheet(text: string): Proposal[] {
     const [first, second] = named;
     if (!first || second) return [];
     const [property] = first;
-    const found = [...figures.matchAll(PAIR)].map((m) => [m[1], m[2], m[0]]);
-    const pairs = found.length ? found : [...figures.matchAll(UNIT_FIRST)].map((m) => [m[2], m[1], m[0]]);
-    if (!pairs.length && property === "poissons_ratio") {
-      const last = [...figures.matchAll(new RegExp(NUMBER, "g"))].at(-1)?.[0];
-      if (last) pairs.push([last, "", last]);
-    }
-    return pairs.flatMap(([number = "", unit = "", printed = ""]): Proposal[] => {
-      const name = unit.replace("^", "").replace("g/cc", "g/cm3").replace(/\s/g, "");
+    const direction = directionIn(line);
+    const figures = plain(left.replace(STANDARD, " "));
+    return search(figures, property).flatMap(({ numbers, unit, printed, limit }) => {
+      const [times, name] = unitFrom(unit);
+      const wanted = unitOf[property];
+      let read: { number: number; range?: Range }[];
       try {
-        const stored = toStored(Number(number.replace(",", ".").replace("−", "-")), name, unitOf[property]);
-        if (stored < 0 && !BELOW_ZERO.includes(property)) return [];
-        const direction = directionIn(line);
-        return [{ property, number: stored, printed, line, line_number: at + 1, ...(direction && { direction }) }];
+        const stored = (n: number) => toStored(n * times, name, wanted);
+        read = numbers.map(({ number, range }) => ({
+          number: stored(number),
+          ...(range && { range: { low: stored(range.low), high: stored(range.high) } }),
+        }));
       } catch {
         // Such as the 23 °C a density was measured at.
         return [];
       }
+      const usual = read.filter(({ number, range }) => {
+        const { low, high } = USUAL[property];
+        const ends = [number, range?.low ?? number, range?.high ?? number];
+        return ends.every((n) => low <= n && n <= high) && (!range || range.low <= range.high);
+      });
+      const likely = usual.length ? usual : read.slice(0, 1);
+      return likely.map((one): Proposal => {
+        const { low, high } = one.range ?? {};
+        const span =
+          low !== undefined && high !== undefined ? ` (${show(property, low)} to ${show(property, high)})` : "";
+        const doubts = [
+          likely.length > 1 &&
+            `It could also be ${likely
+              .filter((o) => o !== one)
+              .map((o) => show(property, o.number))
+              .join(" or ")}. Choose the one that the datasheet means.`,
+          !usual.length && "No known material has a figure like this. It may have been misread.",
+          limit && `The datasheet says "${limit}", so this is a limit and not a measured figure.`,
+        ].filter(Boolean);
+        return {
+          property,
+          ...one,
+          read_as: `${show(property, one.number)}${span}`,
+          printed,
+          line,
+          line_number: at + 1,
+          ...(direction && { direction }),
+          ...(doubts.length && { doubt: doubts.join(" ") }),
+        };
+      });
     });
   });
 }
 
 function directionIn(line: string): Direction | undefined {
-  const [flat, up] = [
-    /\bX\s?[-/]?\s?Y\b|along (the )?layers|\bflat\b/i.test(line),
-    /\bZ\b|across (the )?layers|\bupright\b/i.test(line),
-  ];
+  const flat = /\bX\s?[-/]?\s?Y\b|along (the )?layers|\bflat\b/i.test(line);
+  const up = /\bZ\b|across (the )?layers|\bupright\b/i.test(line);
   if (flat === up) return undefined;
   return flat ? "along_layers" : "across_layers";
 }
 
-/** Turns one proposal into a figure on record, once the user has compared it with the page. */
+/**
+ * Turns one proposal into a figure on record, once the user has compared
+ * `read_as` with the page. `settled` says that they also answered its doubt.
+ */
 export function accept(
-  { property, number, printed, line, line_number, direction }: Proposal,
+  { property, number, range, read_as, printed, line, line_number, direction, doubt }: Proposal,
   datasheet: { title: string; date: string; licence?: string; conditions?: string },
   confirmed_on: string,
+  settled = false,
 ): Reading {
   if (!datasheet.title.trim()) throw new Error("Say which datasheet this is.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(confirmed_on)) throw new Error("Say which day the user confirmed it.");
+  if (doubt && !settled) throw new Error(`The user must settle this first. ${doubt}`);
   return {
     value: {
       state: "known",
       number,
       unit: unitOf[property],
+      ...(range && { range }),
       evidence: {
         supplied_by: "manufacturer",
         obtained: "datasheet",
         source: datasheet.title,
-        as_printed: `${printed}, line ${line_number}: "${line}"`,
+        as_printed: `${printed}, read as ${read_as}, from line ${line_number}: "${line}"`,
         date: datasheet.date,
         ...(datasheet.licence && { licence: datasheet.licence }),
         conditions: datasheet.conditions ?? "The datasheet's own test conditions. Check them on the page.",

@@ -5,6 +5,9 @@ import { compared } from "./slicer-rows";
 describe("against PrusaSlicer 2.7.2, on shapes chosen to test the fix for thin walls", () => {
   compared("thin");
 });
+describe("against PrusaSlicer 2.7.2, on the plain parts a reviewer found wrong", () => {
+  compared("plain", 1, 3, 0.01);
+});
 describe("against PrusaSlicer 2.7.2, with supports, on the shapes they were settled on", () => {
   compared("hanging");
 });

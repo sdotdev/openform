@@ -238,6 +238,18 @@ export const gridSettings = Object.fromEntries(
   ),
 );
 
+/** Settings at the edges, to find how far the estimate holds. Sliced for `gridShapes` too. */
+export const edgeSettings = {
+  "no skin": { ...settings.everyday, top_layers: 0, bottom_layers: 0 },
+  "thin skin": { ...settings.everyday, top_layers: 2, bottom_layers: 2 },
+  "thick skin": { ...settings.everyday, top_layers: 9, bottom_layers: 9 },
+  "8 walls": { ...settings.everyday, walls: 8 },
+  "0.4 mm lines": { ...settings.everyday, line_mm: 0.4 },
+  "0.6 mm lines": { ...settings.everyday, line_mm: 0.6 },
+  "0.07 mm layers": { ...settings.everyday, layer_mm: 0.07 },
+  "0.35 mm layers": { ...settings.everyday, layer_mm: 0.35 },
+};
+
 /**
  * Ordinary parts that no rule was fitted to. They were chosen and committed after
  * the rules for bridges, thin walls and empty prints were settled, to judge them.
@@ -292,3 +304,26 @@ export function gridShapes({ Manifold, CrossSection }) {
     "tall post": rod(90, 7, 5).subtract(rod(80, 2.5, 2.5, [0, 0, 15])),
   };
 }
+
+/**
+ * Plain parts that an outside reviewer found the first rules got wrong. The rules
+ * were corrected on these, so they prove nothing new, but they must stay right.
+ */
+export function plainShapes({ Manifold }) {
+  const block = (x, y, z) => Manifold.cube([x, y, z]);
+  const tray = (wall, floor) =>
+    block(60, 40, 15).subtract(block(60 - 2 * wall, 40 - 2 * wall, 15).translate([wall, wall, floor]));
+  return {
+    "1 mm plate": block(80, 60, 1),
+    "1.5 mm plate": block(80, 60, 1.5),
+    "tray with 1 mm walls": tray(1, 1),
+    "tray with 0.6 mm walls": tray(0.6, 1),
+    "stepped block": block(40, 40, 10).add(block(20, 40, 20)),
+  };
+}
+
+export const plainSettings = {
+  "0.1 mm": { ...settings.everyday, layer_mm: 0.1 },
+  "0.3 mm": { ...settings.everyday, layer_mm: 0.3 },
+  "0.2 mm, 0%": { ...settings.everyday, infill: 0 },
+};

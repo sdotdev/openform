@@ -82,7 +82,7 @@ export function madeFor(project: Project, part: Calculated, withDensity: boolean
   return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Writes a number as Rust's serde_json does: 5760.0, 0.00012 and 1.25e-6. */
+/** Writes a number as Rust's serde_json does: 5760.0, 0.00012, 1.25e-6 and 1e+16. */
 export function rustFloat(x: number): string {
   if (Object.is(x, -0)) return "-0.0";
   if (x < 0) return `-${rustFloat(-x)}`;
@@ -90,7 +90,7 @@ export function rustFloat(x: number): string {
   const [digits = "", power] = x.toExponential().split("e");
   const all = digits.replace(".", "");
   const point = Number(power) + 1;
-  if (point > 16 || point <= -5) return `${digits}e${Number(power)}`;
+  if (point > 16 || point <= -5) return `${digits}e${power}`;
   if (point <= 0) return `0.${"0".repeat(-point)}${all}`;
   return all.length > point ? `${all.slice(0, point)}.${all.slice(point)}` : `${all.padEnd(point, "0")}.0`;
 }
@@ -247,7 +247,15 @@ export function weigh(project: Project): Weighed {
   const add = (pick: (m: Known<PartMass>) => number) => known.reduce((sum, k) => sum + k.part.count * pick(k.mass), 0);
   const low = add((m) => m.range?.low ?? m.kg);
   const trust = leastTrusted(known.map((k) => k.mass.trust));
-  const report = { known_kg: low, unknown_parts, unplaced_parts, notes: notes(known.map((k) => k.part)) };
+  const report = {
+    known_kg: low,
+    unknown_parts,
+    unplaced_parts,
+    notes: notes(
+      project,
+      known.map((k) => k.part),
+    ),
+  };
   const lost = (total: string, whole = total): Weighed => ({
     ...report,
     total: unknown(total),
@@ -299,11 +307,32 @@ export function weigh(project: Project): Weighed {
   };
 }
 
-function notes(parts: Part[]): string[] {
+function notes(project: Project, parts: Part[]): string[] {
+  const list = (some: Part[]) => some.map((p) => p.name).join(", ");
   const printed = parts.filter((p) => p.mass.from === "calculated" && p.mass.process.process === "printed");
-  if (!printed.length) return [];
-  const names = printed.map((p) => p.name).join(", ");
+  const dry = parts.filter((p) => weighedDry(project, p));
   return [
-    `The balance point and the moment of inertia treat ${names} as evenly filled. A print has more plastic near its surface, so it resists turning a little more than this.`,
+    ...(printed.length
+      ? [
+          `The balance point and the moment of inertia treat ${list(printed)} as evenly filled. A print has more plastic near its surface, so it resists turning a little more than this.`,
+        ]
+      : []),
+    ...(dry.length
+      ? [
+          `The figure for ${list(dry)} is for wood with no moisture in it. A real board holds some, so it weighs a few percent more than this. Weigh a piece for a better figure.`,
+        ]
+      : []),
   ];
+}
+
+/** Whether a part's mass comes from the density of bone-dry wood. */
+function weighedDry(project: Project, { mass }: Part): boolean {
+  if (mass.from !== "calculated" || mass.process.process !== "solid") return false;
+  const counts = mass.masses.some(
+    (m) => m.mass.state === "known" && m.made_for === madeFor(project, mass, usesDensity(m)),
+  );
+  const material = project.materials.find((m) => m.id === mass.material_id);
+  if (counts || material?.family !== "wood") return false;
+  const used = figureOf(material, "density");
+  return (material.properties.density ?? []).some((r) => r.value === used && r.moisture === 0);
 }

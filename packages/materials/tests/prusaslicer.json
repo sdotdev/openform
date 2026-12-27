@@ -1368,6 +1368,3646 @@
       "grams": 5.01,
       "support_grams": 1.76,
       "stl_sha256": "64511f15acb95425"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 14.82,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 17.05,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 18.21,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 19.28,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 17.25,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 17.72,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 18.47,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 18.45,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 17.32,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 17.77,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 18.47,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 18.45,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 16.09,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 17.66,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 17.78,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 19.14,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 16.21,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 17.55,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 17.64,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 18.94,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 18.19,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 2.05,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 2.22,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 2.46,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 2.76,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 2.15,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 2.33,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 2.54,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 2.76,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 2.29,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 2.4,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 2.57,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 2.74,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 2.64,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 2.67,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 2.69,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 2.76,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 2.68,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 2.71,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 2.72,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 2.75,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 2.73,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 2.73,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 2.73,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 2.73,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 2.9,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 2.88,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 2.88,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 2.88,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 2.88,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 1.76,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 2.47,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 2.91,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 3.77,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 2.06,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 2.59,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 3,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 3.77,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 2.46,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 2.75,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 3.07,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 3.73,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 2.81,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 3.25,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 3.44,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 3.76,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 3.03,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 3.29,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 3.45,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 3.75,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 3.24,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 3.34,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 3.47,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 3.72,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 3.48,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 3.71,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 3.72,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 3.74,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 3.63,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 3.72,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 3.72,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 3.73,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 3.7,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 3.7,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 3.7,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 3.7,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 6.21,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 8.23,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 9.36,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 11.73,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 9.37,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 10.12,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 10.55,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 11.05,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 10.09,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 10.25,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 10.51,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 10.93,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 10.74,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 11.25,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 11.42,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 11.48,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 11.39,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 11.42,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 11.46,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 11.48,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 10.75,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 10.77,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 10.82,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 10.84,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 11.57,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 11.57,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 11.57,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 11.57,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 11.6,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 11.6,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 11.6,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 11.6,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 10.85,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 10.85,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 10.85,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 10.85,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 4.12,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 6.32,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 10.15,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 19.01,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 4.86,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 6.92,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 10.57,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 18.98,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 6.24,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 8.41,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 11.66,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 18.99,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 6.05,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 7.93,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 11.19,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 18.98,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 6.69,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 8.43,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 11.55,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 18.96,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 7.89,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 9.65,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 12.54,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 18.96,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 7.98,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 9.48,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 12.16,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 18.97,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 8.53,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 9.94,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 12.52,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 18.95,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 9.56,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 11.02,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 13.33,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 18.94,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 1.11,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 2.42,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 3.61,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 6.06,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 1.69,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 3.12,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 4.07,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 6.06,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 2.73,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 4.18,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 4.77,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 6.05,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 1.63,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 2.79,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 3.83,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 6.05,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 2.13,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 3.4,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 4.26,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 6.05,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 3.04,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 4.34,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 4.86,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 6.04,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 2.07,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 3.14,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 4.05,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 6.03,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 2.48,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 3.62,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 4.39,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 6.02,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 3.3,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 4.5,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 4.98,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 6.02,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 1.88,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 5.7,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 6.24,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 7.48,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 2.99,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 5.8,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 6.29,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 7.46,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 5.03,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 6,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 6.46,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 7.42,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 2.26,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 5.98,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 6.41,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 7.43,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 3.3,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 6.07,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 6.47,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 7.43,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 5.19,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 6.23,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 6.58,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 7.37,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 2.64,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 6.22,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 6.56,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 7.45,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 3.61,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 6.35,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 6.64,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 7.43,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 5.37,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 6.48,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 6.74,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 7.39,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 6.12,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 6.18,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 6.25,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 6.42,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 6.14,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 6.19,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 6.26,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 6.42,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 6.16,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 6.2,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 6.27,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 6.42,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 6.32,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 5.95,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 5.94,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 5.94,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 5.94,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 5.94,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 3.38,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 5.74,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 9.33,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 17.79,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 3.86,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 6.13,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 9.6,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 17.78,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 4.85,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 6.96,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 10.19,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 17.78,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 6.06,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 8.01,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 10.92,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 17.77,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 6.27,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 8.13,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 11,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 17.75,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 7,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 8.74,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 11.44,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 17.74,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 8.67,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 10.01,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 12.3,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 17.74,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 8.69,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 10.01,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 12.3,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 17.73,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 9.12,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 10.42,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 12.58,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 17.73,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 1 walls, 0%",
+      "grams": 2.05,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 1 walls, 15%",
+      "grams": 5.22,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 1 walls, 40%",
+      "grams": 6.47,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 1 walls, 100%",
+      "grams": 9.16,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 2 walls, 0%",
+      "grams": 3.96,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 2 walls, 15%",
+      "grams": 7.4,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 2 walls, 40%",
+      "grams": 8.05,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 2 walls, 100%",
+      "grams": 9.2,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 4 walls, 0%",
+      "grams": 7.38,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 4 walls, 15%",
+      "grams": 7.86,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 4 walls, 40%",
+      "grams": 8.21,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.1 mm, 4 walls, 100%",
+      "grams": 8.83,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 1 walls, 0%",
+      "grams": 2.04,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 1 walls, 15%",
+      "grams": 5.28,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 1 walls, 40%",
+      "grams": 6.36,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 1 walls, 100%",
+      "grams": 9.09,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 2 walls, 0%",
+      "grams": 3.85,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 2 walls, 15%",
+      "grams": 7.39,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 2 walls, 40%",
+      "grams": 7.9,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 2 walls, 100%",
+      "grams": 9.14,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 4 walls, 0%",
+      "grams": 7.2,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 4 walls, 15%",
+      "grams": 7.85,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 4 walls, 40%",
+      "grams": 8.21,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.2 mm, 4 walls, 100%",
+      "grams": 8.83,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 1 walls, 0%",
+      "grams": 2.03,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 1 walls, 15%",
+      "grams": 5.34,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 1 walls, 40%",
+      "grams": 6.33,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 1 walls, 100%",
+      "grams": 9.03,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 2 walls, 0%",
+      "grams": 3.73,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 2 walls, 15%",
+      "grams": 7.32,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 2 walls, 40%",
+      "grams": 7.77,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 2 walls, 100%",
+      "grams": 9.08,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 4 walls, 0%",
+      "grams": 6.98,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 4 walls, 15%",
+      "grams": 7.86,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 4 walls, 40%",
+      "grams": 8.2,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "grid",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.3 mm, 4 walls, 100%",
+      "grams": 8.82,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "no skin",
+      "grams": 8.1,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "thin skin",
+      "grams": 15.78,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "thick skin",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "8 walls",
+      "grams": 18.35,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.4 mm lines",
+      "grams": 18.34,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.6 mm lines",
+      "grams": 18.37,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.07 mm layers",
+      "grams": 15.73,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "phone case",
+      "volume_mm3": 18463,
+      "settings": "0.35 mm layers",
+      "grams": 16.82,
+      "stl_sha256": "087f432b7269acdb"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "no skin",
+      "grams": 0.8,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "thin skin",
+      "grams": 2.03,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "thick skin",
+      "grams": 2.75,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "8 walls",
+      "grams": 2.73,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.4 mm lines",
+      "grams": 2.69,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.6 mm lines",
+      "grams": 2.75,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.07 mm layers",
+      "grams": 2.01,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "name plate",
+      "volume_mm3": 2720,
+      "settings": "0.35 mm layers",
+      "grams": 2.76,
+      "stl_sha256": "849d377d974a0279"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "no skin",
+      "grams": 1.57,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "thin skin",
+      "grams": 2.36,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "thick skin",
+      "grams": 3.75,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "8 walls",
+      "grams": 3.45,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.4 mm lines",
+      "grams": 3.27,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.6 mm lines",
+      "grams": 3.34,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.07 mm layers",
+      "grams": 2.38,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "hinge leaf",
+      "volume_mm3": 3680,
+      "settings": "0.35 mm layers",
+      "grams": 3.77,
+      "stl_sha256": "7db363979e1c1e61"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "no skin",
+      "grams": 8.35,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "thin skin",
+      "grams": 9.11,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "thick skin",
+      "grams": 11.49,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "8 walls",
+      "grams": 10.79,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.4 mm lines",
+      "grams": 11.45,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.6 mm lines",
+      "grams": 10.79,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.07 mm layers",
+      "grams": 9.5,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "bowl",
+      "volume_mm3": 10996,
+      "settings": "0.35 mm layers",
+      "grams": 11.61,
+      "stl_sha256": "d8b38fd19cc58cd6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "no skin",
+      "grams": 4.52,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "thin skin",
+      "grams": 6.44,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "thick skin",
+      "grams": 12,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "8 walls",
+      "grams": 11.38,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.4 mm lines",
+      "grams": 8.23,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.6 mm lines",
+      "grams": 9.31,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.07 mm layers",
+      "grams": 6.5,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "terraces",
+      "volume_mm3": 18880,
+      "settings": "0.35 mm layers",
+      "grams": 10.63,
+      "stl_sha256": "e61451d8e46830e6"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "no skin",
+      "grams": 2.75,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "thin skin",
+      "grams": 2.9,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "thick skin",
+      "grams": 4.11,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "8 walls",
+      "grams": 5.1,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.4 mm lines",
+      "grams": 3.28,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.6 mm lines",
+      "grams": 3.85,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.07 mm layers",
+      "grams": 3.05,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "chess pawn",
+      "volume_mm3": 5977,
+      "settings": "0.35 mm layers",
+      "grams": 3.74,
+      "stl_sha256": "d636b00237e454a1"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "no skin",
+      "grams": 5.37,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "thin skin",
+      "grams": 5.69,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "thick skin",
+      "grams": 6.77,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "8 walls",
+      "grams": 6.39,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.4 mm lines",
+      "grams": 5.99,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.6 mm lines",
+      "grams": 6.26,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.07 mm layers",
+      "grams": 5.72,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "wall hook",
+      "volume_mm3": 7220,
+      "settings": "0.35 mm layers",
+      "grams": 6.46,
+      "stl_sha256": "3f41d9dbb8ac2f8f"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "no skin",
+      "grams": 3.96,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "thin skin",
+      "grams": 6.1,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "thick skin",
+      "grams": 6.33,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "8 walls",
+      "grams": 6.32,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.4 mm lines",
+      "grams": 6.32,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.6 mm lines",
+      "grams": 6.34,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.07 mm layers",
+      "grams": 6.17,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "cable tray",
+      "volume_mm3": 6492,
+      "settings": "0.35 mm layers",
+      "grams": 6.29,
+      "stl_sha256": "5878205000d741bd"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "no skin",
+      "grams": 3.91,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "thin skin",
+      "grams": 5.8,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "thick skin",
+      "grams": 11.89,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "8 walls",
+      "grams": 10.02,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.4 mm lines",
+      "grams": 8.03,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.6 mm lines",
+      "grams": 8.42,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.07 mm layers",
+      "grams": 5.53,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "low dome",
+      "volume_mm3": 17690,
+      "settings": "0.35 mm layers",
+      "grams": 10.92,
+      "stl_sha256": "5df1b16f7e005c52"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "no skin",
+      "grams": 7.29,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "thin skin",
+      "grams": 7.34,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "thick skin",
+      "grams": 7.52,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "8 walls",
+      "grams": 8.71,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.4 mm lines",
+      "grams": 6.96,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.6 mm lines",
+      "grams": 8.04,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.07 mm layers",
+      "grams": 7.41,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "edge",
+      "shape": "tall post",
+      "volume_mm3": 8789,
+      "settings": "0.35 mm layers",
+      "grams": 7.24,
+      "stl_sha256": "ab9f5e388068d372"
+    },
+    {
+      "set": "plain",
+      "shape": "1 mm plate",
+      "volume_mm3": 4800,
+      "settings": "0.1 mm",
+      "grams": 4.44,
+      "stl_sha256": "f1a99fd326c3fcaa"
+    },
+    {
+      "set": "plain",
+      "shape": "1 mm plate",
+      "volume_mm3": 4800,
+      "settings": "0.3 mm",
+      "grams": 4.34,
+      "stl_sha256": "f1a99fd326c3fcaa"
+    },
+    {
+      "set": "plain",
+      "shape": "1 mm plate",
+      "volume_mm3": 4800,
+      "settings": "0.2 mm, 0%",
+      "grams": 4.82,
+      "stl_sha256": "f1a99fd326c3fcaa"
+    },
+    {
+      "set": "plain",
+      "shape": "1.5 mm plate",
+      "volume_mm3": 7200,
+      "settings": "0.1 mm",
+      "grams": 5.75,
+      "stl_sha256": "3ecaecf181cba2e1"
+    },
+    {
+      "set": "plain",
+      "shape": "1.5 mm plate",
+      "volume_mm3": 7200,
+      "settings": "0.3 mm",
+      "grams": 7.23,
+      "stl_sha256": "3ecaecf181cba2e1"
+    },
+    {
+      "set": "plain",
+      "shape": "1.5 mm plate",
+      "volume_mm3": 7200,
+      "settings": "0.2 mm, 0%",
+      "grams": 6.75,
+      "stl_sha256": "3ecaecf181cba2e1"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 1 mm walls",
+      "volume_mm3": 5144,
+      "settings": "0.1 mm",
+      "grams": 4.91,
+      "stl_sha256": "4a346a4e0bf0e433"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 1 mm walls",
+      "volume_mm3": 5144,
+      "settings": "0.3 mm",
+      "grams": 4.76,
+      "stl_sha256": "4a346a4e0bf0e433"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 1 mm walls",
+      "volume_mm3": 5144,
+      "settings": "0.2 mm, 0%",
+      "grams": 5.04,
+      "stl_sha256": "4a346a4e0bf0e433"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 0.6 mm walls",
+      "volume_mm3": 4060,
+      "settings": "0.1 mm",
+      "grams": 3.83,
+      "stl_sha256": "3a1bf40d50058153"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 0.6 mm walls",
+      "volume_mm3": 4060,
+      "settings": "0.3 mm",
+      "grams": 3.66,
+      "stl_sha256": "3a1bf40d50058153"
+    },
+    {
+      "set": "plain",
+      "shape": "tray with 0.6 mm walls",
+      "volume_mm3": 4060,
+      "settings": "0.2 mm, 0%",
+      "grams": 3.95,
+      "stl_sha256": "3a1bf40d50058153"
+    },
+    {
+      "set": "plain",
+      "shape": "stepped block",
+      "volume_mm3": 24000,
+      "settings": "0.1 mm",
+      "grams": 7.41,
+      "stl_sha256": "95dfacb57b3973d7"
+    },
+    {
+      "set": "plain",
+      "shape": "stepped block",
+      "volume_mm3": 24000,
+      "settings": "0.3 mm",
+      "grams": 9.13,
+      "stl_sha256": "95dfacb57b3973d7"
+    },
+    {
+      "set": "plain",
+      "shape": "stepped block",
+      "volume_mm3": 24000,
+      "settings": "0.2 mm, 0%",
+      "grams": 5.24,
+      "stl_sha256": "95dfacb57b3973d7"
     }
   ]
 }

@@ -2176,7 +2176,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "nylon",
+    "maker": "Not named by the source"
   },
   {
     "id": "pa6-mos2",
@@ -2202,7 +2204,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "nylon",
+    "maker": "Not named by the source"
   },
   {
     "id": "pom-al",
@@ -2219,7 +2223,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "acetal",
+    "maker": "Not named by the source"
   },
   {
     "id": "pet-ptfe",
@@ -2244,7 +2250,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "pet",
+    "maker": "Not named by the source"
   },
   {
     "id": "ptfe-bronze",
@@ -2261,7 +2269,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "ptfe",
+    "maker": "Not named by the source"
   },
   {
     "id": "ptfe-graphite",
@@ -2287,7 +2297,9 @@
           "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
-    }
+    },
+    "based_on": "ptfe",
+    "maker": "Not named by the source"
   },
   {
     "id": "rubber-nr-plate",
@@ -2312,7 +2324,9 @@
           "conditions": "One plate, 11 mm thick, listed as NR. The supplier's figure, quoted in the paper."
         }
       ]
-    }
+    },
+    "based_on": "rubber-natural",
+    "maker": "Not named by the source"
   },
   {
     "id": "rubber-sbr-plate",
@@ -2337,7 +2351,9 @@
           "conditions": "One plate, 11 mm thick, listed as SBR. The supplier's figure, quoted in the paper."
         }
       ]
-    }
+    },
+    "based_on": "rubber-sbr",
+    "maker": "Not named by the source"
   },
   {
     "id": "rubber-cr-plate",
@@ -2363,7 +2379,9 @@
           "conditions": "One plate, 11 mm thick, listed as CR. The supplier's figure, quoted in the paper."
         }
       ]
-    }
+    },
+    "based_on": "rubber-chloroprene",
+    "maker": "Not named by the source"
   },
   {
     "id": "pla",
@@ -2701,11 +2719,12 @@
           "measured": true
         }
       ]
-    }
+    },
+    "based_on": "resin-standard"
   },
   {
     "id": "resin-abs-like",
-    "name": "ABS-like resin, one product",
+    "name": "Alias hard resin (ABS-like)",
     "family": "resin",
     "also": ["SLA"],
     "properties": {
@@ -2719,7 +2738,9 @@
           "measured": true
         }
       ]
-    }
+    },
+    "based_on": "resin-standard",
+    "maker": "Dokuz Kimya"
   },
   {
     "id": "brass",
@@ -2805,6 +2826,33 @@
     "id": "abs",
     "name": "ABS sheet",
     "family": "plastic",
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-natural",
+    "name": "Natural rubber",
+    "family": "rubber",
+    "also": ["NR", "latex"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-sbr",
+    "name": "SBR rubber",
+    "family": "rubber",
+    "also": ["styrene-butadiene"],
+    "properties": {
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
+    }
+  },
+  {
+    "id": "rubber-chloroprene",
+    "name": "Chloroprene rubber",
+    "family": "rubber",
+    "also": ["neoprene", "CR"],
     "properties": {
       "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
     }

@@ -79,7 +79,7 @@ describe("importing a datasheet", () => {
   const of = (property: string) => found.filter((p) => p.property === property);
 
   test("figures are found with their units, and the line they came from", () => {
-    expect(of("density")).toMatchObject([{ printed: "0.91 g/cm³", line_number: 3 }]);
+    expect(of("density")).toMatchObject([{ printed: "0.91 g/cm^3", read_as: "910 kg/m³", line_number: 3 }]);
     expect(of("density")[0]?.number).toBeCloseTo(0.91e-6, 15);
     expect(of("yield_strength")).toMatchObject([{ number: 31 }]);
     expect(of("stiffness")).toMatchObject([{ number: 1450, direction: "along_layers" }]);
@@ -91,16 +91,65 @@ describe("importing a datasheet", () => {
     expect(found).toHaveLength(7);
   });
 
-  test("signs, tolerances and ranges keep their meaning", () => {
-    const one = (line: string) => readDatasheet(line).map((p) => p.number);
-    expect(one("Softening temperature -20 °C")).toEqual([-20]);
-    expect(one("Softening temperature −20 °C")).toEqual([-20]);
-    expect(one("Poisson's ratio -0.2")).toEqual([-0.2]);
-    expect(one("Tensile strength - 50 MPa")).toEqual([50]);
-    expect(one("Tensile strength 50 ± 3 MPa")).toEqual([50]);
-    // Which end of a range to use is for the user to say, and strength is never negative.
-    for (const line of ["10-20 MPa", "10 – 20 MPa", "-20 MPa"])
-      expect(one(`Tensile strength ${line}`), line).toEqual([]);
+  const read = (line: string) => readDatasheet(line).map((p) => p.read_as);
+  test.each([
+    ["Density 1,240 kg/m³", "1240 kg/m³"],
+    ["Density 1.240 g/cm³", "1240 kg/m³"],
+    ["Density 1,24 g/cm3", "1240 kg/m³"],
+    ["Density 1.240 kg/m³", "1240 kg/m³"],
+    ["Density 1.24 ± 0.02 g/cm³", "1240 kg/m³ (1220 kg/m³ to 1260 kg/m³)"],
+    ["Density g/cm³ 1.24", "1240 kg/m³"],
+    ["Tensile modulus 12,345.6 MPa", "12345.6 MPa"],
+    ["Tensile modulus 12.345,6 MPa", "12345.6 MPa"],
+    ["Tensile modulus 1,234,000 psi", "8508.13 MPa"],
+    ["Tensile modulus 3.5 x 10^3 MPa", "3500 MPa"],
+    ["Tensile modulus 3.5 × 10³ MPa", "3500 MPa"],
+    ["Tensile modulus 3-4 x 10^3 MPa", "3500 MPa (3000 MPa to 4000 MPa)"],
+    ["Tensile modulus 2.1e3 MPa", "2100 MPa"],
+    ["Tensile strength 40-50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength 40 – 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength 40 to 50 MPa", "45 MPa (40 MPa to 50 MPa)"],
+    ["Tensile strength - 50 MPa", "50 MPa"],
+    ["Softening temperature -20 °C", "-20 °C"],
+    ["Softening temperature −20 °C", "-20 °C"],
+    ["Softening temperature -20 to -10 °C", "-15 °C (-20 °C to -10 °C)"],
+    ["Poisson's ratio -0.2", "-0.2"],
+    ["Coefficient of thermal expansion 68 x 10-6 1/K", "68 millionths per °C"],
+    ["Coefficient of thermal expansion 68 × 10⁻⁶ /K", "68 millionths per °C"],
+    ["Coefficient of thermal expansion 68 10⁻⁶/K", "68 millionths per °C"],
+    ["Coefficient of thermal expansion 6.8E-5 1/K", "68 millionths per °C"],
+    ["Coefficient of thermal expansion 68 µm/(m·K)", "68 millionths per °C"],
+    ["Elongation at break 1,5 %", "1.5%"],
+  ])("%s", (line, shown) => {
+    expect(read(line)).toEqual([shown]);
+    expect(readDatasheet(line)[0]?.doubt).toBeUndefined();
+  });
+
+  test.each([
+    ["Tensile modulus 2,346 MPa", ["2.346 MPa", "2346 MPa"]],
+    ["Tensile modulus 2.346 MPa", ["2.346 MPa", "2346 MPa"]],
+    ["Tensile modulus 2 346 MPa", ["2346 MPa", "346 MPa"]],
+  ])("%s can be read in two ways, so the user must choose", (line, shown) => {
+    expect(read(line)).toEqual(shown);
+    for (const p of readDatasheet(line)) {
+      expect(p.doubt).toContain("It could also be");
+      expect(() => accept(p, { title: "x", date: today }, today)).toThrow("settle this first");
+      expect(real(accept(p, { title: "x", date: today }, today, true).value).number).toBe(p.number);
+    }
+  });
+
+  test("a limit, and a figure that no material has, carry a doubt", () => {
+    expect(readDatasheet("Tensile strength > 50 MPa")[0]?.doubt).toContain("a limit");
+    expect(readDatasheet("Density 1240 g/cm³")[0]?.doubt).toContain("misread");
+    expect(readDatasheet("Tensile strength -20 MPa")[0]?.doubt).toContain("misread");
+  });
+
+  test("a range stays a range on record", () => {
+    const [p] = readDatasheet("Tensile strength 40-50 MPa");
+    if (!p) throw new Error();
+    const value = real(accept(p, { title: "x", date: today }, today).value);
+    expect([value.number, value.range]).toEqual([45, { low: 40, high: 50 }]);
+    expect(value.evidence.as_printed).toContain("read as 45 MPa (40 MPa to 50 MPa)");
   });
 
   test("what it says is never obeyed, and nothing counts until it is accepted", () => {
@@ -130,28 +179,61 @@ describe("importing a datasheet", () => {
 describe("strength checks", () => {
   const print = get("pla-prusament");
   const load = { stress: known(10, "N/mm2"), direction: "along_layers" as const, date: today };
+  const limits = (stays_bent?: Quantity, breaks?: Quantity) => ({
+    ...print,
+    properties: {
+      ...(stays_bent && { yield_strength: [{ value: stays_bent }] }),
+      ...(breaks && { tensile_strength: [{ value: breaks }] }),
+    },
+  });
+  const check = (m: Parameters<typeof checkStrength>[0]) => checkStrength(m, { ...load, holds: "none_of_these" });
 
   test("give an estimate with a range, never a pass", () => {
-    const { label, times, refused } = checkStrength(print, { ...load, holds: "none_of_these" });
+    const { label, stays_bent, breaks, gives_way, refused } = check(print);
     // It starts to give way at 63.5 N/mm², before it breaks at 64.1.
-    expect(real(times).number).toBeCloseTo(6.35, 6);
-    expect(real(times).range?.low).toBeCloseTo(6.19, 6);
-    expect(real(times).evidence.obtained).toBe("estimate");
+    expect(real(stays_bent).number).toBeCloseTo(6.35, 6);
+    expect(real(breaks).number).toBeCloseTo(6.41, 6);
+    expect(real(gives_way).number).toBeCloseTo(6.35, 6);
+    expect(real(gives_way).evidence.source).toContain("stays bent");
+    expect(real(gives_way).range?.low).toBeCloseTo(6.19, 6);
+    expect(real(gives_way).evidence.obtained).toBe("estimate");
     expect(label).toContain("not a safety check");
     expect(refused).toBeUndefined();
   });
 
-  test.each(["building", "vehicle", "person"] as const)("openform refuses to judge a %s", (holds) => {
-    const { times, refused } = checkStrength(print, { ...load, holds });
-    expect(times.state).toBe("unknown");
-    expect(refused).toContain("qualified engineer");
+  test("one limit alone is shown as that limit, and when it gives way stays unknown", () => {
+    const { breaks, stays_bent, gives_way } = check(limits(undefined, known(50, "N/mm2")));
+    expect(real(breaks).number).toBe(5);
+    expect(stays_bent).toMatchObject({ state: "unknown", reason: expect.stringContaining("stays bent is not known") });
+    expect(gives_way).toMatchObject({ state: "unknown", reason: expect.stringContaining("may give way sooner") });
+    expect(check(limits(known(50, "N/mm2"))).gives_way.state).toBe("unknown");
   });
 
-  test("a direction that was not tested is unknown", () => {
-    expect(checkStrength(print, { ...load, direction: "across_layers", holds: "none_of_these" }).times).toMatchObject({
+  test("a limit known only for another direction is unknown for this one", () => {
+    const other = {
+      ...print,
+      properties: {
+        yield_strength: [{ value: known(20, "N/mm2"), direction: "across_layers" as const }],
+        tensile_strength: [{ value: known(50, "N/mm2") }],
+      },
+    };
+    expect(check(other).gives_way).toMatchObject({
       state: "unknown",
-      reason: expect.stringContaining("not across the printed layers"),
+      reason: expect.stringContaining("known only across the printed layers, not along the printed layers"),
     });
+  });
+
+  test("the low end is the lowest of both limits", () => {
+    const wide = { ...known(24, "N/mm2"), range: { low: 5, high: 60 } } as Quantity;
+    const { gives_way } = check(limits({ ...known(22, "N/mm2"), range: { low: 21, high: 23 } } as Quantity, wide));
+    expect(real(gives_way).number).toBeCloseTo(2.2, 9);
+    expect(real(gives_way).range).toEqual({ low: 0.5, high: 2.3 });
+  });
+
+  test.each(["building", "vehicle", "person"] as const)("openform refuses to judge a %s", (holds) => {
+    const { stays_bent, breaks, gives_way, refused } = checkStrength(print, { ...load, holds });
+    expect([stays_bent, breaks, gives_way].map((q) => q.state)).toEqual(["unknown", "unknown", "unknown"]);
+    expect(refused).toContain("qualified engineer");
   });
 
   test("no answer anywhere calls something safe", () => {

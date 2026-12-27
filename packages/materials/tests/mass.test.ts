@@ -1,7 +1,7 @@
 import type { Material, Part, Project, Quantity } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { describe, expect, test } from "vitest";
-import { figureOf, massOf, type Point, weigh } from "../src";
+import { figureOf, find, massOf, type Point, weigh } from "../src";
 import { madeFor, rustFloat } from "../src/mass";
 import { evidence, known, solidPart } from "./helpers";
 
@@ -99,7 +99,8 @@ test("the scales beat the datasheet, and an agent's own reading is only an estim
 });
 
 test("numbers are written as the core writes them", () => {
-  const same = [
+  // The texts on the right were printed by serde_json 1.0.157, not worked out by hand.
+  const same: [number, string][] = [
     [5760, "5760.0"],
     [0, "0.0"],
     [-0, "-0.0"],
@@ -108,13 +109,40 @@ test("numbers are written as the core writes them", () => {
     [1e-6, "1e-6"],
     [0.00012, "0.00012"],
     [0.00001, "0.00001"],
+    [0.0000123, "0.0000123"],
     [12345.678, "12345.678"],
     [-3.5, "-3.5"],
     [1e15, "1000000000000000.0"],
-    [1e16, "1e16"],
-    [1.5e21, "1.5e21"],
-  ] as const;
+    [9007199254740992, "9007199254740992.0"],
+    [1e16, "1e+16"],
+    [1.5e21, "1.5e+21"],
+    [-2.5e20, "-2.5e+20"],
+    [123456789012345680, "1.2345678901234568e+17"],
+    [1.5e-7, "1.5e-7"],
+    [5e-324, "5e-324"],
+    [1.7976931348623157e308, "1.7976931348623157e+308"],
+  ];
   for (const [x, text] of same) expect(rustFloat(x), text).toBe(text);
+});
+
+test("a figure that names no source is not used, unless it is the user's own", () => {
+  const bare = known(0.01, "kg");
+  if (bare.state === "known") delete bare.evidence.source;
+  const report = weigh(product([cube("motor", bought(bare))]));
+  expect(report.unknown_parts).toMatchObject([{ reason: "It does not name its source." }]);
+  const mine = known(0.01, "kg", { supplied_by: "user", obtained: "measured" });
+  if (mine.state === "known") delete mine.evidence.source;
+  expect(weigh(product([cube("motor", bought(mine))])).total.state).toBe("known");
+});
+
+test("panels are weighed dry, and the report says so", () => {
+  const panel = find("plywood")[0] as Material;
+  const part = cube("shelf");
+  if (part.mass.from !== "calculated") throw new Error();
+  part.mass.material_id = panel.id;
+  const project = { ...product([part]), materials: [panel] };
+  expect(weigh(project).notes).toEqual([expect.stringMatching(/shelf is for wood with no moisture/)]);
+  expect(weigh({ ...project, materials: [{ ...metal, id: panel.id }] }).notes).toEqual([]);
 });
 
 describe("a product adds up", () => {

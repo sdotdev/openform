@@ -2,7 +2,7 @@ import type { Geometry, Material, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import initManifold from "manifold-3d";
 import { describe, expect, test } from "vitest";
-import { figureOf, geometryOf, materials, measureSolid, type Point, weigh } from "../src";
+import { figureOf, geometryOf, type Mesh, materials, measureSolid, type Point, weigh } from "../src";
 import { known, meshOf, solidPart, today } from "./helpers";
 
 const wasm = await initManifold();
@@ -169,6 +169,104 @@ test("open, empty and inside-out shapes are refused", () => {
   expect(() => measureSolid({ positions, triangles: [...all].reverse() })).toThrow("inside out");
   expect(() => measureSolid({ positions, triangles: [] })).toThrow("empty");
   expect(() => measureSolid({ positions: [0, 0, Number.NaN], triangles: [0, 0, 0] })).toThrow("damaged");
+});
+
+describe("a shape made of several closed pieces", () => {
+  const { cube, cylinder } = Manifold;
+  const box = (size: number, at: Point = [0, 0, 0]) => meshOf(cube([size, size, size], true).translate(at));
+  const flip = ({ positions, triangles }: Mesh) => ({ positions, triangles: Array.from(triangles).reverse() });
+  const both = (...meshes: Mesh[]): Mesh => {
+    const [positions, triangles]: [number[], number[]] = [[], []];
+    for (const m of meshes) {
+      const from = positions.length / 3;
+      positions.push(...Array.from(m.positions));
+      triangles.push(...Array.from(m.triangles, (c) => c + from));
+    }
+    return { positions, triangles };
+  };
+  const volume = (...meshes: Mesh[]) => measureSolid(both(...meshes)).volume;
+
+  test("a hollow, a lump in the hollow, and lumps apart or touching all add up", () => {
+    near(volume(box(40), flip(box(30))), 37000);
+    near(volume(box(40), flip(box(30)), box(20)), 45000);
+    near(volume(box(40), flip(box(30)), box(20), flip(box(10))), 44000);
+    near(volume(box(10), box(10, [30, 0, 0])), 2000);
+    near(volume(box(10), box(10, [10, 0, 0])), 2000);
+    // A lump that fills its hollow exactly.
+    near(volume(box(40), flip(box(30)), box(30)), 64000);
+  });
+
+  test("a hollow that faces the wrong way adds nothing", () => {
+    expect(() => volume(box(40), box(30))).toThrow("faces the wrong way");
+  });
+
+  test("a separate lump that is inside out takes nothing off", () => {
+    expect(() => volume(box(40), flip(box(10, [100, 0, 0])))).toThrow("inside out");
+    expect(() => volume(box(40), flip(box(30)), flip(box(20)))).toThrow("inside out");
+  });
+
+  test.each([
+    ["at a corner", box(10, [7, 7, 7]), "overlap"],
+    ["along two faces", box(10, [5, 0, 0]), "overlap"],
+    ["by a hundredth", box(10, [9.99, 1, 1]), "overlap"],
+    ["exactly", box(10), "same face twice"],
+    ["as a cross", meshOf(cube([60, 2, 2], true)), "overlap"],
+    ["through a hollow", both(flip(box(8)), meshOf(cube([60, 2, 2], true))), "overlap"],
+  ])("lumps that overlap %s are not counted twice", (_, other, why) => {
+    expect(() => volume(box(10), other)).toThrow(why);
+  });
+
+  test("a round pin in its hole is only touching", () => {
+    // The two circles have different corners, so each cuts a little into the other.
+    const plate = cube([40, 40, 10], true).subtract(cylinder(10, 8, 8, 48, true));
+    const pin = cylinder(20, 8, 8, 37, true);
+    const pair = both(meshOf(plate), meshOf(pin));
+    const { volume } = geometryOf(pair, 0.03, today);
+    if (volume.state === "unknown") throw new Error(volume.reason);
+    near(volume.number, 16000 + Math.PI * 64 * 10, 16000 * 5);
+    const wide = both(meshOf(plate), meshOf(cylinder(20, 9, 9, 37, true)));
+    expect(() => geometryOf(wide, 0.03, today)).toThrow("overlap");
+  });
+
+  test("800 random pairs are refused exactly when they share space", () => {
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed / 2147483647;
+    };
+    const whole = (n: number) => Math.floor(random() * n);
+    const shape = () => {
+      // Half of them sit on a grid, so that many touch without overlapping.
+      const size = whole(2) ? whole : (n: number) => random() * n;
+      const made = [
+        () => cube([1 + size(8), 1 + size(8), 1 + size(8)], true),
+        () => cylinder(1 + size(8), 1 + size(4), 1 + size(4), 12 + whole(30), true),
+        () => Manifold.sphere(1 + size(5), 24),
+      ][whole(3)] as () => typeof ball;
+      return made()
+        .rotate([90 * whole(4), 90 * whole(4), whole(2) * random() * 360])
+        .translate([size(10) - 5, size(10) - 5, size(6) - 3]);
+    };
+    const ball = Manifold.sphere(1);
+    const seen = { apart: 0, shared: 0 };
+    for (let i = 0; i < 800; i++) {
+      const [a, b] = [shape(), shape()];
+      const shared = a.intersect(b).volume();
+      if (shared > 0 && shared < 1e-3) continue;
+      const run = () => volume(meshOf(a), meshOf(b));
+      if (shared) expect(run, `pair ${i}`).toThrow(/overlap|inside another/);
+      else expect(run, `pair ${i}`).not.toThrow();
+      seen[shared ? "shared" : "apart"]++;
+    }
+    expect(Math.min(seen.apart, seen.shared)).toBeGreaterThan(200);
+  });
+
+  test("a large shape in two pieces is checked quickly", () => {
+    const [ball, far] = [Manifold.sphere(20, 256), Manifold.sphere(20, 256).translate([30, 27, 0])];
+    const start = performance.now();
+    near(measureSolid(both(meshOf(ball), meshOf(far))).volume, 2 * ball.volume());
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
 });
 
 test("a figure in the wrong unit is never multiplied", () => {
