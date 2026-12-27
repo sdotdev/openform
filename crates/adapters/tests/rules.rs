@@ -72,6 +72,7 @@ impl Talk {
             CODEX => json!({ "userAgent": "openform/0.180.0 (x)" }),
             _ => json!({
                 "protocolVersion": 1,
+                "agentInfo": { "name": "x", "version": provider.tested() },
                 "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
                 "authMethods": [
                     { "id": "grok.com" }, { "id": "cached_token" }, { "id": "xai.api_key" },
@@ -2211,6 +2212,9 @@ fn a_version_that_the_rules_were_not_tried_with_is_not_used() {
         (Provider::OpenCode, "2.6.7", false),
         (Provider::OpenCode, "v2.6.7", false),
         (Provider::OpenCode, "10.0.0", false),
+        (Provider::OpenCode, "", false),
+        (Provider::OpenCode, "local", false),
+        (Provider::Claude, "", true),
         (Provider::Claude, "2.0.0", true),
     ] {
         let mut adapter = provider.adapter(open(), Arc::new(NoFiles));

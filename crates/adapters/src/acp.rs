@@ -111,7 +111,7 @@ pub struct Habits {
     /// running.
     pub wakes: bool,
     /// The first main version that openform's rules were not tried with. They may do
-    /// nothing there, so it is not used.
+    /// nothing there, so it is not used, nor is one that does not say its version.
     pub too_new: Option<u64>,
 }
 
@@ -738,12 +738,16 @@ impl Acp {
         let version = text(agent, "version");
         let main = version.trim_start_matches('v').split('.').next();
         let main = main.and_then(|n| n.parse::<u64>().ok());
-        if let (Some(first), Some(main)) = (self.habits.too_new, main)
-            && main >= first
+        if let Some(first) = self.habits.too_new
+            && main.is_none_or(|main| main >= first)
         {
+            let version = match main {
+                Some(_) => format!("This is version {version} of the agent program"),
+                None => "The agent program does not say which version it is".into(),
+            };
             return self.unusable(
                 ProblemKind::Other,
-                format!("This is version {version} of the agent program. openform does not yet know that its rules for asking you hold there, so it did not start a session. Install a version before {first}.0."),
+                format!("{version}. openform does not yet know that its rules for asking you hold there, so it did not start a session. Install a version before {first}.0."),
             );
         }
         if self.account.is_none() {
