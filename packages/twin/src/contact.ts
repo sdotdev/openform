@@ -65,13 +65,20 @@ interface Body {
   ball: { at: Vector; radius: number };
 }
 
+/** The solids of a part, and all their corners. */
+export interface Outline {
+  bodies: Body[];
+  /** Each corner once, three numbers each, in the part's space. */
+  corners: Float64Array;
+  /** The solid that each corner belongs to. Any one of them, where several share it. */
+  owners: Int32Array;
+}
+
 interface Pair {
   ids: [string, string];
   names: [string, string];
-  a: Body[];
-  b: Body[];
-  /** The corners of both, each once. */
-  corners: [Vector[], Vector[]];
+  a: Outline;
+  b: Outline;
   last: Remembered;
   /** How far the pieces must still travel, at least, before they touch or come apart. */
   slack: number;
@@ -95,6 +102,23 @@ function ballAround(points: Vector[]): Body["ball"] {
   return { at: middle, radius: Math.max(...points.map((p) => length(minus(p, middle)))) };
 }
 
+/**
+ * The solid around some points, or nothing when they lie in one line. Given
+ * only points, Rapier works out the faces again for each question it is asked.
+ * So this has it done once, and takes the faces from there.
+ */
+function hull(points: Float32Array): RAPIER.Shape | undefined {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  try {
+    const made = world.createCollider(new RAPIER.ColliderDesc(new RAPIER.ConvexPolyhedron(points, null)));
+    return new RAPIER.ConvexPolyhedron(made.vertices(), made.indices());
+  } catch {
+    return undefined;
+  } finally {
+    world.free();
+  }
+}
+
 export function body(solid: Solid, part: string): Body {
   if (solid.solid === "box") {
     const [x, y, z] = solid.half_mm;
@@ -105,18 +129,25 @@ export function body(solid: Solid, part: string): Body {
     return { shape: new RAPIER.Cuboid(x, y, z), local, corners, ball: ballAround(corners) };
   }
   const points = new Float32Array(solid.points_mm.flat());
-  const shape = new RAPIER.ConvexPolyhedron(points, null);
   if (solid.points_mm.length < 4 || !points.every(Number.isFinite)) {
     throw new Error(`The shape of "${part}" has too few corners, or a corner that is not a number.`);
   }
   const corners = solid.points_mm;
+  const shape = hull(points);
+  if (!shape) throw new Error(`The shape of "${part}" has a solid with all its corners in one line or one place.`);
   return { shape, local: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, corners, ball: ballAround(corners) };
 }
 
-/** Solids that a part was cut into share most of their corners. */
-const eachOnce = (bodies: Body[]) => [
-  ...new Map(bodies.flatMap(({ corners }) => corners.map((c) => [c.join(), c]))).values(),
-];
+export function outline(bodies: Body[]): Outline {
+  // Solids that a part was cut into share most of their corners.
+  const once = new Map(bodies.flatMap(({ corners }, n) => corners.map((at) => [at.join(), { at, n }])));
+  const all = [...once.values()];
+  return {
+    bodies,
+    corners: new Float64Array(all.flatMap(({ at }) => at)),
+    owners: new Int32Array(all.map(({ n }) => n)),
+  };
+}
 
 const xyz = ([x, y, z]: Vector) => ({ x, y, z });
 const xyzw = ([x, y, z, w]: Turn) => ({ x, y, z, w });
@@ -145,14 +176,28 @@ function gap(one: RAPIER.Shape, p: Pose, two: RAPIER.Shape, q: Pose): RAPIER.Sha
 /** Where the balls around a part's solids are, once the part is placed. */
 const centres = (bodies: Body[], pose: Pose) => bodies.map(({ ball }) => add(pose.at, turnBy(pose.turn, ball.at)));
 
-/** Rapier's distances are a hair off, so a pair of balls this much further away, in mm, is still looked at. */
+/** Rapier's distances are a hair off. To find the very nearest pair, one that seems this much further away, in mm, is still measured. */
 const MARGIN = 1e-2;
+/** Parts that are apart by some distance are known to be apart by at least this much of it. */
+const MOST = 0.9;
+/** Where parts overlap, they may do so by this much more than was measured, in mm. */
+const LOOSE = 1e-4;
 
 /** How far one solid reaches a way that is given in its part's own space. */
 function reach({ corners }: Body, [x, y, z]: Vector): number {
   let most = Number.NEGATIVE_INFINITY;
   for (const [u, v, w] of corners) most = Math.max(most, x * u + y * v + z * w);
   return most;
+}
+
+/** How far a whole part reaches a way that is given in its own space, and the solid that does. */
+function furthest({ corners, owners }: Outline, [x, y, z]: Vector): { far: number; solid: number } {
+  let [far, which] = [Number.NEGATIVE_INFINITY, 0];
+  for (let n = 0; n < corners.length; n += 3) {
+    const here = x * (corners[n] as number) + y * (corners[n + 1] as number) + z * (corners[n + 2] as number);
+    if (here > far) [far, which] = [here, n / 3];
+  }
+  return { far, solid: owners[which] as number };
 }
 
 const undo = ([x, y, z, w]: Turn): Turn => [-x, -y, -z, w];
@@ -170,22 +215,39 @@ function around(balls: Vector[], bodies: Body[]): Body["ball"] {
   return { at, radius: Math.max(...balls.map((ball, n) => length(minus(ball, at)) + (bodies[n] as Body).ball.radius)) };
 }
 
+/** What is known about the distance between two parts after measuring. */
+export interface Measured {
+  /** Between two of their solids, and below zero when they overlap. */
+  distance: number;
+  /** In the middle between those two. */
+  at: Vector;
+  /** How far one of the parts can move, at least, before they touch or come apart. */
+  free: number;
+}
+
 /**
- * The smallest distance between two parts, over every pair of their solids. Most
- * pairs need no measuring, because two things say how near a pair can be at
- * most, also when it overlaps: the gap between the balls around the two, and the
- * gap between the two seen from any side. The sides tried are that of the
- * nearest pair so far, and the one that this pair was last measured from. The
- * answer is the same as with every pair measured, whatever is remembered.
+ * How far apart two parts are. That is the smallest distance over every pair of
+ * their solids, but most pairs need no measuring, because two things say how
+ * near a pair can be at most, also when it overlaps: the gap between the balls
+ * around the two, and the gap between the two seen from any side. The sides
+ * tried are that of the nearest pair so far, and the one that this pair was
+ * last measured from. Often one side shows that the whole parts are far enough
+ * apart, and no other pair has to be looked at.
+ *
+ * Whether the parts touch is as sure as with every pair measured. A distance
+ * above zero may be up to a tenth too large, and `free` allows for that. One
+ * below zero may be up to `LOOSE` too large. With `exact`, the distance is the
+ * same as with every pair measured, whatever is remembered.
  */
 export function measure(
-  a: Body[],
+  first: Outline,
   poseA: Pose,
-  b: Body[],
+  second: Outline,
   poseB: Pose,
   last: Remembered = { sides: new Map() },
-): { distance: number; at: Vector } {
-  const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
+  exact = false,
+): Measured {
+  const [a, b] = [first.bodies, second.bodies];
   const [backA, backB] = [undo(poseA.turn), undo(poseB.turn)];
   /** Both parts seen from one side: that side in the space of each, and how far apart their own zeros are. */
   const from = (side: Vector) => {
@@ -195,6 +257,16 @@ export function measure(
   let best = { distance: Number.POSITIVE_INFINITY, at: poseA.at, n: -1 };
   /** How far each solid reaches, seen from the side of the nearest pair so far. Worked out when it is asked for. */
   let seen: { by: ReturnType<typeof from>; a: number[]; b: number[] } | undefined;
+  /** A pair that is at least this far apart does not matter. */
+  const limit = () => {
+    if (exact) return best.distance + MARGIN;
+    return best.distance > 0 ? best.distance * MOST : best.distance - LOOSE;
+  };
+  const answer = (): Measured => {
+    last.nearest = best.n;
+    const { distance, at } = best;
+    return { distance, at, free: distance > 0 && !exact ? distance * MOST : Math.abs(distance) };
+  };
   const look = (n: number) => {
     const one = a[Math.floor(n / b.length)];
     const two = b[n % b.length];
@@ -218,24 +290,34 @@ export function measure(
   const further = (n: number) => {
     const [i, j] = [Math.floor(n / b.length), n % b.length];
     const [one, two] = [a[i] as Body, b[j] as Body];
-    const limit = best.distance + MARGIN;
     if (seen) {
       seen.a[i] ??= reach(one, seen.by.a);
       seen.b[j] ??= reach(two, seen.by.b);
-      if (seen.by.zeros - seen.a[i] - seen.b[j] > limit) return true;
+      if (seen.by.zeros - seen.a[i] - seen.b[j] > limit()) return true;
     }
     const side = last.sides.get(n);
     if (!side) return false;
     const by = from(side);
-    return by.zeros - reach(one, by.a) - reach(two, by.b) > limit;
+    return by.zeros - reach(one, by.a) - reach(two, by.b) > limit();
   };
   // What was nearest last time still is, or nearly. That leaves out most solids at once.
   if (last.nearest !== undefined) look(last.nearest);
+  if (!exact) {
+    // Seen from the side of the nearest pair, look at the two solids that reach furthest, until that is the nearest pair.
+    let by = seen?.by ?? from(turnBy(backA, minus(poseB.at, poseA.at)));
+    while (true) {
+      const [one, two] = [furthest(first, by.a), furthest(second, by.b)];
+      if (by.zeros - one.far - two.far >= limit()) return answer();
+      const [before, n] = [best.n, one.solid * b.length + two.solid];
+      if (n !== before && !further(n)) look(n);
+      if (!seen || best.n === before) break;
+      by = seen.by;
+    }
+  }
+  const [ones, twos] = [centres(a, poseA), centres(b, poseB)];
   const near = (balls: Vector[], bodies: Body[], other: Body["ball"]) =>
     balls.flatMap((ball, n) =>
-      length(minus(ball, other.at)) - (bodies[n] as Body).ball.radius - other.radius <= best.distance + MARGIN
-        ? [n]
-        : [],
+      length(minus(ball, other.at)) - (bodies[n] as Body).ball.radius - other.radius <= limit() ? [n] : [],
     );
   const [rows, columns] = [near(ones, a, around(twos, b)), near(twos, b, around(ones, a))];
   const left: { n: number; least: number }[] = [];
@@ -246,16 +328,15 @@ export function measure(
       const [u, v, w] = twos[j] as Vector;
       const between = Math.sqrt((x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2);
       const least = between - radius - (b[j] as Body).ball.radius;
-      if (least <= best.distance + MARGIN) left.push({ n: i * b.length + j, least });
+      if (least <= limit()) left.push({ n: i * b.length + j, least });
     }
   }
   left.sort((m, n) => m.least - n.least);
   for (const { n, least } of left) {
-    if (least > best.distance + MARGIN) break;
+    if (least > limit()) break;
     if (n !== last.nearest && !further(n)) look(n);
   }
-  last.nearest = best.n;
-  return { distance: best.distance, at: best.at };
+  return answer();
 }
 
 /** What to say about a piece whose solids are not close enough to trust, or not known to be. */
@@ -295,7 +376,7 @@ export class Contacts {
   ) {
     this.#mechanism = mechanism;
     this.#mode = mode;
-    const bodies = new Map<string, { bodies: Body[]; corners: Vector[] }>();
+    const bodies = new Map<string, Outline>();
     const shaped = [];
     const placed = new Set(mechanism.placed());
     for (const piece of pieces) {
@@ -310,11 +391,10 @@ export class Contacts {
       }
       let made = bodies.get(piece.part);
       if (!made) {
-        const all = solids.map((solid) => body(solid, piece.part));
-        made = { bodies: all, corners: eachOnce(all) };
+        made = outline(solids.map((solid) => body(solid, piece.part)));
         bodies.set(piece.part, made);
       }
-      shaped.push({ ...piece, ...made });
+      shaped.push({ ...piece, outline: made });
     }
     const movable = (list: Joint[]) => list.filter((j) => j.moves.motion !== "fixed");
     for (const [index, a] of shaped.entries()) {
@@ -332,9 +412,8 @@ export class Contacts {
         const pair: Pair = {
           ids: [a.id, b.id],
           names: [a.name, b.name],
-          a: a.bodies,
-          b: b.bodies,
-          corners: [a.corners, b.corners],
+          a: a.outline,
+          b: b.outline,
           last: { sides: new Map() },
           slack: 0,
           distance: 0,
@@ -357,17 +436,18 @@ export class Contacts {
 
   #measure(pair: Pair) {
     const [a, b] = pair.ids.map((id) => this.#mechanism.pose(id)) as [Pose, Pose];
-    return measure(pair.a, a, pair.b, b, pair.last);
+    // Pieces that must not go deeper are compared with the step before, so there every hair counts.
+    return measure(pair.a, a, pair.b, b, pair.last, this.#mode === "blocks" && pair.distance <= 0);
   }
 
   #settle(
     pair: Pair,
-    { distance, at }: { distance: number; at: Vector },
+    { distance, at, free }: Measured,
     seconds: number,
     joint?: { joint_id: JointId; position: number },
   ) {
     pair.distance = distance;
-    pair.slack = Math.abs(distance);
+    pair.slack = free;
     const touching = distance <= 0;
     const { touch } = pair;
     if (touching && !touch) {
@@ -391,8 +471,11 @@ export class Contacts {
     const [u, v, n] = turnBy(back, line.axis);
     const [p, q, r] = turnBy(back, minus(line.point, pose.at));
     let most = 0;
-    for (const corner of pair.corners[mover]) {
-      const [a, b, c] = [corner[0] - p, corner[1] - q, corner[2] - r];
+    const { corners } = mover === 0 ? pair.a : pair.b;
+    for (let i = 0; i < corners.length; i += 3) {
+      const a = (corners[i] as number) - p;
+      const b = (corners[i + 1] as number) - q;
+      const c = (corners[i + 2] as number) - r;
       most = Math.max(most, (v * c - n * b) ** 2 + (n * a - u * c) ** 2 + (u * b - v * a) ** 2);
     }
     return (Math.sqrt(most) * Math.PI) / 180;
@@ -408,7 +491,12 @@ export class Contacts {
     const mine = this.#moved.get(joint) ?? [];
     let from = mechanism.position(joint);
     const way = Math.sign(to - from);
-    const reaches = mine.map(({ pair, mover }) => this.#reach(joint, pair, mover));
+    const once = new Map<string, number>();
+    const reaches = mine.map(({ pair, mover }) => {
+      const reach = once.get(pair.ids[mover]) ?? this.#reach(joint, pair, mover);
+      once.set(pair.ids[mover], reach);
+      return reach;
+    });
     while (from !== to) {
       let step = Math.abs(to - from);
       for (const [n, { pair }] of mine.entries()) {
@@ -440,8 +528,8 @@ export class Contacts {
         }
       }
       for (const [n, { pair }] of mine.entries()) pair.slack = Math.max(0, pair.slack - step * (reaches[n] as number));
-      for (const { pair, distance, at } of found) {
-        this.#settle(pair, { distance, at }, seconds, { joint_id: joint, position: next });
+      for (const { pair, ...measured } of found) {
+        this.#settle(pair, measured, seconds, { joint_id: joint, position: next });
       }
       from = next;
     }
