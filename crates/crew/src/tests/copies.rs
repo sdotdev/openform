@@ -4,7 +4,7 @@ use std::path::Path;
 use openform_contracts::kinds::TaskState;
 use openform_contracts::run::AttemptState;
 
-use super::bench::{Bench, SKETCH, at, edit, everything, git, put};
+use super::bench::{Bench, at, edit, everything, git, put};
 use crate::leave_out::{LeftOut, Why};
 use crate::{Choice, CrewError, Cut};
 
@@ -223,7 +223,7 @@ fn links_are_never_followed() {
             .contains(&left("firmware/arm.ino", Why::Link))
     );
     assert_eq!(bench.merge(&begun.attempt.id), crate::Outcome::Merged);
-    assert_eq!(bench.read("code/arm.ino"), SKETCH);
+    assert_eq!(bench.read("code/arm.ino"), super::bench::SKETCH);
 
     // And work is not written through one that the user has.
     let begun = bench.begin(&run, "b");
