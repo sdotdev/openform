@@ -31,6 +31,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** What the core answers about buying. */
   buying?: Buying;
+  /** Why the shell would not open a link. */
+  notOpened?: string;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
 }
@@ -72,7 +74,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying }) => {
+    ({ opened, events, live, stops, diskFull, buying, notOpened }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -124,6 +126,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         if (name !== "request") {
           sent.push({ command: name, args });
+          if (name === "open_offer" && notOpened) throw notOpened;
           return null;
         }
         const request = args.request;
@@ -398,6 +401,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       stops: Array.isArray(core.events),
       diskFull: core.diskFull === true,
       buying: core.buying,
+      notOpened: core.notOpened,
     },
   );
 }

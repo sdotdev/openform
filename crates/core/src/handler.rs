@@ -250,6 +250,45 @@ impl Core {
             .clone()
     }
 
+    /// The link of one offer in a project's list, read from the file again and
+    /// checked, for the shell to open. The page names the offer and never the
+    /// address, so it cannot have one of its own choice opened. It also says
+    /// which link it shows, and another in the file by now is not opened.
+    pub fn offer_link(
+        &self,
+        project_id: &ProjectId,
+        offer: &str,
+        shown: &str,
+    ) -> Result<String, CommandError> {
+        let project_id = project_id.clone();
+        let found = self.run(&CommandId::new(), Command::ReadBuying { project_id })?;
+        let Answer::Buying(buying) = found else {
+            unreachable!("read_buying answers with the list");
+        };
+        let link = buying
+            .list
+            .into_iter()
+            .flat_map(|list| list.items)
+            .flat_map(|item| item.offers)
+            .find(|o| o.id == offer)
+            .map(|o| o.link)
+            .ok_or_else(|| CommandError {
+                code: ErrorCode::NotFound,
+                message: "That offer is not in the list any more.".into(),
+                next_step: "Read the list again.".into(),
+                conflicts: vec![],
+            })?;
+        if link != shown {
+            return Err(CommandError {
+                code: ErrorCode::Conflict,
+                message: "The link has changed, so it was not opened.".into(),
+                next_step: "Look at the new one before you open it.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(link)
+    }
+
     fn run(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
         match command {
             Command::About => Ok(Answer::About(About {
@@ -698,6 +737,35 @@ mod tests {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
         }
+    }
+
+    #[test]
+    fn only_a_link_that_is_in_the_list_is_given_to_be_opened() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let list = |link: &str| {
+            format!(
+                r#"{{"format":1,"currency":"GBP","units":1,"items":[{{"id":"a","name":"Screws","each":1,"supply":{{"by":"bought"}},"offers":[{{"id":"o1","shop":"A shop","link":"{link}","price":{{"millionths":1000000,"currency":"GBP"}},"pack":1,"min_packs":1,"price_steps":[],"tax":"included","seen":"2026-12-27","brought_by":{{"who":"user"}}}}]}}]}}"#
+            )
+        };
+        let file = folder.join("buying.json");
+        let shown = "https://shop.example/screws";
+        fs::write(&file, list("https://shop.example/screws")).unwrap();
+        assert_eq!(core.offer_link(&id, "o1", shown).unwrap(), shown);
+        let missing = core.offer_link(&id, "o2", shown).unwrap_err();
+        assert_eq!(missing.code, ErrorCode::NotFound);
+        // Changed by someone else since the screen read it: not opened, though
+        // the new one is a good link.
+        fs::write(&file, list("https://other.example/screws")).unwrap();
+        let changed = core.offer_link(&id, "o1", shown).unwrap_err();
+        assert_eq!(changed.code, ErrorCode::Conflict);
+        // And checked again, whatever the screen says it shows.
+        fs::write(&file, list("file:///etc/passwd")).unwrap();
+        assert!(core.offer_link(&id, "o1", "file:///etc/passwd").is_err());
+        fs::remove_file(&file).unwrap();
+        assert!(core.offer_link(&id, "o1", shown).is_err());
     }
 
     #[test]
