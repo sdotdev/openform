@@ -190,6 +190,7 @@ struct Hand {
     held: bool,
     /// The user knows that its end could not be written down.
     told: bool,
+    /// When its program began to grow, as far as anybody can tell.
     began: jiff::Timestamp,
     /// The memory that its program takes.
     takes: u64,
@@ -211,9 +212,10 @@ struct Merging {
     look: Look,
     /// These commands run, each on exactly this.
     checks: Vec<(PassCondition, String)>,
-    /// One of them could not run, so the user has the next word, however the others
-    /// come out.
-    held: bool,
+    /// These could not run, each on exactly this. As long as one of them counts, the
+    /// user has the next word, however the others come out. Other work, or the same in
+    /// a project that changed, begins a new round.
+    not_run: Vec<(PassCondition, String)>,
 }
 
 impl Merging {
@@ -221,7 +223,7 @@ impl Merging {
         Self {
             look: Look::Now,
             checks: vec![],
-            held: false,
+            not_run: vec![],
         }
     }
 }
@@ -397,16 +399,16 @@ impl Drive {
                 if merging.checks.len() == before {
                     return Ok(());
                 }
-                merging.held = true;
                 if !self.closing {
                     let why = format!("\"{}\" was not checked. {why}", condition.text);
                     step.problems.push(CrewError::NotNow(why));
                 }
+                merging.not_run.push((condition, seen));
                 return Ok(());
             }
             News::Settled => {
                 if let Some(merging) = self.merging.get_mut(id) {
-                    merging.held = false;
+                    merging.not_run.clear();
                     // Checks that still run have their say first.
                     if merging.checks.is_empty() {
                         merging.look = Look::Now;
@@ -429,6 +431,8 @@ impl Drive {
                 if hand.phase == Phase::Opening {
                     self.failed_starts.remove(&hand.task);
                     hand.phase = Phase::Ready(hand.first.clone());
+                    // Until now it waited for the user's yes, or for its program.
+                    hand.began = now;
                 }
             }
             News::NotSent { prompt, why } => {
@@ -696,7 +700,7 @@ impl Drive {
         if merging.checks.len() == before {
             return Ok(());
         }
-        let all = merging.checks.is_empty() && !merging.held;
+        let all = merging.checks.is_empty() && merging.not_run.is_empty();
         let by = ChangedBy::Openform;
         if let Err(e) = crew.checked(project, id, condition, seen, passed, &by, evidence, now) {
             // Something was put right meanwhile, or this could not be written down. So
@@ -982,7 +986,9 @@ impl Drive {
                         .into_iter()
                         .filter(|c| matches!(c.checked_by, Checker::Command { .. }))
                         .map(|c| (c, fits.seen.clone()))
+                        .filter(|check| !merging.not_run.contains(check))
                         .collect();
+                    merging.not_run.retain(|(_, of)| *of == fits.seen);
                     for check in &commands {
                         if merging.checks.contains(check) {
                             continue;

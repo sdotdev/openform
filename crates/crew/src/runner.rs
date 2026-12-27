@@ -9,6 +9,8 @@
 //! asks the gate first. Nothing here answers a question for the user.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -53,9 +55,9 @@ pub enum Pays {
     NotKnown,
 }
 
-/// Hears each event of one program after the history has it, in order. It returns at
-/// once.
-pub type Heard = Arc<dyn Fn(&Body) + Send + Sync>;
+/// Hears each event of one program after the history has it, in order, with the turn
+/// that it belongs to, if any. It returns at once.
+pub type Heard = Arc<dyn Fn(Option<&TurnId>, &Body) + Send + Sync>;
 
 /// Starts the programs of agents.
 pub trait Programs: Send + Sync + 'static {
@@ -76,8 +78,9 @@ pub trait Program: Send + Sync {
     /// next prompt would be paid for, and not how the first one was.
     fn ready(&self) -> Result<Pays, CommandError>;
 
-    /// Returns when the prompt is recorded and on its way. An error means that it
-    /// certainly did not leave.
+    /// Returns when the prompt is recorded and on its way, with the turn that it
+    /// begins. An error means that it certainly did not leave. Once this is closed, it
+    /// is always an error, because a prompt can be on its way here when that happens.
     fn prompt(&self, text: &str) -> Result<TurnId, CommandError>;
 
     /// Returns when the program is gone, with everything that it started. Any number
@@ -96,7 +99,9 @@ pub trait Command: Send + Sync {
     /// not run to its end, which says nothing about the work.
     fn wait(&self) -> Result<(bool, String), CommandError>;
 
-    /// Ends it, or takes back the question whether it may run.
+    /// Ends it, or takes back the question whether it may run, and returns when it is
+    /// gone with everything that it started. It is also called after [`Self::wait`],
+    /// and any number of calls do the same.
     fn close(&self);
 }
 
@@ -137,6 +142,7 @@ pub trait Around: Send + Sync + 'static {
 pub struct Runner {
     words: Sender<Word>,
     thread: Mutex<Option<JoinHandle<()>>>,
+    over: Arc<AtomicBool>,
 }
 
 impl Runner {
@@ -150,6 +156,8 @@ impl Runner {
     ) -> Result<Self, CrewError> {
         let drive = Drive::new(&crew, run.clone(), most)?;
         let (words, came) = channel();
+        let over = Arc::new(AtomicBool::new(false));
+        let ended = over.clone();
         let work = Work {
             crew,
             run,
@@ -159,16 +167,21 @@ impl Runner {
             words: words.clone(),
             hands: BTreeMap::new(),
             checks: vec![],
+            waiting: vec![],
             told: BTreeSet::new(),
             closing: false,
         };
         let thread = thread::Builder::new()
             .name("crew".into())
-            .spawn(move || work.go(&came))
+            .spawn(move || {
+                let _ = guarded(|| work.go(&came));
+                ended.store(true, Ordering::SeqCst);
+            })
             .map_err(|e| CrewError::NotNow(format!("The run could not begin. {e}")))?;
         Ok(Self {
             words,
             thread: Mutex::new(Some(thread)),
+            over,
         })
     }
 
@@ -188,19 +201,21 @@ impl Runner {
         self.say(Word::Stop(attempt));
     }
 
-    /// Whether the run is over, or this was closed. No program of it runs then.
+    /// Whether the run is over, or this was closed. No program or command of it runs
+    /// then. It answers at once, also while another thread closes this.
     pub fn is_over(&self) -> bool {
-        self.thread().as_ref().is_none_or(JoinHandle::is_finished)
+        self.over.load(Ordering::SeqCst)
     }
 
-    /// Ends every program and returns when they are gone. The run is not over, and
+    /// Ends every program and command and returns when they are gone. The run is not over, and
     /// another runner can take it up as long as this [`Crew`] is open. Do this before
     /// the project closes, and never while the project is held, or from what
     /// [`Around`] and [`Programs`] do.
     pub fn close(&self) {
         self.say(Word::Close);
         // Held until it has ended, so that a second caller waits for that too.
-        if let Some(thread) = self.thread().take() {
+        let mut thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(thread) = thread.take() {
             let _ = thread.join();
         }
     }
@@ -208,10 +223,6 @@ impl Runner {
     /// A run that is over listens to nobody, and that is right.
     fn say(&self, word: Word) {
         let _ = self.words.send(word);
-    }
-
-    fn thread(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {
-        self.thread.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -226,11 +237,18 @@ enum Word {
     Ready(AttemptId, Result<Pays, CommandError>),
     /// It is at work, and may not be any more.
     MayNot(AttemptId, String),
-    Heard(AttemptId, Event),
+    Heard(AttemptId, Option<TurnId>, Event),
+    /// The prompt is on its way, and begins this turn.
+    Sent(AttemptId, ReservationId, TurnId),
     NotSent(AttemptId, ReservationId, String),
     Log(AttemptId, ReservationId, String),
+    /// Nobody can tell any more what it does, so it has to end.
+    Broke(AttemptId, String),
+    /// Something that nobody can put right by themselves.
+    Trouble(String),
     /// Its program is gone.
     Gone(AttemptId, String),
+    /// Its command is gone.
     Checked(Check, Result<(bool, String), String>),
     Changed,
     Settled(AttemptId),
@@ -274,6 +292,10 @@ struct Hand {
     model: Model,
     /// The prompt that it works on, and since when.
     prompt: Option<(ReservationId, jiff::Timestamp)>,
+    /// The turn that this prompt began, once its program said so.
+    turn: Option<TurnId>,
+    /// Turns that ended before that, one of which can be this one.
+    early: Vec<(TurnId, Turn)>,
     /// The last stretch of text, and its name.
     said: (String, String),
     /// It was ready once.
@@ -304,14 +326,46 @@ struct Work {
     around: Arc<dyn Around>,
     words: Sender<Word>,
     hands: BTreeMap<AttemptId, Hand>,
+    /// Each stays until its command is gone.
     checks: Vec<(Check, Arc<Mutex<Slot>>)>,
-    /// What went wrong in the last step.
+    /// They wait for an earlier command that still ends in the folder that they need.
+    waiting: Vec<Check>,
+    /// What goes wrong at the moment.
     told: BTreeSet<String>,
     closing: bool,
 }
 
 impl Work {
+    /// Returns when no program and no command of this run is left.
     fn go(mut self, came: &Receiver<Word>) {
+        if guarded(|| self.go_on(came)).is_ok() {
+            return;
+        }
+        // Whatever it was, the programs must not go on without anybody who watches.
+        self.closing = true;
+        self.problem(CrewError::NotNow(format!(
+            "The run stopped. {MISTAKE} Every agent was ended, and what they did is kept. Open the project again to go on."
+        )));
+        self.waiting.clear();
+        for (_, slot) in &self.checks {
+            close(slot, &self.words);
+        }
+        let all: Vec<AttemptId> = self.hands.keys().cloned().collect();
+        for id in all {
+            self.end(&id, "The run stopped.".into());
+        }
+        while !(self.hands.is_empty() && self.checks.is_empty()) {
+            match came.recv() {
+                Ok(Word::Gone(id, _)) => drop(self.hands.remove(&id)),
+                Ok(Word::Checked(check, _)) => self.checks.retain(|(one, _)| *one != check),
+                Ok(Word::Trouble(why)) => self.problem(CrewError::NotNow(why)),
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+    }
+
+    fn go_on(&mut self, came: &Receiver<Word>) {
         self.tick();
         let mut next = Instant::now() + TICK;
         while !self.over() {
@@ -326,26 +380,29 @@ impl Work {
                 next = Instant::now() + TICK;
             }
         }
-        // Nobody waits for them any more.
-        for (_, slot) in std::mem::take(&mut self.checks) {
-            close(slot);
-        }
     }
 
     /// Whether nothing is left to do, for ever or until somebody takes the run up again.
     fn over(&self) -> bool {
-        let ended = || {
+        self.hands.is_empty() && self.checks.is_empty() && self.no_more()
+    }
+
+    /// Whether nothing may begin any more.
+    fn no_more(&self) -> bool {
+        self.closing || {
             let run = self.crew.run(&self.run);
             run.is_ok_and(|run| run.state == RunState::Ended)
-        };
-        self.hands.is_empty() && (self.closing || ended())
+        }
     }
 
     fn take(&mut self, word: Word) {
         match word {
             Word::Ready(id, ready) => self.ready(&id, ready),
             Word::MayNot(id, why) => self.tell(&id, News::MayNot(why)),
-            Word::Heard(id, event) => self.heard(&id, event),
+            Word::Heard(id, turn, event) => self.heard(&id, turn, event),
+            Word::Sent(id, prompt, turn) => self.sent(&id, &prompt, turn),
+            Word::Broke(id, why) => self.end(&id, why),
+            Word::Trouble(why) => self.problem(CrewError::NotNow(why)),
             Word::NotSent(id, prompt, why) => {
                 if self.done_with(&id, Some(&prompt)).is_some() {
                     self.tell(&id, News::NotSent { prompt, why });
@@ -363,7 +420,18 @@ impl Work {
                 self.tell(&id, News::Ended(why));
             }
             Word::Checked(check, result) => {
-                self.checks.retain(|(one, _)| *one != check);
+                let at = self.checks.iter().position(|(one, _)| *one == check);
+                let slot = at.map(|at| self.checks.remove(at).1);
+                self.check_waiting();
+                // Nobody waits for this one any more. The same can be asked for anew by
+                // now, and this is not its answer.
+                if slot.is_none_or(|slot| inside(&slot).closed) {
+                    return;
+                }
+                if result.is_err() {
+                    // The user can let it run and say no again, and hears of each.
+                    self.told.clear();
+                }
                 let Check {
                     attempt,
                     condition,
@@ -388,7 +456,7 @@ impl Work {
             Word::Settled(id) => self.tell(&id, News::Settled),
             Word::Stop(id) => {
                 let step = self.drive.stop_agent(&id);
-                self.act(step);
+                self.act(step, false);
             }
             Word::Close => self.close(),
         }
@@ -397,17 +465,21 @@ impl Work {
     // Steps of the drive -------------------------------------------------------
 
     fn tick(&mut self) {
-        self.step(|drive, project, crew, day, now| drive.tick(project, crew, day, now));
+        self.step(true, |drive, project, crew, day, now| {
+            drive.tick(project, crew, day, now)
+        });
     }
 
     fn tell(&mut self, id: &AttemptId, news: News) {
-        self.step(move |drive, project, crew, day, now| {
+        self.step(false, move |drive, project, crew, day, now| {
             drive.tell(project, crew, id, news, day, now)
         });
     }
 
+    /// `whole` when it looks at everything, and not only at what follows from a word.
     fn step(
         &mut self,
+        whole: bool,
         act: impl FnOnce(&mut Drive, &mut ProjectStore, &Crew, Option<&Day>, jiff::Timestamp) -> Step,
     ) {
         let (day, now) = (self.around.day(), self.around.now());
@@ -421,25 +493,34 @@ impl Work {
             }
         });
         match step {
-            Some(step) => self.act(step),
+            Some(step) => self.act(step, whole),
             // The project closed first. What was not written down is put right when it
             // is opened again.
             None => self.close(),
         }
     }
 
-    fn act(&mut self, step: Step) {
-        // What stays wrong comes again with every step, and the user reads it once.
-        let mut told = BTreeSet::new();
+    fn act(&mut self, step: Step, whole: bool) {
+        // What stays wrong comes again with every look at everything, and the user reads
+        // it once. A step in between that says nothing of it does not put it right.
+        let before = if whole {
+            std::mem::take(&mut self.told)
+        } else {
+            self.told.clone()
+        };
         for problem in step.problems {
             let text = problem.to_string();
-            let known = self.told.contains(&text);
-            if told.insert(text) && !known {
-                self.around.problem(problem);
+            if self.told.insert(text.clone()) && !before.contains(&text) {
+                self.problem(problem);
             }
         }
-        self.told = told;
         for one in step.todo {
+            // The project can close at any time, and then nothing begins for it.
+            let begins = matches!(one, Do::Open { .. } | Do::Prompt { .. } | Do::Check { .. });
+            if begins && !self.around.project(&mut |_| {}) {
+                self.close();
+                break;
+            }
             match one {
                 Do::Open {
                     attempt,
@@ -466,12 +547,20 @@ impl Work {
             }
         }
         // Such as when another check of the same work failed.
+        let no_more = self.no_more();
         let drive = &self.drive;
+        let awaits = |c: &Check| !no_more && drive.awaits(&c.attempt, &c.condition, &c.seen);
+        self.waiting.retain(awaits);
         for (check, slot) in &self.checks {
-            if !drive.awaits(&check.attempt, &check.condition, &check.seen) {
-                close(slot.clone());
+            if !awaits(check) {
+                close(slot, &self.words);
             }
         }
+    }
+
+    fn problem(&self, problem: CrewError) {
+        // Whoever shows it cannot be told that they could not.
+        let _ = guarded(|| self.around.problem(problem));
     }
 
     fn close(&mut self) {
@@ -479,7 +568,7 @@ impl Work {
             return;
         }
         let step = self.drive.close();
-        self.act(step);
+        self.act(step, false);
         // Also one that the drive never heard of.
         let all: Vec<AttemptId> = self.hands.keys().cloned().collect();
         for id in all {
@@ -502,19 +591,21 @@ impl Work {
         };
         let words = self.words.clone();
         let id = attempt.clone();
-        let heard: Heard = Arc::new(move |body: &Body| {
-            let _ = words.send(Word::Heard(id.clone(), Event::of(body)));
+        let heard: Heard = Arc::new(move |turn: Option<&TurnId>, body: &Body| {
+            let _ = words.send(Word::Heard(id.clone(), turn.cloned(), Event::of(body)));
         });
         let seat = Seat {
             model: model.clone(),
             folder,
             context,
         };
-        let opened = self.programs.open(seat, heard);
+        let opened = asked(|| self.programs.open(seat, heard));
         let mut hand = Hand {
             program: None,
             model,
             prompt: None,
+            turn: None,
+            early: vec![],
             said: Default::default(),
             open: false,
             ending: false,
@@ -525,7 +616,7 @@ impl Work {
                 hand.program = Some(program.clone());
                 self.hands.insert(attempt.clone(), hand);
                 aside("crew-start", move || {
-                    let _ = words.send(Word::Ready(attempt, program.ready()));
+                    let _ = words.send(Word::Ready(attempt, asked(|| program.ready())));
                 });
             }
             // It takes the same way as one that fails later, after this step.
@@ -559,10 +650,10 @@ impl Work {
                 }
                 Err(why) => News::MayNot(why),
             },
-            Err(e) if e.code == ErrorCode::NotAllowed => News::MayNot(words(&e)),
+            Err(e) if e.code == ErrorCode::NotAllowed => News::MayNot(in_words(&e)),
             // What is left of it has to go first.
             Err(e) => {
-                self.end(id, words(&e));
+                self.end(id, in_words(&e));
                 return;
             }
         };
@@ -580,11 +671,16 @@ impl Work {
         };
         let (model, words, id) = (hand.model.clone(), self.words.clone(), id.clone());
         aside("crew-account", move || {
-            if let Ok(pays) = program.ready()
-                && let Err(why) = as_chosen(&model, pays)
-            {
-                let _ = words.send(Word::MayNot(id, why));
-            }
+            let word = match guarded(|| program.ready()) {
+                Ok(Ok(pays)) => match as_chosen(&model, pays) {
+                    Ok(()) => return,
+                    Err(why) => Word::MayNot(id, why),
+                },
+                // It is ending, and says so itself.
+                Ok(Err(_)) => return,
+                Err(why) => Word::Broke(id, why),
+            };
+            let _ = words.send(word);
         });
     }
 
@@ -597,17 +693,22 @@ impl Work {
         };
         // Its turn can end before the call returns.
         hand.prompt = Some((prompt.clone(), self.around.now()));
+        hand.turn = None;
+        hand.early.clear();
         hand.said = Default::default();
         let (to, model) = (self.words.clone(), hand.model.clone());
         aside("crew-prompt", move || {
-            let sent = match program.ready().map(|pays| as_chosen(&model, pays)) {
-                Ok(Ok(())) => program.prompt(&text).map_err(|e| words(&e)),
-                Ok(Err(why)) => Err(why),
-                Err(e) => Err(words(&e)),
+            let word = match asked(|| program.ready()).map(|pays| as_chosen(&model, pays)) {
+                Ok(Ok(())) => match guarded(|| program.prompt(&text)) {
+                    Ok(Ok(turn)) => Word::Sent(id, prompt, turn),
+                    Ok(Err(e)) => Word::NotSent(id, prompt, in_words(&e)),
+                    // It may have left, so it counts as sent.
+                    Err(why) => Word::Broke(id, why),
+                },
+                Ok(Err(why)) => Word::NotSent(id, prompt, why),
+                Err(e) => Word::NotSent(id, prompt, in_words(&e)),
             };
-            if let Err(why) = sent {
-                let _ = to.send(Word::NotSent(id, prompt, why));
-            }
+            let _ = to.send(word);
         });
     }
 
@@ -620,7 +721,28 @@ impl Work {
         now.map(|(prompt, _)| prompt)
     }
 
-    fn heard(&mut self, id: &AttemptId, event: Event) {
+    /// From now on it is known which turn is the answer to this prompt.
+    fn sent(&mut self, id: &AttemptId, prompt: &ReservationId, turn: TurnId) {
+        let Some(hand) = self.hands.get_mut(id) else {
+            return;
+        };
+        if hand.prompt.as_ref().is_none_or(|(now, _)| now != prompt) {
+            return;
+        }
+        let early = std::mem::take(&mut hand.early);
+        hand.turn = Some(turn.clone());
+        if let Some((_, ended)) = early.into_iter().find(|(of, _)| *of == turn) {
+            self.turn_over(id, ended);
+        }
+    }
+
+    fn turn_over(&mut self, id: &AttemptId, turn: Turn) {
+        if let Some(prompt) = self.done_with(id, None) {
+            self.tell(id, News::Turn { prompt, turn });
+        }
+    }
+
+    fn heard(&mut self, id: &AttemptId, of: Option<TurnId>, event: Event) {
         let Some(hand) = self.hands.get_mut(id) else {
             return;
         };
@@ -653,9 +775,12 @@ impl Work {
             Event::Account => self.look_who_pays(id),
             Event::TurnEnded(ended) => {
                 let said = std::mem::take(&mut hand.said.1);
-                if let Some(prompt) = self.done_with(id, None) {
-                    let turn = turn(ended, said);
-                    self.tell(id, News::Turn { prompt, turn });
+                let turn = turn(ended, said);
+                match (of, &hand.turn) {
+                    // An earlier turn can end twice, and that is not the end of this one.
+                    (Some(of), Some(now)) if of != *now => {}
+                    (Some(of), None) => hand.early.push((of, turn)),
+                    _ => self.turn_over(id, turn),
                 }
             }
             Event::Closed(why) => self.end(id, why),
@@ -672,8 +797,12 @@ impl Work {
         }
         let (program, words, id) = (hand.program.clone(), self.words.clone(), id.clone());
         aside("crew-end", move || {
-            if let Some(program) = program {
-                program.close();
+            if let Some(program) = program
+                && let Err(why) = guarded(|| program.close())
+            {
+                let _ = words.send(Word::Trouble(format!(
+                    "The program of an agent may still run. {why} End it yourself, or restart the computer."
+                )));
             }
             let _ = words.send(Word::Gone(id, why));
         });
@@ -687,7 +816,8 @@ impl Work {
         {
             let words = self.words.clone();
             aside("crew-log", move || {
-                if let Some(log) = program.log(since) {
+                // Without its log, it is only not known why it is silent.
+                if let Ok(Some(log)) = guarded(|| program.log(since)) {
                     let _ = words.send(Word::Log(id, prompt, log));
                 }
             });
@@ -697,54 +827,90 @@ impl Work {
     // Commands -----------------------------------------------------------------
 
     fn check(&mut self, check: Check) {
+        let same = |one: &Check| one.attempt == check.attempt && one.condition == check.condition;
+        // Its folder is laid out anew, so whatever still works there has to go first.
+        // Only the last that was asked for still counts.
+        self.waiting.retain(|one| !same(one));
+        if let Some((_, slot)) = self.checks.iter().find(|(one, _)| same(one)) {
+            close(slot, &self.words);
+            self.waiting.push(check);
+            return;
+        }
         let slot = Arc::new(Mutex::new(Slot::default()));
         self.checks.push((check.clone(), slot.clone()));
         let (crew, around, to) = (self.crew.clone(), self.around.clone(), self.words.clone());
         let context = self.context(&check.attempt);
         aside("crew-check", move || {
-            let result = run(&crew, &*around, &check, context, &slot);
+            let result = guarded(|| begin(&crew, &*around, &check, context, &slot, &to));
+            let result = result.and_then(|begun| begun).and_then(|command| {
+                let result = guarded(|| command.wait());
+                end(&*command, &to);
+                result.and_then(|result| result.map_err(|e| in_words(&e)))
+            });
             let _ = to.send(Word::Checked(check, result));
         });
     }
+
+    /// Begins what waited for a folder that is free by now.
+    fn check_waiting(&mut self) {
+        if !self.waiting.is_empty() && !self.around.project(&mut |_| {}) {
+            self.waiting.clear();
+            self.close();
+        }
+        for check in std::mem::take(&mut self.waiting) {
+            self.check(check);
+        }
+    }
 }
 
-fn run(
+/// Begins a command, unless nobody waits for it any more.
+fn begin(
     crew: &Crew,
     around: &dyn Around,
     check: &Check,
     context: Context,
     slot: &Mutex<Slot>,
-) -> Result<(bool, String), String> {
+    words: &Sender<Word>,
+) -> Result<Arc<dyn Command>, String> {
     let copy = crew
         .to_check(&check.attempt, &check.condition, &check.seen)
         .map_err(|e| e.to_string())?;
-    let lock = || slot.lock().unwrap_or_else(PoisonError::into_inner);
-    let not_needed = || Err("It was not needed any more.".to_owned());
-    if lock().closed {
-        return not_needed();
+    if inside(slot).closed {
+        return Err("It was not needed any more.".to_owned());
     }
     let command = around
         .command(&check.condition, &copy.folder, context)
-        .map_err(|e| words(&e))?;
-    {
-        let mut slot = lock();
-        if slot.closed {
-            drop(slot);
-            command.close();
-            return not_needed();
-        }
+        .map_err(|e| in_words(&e))?;
+    let mut slot = inside(slot);
+    if !slot.closed {
         slot.command = Some(command.clone());
+        return Ok(command);
     }
-    command.wait().map_err(|e| words(&e))
+    drop(slot);
+    end(&*command, words);
+    Err("It was not needed any more.".to_owned())
+}
+
+fn inside(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ends a command, or keeps it from beginning. It can take a while until it is gone.
-fn close(slot: Arc<Mutex<Slot>>) {
-    let mut inside = slot.lock().unwrap_or_else(PoisonError::into_inner);
-    inside.closed = true;
-    if let Some(command) = inside.command.take() {
-        drop(inside);
-        aside("crew-check-end", move || command.close());
+fn close(slot: &Mutex<Slot>, words: &Sender<Word>) {
+    let mut slot = inside(slot);
+    slot.closed = true;
+    if let Some(command) = slot.command.take() {
+        drop(slot);
+        let words = words.clone();
+        aside("crew-check-end", move || end(&*command, &words));
+    }
+}
+
+fn end(command: &dyn Command, words: &Sender<Word>) {
+    if let Err(why) = guarded(|| command.close()) {
+        let _ = words.send(Word::Trouble(format!(
+            "A command that checks work may still run. {why} End it yourself, or restart the computer."
+        )));
     }
 }
 
@@ -785,8 +951,28 @@ fn turn(ended: TurnEnded, said: String) -> Turn {
     }
 }
 
-fn words(e: &CommandError) -> String {
+fn in_words(e: &CommandError) -> String {
     format!("{} {}", e.message, e.next_step)
+}
+
+const MISTAKE: &str = "openform made a mistake.";
+
+/// Whatever comes from outside can break, and then somebody has to hear of it. Nothing
+/// that `act` was changing may be used afterwards, unless it says itself that it can.
+fn guarded<T>(act: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(act)).map_err(|_| MISTAKE.into())
+}
+
+/// The same, for what can fail anyway.
+fn asked<T>(act: impl FnOnce() -> Result<T, CommandError>) -> Result<T, CommandError> {
+    guarded(act).unwrap_or_else(|message| {
+        Err(CommandError {
+            code: ErrorCode::Internal,
+            message,
+            next_step: "Try again, and report it if it happens again.".into(),
+            conflicts: vec![],
+        })
+    })
 }
 
 /// Does something that can take long. When the computer gives no more threads, it is

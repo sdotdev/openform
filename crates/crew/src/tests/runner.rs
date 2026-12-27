@@ -95,20 +95,26 @@ struct Agent {
 }
 
 impl Agent {
-    fn turn_ends(heard: &Heard, outcome: TurnOutcome, problem: Option<Problem>) {
-        heard(&Body::TurnEnded(TurnEnded {
-            outcome,
-            problem,
-            interrupted: false,
-        }));
+    fn turn_ends(heard: &Heard, turn: &TurnId, outcome: TurnOutcome, problem: Option<Problem>) {
+        heard(
+            Some(turn),
+            &Body::TurnEnded(TurnEnded {
+                outcome,
+                problem,
+                interrupted: false,
+            }),
+        );
     }
 
     fn goes(heard: &Heard, ended: &End, reason: CloseReason) {
-        heard(&Body::ConnectionClosed(ConnectionClosed {
-            provider: "stand-in".into(),
-            reason,
-            problem: None,
-        }));
+        heard(
+            None,
+            &Body::ConnectionClosed(ConnectionClosed {
+                provider: "stand-in".into(),
+                reason,
+                problem: None,
+            }),
+        );
         ended.come();
     }
 }
@@ -130,11 +136,14 @@ impl Program for Agent {
             _ => Pays::Plan,
         };
         if !self.ready.swap(true, Ordering::SeqCst) {
-            (self.heard)(&Body::SessionReady(SessionReady {
-                provider: self.seat.model.provider.clone(),
-                resumed: false,
-                model: None,
-            }));
+            (self.heard)(
+                None,
+                &Body::SessionReady(SessionReady {
+                    provider: self.seat.model.provider.clone(),
+                    resumed: false,
+                    model: None,
+                }),
+            );
         }
         Ok(pays)
     }
@@ -150,28 +159,36 @@ impl Program for Agent {
         let task = self.seat.context.task_id.clone().unwrap();
         let (heard, busy) = (self.heard.clone(), self.busy.clone());
         let (ending, ended) = (self.ending.clone(), self.ended.clone());
+        let turn = TurnId::new();
+        let begun = turn.clone();
         std::thread::spawn(move || {
             let says = |block: &str, text: &str| {
-                heard(&Body::ReplyText(ReplyText {
-                    block: block.into(),
-                    first_piece: 0,
-                    last_piece: 0,
-                    text: text.into(),
-                }));
+                heard(
+                    Some(&turn),
+                    &Body::ReplyText(ReplyText {
+                        block: block.into(),
+                        first_piece: 0,
+                        last_piece: 0,
+                        text: text.into(),
+                    }),
+                );
             };
             says("1", "I look around.");
             busy.store(false, Ordering::SeqCst);
             match act {
                 Act::Hang | Act::SwitchesAtWork => {
                     if act == Act::SwitchesAtWork {
-                        heard(&Body::AccountChanged(AccountChanged {
-                            provider: "stand-in".into(),
-                            status: AccountStatus::SignedIn,
-                        }));
+                        heard(
+                            None,
+                            &Body::AccountChanged(AccountChanged {
+                                provider: "stand-in".into(),
+                                status: AccountStatus::SignedIn,
+                            }),
+                        );
                     }
                     put(&folder, &format!("notes/{task}.txt"), "half");
                     ending.wait();
-                    Self::turn_ends(&heard, TurnOutcome::Stopped, None);
+                    Self::turn_ends(&heard, &turn, TurnOutcome::Stopped, None);
                     Self::goes(&heard, &ended, CloseReason::Closed);
                 }
                 Act::Limit => {
@@ -179,7 +196,7 @@ impl Program for Agent {
                         kind: ProblemKind::UsageLimit,
                         message: "You have hit your usage limit.".into(),
                     };
-                    Self::turn_ends(&heard, TurnOutcome::Failed, Some(problem));
+                    Self::turn_ends(&heard, &turn, TurnOutcome::Failed, Some(problem));
                 }
                 Act::Dies => {
                     put(&folder, &format!("notes/{task}.txt"), "half");
@@ -191,11 +208,11 @@ impl Program for Agent {
                     }
                     says("2", "It is ");
                     says("2", "done.");
-                    Self::turn_ends(&heard, TurnOutcome::Completed, None);
+                    Self::turn_ends(&heard, &turn, TurnOutcome::Completed, None);
                 }
             }
         });
-        Ok(TurnId::new())
+        Ok(begun)
     }
 
     fn close(&self) {
@@ -676,6 +693,15 @@ fn a_check_that_could_not_run_says_nothing_about_the_work() {
     assert!(told(&stage)[0].contains("\"the lid fits\" was not checked. You did not allow it."));
     let work = stage.attempts("a").pop().unwrap().attempt;
     assert_eq!(work.state, AttemptState::Submitted);
+    // The user says no again, and hears of that too, also at once.
+    for times in 2..4 {
+        stage.runner.settled(work.id.clone());
+        let begun = Instant::now();
+        while told(&stage).len() < times {
+            assert!(begun.elapsed() < Duration::from_secs(20), "{times}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
     stage.world.goes.lock().unwrap().clear();
     let ask: AttemptId = work.id;
     stage.runner.settled(ask);
@@ -799,3 +825,5 @@ fn this_computer_says_how_much_memory_is_free() {
     let free = crate::memory_free().unwrap();
     assert!((1 << 20..1 << 50).contains(&free), "{free}");
 }
+
+mod review;
