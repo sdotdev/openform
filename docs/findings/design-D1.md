@@ -22,6 +22,7 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | 14 | Materials | Weight, list, assignment, weighing and library in one long scroll | major | Open |
 | 15 | Tasks, Parts | Empty states say openform cannot run agents, with no other step | minor | Open |
 | 16 | Project | Reload sits beside Close as an equal action | minor | Open: move to the palette |
+| 17 | Project | Eight tabs in three groups, with no order to the work; the owner found it confusing | major | Fixed: four stages |
 
 ## Movement
 
@@ -41,5 +42,5 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | Make a project | Name, folder, Create | What folder to choose, if typing a path |
 | Add a requirement | Type, priority, Add | None |
 | Give a part a material | Open Materials, scroll to "What the parts are made of", choose | Finding it below the list |
-| Run the arm and find a clash | Open Run, Start, open 3D | Run and 3D are in different places; the problem does not point at the part |
+| Run the arm and find a clash | Open Run, Start, open 3D | Fixed by the Test stage, which shows both, and by naming the parts |
 | Answer an agent | Not possible on main | Comes with 1.9 |

@@ -1,11 +1,12 @@
 import { Button, Status } from "@openform/ui";
 import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
+import { Stages } from "./Stages";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
@@ -39,6 +40,7 @@ export function Workspace({
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
   const dock = useRef<DockviewApi>(undefined);
+  const [ready, setReady] = useState<DockviewApi>();
   const twin = useRef<TwinHolder>({}).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
@@ -60,6 +62,7 @@ export function Workspace({
             {opened.project.manifest.name}
           </h1>
           {access.mode === "read_only" && <Status tone="locked">Read only</Status>}
+          {ready && <Stages dock={ready} />}
           <p role="status" className="text-muted-foreground">
             {state.busy}
           </p>
@@ -131,6 +134,7 @@ export function Workspace({
                       restore(api, { agents: crew.feed !== undefined, run: supply.runs, session: link.runs });
                       remember(api);
                       dock.current = api;
+                      setReady(api);
                       onReady(api);
                     }}
                   />

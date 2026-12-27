@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore } from "./fake-core";
+import { tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
@@ -45,7 +46,6 @@ async function open(page: Page, supply?: Supply, core: Core = {}) {
 
 const loaded = (page: Page, part: string) =>
   page.evaluate((part) => performance.getEntriesByType("resource").some((e) => e.name.includes(part)), part);
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 const time = async (page: Page) => Number((await page.getByTestId("time").textContent())?.match(/time ([\d.]+)/)?.[1]);
 const drawn = (page: Page) => page.locator("canvas").getAttribute("data-drawn").then(Number);
 
@@ -86,7 +86,9 @@ test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
 
 test("a core that cannot supply firmware has no Run panel", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("tab", { name: "3D", exact: true })).toBeVisible();
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await expect(stages.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
+  await tab(page, "3D");
   await expect(page.getByRole("tab", { name: "Run", exact: true })).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("option", { name: "Show 3D" })).toBeVisible();

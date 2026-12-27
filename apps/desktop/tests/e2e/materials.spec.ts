@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
 
 interface Edit {
   record: { record: string; value: Record<string, unknown> };
@@ -17,7 +18,7 @@ async function open(page: Page, core: Core = {}) {
 }
 
 const show = async (page: Page) => {
-  await page.getByRole("tab", { name: "Materials", exact: true }).click();
+  await tab(page, "Materials");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 };
 
@@ -71,7 +72,7 @@ test("a weighed part is saved as the user's measurement, for the core to mark", 
   await show(page);
   await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
   await page.getByLabel("Grams shown").fill("12");
-  await page.getByLabel("Pieces").fill("2");
+  await page.locator("#panel-materials").getByLabel("Pieces").fill("2");
   await page.getByRole("button", { name: "Save the weight" }).press("Enter");
   await expect(page.getByLabel("Grams shown")).toHaveValue("");
   const [edit] = await written(page);

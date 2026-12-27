@@ -20,7 +20,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className="h-full overflow-auto bg-background p-3 focus-visible:-outline-offset-2"
+      className="h-full overflow-auto p-3 focus-visible:-outline-offset-2"
     >
       {children}
     </section>

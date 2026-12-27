@@ -83,7 +83,7 @@ export function App({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b bg-surface px-3">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b glass px-3">
         <span className="text-[15px] font-semibold tracking-tight">openform</span>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">

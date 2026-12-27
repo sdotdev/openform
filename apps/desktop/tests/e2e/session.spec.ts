@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
 
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];
@@ -70,7 +71,7 @@ const approval = (id: string, title: string) =>
   ] as [string, object];
 
 async function begin(page: Page) {
-  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await tab(page, "Session");
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
@@ -147,11 +148,9 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page);
   await begin(page);
-  const brief = page.getByRole("tab", { name: "Requirements" });
-  // Dockview marks the tabs a moment after the click, so wait for it.
   const away = async () => {
-    await brief.click();
-    await expect(page.getByRole("tab", { name: "Session", exact: true })).toHaveAttribute("aria-selected", "false");
+    await tab(page, "Requirements");
+    await expect(page.getByRole("tab", { name: "Session", exact: true })).toHaveCount(0);
   };
   await away();
   await events(page, [approval("ap-1", "Run a command")]);
@@ -166,7 +165,8 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await expect(deny(page)).toBeFocused();
 
   await away();
-  await page.getByRole("tab", { name: "Session" }).press("Enter");
+  await tab(page, "Tasks");
+  await tab(page, "Session");
   await expect(deny(page)).toBeFocused();
 });
 
@@ -216,7 +216,7 @@ test("cut-off work and trouble are said in words, and a failed send keeps the te
 
 test("a read-only project asks no agent for anything", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
-  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await tab(page, "Session");
   await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
 });
 
@@ -286,7 +286,7 @@ test("hidden characters are shown, and long text says it is long", async ({ page
 
 test("each session keeps its own typed text", async ({ page }) => {
   await open(page);
-  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await tab(page, "Session");
   const box = page.getByRole("textbox", { name: "Request" });
   const ready = (id: string) =>
     events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
@@ -324,7 +324,7 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
 
 test("a long session draws the last 50 requests and offers the earlier ones", async ({ page }) => {
   await open(page);
-  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await tab(page, "Session");
   await events(
     page,
     Array.from({ length: 53 }, (_, i) => [
