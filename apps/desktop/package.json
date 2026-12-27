@@ -17,6 +17,7 @@
     "@fontsource-variable/geist-mono": "6.0.0",
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
+    "@openform/materials": "workspace:*",
     "@openform/twin": "workspace:*",
     "@openform/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
