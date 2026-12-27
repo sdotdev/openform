@@ -6,37 +6,37 @@
  */
 :root {
   color-scheme: light;
-  --radius: 0.25rem;
+  --radius: 0.625rem;
   /* Movement explains a change. Nothing moves longer than it has to. */
   --motion-quick: 140ms;
   --motion-move: 220ms;
   --motion-draw: 900ms;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --background: #f6f6f4;
-  --surface: #fcfcfb;
+  --background: #f7f8fa;
+  --surface: #f7f8fa;
   --card: #ffffff;
   --popover: #ffffff;
-  --foreground: #18181b;
-  --card-foreground: #18181b;
-  --popover-foreground: #18181b;
-  --muted: #ececea;
-  --muted-foreground: #55555e;
-  --accent: #e9e9e6;
-  --accent-foreground: #18181b;
-  --primary: #1f1f23;
-  --primary-foreground: #fafafa;
-  --secondary: #ececea;
-  --secondary-foreground: #18181b;
-  --border: #dddcd8;
-  --input: #86858b;
-  --ring: #2563c9;
+  --foreground: #171a21;
+  --card-foreground: #171a21;
+  --popover-foreground: #171a21;
+  --muted: #eef0f4;
+  --muted-foreground: #4f576a;
+  --accent: #e6e9ef;
+  --accent-foreground: #171a21;
+  --primary: #b84e0b;
+  --primary-foreground: #ffffff;
+  --secondary: #e9ebf0;
+  --secondary-foreground: #171a21;
+  --border: #dde0e7;
+  --input: #7f8796;
+  --ring: #b84e0b;
 
   /* Lines of the drawing: what is shown, and what measures it. */
-  --ink: #2a2d33;
+  --ink: #2a2f3a;
   --line: #80848e;
   --grid: rgb(40 70 120 / 0.08);
-  --glass: rgb(255 255 255 / 0.6);
+  --glass: #ffffff;
   --bevel: rgb(20 30 50 / 0.14);
 
   --destructive: #b42318;
@@ -53,37 +53,37 @@
 .dark {
   color-scheme: dark;
 
-  --background: #05070a;
-  --surface: #05070a;
-  --card: #0c1016;
-  --popover: #10151d;
-  --foreground: #e9ebef;
-  --card-foreground: #e9ebef;
-  --popover-foreground: #e9ebef;
-  --muted: #171a1f;
-  --muted-foreground: #9aa1ad;
-  --accent: #1d2127;
-  --accent-foreground: #e9ebef;
-  --primary: #e9ebef;
-  --primary-foreground: #0a0b0d;
-  --secondary: #171a1f;
-  --secondary-foreground: #e9ebef;
-  --border: #1f2937;
-  --input: #5b6b85;
-  --ring: #7fb0f5;
+  --background: #15171c;
+  --surface: #15171c;
+  --card: #1c1f26;
+  --popover: #21252d;
+  --foreground: #eceef2;
+  --card-foreground: #eceef2;
+  --popover-foreground: #eceef2;
+  --muted: #242830;
+  --muted-foreground: #a3aab9;
+  --accent: #2b303a;
+  --accent-foreground: #eceef2;
+  --primary: #ff9447;
+  --primary-foreground: #1d1005;
+  --secondary: #272b34;
+  --secondary-foreground: #eceef2;
+  --border: #2c313b;
+  --input: #6f788c;
+  --ring: #ff9447;
 
   /* Lines of the drawing: what is shown, and what measures it. */
-  --ink: #c4d3ea;
-  --line: #66789a;
+  --ink: #d5dae4;
+  --line: #7b8499;
   /* The blueprint under everything, and the frosted sheets laid on it. */
   --grid: rgb(110 150 215 / 0.07);
-  --glass: rgb(16 23 34 / 0.55);
+  --glass: #1c1f26;
   --bevel: rgb(0 0 0 / 0.55);
 
-  --destructive: #ff8a80;
+  --destructive: #ff8585;
   --status-ok: #6fd39a;
   --status-warn: #e8b45a;
-  --status-clash: #ff8a80;
+  --status-clash: #ff8585;
   --status-info: #84b6f7;
   --status-ok-soft: #16281e;
   --status-warn-soft: #2c2415;

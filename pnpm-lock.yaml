@@ -20,12 +20,12 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@fontsource-variable/geist':
+      '@fontsource-variable/instrument-sans':
         specifier: 6.0.0
         version: 6.0.0
-      '@fontsource-variable/geist-mono':
-        specifier: 6.0.0
-        version: 6.0.0
+      '@fontsource/ibm-plex-mono':
+        specifier: 6.0.1
+        version: 6.0.1
       '@openform/contracts':
         specifier: workspace:*
         version: link:../../crates/contracts/ts
@@ -562,11 +562,14 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/geist-mono@6.0.0':
-    resolution: {integrity: sha512-xdi6aauEbw+BpLHJbgjR3Q1nV1cuCeXMmYW+UWIGYGjFFPd4/dRkLJsQrRS5i2Oz/8wpGs+He7+KM2KcvAWMQw==}
-
   '@fontsource-variable/geist@6.0.0':
     resolution: {integrity: sha512-c4kbxQHB3wrKnYqGk1TiaSLDe6UifVRBAEGjAYRHBBqNdTQDjC2CMbC7YWqkvpXh04NjxXfNAV1/8SoQZ0gQQg==}
+
+  '@fontsource-variable/instrument-sans@6.0.0':
+    resolution: {integrity: sha512-UJWJYFz3JCywONO20dGkJZKIUUgQqQ0RmjMrI57pbz+YbujPUWU1bwyvLo+/mNy/e0Hi6H7qJwVdtkD0zrQn2A==}
+
+  '@fontsource/ibm-plex-mono@6.0.1':
+    resolution: {integrity: sha512-toZqdB27XPNgxVFgI9Tb+plJW+bYpppIKFObbFZCG31Vf5RC3e5xvRK1n7vxTTVGf3Z7qfHvFmTZ/GaawWpY5w==}
 
   '@inquirer/ansi@2.1.2':
     resolution: {integrity: sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg==}
@@ -3286,9 +3289,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/geist-mono@6.0.0': {}
-
   '@fontsource-variable/geist@6.0.0': {}
+
+  '@fontsource-variable/instrument-sans@6.0.0': {}
+
+  '@fontsource/ibm-plex-mono@6.0.1': {}
 
   '@inquirer/ansi@2.1.2': {}
 

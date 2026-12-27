@@ -21,10 +21,11 @@ async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   await fakeCore(page, { example: true, ...core });
   await page.addInitScript((supply) => Object.assign(window, { openformSupply: supply }), { hex, shapes, rough });
   await page.goto("/");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
-  await tab(page, "3D");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await tab(page, "Model");
   await tab(page, "Run");
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -63,7 +64,8 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await expect(stop.getByRole("button", { name: /Apply/ })).toHaveCount(0);
   await accessible(page);
   // Nothing is written before the yes, also when it is looked at.
-  const view = page.locator("#panel-view3d");
+  // The model stands beside the run.
+  const view = page.locator("#panel-run");
   await move.getByRole("button", { name: /^Show after in 3D/ }).click();
   await expect(view).toContainText("Not applied: Move Lid 44.5 mm in the +z direction.");
   // From the bottom of the base at -20 mm to the top of the moved lid at 79.5 mm.
@@ -83,7 +85,9 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
   await expect(run(page)).not.toContainText("Arm hits Lid");
   // The 3D view goes on drawing with the project that was read again.
-  await expect(view.getByRole("listitem").filter({ hasText: "Lid" })).toContainText("drawn");
+  await expect(
+    view.getByRole("list", { name: "Pieces" }).getByRole("listitem").filter({ hasText: "Lid" }),
+  ).toContainText("drawn");
   const written = (await sent(page, "change_project")) as { args: { edits: { record: unknown }[] } }[];
   expect(written).toHaveLength(1);
   expect(written[0]?.args.edits).toMatchObject([

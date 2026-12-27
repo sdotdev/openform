@@ -7,7 +7,7 @@ import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToPlan } from "./NextStep";
+import { DockContext, ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { massText, taskStateText } from "./words";
@@ -133,7 +133,7 @@ function PartsPanel() {
             No parts yet. They appear once there is a design, and openform cannot make one yet. Until then, say what the
             product must be.
           </Empty>
-          <ToPlan />
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">
@@ -259,7 +259,7 @@ function TasksPanel() {
             No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
             what the product must be.
           </Empty>
-          <ToPlan />
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">
@@ -310,7 +310,7 @@ const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }
 
 function View3dPanel() {
   return (
-    <Panel id="view3d" title="3D">
+    <Panel id="view3d" title="Model">
       <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
         <View3d />
       </Suspense>
@@ -321,21 +321,22 @@ function View3dPanel() {
 function RunPanel() {
   return (
     <Panel id="run" title="Run">
-      <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-        <Run />
-      </Suspense>
+      {/* A run is watched on the model, so the two stand side by side, or one above the other. */}
+      <div className="@container h-full">
+        <div className="flex h-full flex-col gap-3 @2xl:flex-row">
+          <div className="h-3/5 min-h-80 shrink-0 @2xl:h-full @2xl:w-1/2">
+            <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+              <View3d />
+            </Suspense>
+          </div>
+          <div className="min-w-0 flex-1 @2xl:overflow-auto">
+            <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+              <Run />
+            </Suspense>
+          </div>
+        </div>
+      </div>
     </Panel>
-  );
-}
-
-const Talk = lazy(() => import("./sessions/SessionPanel"));
-
-// It draws its own section, so that focus moved to it can go on to Deny.
-function SessionPanelView() {
-  return (
-    <Suspense fallback={<Empty>Loading the session…</Empty>}>
-      <Talk />
-    </Suspense>
   );
 }
 
@@ -364,7 +365,6 @@ export const PANELS = [
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
-  { id: "view3d", title: "3D", view: when(View3dPanel) },
+  { id: "view3d", title: "Model", view: when(View3dPanel) },
   { id: "run", title: "Run", view: when(RunPanel) },
-  { id: "session", title: "Ask an agent", command: "Ask an agent", view: when(SessionPanelView) },
 ] as const;
