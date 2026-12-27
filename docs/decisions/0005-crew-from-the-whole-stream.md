@@ -1,4 +1,4 @@
-# 0004: The crew view reads the project's whole stream and keeps one run
+# 0005: The crew view reads the project's whole stream and keeps one run
 
 **Date:** 27 December 2026. **Status:** decided.
 

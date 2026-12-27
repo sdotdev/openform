@@ -31,7 +31,7 @@ const state = useCrewFeed(feed);
 - Give `CrewMap` a parent with a height. Take hidden views off the page; the feed goes on without them.
 - Supply the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.
 
-Why it reads the whole stream: [decision 0004](../../docs/decisions/0004-crew-from-the-whole-stream.md).
+Why it reads the whole stream: [decision 0005](../../docs/decisions/0005-crew-from-the-whole-stream.md).
 
 ## Commands
 
