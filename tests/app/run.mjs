@@ -64,7 +64,7 @@ function blockOnWindows() {
   const built = (program) => join(root, "target", "debug", program);
   const programs = [process.execPath, built("openform.exe"), built("openform-supervisor.exe")];
   const quoted = programs.map((program) => `"${program}"`).join(", ");
-  const webView = '"${env:ProgramFiles(x86)}\\Microsoft\\EdgeWebView\\Application\\*\\msedgewebview2.exe"';
+  const webView = '"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\*\\msedgewebview2.exe"';
   const block = `New-NetFirewallRule -DisplayName "${name}" -Direction Outbound -Action Block -Program $_ | Out-Null`;
   const done = powershell(
     `$view = @(Get-ChildItem ${webView} | ForEach-Object FullName); if (!$view) { throw "no web view found" }; ` +
