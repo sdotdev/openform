@@ -31,8 +31,12 @@ fn from_1(files: &mut Files) -> Result<(), ProjectError> {
         part["settings"] = json!({});
         if part["mass"]["from"] == "calculated" {
             part["mass"]["masses"] = json!([]);
-            part["mass"]["geometry"]["volume_inertia"] =
-                json!({ "state": "unknown", "reason": "It has not been worked out yet." });
+            // Anything else here is damage, and reading it afterwards says so.
+            if let Some(geometry) = part["mass"]["geometry"].as_object_mut() {
+                let unknown =
+                    json!({ "state": "unknown", "reason": "It has not been worked out yet." });
+                geometry.insert("volume_inertia".into(), unknown);
+            }
         }
     })?;
     // Nothing had a place yet, so nothing is turned by this.

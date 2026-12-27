@@ -10,6 +10,7 @@ use openform_contracts::kinds::ChangedBy;
 use openform_contracts::material::MassProperties;
 use openform_contracts::project::{Part, Project, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordField, RecordRef, Revision};
+use openform_contracts::value::Quantity;
 use serde_json::Value as Json;
 
 use crate::error::ProjectError;
@@ -21,11 +22,12 @@ use crate::mass;
 pub fn keep_goals(edit: &Edit, before: Option<&ProjectRecord>) -> Result<(), ProjectError> {
     let refused = match edit.target() {
         RecordRef::Requirement(_) => Some("change what the product must do"),
+        // Reviewers judge the work against these words.
+        RecordRef::Brief => Some("change the brief"),
         RecordRef::Task(_) => {
-            // The words may be made clearer. Everything else is what was asked.
+            // Its title is only a label. Everything else is what was asked.
             let asked = |task: &Task| Task {
                 title: String::new(),
-                detail: String::new(),
                 ..task.clone()
             };
             let same = match (edit, before) {
@@ -76,8 +78,8 @@ pub fn add_versions(
 /// Marks figures with who really brought them.
 ///
 /// A figure keeps its evidence only when it was there before, in the same place
-/// and unchanged. An agent that wrote "user" would otherwise be believed, and so
-/// would anyone who wrote "openform".
+/// and unchanged, and still says the same about the same thing. An agent that wrote
+/// "user" would otherwise be believed, and so would anyone who wrote "openform".
 pub fn sign(
     record: &ProjectRecord,
     before: Option<&ProjectRecord>,
@@ -86,14 +88,17 @@ pub fn sign(
     let bad = |e: serde_json::Error| ProjectError::Invalid(e.to_string());
     let mut new = serde_json::to_value(record).map_err(bad)?;
     let old = before.map(serde_json::to_value).transpose().map_err(bad)?;
-    sign_all(&mut new, old.as_ref().unwrap_or(&Json::Null), by);
+    sign_all(&mut new, old.as_ref().unwrap_or(&Json::Null), by, false);
     serde_json::from_value(new).map_err(bad)
 }
 
-fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy) {
+/// `moved` says that the figures here now describe something else.
+fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy, moved: bool) {
     if new == old {
         return;
     }
+    let moved = moved || !says_the_same(new, old);
+    let old = if moved { &Json::Null } else { old };
     match new {
         Json::Object(fields) => {
             if let Some(Json::Object(evidence)) = fields.get_mut("evidence") {
@@ -101,6 +106,10 @@ fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy) {
                     ChangedBy::Agent { .. } => {
                         evidence.insert("supplied_by".into(), "agent".into());
                         evidence.remove("confirmed_by_user");
+                        // The user need not name a source, but an agent must.
+                        if moved && evidence.get("source").is_none_or(Json::is_null) {
+                            evidence.insert("source".into(), MOVED.into());
+                        }
                     }
                     ChangedBy::User if evidence.get("supplied_by") == Some(&"openform".into()) => {
                         evidence.insert("supplied_by".into(), "user".into());
@@ -109,7 +118,7 @@ fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy) {
                 }
             }
             for (name, value) in fields {
-                sign_all(value, &old[name.as_str()], by);
+                sign_all(value, &old[name.as_str()], by, moved);
             }
         }
         Json::Array(items) => {
@@ -122,11 +131,63 @@ fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy) {
                         .iter()
                         .find(|b| !b["id"].is_null() && b["id"] == item["id"])
                 });
-                sign_all(item, same.unwrap_or(&Json::Null), by);
+                sign_all(item, same.unwrap_or(&Json::Null), by, moved);
             }
         }
         _ => {}
     }
+}
+
+/// The source of a figure that the user gave without one.
+const MOVED: &str = "The user's figure, from before an agent changed what it describes";
+
+/// Fields that no figure beside them depends on. A new field counts as one that
+/// matters until it is added here, because the other way round nobody would notice.
+const LABELS: &[&str] = &[
+    "name",
+    "label",
+    "colour",
+    "maker",
+    "based_on",
+    "count",
+    "can",
+    "joined_pins",
+    "surface",
+    "twin_model",
+    "offset",
+    // What a part is made of says nothing about its shape, and a mass carries
+    // `made_for`.
+    "material_id",
+];
+
+/// Whether the figures below still describe what they did: the same two materials,
+/// the same axis, the same motor.
+fn says_the_same(new: &Json, old: &Json) -> bool {
+    let (Json::Object(new), Json::Object(old)) = (new, old) else {
+        return true;
+    };
+    // Where a pulse puts a servo depends on how long the pulse is, and that is a
+    // figure too.
+    if new.get("control").is_some_and(Json::is_string) {
+        return false;
+    }
+    fn plain(value: &Json) -> bool {
+        match value {
+            Json::Object(_) => false,
+            // An empty list may be one of figures.
+            Json::Array(items) => !items.is_empty() && items.iter().all(plain),
+            _ => true,
+        }
+    }
+    let matters = |fields: &serde_json::Map<String, Json>| -> BTreeMap<String, Json> {
+        fields
+            .iter()
+            .filter(|(name, value)| plain(value) && !LABELS.contains(&name.as_str()))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
+    };
+    // A figure's own number is not about anything below it.
+    new.contains_key("evidence") || matters(new) == matters(old)
 }
 
 /// The revision of some fields of a record.
@@ -161,15 +222,39 @@ pub fn date_masses(new: &mut Project, before: &Project) {
         };
         let old = old_masses(part);
         for (n, mass) in masses.iter().enumerate() {
-            if !old.contains(mass) {
-                stamps.push((at, n, mass::made_for(new, part, mass.uses_density())));
-            }
+            // A better source for the same weighing is no new weighing.
+            let stamp = match old.iter().find(|o| same_weighing(&o.mass, &mass.mass)) {
+                Some(old) => old.made_for.clone(),
+                None => mass::made_for(new, part, mass.uses_density()),
+            };
+            stamps.push((at, n, stamp));
         }
     }
     for (at, n, stamp) in stamps {
         if let MassProperties::Calculated { masses, .. } = &mut new.parts[at].mass {
             masses[n].made_for = stamp;
         }
+    }
+}
+
+/// Whether two masses are one: the same figure, got in the same way on the same day.
+fn same_weighing(one: &Quantity, two: &Quantity) -> bool {
+    match (one, two) {
+        (
+            Quantity::Known {
+                number: a,
+                unit: b,
+                range: c,
+                evidence: d,
+            },
+            Quantity::Known {
+                number: w,
+                unit: x,
+                range: y,
+                evidence: z,
+            },
+        ) => (a, b, c, d.obtained, d.date) == (w, x, y, z.obtained, z.date),
+        _ => one == two,
     }
 }
 

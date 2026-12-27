@@ -142,6 +142,10 @@ pub enum BadArtifact {
     Fingerprint(String),
     #[error("version {0} names the same source twice")]
     SameSource(u32),
+    #[error("\"{0}\" is where openform keeps its own records. Choose another place for this file")]
+    RecordPath(ProjectPath),
+    #[error("version {version} has two files at {path}")]
+    SamePath { version: u32, path: ProjectPath },
 }
 
 impl Artifact {
@@ -176,7 +180,17 @@ impl Artifact {
                     }
                 }
             }
-            for StoredFile { sha256, .. } in &version.files {
+            let mut paths = std::collections::BTreeSet::new();
+            for StoredFile { path, sha256, .. } in &version.files {
+                if path.is_a_records() {
+                    return Err(BadArtifact::RecordPath(path.clone()));
+                }
+                if !paths.insert(path.folded()) {
+                    return Err(BadArtifact::SamePath {
+                        version: expected,
+                        path: path.clone(),
+                    });
+                }
                 let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
                 if sha256.len() != 64 || !sha256.bytes().all(digit) {
                     return Err(BadArtifact::Fingerprint(sha256.clone()));

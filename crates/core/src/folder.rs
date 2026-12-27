@@ -10,6 +10,7 @@ use openform_contracts::artifact::Artifact;
 use openform_contracts::assembly::{Instance, Joint, Wire};
 use openform_contracts::id::{PartId, ProjectId};
 use openform_contracts::material::{FrictionPair, Material};
+use openform_contracts::path::RECORD_FOLDERS;
 use openform_contracts::project::{
     Manifest, Notice, PROJECT_SCHEMA_VERSION, Part, Project, Requirement, Task,
 };
@@ -26,18 +27,6 @@ pub const BRIEF: &str = "brief.md";
 pub const PRIVATE: &str = ".openform";
 /// The most that one file may hold. A brief of this size is a few thousand pages.
 pub const FILE_LIMIT: u64 = 16 * 1024 * 1024;
-const LISTS: [&str; 10] = [
-    "parts",
-    "materials",
-    "requirements",
-    "tasks",
-    "instances",
-    "joints",
-    "wires",
-    "friction",
-    "simulations",
-    "artifacts",
-];
 
 /// The files of a project, by their path inside it, always written with `/`.
 pub type Files = BTreeMap<String, Vec<u8>>;
@@ -51,7 +40,7 @@ pub fn is_ours(path: &str) -> bool {
     let Some((list, file)) = path.split_once('/') else {
         return false;
     };
-    LISTS.contains(&list)
+    RECORD_FOLDERS.contains(&list)
         && file
             .strip_suffix(".json")
             .is_some_and(|id| PartId::from_str(id).is_ok())
@@ -128,7 +117,7 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
     let mut files = Files::new();
     let mut notices = Vec::new();
     let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned()];
-    for list in LISTS {
+    for list in RECORD_FOLDERS {
         for name in names(root, list)? {
             let path = format!("{list}/{name}");
             if is_ours(&path) {
@@ -149,13 +138,15 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
             files.insert(path, bytes);
         }
     }
-    let strays: Vec<(String, String)> = files
+    let strays: Vec<Notice> = files
         .iter()
-        .filter_map(|(path, bytes)| Some((path.clone(), named_for(path, bytes)?)))
+        .filter_map(|(path, bytes)| stray(path, bytes))
         .collect();
-    for (path, original) in strays {
-        files.remove(&path);
-        notices.push(looks_like_a_copy(path, &original));
+    for notice in strays {
+        if let Notice::LeftOut { file, .. } = &notice {
+            files.remove(file);
+        }
+        notices.push(notice);
     }
     for name in names(root, "")? {
         for original in [MANIFEST, BRIEF] {
@@ -191,17 +182,23 @@ fn looks_like_a_copy(file: String, original: &str) -> Notice {
     }
 }
 
-/// The file that this one should be, going by the id in it, when that is not its
-/// name. OneDrive adds the computer's name, as in "lid-DESKTOP-7F3K.json", and that
-/// is a usable id. The original may be gone, because someone removed that part.
-fn named_for(path: &str, bytes: &[u8]) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Id {
-        id: String,
-    }
+/// Says why a file in a record folder is no record of this project, if it is not.
+///
+/// It may be a copy: OneDrive adds the computer's name, as in
+/// "lid-DESKTOP-7F3K.json", and that is a usable id. The original may be gone,
+/// because someone removed that part. Or it is a file of the user's own. One that is
+/// not even JSON may be a damaged record, so that is not passed over.
+fn stray(path: &str, bytes: &[u8]) -> Option<Notice> {
     let (list, name) = path.split_once('/')?;
-    let Id { id } = parse(bytes).ok()?;
-    (name.strip_suffix(".json")? != id).then(|| format!("{list}/{id}.json"))
+    let whole: Json = parse(bytes).ok()?;
+    match whole["id"].as_str() {
+        Some(id) if name.strip_suffix(".json")? == id => None,
+        Some(id) => Some(looks_like_a_copy(path.into(), &format!("{list}/{id}.json"))),
+        None => Some(Notice::LeftOut {
+            file: path.into(),
+            why: "It has no id, so it is not one of openform's records. If it is your own file, keep it in another folder.".into(),
+        }),
+    }
 }
 
 pub fn json(value: &impl Serialize) -> Result<Vec<u8>, ProjectError> {

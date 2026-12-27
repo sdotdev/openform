@@ -50,9 +50,70 @@ fn unseen(c: char) -> bool {
     matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
 }
 
+/// The folders of a project that hold its records, one file for each.
+pub const RECORD_FOLDERS: [&str; 10] = [
+    "parts",
+    "materials",
+    "requirements",
+    "tasks",
+    "instances",
+    "joints",
+    "wires",
+    "friction",
+    "simulations",
+    "artifacts",
+];
+
+/// Two names that are one file on Windows or macOS come out the same.
+///
+/// macOS also takes a few other letters for plain ones, such as the old long s.
+fn folded(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars().flat_map(char::to_lowercase) {
+        match c {
+            '\u{17F}' => out.push('s'),
+            '\u{FB00}' => out.push_str("ff"),
+            '\u{FB01}' => out.push_str("fi"),
+            '\u{FB02}' => out.push_str("fl"),
+            '\u{FB03}' => out.push_str("ffi"),
+            '\u{FB04}' => out.push_str("ffl"),
+            '\u{FB05}' | '\u{FB06}' => out.push_str("st"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 impl ProjectPath {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The same for every spelling of one file.
+    pub fn folded(&self) -> String {
+        folded(&self.0)
+    }
+
+    /// Whether openform keeps its own records there. Only the core writes those.
+    pub fn is_a_records(&self) -> bool {
+        let first = folded(self.0.split('/').next().unwrap_or_default());
+        RECORD_FOLDERS
+            .iter()
+            .chain(&["openform.json", "brief.md"])
+            .any(|name| {
+                // Windows also answers to short names: REQUIR~1, and RE4F1C~1 when
+                // there are many alike.
+                let short = first.split_once('~').is_some_and(|(stem, n)| {
+                    let hashed = || {
+                        stem.get(..2) == name.get(..2)
+                            && stem.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
+                    };
+                    stem.len() == 6
+                        && n.starts_with(|c: char| c.is_ascii_digit())
+                        && (name.starts_with(stem) || hashed())
+                });
+                first == *name || short
+            })
     }
 }
 

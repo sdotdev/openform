@@ -378,11 +378,22 @@ impl Project {
         self.check_assembly()?;
         self.check_materials()?;
         self.check_tasks()?;
+        let mut paths = BTreeMap::new();
         for artifact in &self.artifacts {
             artifact.check().map_err(|why| BadProject::Artifact {
                 name: artifact.name.clone(),
                 why,
             })?;
+            // Only the current version is at its path.
+            for file in artifact.current().iter().flat_map(|v| &v.files) {
+                if let Some(other) = paths.insert(file.path.folded(), &artifact.name) {
+                    return Err(BadProject::SamePath {
+                        path: file.path.to_string(),
+                        one: other.clone(),
+                        two: artifact.name.clone(),
+                    });
+                }
+            }
         }
         for simulation in &self.simulations {
             self.check_simulation(simulation)?;
@@ -644,6 +655,14 @@ pub enum BadProject {
     NoName,
     #[error("two items share the id \"{0}\"")]
     SameId(String),
+    #[error(
+        "\"{one}\" and \"{two}\" both say that {path} is theirs. Give one of them another path"
+    )]
+    SamePath {
+        path: String,
+        one: String,
+        two: String,
+    },
     #[error("the product uses none of \"{0}\". Remove the part, or say how many there are")]
     NoPieces(String),
     #[error("{item}: {why}")]

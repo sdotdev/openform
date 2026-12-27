@@ -674,6 +674,181 @@ fn a_figure_is_signed_by_whoever_changes_it() {
     }
 }
 
+/// The user measured something. An agent cannot make it say that about something
+/// else.
+#[test]
+fn a_confirmed_figure_cannot_be_moved_onto_something_else() {
+    use openform_contracts::assembly::{ActuatorMotion, Motion, PinRole};
+    type Change = fn(&mut ProjectRecord);
+    /// Marks every figure as measured by the user.
+    fn confirm(record: &mut serde_json::Value) {
+        if let Some(evidence) = record.get_mut("evidence") {
+            evidence["supplied_by"] = "user".into();
+            evidence["confirmed_by_user"] = "2026-12-24".into();
+        }
+        match record {
+            serde_json::Value::Object(fields) => fields.values_mut().for_each(confirm),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(confirm),
+            _ => {}
+        }
+    }
+    let joint = RecordRef::Joint(id("shoulder-turn"));
+    let friction = RecordRef::Friction(id("al-on-pla"));
+    let servo = RecordRef::Part(id("servo"));
+    // How many figures are the agent's afterwards.
+    let cases: &[(&RecordRef, Change, usize)] = &[
+        (
+            &friction,
+            |r| {
+                if let ProjectRecord::Friction(f) = r {
+                    f.materials[0] = id("pla-spool");
+                }
+            },
+            1,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r {
+                    j.child = id("button")
+                }
+            },
+            3,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r {
+                    j.parent = id("lid")
+                }
+            },
+            3,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r
+                    && let Motion::Turns { axis, .. } = &mut j.moves
+                {
+                    *axis = [0.0, 1.0, 0.0]
+                }
+            },
+            2,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r
+                    && let Motion::Turns { about_mm, .. } = &mut j.moves
+                {
+                    about_mm[1] = 1.0
+                }
+            },
+            2,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r {
+                    j.driven_by.as_mut().unwrap().ratio = 0.5
+                }
+            },
+            1,
+        ),
+        // These change nothing that was measured.
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r {
+                    j.name = "Arm".into()
+                }
+            },
+            0,
+        ),
+        (
+            &joint,
+            |r| {
+                if let ProjectRecord::Joint(j) = r {
+                    j.driven_by.as_mut().unwrap().offset = 5.0
+                }
+            },
+            0,
+        ),
+        (
+            &servo,
+            |r| {
+                if let ProjectRecord::Part(p) = r {
+                    p.pins[1].role = PinRole::Output
+                }
+            },
+            1,
+        ),
+        (
+            &servo,
+            |r| {
+                if let ProjectRecord::Part(p) = r {
+                    p.pins[1].label = "V+".into()
+                }
+            },
+            0,
+        ),
+        (
+            &servo,
+            |r| {
+                if let ProjectRecord::Part(p) = r {
+                    p.twin_model = None
+                }
+            },
+            0,
+        ),
+    ];
+    let agents = |record: &ProjectRecord| {
+        let text = serde_json::to_string(record).unwrap();
+        text.matches("\"supplied_by\":\"agent\"").count()
+    };
+    let confirmed = |target: &RecordRef| {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let mut mine = serde_json::to_value(&current(&store, target).record).unwrap();
+        confirm(&mut mine);
+        let edit = write(&store, serde_json::from_value(mine).unwrap());
+        store.change(&[edit], &ChangedBy::User).unwrap();
+        (dir, store)
+    };
+    for (n, (target, change, expected)) in cases.iter().enumerate() {
+        let (_dir, mut store) = confirmed(target);
+        let mut record = current(&store, target).record;
+        assert_eq!(agents(&record), 0);
+        change(&mut record);
+        let edit = write(&store, record);
+        store.change(&[edit], &mara()).unwrap();
+        assert_eq!(agents(&current(&store, target).record), *expected, "{n}");
+    }
+
+    // A servo that slides instead of turning. None of its figures mean the same.
+    let (_dir, store) = confirmed(&servo);
+    let before = current(&store, &servo).record;
+    let mut after = before.clone();
+    let ProjectRecord::Part(part) = &mut after else {
+        panic!()
+    };
+    part.actuator.as_mut().unwrap().moves = ActuatorMotion::Slides;
+    let signed = rules::sign(&after, Some(&before), &mara()).unwrap();
+    let ProjectRecord::Part(part) = signed else {
+        panic!()
+    };
+    let actuator = serde_json::to_string(&part.actuator).unwrap();
+    assert!(!actuator.contains("\"supplied_by\":\"user\""));
+    // Another pulse for the same position.
+    let mut after = serde_json::to_value(&before).unwrap();
+    after["value"]["actuator"]["control"]["shortest"]["number"] = 0.0007.into();
+    let after: ProjectRecord = serde_json::from_value(after).unwrap();
+    let signed =
+        serde_json::to_value(rules::sign(&after, Some(&before), &mara()).unwrap()).unwrap();
+    let position = &signed["value"]["actuator"]["control"]["position_at_shortest"];
+    assert_eq!(position["evidence"]["supplied_by"], "agent");
+}
+
 #[test]
 fn an_agent_cannot_make_its_own_test_easier() {
     let dir = fixture();
@@ -690,6 +865,8 @@ fn an_agent_cannot_make_its_own_test_easier() {
     easy.id = id("easy");
     let edits = [
         write(&store, with(|t| t.done_when.clear())),
+        write(&store, with(|t| t.detail = "Look at it.".into())),
+        write(&store, ProjectRecord::Brief("Anything goes".into())),
         write(&store, with(|t| t.done_when[1].text = "Fine".into())),
         write(&store, with(|t| t.budget = None)),
         write(&store, with(|t| t.requirements.clear())),
@@ -703,14 +880,14 @@ fn an_agent_cannot_make_its_own_test_easier() {
     let before = folder::read_all(dir.path()).unwrap().0;
     for edit in &edits {
         // Beside something harmless, which must not go through either.
-        let brief = write(&store, ProjectRecord::Brief("x".into()));
-        let error = store.change(&[brief, edit.clone()], &mara()).unwrap_err();
+        let name = write(&store, ProjectRecord::Name("x".into()));
+        let error = store.change(&[name, edit.clone()], &mara()).unwrap_err();
         assert!(matches!(error, ProjectError::NotForAgents(_)), "{edit:?}");
     }
     assert_eq!(folder::read_all(dir.path()).unwrap().0, before);
 
-    // The words can be made clearer.
-    let words = write(&store, with(|t| t.detail = "At 135°.".into()));
+    // The title is only a label.
+    let words = write(&store, with(|t| t.title = "Check the servo at 135°".into()));
     store.change(&[words], &mara()).unwrap();
     // The lead and the user decide what is asked.
     let edit = write(&store, with(|t| t.done_when.truncate(1)));
@@ -983,6 +1160,22 @@ fn a_mass_counts_only_while_the_part_is_what_was_weighed() {
         change(&mut store, false);
         assert_eq!(kg(&store), Ok(0.0046));
     }
+
+    // A better source for an old mass does not make it a new one.
+    infill(&mut store, true);
+    let source = |store: &mut ProjectStore, new: &str| {
+        arm(store, |mass| {
+            if let MassProperties::Calculated { masses, .. } = mass {
+                let evidence = masses[0].mass.evidence_mut().unwrap();
+                evidence.source = Some(new.into());
+                evidence.confirmed_by_user = Some(evidence.date);
+            }
+        });
+    };
+    source(&mut store, "The slicer, version 2.7");
+    assert!(kg(&store).is_err());
+    infill(&mut store, false);
+    assert_eq!(kg(&store), Ok(0.0046));
 
     // Now the user puts it on the scales. The core says what it was made for.
     arm(&mut store, |mass| {
@@ -1298,6 +1491,38 @@ fn a_copy_with_a_usable_name_does_not_block_the_project() {
     let (store, notices) = ProjectStore::open(dir.path()).unwrap();
     assert_eq!(store.project().manifest.name, "Still saves");
     assert!(named(&notices).contains(&copy));
+}
+
+#[test]
+fn a_file_of_the_users_own_in_a_record_folder_is_left_alone() {
+    for start in [fixture, old_fixture] {
+        let dir = start();
+        let own = dir.path().join("simulations/run1.json");
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        for text in ["{\"speed\": 3}", "[1, 2]", "{\"id\": 7}"] {
+            fs::write(&own, text).unwrap();
+            let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
+            assert!(notices.iter().any(
+                |n| matches!(n, Notice::LeftOut { file, why } if file == "simulations/run1.json" && why.contains("your own"))
+            ));
+            let name = write(&store, ProjectRecord::Name(text.into()));
+            store.change(&[name], &ChangedBy::User).unwrap();
+            assert_eq!(fs::read_to_string(&own).unwrap(), text);
+        }
+    }
+}
+
+#[test]
+fn a_damaged_old_part_is_named() {
+    for bad in ["\"x\"", "[]", "7", "null"] {
+        let dir = old_fixture();
+        let lid = dir.path().join("parts/lid.json");
+        let mut part: serde_json::Value = serde_json::from_slice(&fs::read(&lid).unwrap()).unwrap();
+        part["mass"]["geometry"] = serde_json::from_str(bad).unwrap();
+        fs::write(&lid, part.to_string()).unwrap();
+        let error = ProjectStore::open(dir.path()).err().unwrap();
+        assert!(error.to_string().starts_with("parts/lid.json"), "{error}");
+    }
 }
 
 /// Another program can hold a file for as long as it likes.

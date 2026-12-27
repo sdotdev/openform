@@ -934,8 +934,17 @@ fn a_product_that_cannot_be_put_together_is_refused() {
             |p| {
                 let files = &mut p.artifacts[1].versions[0].files;
                 files.push(files[0].clone());
+                files[1].path = "firmware/other.hex".parse().unwrap();
             },
             |b| matches!(b, BadProject::NotFirmware { .. }),
+        ),
+        (
+            "two results at one place",
+            |p| {
+                let path = "Firmware/ARM.ino".parse().unwrap();
+                p.artifacts[1].versions[0].files[0].path = path;
+            },
+            |b| matches!(b, BadProject::SamePath { .. }),
         ),
         (
             "a button that is not there",
@@ -1009,6 +1018,7 @@ fn rings_are_refused_and_named() {
     };
     let mut other = p.artifacts[0].clone();
     other.id = id("other");
+    other.versions[1].files.clear();
     other.versions[0].sources = vec![from("sketch")];
     other.versions[1].sources = vec![];
     p.artifacts[0].versions[1].sources = vec![from("other")];
@@ -1035,6 +1045,7 @@ fn a_long_chain_of_results_is_not_slow() {
         .map(|n| {
             let mut a = one.clone();
             a.id = id(&format!("a{n}"));
+            a.versions[1].files[0].path = format!("firmware/{n}.ino").parse().unwrap();
             a.versions[1].sources = vec![SourceAt {
                 source: SourceRef::Artifact {
                     artifact_id: id(&format!("a{}", n + 1)),
@@ -1092,6 +1103,18 @@ fn a_result_with_a_false_history_is_refused() {
             |b| matches!(b, BadArtifact::Fingerprint(_)),
         ),
         (
+            |a| {
+                let mut again = a.versions[0].files[0].clone();
+                again.path = "firmware/ARM.INO".parse().unwrap();
+                a.versions[0].files.push(again);
+            },
+            |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
+        ),
+        (
+            |a| a.versions[0].files[0].path = "Tasks/T1.JSON".parse().unwrap(),
+            |b| matches!(b, BadArtifact::RecordPath(_)),
+        ),
+        (
             |a| a.versions[0].files[0].sha256 = "../../x".into(),
             |b| matches!(b, BadArtifact::Fingerprint(_)),
         ),
@@ -1103,6 +1126,50 @@ fn a_result_with_a_false_history_is_refused() {
             Err(BadProject::Artifact { why, .. }) => assert!(is_named(&why), "{n}: {why}"),
             other => panic!("{n}: {other:?}"),
         }
+    }
+}
+
+/// A result there would replace a record, and be read back as the user's own edit.
+#[test]
+fn a_result_cannot_take_the_place_of_a_record() {
+    for theirs in [
+        "openform.json",
+        "OpenForm.JSON",
+        "OPENFO~2.JSO",
+        "brief.md",
+        "Brief.md",
+        "tasks/t1.json",
+        "Tasks/T1.JSON",
+        "ta\u{17F}ks/t1.json",
+        "tas\u{212A}s/t1.json",
+        "in\u{FB06}ances/arm.json",
+        "REQUIR~1/r1.json",
+        "RE4F1C~1/r1.json",
+        "parts/lid.json",
+        "parts",
+        "artifacts/reach.json",
+        "artifacts/files/x",
+        "simulations/a/b.csv",
+    ] {
+        assert!(
+            theirs.parse::<ProjectPath>().unwrap().is_a_records(),
+            "{theirs}"
+        );
+    }
+    for free in [
+        "firmware/parts/lid.json",
+        "docs/brief.md",
+        "tasks.md",
+        "parts-list.md",
+        "openform.json.txt",
+        "a~1",
+        "task~x/y",
+        "reports/reach.md",
+    ] {
+        assert!(
+            !free.parse::<ProjectPath>().unwrap().is_a_records(),
+            "{free}"
+        );
     }
 }
 
