@@ -5,28 +5,14 @@ import { PANELS } from "./panels";
 
 export type Side = "left" | "right" | "above" | "below" | "within";
 
-/** What the core can do, which decides the panels that there are. */
-export interface Has {
-  /** It keeps events. */
-  agents: boolean;
-}
-
 /** The views of the product, as tabs, in the order of the work. */
-const ORDER = ["view3d", "brief", "requirements", "parts", "materials", "buy", "tasks", "agents"];
-
-const has = new WeakMap<DockviewApi, Has>();
-
-const panelsOf = ({ agents }: Has) => ORDER.filter((id) => agents || id !== "agents");
-
-/** Whether a panel can be shown at all. The chat is beside the panels, and always there. */
-export const offers = (api: DockviewApi, id: string) =>
-  id === "session" || panelsOf(has.get(api) ?? { agents: false }).includes(id);
+const ORDER = ["view3d", "brief", "parts", "materials", "buy", "agents"];
 
 export function arrange(api: DockviewApi) {
   api.clear();
   let first: string | undefined;
   // A project starts with words, so those are shown until there is something to see.
-  for (const id of panelsOf(has.get(api) ?? { agents: false })) {
+  for (const id of ORDER) {
     const panel = PANELS.find((p) => p.id === id);
     if (!panel) continue;
     const position = first ? { position: { referencePanel: first, direction: "within" as const } } : {};
@@ -37,15 +23,13 @@ export function arrange(api: DockviewApi) {
 }
 
 /** Puts the panels where they were, or in their first places. */
-export function restore(api: DockviewApi, core: Has) {
-  has.set(api, core);
+export function restore(api: DockviewApi) {
   const saved = readLayout();
   if (saved) {
     try {
       api.fromJSON(saved);
       // A layout from an older openform may hold other panels.
-      const wanted = panelsOf(core);
-      if (wanted.every((id) => api.getPanel(id)) && api.panels.length === wanted.length) return;
+      if (ORDER.every((id) => api.getPanel(id)) && api.panels.length === ORDER.length) return;
     } catch {
       // Fall through to the first places.
     }
@@ -61,9 +45,10 @@ export function reset(api: DockviewApi) {
   arrange(api);
 }
 
-export function show(api: DockviewApi, id: string) {
+/** Brings a tab to the front, and moves the keyboard to it or to a part of it. */
+export function show(api: DockviewApi, id: string, part = `panel-${id}`) {
   api.getPanel(id)?.api.setActive();
-  focusWhenDrawn(`panel-${id}`);
+  focusWhenDrawn(part);
 }
 
 /** A panel that was hidden is drawn a frame or two later. */

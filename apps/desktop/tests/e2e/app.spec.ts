@@ -62,18 +62,18 @@ test("a project is created by keyboard, and the brief saves itself", async ({ pa
 test("a core that keeps no events shows nothing about agents", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab", { name: "Agents" })).toHaveCount(0);
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("option", { name: "Show Tasks" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Show Agents" })).toHaveCount(0);
+  // The Team tab holds the tasks, and nothing about who works.
+  await page.getByRole("tab", { name: "Team" }).click();
+  await expect(page.locator("#panel-tasks")).toContainText("Clear the lid");
+  await expect(page.locator("#panel-agents")).not.toContainText("No agent has worked");
 });
 
 test("the agent map loads when first shown, and leaves the page when hidden", async ({ page }) => {
   await start(page, { events: "all" });
   await create(page);
-  await expect(page.getByRole("tab", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Team", exact: true })).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.locator("#panel-agents")).toBeFocused();
   await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
@@ -85,7 +85,7 @@ test("the agent map loads when first shown, and leaves the page when hidden", as
 test("agents appear as their events arrive, without asking again", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.getByText("No agent has worked on this project yet.")).toBeVisible();
   const asked = async () => (await sent(page, "read_events")).length;
   const before = await asked();
@@ -121,16 +121,16 @@ test("panels move by keyboard, and stay moved after a restart", async ({ page })
   await start(page);
   await create(page);
   const left = async (id: string) => (await page.locator(`#panel-${id}`).boundingBox())?.x ?? Number.NaN;
-  await command(page, "Show Requirements");
+  await command(page, "Show Team");
   await command(page, "Move this panel left");
-  await expect.poll(() => left("requirements")).toBeLessThan(await left("brief"));
-  const at = await left("requirements");
+  await expect.poll(() => left("agents")).toBeLessThan(await left("brief"));
+  const at = await left("agents");
 
   await page.reload();
   await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
-  await command(page, "Show Requirements");
-  await expect.poll(() => left("requirements")).toBeCloseTo(at, 0);
+  await command(page, "Show Team");
+  await expect.poll(() => left("agents")).toBeCloseTo(at, 0);
 
   await expect(page.locator(".dv-groupview")).toHaveCount(2);
   await command(page, "Reset the layout");
@@ -155,7 +155,7 @@ for (const theme of ["dark", "light"] as const) {
     await accessible(page);
     await create(page);
     await accessible(page);
-    await command(page, "Show Agents");
+    await command(page, "Show Team");
     await page.getByRole("button", { name: "Map" }).press("Enter");
     await expect(page.locator(".react-flow")).toBeVisible();
     await accessible(page);
@@ -180,7 +180,7 @@ test("a narrow panel gets the list of agents, and the map is one press away", as
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.getByRole("region", { name: "Agent list" })).toBeVisible();
   await expect(page.locator(".react-flow")).toHaveCount(0);
   await page.getByRole("button", { name: "Map" }).press("Enter");
@@ -269,7 +269,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   const list = page.getByRole("region", { name: "Agent list" });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -289,15 +289,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab")).toHaveText([
-    "Model",
-    "Brief",
-    "Requirements",
-    "Parts",
-    "Materials",
-    "Buy",
-    "Tasks",
-  ]);
+  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Materials", "Buy", "Team"]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
   await expect(chat).toContainText("cannot run an agent yet");
@@ -335,7 +327,7 @@ test("a row does not move under the pointer when an agent begins to wait", async
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "live" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   let sequence = 0;
   const tell = (agent: string, kind: string, payload: object) =>
     page.evaluate(
@@ -396,7 +388,7 @@ test("a row does not move under the pointer when an agent begins to wait", async
 test("an empty panel offers the way to the Brief", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await page.locator("#panel-agents").getByRole("button", { name: "Go to the Brief" }).press("Enter");
   await expect(page.locator("#panel-brief")).toBeFocused();
 });

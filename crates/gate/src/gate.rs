@@ -197,6 +197,19 @@ impl Gate {
         self.ask_unless(true, context, wanted)
     }
 
+    /// For a download the user has just pressed a button for, on a screen that
+    /// showed every program, the size, the licence and every host. It is recorded
+    /// like any other yes, and fits only that. Nothing else can be allowed this
+    /// way, and what an agent wants is asked about with [`Gate::ask`].
+    pub fn fetch_by_hand(&self, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        if matches!(&wanted.what, Ok(what) if !matches!(what.action, Action::Install { .. })) {
+            return Err(Refused::Unclear(
+                "a button can only allow a download".into(),
+            ));
+        }
+        self.by_hand(context, wanted)
+    }
+
     fn ask_unless(
         &self,
         by_hand: bool,

@@ -43,6 +43,9 @@ pub enum Keep {
 
 #[derive(Clone, Debug)]
 pub struct Part {
+    /// The program this file holds, as the person is asked about it.
+    pub name: String,
+    pub version: String,
     pub url: String,
     pub bytes: u64,
     pub sha256: String,
@@ -60,6 +63,11 @@ pub struct Engine {
     pub licence: String,
     pub source: String,
     pub parts: Vec<Part>,
+    /// Hosts a download may be sent on to, beyond those in the parts' addresses.
+    /// Each is shown to the person with the question.
+    pub redirects: Vec<String>,
+    /// What it takes on disk, as measured.
+    pub installed_bytes: u64,
     /// Files that must be there and hold text.
     pub licence_files: Vec<String>,
     /// Small files openform adds: name, contents, and whether it is a program.
@@ -151,8 +159,17 @@ pub fn node(platform: Platform) -> Engine {
         version: format!("{NODE}+pnpm{PNPM}"),
         licence: "MIT, with Node's notices for what it includes".into(),
         source: "https://nodejs.org and https://pnpm.io".into(),
+        redirects: Vec::new(),
+        installed_bytes: match platform {
+            WindowsX64 => 121_134_525,
+            MacosArm64 => 168_062_448,
+            MacosX64 => 170_933_710,
+            LinuxX64 => 173_645_123,
+        },
         parts: vec![
             Part {
+                name: "Node.js".into(),
+                version: NODE.into(),
                 url: format!("https://nodejs.org/dist/v{NODE}/node-v{NODE}-{file}"),
                 bytes,
                 sha256: sha256.into(),
@@ -163,6 +180,8 @@ pub fn node(platform: Platform) -> Engine {
                 ]),
             },
             Part {
+                name: "pnpm".into(),
+                version: PNPM.into(),
                 url: format!("https://registry.npmjs.org/pnpm/-/pnpm-{PNPM}.tgz"),
                 bytes: PNPM_BYTES,
                 sha256: "80db3c56a93e915268e9e0f44cf98df41be811a0014bc01bbb9c1a732fc211cf".into(),
@@ -225,7 +244,16 @@ pub fn ripgrep(platform: Platform) -> Engine {
         version: RIPGREP.into(),
         licence: "MIT or Unlicense".into(),
         source: "https://github.com/BurntSushi/ripgrep".into(),
+        redirects: vec!["release-assets.githubusercontent.com".into()],
+        installed_bytes: match platform {
+            WindowsX64 => 4_269_127,
+            MacosArm64 => 4_051_399,
+            MacosX64 => 4_445_483,
+            LinuxX64 => 5_448_095,
+        },
         parts: vec![Part {
+            name: "ripgrep".into(),
+            version: RIPGREP.into(),
             url: format!(
                 "https://github.com/BurntSushi/ripgrep/releases/download/{RIPGREP}/ripgrep-{RIPGREP}-{target}"
             ),

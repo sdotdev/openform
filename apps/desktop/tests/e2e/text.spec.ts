@@ -98,6 +98,16 @@ test("a refused close shows the Brief and why, though it was behind another tab"
   await expect(brief(page)).toHaveValue("Held back");
 });
 
+test("a refused close shows a half typed requirement that was behind another tab", async ({ page }) => {
+  await start(page);
+  await tab(page, "Brief");
+  await page.getByLabel("New requirement").fill("Folds fl");
+  await tab(page, "Team");
+  await page.getByRole("button", { name: "Close project" }).press("Enter");
+  await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
+  await expect(page.locator("#panel-requirements")).toBeFocused();
+});
+
 /** What a crash, a forced quit or a shutdown leaves: the page gone, without a word. */
 async function endAndOpenAgain(page: Page) {
   await page.reload();
@@ -124,7 +134,7 @@ const toTasks = async (page: Page, command: string) => {
 
 test("a half typed requirement outlives its tab and a crash, and holds the window open", async ({ page }) => {
   await start(page);
-  await tab(page, "Requirements");
+  await tab(page, "Brief");
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();

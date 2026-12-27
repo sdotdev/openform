@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+openform-contracts.workspace = true
+openform-gate = { path = "../gate" }
 flate2 = "1"
 liblzma = { version = "0.4", features = ["static"] }
 serde.workspace = true

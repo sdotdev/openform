@@ -48,7 +48,10 @@ export function Workspace({
   // A refused close must show why, though the Brief may be behind another tab.
   const seen = useRef(state.refused);
   useEffect(() => {
-    if (state.refused > seen.current && dock.current) show(dock.current, state.refusedBy);
+    if (state.refused > seen.current && dock.current) {
+      // Requirements stand inside the Brief's tab.
+      show(dock.current, "brief", `panel-${state.refusedBy}`);
+    }
     seen.current = state.refused;
   }, [state.refused, state.refusedBy]);
   if (!opened) return null;
@@ -133,7 +136,7 @@ export function Workspace({
                         defaultTabComponent={Tab}
                         disableFloatingGroups
                         onReady={({ api }) => {
-                          restore(api, { agents: crew.feed !== undefined });
+                          restore(api);
                           remember(api);
                           dock.current = api;
                           onReady(api);
