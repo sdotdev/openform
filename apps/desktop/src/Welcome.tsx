@@ -1,5 +1,6 @@
 import { Button, Input, Label } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
+import { forget, IDEA, keep, onForgotten, read } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -108,7 +109,9 @@ export function Welcome({
   onRetry: () => void;
   pickFolder: PickFolder;
 }) {
-  const [idea, setIdea] = useState("");
+  // Kept as it is typed, so that opening something else does not lose it.
+  const [idea, setIdea] = useState(() => read(IDEA));
+  useEffect(() => onForgotten(IDEA, () => setIdea("")), []);
   const [named, setNamed] = useState<string>();
   const name = named ?? nameFrom(idea);
   const [details, setDetails] = useState(false);
@@ -119,6 +122,8 @@ export function Welcome({
   }, []);
   // Where the new project goes: a folder named after it, until the user types a path.
   const [parent, setParent] = useState("");
+  // An emptied field stays empty, so that a new path is not typed behind the old
+  // one. The next change of the name fills it in again.
   const [typed, setTyped] = useState<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once.
   useEffect(() => {
@@ -142,6 +147,8 @@ export function Welcome({
     // The sentence becomes the brief, so that it is kept and can be changed.
     if (words && session.getState().opened) {
       session.type(words);
+      // From here the Brief keeps it.
+      forget(IDEA);
       void session.save();
     }
   };
@@ -168,7 +175,11 @@ export function Welcome({
             id="idea"
             rows={3}
             value={idea}
-            onChange={(e) => setIdea(e.target.value)}
+            onChange={(e) => {
+              setIdea(e.target.value);
+              keep(IDEA, e.target.value);
+              if (typed === "") setTyped(undefined);
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
               e.preventDefault();
@@ -194,7 +205,10 @@ export function Welcome({
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setNamed(e.target.value || undefined)}
+                onChange={(e) => {
+                  setNamed(e.target.value || undefined);
+                  if (typed === "") setTyped(undefined);
+                }}
                 onInvalid={() => setDetails(true)}
                 autoComplete="off"
                 required
@@ -204,7 +218,7 @@ export function Welcome({
               id="new-folder"
               label="Folder for the new project"
               value={newFolder}
-              onChange={(folder) => setTyped(folder || undefined)}
+              onChange={setTyped}
               onInvalid={() => setDetails(true)}
               pickFolder={async () => {
                 // The chosen folder is where the project's own folder goes.

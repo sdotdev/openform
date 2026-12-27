@@ -7,7 +7,7 @@ import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToPlan } from "./NextStep";
+import { DockContext, ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { massText, taskStateText } from "./words";
@@ -133,7 +133,7 @@ function PartsPanel() {
             No parts yet. They appear once there is a design, and openform cannot make one yet. Until then, say what the
             product must be.
           </Empty>
-          <ToPlan />
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">
@@ -259,7 +259,7 @@ function TasksPanel() {
             No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
             what the product must be.
           </Empty>
-          <ToPlan />
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">

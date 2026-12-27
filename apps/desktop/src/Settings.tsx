@@ -5,6 +5,7 @@ import { lazy, Suspense } from "react";
 import { reset } from "./dock";
 import { link as engines } from "./engines/manager";
 import { forgetLayout } from "./layout";
+import { CHAT_WIDTH, forget, IDEA } from "./own";
 
 const Storage = lazy(() => import("./engines/Storage"));
 
@@ -50,7 +51,14 @@ export function Settings({
         </fieldset>
         <div>
           <p className="mb-1.5 font-medium">Panels</p>
-          <Button variant="outline" onClick={() => (dock ? reset(dock) : forgetLayout())}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              forget(CHAT_WIDTH);
+              if (dock) reset(dock);
+              else forgetLayout();
+            }}
+          >
             Reset the layout
           </Button>
         </div>
@@ -59,6 +67,8 @@ export function Settings({
             <Storage
               onRemoved={() => {
                 setTheme("dark");
+                forget(CHAT_WIDTH);
+                forget(IDEA);
                 if (dock) reset(dock);
                 else forgetLayout();
               }}

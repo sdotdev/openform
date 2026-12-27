@@ -5,9 +5,9 @@
 ## Decision
 
 - **A start box.** The first screen asks what to make. The project's name and folder are filled in from the answer and can be changed.
-- **Chat on the left, the product on the right.** The chat takes 36% and can be dragged. In a window narrower than 640 px it sits above.
+- **Chat on the left, the product on the right.** The chat takes 36% and can be dragged. In a window narrower than 640 px it sits under the product.
 - **Tabs instead of the four stages.** Every panel is a tab of one group. Panels can still be moved and split.
-- **Dark charcoal with orange, and a light theme.** Instrument Sans and IBM Plex Mono, shipped with the app.
+- **Dark charcoal with orange, and a light theme.** Instrument Sans and IBM Plex Mono, shipped with the app (`@fontsource-variable/instrument-sans` and `@fontsource/ibm-plex-mono`, both OFL-1.1). They replace Geist.
 - **Nothing is made up.** Where openform cannot do a thing yet, the screen says so.
 
 This replaces the layout and colour parts of the design in `docs/design.md`. Its rules on true values, words and movement stay.

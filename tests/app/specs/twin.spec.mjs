@@ -14,7 +14,7 @@ describe("a project with parts", () => {
   });
 
   it("has a Model panel with something to draw on, and no error", async () => {
-    await $(`//div[contains(@class,"dv-default-tab-content")][normalize-space()="Model"]`).click();
+    await $('[role="tab"][aria-label="Model"]').click();
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await expect($("#panel-view3d [role=alert]")).not.toBeDisplayed();
   });

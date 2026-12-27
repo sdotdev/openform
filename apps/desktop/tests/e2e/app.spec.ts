@@ -393,11 +393,11 @@ test("a row does not move under the pointer when an agent begins to wait", async
   await expect(rows).toContainText(["Bo", "Di", "Ann", "Cy"]);
 });
 
-test("an empty panel offers the way to Plan", async ({ page }) => {
+test("an empty panel offers the way to the Brief", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
   await command(page, "Show Agents");
-  await page.locator("#panel-agents").getByRole("button", { name: "Go to Plan" }).press("Enter");
+  await page.locator("#panel-agents").getByRole("button", { name: "Go to the Brief" }).press("Enter");
   await expect(page.locator("#panel-brief")).toBeFocused();
 });
 
@@ -414,10 +414,50 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await page.getByLabel("Name").fill("Desk arm: 2");
   await page.getByRole("button", { name: "Choose a folder: Folder for the new project" }).click();
   await expect(folder).toHaveValue("/work/chosen/desk-arm-2");
-  await folder.fill("/elsewhere/arm");
+  // Emptied, it stays empty until the name changes, and typing starts afresh.
+  await folder.fill("");
+  await expect(folder).toHaveValue("");
+  await page.getByLabel("Name").fill("Desk arm 3");
+  await expect(folder).toHaveValue("/work/chosen/desk-arm-3");
+  await folder.fill("");
+  await folder.pressSequentially("/elsewhere/arm");
   await page.getByLabel("Name").fill("Lamp");
   await expect(folder).toHaveValue("/elsewhere/arm");
   await page.getByRole("button", { name: "Start making" }).click();
   const [create] = await sent(page, "create_project");
   expect(JSON.stringify(create?.args)).toContain("/elsewhere/arm");
+});
+
+test("an idea in the start box is kept until a project is made from it", async ({ page }) => {
+  await fakeCore(page);
+  await page.goto("/");
+  const idea = page.getByRole("textbox", { name: "What do you want to make?" });
+  await idea.fill("A desk arm");
+  await page.reload();
+  await expect(idea).toHaveValue("A desk arm");
+  await idea.press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("openform.idea"))).toBeNull();
+});
+
+test("a narrow window has the chat after the product, and a reset gives the chat its width back", async ({ page }) => {
+  await fakeCore(page);
+  await page.goto("/");
+  await create(page);
+  const chatFirst = () =>
+    page.evaluate(() => {
+      const chat = document.getElementById("panel-session");
+      const tab = document.querySelector('[role="tab"]');
+      return Boolean(chat && tab && chat.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+  const width = page.getByRole("separator", { name: "Width of the chat" });
+  await width.press("ArrowRight");
+  await expect(width).toHaveAttribute("aria-valuenow", "38");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Reset the layout" }).click();
+  await page.keyboard.press("Escape");
+  await expect(width).toHaveAttribute("aria-valuenow", "36");
+  expect(await chatFirst()).toBe(true);
+  await page.setViewportSize({ width: 560, height: 800 });
+  await expect.poll(chatFirst).toBe(false);
 });
