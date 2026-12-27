@@ -53,11 +53,18 @@ async function syncClocks(stream: Stream) {
 
 let runId = 0;
 
-async function measureRate(arm: ArmView, stream: Stream, how: { transport: Transport; batchMs: number }, ratePerS: number, durationMs: number) {
+async function measureRate(
+  arm: ArmView,
+  stream: Stream,
+  how: { transport: Transport; batchMs: number },
+  ratePerS: number,
+  durationMs: number,
+  drawing = false,
+) {
   const clock = await syncClocks(stream);
   const run = ++runId;
   const ledger = new Ledger();
-  const loop = drawLoop(arm);
+  const loop = drawing ? drawLoop(arm) : null;
   const report = await stream.start(how.transport, { run, ratePerS, durationMs, batchMs: how.batchMs }, (events) => {
     const now = performance.now();
     for (const e of events) {
@@ -74,7 +81,7 @@ async function measureRate(arm: ArmView, stream: Stream, how: { transport: Trans
     await sleep(100);
     quiet = ledger.received === had ? quiet + 100 : 0;
   }
-  const frames = loop.stop();
+  const frames = loop?.stop() ?? null;
   const after = await syncClocks(stream);
   const missing = ledger.missing(report.sent);
   const verdict = judge({
@@ -127,9 +134,31 @@ async function events(arm: ArmView, stream: Stream, quick: boolean) {
       if (long.steady) steady = long;
       else runs.push(long);
     }
-    out.push({ transport: t.name, steady, runs });
+    // Then the same stream while the scene redraws every frame, which shares the
+    // page's one thread. The lower rate is close to what a twin would send.
+    const whileDrawing = [];
+    for (const rate of new Set([1000, steady?.ratePerS ?? 1000])) {
+      whileDrawing.push(await measureRate(arm, stream, t, rate, quick ? 2000 : 6000, true));
+    }
+    out.push({ transport: t.name, steady, whileDrawing, runs });
   }
   return out;
+}
+
+/** The shell and web view alone, to show how much of the memory is 3D. */
+export async function runBlankBench(host: Host, config: BenchConfig) {
+  await restAndMeasure(host, config.quick);
+  await host.finish({ shell: config.shellVersion, webview: config.webviewVersion });
+}
+
+/** Nothing moves, as when a user is reading. */
+async function restAndMeasure(host: Host, quick: boolean) {
+  await sleep(quick ? 3000 : 10_000);
+  await host.mark("measure-begin");
+  await sleep(quick ? 4000 : 15_000);
+  await host.mark("measure-end");
+  // Stay open until the last sample has been taken.
+  await sleep(1000);
 }
 
 export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
@@ -143,13 +172,7 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     visibility: document.visibilityState,
   };
 
-  if (scenario === "idle") {
-    // One picture on screen, nothing moving, as when a user is reading.
-    await sleep(quick ? 3000 : 10_000);
-    await host.mark("measure-begin");
-    await sleep(quick ? 4000 : 15_000);
-    await host.mark("measure-end");
-  }
+  if (scenario === "idle") await restAndMeasure(host, quick);
 
   if (scenario === "active") {
     const live = host.stream;
@@ -171,6 +194,7 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     page.drivenBy = live ? "1000 events a second from Rust" : "the page";
     await live?.stop();
     await host.mark("measure-end");
+    await sleep(1000);
 
     // Screen refresh hides spare capacity, so also time frames back to back.
     const costs: number[] = [];

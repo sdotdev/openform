@@ -5,6 +5,11 @@ import { Ledger } from "./stats";
 if (import.meta.env.MODE === "e2e") await import("@wdio/tauri-plugin");
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const config = await host.benchConfig();
+if (config?.scenario === "blank") {
+  const { runBlankBench } = await import("./bench");
+  await runBlankBench(host, config);
+}
 const arm = createArm($<HTMLCanvasElement>("view"));
 arm.render();
 
@@ -60,7 +65,6 @@ toggle.addEventListener("click", async () => {
 requestAnimationFrame(() =>
   requestAnimationFrame(async () => {
     await host.mark("first-frame");
-    const config = await host.benchConfig();
     if (!config) return;
     const { runBench } = await import("./bench");
     await runBench(arm, host, config).catch((e) => host.finish({ error: String(e) }));

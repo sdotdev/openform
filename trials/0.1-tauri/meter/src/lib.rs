@@ -163,7 +163,9 @@ fn usage(l: &Launch) -> Value {
     let resident: Vec<f64> = l.samples.iter().map(|s| s.resident_bytes as f64 / MIB).collect();
     let cpu = match (l.window, l.samples.first(), l.samples.last()) {
         (Some((a, b)), Some(first), Some(last)) if b > a => {
-            Some(last.cpu_ms.saturating_sub(first.cpu_ms) as f64 / ((b - a).as_secs_f64() * 1000.0) * 100.0)
+            let (used, ended) = tree::cpu_between(first, last);
+            // Never report a figure that silently misses a process.
+            (ended == 0).then(|| used as f64 / ((b - a).as_secs_f64() * 1000.0) * 100.0)
         }
         _ => None,
     };
@@ -246,6 +248,7 @@ pub fn summary(r: &Value) -> String {
     let mut rows = vec![
         ("First launch to first 3D frame".to_string(), show(&r["start"]["firstLaunchMs"], " ms")),
         ("Later launches, median".into(), show(&r["start"]["laterMedianMs"], " ms")),
+        ("Idle memory with no 3D view, median".into(), show(&r["blank"]["usage"]["memoryMedianMiB"], " MiB")),
         ("Idle memory, median".into(), show(&r["idle"]["usage"]["memoryMedianMiB"], " MiB")),
         ("Idle processor, share of one core".into(), show(&r["idle"]["usage"]["cpuPercentOfOneCore"], "%")),
         ("Active memory, median".into(), show(&r["active"]["usage"]["memoryMedianMiB"], " MiB")),
@@ -264,7 +267,7 @@ pub fn summary(r: &Value) -> String {
         for t in list {
             let b = &t["steady"];
             rows.push((
-                format!("Events by {}, highest steady rate", t["transport"].as_str().unwrap_or("?")),
+                format!("Events by {}, highest steady rate, scene still", t["transport"].as_str().unwrap_or("?")),
                 match b["ratePerS"].as_f64() {
                     Some(rate) => format!(
                         "{rate:.0}/s, delay {} median, {} at 95%, {} lost, {} out of order",
@@ -276,6 +279,19 @@ pub fn summary(r: &Value) -> String {
                     None => "none passed".into(),
                 },
             ));
+            for w in t["whileDrawing"].as_array().into_iter().flatten() {
+                rows.push((
+                    format!("Same at {}/s while the scene draws", w["ratePerS"]),
+                    format!(
+                        "delay {} median, {} at 95%, {} lost, {} out of order, {} frames a second",
+                        show(&w["delayMedianMs"], " ms"),
+                        show(&w["delayP95Ms"], " ms"),
+                        w["lost"],
+                        w["reordered"],
+                        show(&w["frames"]["fps"], "")
+                    ),
+                ));
+            }
         }
     }
     let mut s = format!(
@@ -302,7 +318,7 @@ pub fn options(args: impl Iterator<Item = String>, this_app: PathBuf) -> Result<
         label: "tauri".into(),
         out: format!("openform-bench-{system}-{}.json", std::env::consts::ARCH).into(),
         quick: false,
-        scenarios: ["start", "idle", "active", "events"].map(String::from).to_vec(),
+        scenarios: ["start", "blank", "idle", "active", "events"].map(String::from).to_vec(),
     };
     let mut args = args;
     while let Some(a) = args.next() {
