@@ -161,7 +161,10 @@ impl Core {
         id: &ProjectId,
     ) -> Result<Place, CommandError> {
         let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
+        // Another window may have taken over since it was last used.
+        store.keep_the_lock()?;
         if let Access::ReadOnly { why } = store.access() {
+            self.agents.close_project(id);
             return Err(ProjectError::ReadOnly(why.clone()).into());
         }
         Ok(Place {

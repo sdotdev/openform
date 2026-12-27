@@ -580,7 +580,7 @@ impl ProjectStore {
 
     /// Makes sure that the lock is still the one in the folder, and takes it again
     /// when it is not. If another window has it, this one goes on as a reader.
-    fn keep_the_lock(&mut self) -> Result<(), ProjectError> {
+    pub(crate) fn keep_the_lock(&mut self) -> Result<(), ProjectError> {
         if self.access != Access::ReadWrite
             || self.lock.as_ref().is_some_and(|l| l.is_in(&self.root))
         {

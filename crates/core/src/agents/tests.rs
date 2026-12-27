@@ -748,6 +748,44 @@ fn an_agent_ends_when_another_window_takes_the_project() {
     assert!(notes(&bench).is_empty(), "two write in one project");
 }
 
+/// The yes comes first after the other window took the project, before any command
+/// that reads it.
+#[test]
+fn nothing_starts_or_goes_on_when_another_window_has_the_project() {
+    for what in ["answer", "prompt", "start"] {
+        let bench = Bench::new();
+        let core = bench.core();
+        let project = bench.project(&core);
+        let session = start(&core, &project, "opencode").unwrap();
+        allow_start(&core, &project, 1);
+        let asked = (what == "answer").then(|| {
+            prompt(&core, &project, &session, "fake:edit");
+            question(&core, &project)
+        });
+        fs::remove_file(bench.arm().join(".openform/lock")).unwrap();
+        let other = bench.core();
+        bench.project(&other);
+        let error = match (what, asked) {
+            ("start", _) => start(&core, &project, "opencode").map(|_| ()),
+            (_, Some(asked)) => answer(&core, &asked, Decision::AllowOnce).map(|_| ()),
+            _ => {
+                let (project_id, session_id) = (project.clone(), session);
+                let text = "Hello".into();
+                let prompt = Command::Prompt {
+                    project_id,
+                    session_id,
+                    text,
+                };
+                ask(&core, prompt).map(|_| ())
+            }
+        };
+        let error = error.expect_err(what);
+        assert_eq!(error.code, ErrorCode::ReadOnly, "{what}: {error:?}");
+        assert!(notes(&bench).is_empty(), "{what}: the agent still runs");
+        assert!(!bench.arm().join("notes.txt").exists(), "{what}");
+    }
+}
+
 #[test]
 fn nothing_opens_or_starts_after_the_end() {
     let bench = Bench::new();
@@ -785,6 +823,23 @@ fn a_session_goes_on_in_a_moved_project_and_not_in_a_copy() {
     resume(&core, &project, &session).unwrap();
     let asked = question(&core, &project);
     assert_eq!(asked.details.folder.as_deref(), copy.to_str());
+}
+
+/// One folder under two names is no copy.
+#[cfg(unix)]
+#[test]
+fn a_session_goes_on_when_the_folder_is_reached_through_a_link() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let link = bench.arm().with_file_name("link");
+    std::os::unix::fs::symlink(bench.arm(), &link).unwrap();
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    close(&core, &project);
+    let folder = link.to_str().unwrap().to_owned();
+    ask(&core, Command::OpenProject { folder }).unwrap();
+    resume(&core, &project, &session).unwrap();
 }
 
 /// What the user reads is what runs, and they read what is special about it.

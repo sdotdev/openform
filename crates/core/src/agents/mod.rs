@@ -196,7 +196,7 @@ impl Agents {
         }
         // The program would go on in the folder that it knows.
         let other = kept.root.replace(place.root.clone());
-        if let Some(other) = other.filter(|other| *other != place.root)
+        if let Some(other) = other.filter(|other| !registry::same_folder(other, &place.root))
             && registry::id_at(&other).as_deref() == Some(place.project.as_str())
         {
             return Err(error(
