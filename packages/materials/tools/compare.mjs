@@ -4,12 +4,12 @@
 import { readFileSync } from "node:fs";
 import initManifold from "manifold-3d";
 import { printVolume } from "../src/print.ts";
-import { knownSettings, knownShapes, printShapes, settings } from "../tests/print-shapes.mjs";
+import { knownSettings, knownShapes, printShapes, settings, thinShapes } from "../tests/print-shapes.mjs";
 
 const set = process.argv[2];
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes }[set](wasm);
+const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes }[set](wasm);
 const { rows } = JSON.parse(readFileSync(new URL("../tests/prusaslicer.json", import.meta.url), "utf8"));
 const table = {};
 let slowest = 0;

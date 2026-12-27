@@ -65,6 +65,25 @@ export function printShapes({ Manifold, CrossSection }) {
 }
 
 /**
+ * Chosen after `printShapes` showed that thin walls read up to 11.5% heavy, and
+ * committed before that was put right, so that they can judge the change.
+ */
+export function thinShapes({ Manifold, CrossSection }) {
+  const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
+  const rod = (h, r, at = [0, 0, 0], r2 = r) => Manifold.cylinder(h, r, r2, 96).translate(at);
+  return {
+    tube: rod(50, 15).subtract(rod(50, 13.6)),
+    "soap dish": box(90, 60, 22).subtract(box(86.4, 56.4, 20, [1.8, 1.8, 2])).add(box(1.8, 56.4, 12, [45, 1.8, 2])),
+    channel: box(100, 24, 24).subtract(box(100, 19.2, 21.6, [0, 2.4, 2.4])),
+    "lamp shade": rod(60, 32, [0, 0, 0], 18).subtract(rod(60, 29.8, [0, 0, 0], 15.8)),
+    "thin fins": Manifold.union([box(40, 40, 3), ...[0, 1, 2, 3, 4, 5].map((i) => box(1 + 0.3 * i, 40, 20, [i * 7, 0, 3]))]),
+    letters: new CrossSection([
+      [[0, 0], [24, 0], [24, 1.5], [1.5, 1.5], [1.5, 14], [18, 14], [18, 15.5], [1.5, 15.5], [1.5, 28.5], [24, 28.5], [24, 30], [0, 30]],
+    ]).extrude(12),
+  };
+}
+
+/**
  * Shapes to develop the estimate against. They are not the ones that judge it.
  * They are like the parts in trial 0.5, whose slicer figures were already known.
  */
@@ -82,6 +101,9 @@ export function knownShapes({ Manifold }) {
       .add(box(83.4, 63.4, 4, [3.3, 3.3, 3]).subtract(box(79.4, 59.4, 4, [5.3, 5.3, 3])))
       .subtract(rod(3, 12, [45, 35, 0])),
     arm: box(120, 20, 8).add(rod(8, 10, [0, 10, 0])).add(rod(8, 10, [120, 10, 0])).subtract(rod(8, 3, [0, 10, 0])),
+    ...Object.fromEntries(
+      [1, 1.3, 1.7, 2, 2.3, 2.6, 3.4].map((w) => [`${w} mm wall`, box(40, 40, 30).subtract(box(40 - 2 * w, 40 - 2 * w, 30, [w, w, 0]))]),
+    ),
     funnel: rod(30, 12, [0, 0, 0], 25).subtract(rod(27, 9, [0, 0, 3], 22)),
   };
 }

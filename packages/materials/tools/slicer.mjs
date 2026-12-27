@@ -9,12 +9,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import initManifold from "manifold-3d";
-import { knownSettings, knownShapes, printShapes, settings } from "../tests/print-shapes.mjs";
+import { knownSettings, knownShapes, printShapes, settings, thinShapes } from "../tests/print-shapes.mjs";
 
 const [set, only] = process.argv.slice(2);
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes }[set](wasm);
+const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes }[set](wasm);
 const file = new URL("../tests/prusaslicer.json", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "slice-"));
 
