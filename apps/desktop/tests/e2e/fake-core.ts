@@ -2,7 +2,13 @@
 // built from the contracts' samples. The real core is checked by `pnpm smoke`.
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
-import type { Event, Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
+import type {
+  Event,
+  Notice,
+  OpenedProject,
+  ReadOnlyReason,
+  SourceRef,
+} from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
 
@@ -85,11 +91,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
-      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "artifacts"> = {
+      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "wires" | "artifacts"> = {
         material: "materials",
         part: "parts",
         instance: "instances",
         joint: "joints",
+        wire: "wires",
         artifact: "artifacts",
       };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
@@ -133,6 +140,24 @@ export async function fakeCore(page: Page, core: Core = {}) {
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
             },
           });
+        const sha256Of = async (bytes: Uint8Array<ArrayBuffer>) =>
+          [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        const revisionNow = async (source: SourceRef) => {
+          if (source.from === "file") return undefined;
+          if (source.from === "artifact") {
+            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files;
+            return sha256Of(new TextEncoder().encode(files?.map((f) => `${f.sha256} ${f.path}\n`).join("")));
+          }
+          const { target, fields } = source;
+          if (!("id" in target)) return target.record;
+          if (!fields.length) return `${target.record}-${target.id}`;
+          const list = lists[target.record];
+          // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+          const now = (list ? (opened.project[list] as any[]) : []).find((r) => r.id === target.id);
+          return JSON.stringify(fields.map((field) => now?.[field]));
+        };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
         switch (request.command) {
           case "about":
@@ -222,11 +247,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "look_up_sources":
             return done({
               answer: "sources",
-              value: request.args.sources.map((source: { artifact_id: string }) => ({
-                source,
-                revision: opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files[0]
-                  ?.sha256,
-              })),
+              value: await Promise.all(
+                request.args.sources.map(async (source: SourceRef) => ({
+                  source,
+                  revision: await revisionNow(source),
+                })),
+              ),
             });
           case "save_result": {
             const { files, id, name, kind, about, tool, sources } = request.args.result;
@@ -240,8 +266,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 content.as === "text"
                   ? new TextEncoder().encode(content.content)
                   : Uint8Array.from(atob(content.content), (c) => c.charCodeAt(0));
-              const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-              const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+              const sha256 = await sha256Of(bytes);
               contents.set(sha256, content);
               stored.push({ path, bytes: bytes.length, sha256 });
             }
@@ -267,14 +292,18 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "list_out_of_date":
             return done({
               answer: "out_of_date",
-              value: opened.project.artifacts.flatMap((a) => {
-                const because = (a.versions.at(-1)?.sources ?? []).flatMap(({ source, revision }) => {
-                  if (source.from !== "artifact") return [];
-                  const now = opened.project.artifacts.find((o) => o.id === source.artifact_id);
-                  return now?.versions.at(-1)?.files[0]?.sha256 === revision ? [] : [{ cause: "changed", source }];
-                });
-                return because.length ? [{ artifact_id: a.id, because }] : [];
-              }),
+              value: (
+                await Promise.all(
+                  opened.project.artifacts.map(async (a) => {
+                    const because = [];
+                    for (const { source, revision } of a.versions.at(-1)?.sources ?? []) {
+                      if (source.from !== "file" && (await revisionNow(source)) !== revision)
+                        because.push({ cause: "changed", source });
+                    }
+                    return because.length ? [{ artifact_id: a.id, because }] : [];
+                  }),
+                )
+              ).flat(),
             });
           case "start_session":
           case "resume_session":

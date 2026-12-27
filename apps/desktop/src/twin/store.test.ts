@@ -27,6 +27,7 @@ class Worker {
 const supply: TwinSupply = {
   firmware: async () => ({ board: "" }),
   shapes: async () => ({ solids: {}, closeness: {}, failed: {} }),
+  sources: async () => ({ sources: [] }),
 };
 let workers: Worker[] = [];
 const latest = () => workers.at(-1) as Worker;
@@ -47,6 +48,26 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
+
+it("gives a run that reached its end once, with what it was made from", async () => {
+  const twin = store();
+  const ends = new Set<unknown>();
+  twin.subscribe(() => ends.add(twin.getState().ended));
+  await twin.start();
+  latest().frame(1);
+  latest().frame(3, true);
+  expect(twin.getState().ended).toBeUndefined();
+  latest().frame(3);
+  expect(twin.getState().ended).toMatchObject({ project: example, frame: { seconds: 3 }, tested: { sources: [] } });
+  // The result is saved in the project, which must not end the run that it is about.
+  const [first] = example.artifacts;
+  if (!first) throw new Error("The example has no results.");
+  twin.use({ ...example, artifacts: [...example.artifacts, { ...first, id: "run", kind: "motion" }] });
+  expect(twin.getState().frame?.seconds).toBe(3);
+  await twin.start();
+  latest().frame(1);
+  expect(ends.size).toBe(2);
+});
 
 it("ends the worker when the run reaches its end, and keeps the last frame", async () => {
   const twin = store();

@@ -12,11 +12,14 @@ const worker = () =>
 
 export function useTwin() {
   const holder = useContext(TwinContext);
-  const { opened } = useProject();
+  const { session, opened } = useProject();
   if (!holder) throw new Error("a twin panel was shown outside a project");
   let store = holder.store as TwinStore | undefined;
   if (!store) {
-    const made = new TwinStore(coreSupply(holder.ask), worker);
+    const made = new TwinStore(
+      coreSupply(holder.ask, () => session.getState().opened),
+      worker,
+    );
     store = made;
     holder.store = made;
     holder.dispose = () => {

@@ -238,6 +238,12 @@ describe("behind messages", () => {
     await worker.say({ say: "open", setup: b.exampleSetup({ shapes, simulation: { ...simulation, seconds: 0.7 } }) });
     await worker.say({ say: "fix", pieces: ["arm", "lid"], today: "2026-12-27", answer: 4 });
     expect(worker.sent.at(-1)).toMatchObject({ say: "fixes", answer: 4, fixes: { fixes: [{ works: true }, {}] } });
+    // Before each run it says what it does.
+    expect(worker.sent.flatMap((m) => (m.say === "trying" && m.answer === 4 ? [m.text] : []))).toEqual([
+      "Looking at how the two move past each other.",
+      "Trying in a run: Move Lid 44 mm in the +z direction.",
+      expect.stringMatching(/^Trying in a run: Stop Shoulder at /),
+    ]);
     // @ts-expect-error The question is broken on purpose.
     await worker.say({ say: "fix", today: "2026-12-27", answer: 5 });
     expect(worker.sent.at(-1)).toMatchObject({ say: "failed", answer: 5 });
@@ -322,7 +328,10 @@ it("the page's side settles every save, also when the worker dies", async () => 
   const client = new TwinClient(worker, { frame: () => {}, failed: (text) => told.push(text) });
   const { simulation } = b.exampleSetup();
   const [one, two, three] = [client.save("a", "a"), client.save("b", "b"), client.save("c", "c")];
-  const fixes = client.findFixes(["a", "b"], "2026-12-27");
+  const tried: string[] = [];
+  const fixes = client.findFixes(["a", "b"], "2026-12-27", (text) => tried.push(text));
+  worker.onmessage?.({ data: { say: "trying", text: "Moving it.", answer: 4 } });
+  expect(tried).toEqual(["Moving it."]);
   worker.onmessage?.({ data: { say: "fixes", fixes: { fixes: [], none: "None." }, answer: 4 } });
   await expect(fixes).resolves.toEqual({ fixes: [], none: "None." });
   worker.onmessage?.({ data: { say: "saved", simulation, answer: 1 } });
