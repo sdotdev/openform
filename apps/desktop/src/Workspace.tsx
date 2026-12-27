@@ -78,7 +78,8 @@ export function Workspace({
               {state.busy}
             </p>
             <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => void session.reload()}>
+              {/* Quieter than closing: it is needed only after a change outside the app. */}
+              <Button variant="ghost" size="sm" onClick={() => void session.reload()}>
                 Reload
               </Button>
               <Button variant="outline" size="sm" onClick={() => void session.close()}>
