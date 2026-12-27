@@ -1,10 +1,10 @@
 {
   "about": "How far each phase of docs/build-plan.md is. 'done' is a work package that meets its 'Done when' and is on main. 'started' has work on main or in an open pull request. Whoever merges a change that starts or finishes a package updates this file in the same go. S's phone widget reads it from main.",
-  "updated": "2026-12-27T15:28:00Z",
+  "updated": "2026-12-27T15:34:00Z",
   "phases": [
     { "id": "0", "name": "Trials", "done": ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7"], "started": [], "todo": [] },
     { "id": "1", "name": "Foundation", "done": ["1.1", "1.2", "1.3", "1.4", "1.6", "1.8"], "started": ["1.5", "1.7", "1.9"], "todo": [] },
-    { "id": "2", "name": "Twin and AI", "done": ["2.0"], "started": ["2.1", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8"], "todo": ["2.2"] },
+    { "id": "2", "name": "Twin and AI", "done": ["2.0", "2.8"], "started": ["2.1", "2.3", "2.4", "2.5", "2.6", "2.7"], "todo": ["2.2"] },
     { "id": "3", "name": "Full loop", "done": [], "started": ["3.1", "3.2"], "todo": ["3.3", "3.4", "3.5"] },
     { "id": "4", "name": "Studios", "done": [], "started": [], "todo": ["4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"] },
     { "id": "5", "name": "Two products", "done": [], "started": [], "todo": ["5.1", "5.2", "5.3", "5.4"] },
