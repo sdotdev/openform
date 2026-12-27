@@ -175,6 +175,18 @@ test("the settings window passes the automated rules", async ({ page }) => {
   await accessible(page);
 });
 
+test("the licence texts of what openform ships can be read in settings", async ({ page }) => {
+  await start(page);
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("button", { name: "Licences" }).press("Enter");
+  const texts = page.getByRole("dialog", { name: "Licences" }).locator("pre");
+  await expect(texts).toContainText("react 19.3.1 (MIT)");
+  await expect(texts).toContainText("tailwindcss");
+  await accessible(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Licences" })).toBeFocused();
+});
+
 test("a narrow panel gets the list of agents, and the map is one press away", async ({ page }) => {
   // Narrow enough that the product view takes the list and not the map.
   await page.setViewportSize({ width: 1000, height: 700 });

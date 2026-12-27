@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 import { lazy, Suspense } from "react";
 import { reset } from "./dock";
 import { link as engines } from "./engines/manager";
+import { Licences } from "./Licences";
 import { forgetLayout } from "./layout";
 import { CHAT_WIDTH, forget, IDEA } from "./own";
 
@@ -80,6 +81,9 @@ export function Settings({
             ? `openform ${about.version}. Project format ${about.project_schema}, history format ${about.event_schema}.`
             : "The version is not known yet."}
         </p>
+        <div>
+          <Licences />
+        </div>
       </DialogContent>
     </Dialog>
   );
