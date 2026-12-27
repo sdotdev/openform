@@ -335,7 +335,7 @@ function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
       <div className="flex h-full min-h-0 flex-col gap-3">
-        <div className="min-h-[28rem] flex-1">
+        <div className="min-h-[28rem] flex-1 peer has-data-empty:min-h-0 has-data-empty:flex-none">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
           </Suspense>
@@ -345,7 +345,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:min-h-0 peer-has-data-empty:flex-1 peer-has-data-empty:shrink"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />
