@@ -96,6 +96,9 @@ try {
         report.extra = await tab.evaluate(() => window.open("/extra.stp"));
         report.extra_mb = memory(name);
       }
+      const made = await tab.evaluate(() => window.make("/part.stp"));
+      assert.ok(made.pieces > 1 && made.corners > 1000, JSON.stringify(made));
+      report.made_mb = memory(name);
       await wait(6);
       assert.equal(await tab.evaluate(() => window.held()), 0, "It must stop when it is idle.");
       report.stopped_mb = memory(name);

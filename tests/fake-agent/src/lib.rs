@@ -3,6 +3,9 @@
 //! It is not an AI. Nothing it says counts as a real reply, and whatever
 //! openform records from it must be marked [`SOURCE`].
 
+// A tool for tests, never part of the app, so it does not ask the gate.
+#![allow(clippy::disallowed_methods)]
+
 pub mod script;
 
 use std::path::PathBuf;

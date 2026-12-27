@@ -19,21 +19,35 @@ const { unit, size, bodies, not_read } = await cad.run({ job: "open", bytes });
 
 It opens STEP and STL, binary or text, and goes by what is in the file, not by its name. The bytes are only read, so store the user's file as it came.
 
-- **`unit` can be `null`.** STL never says its unit, and a STEP file may leave it out. Then every `size_mm` and `volume_mm3` is `null` too. Ask the user, and show `size` to help: "Is it 60 mm or 60 inches long?" Then run the job again with `unit_mm`. A unit in the file wins over `unit_mm`.
+- **`unit` can be `null`.** STL never says its unit, and a STEP file may leave it out. Then every `size_mm` and `volume_mm3` is `null` too. Ask the user, and show `size` to help: "Is it 60 mm or 60 inches long?" Then run the job again with `unit_mm`. A unit in the file wins over `unit_mm`. A STEP file with a unit that openform cannot read is refused, because the engine may know it and convert.
 - **`bodies`** has one entry for each solid, with a part that is used twice in it twice. `part` and `name` are as the file has them, or `null`. `colours` has the one on most faces first.
 - **A body that is not closed has no volume.** `faults` says why, in sentences to show the user.
 - **`not_read`** lists what the file has and openform left out, such as tolerances, loose surfaces and damaged entries. Always show it.
+- **Texts from the file can be hostile.** `part`, `name` and the name of a unit may hold characters that hide or reorder text. A screen has to pass them through `visible`, which is in `apps/desktop/src/sessions/visible.ts`.
 - STL needs no engine, so it opens without loading one.
 
 STEP names and colours come from the file's own text, because the engine as published leaves them out. Each solid is matched to its entry in the file by asking the engine what it made from that entry, not by comparing sizes.
 
-**What it cannot notice:** a digit that changed in a damaged file. The part is then sound and a little wrong. Names of materials are not read yet, and neither is where a part stands in an assembly's tree.
+**What it cannot notice:** a digit that changed in a damaged file. The part is then sound and a little wrong. Names of materials are not read yet, and neither is where a part stands in an assembly.
 
 Limits: 300 MB for any file, 2 million triangles and 1,000 bodies for STL.
 
+## Making a part
+
+`make` gives everything the app needs of one part: triangles to draw with their colours, pieces for finding contact, and the volume, balance point and moments for its record. [part-files.md](../../docs/part-files.md) says what to keep of it.
+
+```ts
+const made = await cad.run({ job: "make", bytes, unit_mm, bodies: [0], date: "2026-12-31" });
+```
+
+- **STEP figures come from the true surfaces**, so their volume has no range. They are checked against triangles that were measured by other code, and are left unknown if the two disagree. STL figures are for its triangles.
+- **`geometry` and `contact` can be unknown, with a reason**, for instance when two bodies overlap. The view is made all the same.
+- **Always show `notes`.** They say, for one, how much too early contact can seem on a detailed part.
+- **Distances are tested.** The engine's triangles can lie twice as far from the surface as it was told, so it is told less.
+
 ## Size and memory
 
-It adds 22.3 MB to the installed app, or 4.9 MB compressed: 21.9 MB of engine and 0.4 MB of code.
+It adds 23 MB to the installed app, or 5.1 MB compressed: 21.9 MB of engine, 0.6 MB of Manifold for the contact pieces, and 0.5 MB of code.
 
 Measured in Chromium 159 on Linux, with the app's own content policy. The page is what the browser holds for it in all, and an empty page holds 66 MB. The engine is what `cad.engine_mb` says.
 
@@ -60,5 +74,6 @@ The engine's own code writes small functions as text, with `new Function`, and t
 | [replicad-opencascadejs](https://github.com/sgenoud/replicad) 1.2.1, with Open CASCADE Technology | LGPL-2.1 |
 | flatbush 4.10.0 | ISC |
 | opentype.js 2.0.0 | MIT |
+| manifold-3d 4.0.0, in the worker | Apache-2.0 |
 
 The texts are in `licences/`. The LGPL lets users put their own build of the engine in place of ours. That works because it stays a file of its own, `replicad_single.wasm` with `replicad_single.js` beside it, and nothing checks its hash. Keep it so. A release has to carry these texts and a link to the source.

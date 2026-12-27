@@ -13,6 +13,7 @@
 | [decisions/](decisions/) | Lasting choices and the reasons for them. |
 | [findings/](findings/) | What each trial measured, and what was not tested. |
 | [materials/sources.md](materials/sources.md) | Where material figures may come from, with licences. |
+| [part-files.md](part-files.md) | What the app keeps for a part with a CAD shape, and when it is out of date. |
 | [stack-and-build-plan.md](stack-and-build-plan.md) | What we build on, what we write ourselves, risks and order of work. |
 | [references.md](references.md) | Visual references, competitors and sources. |
 | [sketches/living-twin.html](sketches/living-twin.html) | Clickable sketch of the agent characters and the twin. Open it in a browser. |

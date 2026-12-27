@@ -243,7 +243,8 @@ pub enum MassProperties {
 pub struct MassOnRecord {
     pub mass: Quantity,
     /// A fingerprint of the material, process and shape. For a sliced or estimated
-    /// mass, the density used is in it too. Only the core fills it in.
+    /// mass, the density used is in it too. Only the core fills it in. Send it
+    /// empty to say that the part was weighed again, and as it was otherwise.
     pub made_for: Revision,
 }
 

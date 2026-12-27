@@ -13,6 +13,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 ts-rs = { version = "12", default-features = false, features = ["no-serde-warnings", "serde-compat", "serde-json-impl"] }
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v7"] }
 
 [lints]

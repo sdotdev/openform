@@ -98,6 +98,18 @@ importers:
 
   packages/cad:
     dependencies:
+      '@noble/hashes':
+        specifier: 2.5.1
+        version: 2.5.1
+      '@openform/contracts':
+        specifier: workspace:*
+        version: link:../../crates/contracts/ts
+      '@openform/materials':
+        specifier: workspace:*
+        version: link:../materials
+      manifold-3d:
+        specifier: 4.0.0
+        version: 4.0.0
       replicad:
         specifier: 1.2.2
         version: 1.2.2

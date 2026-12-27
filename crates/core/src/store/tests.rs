@@ -1204,6 +1204,23 @@ fn a_mass_counts_only_while_the_part_is_what_was_weighed() {
         assert_eq!(kg(&store), Ok(0.005));
     }
 
+    // It is weighed again on the same day, and the scales say the same.
+    volume(&mut store, true);
+    assert!(kg(&store).is_err());
+    arm(&mut store, |mass| {
+        if let MassProperties::Calculated { masses, .. } = mass {
+            masses.last_mut().unwrap().made_for = Revision(String::new());
+        }
+    });
+    assert_eq!(kg(&store), Ok(0.005));
+    volume(&mut store, false);
+    assert!(kg(&store).is_err());
+    arm(&mut store, |mass| {
+        if let MassProperties::Calculated { masses, .. } = mass {
+            masses.last_mut().unwrap().made_for = Revision(String::new());
+        }
+    });
+
     // A solid part can still be worked out from its volume.
     let mut base = part(store.project(), "base");
     if let MassProperties::Calculated { masses, .. } = &mut base.mass {
@@ -1499,7 +1516,12 @@ fn a_file_of_the_users_own_in_a_record_folder_is_left_alone() {
         let dir = start();
         let own = dir.path().join("simulations/run1.json");
         fs::create_dir_all(own.parent().unwrap()).unwrap();
-        for text in ["{\"speed\": 3}", "[1, 2]", "{\"id\": 7}"] {
+        for text in [
+            "{\"speed\": 3}",
+            "[1, 2]",
+            "{\"id\": 7}",
+            "{\"id\": \"run1\", \"name\": \"Fast\", \"speed\": 3}",
+        ] {
             fs::write(&own, text).unwrap();
             let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
             assert!(notices.iter().any(

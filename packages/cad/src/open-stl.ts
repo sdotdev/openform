@@ -28,25 +28,35 @@ function countIn(bytes: Uint8Array): number | undefined {
   return 84 + 50 * count === bytes.length ? count : undefined;
 }
 
-export function openStl(bytes: Uint8Array, unit_mm: number | undefined): Opened {
+export interface StlFile {
+  mesh: Triangles;
+  bodies: { own: number[]; body: Body }[];
+  opened: Opened;
+}
+
+export const openStl = (bytes: Uint8Array, unit_mm: number | undefined) => readStl(bytes, unit_mm).opened;
+
+export function readStl(bytes: Uint8Array, unit_mm: number | undefined): StlFile {
   const count = countIn(bytes);
   const [raw, names] = count === undefined ? fromText(bytes) : [fromBinary(bytes, count), []];
   if (!raw.length) throw new Refused("This STL file has no triangles in it.");
   if (!raw.every(Number.isFinite)) throw new Refused("This STL file is damaged: a corner has no place.");
   const mesh = join(raw);
-  const bodies = bodiesOf(mesh);
   const all = Array.from({ length: mesh.triangles.length / 3 }, (_, t) => t);
+  const name = names.length === 1 ? (names[0] ?? null) : null;
+  const bodies = bodiesOf(mesh).map((lump) => ({ own: lump.own, body: measure(mesh, lump, name, unit_mm) }));
   const not_read: string[] = [];
   if (count !== undefined && hasMarks(bytes, count)) {
     not_read.push("Extra marks on the triangles. Some programs keep colours there, each in its own way.");
   }
-  return {
+  const opened: Opened = {
     format: "STL",
     unit: unit_mm ? { name: `${unit_mm} mm`, mm: unit_mm } : null,
     size: sizeOf(mesh, all),
-    bodies: bodies.map((body): Body => measure(mesh, body, names.length === 1 ? (names[0] ?? null) : null, unit_mm)),
+    bodies: bodies.map(({ body }) => body),
     not_read,
   };
+  return { mesh, bodies, opened };
 }
 
 /** Nine numbers for each triangle. */
@@ -68,7 +78,8 @@ const hasMarks = (bytes: Uint8Array, count: number) => {
 
 function fromText(bytes: Uint8Array): [Float32Array, string[]] {
   const text = new TextDecoder("utf-8").decode(bytes);
-  const names = [...text.matchAll(/^[^\S\n]*solid[^\S\n]+(\S[^\n]*)$/gim)]
+  // Not `^` with the flag m, which also begins a line after each carriage return and then takes minutes on many.
+  const names = [...text.matchAll(/(?:^|\n)[^\S\n]*solid[^\S\n]+(\S[^\n]*)/gi)]
     .slice(0, 2)
     .map(([, name]) => ((name as string).split(/\sfacet\s+normal\s/i)[0] as string).trim());
   const numbers: number[] = [];
@@ -243,7 +254,11 @@ function bodiesOf(mesh: Triangles): Lump[] {
     .filter((one) => !hollows.has(one))
     .map((one) => {
       const inner = added.get(one) ?? [];
-      return { ...one, volume: inner.reduce((sum, h) => sum + h.volume, one.volume) };
+      return {
+        ...one,
+        own: [...one.own, ...inner.flatMap((h) => h.own)],
+        volume: inner.reduce((sum, h) => sum + h.volume, one.volume),
+      };
     });
 }
 

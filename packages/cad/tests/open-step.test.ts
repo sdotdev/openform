@@ -49,11 +49,32 @@ test.each([
   ["cm", ".CENTI.", 10],
   ["m", "$", 1000],
   ["µm", ".MICRO.", 0.001],
+  ["nm", ".NANO.", 1e-6],
+  ["dm", ".DECI.", 100],
+  ["dam", ".DECA.", 1e4],
+  ["hm", ".HECTO.", 1e5],
+  ["km", ".KILO.", 1e6],
+  ["Mm", ".MEGA.", 1e9],
+  ["Gm", ".GIGA.", 1e12],
+  ["Tm", ".TERA.", 1e15],
+  ["Pm", ".PETA.", 1e18],
+  ["Em", ".EXA.", 1e21],
 ])("the engine and the text agree about %s", async (name, prefix, mm) => {
   const { unit, size, bodies } = await open(named.replaceAll(".MILLI.,.METRE.", `${prefix},.METRE.`));
   expect(unit).toEqual({ name, mm });
   expect(size[0]).toBeCloseTo(44, 6);
   expect((bodies[0]?.volume_mm3 ?? 0) / mm ** 3).toBeCloseTo(1000, 6);
+});
+
+test("a unit too small for the engine is named", async () => {
+  for (const [name, prefix] of [
+    ["pm", "PICO"],
+    ["fm", "FEMTO"],
+    ["am", "ATTO"],
+  ])
+    await expect(open(named.replaceAll(".MILLI.,.METRE.", `.${prefix}.,.METRE.`))).rejects.toThrow(
+      `None of the solid bodies in this STEP file could be made. It may be damaged, or its unit of ${name} may be wrong.`,
+    );
 });
 
 test("an inch is an inch, whatever it is given in", async () => {
@@ -78,6 +99,31 @@ test("without a unit nothing has a size, until the user gives one", async () => 
   expect(inches.bodies[0]?.volume_mm3).toBeCloseTo(1000 * 25.4 ** 3, 3);
   // What the file says wins over what the user thinks.
   expect((await open(named, 25.4)).bodies[0]?.volume_mm3).toBeCloseTo(1000, 6);
+});
+
+test("a unit that cannot be read is said, and never asked for", async () => {
+  for (const file of [
+    named.replaceAll(".MILLI.,.METRE.", ".LIGHT.,.METRE."),
+    nist.replaceAll("(25.4)", "(-25.4)"),
+    nist.replaceAll("'INCH'", "$"),
+  ]) {
+    expect([named, nist]).not.toContain(file);
+    for (const unit of [undefined, 100])
+      await expect(open(file, unit)).rejects.toThrow(/in a unit that openform cannot read/);
+  }
+});
+
+test("a body in a list of an unknown kind has the unit of the file", async () => {
+  const odd = named.replaceAll("ADVANCED_BREP_SHAPE_REPRESENTATION", "SHAPE_REPRESENTATION_WITH_PARAMETERS");
+  expect(odd).not.toBe(named);
+  const { unit, bodies } = await open(odd.replaceAll(".MILLI.,.METRE.", ".CENTI.,.METRE."));
+  expect(unit).toEqual({ name: "cm", mm: 10 });
+  expect(bodies[0]?.volume_mm3).toBeCloseTo(1e6, 3);
+  // With two units nobody can say which is meant, and an answer from the user would be converted twice.
+  const two = await open(odd.replace(".MILLI.,.METRE.", ".CENTI.,.METRE."), 25.4);
+  expect(two.unit).toEqual({ name: "cm", mm: 10 });
+  expect(two.bodies.map((b) => b.volume_mm3)).toEqual([null, null]);
+  expect(two.bodies[0]?.faults.join()).toContain("does not say which unit");
 });
 
 test("two units in one file, and a body without any", async () => {
