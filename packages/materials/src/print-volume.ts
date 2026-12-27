@@ -1,6 +1,7 @@
 import type { PrintSettings } from "@openform/contracts";
 import type { CrossSection, Manifold, ManifoldToplevel } from "manifold-3d";
 import type { Mesh } from "./mesh";
+import { measureSolid } from "./solid";
 
 export interface PrintVolume {
   /** Plastic that stays in the part, in mm³. */
@@ -43,6 +44,8 @@ const MOST = 1.07;
  */
 export function printVolume(wasm: ManifoldToplevel, mesh: Mesh, settings: PrintSettings): PrintVolume {
   check(settings);
+  // Refuses a shape whose lumps would be counted twice or taken off.
+  measureSolid(mesh, 0.1);
   const trash: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(made: T): T => {
     trash.push(made);

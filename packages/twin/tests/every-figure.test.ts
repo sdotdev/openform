@@ -5,7 +5,7 @@ import { loadContact, type Setup, Twin } from "../src/index.ts";
 import * as b from "./build.ts";
 
 // The check of units reads every figure, so it would hide which ones the run needs.
-vi.mock("../src/figures.ts", () => ({ checkFigures: () => {} }));
+vi.mock("../src/figures.ts", () => ({ checkFigures: () => [] }));
 beforeAll(loadContact);
 
 type Known = Extract<Quantity, { state: "known" }>;
@@ -75,7 +75,9 @@ const bench = () =>
         shared_limits: [{ name: "All pins", pins: ["d6", "d7", "d8"], max_amps: b.is(0.2, "A") }],
       },
       driver: b.driver,
-      motor: b.motor,
+      motor: { ...b.motor, actuator: b.motorActuator({}, b.is(50, "kg*mm2")) },
+      base: b.plain("base"),
+      wheel: b.weighs(b.plain("wheel"), 0.05, [10, 0, 0], [20, 20, 40]),
       battery: b.battery,
       dial: b.dial,
       letters: b.letters,
@@ -96,6 +98,21 @@ const bench = () =>
         `uno.5v ${id}.power`,
         `uno.gnd-1 ${id}.ground`,
       ]),
+    ],
+    at: { base: [0, 0, 0], wheel: [0, 0, 0] },
+    joints: [
+      b.turns("axle", "base", "wheel", [0, 0, 0], {
+        moves: {
+          motion: "turns",
+          about_mm: [0, 0, 0],
+          axis: [0, 1, 0],
+          lowest: b.is(-1e6, "deg"),
+          highest: b.is(1e6, "deg"),
+          friction: b.is(1, "N*mm"),
+          to_start: b.is(2, "N*mm"),
+        },
+        driven_by: { motor: "motor", ratio: 1, offset: 0, efficiency: b.is(0.9, "1") },
+      }),
     ],
     hex: b.firmware("motor"),
     run: {
@@ -129,12 +146,14 @@ describe.each([
     const setup = make();
     checkFigures(setup.project);
     const accepted = usedFigures(setup).used.filter((target) => {
-      const { project } = withFigures(setup, (figure, path) => (path === target ? { ...figure, unit: "kg" } : figure));
+      const { project } = withFigures(setup, (figure, path) =>
+        path === target ? { ...figure, unit: "N/mm2" } : figure,
+      );
       try {
         checkFigures(project);
         return true;
       } catch (error) {
-        expect(String(error)).toMatch(/is given in kg, and it must be in/);
+        expect(String(error)).toMatch(/is given in N\/mm2, and it must be in/);
         return false;
       }
     });

@@ -1,6 +1,6 @@
 # The living twin
 
-Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno, its pins drive simulated parts through the project's own wires, and the joints move. It finds wiring mistakes and places where pieces touch.
+Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno, its pins drive simulated parts through the project's own wires, and the joints move under their load. It finds wiring mistakes, places where pieces touch, and motors that are too weak.
 
 Everything here is simulated. Only an event whose source is `live` comes from a real board, and this package never makes one. Show `Frame.limits` beside every result, because it says what was left out.
 
@@ -14,7 +14,7 @@ const twin = new TwinClient(worker, {
   frame(frame, pace) {}, // draw it, and show pace.text
   failed(message) {}, // show it
 });
-twin.open({ project, simulation, firmware: { [board]: hexText }, shapes });
+twin.open({ project, simulation, firmware: { [board]: hexText }, shapes, weights });
 twin.run(1); // real time. Then pause, step, setSpeed, give, reset and save
 ```
 
@@ -27,6 +27,10 @@ twin.run(1); // real time. Then pause, step, setSpeed, give, reset and save
 
 `shapes` holds simple solids for each part: boxes, or hulls around points. A part with dents must be cut into several. A piece without a shape or a place is listed as not checked.
 
+`weights` holds the mass, centre of gravity and inertia of each part, by part id. The package that works them out from shape and material fills it in. A part that it leaves out counts with the figures that a user supplied in its record. A mass that the record only calls calculated is unknown here.
+
+A package that imports this one needs `allowImportingTsExtensions` in its `tsconfig.json`, because it gets the TypeScript source.
+
 ## Parts
 
 A part model sees the voltage on its own pins, the time, and what a person does to it. It never sees the firmware. The name goes in a part's `twin_model`, and the part's pins must have these ids. A setting that is missing is unknown, and the twin says what it cannot tell without it.
@@ -37,9 +41,9 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `resistor` | `a`, `b` | `resistance` | Voltage divided by resistance |
 | `light` | `plus`, `minus` | `forward_voltage`, `max_current`, `colour` | Set by the rest of the circuit, once it is above its forward voltage |
 | `dial` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row |
-| `servo` | `signal`, `power`, `ground` | None. It reads the part's `actuator` | Worst case only, from its stall current |
-| `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | Worst case only, from its stall current |
-| `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | Not worked out |
+| `servo` | `signal`, `power`, `ground` | None. It reads the part's `actuator` | Its free current while it moves and its idle current at rest, and more in proportion to the share of its strength in use |
+| `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding |
+| `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |
 | `character-screen` | `data`, `clock`, `power`, `ground` | `address`, `columns`, `rows` | Only what its record says |
 | `ssd1306` | `data`, `clock`, `power`, `ground` | `address`, `width`, `height` | Only what its record says |
 
@@ -47,17 +51,38 @@ The board itself is `uno-r3`, with pins `d0` to `d13` and `a0` to `a5`. Its powe
 
 `MODELS` gives the same facts to the app, with what each model leaves out.
 
+## Load
+
+Each motor feels what hangs on it, through its joints:
+
+- **Weight:** the mass and centre of gravity of every piece that its joints carry, wherever they are at that moment, against the project's `up`.
+- **Friction:** what it takes to start a joint and to keep it moving, and what the gears lose (`efficiency`).
+- **Inertia:** of those pieces about the joint, and of the motor's own moving parts.
+
+A motor's strength falls in a straight line from its stall strength, when it stands still, to nothing at its free speed. A load above what it gives stalls it. The `stalled` problem then says what it needs, what it gives, and which piece weighs most. `effort` in the reading of a motor holds the same two figures while it runs. A motor that pushes against a stop or another piece is stalled too, and so is one that only creeps to the place where its load balances it.
+
+What gears lose makes a lift harder: the motor needs the load divided by their `efficiency`. When the load drives them back, it arrives as the load times their `efficiency`. A motor that could not hold its load without that help gets a `stalled` problem that says so, and `effort.gears_hold`. A servo or motor that lets a load down must hold it back. When that is more than it gives, the problem says that the load can fall, and `effort.runs_away` is there. A servo rests once it is within its dead band. When its record gives none, it rests within 5 µs of its target, and a dead band below 2 µs counts as 2 µs, because the pulses of an Uno differ by up to 1.2 µs from one to the next. Both figures are openform's own, and `limits` says when one is used.
+
+A mass with a range counts with its middle. When the heavy end would stall the motor, the problem says that it may stall, and `effort.needs_most` holds the figure.
+
+A plain motor is part of the circuit: a resistance behind the voltage that it makes itself. Both come from its first rating that has a voltage, a free speed and a stall current.
+
+`tests/load.test.ts` compares this with calculations by hand. Each servo and motor is checked 1% below and 1% above its calculated stall load. Its parts are made up.
+
 ## What nobody knows
 
-A figure that is not known is never filled in. The run goes on, and `problems` or `limits` says what cannot be told without it. A light is then `lit: "unknown"`, and a current or speed is absent. `tests/every-figure.test.ts` checks this for every figure that a run uses. A figure in a wrong unit, or below zero where that cannot be, stops the run with a message.
+A figure that is not known is never filled in. The run goes on, and `problems` or `limits` says what cannot be told without it. A light is then `lit: "unknown"`, and a current or speed is absent. Without the mass or the centre of a piece, its motor moves as if nothing were attached, and stall is not checked. Without a friction or an efficiency, `effort.sure` is false, and the motor needs at least that much. `frame.estimates` names the figures that are only somebody's estimate, so that the screen can mark what rests on them. `tests/every-figure.test.ts` checks this for every figure that a run uses. A figure in a wrong unit, or below zero where that cannot be, stops the run with a message.
 
 ## What it leaves out
 
-- **Load:** weight, friction, inertia, stall and the current of motors. These come in package 2.6b.
+- **Pushes between joints:** what a moving joint does to the next one, and what pieces do to each other when they touch. Each motor counts what it carries as one stiff body.
+- **Servos that give way:** one that is too weak stays where it came to a stop, also when it lets go. It does not overshoot either.
+- **The winding's inductance, and heat:** a chopped enable pin turns a plain motor a little faster than a real one.
+- **Joints without a motor:** they stay where a hand puts them.
 - **Inside chips and supplies:** pins and supplies have no resistance, so currents come out slightly high and warnings slightly early.
 - **Contact between pieces that a joint joins directly,** because they touch there by design.
 - **A little of `analogWrite` on pins 5 and 6:** avr8js keeps the pin on for 1 part in 256 less than a real Uno does.
-- **A motor behind a resistor:** its current is not worked out, so its speed is not known. The twin says so and leaves it still.
+- **A motor without a stall current:** it turns at the speed of its voltage, and behind a resistor its speed is not known. The twin says so and leaves it still.
 - **Parts that get their power through a switch or a resistor,** such as a servo behind a button. The twin says so and leaves them off.
 - **Supplies that meet in several places without a shared ground or plus side.** The twin says so, and the voltages around them are not known.
 - **Pins with no wire:** a real one reads chance. The twin says so when the sketch measures the voltage on one. It cannot see which digital pins a sketch reads.

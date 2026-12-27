@@ -102,8 +102,10 @@ function insideOf(piece: Point[]) {
     planes.every(({ way, at }) => dot(way, [x, y, z * TALL]) <= at + give * (1 + TALL * Math.abs(way[2])));
 }
 
-function trySheet() {
-  const size: Flat = [20 + 580 * random(), 20 + 400 * random() * random()];
+function trySheet(large = false) {
+  const size: Flat = large
+    ? [600 + 2400 * random(), 300 + 1700 * random()]
+    : [20 + 580 * random(), 20 + 400 * random() * random()];
   const thick = oneOf([0.05, 0.2, 1, 3, 8]);
   const holes = holesIn(size);
   const outer = [
@@ -198,4 +200,14 @@ test("no piece of 500 thin sheets with holes reaches past what is stated", { tim
   expect(wrong).toEqual([]);
   // The caps leave holes filled in many of them, or this would prove little.
   expect(filled).toBeGreaterThan(200);
+});
+
+test("sheets of up to 3 m are not refused because of rounding", { timeout: 60_000 }, () => {
+  // The three that moved most of 700.
+  for (const start of [527082376, 826684197, 2085749497]) {
+    seed = start;
+    const { stated, measured, missed } = trySheet(true);
+    expect(measured).toBeLessThanOrEqual(stated);
+    expect(missed).toBe(0);
+  }
 });

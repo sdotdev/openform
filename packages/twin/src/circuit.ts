@@ -4,11 +4,12 @@
  *
  * How: supplies and output pins hold their wire at a fixed voltage. The rest
  * follows from Kirchhoff's current law. A light passes no current below its
- * forward voltage, and drops exactly that voltage above it.
+ * forward voltage, and drops exactly that voltage above it. A motor is a
+ * resistance behind the voltage that it makes itself.
  *
  * Left out: the resistance inside supplies and chip pins, so currents come out
  * slightly high and warnings slightly early; the slope of a light's curve; and
- * capacitance, so every change is instant.
+ * capacitance and inductance, so every change is instant.
  */
 
 export type Net = number;
@@ -16,7 +17,9 @@ export type Net = number;
 export type Element =
   | { kind: "resistor"; a: Net; b: Net; ohms: number | undefined }
   | { kind: "switch"; a: Net; b: Net; closed: boolean }
-  | { kind: "light"; a: Net; b: Net; forward: number | undefined };
+  | { kind: "light"; a: Net; b: Net; forward: number | undefined }
+  /** A motor: a resistance, and the voltage that it makes itself while it turns, against a to b. */
+  | { kind: "winding"; a: Net; b: Net; ohms: number; back: number };
 
 /** Something that holds its net at a voltage, or pulls it there through a resistance. */
 export interface Source {
@@ -52,6 +55,8 @@ export interface Solution {
   pulled(net: Net): number | undefined;
   /** Through each element from a to b. Infinity when nothing limits it, undefined when it is not known. */
   amps(element: Element): number | undefined;
+  /** Whether current can flow through it, because something joins its two sides or sets the voltage on both. */
+  closed(element: Element): boolean;
   /** What each group of sources on one wire gives together. Negative when it takes current in. */
   given: { sources: Source[]; amps: number | undefined }[];
   /** Pairs of sources that hold one wire at different voltages. */
@@ -70,10 +75,14 @@ const MOST_KEPT = 256;
 export class Groups {
   readonly #of = new Map<Net, Net>();
   find(net: Net): Net {
-    const up = this.#of.get(net);
-    if (up === undefined || up === net) return net;
-    const top = this.find(up);
-    this.#of.set(net, top);
+    let top = net;
+    for (let up = this.#of.get(top); up !== undefined && up !== top; up = this.#of.get(top)) top = up;
+    // Straight to the top next time.
+    for (let here = net; here !== top; ) {
+      const up = this.#of.get(here) ?? top;
+      this.#of.set(here, top);
+      here = up;
+    }
     return top;
   }
   join(a: Net, b: Net) {
@@ -152,15 +161,22 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
   }
   const branches: Branch[] = [];
   const pulls: { net: Net; siemens: number; volts: number }[] = [];
+  /** Motors with both ends joined. What they make themselves flows round, and brakes them. */
+  const shorted = new Map<Element, number>();
   let missing = false;
   for (const element of elements) {
     if (element.kind === "switch") continue;
     const a = groups.find(element.a);
     const b = groups.find(element.b);
-    if (a === b) continue;
+    if (a === b) {
+      if (element.kind === "winding") shorted.set(element, -element.back / element.ohms);
+      continue;
+    }
     if (element.kind === "resistor") {
       if (element.ohms === undefined) missing = true;
       else branches.push({ a, b, siemens: 1 / element.ohms, drop: 0, element });
+    } else if (element.kind === "winding") {
+      branches.push({ a, b, siemens: 1 / element.ohms, drop: element.back, element });
     } else if (element.forward === undefined) missing = true;
     else branches.push({ a, b, siemens: LEAK, drop: 0, element, lit: false });
   }
@@ -235,7 +251,7 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
   for (const branch of branches) if (branch.lit !== false) tied.join(branch.a, branch.b);
   const live = new Set([...fixed.keys(), ...pulls.map((p) => p.net)].map((net) => tied.find(net)));
 
-  const through = new Map<Element, number | undefined>();
+  const through = new Map<Element, number | undefined>(shorted);
   const sensible = (amps: number) => {
     if (Number.isNaN(amps)) return undefined;
     return Math.abs(amps) > NO_LIMIT_AMPS ? Math.sign(amps) * Number.POSITIVE_INFINITY : amps;
@@ -272,6 +288,16 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
       if (missing) return undefined;
       // Known to nobody is not the same as none.
       return through.has(element) ? through.get(element) : 0;
+    },
+    closed(element) {
+      if (shorted.has(element)) return true;
+      const rest = new Groups();
+      for (const branch of branches) {
+        if (branch.element !== element && branch.lit !== false) rest.join(branch.a, branch.b);
+      }
+      const set = new Set([...fixed.keys(), ...pulls.map((p) => p.net)].map((net) => rest.find(net)));
+      const [a, b] = [element.a, element.b].map((net) => rest.find(groups.find(net))) as [Net, Net];
+      return a === b || (set.has(a) && set.has(b));
     },
     pulled(net) {
       const best = new Map<Net, number>();
@@ -311,6 +337,7 @@ export class Island {
     for (const e of this.elements) {
       if (e.kind === "switch") key += e.closed ? "1," : "0,";
       else if (e.kind === "resistor") key += `${e.ohms},`;
+      else if (e.kind === "winding") key += `${e.back},`;
     }
     let solution = this.#kept.get(key);
     if (!solution) {

@@ -159,7 +159,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.getByRole("button", { name: "Step", exact: true }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.10 of 3 s");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
-  await expect(page.getByText("Weight, friction and load are not simulated yet.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Each motor feels the weight, friction and inertia", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Start" }).press("Enter");
   await expect.poll(() => time(page)).toBeGreaterThan(0.3);

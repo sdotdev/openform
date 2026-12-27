@@ -1,7 +1,7 @@
 import initManifold from "manifold-3d";
 import { describe, expect, test } from "vitest";
 import { materials } from "../src";
-import { HOLLOW_ACCURACY, PRINT_ACCURACY, printMass } from "../src/print";
+import { HOLLOW_ACCURACY, PRINT_ACCURACY, printMass, printVolume } from "../src/print";
 import { asCad, meshOf, today } from "./helpers";
 import { compared } from "./slicer-rows";
 
@@ -98,6 +98,7 @@ describe("what a print weighs", () => {
       triangles: [...Array.from(triangles), ...Array.from(triangles, (c) => c + from)],
     };
     expect(() => printMass(wasm, twice, everyday, pla, today)).toThrow("overlap");
+    expect(() => printVolume(wasm, twice, everyday)).toThrow("overlap");
   });
 
   test("a filament with no density gives no weight", () => {

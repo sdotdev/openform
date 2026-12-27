@@ -236,3 +236,20 @@ it("says which pieces were not checked", () => {
   const twin = desk({ shapes: { arm: b.box(10, 10, 10), base: b.box(10, 10, 10) } });
   expect(twin.frame().limits).toContain("base and arm meet at a joint, so touching each other is not reported.");
 });
+
+it("still measures two boxes that Rapier gives no distance for", () => {
+  // The arm meets the lid at 1.533 s, in a place where it once ended the run.
+  const touch = (nearer: number) => {
+    const twin = b.fromExample({
+      shapes: {
+        arm: [{ solid: "box", half_mm: [60, 6, 8], at_mm: [60, 0, 0] }],
+        lid: [{ solid: "box", half_mm: [50, 2, 35], at_mm: [-50, 2 - nearer, 0] }],
+      },
+    });
+    twin.runTo(3);
+    const [first, second] = twin.frame().touches;
+    expect(second).toBeUndefined();
+    return first?.first.joint?.position ?? Number.NaN;
+  };
+  expect(Math.abs(touch(0) - touch(0.01))).toBeLessThan(0.05);
+});
