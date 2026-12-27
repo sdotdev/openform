@@ -26,6 +26,8 @@ const SOLID_BELOW = 70;
 // slopes, and the last two were fitted to it on `knownShapes` in the tests.
 /** Solid strips narrower than this beside a slope are left out. */
 const THINNEST_SOLID = 0.68;
+/** Walls widen to close a gap narrower than this, so nothing is pushed into them. */
+const THINNEST_GAP = 1.3;
 /** Sparse areas narrower than this are filled solid. */
 const THINNEST_SPARSE = 1.26;
 /** How far filling reaches into the walls. */
@@ -85,7 +87,7 @@ function solidOf(wasm: ManifoldToplevel, mesh: Mesh, keep: Keep): Manifold {
 interface Slice {
   /** The outline of the part at this height. */
   outline: CrossSection;
-  /** What is left inside the walls. */
+  /** What is left to fill inside the walls. */
   inside: CrossSection;
 }
 
@@ -114,7 +116,8 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     const name = JSON.stringify(outline.toPolygons().map((ring) => ring.map((p) => p.map((n) => Math.round(n * 1000)))));
     if (!known.has(name)) {
       known.set(name, slices.length);
-      slices.push({ outline, inside: keep(outline.offset(-s.walls * spacing, "Miter", 2)) });
+      const left = keep(outline.offset(-s.walls * spacing, "Miter", 2));
+      slices.push({ outline, inside: without(left, THINNEST_GAP) });
     }
     at.push(known.get(name) as number);
   }

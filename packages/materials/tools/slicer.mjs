@@ -25,9 +25,12 @@ export function stl(shape) {
   const { vertProperties: v, triVerts: t, numProp: n } = shape.getMesh();
   const out = Buffer.alloc(84 + (t.length / 3) * 50);
   out.writeUInt32LE(t.length / 3, 80);
-  for (let k = 0, at = 84; k < t.length; k += 3, at += 50)
+  for (let k = 0, at = 84; k < t.length; k += 3, at += 50) {
+    // PrusaSlicer takes a file with no byte above 127 for text, so the unused direction says -0.
+    out.writeFloatLE(-0, at);
     for (let c = 0; c < 3; c++)
       for (let i = 0; i < 3; i++) out.writeFloatLE(v[t[k + c] * n + i], at + 12 + c * 12 + i * 4);
+  }
   return out;
 }
 
