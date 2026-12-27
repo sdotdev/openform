@@ -26,7 +26,7 @@ const state = useCrewFeed(feed);
 
 ## What the app must do
 
-- **Show `CrewNotes` beside every view of the crew.** It says when the events are not live, when some are missing, and when some could not be read. It is empty when there is nothing to say.
+- **Show `CrewNotes` beside every view of the crew.** It says when the events are not live, when some are missing, and when some could not be read or matched to an agent. It is empty when there is nothing to say.
 - Call `feed.close()` when the project closes, and `feed.show(runId)` to look at another run from `state.runs`. Without a choice, the feed follows the newest run.
 - Give `CrewMap` a parent with a height. Take hidden views off the page; the feed goes on without them.
 - Supply the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.

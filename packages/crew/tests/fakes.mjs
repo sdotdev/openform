@@ -90,7 +90,12 @@ const fakes = [
     "  if (!isKnown(e)) return `",
     "  if (!isKnown(e)) return undefined;\n  if (!isKnown(e)) return `",
   ],
-  ["runs: every run mixed together", "src/crew.ts", "e.run_id !== crew.runId ||", ""],
+  [
+    "runs: every run mixed together",
+    "src/crew.ts",
+    "  if (e.run_id !== undefined && e.run_id !== crew.runId) return crew;\n",
+    "",
+  ],
   // Catching up.
   [
     "catching up: a gap is not mentioned",
@@ -109,7 +114,7 @@ const fakes = [
   [
     "catching up: history plays on screen",
     "src/feed.ts",
-    "crew: this.#whole ? this.#crew :",
+    "crew: !behind ? this.#crew :",
     "crew: this.#crew ? this.#crew :",
   ],
   [
@@ -120,11 +125,13 @@ const fakes = [
   ],
   [
     "catching up: the history animates when it arrives",
-    "src/motion.ts",
-    "shown.runId === runId && shown.now > 0 ? shown.now : sequence",
-    "shown.now",
+    "src/feed.ts",
+    "history: this.#crew.sequence }",
+    "history: 0 }",
     "a lost event",
   ],
+  ["catching up: part of what was missing is shown early", "src/feed.ts", "crew: !behind ?", "crew: this.#whole ?"],
+  ["unmatched: not mentioned", "src/CrewNotes.tsx", "{crew.unmatched > 0 && (", "{crew.unmatched > 99 && ("],
   // The drawn views.
   [
     "map: an invented handoff",

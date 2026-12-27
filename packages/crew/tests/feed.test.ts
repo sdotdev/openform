@@ -37,7 +37,7 @@ function core(runId?: string) {
 }
 const story = () => run().task().state("running").ask().start("x");
 const isWhole = (s: ReturnType<CrewFeed["getState"]>, r: Run, id = "r") => {
-  expect(s.crew).toEqual(replay(r.events, id));
+  expect({ ...s.crew, history: 0 }).toEqual(replay(r.events, id));
   expect([s.catchingUp, s.problem]).toEqual([undefined, undefined]);
 };
 
@@ -66,10 +66,24 @@ describe("catching up", () => {
     const { events } = story();
     await c.give(events.slice(0, 2));
     c.feed.take(batch(events.slice(3)));
-    expect(c.state().crew).toEqual(replay(events.slice(0, 2), "r"));
+    expect({ ...c.state().crew, history: 0 }).toEqual(replay(events.slice(0, 2), "r"));
     expect([c.asked, c.state().catchingUp]).toEqual([[0, 2], { have: 2, of: 5 }]);
     await c.give(events.slice(2));
     isWhole(c.state(), story());
+  });
+  it("shows no part of what was missing until all of it is there, and marks it as history", async () => {
+    const c = core();
+    const { events } = story();
+    await c.give(events.slice(0, 2));
+    const before = c.state().crew;
+    c.feed.take(batch([], 5));
+    await c.give(events.slice(2, 3), 5);
+    expect([c.state().crew, c.state().catchingUp]).toEqual([before, { have: 3, of: 5 }]);
+    await c.give(events.slice(3), 5);
+    isWhole(c.state(), story());
+    expect(c.state().crew.history).toBe(5);
+    c.feed.take(batch(story().say().events.slice(5)));
+    expect([c.state().crew.sequence, c.state().crew.history]).toEqual([6, 5]);
   });
   it("notices when the newest events went missing", async () => {
     const c = core();

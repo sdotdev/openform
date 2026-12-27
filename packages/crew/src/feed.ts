@@ -60,7 +60,7 @@ export class CrewFeed {
   #seen = new Set<EventId>();
   #head = 0;
   #asking = false;
-  /** False until everything so far is in. Until then the last whole crew stays on screen. */
+  /** False until everything so far has been read once. */
   #whole = false;
   #closed = false;
   #state: CrewFeedState;
@@ -159,6 +159,7 @@ export class CrewFeed {
       return this.#publish(noProgress);
     }
     this.#whole = true;
+    if (this.#crew.history < this.#crew.sequence) this.#crew = { ...this.#crew, history: this.#crew.sequence };
     this.#publish();
   }
 
@@ -184,11 +185,11 @@ export class CrewFeed {
     const old = this.#state;
     const last = this.#reader.last;
     const behind = !this.#whole || this.#asking || problem || last < this.#head;
-    // While history is being read, the crew would seem to live through it again.
+    // While something is missing, the last whole crew stays. Otherwise it would seem to live through the past.
     const same = this.#chosen === undefined || old.crew.runId === this.#chosen;
     const next: CrewFeedState = {
-      crew: this.#whole ? this.#crew : same ? old.crew : emptyCrew(this.#chosen),
-      runs: this.#whole ? this.#runs : old.runs,
+      crew: !behind ? this.#crew : same ? old.crew : emptyCrew(this.#chosen),
+      runs: !behind ? this.#runs : old.runs,
       catchingUp: behind ? { have: last, of: Math.max(last, this.#head) } : undefined,
       problem: problem ?? (behind && !this.#asking ? old.problem : undefined),
     };

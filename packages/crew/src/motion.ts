@@ -15,15 +15,14 @@ export const useReducedMotion = () =>
 
 /**
  * Tells what is new. Gives the sequence shown just before this one, so only
- * things from later events may animate. When a view opens, shows another run or
- * gets its first events, nothing is new.
+ * things from later events may animate. Nothing is new when a view opens, and
+ * nothing that was read as history is ever new.
  */
-export function useShownBefore({ runId, sequence }: { runId: string | undefined; sequence: number }): number {
-  const [shown, setShown] = useState({ runId, now: sequence, before: sequence });
-  if (shown.runId === runId && shown.now === sequence) return shown.before;
-  const before = shown.runId === runId && shown.now > 0 ? shown.now : sequence;
-  setShown({ runId, now: sequence, before });
-  return before;
+export function useShownBefore({ sequence, history }: { sequence: number; history: number }): number {
+  const [shown, setShown] = useState({ now: sequence, before: sequence });
+  if (shown.now === sequence) return Math.max(shown.before, history);
+  setShown({ now: sequence, before: shown.now });
+  return Math.max(shown.now, history);
 }
 
 /**

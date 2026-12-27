@@ -2,7 +2,7 @@ import type { Source } from "@openform/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AgentDetails, type Crew, CrewNotes, emptyCrew } from "../src/index";
-import { run } from "./run";
+import { Run, run } from "./run";
 
 const text = (html: string) =>
   html
@@ -11,8 +11,7 @@ const text = (html: string) =>
     .trim();
 const notes = (crew: Crew) => text(renderToStaticMarkup(<CrewNotes crew={crew} />));
 const from = (...all: string[]) => {
-  const r = run();
-  r.events = [];
+  const r = new Run().join("ann", "Ann", { source: all[0] as Source });
   for (const source of all) r.say("Hi", { source: source as Source });
   return r.crew();
 };
@@ -72,5 +71,23 @@ describe("a crew that is not complete", () => {
     expect(text(html({ catchingUp: behind, problem, onRetry: () => {} }))).toBe(
       "This may be out of date. No answer. Restart it. Try again",
     );
+  });
+});
+
+describe("events that fit no agent", () => {
+  const strip = (r: ReturnType<typeof run>, ...ids: ("run_id" | "agent_id")[]) => {
+    for (const id of ids) delete r.events.at(-1)?.[id];
+    return r;
+  };
+  it("counts an action without an agent, without a run, or by an agent that never joined", () => {
+    const r = strip(strip(run().start("x"), "agent_id").start("y"), "run_id").start("z", { agent_id: "ghost" });
+    expect(notes(r.crew())).toBe("3 events could not be matched to an agent");
+    expect(r.crew().agents.get("ann")?.status).toBe("ready");
+    expect(notes(strip(run().start("x"), "agent_id").crew())).toBe("1 event could not be matched to an agent");
+  });
+  it("does not count a chat outside any run, another run, or an event that is not about an agent", () => {
+    const chat = strip(run().start("x"), "run_id", "agent_id").start("y", { run_id: "other", agent_id: "zed" });
+    chat.add("test.recorded", { name: "Swing", passed: true, evidence: "seen" });
+    expect(notes(strip(chat, "agent_id").crew())).toBe("");
   });
 });

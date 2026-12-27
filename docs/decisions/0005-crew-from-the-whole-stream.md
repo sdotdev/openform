@@ -13,6 +13,7 @@
 - **History is not played.** While old events are read, the last whole crew stays on screen. Then the new one appears at once, without motion.
 - **One run is held at a time.** Choosing another reads the stream again. The core holds the history; the screen keeps the last 400 lines of the log, as words and not as events, because an event can hold whole diffs.
 - **A crew is as real as its least real event.** One sample event among live ones marks the whole crew. Only the exact source `live` goes without a note.
+- **An event that fits no agent is counted.** An action needs both its run and its agent to be shown.
 - **An event that cannot be read is counted, kept in the log and named as unknown.** Nothing inside it is used.
 
 ## Why not something else

@@ -117,10 +117,14 @@ export interface Crew {
   log: readonly LogLine[];
   /** Sequence of the newest event that changed this crew. */
   sequence: number;
+  /** Events up to this sequence were read as history, so they appear without motion. `CrewFeed` sets it. */
+  history: number;
   /** The least real source of any event so far, because one sample event is enough to mislead. */
   source: Source | undefined;
   /** How many of its events this version of openform cannot read. */
   unreadable: number;
+  /** How many events are about an agent of this run that nobody can name, so they are not shown. */
+  unmatched: number;
 }
 
 /** How long a message stays beside its author, in event time. The log keeps it. */
@@ -137,8 +141,10 @@ export const emptyCrew = (runId?: RunId): Crew => ({
   message: undefined,
   log: [],
   sequence: 0,
+  history: 0,
   source: undefined,
   unreadable: 0,
+  unmatched: 0,
 });
 
 /** From real to made up. Anything that is not on the list counts as "other". */
@@ -170,6 +176,13 @@ export const nameOf = (crew: Crew, id: AgentId) => crew.agents.get(id)?.name ?? 
 const askerName = (crew: Crew, asker: Asker, you = "you") =>
   asker.who === "user" ? you : nameOf(crew, asker.agent_id);
 export const artifactName = (a: ArtifactRef) => `${a.name} r${a.revision}`;
+/** What an agent does. Such an event is lost to the crew when it does not say which agent, or which run. */
+const byAgent = /^(session|turn|reply|tool|agent|task|message|handoff|cursor|drawing)\./;
+/** True for an event that belongs to this run as far as can be told, but fits no agent in it. */
+const isUnmatched = (crew: Crew, e: ReceivedEvent) => {
+  const agent = e.agent_id !== undefined && crew.agents.has(e.agent_id);
+  return byAgent.test(e.kind) && isKnown(e) && e.kind !== "agent.joined" && agent !== (e.run_id === crew.runId);
+};
 const callKey = (e: Event, call: string) => `${e.session_id}/${e.turn_id}/${call}`;
 const union = (list: readonly string[], add: readonly string[]) => [...new Set([...list, ...add])];
 
@@ -186,7 +199,11 @@ const turnTrouble = {
  * the event changes nothing.
  */
 export function applyEvent(crew: Crew, e: ReceivedEvent): Crew {
-  if (crew.runId === undefined || e.run_id !== crew.runId || e.sequence <= crew.sequence) return crew;
+  if (crew.runId === undefined || e.sequence <= crew.sequence) return crew;
+  if (e.run_id !== undefined && e.run_id !== crew.runId) return crew;
+  if (isUnmatched(crew, e))
+    return { ...crew, unmatched: crew.unmatched + 1, sequence: e.sequence, source: lessReal(crew.source, e.source) };
+  if (e.run_id === undefined) return crew;
   const source = lessReal(crew.source, e.source);
   const stale =
     crew.message && Date.parse(e.timestamp) - Date.parse(crew.message.at) > MESSAGE_SECONDS * 1000

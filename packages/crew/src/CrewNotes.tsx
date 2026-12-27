@@ -62,6 +62,12 @@ export function CrewNotes({ crew, catchingUp, problem, onRetry }: CrewNotesProps
           {crew.unreadable === 1 ? "1 event" : `${crew.unreadable} events`} this version of openform cannot read
         </span>
       )}
+      {crew.unmatched > 0 && (
+        <span className="crew-source" data-kind="unmatched">
+          <FileQuestion size={14} aria-hidden />
+          {crew.unmatched === 1 ? "1 event" : `${crew.unmatched} events`} could not be matched to an agent
+        </span>
+      )}
     </div>
   );
 }
