@@ -1,0 +1,41 @@
+{
+  "name": "@openform-trial/crew",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Phase 0.6 trial: agent map, characters, cursors and drawing on parts. Runs on sample events.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./three": "./src/parts/three.ts",
+    "./crew.css": "./src/crew.css"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "bench": "BENCH=1 vitest run --disable-console-intercept tests/bench.test.ts",
+    "shots": "SHOTS=1 playwright test --trace off tests/e2e/shots.spec.ts",
+    "check": "npm run build && npm test && npm run e2e"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.1.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

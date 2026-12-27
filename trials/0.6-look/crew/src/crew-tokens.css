@@ -1,0 +1,35 @@
+/*
+ * The crew's own colours. Everything else (background, text, borders, radius,
+ * fonts) comes from the app's shadcn/ui variables.
+ * tests/contrast.test.ts checks every pair, so change a value and run `npm test`.
+ */
+:root {
+  /* Eyes, and words on an agent's colour. */
+  --crew-ink: #16131c;
+  --crew-lead: #9271f5;
+  --crew-mechanical: #1b9e63;
+  --crew-electronics: #e2622a;
+  --crew-firmware: #3d86f0;
+  --crew-software: #1597ae;
+  --crew-brand: #e8509a;
+  --crew-packaging: #b3810f;
+  --crew-tester: #7f9413;
+
+  --crew-problem: #c8202f;
+  --crew-attention: #8f5a00;
+  --crew-good: #0d7a48;
+}
+.dark {
+  --crew-lead: #a88cff;
+  --crew-mechanical: #35c281;
+  --crew-electronics: #ff8049;
+  --crew-firmware: #5b9eff;
+  --crew-software: #35b9d0;
+  --crew-brand: #ff74b1;
+  --crew-packaging: #dba63a;
+  --crew-tester: #a9bf38;
+
+  --crew-problem: #ff7a80;
+  --crew-attention: #f2b84b;
+  --crew-good: #56cf92;
+}

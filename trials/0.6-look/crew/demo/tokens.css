@@ -1,0 +1,31 @@
+/* Stand-in for the app's shadcn/ui tokens. The app replaces this file with its own. */
+:root {
+  color-scheme: light;
+  --background: #f6f6f5;
+  --foreground: #1a1a1d;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #ebebe9;
+  --muted-foreground: #5d5d65;
+  --border: #dcdcd9;
+  --input: #8a8a90;
+  --primary: #1a1a1d;
+  --primary-foreground: #ffffff;
+  --ring: #2a66d9;
+  --radius: 0.625rem;
+  --font-sans: "Geist Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+.dark {
+  color-scheme: dark;
+  --background: #121214;
+  --foreground: #ededf0;
+  --card: #19191c;
+  --popover: #1f1f23;
+  --muted: #26262b;
+  --muted-foreground: #a2a2ab;
+  --border: #2d2d33;
+  --input: #74747e;
+  --primary: #ededf0;
+  --primary-foreground: #121214;
+  --ring: #7fb0ff;
+}
