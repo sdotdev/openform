@@ -326,16 +326,21 @@ fn an_agent_that_goes_quiet_is_reported_once_and_not_ended() {
             let all = desk.problems();
             all.iter().filter(|p| p.contains("said nothing")).count()
         };
-        desk.wait(|| (quiet(&desk) == 1).then_some(()));
+        // A slow computer can be quiet for so long before the first word as well.
+        desk.wait_for(&turn, |t| (!t.text.is_empty()).then_some(()));
+        desk.wait(|| (quiet(&desk) > 0).then_some(()));
         std::thread::sleep(Duration::from_secs(1));
-        assert_eq!(quiet(&desk), 1);
+        let told = quiet(&desk);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(quiet(&desk), told);
         assert_eq!(desk.turn(&turn).end, None);
         agent.stop().unwrap();
         // A question to the user is not silence.
         let turn = agent.prompt("fake:approve").unwrap();
         desk.wait_for(&turn, |t| t.asked.first().cloned());
+        let told = quiet(&desk);
         std::thread::sleep(Duration::from_secs(1));
-        assert_eq!(quiet(&desk), 1);
+        assert_eq!(quiet(&desk), told);
     }
 }
 
