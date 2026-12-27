@@ -23,8 +23,17 @@ it("has words for every reason and notice", () => {
     { notice: "left_out", file: "f", why: "w" },
     { notice: "kept_aside", file: "f", kept_at: "/k" },
     { notice: "copy_check_failed", why: "w" },
+    { notice: "history_repaired", kept_at: "/h", saved: 1200, lost: 1 },
+    { notice: "work_interrupted" },
+    { notice: "history_failed", why: "The disk is full. Free some space." },
   ];
   for (const said of [...reasons.map(readOnlyText), ...notices.map(noticeText)]) {
     expect(said.length).toBeGreaterThan(20);
   }
+});
+
+it("says what a repair of the history saved, and what it is known to have lost", () => {
+  const repaired = { notice: "history_repaired", kept_at: "/h", saved: 1200, lost: 1 } as const;
+  expect(noticeText(repaired)).toContain("saved 1,200 events from it, and at least 1 event could not be read");
+  expect(noticeText({ ...repaired, lost: 0 })).not.toContain("could not be read");
 });

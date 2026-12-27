@@ -3365,6 +3365,19 @@ export const replies: Reply[] = [
           {
             "notice": "copy_check_failed",
             "why": "The list of projects could not be read."
+          },
+          {
+            "notice": "history_repaired",
+            "kept_at": "/data/history/projects/x/events-1.db",
+            "saved": 1200,
+            "lost": 3
+          },
+          {
+            "notice": "work_interrupted"
+          },
+          {
+            "notice": "history_failed",
+            "why": "The disk is full, so the history could not be saved. Free some space on the disk, then try again."
           }
         ]
       }

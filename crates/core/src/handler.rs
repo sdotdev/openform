@@ -2,17 +2,21 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use openform_contracts::command::{
-    About, Answer, Command, CommandError, CommandResult, ErrorCode, Reply, Request,
+    About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
 };
-use openform_contracts::event::EVENT_SCHEMA_VERSION;
+use openform_contracts::event::{EVENT_SCHEMA_VERSION, StreamId};
 use openform_contracts::id::{CommandId, ProjectId};
 use openform_contracts::kinds::ChangedBy;
-use openform_contracts::project::{Notice, PROJECT_SCHEMA_VERSION};
+use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
+use openform_contracts::stream::Batch;
 
 use crate::error::ProjectError;
+use crate::history::{History, Mode, Stream};
+use crate::hold;
+use crate::recorder::{Histories, Recorder};
 use crate::registry::Registry;
 use crate::store::ProjectStore;
 
@@ -21,8 +25,14 @@ const REMEMBERED: usize = 64;
 
 pub struct Core {
     registry: Registry,
-    open: Mutex<HashMap<ProjectId, ProjectStore>>,
+    histories: Histories,
+    open: Mutex<HashMap<ProjectId, OpenProject>>,
     replies: Mutex<Replies>,
+}
+
+struct OpenProject {
+    store: ProjectStore,
+    recorder: Recorder,
 }
 
 #[derive(Default)]
@@ -31,20 +41,36 @@ struct Replies {
     order: VecDeque<CommandId>,
 }
 
-/// A panic in one command must not stop every later one. Each store reads its
-/// folder again before it writes, so a half-done command leaves nothing wrong.
-fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl Core {
     /// `app_data` is openform's own folder on this computer.
     pub fn new(app_data: PathBuf) -> Self {
         Self {
             registry: Registry::new(&app_data),
+            histories: Histories::new(History::new(&app_data)),
             open: Mutex::default(),
             replies: Mutex::default(),
         }
+    }
+
+    /// Hears of every new event and every piece of text on its way, in batches,
+    /// for the app and for each open project. A new listener takes the place of
+    /// the old one.
+    ///
+    /// Listen before reading events. Then nothing can be missed in between.
+    pub fn listen(&self, listener: impl Fn(Batch) + Send + Sync + 'static) {
+        self.histories.listen(Arc::new(listener));
+    }
+
+    /// The history of an open project, for work that must not happen unless it is
+    /// recorded. Ask before starting an agent and before answering an approval, and
+    /// do neither when this fails. The user can still edit the project then.
+    pub fn history_for_work(&self, id: &ProjectId) -> Result<Arc<Stream>, CommandError> {
+        let mut all = hold(&self.open);
+        let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
+        if let Access::ReadOnly { why } = store.access() {
+            return Err(ProjectError::ReadOnly(why.clone()).into());
+        }
+        Ok(recorder.for_work(&self.histories)?)
     }
 
     /// Runs a command once. A second request with the same `command_id` waits
@@ -104,12 +130,14 @@ impl Core {
                 store.read(&targets).map(Answer::Records)
             }),
             Command::MakeIndependent { project_id } => self.make_independent(&project_id),
-            Command::CloseProject { project_id } => hold(&self.open)
-                .remove(&project_id)
-                .map(|_| Answer::Done)
-                .ok_or_else(not_open),
-            Command::ReadEvents { .. }
-            | Command::Connect { .. }
+            Command::CloseProject { project_id } => {
+                let mut all = hold(&self.open);
+                let closed = all.remove(&project_id).ok_or_else(not_open)?;
+                closed.recorder.close();
+                Ok(Answer::Done)
+            }
+            Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::Connect { .. }
             | Command::StartSession { .. }
             | Command::ResumeSession { .. }
             | Command::Prompt { .. }
@@ -126,29 +154,38 @@ impl Core {
     fn open(&self, folder: &Path) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
         let real = std::fs::canonicalize(folder).ok();
-        let here = all.iter().find_map(|(id, store)| {
+        let here = all.iter().find_map(|(id, OpenProject { store, .. })| {
             let same = store.root() == folder
                 || (real.is_some() && std::fs::canonicalize(store.root()).ok() == real);
             same.then(|| id.clone())
         });
         // Opening it again here reads it afresh. Our own lock would be in the way.
-        let mut old = here.and_then(|id| all.remove_entry(&id));
-        if let Some((_, old)) = &mut old {
-            old.let_go();
+        let mut old = here.and_then(|id| all.remove(&id));
+        if let Some(old) = &mut old {
+            old.store.let_go();
         }
-        let mut opened = ProjectStore::open(folder)
+        let opened = ProjectStore::open(folder)
             .map_err(CommandError::from)
-            .and_then(|(store, notices)| self.keep(&mut all, store, notices));
-        match (&mut opened, old) {
-            (Ok(Answer::Project(view)), Some((_, mut old))) => view.notices.extend(old.untold()),
-            // A mistake in one file must not close what the user has open.
-            (Err(_), Some((id, mut old))) => {
-                old.hold_again();
-                all.insert(id, old);
-            }
-            _ => {}
+            .and_then(|(store, notices)| self.keep(&mut all, store, notices, &mut old));
+        // A mistake in one file must not close what the user has open.
+        if let Some(mut old) = old {
+            old.store.hold_again();
+            all.insert(old.store.project().manifest.id.clone(), old);
         }
         opened
+    }
+
+    fn read_events(&self, stream: &StreamId, after: u64) -> Result<Answer, CommandError> {
+        let history = match stream {
+            StreamId::App => self.histories.app()?,
+            StreamId::Project { project_id } => hold(&self.open)
+                .get_mut(project_id)
+                .ok_or_else(not_open)?
+                .recorder
+                .stream(&self.histories)?,
+        };
+        // Other commands need not wait while it reads.
+        Ok(Answer::Events(history.read(after)?))
     }
 
     fn opened(
@@ -158,14 +195,16 @@ impl Core {
     ) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
         let (store, notices) = open(folder)?;
-        self.keep(&mut all, store, notices)
+        self.keep(&mut all, store, notices, &mut None)
     }
 
+    /// Takes `old`, the same folder as it was open before, unless this fails.
     fn keep(
         &self,
-        all: &mut HashMap<ProjectId, ProjectStore>,
+        all: &mut HashMap<ProjectId, OpenProject>,
         store: ProjectStore,
         mut notices: Vec<Notice>,
+        old: &mut Option<OpenProject>,
     ) -> Result<Answer, CommandError> {
         let id = store.project().manifest.id.clone();
         if all.contains_key(&id) {
@@ -181,9 +220,29 @@ impl Core {
                 why: error.to_string(),
             }),
         }
-        let view = store.view(notices);
-        all.insert(id, store);
-        Ok(Answer::Project(Box::new(view)))
+        let mode = match store.access() {
+            Access::ReadWrite => Mode::Write,
+            Access::ReadOnly { .. } => Mode::Read,
+        };
+        let old = old.take().map(|mut old| {
+            notices.extend(old.store.untold());
+            old.recorder
+        });
+        let now = store.revisions();
+        let recorder = match old {
+            // Whatever works in this project goes on with the same history.
+            Some(mut recorder) if recorder.suits(&id, mode) => {
+                recorder.changed(&self.histories, now, vec![]);
+                recorder
+            }
+            old => {
+                if let Some(old) = old {
+                    old.close();
+                }
+                Recorder::new(&self.histories, id.clone(), mode, now)
+            }
+        };
+        Ok(insert(all, id, store, recorder, notices))
     }
 
     fn with(
@@ -192,12 +251,29 @@ impl Core {
         act: impl FnOnce(&mut ProjectStore) -> Result<Answer, ProjectError>,
     ) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
-        Ok(act(all.get_mut(id).ok_or_else(not_open)?)?)
+        let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
+        let mut result = act(store);
+        // Also when it was refused, because it may have noticed someone else's work.
+        let by_user = match &result {
+            Ok(Answer::Changed(changed)) => changed.changes.clone(),
+            _ => vec![],
+        };
+        // Another window may have taken over, and then it does the recording.
+        if *store.access() == Access::ReadWrite {
+            recorder.changed(&self.histories, store.revisions(), by_user);
+        }
+        if let Ok(
+            Answer::Changed(Changed { notices, .. }) | Answer::Records(Read { notices, .. }),
+        ) = &mut result
+        {
+            notices.extend(recorder.untold());
+        }
+        Ok(result?)
     }
 
     fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
-        let store = all.get_mut(old).ok_or_else(not_open)?;
+        let store = &mut all.get_mut(old).ok_or_else(not_open)?.store;
         let new = store.make_independent()?;
         let notices = match self.registry.renamed(old, &new, store.root()) {
             Ok(()) => vec![],
@@ -205,12 +281,24 @@ impl Core {
                 why: error.to_string(),
             }],
         };
-        let view = store.view(notices);
-        if let Some(store) = all.remove(old) {
-            all.insert(new, store);
-        }
-        Ok(Answer::Project(Box::new(view)))
+        let OpenProject { store, recorder } = all.remove(old).ok_or_else(not_open)?;
+        recorder.close();
+        let recorder = Recorder::new(&self.histories, new.clone(), Mode::Write, store.revisions());
+        Ok(insert(&mut all, new, store, recorder, notices))
     }
+}
+
+fn insert(
+    all: &mut HashMap<ProjectId, OpenProject>,
+    id: ProjectId,
+    store: ProjectStore,
+    mut recorder: Recorder,
+    mut notices: Vec<Notice>,
+) -> Answer {
+    notices.extend(recorder.untold());
+    let view = store.view(notices);
+    all.insert(id, OpenProject { store, recorder });
+    Answer::Project(Box::new(view))
 }
 
 /// Only a full path means the same thing in every window.
@@ -480,11 +568,14 @@ mod tests {
         fs::write(data.join("projects.json"), "{ half").unwrap();
         let arm = dir.path().join("arm");
         assert_eq!(opened(&Core::new(data), create(&arm)).notices, []);
-        // Where the list should be, there is a file.
+        // Where openform's own folder should be, there is a file.
         fs::write(dir.path().join("file"), "").unwrap();
         let notices = opened(&Core::new(dir.path().join("file")), open(&arm)).notices;
         assert!(
-            matches!(&notices[..], [Notice::CopyCheckFailed { .. }]),
+            matches!(
+                &notices[..],
+                [Notice::CopyCheckFailed { .. }, Notice::HistoryFailed { .. }]
+            ),
             "{notices:?}"
         );
     }

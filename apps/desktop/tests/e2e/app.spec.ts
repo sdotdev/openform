@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { type Core, fakeCore, sent } from "./fake-core";
+import { type Core, fakeCore, type Switches, sent } from "./fake-core";
 
 async function start(page: Page, core: Core = {}) {
   await fakeCore(page, core);
@@ -68,7 +68,7 @@ test("a core that keeps no events shows nothing about agents", async ({ page }) 
 });
 
 test("the agent map loads when first shown, and leaves the page when hidden", async ({ page }) => {
-  await start(page, { events: true });
+  await start(page, { events: "all" });
   await create(page);
   await expect(page.getByRole("tab", { name: "Agents" })).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
@@ -79,6 +79,20 @@ test("the agent map loads when first shown, and leaves the page when hidden", as
   expect(await loaded(page, "AgentsPanel-")).toBe(true);
   await command(page, "Show Tasks");
   await expect(page.locator(".react-flow")).toHaveCount(0);
+});
+
+test("agents appear as their events arrive, without asking again", async ({ page }) => {
+  await start(page, { events: "live" });
+  await create(page);
+  await command(page, "Show Agents");
+  await expect(page.getByText("No agent has worked on this project yet.")).toBeVisible();
+  const asked = async () => (await sent(page, "read_events")).length;
+  const before = await asked();
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(() => (window as unknown as { fake: Switches }).fake.happen());
+  await expect(page.getByRole("button", { name: "Map" })).toBeVisible();
+  await expect(page.getByText("No agent has worked on this project yet.")).toHaveCount(0);
+  expect(await asked()).toBe(before);
 });
 
 test("the palette moves focus to the panel it shows, and hands it back when dismissed", async ({ page }) => {
@@ -134,7 +148,7 @@ test("a read-only project says why, and cannot be typed in", async ({ page }) =>
 for (const theme of ["dark", "light"] as const) {
   test(`every screen passes the automated WCAG 2.2 AA rules in the ${theme} theme`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await start(page, { events: true });
+    await start(page, { events: "all" });
     await command(page, `Use ${theme} theme`);
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
     await accessible(page);
@@ -161,7 +175,7 @@ test("the settings window passes the automated rules", async ({ page }) => {
 });
 
 test("a narrow panel gets the list of agents, and the map is one press away", async ({ page }) => {
-  await start(page, { events: true });
+  await start(page, { events: "all" });
   await create(page);
   await command(page, "Show Agents");
   await expect(page.getByRole("region", { name: "Agent list" })).toBeVisible();
@@ -249,7 +263,7 @@ test("in a very small window the panels keep their room and settings can be reac
 
 test("no divider draws over Settings, and a narrow agent list is not cut off", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
-  await start(page, { events: true });
+  await start(page, { events: "all" });
   await create(page);
   await command(page, "Show Agents");
   const list = page.getByRole("region", { name: "Agent list" });

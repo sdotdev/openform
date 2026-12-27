@@ -259,14 +259,22 @@ impl ProjectStore {
         &self.project
     }
 
+    pub fn access(&self) -> &Access {
+        &self.access
+    }
+
+    /// Every record there is, at its revision.
+    pub fn revisions(&self) -> Vec<RecordChange> {
+        self.records
+            .iter()
+            .map(|(target, now)| at(target, Some(now)))
+            .collect()
+    }
+
     pub fn view(&self, notices: Vec<Notice>) -> OpenedProject {
         OpenedProject {
             project: self.project.clone(),
-            revisions: self
-                .records
-                .iter()
-                .map(|(target, now)| at(target, Some(now)))
-                .collect(),
+            revisions: self.revisions(),
             folder: self.root.display().to_string(),
             access: self.access.clone(),
             notices,
