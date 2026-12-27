@@ -11,6 +11,7 @@
 
 mod desk;
 
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,6 +19,7 @@ use std::thread;
 use std::time::Duration;
 
 use openform_adapters::{Limits, Provider};
+use openform_contracts::id::TurnId;
 use openform_contracts::kinds::{
     ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome, TurnOutcome,
 };
@@ -26,7 +28,7 @@ use openform_processes::Environment;
 use serde_json::{Value, json};
 
 use desk::model::{self, Model};
-use desk::{Agent, Desk, Real, Wanted, provider};
+use desk::{Agent, Desk, Real, Seen, Wanted, provider};
 
 const BOTH: [Protocol; 2] = [Protocol::Codex, Protocol::Acp];
 
@@ -111,6 +113,8 @@ impl Place {
         for (name, place) in [
             ("HOME", ""),
             ("USERPROFILE", ""),
+            // On Windows it does not go by the two above.
+            ("CODEX_HOME", ".codex"),
             ("XDG_CONFIG_HOME", ".config"),
             ("XDG_DATA_HOME", ".local/share"),
             ("XDG_CACHE_HOME", ".cache"),
@@ -161,11 +165,7 @@ impl Place {
 }
 
 /// Takes one step, and waits for the question about it.
-fn asked(
-    place: &Place,
-    agent: &Agent,
-    step: &Value,
-) -> (openform_contracts::id::TurnId, ApprovalRequested) {
+fn asked(place: &Place, agent: &Agent, step: &Value) -> (TurnId, ApprovalRequested) {
     let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
     let asked = place.desk.wait_for(&turn, |seen| {
         assert!(
@@ -177,6 +177,28 @@ fn asked(
         seen.asked.first().cloned()
     });
     (turn, asked)
+}
+
+/// Waits, and allows what is asked after the first question. Where Codex's sandbox
+/// does not work, as on GitHub's Ubuntu, it asks to run the command without it.
+fn allowing<T>(
+    place: &Place,
+    agent: &Agent,
+    turn: &TurnId,
+    find: impl Fn(&Seen) -> Option<T>,
+) -> T {
+    let answered = Cell::new(1);
+    place.desk.wait_for(turn, |seen| {
+        if let Some(question) = seen.asked.get(answered.get()) {
+            let extra = question.details.extra_access.as_ref().unwrap();
+            assert!(extra[0].contains("outside"), "{extra:?}");
+            answered.set(answered.get() + 1);
+            agent
+                .answer(&question.approval_id, Decision::AllowOnce)
+                .unwrap();
+        }
+        find(seen)
+    })
 }
 
 /// The most important promise: a question arrives, and nothing happens before it
@@ -209,9 +231,9 @@ fn every_action_waits_for_an_answer() {
                 let what = step["run"].as_str().or(file).unwrap();
                 assert!(shown.contains(what), "{shown}");
                 agent.answer(&question.approval_id, decision).unwrap();
-                let seen = place
-                    .desk
-                    .wait_for(&turn, |seen| seen.end.is_some().then(|| seen.tools.clone()));
+                let seen = allowing(&place, &agent, &turn, |seen| {
+                    seen.end.is_some().then(|| seen.tools.clone())
+                });
                 let allowed = decision == Decision::AllowOnce;
                 let outcome = if allowed {
                     ToolOutcome::Completed
@@ -245,9 +267,9 @@ fn stop_ends_a_command_and_keeps_the_session() {
         agent
             .answer(&question.approval_id, Decision::AllowOnce)
             .unwrap();
-        place
-            .desk
-            .wait(|| place.desk.has("begun.txt").then_some(()));
+        allowing(&place, &agent, &turn, |_| {
+            place.desk.has("begun.txt").then_some(())
+        });
         agent.stop().unwrap();
         let seen = place.desk.turn(&turn);
         let end = seen.end.unwrap();
@@ -459,7 +481,7 @@ fn a_project_can_make_codex_neither_run_nor_allow_anything() {
         agent
             .answer(&question.approval_id, Decision::AllowOnce)
             .unwrap();
-        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        allowing(&place, &agent, &turn, |seen| seen.end.clone());
         thread::sleep(Duration::from_secs(1));
         agent.close();
         for ran in ["mcp-ran", "notify-ran", "hook-ran"] {

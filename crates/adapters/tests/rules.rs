@@ -509,6 +509,27 @@ fn a_tool_that_turns_out_to_be_a_command_has_to_ask() {
 }
 
 #[test]
+fn a_command_that_failed_without_asking_ends_the_agent_if_it_ran() {
+    for (output, ran) in [
+        (json!({ "exit_code": 1 }), true),
+        (json!({ "metadata": { "exit": 1 } }), true),
+        // Its own rules said no, or it was cut off.
+        (json!({ "metadata": { "exit": null } }), false),
+        (json!("denied"), false),
+    ] {
+        let mut talk = Talk::ready(OPENCODE);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        let ended = talk.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+            "status": "failed", "rawOutput": output,
+        }));
+        assert_eq!(ended_program(&ended), ran, "{output}");
+        assert_eq!(tools(&ended), [("c1".into(), ToolOutcome::Failed)]);
+    }
+}
+
+#[test]
 fn a_tool_is_suspected_only_when_nothing_is_being_asked() {
     for provider in [CODEX, OPENCODE] {
         let mut talk = Talk::ready(provider);
@@ -572,6 +593,21 @@ fn a_lasting_permission_is_never_offered() {
     assert_eq!(asked.choices, [Decision::Refuse]);
     talk.answer(&asked, Decision::Refuse).unwrap();
     assert!(talk.was_turned_down("q1"));
+}
+
+/// Codex asks for the same command again when its sandbox fails.
+#[test]
+fn leaving_the_sandbox_is_shown() {
+    let mut talk = Talk::ready(CODEX);
+    talk.prompt("t1");
+    talk.starts("t1", "c1");
+    let first = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+    assert_eq!(first.details.extra_access, None);
+    talk.answer(&first, Decision::AllowOnce).unwrap();
+    let retry = json!({ "approvalId": "sandbox-retry:1" });
+    let second = question(&talk.asks("t1", "c1", "q2", &retry)).unwrap();
+    let extra = second.details.extra_access.unwrap();
+    assert!(extra[0].contains("outside Codex's sandbox"), "{extra:?}");
 }
 
 #[test]

@@ -17,6 +17,7 @@ One program holds one session. Sharing one would save memory (OpenCode uses abou
 - **Asking is forced at every start,** over the user's own settings and the project's. Codex reads its settings back, and a looser answer means that it is not used. OpenCode does not, so its asking counts as unproven, and the user has to agree to that first (0010).
 - **A tool that acts without asking ends the agent.** The proof is its output or its result, or that it says it works for 5 seconds without a question. The user is told what it did.
 - **Only what the agent offers is offered,** and never a yes that its program keeps for good, such as Codex's "always allow commands like this".
+- **Leaving Codex's sandbox is shown as wider access.** On some computers its sandbox cannot start, Ubuntu 24.04 among them unless it is set up for it. Codex then asks for each command a second time, to run it without.
 - **An approval that is unreadable, or too long to show whole, is refused.**
 - **Stop is not believed.** Questions are withdrawn first. When a tool was at work, or the turn does not end in 10 seconds, the whole program is ended and its session opened again. No prompt is sent then.
 - **Late messages change nothing.** Whatever belongs to another session, an earlier turn or a finished tool is noted and passed over, and a late question is refused.

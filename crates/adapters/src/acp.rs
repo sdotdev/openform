@@ -113,6 +113,16 @@ fn command_in(input: &Json) -> Option<String> {
     }
 }
 
+/// Only a command that ran has an exit code. ACP has no field for it, so this
+/// knows the names that agents use.
+fn has_exit_code(output: &Json) -> bool {
+    [output, &output["metadata"]].iter().any(|place| {
+        ["exit", "exit_code", "exitCode"]
+            .iter()
+            .any(|name| place[*name].is_number())
+    })
+}
+
 /// ACP sends the text before and after, not a diff.
 fn diff(content: &Json) -> FileChange {
     let mut diff = String::new();
@@ -415,8 +425,9 @@ impl Acp {
             "failed" => {
                 self.tools.remove(call);
                 let why = Some(said).filter(|s| !s.is_empty());
-                self.turn
-                    .tool_ended(call, Said::Failed { ran: false }, None, why);
+                // Without a sign that it ran, the program itself may have said no.
+                let ran = has_exit_code(&update["rawOutput"]);
+                self.turn.tool_ended(call, Said::Failed { ran }, None, why);
             }
             _ => {}
         }

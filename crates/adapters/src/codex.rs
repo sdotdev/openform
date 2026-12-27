@@ -567,7 +567,19 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
         let protocol = network["protocol"].as_str().unwrap_or("unknown");
         vec![format!("{protocol}://{host}")]
     });
-    let extra = &params["additionalPermissions"];
+    let permissions = &params["additionalPermissions"];
+    let mut extra = vec![];
+    // Where Codex's sandbox does not work, it asks for the same command again.
+    // Nothing else in the question would show that this yes means much more.
+    if text(params, "approvalId").starts_with("sandbox-retry") {
+        extra.push(
+            "Run it outside Codex's sandbox, where it can change any of your files and use the network"
+                .into(),
+        );
+    }
+    if !permissions.is_null() {
+        extra.push(format!("More permissions: {permissions}"));
+    }
     let title = match (&hosts, &command) {
         (Some(hosts), _) => format!("Connect to {}", hosts.join(", ")),
         (None, Some(command)) => command.clone(),
@@ -579,7 +591,7 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
         reason: owned(&params["reason"]),
         hosts,
         files: None,
-        extra_access: (!extra.is_null()).then(|| vec![format!("More permissions: {extra}")]),
+        extra_access: (!extra.is_empty()).then_some(extra),
         raw: params.clone(),
         raw_left_out_bytes: None,
     };
