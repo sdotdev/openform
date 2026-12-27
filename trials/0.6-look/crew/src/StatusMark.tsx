@@ -1,0 +1,15 @@
+import { Check, CircleDashed, Circle, Hand, Loader, OctagonPause, X } from "lucide-react";
+import { statusLabel, type AgentStatus } from "./events.ts";
+
+const icons = { ready: Circle, queued: CircleDashed, working: Loader, waiting: Hand, blocked: OctagonPause, done: Check, failed: X };
+
+/** Status as an icon and a word. Colour only repeats what they say. */
+export function StatusMark({ status, wordless = false }: { status: AgentStatus; wordless?: boolean }) {
+  const Icon = icons[status];
+  return (
+    <span className="crew-status" data-status={status}>
+      <Icon aria-hidden size={14} strokeWidth={2.4} />
+      <span className={wordless ? "crew-sr" : undefined}>{statusLabel[status]}</span>
+    </span>
+  );
+}
