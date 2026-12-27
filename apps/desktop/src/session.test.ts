@@ -1,6 +1,7 @@
 import type { Command, CommandError, Reply } from "@openform/contracts";
 import { replies } from "@openform/contracts/samples";
 import { describe, expect, it } from "vitest";
+import type { DraftStore, Drafts } from "./drafts";
 import { Session } from "./session";
 
 type Answer = Extract<Reply, { result: "done" }>["answer"];
@@ -168,7 +169,8 @@ describe("a requirement added by hand", () => {
   it("is written as a new record, and the project is read again", async () => {
     const { session, asked } = fake(opened("", "r1"), changed("r2"), opened("", "r1"));
     await session.open("/arm");
-    expect(await session.addRequirement("Lifts 200 g", "should")).toBe(true);
+    session.typeRequirement({ text: "Lifts 200 g", priority: "should" });
+    expect(await session.addRequirement()).toBe(true);
     const [, write, read] = asked;
     expect(write?.command === "change_project" && write.args.edits[0]).toMatchObject({
       edit: "write",
@@ -181,11 +183,13 @@ describe("a requirement added by hand", () => {
   it("says why when it is refused, and is not written in a read-only project", async () => {
     const { session, asked } = fake(opened("", "r1"), failed);
     await session.open("/arm");
-    expect(await session.addRequirement("Lifts", "must")).toBe(false);
-    expect(session.getState().error?.code).toBe("disk_full");
+    session.typeRequirement({ text: "Lifts" });
+    expect(await session.addRequirement()).toBe(false);
+    expect(session.getState().requirement.problem?.code).toBe("disk_full");
     const locked = fake(opened("", "r1", "read_only"));
     await locked.session.open("/arm");
-    expect(await locked.session.addRequirement("Lifts", "must")).toBe(false);
+    locked.session.typeRequirement({ text: "Lifts" });
+    expect(await locked.session.addRequirement()).toBe(false);
     expect(locked.asked).toHaveLength(1);
     expect(asked).toHaveLength(2);
   });
@@ -248,5 +252,134 @@ describe("work that overlaps", () => {
     const allowed = session.mayClose();
     asked[2]?.answer(changed("r2"));
     expect(await allowed).toBe(true);
+  });
+});
+
+const notice = (file: string) => ({ notice: "left_out", file, why: "a copy" }) as const;
+
+function withNotice(result: CommandResult, file: string): CommandResult {
+  if (result.result !== "done") return result;
+  const value = (result.answer as { value: { notices: unknown[] } }).value;
+  value.notices = [notice(file)];
+  return result;
+}
+
+function memory(): DraftStore & { kept: Map<string, Drafts> } {
+  const kept = new Map<string, Drafts>();
+  return {
+    kept,
+    read: (id) => structuredClone(kept.get(id) ?? { kept: [] }),
+    write: (id, drafts) => void kept.set(id, structuredClone(drafts)),
+  };
+}
+
+describe("after the second review", () => {
+  it("reads again, and does not give a copy an id twice", async () => {
+    const { session, asked } = await openedDeferred();
+    const work = session.makeIndependent();
+    session.type("B");
+    const save = session.save();
+    asked[2]?.answer(changed("r2"));
+    await save;
+    asked[1]?.answer(withNotice(opened("A", "r1"), "first.json"));
+    await settle();
+    expect(asked[3]?.command.command).toBe("open_project");
+    asked[3]?.answer(opened("B", "r2"));
+    await work;
+    expect(session.getState().notices).toEqual([notice("first.json")]);
+  });
+
+  it("keeps what the reply to an added requirement told", async () => {
+    const { session } = fake(opened("", "r1"), withNotice(changed("r2"), "kept.json"), opened("", "r1"));
+    await session.open("/arm");
+    session.typeRequirement({ text: "Lifts" });
+    await session.addRequirement();
+    expect(session.getState().notices).toEqual([notice("kept.json")]);
+  });
+
+  it("stops saying text is unsaved once it is saved", async () => {
+    const { session } = fake(opened("", "r1"), failed, changed("r2"));
+    await session.open("/arm");
+    session.type("B");
+    expect(await session.mayClose()).toBe(false);
+    await session.save();
+    expect(session.getState().error).toBeUndefined();
+  });
+
+  it("refuses to close over a half typed requirement", async () => {
+    const { session, asked } = fake(opened("", "r1"));
+    await session.open("/arm");
+    session.typeRequirement({ text: "Lif" });
+    expect(await session.close()).toBe(false);
+    expect(session.getState()).toMatchObject({ refusedBy: "requirements", busy: undefined });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("locks the editor while the window closes", async () => {
+    const { session } = fake(opened("", "r1"));
+    await session.open("/arm");
+    expect(await session.mayClose()).toBe(true);
+    session.type("too late");
+    session.typeRequirement({ text: "too late" });
+    expect(session.getState()).toMatchObject({ brief: { text: "" }, requirement: { text: "" } });
+  });
+
+  it("uses the same id when an add is tried again, and adds nothing twice", async () => {
+    const { session, asked, answers } = fake(opened("", "r1"), failed);
+    await session.open("/arm");
+    session.typeRequirement({ text: "Lifts" });
+    await session.addRequirement();
+    const first = asked[1];
+    if (first?.command !== "change_project" || first.args.edits[0]?.edit !== "write") throw new Error("no write");
+    const record = first.args.edits[0].record;
+    if (record.record !== "requirement") throw new Error("no requirement");
+    const arrived: CommandResult = {
+      result: "failed",
+      error: {
+        code: "conflict",
+        message: "It changed.",
+        next_step: "Read it again.",
+        conflicts: [{ target: { record: "requirement", id: record.value.id }, now: { record, revision: "q1" } }],
+      },
+    };
+    answers.push(arrived, opened("", "r1"));
+    expect(await session.addRequirement()).toBe(true);
+    expect(asked.map((c) => c.command)).toEqual(["open_project", "change_project", "change_project", "open_project"]);
+    expect(JSON.stringify(asked[2])).toContain(record.value.id);
+  });
+
+  it("keeps typed text as a draft until the core has saved it, and offers it without applying it", async () => {
+    const store = memory();
+    const replies = [opened("disk", "r1"), changed("r2")];
+    const make = () =>
+      new Session(async () => {
+        const next = replies.shift();
+        if (!next) throw new Error("nothing left");
+        return { command_id: "c", ...next };
+      }, store);
+    const first = make();
+    await first.open("/arm");
+    const id = first.getState().opened?.project.manifest.id ?? "";
+    first.type("typed");
+    expect(store.kept.get(id)?.live).toEqual({ text: "typed", revision: "r1" });
+    await first.save();
+    expect(store.kept.get(id)?.live).toBeUndefined();
+
+    first.type("typed, then the power went");
+    replies.push(opened("typed", "r2"));
+    const second = make();
+    await second.open("/arm");
+    expect(second.getState()).toMatchObject({
+      brief: { text: "typed", saved: "typed" },
+      offered: { text: "typed, then the power went" },
+    });
+    // Typing something else does not write over the draft that waits.
+    second.type("new words");
+    expect(store.kept.get(id)?.kept.map((d) => d.text)).toEqual(["typed, then the power went"]);
+    second.takeDraft();
+    expect(second.getState().brief.text).toBe("typed, then the power went");
+    expect(second.getState().offered?.text).toBe("new words");
+    second.dropDraft();
+    expect(second.getState().offered).toBeUndefined();
   });
 });

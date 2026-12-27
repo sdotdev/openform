@@ -30,3 +30,50 @@
 [id^="panel-"]:focus-visible {
   outline-offset: -2px;
 }
+
+/* The crew's table wants 760px. In a narrower panel each agent becomes a block,
+   so that nothing is cut off at the side. */
+#panel-agents {
+  container-type: inline-size;
+}
+@container (max-width: 783px) {
+  #panel-agents .crew-list table {
+    display: block;
+    min-width: 0;
+  }
+  #panel-agents .crew-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #panel-agents .crew-list tbody {
+    display: block;
+  }
+  #panel-agents .crew-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid var(--border);
+  }
+  #panel-agents .crew-list tbody :is(th, td) {
+    grid-column: 1 / -1;
+    border: 0;
+    padding-block: 4px;
+  }
+  #panel-agents .crew-list tbody th {
+    grid-column: 1;
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(1) {
+    grid-column: 2;
+    align-self: center;
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(3)::before {
+    content: "Task: ";
+    color: var(--muted-foreground);
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(4)::before {
+    content: "Handed over: ";
+    color: var(--muted-foreground);
+  }
+}

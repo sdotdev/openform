@@ -246,3 +246,24 @@ test("in a very small window the panels keep their room and settings can be reac
   await reset.focus();
   await expect(reset).toBeInViewport();
 });
+
+test("no divider draws over Settings, and a narrow agent list is not cut off", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await start(page, { events: true });
+  await create(page);
+  await command(page, "Show Agents");
+  const list = page.getByRole("region", { name: "Agent list" });
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // Down the whole of a divider, what is on top is the window over it, never the divider.
+  const over = await page.evaluate(() =>
+    [...document.querySelectorAll(".dv-sash")].filter((sash) => {
+      const at = sash.getBoundingClientRect();
+      const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+      return top === sash;
+    }),
+  );
+  expect(over).toHaveLength(0);
+});

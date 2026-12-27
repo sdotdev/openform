@@ -98,3 +98,54 @@ test("a refused close shows the Brief and why, though it was behind another tab"
   await expect(page.getByText("The project stayed open")).toBeVisible();
   await expect(brief(page)).toHaveValue("Held back");
 });
+
+/** What a crash, a forced quit or a shutdown leaves: the page gone, without a word. */
+async function endAndOpenAgain(page: Page) {
+  await page.reload();
+  await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+}
+
+test("text that never reached the disk is offered again, and not applied unasked", async ({ page }) => {
+  await start(page, { diskFull: true });
+  await brief(page).fill("Only in the window");
+  await endAndOpenAgain(page);
+  await expect(page.getByText("was never saved")).toBeVisible();
+  await expect(brief(page)).not.toHaveValue("Only in the window");
+  await page.getByRole("button", { name: "Use this text" }).press("Enter");
+  await expect(brief(page)).toHaveValue("Only in the window");
+});
+
+const toTasks = async (page: Page, command: string) => {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill(command);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
+test("a half typed requirement outlives its tab and a crash, and holds the window open", async ({ page }) => {
+  await start(page);
+  await page.getByLabel("New requirement").fill("Folds fl");
+  await toTasks(page, "Show Tasks");
+  await expect(page.locator("#panel-tasks")).toBeFocused();
+  await toTasks(page, "Stack this panel");
+  await toTasks(page, "Show Requirements");
+  await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
+  await closeWindow(page);
+  await expect.poll(() => answers(page)).toEqual([false]);
+  await endAndOpenAgain(page);
+  await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
+});
+
+test("a failed save says so while the Brief is behind another tab", async ({ page }) => {
+  await start(page, { diskFull: true });
+  await toTasks(page, "Show Tasks");
+  await expect(page.locator("#panel-tasks")).toBeFocused();
+  await toTasks(page, "Stack this panel");
+  await toTasks(page, "Show Brief");
+  await brief(page).fill("Full disk");
+  await toTasks(page, "Show Tasks");
+  await expect(page.getByText("The brief is not saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Show the Brief" }).press("Enter");
+  await expect(brief(page)).toHaveValue("Full disk");
+});

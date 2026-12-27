@@ -9,7 +9,9 @@ export function CopyText({ text, field }: { text: string; field: string }) {
       await navigator.clipboard.writeText(text);
       setSaid("Copied.");
     } catch {
-      (document.getElementById(field) as HTMLTextAreaElement | null)?.select();
+      const found = document.getElementById(field);
+      if (found instanceof HTMLTextAreaElement || found instanceof HTMLInputElement) found.select();
+      else if (found) getSelection()?.selectAllChildren(found);
       setSaid("The text is selected. Press Ctrl+C, or Cmd+C on a Mac.");
     }
   };

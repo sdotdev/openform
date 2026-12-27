@@ -34,9 +34,9 @@ export function Workspace({
   // A refused close must show why, though the Brief may be behind another tab.
   const seen = useRef(state.refused);
   useEffect(() => {
-    if (state.refused > seen.current && dock.current) show(dock.current, "brief");
+    if (state.refused > seen.current && dock.current) show(dock.current, state.refusedBy);
     seen.current = state.refused;
-  }, [state.refused]);
+  }, [state.refused, state.refusedBy]);
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
@@ -68,6 +68,15 @@ export function Workspace({
         </div>
         <div className="px-3 empty:hidden">
           <Problem error={state.error} />
+          {/* Said here too, because the Brief may be behind another tab. */}
+          {(state.brief.problem || state.brief.theirs) && (
+            <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-status-warn">
+              The brief is not saved.
+              <Button variant="outline" size="sm" onClick={() => dock.current && show(dock.current, "brief")}>
+                Show the Brief
+              </Button>
+            </p>
+          )}
         </div>
         <div aria-live="polite" className="shrink-0">
           {state.notices.length > 0 && (
@@ -96,7 +105,7 @@ export function Workspace({
           )}
         </div>
         {/* In a very small window the page scrolls, rather than the panels vanishing. */}
-        <div className="min-h-48 flex-1">
+        <div className="isolate min-h-48 flex-1">
           {crew.known ? (
             <CrewContext.Provider value={crew.feed}>
               <DockviewReact

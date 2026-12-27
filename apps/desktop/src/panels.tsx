@@ -63,6 +63,24 @@ function BriefPanel() {
           </p>
         </div>
         <Problem error={brief.problem} />
+        {state.offered && (
+          <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
+            <p>Text typed here earlier was never saved. It has not been put in the brief.</p>
+            <pre
+              id="draft"
+              className="my-2 max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+            >
+              {state.offered.text || "(empty)"}
+            </pre>
+            <div className="flex flex-wrap gap-2">
+              {!readOnly && <Button onClick={() => session.takeDraft()}>Use this text</Button>}
+              <CopyText text={state.offered.text} field="draft" />
+              <Button variant="outline" onClick={() => session.dropDraft()}>
+                Throw this text away
+              </Button>
+            </div>
+          </div>
+        )}
         {unsaved && stuck && (
           <div className="flex flex-wrap gap-2">
             {brief.problem && !readOnly && <Button onClick={() => void session.save()}>Try saving again</Button>}
@@ -131,29 +149,39 @@ function PartsPanel() {
 const priority = { must: "Must", should: "Should", could: "Could" } as const;
 
 function AddRequirement() {
-  const { session, state } = useProject();
-  const [text, setText] = useState("");
-  const [must, setMust] = useState<Priority>("must");
+  const { session, state, opened } = useProject();
+  const { requirement } = state;
+  const readOnly = opened.access.mode === "read_only";
+  const locked = state.busy === CLOSING;
   return (
     <form
       aria-label="Add a requirement"
       className="mt-3 flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (text.trim()) void session.addRequirement(text.trim(), must).then((added) => added && setText(""));
+        void session.addRequirement();
       }}
     >
+      <Problem error={requirement.problem} />
       <div className="grid min-w-40 flex-1 gap-1.5">
         <Label htmlFor="requirement">New requirement</Label>
-        <Input id="requirement" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" required />
+        <Input
+          id="requirement"
+          value={requirement.text}
+          readOnly={readOnly || locked}
+          onChange={(e) => session.typeRequirement({ text: e.target.value })}
+          autoComplete="off"
+          required
+        />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="priority">Priority</Label>
         <select
           id="priority"
           className="h-8 rounded-lg border border-input bg-background px-2"
-          value={must}
-          onChange={(e) => setMust(e.target.value as Priority)}
+          value={requirement.priority}
+          disabled={readOnly || locked}
+          onChange={(e) => session.typeRequirement({ priority: e.target.value as Priority })}
         >
           {Object.entries(priority).map(([value, word]) => (
             <option key={value} value={value}>
@@ -162,15 +190,26 @@ function AddRequirement() {
           ))}
         </select>
       </div>
-      <Button type="submit" disabled={state.busy !== undefined}>
-        Add
-      </Button>
+      {!readOnly && (
+        <Button type="submit" disabled={state.busy !== undefined || requirement.adding}>
+          Add
+        </Button>
+      )}
+      {requirement.text && (
+        <>
+          {(readOnly || requirement.problem) && <CopyText text={requirement.text} field="requirement" />}
+          <Button type="button" variant="ghost" onClick={() => session.discardRequirement()}>
+            Discard
+          </Button>
+          <span className="w-full text-muted-foreground">Not added yet.</span>
+        </>
+      )}
     </form>
   );
 }
 
 function RequirementsPanel() {
-  const { opened } = useProject();
+  const { opened, state } = useProject();
   const { requirements } = opened.project;
   const readOnly = opened.access.mode === "read_only";
   return (
@@ -187,7 +226,7 @@ function RequirementsPanel() {
           ))}
         </ul>
       )}
-      {!readOnly && <AddRequirement />}
+      {(!readOnly || state.requirement.text !== "") && <AddRequirement />}
     </Panel>
   );
 }

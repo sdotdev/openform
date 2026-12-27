@@ -1,15 +1,7 @@
 // The one open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
-import type {
-  Command,
-  CommandError,
-  Notice,
-  OpenedProject,
-  Priority,
-  RecordChange,
-  Reply,
-  Revision,
-} from "@openform/contracts";
+import type { Command, CommandError, Notice, OpenedProject, RecordChange, Reply, Revision } from "@openform/contracts";
+import { type BriefDraft, type DraftStore, localDrafts, type NewRequirement } from "./drafts";
 
 export interface Brief {
   /** What is in the editor. */
@@ -31,8 +23,14 @@ export interface SessionState {
   error: CommandError | undefined;
   /** Counts the times a close was refused, so that the screen can show why. */
   refused: number;
+  /** Which panel holds the text that stopped a close. */
+  refusedBy: "brief" | "requirements";
   notices: Notice[];
   brief: Brief;
+  /** Text from an earlier window that never reached the disk. Never put there unasked. */
+  offered: BriefDraft | undefined;
+  /** The requirement being typed. */
+  requirement: NewRequirement & { adding: boolean; problem: CommandError | undefined };
 }
 
 export type Ask = (command: Command) => Promise<Reply>;
@@ -46,13 +44,18 @@ const emptyBrief: Brief = {
   problem: undefined,
 };
 
+const noRequirement = { id: undefined, text: "", priority: "must", adding: false, problem: undefined } as const;
+
 const start: SessionState = {
   opened: undefined,
   busy: undefined,
   error: undefined,
   refused: 0,
+  refusedBy: "brief",
   notices: [],
   brief: emptyBrief,
+  offered: undefined,
+  requirement: noRequirement,
 };
 
 const strange: CommandError = {
@@ -71,8 +74,8 @@ const withNew = (have: Notice[], more: Notice[]) => {
 
 const notClosed: CommandError = {
   code: "invalid",
-  message: "The project stayed open, because the brief has text that is not saved.",
-  next_step: "In the Brief panel, save it, choose which text to keep, or copy and discard it.",
+  message: "The project stayed open, because there is typed text that is not saved.",
+  next_step: "Save it or add it, choose which text to keep, or copy and discard it.",
 };
 
 /** What `busy` says while a project closes. */
@@ -80,9 +83,8 @@ export const CLOSING = "Closing…";
 
 const notSaved: CommandError = {
   code: "invalid",
-  message: "The window stayed open, because the brief has text that is not saved.",
-  next_step:
-    "In the Brief panel, save it, choose which text to keep, or copy and discard it. Then close the window again.",
+  message: "The window stayed open, because there is typed text that is not saved.",
+  next_step: "Save it or add it, choose which text to keep, or copy and discard it. Then close the window again.",
 };
 export class Session {
   #state = start;
@@ -91,8 +93,13 @@ export class Session {
   /** Texts sent whose replies have not come. One that comes back from the core is ours. */
   #sent = new Set<string>();
   #saving: Promise<void> | undefined;
+  /** Drafts of the open project that wait for the user to pick. */
+  #kept: BriefDraft[] = [];
 
-  constructor(readonly ask: Ask) {}
+  constructor(
+    readonly ask: Ask,
+    readonly drafts: DraftStore = localDrafts,
+  ) {}
 
   getState = () => this.#state;
 
@@ -104,7 +111,26 @@ export class Session {
   };
 
   #set(change: Partial<SessionState>) {
+    const before = this.#projectId;
     this.#state = { ...this.#state, ...change };
+    const { error, opened, brief, requirement } = this.#state;
+    // A refused close stops being news once the text is safe.
+    if ((error === notClosed || error === notSaved) && !this.#unsaved()) {
+      this.#state = { ...this.#state, error: undefined };
+    }
+    if (opened) {
+      const id = opened.project.manifest.id;
+      // A copy that got its own id takes its drafts with it.
+      if (before && before !== id) this.drafts.write(before, { kept: [] });
+      this.#state = { ...this.#state, offered: this.#kept[0] };
+      this.drafts.write(id, {
+        live: brief.text === brief.saved ? undefined : { text: brief.text, revision: brief.revision },
+        kept: this.#kept,
+        requirement: requirement.text
+          ? { id: requirement.id, text: requirement.text, priority: requirement.priority }
+          : undefined,
+      });
+    }
     for (const listener of this.#listeners) listener();
   }
 
@@ -142,28 +168,44 @@ export class Session {
     if (this.#state.busy) return false;
     const before = this.#state.opened;
     this.#set({ busy, error: undefined });
-    let reply: Awaited<ReturnType<Ask>>;
-    let writes: number;
-    // A save that finishes while the folder is being read makes what was read
-    // out of date, so it is read once more.
-    do {
-      writes = this.#writes;
-      reply = await this.ask(command);
-    } while (reply.result === "done" && writes !== this.#writes);
-    if (reply.result === "failed") {
-      this.#set({ busy: undefined, error: reply.error });
-      return false;
+    let next = command;
+    let opened: OpenedProject | undefined;
+    // The core tells of each thing once, so what every reply told is kept.
+    let told: Notice[] = [];
+    for (;;) {
+      const writes = this.#writes;
+      const reply = await this.ask(next);
+      if (reply.result === "failed" || reply.answer.answer !== "project") {
+        const error = reply.result === "failed" ? reply.error : strange;
+        if (opened) {
+          this.#set({ error });
+          break;
+        }
+        this.#set({ busy: undefined, error });
+        return false;
+      }
+      opened = reply.answer.value;
+      told = withNew(told, opened.notices);
+      // A write that finishes while the folder is being read makes what was read
+      // out of date, so it is read once more. Only read: not the command again.
+      if (writes === this.#writes) break;
+      next = { command: "open_project", args: { folder: opened.folder } };
     }
-    if (reply.answer.answer !== "project") {
-      this.#set({ busy: undefined, error: strange });
-      return false;
-    }
-    const opened = reply.answer.value;
     const text = opened.project.brief;
     const revision = revisionOf(opened.revisions, "brief");
     const { brief, notices } = this.#state;
     const same = before?.folder === opened.folder;
-    if (!same) this.#sent.clear();
+    let requirement: SessionState["requirement"] = this.#state.requirement;
+    if (!same) {
+      this.#sent.clear();
+      const found = this.drafts.read(opened.project.manifest.id);
+      this.#kept = [...found.kept, ...(found.live ? [found.live] : [])].filter(
+        (draft, at, all) => draft.text !== text && all.findIndex((d) => d.text === draft.text) === at,
+      );
+      const typed = found.requirement;
+      const added = opened.project.requirements.some((r) => r.id === typed?.id && r.text === typed?.text.trim());
+      requirement = typed && !added ? { ...noRequirement, ...typed } : noRequirement;
+    }
     // The core has what was sent, though its reply never came.
     const ours = same && this.#sent.has(text);
     // Only what was typed here and not saved is worth keeping, and only for this same folder.
@@ -171,8 +213,9 @@ export class Session {
     this.#set({
       busy: undefined,
       opened,
-      // The core tells of each thing once, so only the user takes a notice away.
-      notices: same ? withNew(notices, opened.notices) : opened.notices,
+      requirement,
+      // Only the user takes a notice away.
+      notices: same ? withNew(notices, told) : told,
       brief: typed
         ? {
             ...emptyBrief,
@@ -186,26 +229,85 @@ export class Session {
     return true;
   }
 
-  /** Adds one requirement, and reads the project again so that it is listed. */
-  async addRequirement(text: string, priority: Priority) {
+  typeRequirement(change: Partial<Pick<NewRequirement, "text" | "priority">>) {
+    if (this.#state.busy === CLOSING) return;
+    this.#set({ requirement: { ...this.#state.requirement, ...change } });
+  }
+
+  discardRequirement() {
+    this.#set({ requirement: noRequirement });
+  }
+
+  /** Adds the typed requirement, and reads the project again so that it is listed. */
+  async addRequirement() {
     const project_id = this.#projectId;
-    if (!project_id || this.#state.opened?.access.mode !== "read_write") return false;
-    const reply = await this.ask({
-      command: "change_project",
-      args: {
-        project_id,
-        edits: [
-          { edit: "write", record: { record: "requirement", value: { id: crypto.randomUUID(), text, priority } } },
-        ],
-      },
-    });
+    const typed = this.#state.requirement;
+    const text = typed.text.trim();
+    if (!project_id || !text || typed.adding || this.#state.busy === CLOSING) return false;
+    if (this.#state.opened?.access.mode !== "read_write") return false;
+    // Kept for the next try: a first try whose reply was lost must not become a second requirement.
+    const id = typed.id ?? crypto.randomUUID();
+    this.#set({ requirement: { ...typed, id, adding: true, problem: undefined } });
+    const value = { id, text, priority: typed.priority };
+    const write = (based_on?: string) =>
+      this.ask({
+        command: "change_project",
+        args: {
+          project_id,
+          edits: [
+            {
+              edit: "write",
+              record: { record: "requirement", value },
+              ...(based_on === undefined ? {} : { based_on }),
+            },
+          ],
+        },
+      });
+    let reply = await write();
+    const there =
+      reply.result === "failed"
+        ? reply.error.conflicts?.find((c) => c.target.record === "requirement" && c.target.id === id)?.now
+        : undefined;
+    let done = false;
+    if (there?.record.record === "requirement") {
+      // The first try did arrive. Change it only if the words have changed since.
+      done = there.record.value.text === text && there.record.value.priority === value.priority;
+      if (!done) reply = await write(there.revision);
+    }
     if (this.#projectId !== project_id) return false;
-    if (reply.result === "failed") {
-      this.#set({ error: reply.error });
+    const now = this.#state.requirement;
+    if (!done && reply.result === "failed") {
+      this.#set({ requirement: { ...now, adding: false, problem: reply.error } });
       return false;
     }
+    this.#writes += 1;
+    if (reply.result === "done" && reply.answer.answer === "changed") {
+      this.#set({ notices: withNew(this.#state.notices, reply.answer.value.notices) });
+    }
+    // Words typed while it was on its way are the next requirement.
+    this.#set({ requirement: now.text.trim() === text ? noRequirement : { ...now, id: undefined, adding: false } });
     await this.reload();
     return true;
+  }
+
+  /** Puts an earlier draft into the editor. Where the disk has moved on, both are shown. */
+  takeDraft() {
+    const draft = this.#kept[0];
+    const { brief, opened, busy } = this.#state;
+    if (!draft || busy === CLOSING || opened?.access.mode !== "read_write") return;
+    this.#kept = this.#kept.slice(1);
+    // What is in the editor and not saved waits its turn, and is not written over.
+    if (brief.text !== brief.saved) this.#kept.push({ text: brief.text, revision: brief.revision });
+    const moved = draft.revision !== brief.revision;
+    this.#setBrief({
+      text: draft.text,
+      theirs: moved ? { text: brief.saved, revision: brief.revision } : brief.theirs,
+    });
+  }
+
+  dropDraft() {
+    this.#kept = this.#kept.slice(1);
+    this.#set({});
   }
 
   /** Saves what can be saved, then closes. Refuses while text would be lost. */
@@ -233,6 +335,8 @@ export class Session {
    * would be lost.
    */
   async mayClose() {
+    // The editor is locked while the answer is found, and stays so if it is yes.
+    if (!this.#state.busy) this.#set({ busy: CLOSING });
     await this.save();
     if (!this.#unsaved()) return true;
     this.#refuse(notSaved);
@@ -241,12 +345,14 @@ export class Session {
 
   /** Typed text that is not on disk, whether or not it can be saved now. */
   #unsaved() {
-    const { brief, opened } = this.#state;
-    return opened !== undefined && brief.text !== brief.saved;
+    const { brief, opened, requirement } = this.#state;
+    return opened !== undefined && (brief.text !== brief.saved || requirement.text.trim() !== "");
   }
 
   #refuse(error: CommandError) {
-    this.#set({ busy: undefined, error, refused: this.#state.refused + 1 });
+    const { brief } = this.#state;
+    const refusedBy = brief.text === brief.saved ? "requirements" : "brief";
+    this.#set({ busy: undefined, error, refused: this.#state.refused + 1, refusedBy });
   }
 
   /** Puts the typed text aside, so that a project can be closed without it. */

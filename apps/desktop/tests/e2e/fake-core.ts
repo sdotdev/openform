@@ -77,6 +77,24 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 next_step: "Close it there.",
               });
             const [edit] = request.args.edits;
+            if (edit.record.record === "requirement") {
+              const list = opened.project.requirements;
+              const now = list.find((r) => r.id === edit.record.value.id);
+              if (now && edit.based_on !== `q-${now.text}`)
+                return failed({
+                  code: "conflict",
+                  message: "It changed.",
+                  next_step: "Read it again.",
+                  conflicts: [
+                    {
+                      target: { record: "requirement", id: now.id },
+                      now: { record: { record: "requirement", value: now }, revision: `q-${now.text}` },
+                    },
+                  ],
+                });
+              if (now) Object.assign(now, edit.record.value);
+              else list.push(edit.record.value);
+            }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)
                 return failed({
