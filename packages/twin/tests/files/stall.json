@@ -939,7 +939,7 @@
               "sources": [
                 {
                   "source": { "from": "artifact", "artifact_id": "sketch" },
-                  "revision": "80a12ef8e3bab787ceda53e9a3cab41895555e02eb924d095ea075816fb798c3"
+                  "revision": "27a61c1ba50b49773e0a6d181650d9dfee7ea0a40eb773a6dcbc37fc50ae9775"
                 }
               ],
               "files": [
@@ -1027,7 +1027,7 @@
                 },
                 {
                   "source": { "from": "artifact", "artifact_id": "firmware" },
-                  "revision": "de3382ccdd5a77e5ca4af5bacb2bc58a0409d4a75e279b140ae911b6d3aae2bf"
+                  "revision": "6a4f75b1b3c64d96d9de5c433eda86c8fe2acfdc696d89272295db8ae73b8dfd"
                 }
               ],
               "files": [
@@ -2087,7 +2087,7 @@
               "sources": [
                 {
                   "source": { "from": "artifact", "artifact_id": "sketch" },
-                  "revision": "80a12ef8e3bab787ceda53e9a3cab41895555e02eb924d095ea075816fb798c3"
+                  "revision": "27a61c1ba50b49773e0a6d181650d9dfee7ea0a40eb773a6dcbc37fc50ae9775"
                 }
               ],
               "files": [
@@ -2175,7 +2175,7 @@
                 },
                 {
                   "source": { "from": "artifact", "artifact_id": "firmware" },
-                  "revision": "de3382ccdd5a77e5ca4af5bacb2bc58a0409d4a75e279b140ae911b6d3aae2bf"
+                  "revision": "6a4f75b1b3c64d96d9de5c433eda86c8fe2acfdc696d89272295db8ae73b8dfd"
                 }
               ],
               "files": [

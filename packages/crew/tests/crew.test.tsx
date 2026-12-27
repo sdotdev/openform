@@ -141,7 +141,7 @@ describe("actions, questions and turns", () => {
   });
   it("does not call an agent Working after its turn broke off, until it starts again", () => {
     const over = () => working().start("x").turnEnds("failed", "The usage limit is reached.");
-    expect(shown(over().crew())).toEqual(["Blocked", "blocked", "The usage limit is reached."]);
+    expect(shown(over().crew())).toEqual(["Blocked", "blocked", "Usage limit. The usage limit is reached."]);
     expect(shown(working().turnEnds("stopped").crew())).toEqual(["Blocked", "blocked", "Stopped by you"]);
     expect(shown(working().turnEnds("model_refused").crew())).toEqual([
       "Blocked",
@@ -270,8 +270,8 @@ describe("attempts, merges and the end of a run", () => {
     expect(shown(r.crew())).toEqual(["Working", "working", "Doing y"]);
   });
   it("gives the cost as it was reported, and says when it is not known", () => {
-    expect(details(working().crew())).toContain("Usage Not reported");
-    expect(details(working().tried("merged").crew())).toContain("Usage Included in the plan, 1,200 tokens in");
+    expect(details(working().crew())).toContain("This attempt Unknown until the attempt ends");
+    expect(details(working().tried("merged").crew())).toContain("Last attempt Included in the plan, 1,200 tokens in");
     const cost = (c: Cost) => details(working().add("attempt.ended", { state: "merged", cost: c, tokens: {} }).crew());
     expect(cost({ state: "known", money: { millionths: 420_500, currency: "USD" } })).toContain("0.4205 USD");
     expect(cost({ state: "unknown", reason: "it does not say" })).toContain("Cost unknown: it does not say");

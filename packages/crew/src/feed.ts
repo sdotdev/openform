@@ -3,6 +3,7 @@ import {
   type Command,
   type CommandError,
   type EventId,
+  type FileChange,
   isKnown,
   type ProjectId,
   type ReceivedEvent,
@@ -32,6 +33,17 @@ export interface CrewFeedState {
   catchingUp: { have: number; of: number } | undefined;
   /** Why catching up failed. Stays set until it works, so offer `retry`. */
   problem: CommandError | undefined;
+  /** What was wrong with the stream so far. Each was put right, or left out once. */
+  noticed: Noticed;
+}
+
+export interface Noticed {
+  /** How often events were missing and had to be asked for. */
+  skipped: number;
+  /** How often a number came back with another event, so everything was read again. */
+  reused: number;
+  /** Events that the history holds twice. Only the first of each counts. */
+  repeated: number;
 }
 
 /** How many recent events are remembered, to notice a repeat or a clash. */
@@ -41,6 +53,12 @@ const noProgress: CommandError = {
   code: "internal",
   message: "openform could not find the missing events.",
   next_step: "Try again. If it keeps happening, restart openform. Saved work is safe.",
+};
+
+const noChange: CommandError = {
+  code: "not_found",
+  message: "openform could not find this change in the project\u2019s history.",
+  next_step: "Open the file itself to see how it is now.",
 };
 
 /**
@@ -72,6 +90,7 @@ export class CrewFeed {
   /** False until everything so far has been read once. */
   #whole = false;
   #closed = false;
+  #noticed: Noticed = { skipped: 0, reused: 0, repeated: 0 };
   #state: CrewFeedState;
 
   /** `send` is the app's own way to reach the core. The feed asks for the events so far at once. */
@@ -81,7 +100,13 @@ export class CrewFeed {
     this.#chosen = runId;
     this.#reader = new StreamReader(this.#stream);
     this.#crew = emptyCrew(runId);
-    this.#state = { crew: this.#crew, runs: [], catchingUp: { have: 0, of: 0 }, problem: undefined };
+    this.#state = {
+      crew: this.#crew,
+      runs: [],
+      catchingUp: { have: 0, of: 0 },
+      problem: undefined,
+      noticed: this.#noticed,
+    };
     void this.#ask();
   }
 
@@ -100,13 +125,14 @@ export class CrewFeed {
     if (this.#closed || stream.stream !== "project" || this.#stream.stream !== "project") return;
     if (stream.project_id !== this.#stream.project_id) return;
     // The same number under another id: what is on screen is not what the core holds.
-    if (batch.events.some((e) => (this.#ids.get(e.sequence) ?? e.event_id) !== e.event_id)) return this.#restart();
+    if (batch.events.some((e) => (this.#ids.get(e.sequence) ?? e.event_id) !== e.event_id)) return this.#reread();
     this.#head = Math.max(this.#head, batch.head);
     this.#told = Math.max(this.#told, batch.head);
     const taken = this.#reader.take(batch);
     this.#add(taken.events);
     // Perhaps only a late batch. The answer to a question asked now cannot be late, so it settles this.
     if (batch.head < this.#reader.last) this.#doubt = true;
+    if (taken.askAfter !== undefined && this.#whole && !this.#asking) this.#notice("skipped");
     if (taken.askAfter !== undefined || this.#doubt) void this.#ask();
     this.#publish();
   }
@@ -128,7 +154,39 @@ export class CrewFeed {
     this.#listeners.clear();
   }
 
+  /**
+   * The change that one event made to a file. It is read from the core each time
+   * it is wanted, because the changes of a long run are far too large to hold.
+   */
+  async readChange(sequence: number, path: string): Promise<FileChange | CommandError> {
+    try {
+      const got = await this.#send({
+        command: "read_events",
+        args: { stream: this.#stream, after: sequence - 1 },
+      });
+      if (got.result === "failed") return got.error;
+      const e =
+        got.answer.answer === "events" ? got.answer.value.events.find((x) => x.sequence === sequence) : undefined;
+      const files = e && isKnown(e) && e.kind === "tool.ended" ? e.payload.files : undefined;
+      return files?.findLast((f) => f.path === path) ?? noChange;
+    } catch {
+      return noChange;
+    }
+  }
+
+  #notice(what: keyof Noticed) {
+    this.#noticed = { ...this.#noticed, [what]: this.#noticed[what] + 1 };
+  }
+
+  /** What is on screen is not what the core holds. */
+  #reread() {
+    this.#notice("reused");
+    this.#restart();
+  }
+
   #restart() {
+    // The same repeats come by again.
+    this.#noticed = { ...this.#noticed, repeated: 0 };
     this.#reader = new StreamReader(this.#stream);
     this.#crew = emptyCrew(this.#chosen);
     this.#runs = [];
@@ -165,7 +223,7 @@ export class CrewFeed {
       return this.#publish(reply);
     }
     // The core held less than had been read when it was asked: its history was rolled back.
-    if (reply.head < after) return this.#restart();
+    if (reply.head < after) return this.#reread();
     const taken = reader.answer(reply);
     this.#add(taken.events);
     const head = Math.max(reply.head, this.#told, reader.last);
@@ -192,7 +250,10 @@ export class CrewFeed {
       this.#ids.delete(e.sequence - RECENT);
       this.#ids.set(e.sequence, e.event_id);
       this.#seen.add(e.event_id);
-      if (repeat) continue;
+      if (repeat) {
+        this.#notice("repeated");
+        continue;
+      }
       const run = e.run_id;
       if (run !== undefined && !this.#runs.some((r) => r.id === run)) {
         this.#runs = [...this.#runs, { id: run, startedAt: e.timestamp, name: undefined, ended: undefined }];
@@ -219,11 +280,13 @@ export class CrewFeed {
       runs: !behind ? this.#runs : old.runs,
       catchingUp: behind ? { have: last, of: Math.max(last, this.#head) } : undefined,
       problem: problem ?? (behind && !this.#asking ? old.problem : undefined),
+      noticed: this.#noticed,
     };
     if (
       next.crew === old.crew &&
       next.runs === old.runs &&
       next.problem === old.problem &&
+      next.noticed === old.noticed &&
       next.catchingUp?.have === old.catchingUp?.have &&
       next.catchingUp?.of === old.catchingUp?.of
     )

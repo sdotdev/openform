@@ -29,7 +29,7 @@ use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
 use crate::leave_out::{LeftOut, Rules};
-use crate::models::{Model, Most, Paid, Wait, believed, in_words, price};
+use crate::models::{Model, Most, Paid, Wait, believed, in_words, more, price};
 use crate::tree::Store;
 
 /// Where the events go. In openform this is the project's history.
@@ -1161,8 +1161,16 @@ impl Crew {
         let (attempt, quiet, reached) = self.book.change(|page| {
             let mut one = page.use_of(prompt.as_str())?;
             let cost = believed(cost, &one.model, page.rate(&one.model)?.as_ref(), &tokens);
+            // Told a second time, it cannot have used less than was said before.
+            let cost = match (one.state, one.cost.take()) {
+                (UseState::Settled, Some(before)) => more(before, cost),
+                _ => cost,
+            };
             one.state = UseState::Settled;
-            one.tokens = tokens;
+            one.tokens = Tokens {
+                input: one.tokens.input.max(tokens.input),
+                output: one.tokens.output.max(tokens.output),
+            };
             if let Some(reservation) = &mut one.reservation {
                 reservation.state = ReservationState::Settled { cost: cost.clone() };
             }

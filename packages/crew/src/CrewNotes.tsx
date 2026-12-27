@@ -21,6 +21,7 @@ export interface CrewNotesProps {
   /** From `CrewFeedState`. Leave them out for a crew that no feed keeps up to date. */
   catchingUp?: CrewFeedState["catchingUp"];
   problem?: CrewFeedState["problem"];
+  noticed?: CrewFeedState["noticed"];
   onRetry?(): void;
 }
 
@@ -29,7 +30,7 @@ export interface CrewNotesProps {
  * understood. Put it beside every view of the crew. It is empty when there is
  * nothing to warn about.
  */
-export function CrewNotes({ crew, catchingUp, problem, onRetry }: CrewNotesProps) {
+export function CrewNotes({ crew, catchingUp, problem, noticed, onRetry }: CrewNotesProps) {
   // Only the exact word "live" may go without a note.
   const note = crew.source && crew.source !== "live" ? words[knownSource(crew.source) as "other"] : undefined;
   const Icon = note?.[1];
@@ -69,6 +70,19 @@ export function CrewNotes({ crew, catchingUp, problem, onRetry }: CrewNotesProps
               Try again
             </button>
           )}
+        </span>
+      )}
+      {noticed && noticed.repeated > 0 && (
+        <span className="crew-source" data-kind="repeated">
+          <FileQuestion size={14} aria-hidden />
+          {noticed.repeated === 1 ? "1 event is" : `${noticed.repeated} events are`} in the history twice, and counted
+          once
+        </span>
+      )}
+      {noticed && noticed.reused > 0 && (
+        <span className="crew-source" data-kind="reused">
+          <History size={14} aria-hidden />
+          The history was changed while it was open, so openform read it again
         </span>
       )}
       {crew.unreadable > 0 && (

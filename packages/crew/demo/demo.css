@@ -104,6 +104,9 @@ p {
   grid-template-rows: auto minmax(0, 1fr);
   grid-column: 1 / -1;
 }
+.catch-up:has(+ aside) {
+  grid-column: 1;
+}
 .catch-up-bar {
   display: flex;
   flex-wrap: wrap;
@@ -409,4 +412,11 @@ input[type="range"] {
     flex-wrap: wrap;
     gap: 20px;
   }
+}
+
+.catch-up-bar > button[aria-pressed="true"] {
+  background: var(--muted);
+}
+.work > .crew-timeline {
+  padding: 16px 20px;
 }

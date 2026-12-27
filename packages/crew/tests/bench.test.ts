@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from "three";
+import { Mesh, PerspectiveCamera, SphereGeometry } from "three";
 import { it } from "vitest";
 import { build } from "../demo/DeskArm";
 import { sampleEvents, sampleRun } from "../demo/sample-events";
@@ -57,4 +57,10 @@ it.runIf(process.env.BENCH)("timings", () => {
           .count ?? 0;
     });
   time(`outline 6 parts, ${points} points`, 200, () => sceneSurface(parts, camera, 1100, 780));
+  const large = () => [{ id: "l", label: "L", object: new Mesh(new SphereGeometry(80, 499, 399)) }];
+  const one = large();
+  const count = one[0]!.object.geometry.getAttribute("position").count;
+  time(`outline 1 part of ${count} points`, 50, () => sceneSurface(one, camera, 1100, 780));
+  const fresh = Array.from({ length: 11 }, large);
+  time("the same, seen for the first time", 10, () => sceneSurface(fresh.pop()!, camera, 1100, 780));
 });

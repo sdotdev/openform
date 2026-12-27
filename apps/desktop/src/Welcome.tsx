@@ -1,6 +1,6 @@
 import { Button, Input, Label } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
-import { ArmDrawing } from "./ArmDrawing";
+import { forget, IDEA, keep, onForgotten, read } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -8,17 +8,32 @@ import type { Session, SessionState } from "./session";
 export type PickFolder = () => Promise<string | null>;
 
 /** A folder name from a project name, that every system takes. */
-const folderName = (name: string) =>
-  name
+const folderName = (name: string) => {
+  const folder = name
     .trim()
     .toLowerCase()
     // What Windows refuses in a name, and spaces, which get in the way in a terminal.
     .replace(/[<>:"/\\|?*\s]+/g, "-")
     .replace(/^[-.]+|[-.]+$/g, "");
+  // Names that Windows keeps for devices, also with an ending such as "con.v2".
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/.test(folder) ? `project-${folder}` : folder;
+};
 
 /** `name` inside `folder`, with the separator that `folder` already uses. */
 const inside = (folder: string, name: string) =>
   `${folder.replace(/[\\/]+$/, "")}${folder.includes("\\") ? "\\" : "/"}${name}`;
+
+/** A project name from what the user wrote: its first few words. */
+const nameFrom = (idea: string) => {
+  const words = idea
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .trim()
+    .replace(/^(a|an|the)\s+/i, "")
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 function FolderField({
   id,
@@ -27,8 +42,10 @@ function FolderField({
   onChange,
   pickFolder,
   hint,
+  onInvalid,
 }: {
   hint?: string;
+  onInvalid?: () => void;
   id: string;
   label: string;
   value: string;
@@ -54,6 +71,7 @@ function FolderField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-describedby={hint ? `${id}-hint` : undefined}
+          onInvalid={onInvalid}
           autoComplete="off"
           required
         />
@@ -91,7 +109,12 @@ export function Welcome({
   onRetry: () => void;
   pickFolder: PickFolder;
 }) {
-  const [name, setName] = useState("");
+  // Kept as it is typed, so that opening something else does not lose it.
+  const [idea, setIdea] = useState(() => read(IDEA));
+  useEffect(() => onForgotten(IDEA, () => setIdea("")), []);
+  const [named, setNamed] = useState<string>();
+  const name = named ?? nameFrom(idea);
+  const [details, setDetails] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when this screen appears.
   useEffect(() => {
@@ -99,6 +122,8 @@ export function Welcome({
   }, []);
   // Where the new project goes: a folder named after it, until the user types a path.
   const [parent, setParent] = useState("");
+  // An emptied field stays empty, so that a new path is not typed behind the old
+  // one. The next change of the name fills it in again.
   const [typed, setTyped] = useState<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once.
   useEffect(() => {
@@ -116,92 +141,138 @@ export function Welcome({
   useEffect(() => setRecent(readRecent()), [state.opened]);
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
 
+  const make = async () => {
+    const words = idea.trim();
+    await session.create(newFolder.trim(), name.trim());
+    // The sentence becomes the brief, so that it is kept and can be changed.
+    if (words && session.getState().opened) {
+      session.type(words);
+      // From here the Brief keeps it.
+      forget(IDEA);
+      void session.save();
+    }
+  };
+
   return (
-    <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-10 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
-      <div>
-        <h1 ref={title} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-balance">
-          Your product runs before it exists.
-        </h1>
-        <p className="mt-2 text-muted-foreground">Start a project, or open one. Your files stay on this computer.</p>
-        <ArmDrawing />
-      </div>
-      <div className="grid gap-6">
-        <Problem error={state.error} />
-        <form
-          aria-labelledby="create-title"
-          className="grid content-start gap-3 glass rounded-md border p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void session.create(newFolder.trim(), name.trim());
-          }}
-        >
-          <h2 id="create-title" className="text-base font-medium">
-            Create a project
-          </h2>
-          <div className="grid gap-1.5">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required />
-          </div>
-          <FolderField
-            id="new-folder"
-            label="Folder for the new project"
-            value={newFolder}
-            onChange={(folder) => setTyped(folder || undefined)}
-            pickFolder={async () => {
-              // The chosen folder is where the project's own folder goes.
-              const chosen = await pickFolder();
-              if (chosen) {
-                setParent(chosen);
-                setTyped(undefined);
-              }
-              return null;
+    <div className="mx-auto grid min-h-full w-full max-w-2xl content-center gap-6 px-6 py-8">
+      <h1 ref={title} tabIndex={-1} className="text-center text-3xl font-semibold tracking-tight text-balance">
+        What do you want to make?
+      </h1>
+      <Problem error={state.error} />
+      <form
+        aria-label="Start a project"
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void make();
+        }}
+      >
+        <div className="rounded-2xl border border-input bg-card p-3 focus-within:border-ring">
+          <label htmlFor="idea" className="sr-only">
+            What do you want to make?
+          </label>
+          <textarea
+            id="idea"
+            rows={3}
+            value={idea}
+            onChange={(e) => {
+              setIdea(e.target.value);
+              keep(IDEA, e.target.value);
+              if (typed === "") setTyped(undefined);
             }}
-            hint="Filled in from the name, and made if it is not there. Choose… picks where it goes."
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }}
+            placeholder="A desk arm that lifts the lid of a box when I press a button"
+            className="w-full resize-none bg-transparent px-1 text-base"
           />
-          <Button type="submit" disabled={state.busy !== undefined}>
-            Create
-          </Button>
-        </form>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-muted-foreground" title={newFolder}>
+              {newFolder ? `Saves to ${newFolder}` : "Your files stay on this computer."}
+            </p>
+            <Button type="submit" disabled={state.busy !== undefined}>
+              Start making
+            </Button>
+          </div>
+        </div>
+        <details open={details} onToggle={(e) => setDetails(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-muted-foreground">Name and folder</summary>
+          <div className="grid gap-3 pt-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="name">Name</Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => {
+                  setNamed(e.target.value || undefined);
+                  if (typed === "") setTyped(undefined);
+                }}
+                onInvalid={() => setDetails(true)}
+                autoComplete="off"
+                required
+              />
+            </div>
+            <FolderField
+              id="new-folder"
+              label="Folder for the new project"
+              value={newFolder}
+              onChange={setTyped}
+              onInvalid={() => setDetails(true)}
+              pickFolder={async () => {
+                // The chosen folder is where the project's own folder goes.
+                const chosen = await pickFolder();
+                if (chosen) {
+                  setParent(chosen);
+                  setTyped(undefined);
+                }
+                return null;
+              }}
+              hint="Filled in from the name, and made if it is not there. Choose… picks where it goes."
+            />
+          </div>
+        </details>
+      </form>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">Open a folder</summary>
         <form
-          aria-labelledby="open-title"
-          className="grid content-start gap-3 px-4"
+          aria-label="Open a project"
+          className="grid gap-3 pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             void session.open(folder.trim());
           }}
         >
-          <h2 id="open-title" className="text-base font-medium">
-            Open a project
-          </h2>
           <FolderField id="folder" label="Project folder" value={folder} onChange={setFolder} pickFolder={pickFolder} />
           <Button type="submit" variant="outline" disabled={state.busy !== undefined}>
             Open
           </Button>
-          {recent.length > 0 && (
-            <div>
-              <h3 className="text-muted-foreground">Opened lately</h3>
-              <ul className="mt-1">
-                {recent.map((r) => (
-                  <li key={r.folder}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-auto w-full justify-start py-1.5 text-left whitespace-normal"
-                      onClick={() => void session.open(r.folder)}
-                    >
-                      <span className="min-w-0">
-                        <span className="block font-medium">{r.name}</span>
-                        <span className="block text-xs break-all text-muted-foreground">{r.folder}</span>
-                      </span>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </form>
-      </div>
-      <div className="flex items-center gap-3 text-muted-foreground lg:col-span-2">
+      </details>
+      {recent.length > 0 && (
+        <div>
+          <h2 className="text-muted-foreground">Opened lately</h2>
+          <ul className="mt-1">
+            {recent.map((r) => (
+              <li key={r.folder}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-start py-1.5 text-left whitespace-normal"
+                  onClick={() => void session.open(r.folder)}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium">{r.name}</span>
+                    <span className="block text-xs break-all text-muted-foreground">{r.folder}</span>
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex items-center justify-center gap-3 text-muted-foreground">
         {/* That all is well needs no line on screen. The version is in Settings. */}
         <p id="status" role="status" className={quiet ? "sr-only" : undefined}>
           {state.busy ?? status.text}

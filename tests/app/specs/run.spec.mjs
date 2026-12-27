@@ -18,7 +18,8 @@ describe("a saved run", () => {
     const folder = join(projects(), "arm");
     cpSync(join(root, "tests/fixtures/projects/v2"), folder, { recursive: true });
     await openProject(folder);
-    await $(`//nav[@aria-label="Stages"]//button[contains(., "Test")]`).click();
+    // The run stands under the model.
+    await $('[role="tab"][aria-label="Model"]').click();
   });
 
   it("starts, and the servo moves when the firmware sees the button", async () => {

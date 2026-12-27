@@ -22,6 +22,7 @@ it("has words for every reason and notice", () => {
     { notice: "moved", from: "/m" },
     { notice: "left_out", file: "f", why: "w" },
     { notice: "kept_aside", file: "f", kept_at: "/k" },
+    { notice: "copy_late", file: "f", why: "w" },
     { notice: "copy_check_failed", why: "w" },
     { notice: "history_repaired", kept_at: "/h", saved: 1200, lost: 1 },
     { notice: "work_interrupted" },

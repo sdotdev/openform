@@ -3,7 +3,9 @@ use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use openform_contracts::artifact::{Artifact, ArtifactRef, PartShape, ShapeRead, Solid, SourceRef};
+use openform_contracts::artifact::{
+    Artifact, ArtifactRef, PartShape, ShapeRead, Solid, SourceRef, StoredFile,
+};
 use openform_contracts::kinds::TaskState;
 use openform_contracts::material::{MassProperties, Process, Property};
 use openform_contracts::project::{Part, Task};
@@ -21,7 +23,7 @@ use crate::mass;
 // Helpers --------------------------------------------------------------------
 
 /// A copy of the example project, beside a file of the user's own.
-fn fixture() -> TempDir {
+pub fn fixture() -> TempDir {
     copy_of("v2")
 }
 
@@ -37,7 +39,7 @@ fn copy_of(version: &str) -> TempDir {
     dir
 }
 
-fn open(root: &Path) -> ProjectStore {
+pub fn open(root: &Path) -> ProjectStore {
     let (store, notices) = ProjectStore::open(root).unwrap();
     assert_eq!(notices, []);
     store
@@ -48,11 +50,11 @@ fn look(root: &Path) -> Project {
     understand(&read_steadily(root).unwrap().0).unwrap()
 }
 
-fn id<T: std::str::FromStr<Err: std::fmt::Debug>>(text: &str) -> T {
+pub fn id<T: std::str::FromStr<Err: std::fmt::Debug>>(text: &str) -> T {
     text.parse().unwrap()
 }
 
-fn part(project: &Project, name: &str) -> Part {
+pub fn part(project: &Project, name: &str) -> Part {
     let found = project.parts.iter().find(|p| p.id.as_str() == name);
     found.unwrap().clone()
 }
@@ -61,7 +63,7 @@ fn current(store: &ProjectStore, target: &RecordRef) -> CurrentRecord {
     store.records[target].clone()
 }
 
-fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
+pub fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
     let based_on = store
         .records
         .get(&record.reference())
@@ -72,7 +74,7 @@ fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
     }
 }
 
-fn remove(store: &ProjectStore, target: RecordRef) -> Edit {
+pub fn remove(store: &ProjectStore, target: RecordRef) -> Edit {
     let based_on = current(store, &target).revision;
     Edit::Remove { target, based_on }
 }
@@ -128,7 +130,13 @@ fn a_new_project_reopens_as_it_was_saved() {
         (vec![], "Desk arm")
     );
 
-    let from = open(fixture().path());
+    let example = fixture();
+    let from = open(example.path());
+    // The contents of a result come before its record.
+    copy(
+        &example.path().join("artifacts/files"),
+        &root.join("artifacts/files"),
+    );
     let edits: Vec<Edit> = from
         .records
         .values()
@@ -949,7 +957,8 @@ fn out_of_date(store: &ProjectStore) -> Vec<String> {
                     .unwrap()
                     .files
                     .clone();
-                let all: String = files.iter().map(|f| format!("{}\n", f.sha256)).collect();
+                let line = |f: &StoredFile| format!("{} {}\n", f.sha256, f.path);
+                let all: String = files.iter().map(line).collect();
                 sha256(all.as_bytes()) != s.revision.0
             }
             SourceRef::File { path } => {
@@ -2387,6 +2396,7 @@ fn a_shape_is_read_as_the_folder_is_now() {
                     result,
                     solids,
                     off,
+                    ..
                 },
             ..
         },
@@ -2411,4 +2421,95 @@ fn a_shape_is_read_as_the_folder_is_now() {
     let read = store.read_shapes().unwrap();
     let lid = read.iter().find(|s| s.part_id == id("lid")).unwrap();
     assert!(matches!(&lid.shape, ShapeRead::Failed { why } if why.contains("one file")));
+}
+
+/// The project of the fixture, for tests of what is worked out from one.
+pub fn fixture_project() -> Project {
+    let dir = fixture();
+    open(dir.path()).project().clone()
+}
+
+fn a_list(units: u32) -> openform_contracts::buying::BuyingList {
+    openform_contracts::buying::BuyingList {
+        format: 1,
+        currency: "GBP".into(),
+        country: None,
+        units,
+        items: vec![],
+    }
+}
+
+#[test]
+fn a_buying_list_is_saved_read_and_never_written_over_blind() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    assert_eq!(store.read_buying(today).unwrap().list, None);
+    let saved = store.save_buying(&a_list(2), None, today).unwrap();
+    assert_eq!(saved.list, Some(a_list(2)));
+    assert_eq!(store.read_buying(today).unwrap(), saved);
+    // Made before the list was there.
+    assert!(matches!(
+        store.save_buying(&a_list(3), None, today),
+        Err(ProjectError::Conflict(_))
+    ));
+    store
+        .save_buying(&a_list(3), saved.revision.as_ref(), today)
+        .unwrap();
+    // What another program wrote wrongly is said, and left as it is.
+    let file = dir.path().join("buying.json");
+    std::fs::write(&file, b"{").unwrap();
+    assert!(store.read_buying(today).is_err());
+    assert!(store.save_buying(&a_list(1), None, today).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_buying_list_that_is_a_link_is_not_followed() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let elsewhere = dir.path().join("elsewhere.txt");
+    std::fs::write(&elsewhere, b"private").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, dir.path().join("buying.json")).unwrap();
+    assert!(matches!(
+        store.read_buying(jiff::civil::date(2026, 12, 27)),
+        Err(ProjectError::Link(_))
+    ));
+}
+
+#[test]
+fn a_buying_list_with_more_than_is_known_is_not_read() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    let file = dir.path().join("buying.json");
+    let with = |supply: &str| {
+        format!(
+            r#"{{"format":1,"currency":"GBP","units":1,"items":[
+            {{"id":"a","name":"A","each":1,"supply":{supply},"offers":[]}}]}}"#
+        )
+    };
+    for supply in [
+        r#"{"by":"have","later":true}"#,
+        r#"{"by":"printed","per_kg":{"millionths":1,"currency":"GBP","later":1}}"#,
+    ] {
+        std::fs::write(&file, with(supply)).unwrap();
+        assert!(store.read_buying(today).is_err(), "{supply}");
+    }
+    std::fs::write(&file, with(r#"{"by":"printed","per_kg":null}"#)).unwrap();
+    store.read_buying(today).unwrap();
+}
+
+#[test]
+fn the_sum_follows_a_part_that_another_program_changed() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    store.read_buying(today).unwrap();
+    let file = dir.path().join("parts/lid.json");
+    let lid = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, lid.replace("\"count\": 1", "\"count\": 7")).unwrap();
+    let found = store.read_buying(today).unwrap().tally;
+    assert!(found.lines.iter().any(|l| l.name == "Lid" && l.needed == 7));
 }

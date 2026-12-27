@@ -157,6 +157,8 @@ enum Phase {
         said: String,
         /// Whether it may not be asked again.
         last: bool,
+        /// How often the disk or the history was in the way of it.
+        failed: u32,
     },
     Ending(After),
     /// Its program is gone, and that is not written down yet.
@@ -435,6 +437,7 @@ impl Drive {
         hand.phase = Phase::Worked {
             said: turn.said,
             last: reached.is_some(),
+            failed: 0,
         };
     }
 
@@ -450,7 +453,7 @@ impl Drive {
             .hands
             .iter()
             .filter_map(|(id, hand)| match &hand.phase {
-                Phase::Worked { said, last } => Some((id.clone(), said.clone(), *last)),
+                Phase::Worked { said, last, .. } => Some((id.clone(), said.clone(), *last)),
                 _ => None,
             })
             .collect();
@@ -478,6 +481,21 @@ impl Drive {
                 // every step until its work is in or somebody ends it.
                 Err(CrewError::NotNow(_)) => continue,
                 Err(e) => {
+                    // What is in the way for a moment must not cost the agent its work.
+                    if by_the_disk(&e)
+                        && let Some(Hand {
+                            phase: Phase::Worked { failed, .. },
+                            ..
+                        }) = self.hands.get_mut(&id)
+                    {
+                        *failed += 1;
+                        if *failed < TRIES {
+                            if *failed == 1 {
+                                step.problems.push(e);
+                            }
+                            continue;
+                        }
+                    }
                     let why = e.to_string();
                     step.problems.push(e);
                     (After::Cut(Cut::Interrupted, why.clone()), why)

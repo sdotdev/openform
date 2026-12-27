@@ -9,8 +9,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Geist Variable", system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --font-heading: var(--font-sans);
   --color-background: var(--background);
   --color-ink: var(--ink);
@@ -60,6 +60,7 @@
     @apply bg-background font-sans text-foreground antialiased;
     margin: 0;
     font-size: 14px;
+    line-height: 1.55;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -67,37 +68,9 @@
   }
 }
 
-/* The blueprint: a fine grid with a heavier line every fifth square. */
-body {
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size:
-    24px 24px,
-    24px 24px,
-    120px 120px,
-    120px 120px;
-  background-attachment: fixed;
-}
-
-/* A frosted sheet over the blueprint. */
+/* A raised sheet, such as the title bar. */
 .glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-
-/* Buttons are keys: square, with a lower edge that goes in when pressed. */
-[data-slot="button"] {
-  border-radius: 3px;
-  letter-spacing: 0.01em;
-}
-[data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]) {
-  border-color: var(--input);
-  box-shadow: inset 0 -2px 0 var(--bevel);
-}
-[data-slot="button"]:not(:disabled):active {
-  box-shadow: none;
+  background: var(--card);
 }
 
 /* Progress as a measured line, in the drawing's ink and not the system's colour. */
@@ -150,4 +123,9 @@ progress::-moz-progress-bar {
 .no-transitions *::before,
 .no-transitions *::after {
   transition: none !important;
+}
+
+/* A heading takes focus so that a screen reader says where it is. It is no control, so it gets no ring. */
+h1[tabindex="-1"]:focus-visible {
+  outline: none !important;
 }

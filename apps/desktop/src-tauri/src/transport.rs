@@ -42,14 +42,11 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 /// Where new projects go when the user does not choose: a folder of openform's
-/// own in their documents, or in their home folder on a system that names no
-/// documents folder. It is only named here, and made with the first project.
+/// own in their home folder. Not in their documents, because many systems copy
+/// that folder to a cloud while programs work in it. It is only named here, and
+/// made with the first project.
 #[tauri::command]
 pub fn projects_folder(app: AppHandle) -> Result<String, String> {
-    let paths = app.path();
-    let base = paths
-        .document_dir()
-        .or_else(|_| paths.home_dir())
-        .map_err(|error| error.to_string())?;
+    let base = app.path().home_dir().map_err(|error| error.to_string())?;
     Ok(base.join("openform").display().to_string())
 }

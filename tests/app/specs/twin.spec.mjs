@@ -12,9 +12,8 @@ describe("a project with parts", () => {
     await openProject(folder);
   });
 
-  it("has a 3D panel with something to draw on, and no error", async () => {
-    // 3D is in the Build stage.
-    await $(`//nav[@aria-label="Stages"]//button[contains(., "Build")]`).click();
+  it("has a Model panel with something to draw on, and no error", async () => {
+    await $('[role="tab"][aria-label="Model"]').click();
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await expect($("#panel-view3d [role=alert]")).not.toBeDisplayed();
   });

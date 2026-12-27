@@ -16,7 +16,9 @@ export function noticeText(notice: Notice): string {
     case "left_out":
       return `${notice.file} was left out: ${notice.why}. The file is still on the disk.`;
     case "kept_aside":
-      return `${notice.file} changed while a save was unfinished. The save was finished, and the other version is at ${notice.kept_at}.`;
+      return `${notice.file} held changes that openform did not make. They are now at ${notice.kept_at}, and what was saved is in their place.`;
+    case "copy_late":
+      return `The result is saved, but ${notice.file} could not be updated yet: ${notice.why} openform tries again the next time you save something or open the project.`;
     case "copy_check_failed":
       return `openform could not tell whether this project is a copy: ${notice.why}.`;
     case "history_repaired":

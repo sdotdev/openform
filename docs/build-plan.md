@@ -27,13 +27,13 @@ The plan can go a long way without you, but not to a finished 1.0. Live sign-ins
 
 ## AI connections
 
-Every provider you named has a supported way in, but the rules on using a paid plan differ. openform runs each maker’s own program on the user’s computer and never reads or stores their login tokens. None of these connections has been tested by us yet.
+Every provider you named has a supported way in, but the rules on using a paid plan differ. openform runs each maker’s own program on the user’s computer and never reads or stores their login tokens. All five work with each maker's real program and a scripted model ([decision 0011](decisions/0011-agent-connections.md)), and OpenCode with a real free one. The other four still need a [run with a real account](findings/2.1.md).
 
 | AI | How openform connects | Using a paid plan | API key | Watch out for |
 | --- | --- | --- | --- | --- |
 | ChatGPT | [Codex app-server](https://developers.openai.com/codex/app-server.md) | Yes, through [Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt), for Plus and Pro | Yes | Open to open-source and local personal projects now. A paid openform would need OpenAI’s agreement. |
 | Claude | The user’s own unmodified Claude Code | Yes, if they sign in inside Claude Code itself | Yes | openform [may not offer a Claude login or route plan credentials](https://code.claude.com/docs/en/legal-and-compliance.md). The API key is the safest path. |
-| Gemini | Google’s official antigravity-acp program | Yes, for [one person’s interactive development](https://discuss.ai.google.dev/t/conflicting-guidance-on-using-t3-code-with-personal-google-ai-subscriptions/197131) | Yes | Wrapping the plain Antigravity CLI on a personal plan [can get accounts suspended](https://discuss.ai.google.dev/t/can-a-third-party-desktop-app-run-the-official-antigravity-cli-with-the-user-s-own-google-ai-pro-ultra-subscription/190447). Crew runs use an API key. |
+| Gemini | Google’s official antigravity-acp program | Yes, for [one person’s interactive development](https://discuss.ai.google.dev/t/conflicting-guidance-on-using-t3-code-with-personal-google-ai-subscriptions/197131) | Yes | Google's [terms](https://antigravity.google/terms), as read on 27 December 2026, allow running the unmodified program from another app and without a screen. A user [still reported a ban on 1 December](https://discuss.ai.google.dev/t/tos-clarification-is-human-supervised-codex-to-antigravity-acp-delegation-permitted/200697/13), and the risk is to the user's own Google account. So a crew run starts with an API key, and uses a personal plan only after the user turns that on, on a screen that says this. |
 | Grok | [Grok Build over ACP](https://docs.grok.com/build/cli/headless-scripting) | Sign-in works in the browser | Yes | xAI [supports its plan inside OpenCode](https://x.ai/news/grok-opencode). We found no written rule for other apps. |
 | OpenCode | [OpenCode over ACP](https://opencode.ai/docs/acp/) | Uses whatever the user connected in OpenCode | Yes | Also our route to local models. |
 | More | The [ACP registry](https://github.com/agentclientprotocol/registry) | Depends on the maker | Depends | Cursor, GitHub Copilot, Mistral Vibe, Kimi, Qwen, Goose, Kiro and others are listed. |
@@ -313,8 +313,9 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 4.4 | CAD studio | CAD | Select, resize, section, explode, check fit and export |
 | 4.5 | Product and research | Product and brand studio | Requirements link to tasks, tests and dated sources |
 | 4.6 | Brand and packaging | Product and brand studio | Logo, icons and box outline export as editable files at true size |
-| 4.7 | Sourcing and assembly | Product and brand studio | Dated prices, alternatives and step-by-step build guide |
+| 4.7 | [Buying the parts](briefs/buying.md) and building it | Product and brand studio | A personal project shows where to buy each part, with a link and a dated price, a total that openform adds up itself, alternatives, and a step-by-step build guide |
 | 4.8 | Test lab | Test engineer | Every result shows its command, version, time and log |
+| 4.9 | [Costs of making it to sell](briefs/buying.md) | Product and brand studio | The cost for one is shown at each batch size, with price steps, minimum orders, tooling, assembly and what is still unknown |
 | 5.1 | Context One controller | Electronics, CAD, Software studio | Firmware, case, companion app and wiring share one set of sizes and pins |
 | 5.2 | Habit app | Software studio, Brand | Built, tested and exported without fetching any hardware engine |
 | 5.3 | Real against twin | Living twin | Readings from the real board appear beside the simulated ones |

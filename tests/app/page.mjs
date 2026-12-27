@@ -10,36 +10,21 @@ export async function ready() {
   await expect($("#status")).toHaveText(expect.stringContaining("is ready."));
 }
 
-/**
- * Puts text over what a field holds. setValue empties the field first, and a
- * field that fills itself in when empty would then be typed onto.
- */
-async function replace(field, text) {
-  await browser.execute(
-    (css, value) => {
-      const input = document.querySelector(css);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    },
-    field,
-    text,
-  );
-  await expect($(field)).toHaveValue(text);
-}
-
 /** Makes a project through the first screen, and returns its folder. */
 export async function createProject(name) {
   const folder = join(projects(), name.replaceAll(" ", "-"));
   await ready();
+  await $("summary=Name and folder").click();
   await $("#name").setValue(name);
-  await replace("#new-folder", folder);
-  await button("Create").click();
+  await $("#new-folder").setValue(folder);
+  await button("Start making").click();
   await brief().waitForExist();
   return folder;
 }
 
 export async function openProject(folder) {
   await ready();
+  await $("summary=Open a folder").click();
   await $("#folder").setValue(folder);
   await button("Open").click();
   await brief().waitForExist();
@@ -48,6 +33,20 @@ export async function openProject(folder) {
 export const onDisk = (folder, file = "brief.md") => readFileSync(join(folder, file), "utf8");
 export const changeOnDisk = (folder, text, file = "brief.md") => writeFileSync(join(folder, file), text);
 
+/**
+ * Waits until the brief is on disk and the app has heard of it. The disk alone
+ * is too early: until the reply comes, text typed on is kept as typed over the
+ * revision before, and after a crash is then shown beside the saved text.
+ */
 export async function saved(folder, text) {
-  await browser.waitUntil(() => onDisk(folder) === text, { timeoutMsg: `the brief on disk never became "${text}"` });
+  try {
+    await browser.waitUntil(() => onDisk(folder) === text);
+    await expect($("#panel-brief [role=status]")).toHaveText("Saved");
+  } catch (error) {
+    const screen = await $("#panel-brief").getText();
+    throw new Error(
+      `The brief never became "${text}". On disk: "${onDisk(folder)}". The brief panel showed:\n${screen}`,
+      { cause: error },
+    );
+  }
 }

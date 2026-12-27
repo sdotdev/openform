@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-const views = ["map", "list", "parts", "catch-up", "characters"];
+const views = ["map", "list", "timeline", "parts", "catch-up", "crowd", "characters"];
 const open = async (page: Page, url: string) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -13,7 +13,9 @@ const open = async (page: Page, url: string) => {
 
 for (const theme of ["dark", "light"])
   for (const view of views)
-    for (const at of view === "characters" || view === "catch-up" ? ["working"] : ["working", "approval", "fixed"])
+    for (const at of ["characters", "catch-up", "crowd"].includes(view)
+      ? ["working"]
+      : ["working", "approval", "fixed"])
       test(`accessible: ${view}, ${theme}, ${at}`, async ({ page }) => {
         await open(page, `/?theme=${theme}&at=${at}&agent=mech#${view}`);
         const { violations } = await new AxeBuilder({ page: page as never })
@@ -29,9 +31,11 @@ test("every control can be reached with Tab and shows focus", async ({ page }) =
     await open(page, `/?at=clash#${view}`);
     const want = await page.evaluate(
       () =>
-        [...document.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input, [tabindex='0']")].filter(
-          (e) => e.tabIndex >= 0 && e.checkVisibility(),
-        ).length,
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            "a[href], button:not(:disabled), input, select, summary, [tabindex='0']",
+          ),
+        ].filter((e) => e.tabIndex >= 0 && e.checkVisibility()).length,
     );
     const seen = new Set<string>();
     for (let i = 0; i < want + 2; i++) {

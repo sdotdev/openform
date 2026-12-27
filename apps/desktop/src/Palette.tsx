@@ -64,9 +64,13 @@ export function Palette({
           {dock && (
             <>
               <CommandGroup heading="Show">
+                <CommandItem onSelect={() => run(() => {}, "panel-session")()}>Ask an agent</CommandItem>
+                <CommandItem onSelect={() => run(() => show(dock, "view3d"), "panel-run")()}>
+                  Run the simulation
+                </CommandItem>
                 {PANELS.filter((p) => offers(dock, p.id)).map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
-                    {"command" in p ? p.command : `Show ${p.title}`}
+                    Show {p.title}
                   </CommandItem>
                 ))}
               </CommandGroup>
