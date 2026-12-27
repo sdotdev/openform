@@ -33,7 +33,7 @@ use crate::folder::{self, locate};
 use crate::rules;
 
 const FILES: &str = "artifacts/files";
-/// Names the results whose readable copies are still to be made.
+/// Says which readable copies are still to be made, and which are in place.
 const COPIES: &str = ".openform/copies.json";
 /// Names the files that were moved out of the way of a copy, until the user knows.
 const MOVES: &str = ".openform/moved.json";
@@ -91,6 +91,33 @@ impl Looks {
         #[cfg(not(unix))]
         let seen = true;
         old(self.changed) && seen
+    }
+}
+
+/// What is known about the readable copies.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Copies {
+    /// The results whose copies are still to be made, and since which version.
+    waiting: BTreeMap<ArtifactId, u32>,
+    /// What was last put in place. When a project is opened and a result has another
+    /// version than this, that one came from outside.
+    placed: BTreeMap<ArtifactId, Revision>,
+}
+
+impl Copies {
+    /// One that waits already goes on waiting, whatever becomes of the next save.
+    fn wait_for(&mut self, artifact: &Artifact) {
+        let version = artifact.versions.len() as u32;
+        let since = self.waiting.entry(artifact.id.clone()).or_insert(version);
+        *since = version.min(*since);
+    }
+
+    /// Whether the current version of a result waits. A note can also be left over
+    /// from a save that did not count.
+    fn waits(&self, artifact: &Artifact) -> bool {
+        let since = self.waiting.get(&artifact.id);
+        since.is_some_and(|since| *since as usize <= artifact.versions.len())
     }
 }
 
@@ -599,42 +626,17 @@ impl ProjectStore {
         Ok(())
     }
 
-    /// The results whose readable copy is an older version of theirs, as after
-    /// `git pull`. Of the `changed` ones, also those that have none.
-    pub(super) fn behind_on_disk(
-        &self,
-        changed: Option<&BTreeSet<&ArtifactId>>,
-    ) -> Vec<ArtifactId> {
-        let is_behind = |artifact: &Artifact, file: &StoredFile| {
-            let path = file.path.as_str();
-            let Ok(found) = fs::symlink_metadata(locate(&self.root, path)) else {
-                return changed.is_some();
-            };
-            let older = artifact.versions.iter().flat_map(|v| &v.files);
-            // By size first, so that few are read.
-            let older: BTreeSet<&str> = older
-                .filter(|o| o.bytes == found.len() && o.sha256 != file.sha256)
-                .filter(|o| o.path.folded() == file.path.folded())
-                .map(|o| &*o.sha256)
-                .collect();
-            !older.is_empty()
-                && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
-        };
-        let all = self.project.artifacts.iter();
-        all.filter(|a| changed.is_none_or(|c| c.contains(&a.id)))
-            .filter(|a| {
-                let files = a.current().map_or(&[][..], |v| &v.files);
-                files.iter().any(|f| is_behind(a, f))
-            })
-            .map(|a| a.id.clone())
-            .collect()
-    }
-
-    /// The results whose copies are still to be made, and of which version.
-    fn noted_copies(&self) -> Result<BTreeMap<ArtifactId, u32>, ProjectError> {
+    fn copies(&self) -> Result<Copies, ProjectError> {
         let noted = folder::read_file(&self.root, COPIES)?;
         // One that cannot be read says nothing. Its results are all still kept.
-        Ok(noted.map_or(BTreeMap::new(), |n| folder::parse(&n).unwrap_or_default()))
+        Ok(noted.map_or_else(Copies::default, |n| folder::parse(&n).unwrap_or_default()))
+    }
+
+    fn put_copies(&self, old: &Copies, new: &Copies) -> Result<(), ProjectError> {
+        if old == new {
+            return Ok(());
+        }
+        self.put(COPIES, &folder::json(new)?)
     }
 
     /// Notes which results need their readable copies made. Comes before the save of
@@ -647,11 +649,75 @@ impl ProjectStore {
         if ids.is_empty() {
             return Ok(());
         }
-        let mut all = self.noted_copies()?;
+        let old = self.copies()?;
+        let mut all = old.clone();
         for id in ids {
-            all.insert(id.clone(), find(new, id)?.versions.len() as u32);
+            all.wait_for(find(new, id)?);
         }
-        self.put(COPIES, &folder::json(&all)?)
+        self.put_copies(&old, &all)
+    }
+
+    /// Notes the results whose version came from outside, as with `git pull`, when
+    /// their readable copy is still another. `changed` names them. When a project is
+    /// opened it is absent, and what was last put in place tells them.
+    pub(super) fn note_from_outside(
+        &self,
+        changed: Option<&BTreeSet<&ArtifactId>>,
+    ) -> Result<(), ProjectError> {
+        let old = self.copies()?;
+        let mut all = old.clone();
+        for artifact in &self.project.artifacts {
+            let Some(current) = artifact.current() else {
+                continue;
+            };
+            if changed.is_some_and(|c| !c.contains(&artifact.id)) {
+                continue;
+            }
+            let now = revision_of(current);
+            let last = old.placed.get(&artifact.id);
+            let is_new = match changed {
+                Some(_) => Some(true),
+                None => last.map(|last| *last != now),
+            };
+            if current
+                .files
+                .iter()
+                .any(|f| self.is_behind(artifact, f, is_new))
+            {
+                all.wait_for(artifact);
+            } else {
+                // From here on, something else in its place is the user's edit.
+                all.placed.insert(artifact.id.clone(), now);
+            }
+        }
+        if changed.is_none() {
+            let there: BTreeSet<_> = self.project.artifacts.iter().map(|a| &a.id).collect();
+            all.placed.retain(|id, _| there.contains(id));
+        }
+        self.put_copies(&old, &all)
+    }
+
+    /// Whether the readable copy has to be made. `is_new` says whether the version came
+    /// from outside. For one that did not, an edit by hand and a file that was deleted
+    /// are the user's own choice. It is absent when nothing was ever put in place, as
+    /// in a fresh `git clone`. Then only the edit is.
+    fn is_behind(&self, artifact: &Artifact, file: &StoredFile, is_new: Option<bool>) -> bool {
+        let path = file.path.as_str();
+        let is_current = |t: &str| t == file.sha256;
+        if is_new == Some(true) {
+            return !matches!(look(&self.root, path), Ok(Some(t)) if is_current(&t));
+        }
+        let Ok(found) = fs::symlink_metadata(locate(&self.root, path)) else {
+            return is_new.is_none();
+        };
+        let older = artifact.versions.iter().flat_map(|v| &v.files);
+        // By size first, so that few are read.
+        let older: BTreeSet<&str> = older
+            .filter(|o| o.bytes == found.len() && !is_current(&o.sha256))
+            .filter(|o| o.path.folded() == file.path.folded())
+            .map(|o| &*o.sha256)
+            .collect();
+        !older.is_empty() && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
     }
 
     /// Makes the copies that were noted, also those from before a crash. Doing it
@@ -661,14 +727,15 @@ impl ProjectStore {
     pub(super) fn make_copies(&mut self, tell: impl Fn(&ArtifactId) -> bool) {
         let mut spent = Vec::new();
         self.look_after_moves(&mut spent);
-        let noted = self.noted_copies().unwrap_or_default();
-        let mut late = BTreeMap::new();
-        for (id, version) in &noted {
+        let noted = self.copies().unwrap_or_default();
+        let mut after = noted.clone();
+        after.waiting.clear();
+        for (id, since) in &noted.waiting {
             let Ok(artifact) = find(&self.project, id).cloned() else {
+                after.placed.remove(id);
                 continue;
             };
-            // That save was cut short before it counted, so nothing is missing.
-            if (artifact.versions.len() as u32) < *version {
+            if !noted.waits(&artifact) {
                 continue;
             }
             // Looked at again, because a project can come with a note from elsewhere,
@@ -686,16 +753,13 @@ impl ProjectStore {
                     let why = error.while_copying();
                     self.untold.push(Notice::CopyLate { file, why });
                 }
-                late.insert(id, version);
+                after.waiting.insert(id.clone(), *since);
+            } else if let Some(current) = artifact.current() {
+                after.placed.insert(id.clone(), revision_of(current));
             }
         }
-        if late.is_empty() && !noted.is_empty() {
-            let _ = files::remove(&locate(&self.root, COPIES));
-        } else if late.len() < noted.len()
-            && let Ok(note) = folder::json(&late)
-        {
-            let _ = self.put(COPIES, &note);
-        }
+        // If this fails, they are only looked at again.
+        let _ = self.put_copies(&noted, &after);
         // Last, because until here a crash would leave nothing in their place.
         let top = locate(&self.root, ASIDE);
         for path in spent {
@@ -994,11 +1058,7 @@ impl ProjectStore {
                 .and_then(|a| by_id.get(&a.id).copied()),
             SourceRef::Record { .. } => None,
         };
-        let waiting: BTreeSet<ArtifactId> = self
-            .noted_copies()
-            .unwrap_or_default()
-            .into_keys()
-            .collect();
+        let copies = self.copies().unwrap_or_default();
         // Whether a file is the one that was used, and its maker has a newer one that
         // is not there yet. One that the user edited by hand counts as it is.
         let overtaken = |at: usize, used: &SourceAt| {
@@ -1013,7 +1073,7 @@ impl ProjectStore {
                 |f: &StoredFile| f.sha256 == used.revision.0 && f.path.folded() == path.folded();
             let has_it = |v: &ArtifactVersion| v.files.iter().any(is_it);
             !maker.current().is_some_and(has_it)
-                && (waiting.contains(&maker.id) || maker.versions.iter().any(has_it))
+                && (copies.waits(maker) || maker.versions.iter().any(has_it))
         };
         let mut causes: Vec<Option<Vec<Cause>>> = vec![None; project.artifacts.len()];
         // Each result after those that it was made from. `check` has refused rings.

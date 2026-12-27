@@ -77,10 +77,10 @@ pub fn add_versions(
                 before.name
             ));
         }
-        let its_own = old.first().is_some_and(|first| first.made_by == *by);
+        let its_own = old.iter().all(|v| v.made_by == *by);
         if agent && !its_own && (&before.name, &before.about) != (&new.name, &new.about) {
             return Err(ProjectError::NotForAgents(
-                "change the name of a result that it did not begin, or what it is about",
+                "change the name of a result that others worked on too, or what it is about",
             ));
         }
     }
@@ -97,9 +97,9 @@ pub fn add_versions(
                     version.version, new.name
                 ));
             }
-        } else if agent && version.tool.as_ref().is_some_and(is_ours) {
+        } else if agent && version.tool.as_ref().is_some_and(looks_like_ours) {
             return Err(ProjectError::NotForAgents(
-                "say that one of openform's own tools made something",
+                "name a tool that looks like one of openform's own, or that has other than plain letters in its name",
             ));
         }
     }
@@ -124,11 +124,6 @@ pub fn add_versions(
     Ok((signed, old.len()))
 }
 
-/// Whether a tool goes by the name of openform's own.
-fn is_ours(tool: &Tool) -> bool {
-    tool.name.trim().to_lowercase().starts_with("openform")
-}
-
 /// Marks figures with who really brought them.
 ///
 /// A figure keeps its evidence only when it was there before, in the same place
@@ -144,6 +139,12 @@ pub fn sign(
     let old = before.map(serde_json::to_value).transpose().map_err(bad)?;
     sign_all(&mut new, old.as_ref().unwrap_or(&Json::Null), by, false);
     serde_json::from_value(new).map_err(bad)
+}
+
+/// Whether a tool could be taken for one of openform's own, also with a Cyrillic "o".
+fn looks_like_ours(tool: &Tool) -> bool {
+    let plain = |c: char| c == ' ' || c.is_ascii_graphic();
+    !tool.name.chars().all(plain) || tool.name.to_lowercase().contains("openform")
 }
 
 /// `moved` says that the figures here now describe something else.

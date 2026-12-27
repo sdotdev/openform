@@ -27,6 +27,15 @@ export interface TwinSupply {
 const strange = "openform gave an answer that this screen does not understand. Restart openform.";
 const said = (error: CommandError) => new Error(`${error.message} ${error.next_step}`);
 
+/** `atob` says nothing a user can act on when the text is damaged. */
+function decoded(content: string, name: string) {
+  try {
+    return atob(content);
+  } catch {
+    throw new Error(`The firmware "${name}" is damaged. Build it again.`);
+  }
+}
+
 export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = () => undefined): TwinSupply {
   return {
     async sources(project, simulation) {
@@ -52,7 +61,10 @@ export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = (
         if (reply.result === "failed") throw said(reply.error);
         if (reply.answer.answer !== "file") throw new Error(strange);
         const { as, content } = reply.answer.value;
-        return [instance_id, as === "text" ? content : atob(content)] as const;
+        return [
+          instance_id,
+          as === "text" ? content : decoded(content, artifact?.name ?? firmware.artifact_id),
+        ] as const;
       });
       return Object.fromEntries(await Promise.all(read));
     },

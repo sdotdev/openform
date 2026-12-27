@@ -70,7 +70,8 @@ pub struct ArtifactVersion {
     /// Filled in by the core, like `made_at`.
     pub made_by: ChangedBy,
     /// Absent when a person made it by hand. A name that begins with "openform" is
-    /// one of openform's own, and the core refuses it from an agent.
+    /// one of openform's own. From an agent the core refuses any that has it in it, or
+    /// that has other than plain letters, digits and signs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<Tool>,
     /// Everything that would change it. Two versions made from the same sources
