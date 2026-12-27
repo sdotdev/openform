@@ -2339,29 +2339,56 @@ fn text_for_an_ended_turn_is_refused_after_a_restart_too() {
     );
 }
 
+/// Keeps a file from being read until it is dropped. The file is never missing,
+/// not even for an instant, because that would be damage.
+struct Held {
+    #[cfg(unix)]
+    file: PathBuf,
+    #[cfg(windows)]
+    _file: fs::File,
+}
+
+#[cfg(unix)]
+impl Held {
+    fn new(file: PathBuf) -> Self {
+        let link = file.with_extension("link");
+        fs::rename(&file, file.with_extension("aside")).unwrap();
+        // Reading a folder fails everywhere, and not because it is missing.
+        std::os::unix::fs::symlink(".", &link).unwrap();
+        fs::rename(&link, &file).unwrap();
+        Self { file }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        fs::rename(self.file.with_extension("aside"), &self.file).unwrap();
+    }
+}
+
+#[cfg(windows)]
+impl Held {
+    fn new(file: PathBuf) -> Self {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let mut options = fs::File::options();
+        let _file = options.read(true).share_mode(0).open(file).unwrap();
+        Self { _file }
+    }
+}
+
 /// On Windows, a virus scanner can hold a file for a moment. That is no damage.
 #[test]
 fn a_mark_that_cannot_be_read_for_a_moment_starts_no_repair() {
     let (place, before) = filled(20);
-    let mark = mark::place(&place.file(1));
-    let aside = mark.with_extension("aside");
-    // Reading a folder fails everywhere, and not because it is missing.
-    let block = || {
-        fs::rename(&mark, &aside).unwrap();
-        fs::create_dir(&mark).unwrap();
-    };
-    let free = || {
-        fs::remove_dir(&mark).unwrap();
-        fs::rename(&aside, &mark).unwrap();
-    };
-    block();
+    let held = Held::new(mark::place(&place.file(1)));
     let failed = place.history().project(&place.id, Mode::Write).err();
     assert!(failed.is_some_and(|e| !matches!(e, HistoryError::Damaged(_))));
     assert!(!place.file(2).exists());
     thread::scope(|scope| {
-        scope.spawn(|| {
+        scope.spawn(move || {
             thread::sleep(Duration::from_millis(300));
-            free();
+            drop(held);
         });
         let stream = place.fine();
         assert_eq!(read_all(&stream).len(), before.len());

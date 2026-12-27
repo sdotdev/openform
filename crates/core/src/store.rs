@@ -376,7 +376,12 @@ impl ProjectStore {
                         results.push(result.id.clone());
                         ProjectRecord::Artifact(result)
                     } else {
-                        rules::sign(record, before, by)?
+                        let mut signed = rules::sign(record, before, by)?;
+                        if let ProjectRecord::Part(part) = &**record {
+                            let measured = self.measured(&part.id);
+                            rules::keep_measured(&mut signed, record, &measured);
+                        }
+                        signed
                     };
                     put(&mut new, record);
                 }

@@ -19,6 +19,7 @@ use openform_contracts::artifact::{
 use openform_contracts::command::SavedResult;
 use openform_contracts::id::{ArtifactId, PartId};
 use openform_contracts::kinds::ChangedBy;
+use openform_contracts::material::Geometry;
 use openform_contracts::obeyed;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Notice, Project};
@@ -33,6 +34,9 @@ use crate::folder::{self, locate};
 use crate::rules;
 
 const FILES: &str = "artifacts/files";
+/// The file of a shape that holds its volume, centre and inertia, among other
+/// things. See `docs/part-files.md`.
+const MEASURED: &str = "shape.json";
 /// Says which readable copies are still to be made, and which are in place.
 const COPIES: &str = ".openform/copies.json";
 /// Names the files that were moved out of the way of a copy, until the user knows.
@@ -93,6 +97,9 @@ impl Looks {
         old(self.changed) && seen
     }
 }
+
+/// The SHA-256 of all that openform has put at each path.
+type Ours<'a> = HashMap<String, BTreeSet<&'a str>>;
 
 /// What is known about the readable copies.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -455,6 +462,27 @@ impl ProjectStore {
         })
     }
 
+    /// What openform's own tools worked out from the shape of a part, as the current
+    /// results say. An agent cannot save one in their name. One that cannot be read
+    /// proves nothing.
+    pub(super) fn measured(&self, part_id: &PartId) -> Vec<Geometry> {
+        #[derive(Deserialize)]
+        struct Measured {
+            geometry: Geometry,
+        }
+        let about = Some(RecordRef::Part(part_id.clone()));
+        let all = self.project.artifacts.iter();
+        all.filter(|a| a.kind == ArtifactKind::Shape && a.about == about)
+            .filter_map(Artifact::current)
+            .filter(|v| v.tool.as_ref().is_some_and(rules::is_ours))
+            .flat_map(|v| &v.files)
+            .filter(|f| f.path.as_str().rsplit('/').next() == Some(MEASURED) && f.bytes <= MB)
+            .filter_map(|f| self.read_kept(f).ok())
+            .filter_map(|bytes| folder::parse::<Measured>(&bytes).ok())
+            .map(|read| read.geometry)
+            .collect()
+    }
+
     /// Fails with a sentence for the user.
     fn solids_of(&self, artifact: &Artifact) -> Result<(ArtifactRef, Solids), String> {
         let name = &artifact.name;
@@ -666,6 +694,7 @@ impl ProjectStore {
     ) -> Result<(), ProjectError> {
         let old = self.copies()?;
         let mut all = old.clone();
+        let makers = self.project.makers();
         for artifact in &self.project.artifacts {
             let Some(current) = artifact.current() else {
                 continue;
@@ -679,10 +708,9 @@ impl ProjectStore {
                 Some(_) => Some(true),
                 None => last.map(|last| *last != now),
             };
-            if current
-                .files
-                .iter()
-                .any(|f| self.is_behind(artifact, f, is_new))
+            let mut files = current.files.iter();
+            if files.any(|f| self.is_behind(artifact, f, is_new))
+                || (is_new != Some(false) && self.leaves_a_file(artifact, &makers))
             {
                 all.wait_for(artifact);
             } else {
@@ -720,6 +748,18 @@ impl ProjectStore {
         !older.is_empty() && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
     }
 
+    /// Whether a file of an older version is still there, at a place that no current
+    /// version uses.
+    fn leaves_a_file<T>(&self, artifact: &Artifact, makers: &BTreeMap<String, T>) -> bool {
+        artifact.versions.iter().flat_map(|v| &v.files).any(|file| {
+            let path = file.path.as_str();
+            // By size first, so that few are read.
+            fs::symlink_metadata(locate(&self.root, path)).is_ok_and(|m| m.len() == file.bytes)
+                && !makers.contains_key(&file.path.folded())
+                && matches!(look(&self.root, path), Ok(Some(t)) if t == file.sha256)
+        })
+    }
+
     /// Makes the copies that were noted, also those from before a crash. Doing it
     /// again changes nothing. One that cannot be made now stays noted, and does not
     /// undo the save. The user is told when `tell` says so, because the others may be
@@ -730,24 +770,35 @@ impl ProjectStore {
         let noted = self.copies().unwrap_or_default();
         let mut after = noted.clone();
         after.waiting.clear();
+        let project = self.project.clone();
+        // What openform itself has put at each path, so what no user wrote. Of every
+        // result, because two can change places.
+        let mut ours = Ours::new();
+        if !noted.waiting.is_empty() {
+            let versions = project.artifacts.iter().flat_map(|a| &a.versions);
+            for file in versions.flat_map(|v| &v.files) {
+                let there = ours.entry(file.path.folded()).or_default();
+                there.insert(&file.sha256);
+            }
+        }
         for (id, since) in &noted.waiting {
-            let Ok(artifact) = find(&self.project, id).cloned() else {
+            let Ok(artifact) = find(&project, id) else {
                 after.placed.remove(id);
                 continue;
             };
-            if !noted.waits(&artifact) {
+            if !noted.waits(artifact) {
                 continue;
             }
             // Looked at again, because a project can come with a note from elsewhere,
             // and a place can become a git repository while a copy waits.
-            let safe = self.may_copy_out(&self.project, std::slice::from_ref(id));
+            let safe = self.may_copy_out(&project, std::slice::from_ref(id));
             let first = || {
                 let first = artifact.current().and_then(|v| v.files.first());
                 first.map(|f| f.path.to_string()).unwrap_or_default()
             };
             let made = safe
                 .map_err(|e| (first(), e))
-                .and_then(|()| self.copy_out(&artifact, &mut spent));
+                .and_then(|()| self.copy_out(artifact, &ours, &mut spent));
             if let Err((file, error)) = made {
                 if tell(id) {
                     let why = error.while_copying();
@@ -776,6 +827,7 @@ impl ProjectStore {
     fn copy_out(
         &mut self,
         artifact: &Artifact,
+        ours: &Ours,
         spent: &mut Vec<String>,
     ) -> Result<(), (String, ProjectError)> {
         let Some(current) = artifact.current() else {
@@ -784,17 +836,13 @@ impl ProjectStore {
         fn at(file: &ProjectPath) -> impl Fn(ProjectError) -> (String, ProjectError) {
             move |error| (file.to_string(), error)
         }
-        // What openform itself has put at each path, so what no user wrote.
-        let mut ours: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         // The places that the current versions no longer use.
         let mut former: BTreeSet<&ProjectPath> = BTreeSet::new();
         let makers = self.project.makers();
         for file in artifact.versions.iter().flat_map(|v| &v.files) {
-            let folded = file.path.folded();
-            if !makers.contains_key(&folded) {
+            if !makers.contains_key(&file.path.folded()) {
                 former.insert(&file.path);
             }
-            ours.entry(folded).or_default().insert(&file.sha256);
         }
         let mut in_the_way = Vec::new();
         for path in former {

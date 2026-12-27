@@ -13,6 +13,7 @@
 - **A file that another result made counts as that result.** So a report about `parts.csv` is out of date when the parts list is, or has a newer version, before the file itself changes. A generated file that the user edited by hand counts as it is, unless a newer version is waiting for its place.
 - **An agent cannot relabel the user's work.** Nobody changes the kind of a result, and an agent does not change the name or the subject of one that others worked on. The core dates and signs each version, checks that a restored one is a true copy, and refuses an agent that names a tool of openform's.
 - **A shape is a result about its part,** with solids that the 3D view and the twin can use in a file that ends in `.solids.json`, and how far those may be from the true surface. The user's own CAD file is another result, and the shape's source. When that file changes, the shape is still shown, marked as out of date. Of two shapes, the one that is not out of date counts.
+- **Figures that openform measured stay openform's.** A part's volume, centre and inertia keep that evidence only when they are exactly those in `shape.json` of its current shape, made by a tool of openform's.
 - **Restoring adds a version.** It keeps the sources of the old one, so an old result of old sources is shown as out of date.
 - **Clean-up is asked for,** and removes only contents that no version names. It refuses while any file of the project cannot be understood, because that file may name them.
 
