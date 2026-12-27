@@ -822,7 +822,9 @@ fn a_session_goes_on_in_a_moved_project_and_not_in_a_copy() {
     fs::remove_file(bench.arm().join("openform.json")).unwrap();
     resume(&core, &project, &session).unwrap();
     let asked = question(&core, &project);
-    assert_eq!(asked.details.folder.as_deref(), copy.to_str());
+    // Windows has more than one way to write it.
+    let told = fs::canonicalize(asked.details.folder.unwrap()).unwrap();
+    assert_eq!(told, fs::canonicalize(&copy).unwrap());
 }
 
 /// One folder under two names is no copy.
