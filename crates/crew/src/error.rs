@@ -34,6 +34,16 @@ pub enum CrewError {
     LeaseOver,
     #[error("This would go over the limit for {0}.")]
     OverBudget(String),
+    /// Something about one task's own limit, which is in nobody else's way.
+    #[error("{why}")]
+    TaskLimit {
+        why: String,
+        /// Another prompt for the same task has set the rest aside, and may give some of
+        /// it back.
+        passes: bool,
+    },
+    #[error("This task was dropped or removed.")]
+    Dropped,
     /// The user did not choose this model for this work.
     #[error("Nobody approved {0} for this work.")]
     NotApproved(String),
@@ -62,7 +72,9 @@ impl CrewError {
             Self::Unknown(_) => ErrorCode::NotFound,
             Self::NotNow(_) | Self::ModelWaits(_) => ErrorCode::Invalid,
             Self::LeaseOver
+            | Self::Dropped
             | Self::OverBudget(_)
+            | Self::TaskLimit { .. }
             | Self::NotApproved(_)
             | Self::NotForAgents(_) => ErrorCode::NotAllowed,
         }
@@ -97,6 +109,10 @@ impl CrewError {
                 "Its work is kept. Choose whether to continue, restart or drop the task."
             }
             Self::OverBudget(_) => "Raise the limit, or leave the rest of the work.",
+            Self::TaskLimit { .. } => {
+                "Change the limit of this task, or leave the rest of its work."
+            }
+            Self::Dropped => "Restart the task if you want it after all. Its work so far is kept.",
             Self::NotApproved(_) => "Choose the models for this kind of work, then try again.",
             Self::ModelWaits(_) => "Wait for that, or approve another model for this kind of work.",
             Self::NotForAgents(_) => "Ask the user to decide.",

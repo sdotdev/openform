@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use openform_contracts::id::{AttemptId, RunId, TaskId};
+use openform_contracts::id::{AttemptId, ReservationId, RunId, TaskId};
 use openform_contracts::kinds::{Body, TaskState, TurnOutcome};
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::run::{AttemptState, Budget, Cost, Tokens};
@@ -17,9 +17,18 @@ const MOST: Most = Most {
     output: Some(1_000),
 };
 
+/// The word on the last prompt. The stage puts its real id in.
+const LAST: &str = "last";
+
+fn turn(turn: Turn) -> News {
+    let prompt = LAST.parse().unwrap();
+    News::Turn { prompt, turn }
+}
+
 fn went(outcome: TurnOutcome) -> News {
-    News::Turn(Turn {
+    turn(Turn {
         outcome,
+        said: String::new(),
         problem: None,
         refusal: None,
         cost: Cost::Included,
@@ -32,7 +41,8 @@ fn done() -> News {
 }
 
 fn no_more(resets: i64) -> News {
-    News::Turn(Turn {
+    turn(Turn {
+        said: String::new(),
         refusal: Some(Refusal {
             why: Refused::Limit {
                 resets: Some(at(resets)),
@@ -46,6 +56,13 @@ fn no_more(resets: i64) -> News {
     })
 }
 
+fn not_sent() -> News {
+    News::NotSent {
+        prompt: LAST.parse().unwrap(),
+        why: "The pipe is closed.".into(),
+    }
+}
+
 /// A program as the stand-in for the real connections sees it.
 #[derive(Debug)]
 struct Program {
@@ -54,6 +71,7 @@ struct Program {
     task: TaskId,
     open: bool,
     asked: Vec<String>,
+    prompts: Vec<ReservationId>,
     /// Whether a prompt is with it now.
     busy: bool,
     ending: bool,
@@ -118,11 +136,21 @@ impl Stage {
         self.act(step);
     }
 
-    fn tell(&mut self, attempt: &AttemptId, news: News) {
+    fn tell(&mut self, attempt: &AttemptId, mut news: News) {
+        if let News::Turn { prompt, .. } | News::NotSent { prompt, .. } = &mut news
+            && prompt.as_str() == LAST
+            && let Some(last) = self.programs[attempt].prompts.last()
+        {
+            *prompt = last.clone();
+        }
         match &news {
             News::Opened => self.programs.get_mut(attempt).unwrap().open = true,
-            News::Turn(_) | News::NotSent(_) => {
-                self.programs.get_mut(attempt).unwrap().busy = false;
+            News::Turn { prompt, .. } | News::NotSent { prompt, .. } => {
+                let program = self.programs.get_mut(attempt).unwrap();
+                // Another word on one before says nothing about the last.
+                if program.prompts.last() == Some(prompt) {
+                    program.busy = false;
+                }
             }
             News::Ended(_) => drop(self.programs.remove(attempt).unwrap()),
             News::Checked {
@@ -163,16 +191,22 @@ impl Stage {
                         task,
                         open: false,
                         asked: vec![],
+                        prompts: vec![],
                         busy: false,
                         ending: false,
                     };
                     assert!(self.programs.insert(attempt, program).is_none());
                 }
-                Do::Prompt { attempt, text } => {
+                Do::Prompt {
+                    attempt,
+                    prompt,
+                    text,
+                } => {
                     let program = self.programs.get_mut(&attempt).unwrap();
                     assert!(program.open && !program.busy && !program.ending);
                     program.busy = true;
                     program.asked.push(text);
+                    program.prompts.push(prompt);
                 }
                 Do::End { attempt, .. } => {
                     let program = self.programs.get_mut(&attempt).unwrap();
@@ -211,7 +245,12 @@ impl Stage {
         let mut tasks = BTreeSet::new();
         for row in crew.attempts().unwrap() {
             if row.attempt.state == AttemptState::Running {
-                assert!(mine.contains(&row.attempt.id), "no program does this");
+                // A start that the history refused is given up in the next step.
+                let refused = *self.bench.history.broken.lock().unwrap();
+                assert!(
+                    mine.contains(&row.attempt.id) || refused,
+                    "no program does this"
+                );
                 assert!(tasks.insert(row.attempt.task_id), "two do the same");
             }
         }
@@ -362,6 +401,7 @@ fn work_that_breaks_a_rule_goes_back_to_whoever_made_it() {
     assert_eq!(asked.len(), 2);
     assert!(asked[1].contains("openform.json"), "{}", asked[1]);
     std::fs::write(&file, good).unwrap();
+    put(&stage.folder("a"), "notes/a.txt", "a");
     stage.tell(&attempt, done());
     stage.end(&attempt);
     assert_eq!(stage.bench.state("a"), TaskState::Accepted);
@@ -639,6 +679,7 @@ fn a_paused_run_takes_work_in_and_starts_nothing() {
     // One that opens now waits with its first prompt.
     let other = stage.open("c");
     assert!(stage.programs[&other].asked.is_empty());
+    put(&stage.folder("a"), "notes/a.txt", "a");
     stage.tell(&attempt, done());
     stage.end(&attempt);
     stage.tick();
@@ -660,6 +701,7 @@ fn a_computer_that_slept_takes_no_task_from_an_agent() {
     stage.now = 50_000;
     stage.tick();
     assert!(!stage.programs[&attempt].ending);
+    put(&stage.folder("a"), "notes/a.txt", "a");
     stage.tell(&attempt, done());
     stage.end(&attempt);
     assert_eq!(stage.bench.state("a"), TaskState::Accepted);
@@ -684,8 +726,9 @@ fn a_limit_on_tokens_holds_the_next_prompt_back_and_says_so_once() {
     assert_eq!(stage.problems.len(), 1, "{:?}", stage.problems);
     // The first used less than was set aside for it.
     stage.tell(&first, {
-        News::Turn(Turn {
+        turn(Turn {
             outcome: TurnOutcome::Completed,
+            said: String::new(),
             problem: None,
             refusal: None,
             cost: Cost::Included,
@@ -834,7 +877,7 @@ fn no_order_of_a_thousand_stalls_a_run_or_loses_work() {
 
 fn in_every_order(runs: u64) {
     let mut accepted = 0;
-    let mut seen = [0u32; 12];
+    let mut seen = [0u32; 16];
     for seed in 1..=runs {
         let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut bench = Bench::new();
@@ -853,6 +896,19 @@ fn in_every_order(runs: u64) {
         for step in 0..400 {
             // Trouble ends some time, and then everything must come to an end.
             let calm = step > 80;
+            let models = [on_plan("one"), on_plan("two")];
+            if calm || dice.roll(20) == 0 {
+                stage.bench.approve(models.to_vec());
+            } else if dice.roll(20) == 0 {
+                // The user takes one back.
+                stage
+                    .bench
+                    .approve(vec![models[dice.roll(2) as usize].clone()]);
+                seen[12] += 1;
+            }
+            let broken = !calm && dice.roll(15) == 0;
+            *stage.bench.history.broken.lock().unwrap() = broken;
+            seen[13] += u32::from(broken);
             stage.now += dice.roll(40) as i64;
             stage.tick();
             if stage.over() {
@@ -893,6 +949,19 @@ fn in_every_order(runs: u64) {
             let program = &stage.programs[attempt];
             let (open, busy, ending) = (program.open, program.busy, program.ending);
             let file = program.folder.join(format!("notes/{}.txt", program.task));
+            if let Some(prompt) = program.prompts.first()
+                && (!busy || program.prompts.len() > 1)
+                && dice.roll(10) == 0
+            {
+                // It is told again what came of an earlier prompt.
+                let prompt = prompt.clone();
+                let News::Turn { turn, .. } = done() else {
+                    unreachable!()
+                };
+                seen[14] += 1;
+                stage.tell(attempt, News::Turn { prompt, turn });
+                continue;
+            }
             let news = match dice.roll(if calm { 1 } else { 9 }) {
                 _ if ending && dice.roll(2) == 0 => (2, News::Ended("It ended.".into())),
                 0..=2 if !open && !ending => (3, News::Opened),
@@ -904,7 +973,7 @@ fn in_every_order(runs: u64) {
                 3 if busy => (5, no_more(stage.now + 200)),
                 4 if busy => (6, went(TurnOutcome::Failed)),
                 5 => (7, News::Ended("It crashed.".into())),
-                6 if busy => (8, News::NotSent("The pipe is closed.".into())),
+                6 if busy => (8, not_sent()),
                 7 if busy => {
                     let gone = program.folder.join("openform.json");
                     let text = std::fs::read_to_string(&gone).unwrap();
@@ -920,7 +989,17 @@ fn in_every_order(runs: u64) {
             seen[news.0] += 1;
             stage.tell(attempt, news.1);
         }
-        assert!(stage.over(), "{seed} never ended: {:?}", stage.programs);
+        let known = |e: &CrewError| matches!(e, CrewError::History(_));
+        let of_history = stage.problems.iter().filter(|e| known(e)).count();
+        seen[15] += of_history as u32;
+        stage.problems.retain(|e| !known(e));
+        let told: Vec<_> = ["a", "b", "c"].map(|t| stage.bench.state(t)).into();
+        assert!(
+            stage.over(),
+            "{seed} never ended: {told:?}, {:?}, {:?}",
+            stage.programs,
+            stage.problems
+        );
         stage.quiet();
         for task in ["a", "b", "c"] {
             assert_eq!(stage.bench.state(task), TaskState::Accepted, "{seed}");
@@ -941,3 +1020,5 @@ fn in_every_order(runs: u64) {
         "{seen:?}"
     );
 }
+
+mod trouble;

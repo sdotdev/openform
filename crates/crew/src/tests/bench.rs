@@ -158,6 +158,19 @@ impl Bench {
         self
     }
 
+    /// As if the disk were full whenever the end of an attempt is written down.
+    pub fn no_end_is_written(&self, fails: bool) {
+        let notes = rusqlite::Connection::open(self.base.join("data/crew/crew.sqlite")).unwrap();
+        let act = if fails {
+            "CREATE TRIGGER full BEFORE UPDATE ON attempts
+                 WHEN NEW.row ->> '$.attempt.state' <> 'running'
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"
+        } else {
+            "DROP TRIGGER full"
+        };
+        notes.execute_batch(act).unwrap();
+    }
+
     /// The same models for every kind of work.
     pub fn approve(&self, models: Vec<Model>) -> Vec<crate::EndNow> {
         self.crew

@@ -528,8 +528,27 @@ impl Crew {
         attempt: &AttemptId,
         now: jiff::Timestamp,
     ) -> Result<HandedIn, CrewError> {
+        self.take_in(project, attempt, "", now)
+    }
+
+    /// The same, with the last thing that the agent said. When it changed nothing and
+    /// no condition can show that the task is done, the user reads that and decides.
+    /// [`Crew::merge`] takes it as finished, and [`Crew::send_back`] does not.
+    pub(crate) fn take_in(
+        &self,
+        project: &mut ProjectStore,
+        attempt: &AttemptId,
+        said: &str,
+        now: jiff::Timestamp,
+    ) -> Result<HandedIn, CrewError> {
+        // As the files say now, which the user may just have changed.
+        self.deliver(project)?;
+        self.note(project.read(&[])?.notices);
+        let conditions = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
+            let task = self.wanted(project, &row.attempt.task_id)?;
+            conditions.set(!task.done_when.is_empty());
             if row.attempt.helps.is_some() {
                 return Err(CrewError::NotNow(
                     "A helper hands nothing in. The agent that it helps does.".into(),
@@ -595,6 +614,7 @@ impl Crew {
             row.attempt.state = AttemptState::Submitted;
             row.attempt.ended_at = Some(now);
             row.carry_on = false;
+            row.nothing_done = handed_in.files.is_empty() && !conditions.get();
             row.passed.clear();
             row.unwanted.clear();
             row.prepared = None;
@@ -603,13 +623,27 @@ impl Crew {
             page.save_attempt(&self.project, &row)?;
             self.say_ended(page, &row, None, now)?;
             let at = &row.attempt;
-            self.set_task(
-                page,
-                &at.run_id,
-                &at.task_id,
-                (TaskState::Submitted, None),
-                now,
-            )
+            let mut why = None;
+            if row.nothing_done {
+                let said = match said.trim() {
+                    "" => "It did not say why.".to_owned(),
+                    said => format!("It said: {}", crate::choice::short(said)),
+                };
+                let message = format!(
+                    "The agent changed nothing, so nobody can tell whether \u{201C}{}\u{201D} is done. Decide whether to take it as finished or send it back. {said}",
+                    row.title
+                );
+                why = Some(message.clone());
+                let problem = Problem {
+                    kind: ProblemKind::Other,
+                    message,
+                };
+                let retrying = false;
+                let body = Body::ProblemReported(ProblemReported { problem, retrying });
+                self.say(page, self.about(at), body, now)?;
+            }
+            let to = (TaskState::Submitted, why);
+            self.set_task(page, &at.run_id, &at.task_id, to, now)
         })?;
         self.deliver(project)?;
         Ok(handed_in)
@@ -662,7 +696,7 @@ impl Crew {
         let work = self.tree(row.work.as_ref())?;
         self.note(project.read(&[])?.notices);
         // As the file says now, which the user may just have saved.
-        let done_when = self.task(project, &row.attempt.task_id)?.done_when;
+        let done_when = self.wanted(project, &row.attempt.task_id)?.done_when;
         let (today, _) = look(
             &self.root,
             &Look {

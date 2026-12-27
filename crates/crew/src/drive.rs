@@ -39,7 +39,12 @@ pub enum Do {
     },
     /// Send this. It is written down already that it was sent, so never send it
     /// twice.
-    Prompt { attempt: AttemptId, text: String },
+    Prompt {
+        attempt: AttemptId,
+        /// Say it again with what came of it.
+        prompt: ReservationId,
+        text: String,
+    },
     /// End the program and everything it started, and only then say
     /// [`News::Ended`].
     End { attempt: AttemptId, why: String },
@@ -61,8 +66,11 @@ pub enum Do {
 #[derive(Debug, Clone, PartialEq)]
 pub enum News {
     Opened,
-    /// The prompt certainly did not leave.
-    NotSent(String),
+    /// The prompt certainly did not leave, and why.
+    NotSent {
+        prompt: ReservationId,
+        why: String,
+    },
     /// The program did something. See [`Doing::of`].
     Heard(Doing),
     /// Which model does the work, as the provider says.
@@ -75,7 +83,11 @@ pub enum News {
         money: Option<Money>,
         tokens: Tokens,
     },
-    Turn(Turn),
+    /// This prompt is over. It can be said again, and only its cost counts then.
+    Turn {
+        prompt: ReservationId,
+        turn: Turn,
+    },
     /// The program has really ended, and why, in words for the user.
     Ended(String),
     Log(String),
@@ -94,6 +106,8 @@ pub enum News {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Turn {
     pub outcome: TurnOutcome,
+    /// The last thing that the agent said, or nothing.
+    pub said: String,
     /// What went wrong, in words for the user.
     pub problem: Option<String>,
     /// When the provider takes no more work.
@@ -126,8 +140,10 @@ enum After {
     /// It handed its work in, or is over already.
     Nothing,
     Cut(Cut, String),
-    Refused(Refusal),
-    MoveOn,
+    /// With the time when the provider said so.
+    Refused(Refusal, jiff::Timestamp),
+    /// Its model takes no work, or may do none, for this reason.
+    MoveOn(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -136,7 +152,15 @@ enum Phase {
     /// The text waits until a prompt may leave again.
     Ready(String),
     Asked,
+    /// It says that it is done, and its work was not taken in yet.
+    Worked {
+        said: String,
+        /// Whether it may not be asked again.
+        last: bool,
+    },
     Ending(After),
+    /// Its program is gone, and that is not written down yet.
+    Gone(After),
 }
 
 #[derive(Debug)]
@@ -150,15 +174,35 @@ struct Hand {
     refused: u32,
     /// The user knows that a limit holds its prompt back.
     held: bool,
+    /// The user knows that its end could not be written down.
+    told: bool,
 }
 
-#[derive(Debug, PartialEq)]
-enum Merging {
-    /// Look at it in this step.
-    Try,
-    /// These commands run, each on exactly this. The user, or a check, has the next
-    /// word.
-    Waits(Vec<(PassCondition, String)>),
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Look {
+    /// In this step.
+    Now,
+    /// The same, after the disk or the history was in the way. The user knows that.
+    Again,
+    /// The user, or a check, has the next word.
+    Later,
+}
+
+/// Work that was handed in and is not in the project yet.
+#[derive(Debug)]
+struct Merging {
+    look: Look,
+    /// These commands run, each on exactly this.
+    checks: Vec<(PassCondition, String)>,
+}
+
+impl Merging {
+    const fn new() -> Self {
+        Self {
+            look: Look::Now,
+            checks: vec![],
+        }
+    }
 }
 
 struct Seat {
@@ -179,13 +223,13 @@ pub struct Drive {
 
 impl Drive {
     /// Takes a run over. Work that was handed in earlier and never merged, as before
-    /// a crash, is looked at as well.
+    /// a crash, is looked at as well. No agent's program of this run may run by now.
     pub fn new(crew: &Crew, run: RunId, most: Most) -> Result<Self, CrewError> {
         let merging = crew
             .attempts()?
             .into_iter()
             .filter(|r| r.attempt.state == AttemptState::Submitted && r.attempt.helps.is_none())
-            .map(|r| (r.attempt.id, Merging::Try))
+            .map(|r| (r.attempt.id, Merging::new()))
             .collect();
         Ok(Self {
             run,
@@ -200,7 +244,9 @@ impl Drive {
     /// Whether an agent's program may still run. Until this is empty, openform must
     /// not say that the run is over.
     pub fn at_work(&self) -> impl Iterator<Item = &AttemptId> {
-        self.hands.keys()
+        let runs = |hand: &Hand| !matches!(hand.phase, Phase::Gone(_));
+        let hands = self.hands.iter().filter(move |(_, hand)| runs(hand));
+        hands.map(|(id, _)| id)
     }
 
     /// Takes in what happened to one attempt, and says what follows.
@@ -275,10 +321,14 @@ impl Drive {
             News::Settled => {
                 // Checks that still run have their say first.
                 if let Some(merging) = self.merging.get_mut(id)
-                    && *merging == Merging::Waits(vec![])
+                    && merging.checks.is_empty()
                 {
-                    *merging = Merging::Try;
+                    merging.look = Look::Now;
                 }
+                return Ok(());
+            }
+            News::Turn { prompt, turn } => {
+                self.turn_over(project, crew, id, &prompt, turn, day, now, step);
                 return Ok(());
             }
             _ => {}
@@ -294,16 +344,21 @@ impl Drive {
                     hand.phase = Phase::Ready(hand.first.clone());
                 }
             }
-            News::NotSent(why) => {
-                if let Some(prompt) = hand.prompt.take() {
-                    crew.never_left(&prompt)?;
+            News::NotSent { prompt, why } => {
+                if hand.prompt.as_ref() != Some(&prompt) {
+                    return Ok(());
+                }
+                hand.prompt = None;
+                if let Err(e) = crew.never_left(&prompt) {
+                    step.problems.push(e);
                 }
                 let after = After::Cut(Cut::Interrupted, why.clone());
                 self.end(id, after, why, step);
             }
             News::Heard(doing) => crew.heard(id, doing, now),
             News::Uses { provider, name } => {
-                if let Err(e) = crew.answered_by(project, id, &provider, name.as_deref()) {
+                let name = name.as_deref();
+                if let Err(e) = crew.answered_by(project, id, &provider, name, day, now) {
                     let why = e.to_string();
                     self.end(id, After::Cut(Cut::Failed, why.clone()), why, step);
                 }
@@ -319,15 +374,14 @@ impl Drive {
                     self.end(id, After::Cut(Cut::Interrupted, why.clone()), why, step);
                 }
             }
-            News::Turn(turn) => self.turn_over(project, crew, id, turn, day, now, step)?,
             News::Log(log) => {
                 if let Some(refusal) = crew.limit_behind(project, id, &log, now)? {
                     let why = refusal.said.clone();
-                    self.end(id, After::Refused(refusal), why, step);
+                    self.end(id, After::Refused(refusal, now), why, step);
                 }
             }
             News::Ended(why) => self.ended(project, crew, id, why, now)?,
-            News::Checked { .. } | News::Settled => {}
+            News::Turn { .. } | News::Checked { .. } | News::Settled => {}
         }
         Ok(())
     }
@@ -338,26 +392,34 @@ impl Drive {
         project: &mut ProjectStore,
         crew: &Crew,
         id: &AttemptId,
+        prompt: &ReservationId,
         turn: Turn,
         day: Option<&Day>,
         now: jiff::Timestamp,
         step: &mut Step,
-    ) -> Result<(), CrewError> {
+    ) {
+        // Its cost counts, however it ended and however late it comes. If that cannot
+        // be written down, the most that it can be stays set aside.
+        let reached = crew
+            .after_prompt(project, prompt, turn.cost, turn.tokens, day, now)
+            .unwrap_or_else(|e| {
+                step.problems.push(e);
+                None
+            });
         let Some(hand) = self.hands.get_mut(id) else {
-            return Ok(());
+            return;
         };
-        // Its cost counts, however it ended. The second word on a turn is the last.
-        let Some(prompt) = hand.prompt.take() else {
-            return Ok(());
-        };
-        let reached = crew.after_prompt(project, &prompt, turn.cost, turn.tokens, day, now)?;
+        if hand.prompt.as_ref() != Some(prompt) {
+            return;
+        }
+        hand.prompt = None;
         if hand.phase != Phase::Asked {
-            return Ok(());
+            return;
         }
         if let Some(refusal) = turn.refusal {
             let why = refusal.said.clone();
-            self.end(id, After::Refused(refusal), why, step);
-            return Ok(());
+            self.end(id, After::Refused(refusal, now), why, step);
+            return;
         }
         let cut = match turn.outcome {
             TurnOutcome::Completed => None,
@@ -368,42 +430,61 @@ impl Drive {
         if let Some((cut, why)) = cut {
             let why = turn.problem.unwrap_or_else(|| why.into());
             self.end(id, After::Cut(cut, why.clone()), why, step);
-            return Ok(());
+            return;
         }
-        match crew.hand_in(project, id, now) {
-            Ok(_) => {
-                self.end(id, After::Nothing, "Its work is handed in.".into(), step);
-            }
-            Err(CrewError::LeaseOver) => {
-                self.end(
-                    id,
-                    After::Nothing,
-                    "It no longer holds its task.".into(),
-                    step,
-                );
-            }
-            // The work breaks a rule, and whoever made it can put that right.
-            Err(e) if by_the_agent(&e) => {
-                hand.refused += 1;
-                let last = hand.refused >= TRIES || reached.is_some();
-                if last {
+        hand.phase = Phase::Worked {
+            said: turn.said,
+            last: reached.is_some(),
+        };
+    }
+
+    /// Takes in what agents say is done.
+    fn take_in(
+        &mut self,
+        project: &mut ProjectStore,
+        crew: &Crew,
+        now: jiff::Timestamp,
+        step: &mut Step,
+    ) {
+        let worked: Vec<(AttemptId, String, bool)> = self
+            .hands
+            .iter()
+            .filter_map(|(id, hand)| match &hand.phase {
+                Phase::Worked { said, last } => Some((id.clone(), said.clone(), *last)),
+                _ => None,
+            })
+            .collect();
+        for (id, said, last) in worked {
+            let (after, why) = match crew.take_in(project, &id, &said, now) {
+                Ok(_) => (After::Nothing, "Its work is handed in.".to_owned()),
+                Err(e @ CrewError::LeaseOver) => (After::Nothing, e.to_string()),
+                Err(CrewError::Dropped) => (dropped(), DROPPED.into()),
+                // The work breaks a rule, and whoever made it can put that right.
+                Err(e) if by_the_agent(&e) => {
+                    let Some(hand) = self.hands.get_mut(&id) else {
+                        continue;
+                    };
+                    hand.refused += 1;
+                    if hand.refused < TRIES && !last {
+                        hand.phase = Phase::Ready(format!(
+                            "openform could not take your work in, and nothing of it was used: {e}\n\nPut that right in your folder, and then end your turn again."
+                        ));
+                        continue;
+                    }
                     let why = format!("Its work could not be taken in. {e}");
-                    self.end(id, After::Cut(Cut::Failed, why.clone()), why, step);
-                } else {
-                    hand.phase = Phase::Ready(format!(
-                        "openform could not take your work in, and nothing of it was used: {e}\n\nPut that right in your folder, and then end your turn again."
-                    ));
+                    (After::Cut(Cut::Failed, why.clone()), why)
                 }
-            }
-            // The run is stopping. The next step ends the agent.
-            Err(CrewError::NotNow(_)) => {}
-            Err(e) => {
-                let why = e.to_string();
-                self.end(id, After::Cut(Cut::Interrupted, why.clone()), why, step);
-                step.problems.push(e);
-            }
+                // Its helpers still work, or the run is stopping. It is tried again in
+                // every step until its work is in or somebody ends it.
+                Err(CrewError::NotNow(_)) => continue,
+                Err(e) => {
+                    let why = e.to_string();
+                    step.problems.push(e);
+                    (After::Cut(Cut::Interrupted, why.clone()), why)
+                }
+            };
+            self.end(&id, after, why, step);
         }
-        Ok(())
     }
 
     /// The program is gone, so what was decided about its work can be done.
@@ -415,13 +496,14 @@ impl Drive {
         why: String,
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
-        let Some(hand) = self.hands.remove(id) else {
+        let Some(hand) = self.hands.get_mut(id) else {
             return Ok(());
         };
-        let after = match hand.phase {
-            Phase::Ending(after) => after,
+        let after = match &hand.phase {
+            Phase::Gone(_) => return Ok(()),
+            Phase::Ending(after) => after.clone(),
             Phase::Opening => {
-                let failed = self.failed_starts.entry(hand.task).or_default();
+                let failed = self.failed_starts.entry(hand.task.clone()).or_default();
                 *failed += 1;
                 // Otherwise it would start for ever.
                 let cut = if *failed >= STARTS {
@@ -432,22 +514,58 @@ impl Drive {
                 };
                 After::Cut(cut, why)
             }
-            Phase::Ready(_) | Phase::Asked => After::Cut(Cut::Interrupted, why),
-        };
-        match after {
-            After::Nothing => {
-                if crew.attempt(id)?.attempt.state == AttemptState::Submitted {
-                    self.merging.insert(id.clone(), Merging::Try);
-                }
-                Ok(())
+            Phase::Ready(_) | Phase::Asked | Phase::Worked { .. } => {
+                After::Cut(Cut::Interrupted, why)
             }
+        };
+        hand.phase = Phase::Gone(after);
+        self.write_end(project, crew, id, now)
+    }
+
+    /// Writes down how an attempt ended. Its hand stays until that is done, as nobody
+    /// says a second time that its program is gone.
+    fn write_end(
+        &mut self,
+        project: &mut ProjectStore,
+        crew: &Crew,
+        id: &AttemptId,
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        let Some(Phase::Gone(after)) = self.hands.get(id).map(|hand| hand.phase.clone()) else {
+            return Ok(());
+        };
+        let written = match after {
+            After::Nothing => Ok(()),
             After::Cut(cut, why) => crew.cut(project, id, cut, &why, now),
-            After::Refused(refusal) => crew.refused(project, id, refusal, now).map(drop),
-            After::MoveOn => match crew.move_on(project, id, now) {
-                // The model takes work again. The next step gives the task out anew.
-                Err(CrewError::NotNow(why)) => crew.cut(project, id, Cut::Interrupted, &why, now),
-                other => other.map(drop),
-            },
+            After::Refused(refusal, came) => {
+                crew.refused(project, id, refusal, came, now).map(drop)
+            }
+            // Also when the model takes work again by now, because nothing is lost.
+            After::MoveOn(why) => crew.leave(project, id, &why, now).map(drop),
+        };
+        let written = written.and_then(|()| {
+            // It no longer held its task, so nothing of the above was for it.
+            let why = CrewError::LeaseOver.to_string();
+            crew.cut(project, id, Cut::Interrupted, &why, now)
+        });
+        match crew.attempt(id).map(|row| row.attempt) {
+            Ok(attempt) if attempt.state != AttemptState::Running => {
+                self.hands.remove(id);
+                if attempt.state == AttemptState::Submitted && attempt.helps.is_none() {
+                    self.merging.insert(id.clone(), Merging::new());
+                }
+                written
+            }
+            now => {
+                let known = self
+                    .hands
+                    .get_mut(id)
+                    .is_some_and(|hand| std::mem::replace(&mut hand.told, true));
+                if known {
+                    return Ok(());
+                }
+                written.and(now.map(drop))
+            }
         }
     }
 
@@ -462,32 +580,36 @@ impl Drive {
         (passed, evidence): (bool, &str),
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
-        let Some(Merging::Waits(running)) = self.merging.get_mut(id) else {
+        let Some(merging) = self.merging.get_mut(id) else {
             return Ok(());
         };
-        let before = running.len();
-        running.retain(|(c, of)| c != condition || of != seen);
-        if running.len() == before {
+        let before = merging.checks.len();
+        merging
+            .checks
+            .retain(|(c, of)| c != condition || of != seen);
+        if merging.checks.len() == before {
             return Ok(());
         }
-        let all = running.is_empty();
+        let all = merging.checks.is_empty();
         let by = ChangedBy::Openform;
-        match crew.checked(project, id, condition, seen, passed, &by, evidence, now) {
-            // Something was put right meanwhile, so it is all looked at again.
-            Err(CrewError::NotNow(_)) => {
-                self.merging.insert(id.clone(), Merging::Try);
-                return Ok(());
-            }
-            other => other?,
+        if let Err(e) = crew.checked(project, id, condition, seen, passed, &by, evidence, now) {
+            // Something was put right meanwhile, or this could not be written down. So
+            // it is all looked at again, with what is known by now.
+            merging.look = Look::Now;
+            return match e {
+                CrewError::NotNow(_) => Ok(()),
+                e => Err(e),
+            };
         }
         if passed {
             if all {
-                self.merging.insert(id.clone(), Merging::Try);
+                merging.look = Look::Now;
             }
             return Ok(());
         }
-        // The other checks of this work no longer matter.
-        self.merging.remove(id);
+        // The other checks of this work no longer matter. If it cannot be sent back
+        // now, it is looked at again.
+        merging.look = Look::Now;
         let task = crew.attempt(id)?.attempt.task_id;
         let returned = crew
             .attempts()?
@@ -497,8 +619,12 @@ impl Drive {
             .count() as u32;
         let why = format!("A check failed: {}. {evidence}", condition.text);
         // What a merge that was stopped had put into the project is told by the crew.
-        crew.send_back(project, id, &why, returned + 1 < TRIES, now)
-            .map(drop)
+        let sent = crew.send_back(project, id, &why, returned + 1 < TRIES, now);
+        // It may be back although not everything about it could be told.
+        if crew.attempt(id)?.attempt.state != AttemptState::Submitted {
+            self.merging.remove(id);
+        }
+        sent.map(drop)
     }
 
     // What follows -----------------------------------------------------------
@@ -508,7 +634,7 @@ impl Drive {
         let Some(hand) = self.hands.get_mut(id) else {
             return;
         };
-        if matches!(hand.phase, Phase::Ending(_)) {
+        if matches!(hand.phase, Phase::Ending(_) | Phase::Gone(_)) {
             return;
         }
         hand.phase = Phase::Ending(after);
@@ -548,6 +674,21 @@ impl Drive {
             };
             self.end(&end.attempt, after, end.why, step);
         }
+        for (id, why) in crew.at_work(project, &self.run)? {
+            let after = match &why {
+                // It never got a program, because its start could not be written down.
+                _ if !self.hands.contains_key(&id) => {
+                    let why = "It could not be started.";
+                    crew.cut(project, &id, Cut::Interrupted, why, now)?;
+                    continue;
+                }
+                Some(CrewError::Dropped) => dropped(),
+                Some(why) => After::MoveOn(why.to_string()),
+                None => continue,
+            };
+            let why = why.map_or_else(String::new, |why| why.to_string());
+            self.end(&id, after, why, step);
+        }
         for silent in crew.silent(project, now)? {
             if self.hands.contains_key(&silent.attempt) {
                 step.todo.push(Do::ReadLog {
@@ -566,8 +707,17 @@ impl Drive {
         now: jiff::Timestamp,
         step: &mut Step,
     ) {
+        let gone: Vec<AttemptId> = self.hands.keys().cloned().collect();
+        for id in gone {
+            if let Err(e) = self.write_end(project, crew, &id, now) {
+                step.problems.push(e);
+            }
+        }
+        if let Err(e) = self.stop_all(crew, step) {
+            step.problems.push(e);
+        }
+        self.take_in(project, crew, now, step);
         for result in [
-            self.stop_all(crew, step),
             self.ask(project, crew, day, now, step),
             self.merge(project, crew, now, step),
             self.start(project, crew, now, step),
@@ -620,21 +770,25 @@ impl Drive {
                     else {
                         continue;
                     };
-                    hand.prompt = Some(allowed.prompt);
+                    hand.prompt = Some(allowed.prompt.clone());
                     hand.held = false;
-                    step.todo.push(Do::Prompt { attempt: id, text });
+                    step.todo.push(Do::Prompt {
+                        attempt: id,
+                        prompt: allowed.prompt,
+                        text,
+                    });
                 }
-                Err(CrewError::ModelWaits(why)) => self.end(&id, After::MoveOn, why, step),
-                Err(e @ CrewError::NotApproved(_)) => {
-                    self.end(&id, After::MoveOn, e.to_string(), step);
+                Err(e @ (CrewError::ModelWaits(_) | CrewError::NotApproved(_))) => {
+                    self.end(&id, After::MoveOn(e.to_string()), e.to_string(), step);
                 }
+                Err(CrewError::Dropped) => self.end(&id, dropped(), DROPPED.into(), step),
                 Err(CrewError::LeaseOver) => {
                     let why = CrewError::LeaseOver.to_string();
                     self.end(&id, After::Nothing, why, step);
                 }
                 // Its own limit stops nobody else.
-                Err(CrewError::OverBudget(what)) if what.ends_with("this task") => {
-                    let why = CrewError::OverBudget(what).to_string();
+                Err(CrewError::TaskLimit { passes: true, .. }) => {}
+                Err(CrewError::TaskLimit { why, .. }) => {
                     self.end(&id, After::Cut(Cut::Failed, why.clone()), why, step);
                 }
                 // It waits, and goes on when the user raises the limit or a new day
@@ -673,40 +827,72 @@ impl Drive {
             rows.iter()
                 .any(|r| r.attempt.id == *id && r.attempt.state == AttemptState::Submitted)
         });
+        let of = |id: &AttemptId| rows.iter().find(|r| r.attempt.id == *id);
+        let dropped = |id: &AttemptId| {
+            of(id).is_some_and(|r| crew.wanted(project, &r.attempt.task_id).is_err())
+        };
+        for (id, merging) in &mut self.merging {
+            if dropped(id) && merging.look == Look::Later {
+                merging.look = Look::Now;
+            }
+        }
         let ready: Vec<AttemptId> = self
             .merging
             .iter()
-            .filter(|(_, merging)| **merging == Merging::Try)
+            .filter(|(_, merging)| merging.look != Look::Later)
             .map(|(id, _)| id.clone())
             .collect();
         for id in ready {
+            let Some(merging) = self.merging.get_mut(&id) else {
+                continue;
+            };
             // Until it comes out, or the user does something, it is not tried again.
-            self.merging.insert(id.clone(), Merging::Waits(vec![]));
-            match crew.merge(project, &id, now) {
-                Ok(Outcome::Merged) => {
+            let look = std::mem::replace(&mut merging.look, Look::Later);
+            let merged = match crew.nothing_done(project, &id) {
+                Ok(true) => continue,
+                Ok(false) => crew.merge(project, &id, now),
+                Err(e) => Err(e),
+            };
+            let merged = match merged {
+                // So that it is not merged either when the task comes back.
+                Err(CrewError::Dropped) => crew
+                    .send_back(project, &id, DROPPED, false, now)
+                    .map(|_| None),
+                merged => merged.map(Some),
+            };
+            match merged {
+                Ok(Some(Outcome::Merged) | None) => {
                     self.merging.remove(&id);
                 }
-                Ok(Outcome::NotYet(Prepared::Conflicts(_))) => {}
+                Ok(Some(Outcome::NotYet(Prepared::Conflicts(_)))) => merging.checks.clear(),
                 // Some of it can wait for the user's own yes. They see that when they
                 // look at the work, and the checks need not wait for it.
-                Ok(Outcome::NotYet(Prepared::Fits(fits))) => {
+                Ok(Some(Outcome::NotYet(Prepared::Fits(fits)))) => {
                     let commands: Vec<(PassCondition, String)> = fits
                         .unmet
                         .into_iter()
                         .filter(|c| matches!(c.checked_by, Checker::Command { .. }))
                         .map(|c| (c, fits.seen.clone()))
                         .collect();
-                    for (condition, seen) in &commands {
+                    for check in &commands {
+                        if merging.checks.contains(check) {
+                            continue;
+                        }
+                        let (condition, seen) = check.clone();
                         step.todo.push(Do::Check {
                             attempt: id.clone(),
-                            condition: condition.clone(),
-                            seen: seen.clone(),
+                            condition,
+                            seen,
                         });
                     }
-                    self.merging.insert(id, Merging::Waits(commands));
+                    merging.checks = commands;
                 }
-                Err(CrewError::KeepsChanging(_)) => {
-                    self.merging.insert(id, Merging::Try);
+                Err(CrewError::KeepsChanging(_)) => merging.look = Look::Now,
+                Err(e) if by_the_disk(&e) => {
+                    merging.look = Look::Again;
+                    if look != Look::Again {
+                        step.problems.push(e);
+                    }
                 }
                 Err(e) => step.problems.push(e),
             }
@@ -774,6 +960,7 @@ impl Drive {
             prompt: None,
             refused: 0,
             held: false,
+            told: false,
         };
         self.hands.insert(begun.attempt.id.clone(), hand);
         Ok(Do::Open {
@@ -859,6 +1046,12 @@ impl Drive {
     }
 }
 
+const DROPPED: &str = "You dropped this task.";
+
+fn dropped() -> After {
+    After::Cut(Cut::Stopped, DROPPED.into())
+}
+
 const fn word(discipline: Discipline) -> &'static str {
     match discipline {
         Discipline::Lead => "Lead",
@@ -870,6 +1063,14 @@ const fn word(discipline: Discipline) -> &'static str {
         Discipline::Packaging => "Packaging",
         Discipline::Tester => "Tester",
     }
+}
+
+/// Whether the same can work a moment later, with nobody doing anything about it.
+const fn by_the_disk(e: &CrewError) -> bool {
+    matches!(
+        e,
+        CrewError::Notes(_) | CrewError::History(_) | CrewError::Disk { .. }
+    )
 }
 
 /// Whether whoever made the work can put this right.

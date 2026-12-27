@@ -395,7 +395,19 @@ impl Crew {
         page: &Page,
         run: &RunId,
         task: &TaskId,
+        to: (TaskState, Option<String>),
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        self.change_task(page, run, task, to, false, now)
+    }
+
+    fn change_task(
+        &self,
+        page: &Page,
+        run: &RunId,
+        task: &TaskId,
         (state, reason): (TaskState, Option<String>),
+        by_user: bool,
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         let context = Context {
@@ -411,6 +423,7 @@ impl Crew {
         let step = Step::Task {
             task: task.clone(),
             state,
+            by_user,
             event: event(Draft::new(self.source, now, context, body)),
             changed: EventId::new(),
         };
@@ -427,11 +440,17 @@ impl Crew {
                 Step::Task {
                     task,
                     state,
+                    by_user,
                     event,
                     changed,
-                } => self.deliver_task(project, &task, state, draft(*event)?, changed)?,
+                } => {
+                    let to = (state, by_user);
+                    self.deliver_task(project, &task, to, draft(*event)?, changed)?
+                }
             };
-            self.events.add(drafts).map_err(CrewError::History)?;
+            if !drafts.is_empty() {
+                self.events.add(drafts).map_err(CrewError::History)?;
+            }
             crate::disk::step();
             self.book.change(|page| page.sent(n))?;
         }
@@ -442,7 +461,7 @@ impl Crew {
         &self,
         project: &mut ProjectStore,
         id: &TaskId,
-        state: TaskState,
+        (state, by_user): (TaskState, bool),
         mut said: Draft,
         changed: EventId,
     ) -> Result<Vec<Draft>, CrewError> {
@@ -456,6 +475,10 @@ impl Crew {
         let ProjectRecord::Task(mut task) = now.record else {
             return Ok(vec![said]);
         };
+        // Whoever dropped it has to say so before it comes back.
+        if task.state == TaskState::Cancelled && !by_user {
+            return Ok(vec![]);
+        }
         if let Body::TaskChanged(body) = &mut said.body {
             body.waits_for = graph::missing(&project.project().tasks, &task);
         }
@@ -557,6 +580,11 @@ impl Crew {
     ) -> Result<(), CrewError> {
         if matches!(by, ChangedBy::Agent { .. }) {
             return Err(CrewError::NotForAgents("change the limits of its own run"));
+        }
+        if without_cap && *by != ChangedBy::User {
+            return Err(CrewError::NotForAgents(
+                "agree to a run without a limit on money",
+            ));
         }
         no_cap_and_cap(without_cap, &budget)?;
         self.book.change(|page| {
@@ -968,37 +996,17 @@ impl Crew {
                 _ => return Err(CrewError::NotNow("The run is ending.".into())),
             }
             let model = row.model.clone().ok_or(CrewError::Unknown("model"))?;
+            self.wanted(project, &row.attempt.task_id)?;
             self.may_ask(page, project, &row.attempt.task_id, &model, now)?;
-            if model.paid == Paid::Key && !run.without_cap && run.budget.money.is_none() {
-                return Err(CrewError::NotNow(
-                    "This prompt costs money, and this run has no limit on it. Set one, or agree to a run without."
-                        .into(),
-                ));
-            }
             let price = price(&model, page.rate(&model)?.as_ref(), most);
             let tokens = most.tokens();
-            let budget = self.task(project, &row.attempt.task_id)?.budget;
+            let budget = self.wanted(project, &row.attempt.task_id)?.budget;
             self.time_left(page, &run, &row, budget.as_ref(), now)?;
-            let used = page.used_by_run(&run.id)?;
-            used.allow(&run.budget, "this run", &price, tokens)?;
-            if let Some(budget) = &budget {
-                let task = page.used_by_task(&self.project, &row.attempt.task_id)?;
-                task.allow(budget, "this task", &price, tokens)?;
-            }
-            if let Some(day) = day {
-                let today = page.used_since(day.began)?;
-                today.allow(&day.budget, "today", &price, tokens)?;
-            }
+            self.fits(page, project, &row, &model, &price, most, day)?;
             let reservation = match &price {
-                Price::AtMost { money } => Some(Reservation {
-                    id: id.clone(),
-                    project_id: self.project.clone(),
-                    run_id: run.id.clone(),
-                    attempt_id: attempt.clone(),
-                    held: money.clone(),
-                    state: ReservationState::Held,
-                    made_at: now,
-                }),
+                Price::AtMost { money } => {
+                    Some(self.set_aside(id.as_str(), &row, money.clone(), now)?)
+                }
                 Price::Included | Price::Unknown => None,
             };
             let one = Use {
@@ -1032,6 +1040,65 @@ impl Crew {
         Ok(Allowed { prompt: id, model })
     }
 
+    /// Whether a prompt of this price fits every limit on it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn fits(
+        &self,
+        page: &Page,
+        project: &ProjectStore,
+        row: &AttemptRow,
+        model: &Model,
+        price: &Price,
+        most: Most,
+        day: Option<&Day>,
+    ) -> Result<(), CrewError> {
+        let run = page.run(&row.attempt.run_id)?;
+        if model.paid == Paid::Key && !run.without_cap && run.budget.money.is_none() {
+            return Err(CrewError::NotNow(
+                "This prompt costs money, and this run has no limit on it. Set one, or agree to a run without."
+                    .into(),
+            ));
+        }
+        let tokens = most.tokens();
+        page.used_by_run(&run.id)?
+            .allow(&run.budget, "this run", price, tokens)?;
+        let task = &row.attempt.task_id;
+        if let Some(budget) = &self.task(project, task)?.budget {
+            let used = page.used_by_task(&self.project, task)?;
+            // Whatever is in the way here is in nobody else's.
+            used.allow(budget, "this task", price, tokens)
+                .map_err(|e| CrewError::TaskLimit {
+                    why: e.to_string(),
+                    passes: used.only_set_aside(budget, price, tokens),
+                })?;
+        }
+        if let Some(day) = day {
+            page.used_since(day.began)?
+                .allow(&day.budget, "today", price, tokens)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_aside(
+        &self,
+        prompt: &str,
+        row: &AttemptRow,
+        money: Money,
+        now: jiff::Timestamp,
+    ) -> Result<Reservation, CrewError> {
+        Ok(Reservation {
+            id: prompt
+                .parse()
+                .map_err(|_| CrewError::Damaged("a prompt".into()))?,
+            project_id: self.project.clone(),
+            run_id: row.attempt.run_id.clone(),
+            attempt_id: row.attempt.id.clone(),
+            held: money,
+            state: ReservationState::Held,
+            made_at: now,
+        })
+    }
+
     /// Notes what a prompt cost, as the provider reported it. Says which limit is
     /// reached by now, if one is. The agent must then be stopped.
     ///
@@ -1045,7 +1112,7 @@ impl Crew {
         day: Option<&Day>,
         now: jiff::Timestamp,
     ) -> Result<Option<Reached>, CrewError> {
-        let (attempt, reached) = self.book.change(|page| {
+        let (attempt, quiet, reached) = self.book.change(|page| {
             let mut one = page.use_of(prompt.as_str())?;
             let cost = believed(cost, &one.model, page.rate(&one.model)?.as_ref(), &tokens);
             one.state = UseState::Settled;
@@ -1055,9 +1122,14 @@ impl Crew {
             }
             one.cost = Some(cost);
             let reached = self.count_again(page, project, prompt, &one, day, now)?;
-            Ok((one.attempt, reached))
+            // A report can come again while the next prompt is under way.
+            let mut open = page.uses_under_way()?.into_iter();
+            let quiet = !open.any(|(_, other)| other.attempt == one.attempt);
+            Ok((one.attempt, quiet, reached))
         })?;
-        self.stop_listening(&attempt);
+        if quiet {
+            self.stop_listening(&attempt);
+        }
         Ok(reached)
     }
 
@@ -1200,7 +1272,10 @@ impl Crew {
                 .map(|a| seconds(a.started_at, a.ended_at.unwrap_or(now)))
                 .sum();
             if over(Some(minutes), worked) {
-                return Err(CrewError::OverBudget("the time of this task".into()));
+                return Err(CrewError::TaskLimit {
+                    why: "It reached the limit for the time of this task.".into(),
+                    passes: false,
+                });
             }
         }
         Ok(())
@@ -1287,6 +1362,7 @@ impl Crew {
                         Err(CrewError::OverBudget(what)) => {
                             format!("It reached the limit for {what}.")
                         }
+                        Err(CrewError::TaskLimit { why, .. }) => why,
                         Err(e) => return Err(e),
                         Ok(()) => continue,
                     }
@@ -1496,7 +1572,7 @@ impl Crew {
             } else {
                 TaskState::Queued
             };
-            self.set_task(page, &run, task, (to, None), now)?;
+            self.change_task(page, &run, task, (to, None), true, now)?;
             if to == TaskState::Queued {
                 let mut tasks = project.project().tasks.clone();
                 for t in tasks.iter_mut().filter(|t| t.id == *task) {
@@ -1520,6 +1596,56 @@ impl Crew {
             .find(|t| t.id == *id)
             .cloned()
             .ok_or(CrewError::Unknown("task"))
+    }
+
+    /// The agents of a run that hold a task, each with why it must not go on if the user
+    /// dropped the task or no longer allows its model.
+    pub(crate) fn at_work(
+        &self,
+        project: &ProjectStore,
+        run: &RunId,
+    ) -> Result<Vec<(AttemptId, Option<CrewError>)>, CrewError> {
+        self.book.read(|page| {
+            let approved = page.approved(&self.project)?;
+            let rows = running(page, run)?.into_iter();
+            let agents = rows.filter(|r| r.attempt.helps.is_none());
+            Ok(agents
+                .map(|row| {
+                    let why = match (self.wanted(project, &row.attempt.task_id), &row.model) {
+                        (Err(e), _) => Some(e),
+                        (Ok(task), Some(model))
+                            if !approved.models(task.discipline).contains(model) =>
+                        {
+                            Some(CrewError::NotApproved(model.to_string()))
+                        }
+                        _ => None,
+                    };
+                    (row.attempt.id, why)
+                })
+                .collect())
+        })
+    }
+
+    /// Whether handed in work is nothing, with no condition that could show that the
+    /// task is done.
+    pub(crate) fn nothing_done(
+        &self,
+        project: &ProjectStore,
+        attempt: &AttemptId,
+    ) -> Result<bool, CrewError> {
+        let row = self.attempt(attempt)?;
+        Ok(row.nothing_done
+            && self
+                .wanted(project, &row.attempt.task_id)
+                .is_ok_and(|task| task.done_when.is_empty()))
+    }
+
+    /// The task, if there is still somebody who wants it done.
+    pub(crate) fn wanted(&self, project: &ProjectStore, id: &TaskId) -> Result<Task, CrewError> {
+        match self.task(project, id) {
+            Ok(task) if task.state != TaskState::Cancelled => Ok(task),
+            _ => Err(CrewError::Dropped),
+        }
     }
 
     pub fn attempt(&self, id: &AttemptId) -> Result<AttemptRow, CrewError> {
@@ -1570,6 +1696,8 @@ fn new_row(attempt: Attempt, title: String, model: &Model) -> AttemptRow {
         has_copy: false,
         model: Some(model.clone()),
         ended_because: None,
+        refused: false,
+        nothing_done: false,
         said: vec![],
         results: vec![],
         handover: None,

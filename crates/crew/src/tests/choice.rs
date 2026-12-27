@@ -88,7 +88,13 @@ impl Bench {
 
     fn refuse(&mut self, begun: &Begun, refusal: Refusal, now: i64) -> Next {
         self.crew
-            .refused(&mut self.project, &begun.attempt.id, refusal, at(now))
+            .refused(
+                &mut self.project,
+                &begun.attempt.id,
+                refusal,
+                at(now),
+                at(now),
+            )
             .unwrap()
     }
 
@@ -355,6 +361,7 @@ fn without_a_stand_in_only_that_work_waits() {
                 &begun.attempt.id,
                 limit(resets),
                 at(4000),
+                at(4000),
             )
             .unwrap();
         let Next::Wait(wait) = next else { panic!() };
@@ -439,9 +446,14 @@ fn a_program_cannot_switch_to_a_model_that_nobody_chose() {
     let run = bench.start();
     let begun = bench.begin_with(&run, "a", &named("large"), 0);
     let says = |provider: &str, name: Option<&str>| {
-        bench
-            .crew
-            .answered_by(&bench.project, &begun.attempt.id, provider, name)
+        bench.crew.answered_by(
+            &bench.project,
+            &begun.attempt.id,
+            provider,
+            name,
+            None,
+            at(0),
+        )
     };
     says("one", None).unwrap();
     says("one", Some("large")).unwrap();
@@ -509,7 +521,7 @@ fn a_silent_agent_is_shown_as_silent_and_its_log_can_say_why() {
     let refusal = behind(&mut bench, log, 5060).unwrap();
     assert_eq!(
         refusal.why,
-        Refused::Limit {
+        Refused::LogSays {
             resets: Some(at(8660))
         }
     );
@@ -525,25 +537,144 @@ fn a_silent_agent_is_shown_as_silent_and_its_log_can_say_why() {
 fn logs_are_read_for_limits_and_their_ends() {
     let end = |line: &str| match limit_in_log(line, at(0)) {
         Some(Refusal {
-            why: Refused::Limit { resets },
+            why: Refused::LogSays { resets },
             ..
         }) => Some(resets),
-        _ => None,
+        None => None,
+        other => panic!("{other:?}"),
     };
-    assert_eq!(end("INFO all is well, 429 lines written"), None);
-    assert_eq!(end("Rate limit reached for this model"), Some(None));
-    assert_eq!(end("rate_limit_error; Retry-After: 20"), Some(Some(at(20))));
+    assert_eq!(end("ERROR http 429 Too Many Requests"), Some(None));
+    assert_eq!(end("[error] 429; Retry-After: 20"), Some(Some(at(20))));
+    // As the body that a provider sends looks.
     assert_eq!(
-        end("{\"code\":\"usage_limit_reached\",\"resets_at\":1800000060}"),
+        end(r#"{"error":{"type":"usage_limit_reached","resets_at":1800000060}}"#),
         Some(Some(at(60)))
     );
+    assert_eq!(end("level=ERROR code=insufficient_quota"), Some(None));
     // Something else follows the name, so the number means something else.
-    assert_eq!(end("too many requests, retry-after-ms: 20"), Some(None));
-    assert_eq!(end("usage limit, resets_at: soon, code 7"), Some(None));
+    assert_eq!(end("ERROR 429, retry-after-ms: 20"), Some(None));
+    assert_eq!(end("ERROR 429, resets_at: soon, code 7"), Some(None));
     assert_eq!(
-        end("usage limit, resets_in_seconds: 99999999999999999999999"),
+        end("ERROR 429 resets_in_seconds: 99999999999999999999999"),
         Some(None)
     );
+    // A log is no promise, so it counts for an hour at the most.
+    assert_eq!(
+        end("ERROR usage_limit_reached resets_in_seconds: 360000"),
+        Some(Some(at(3600)))
+    );
+}
+
+/// Healthy reports, text of the project, and trouble that is over.
+#[test]
+fn most_words_on_limits_in_a_log_are_no_limit() {
+    for log in [
+        r#"{"type":"token_count","rate_limits":{"primary":{"used_percent":3.0,"resets_at":1800500000}}}"#,
+        r#"DEBUG prompt: "Show the usage limit of the motor""#,
+        r#"DEBUG tool read src/api.ts: throw new Error("usage_limit_reached")"#,
+        "INFO all is well, 429 lines written",
+        "WARN stream error: too many requests; retrying 1/5 in 200ms",
+        "Rate limit reached for this model",
+        // A number that only looks the same.
+        "12:00:01.429 ERROR the file is gone",
+        "ERROR src/api.ts:429 is not closed",
+        "ERROR took 1,429 ms",
+        "ERROR id 429a",
+        "ERROR the usage of the motor is over its limit",
+        "ERROR 429.5 mm is too long",
+        // It went on after it.
+        "ERROR 429 Too Many Requests\nINFO retrying 1/5\nINFO response.created",
+    ] {
+        assert_eq!(limit_in_log(log, at(0)), None, "{log}");
+    }
+    let still = "ERROR 429 Too Many Requests\nINFO retrying 1/5\n\nERROR gave up";
+    assert!(limit_in_log(still, at(0)).is_some());
+}
+
+#[test]
+fn a_limit_that_only_a_log_tells_of_never_leads_to_a_paid_key() {
+    let mut bench = Bench::new();
+    let (plan, other, key) = (on_plan("one"), on_plan("two"), with_key("three"));
+    bench.costs_each(&key, 0.1);
+    let guess = || Refusal {
+        why: Refused::LogSays { resets: None },
+        said: "ERROR 429".into(),
+    };
+    let run = bench.start_with(cap(1.0), Limits::default());
+
+    // To another plan it goes by itself.
+    bench.approve(vec![plan.clone(), key.clone(), other.clone()]);
+    let begun = bench.begin_with(&run, "a", &plan, 0);
+    let next = bench.refuse(&begun, guess(), 1);
+    assert_eq!(next, Next::HandOver(other.clone()));
+
+    // With only a key left, the user is asked.
+    bench.approve(vec![plan.clone(), key.clone()]);
+    let Next::Wait(wait) = ({
+        bench
+            .crew
+            .try_again(&plan.account(), &ChangedBy::User)
+            .unwrap();
+        let begun = bench.begin_with(&run, "b", &plan, 2);
+        bench.refuse(&begun, guess(), 3)
+    }) else {
+        panic!("it went on");
+    };
+    assert_eq!((wait.until, wait.promised), (Some(at(3603)), false));
+    assert_eq!(wait.ask, Some(key.clone()));
+    let asked = bench.problems().pop().unwrap().problem;
+    assert_eq!(asked.kind, ProblemKind::UsageLimit);
+    assert!(asked.message.contains("with a paid key"), "{asked:?}");
+    assert!(matches!(
+        bench.try_begin(&run, "b", &key, 4),
+        Err(CrewError::ModelWaits(_))
+    ));
+    // Only the user can answer, and then it goes on.
+    for by in [an_agent(), ChangedBy::Openform, ChangedBy::Outside] {
+        assert!(matches!(
+            bench.crew.limit_is_real(&plan.account(), &by),
+            Err(CrewError::NotForAgents(_))
+        ));
+    }
+    bench
+        .crew
+        .limit_is_real(&plan.account(), &ChangedBy::User)
+        .unwrap();
+    assert_eq!(
+        bench.crew.pick(&bench.project, &id("b"), at(4)).unwrap(),
+        key
+    );
+}
+
+#[test]
+fn of_two_refusals_the_newer_and_the_surer_counts() {
+    let mut bench = Bench::new();
+    let plan = on_plan("one");
+    bench.approve(vec![plan.clone()]);
+    let run = bench.start();
+    let (a, b, c) = (
+        bench.begin_with(&run, "a", &plan, 0),
+        bench.begin_with(&run, "b", &plan, 0),
+        bench.begin_with(&run, "c", &plan, 0),
+    );
+    let mut refuse = |begun: &Begun, refusal: Refusal, came: i64, now: i64| {
+        let Bench { crew, project, .. } = &mut bench;
+        crew.refused(project, &begun.attempt.id, refusal, at(came), at(now))
+            .unwrap();
+        crew.standing(at(now)).unwrap()[0]
+            .wait
+            .clone()
+            .unwrap()
+            .until
+    };
+    assert_eq!(refuse(&a, limit(Some(900)), 10, 11), Some(at(900)));
+    // This came in before, and its program took longer to end.
+    assert_eq!(refuse(&b, limit(Some(20)), 5, 12), Some(at(900)));
+    let guess = Refusal {
+        why: Refused::LogSays { resets: None },
+        said: String::new(),
+    };
+    assert_eq!(refuse(&c, guess, 13, 14), Some(at(900)));
 }
 
 #[test]
@@ -639,7 +770,10 @@ fn paid_prompts_need_a_limit_or_a_yes_to_none() {
     assert!(spending.notes[1].contains("unknown"));
     // A limit for this task or this day still needs a price.
     bench.set_task("a", |t| t.budget = Some(cap(1.0)));
-    assert!(matches!(bench.ask(attempt, 0), Err(CrewError::NotNow(_))));
+    assert!(matches!(
+        bench.ask(attempt, 0),
+        Err(CrewError::TaskLimit { passes: false, .. })
+    ));
 }
 
 #[test]
@@ -891,6 +1025,7 @@ fn no_order_of_trouble_leads_to_a_model_that_nobody_chose() {
                             &mut bench.project,
                             &row.attempt.id,
                             limit(Some(until)),
+                            at(now),
                             at(now),
                         )
                         .unwrap();

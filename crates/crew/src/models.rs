@@ -107,6 +107,12 @@ pub enum Refused {
         /// Absent when the provider does not say.
         resets: Option<jiff::Timestamp>,
     },
+    /// Only the program's log tells of a limit, so it may be none. It can move work to
+    /// another plan, and never to a paid key.
+    LogSays {
+        /// An hour ahead at the most.
+        resets: Option<jiff::Timestamp>,
+    },
     /// The key is wrong or was withdrawn, or nobody is signed in.
     Key,
 }
@@ -114,7 +120,7 @@ pub enum Refused {
 impl Refused {
     pub fn kind(self) -> ProblemKind {
         match self {
-            Self::Limit { .. } => ProblemKind::UsageLimit,
+            Self::Limit { .. } | Self::LogSays { .. } => ProblemKind::UsageLimit,
             Self::Key => ProblemKind::SignInNeeded,
         }
     }
@@ -142,6 +148,9 @@ pub struct Wait {
     pub until: Option<jiff::Timestamp>,
     /// Whether the provider named that time. If not, openform only tries again then.
     pub promised: bool,
+    /// A paid key that could do the work, if the user says that the limit is real. See
+    /// [`crate::Crew::limit_is_real`].
+    pub ask: Option<Model>,
 }
 
 impl AccountRow {
@@ -153,6 +162,12 @@ impl AccountRow {
         }
     }
 
+    /// Whether only a log says that this account takes no work.
+    pub fn guessed(&self) -> bool {
+        let why = self.refused.as_ref().map(|r| r.refusal.why);
+        matches!(why, Some(Refused::LogSays { .. }))
+    }
+
     /// What is in the way now, if anything is.
     pub fn wait(&self, now: jiff::Timestamp) -> Option<Wait> {
         let standing = self.refused.as_ref()?;
@@ -162,15 +177,22 @@ impl AccountRow {
                 why: format!("{provider} did not accept the key or the sign-in."),
                 until: None,
                 promised: false,
+                ask: None,
             }),
-            Refused::Limit { resets } => {
+            Refused::Limit { resets } | Refused::LogSays { resets } => {
                 // A time that had passed already when it was named says nothing.
                 let named = resets.filter(|at| *at > standing.since);
                 let until = named.unwrap_or_else(|| after(standing.since, NO_WORD));
+                let sure = !self.guessed();
                 (until > now).then(|| Wait {
-                    why: format!("{provider} has reached its usage limit."),
+                    why: if sure {
+                        format!("{provider} has reached its usage limit.")
+                    } else {
+                        format!("The log of {provider} says that it has reached its usage limit.")
+                    },
                     until: Some(until),
-                    promised: named.is_some(),
+                    promised: sure && named.is_some(),
+                    ask: None,
                 })
             }
         }
@@ -304,27 +326,63 @@ pub fn believed(cost: Cost, model: &Model, rate: Option<&Rate>, tokens: &Tokens)
 
 /// Finds a usage limit in what a program wrote to its log, for one that says
 /// nothing about it to openform. Pass only what it wrote since the prompt began.
+///
+/// Logs also hold healthy reports on limits, and text of the project. So only an
+/// error counts, and only when nothing but errors and new tries came after it.
 pub fn limit_in_log(log: &str, now: jiff::Timestamp) -> Option<Refusal> {
-    const SIGNS: [&str; 8] = [
-        "usage limit",
-        "usage_limit",
-        "rate limit",
-        "rate_limit",
-        "too many requests",
-        "quota exceeded",
-        "exceeded your current quota",
-        "insufficient_quota",
-    ];
-    let line = log.lines().rev().find(|line| {
-        let line = line.to_lowercase();
-        SIGNS.iter().any(|sign| line.contains(sign))
-    })?;
+    let mut found = None;
+    for line in log.lines() {
+        let lower = line.to_lowercase();
+        let error = is_error(&lower);
+        if error && names_a_limit(&lower) {
+            found = Some((line, lower));
+        } else if !error && !lower.trim().is_empty() && !lower.contains("retrying") {
+            found = None;
+        }
+    }
+    let (line, lower) = found?;
+    let latest = after(now, NO_WORD);
     Some(Refusal {
-        why: Refused::Limit {
-            resets: reset_in(&line.to_lowercase(), now),
+        why: Refused::LogSays {
+            resets: reset_in(&lower, now).map(|at| at.min(latest)),
         },
         said: line.trim().chars().take(300).collect(),
     })
+}
+
+fn words(line: &str) -> impl Iterator<Item = &str> {
+    line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// By the first word that names a level.
+fn is_error(line: &str) -> bool {
+    words(line)
+        .find_map(|word| match word {
+            "error" | "fatal" | "critical" => Some(true),
+            "trace" | "debug" | "info" | "notice" | "warn" | "warning" => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
+fn names_a_limit(line: &str) -> bool {
+    words(line).any(|word| matches!(word, "usage_limit_reached" | "insufficient_quota"))
+        || line.match_indices("429").any(|(at, _)| {
+            let (before, rest) = (&line[..at], &line[at + 3..]);
+            let inside = |c: char| c.is_ascii_alphanumeric() || "_-.,".contains(c);
+            // Not a part of a time, of another number, or of the place in a file.
+            let place = |text: &str| {
+                text.strip_suffix(':')
+                    .is_some_and(|t| t.ends_with(|c: char| c.is_ascii_alphanumeric()))
+            };
+            let mut next = rest.chars();
+            let goes_on = match next.next() {
+                Some('.' | ',' | ':') => next.next().is_some_and(|c| c.is_ascii_digit()),
+                Some(c) => c.is_ascii_alphanumeric() || c == '_' || c == '-',
+                None => false,
+            };
+            !before.ends_with(inside) && !place(before) && !goes_on
+        })
 }
 
 fn reset_in(line: &str, now: jiff::Timestamp) -> Option<jiff::Timestamp> {

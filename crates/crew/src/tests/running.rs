@@ -473,7 +473,7 @@ fn a_task_and_a_day_have_limits_of_their_own() {
     bench.prompt(&one.attempt.id, at_most(1.0), 0).unwrap();
     assert!(matches!(
         bench.prompt(&one.attempt.id, at_most(1.0), 0),
-        Err(CrewError::OverBudget(_))
+        Err(CrewError::TaskLimit { passes: false, .. })
     ));
     bench.prompt(&two.attempt.id, at_most(1.0), 0).unwrap();
 

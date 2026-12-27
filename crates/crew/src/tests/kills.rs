@@ -301,7 +301,7 @@ fn meet_a_limit(bench: &mut Bench) {
     };
     let next = bench
         .crew
-        .refused(&mut bench.project, &begun.attempt.id, refusal, at(0))
+        .refused(&mut bench.project, &begun.attempt.id, refusal, at(0), at(0))
         .unwrap();
     assert_eq!(next, Next::HandOver(two.clone()));
     saw(&base, "handed over");

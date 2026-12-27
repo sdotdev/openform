@@ -52,6 +52,7 @@ const TABLES: &str = "
         row TEXT NOT NULL
     ) STRICT;
     CREATE INDEX attempts_by_run ON attempts (run);
+    CREATE INDEX attempts_by_task ON attempts (project, task);
     -- The newest lease of each task. Its number is never used again.
     CREATE TABLE leases (
         project TEXT NOT NULL,
@@ -221,6 +222,10 @@ pub struct AttemptRow {
     /// What was not taken from the copy, and that the user does not want either.
     #[serde(default)]
     pub unwanted: Vec<String>,
+    /// It changed nothing, and the task names no condition that could show that it is
+    /// done. Only the user can take that for finished work.
+    #[serde(default)]
+    pub nothing_done: bool,
     /// The task was held for it once, after nobody had looked for a while. That is
     /// done once for each sign of life.
     #[serde(default)]
@@ -236,6 +241,9 @@ pub struct AttemptRow {
     /// Why it was cut short or sent back.
     #[serde(default)]
     pub ended_because: Option<String>,
+    /// Its provider took no more work from it.
+    #[serde(default)]
+    pub refused: bool,
     /// What its agent told the crew, and those before it that it goes on from.
     #[serde(default)]
     pub said: Vec<String>,
@@ -320,6 +328,9 @@ pub enum Step {
     Task {
         task: TaskId,
         state: TaskState,
+        /// Only the user brings a task back that was dropped.
+        #[serde(default)]
+        by_user: bool,
         event: Box<Event>,
         changed: EventId,
     },
@@ -468,6 +479,18 @@ impl Page<'_> {
         self.many(
             "SELECT row FROM attempts WHERE project = ?1 ORDER BY n",
             [project.as_str()],
+        )
+    }
+
+    /// Every attempt at one task, the newest first.
+    pub fn attempts_at(
+        &self,
+        project: &ProjectId,
+        task: &TaskId,
+    ) -> Result<Vec<AttemptRow>, CrewError> {
+        self.many(
+            "SELECT row FROM attempts WHERE project = ?1 AND task = ?2 ORDER BY n DESC",
+            [project.as_str(), task.as_str()],
         )
     }
 

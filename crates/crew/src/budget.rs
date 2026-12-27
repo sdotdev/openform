@@ -68,15 +68,21 @@ impl Sums {
     ) -> Result<(), CrewError> {
         match self.all.allow(budget, whose, price, tokens) {
             // Prompts under way may give some of it back.
-            Err(CrewError::OverBudget(what))
-                if self.reported.allow(budget, whose, price, tokens).is_ok() =>
-            {
+            Err(CrewError::OverBudget(what)) if self.only_set_aside(budget, price, tokens) => {
                 Err(CrewError::NotNow(format!(
                     "Prompts under way have set aside the rest of {what}."
                 )))
             }
             allowed => allowed,
         }
+    }
+
+    /// Whether one more prompt would fit but for what others have set aside.
+    pub fn only_set_aside(&self, budget: &Budget, price: &Price, tokens: Option<u64>) -> bool {
+        matches!(
+            self.all.allow(budget, "", price, tokens),
+            Err(CrewError::OverBudget(_))
+        ) && self.reported.allow(budget, "", price, tokens).is_ok()
     }
 }
 
