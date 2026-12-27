@@ -131,11 +131,11 @@ class UserFiles:
             folder.mkdir(parents=True, exist_ok=True)
             path = folder / "keep-me.json"
             self.files[path] = json.dumps({"keep": uuid.uuid4().hex})
-            path.write_text(self.files[path])
+            path.write_text(self.files[path], encoding="utf-8")
 
     def check(self, when):
         for path, text in self.files.items():
-            if not path.is_file() or path.read_text() != text:
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
                 raise SystemExit(f"{when} lost or changed {path}")
         print(f"{when} kept the user's files")
 
@@ -202,7 +202,7 @@ def main():
         times = start_times(args.start_app)
         result["first_start_seconds"] = times[0]
         result["start_seconds"] = statistics.median(times[1:])
-    Path(args.out).write_text(json.dumps(result, indent=2) + "\n")
+    Path(args.out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

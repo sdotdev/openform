@@ -58,18 +58,18 @@ def build(version, key, into):
         "version": version,
         "bundle": {"createUpdaterArtifacts": True},
         "plugins": {"updater": {
-            "pubkey": Path(f"{key}.pub").read_text().strip(),
+            "pubkey": Path(f"{key}.pub").read_text(encoding="utf-8").strip(),
             "endpoints": [f"http://127.0.0.1:{PORT}/latest.json"],
             # The test server has no certificate. No kept build has this.
             "dangerousInsecureTransportProtocol": True,
             "windows": {"installMode": "passive"},
         }},
-    }))
+    }), encoding="utf-8")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     bundle = target / "release/bundle"
     shutil.rmtree(bundle, ignore_errors=True)
     tauri("build", "--features", "update-test", "--bundles", BUNDLES, "--config", overlay, env={
-        "TAURI_SIGNING_PRIVATE_KEY": Path(key).read_text(),
+        "TAURI_SIGNING_PRIVATE_KEY": Path(key).read_text(encoding="utf-8"),
         "TAURI_SIGNING_PRIVATE_KEY_PASSWORD": "",
     })
     shutil.copytree(bundle, into, symlinks=True)
@@ -95,7 +95,7 @@ def offer(served, artifact, signature):
     (served / "latest.json").write_text(json.dumps({
         "version": NEW,
         "platforms": {target: {"url": f"http://127.0.0.1:{PORT}/{artifact.name}", "signature": signature}},
-    }))
+    }), encoding="utf-8")
 
 
 def run_app(program, log):
@@ -136,7 +136,7 @@ def main():
         old = build(OLD, key, work / "old")
         new = build(NEW, key, work / "new")
         artifact = one(new, UPDATE)
-        signature = one(new, UPDATE + ".sig").read_text()
+        signature = one(new, UPDATE + ".sig").read_text(encoding="utf-8")
 
         served = work / "served"
         served.mkdir()
@@ -151,7 +151,7 @@ def main():
             copy.parent.mkdir()
             shutil.copy2(artifact, copy)
             tauri("signer", "sign", "-f", other_key, "-p", "", copy)
-            offer(served, copy, Path(f"{copy}.sig").read_text())
+            offer(served, copy, Path(f"{copy}.sig").read_text(encoding="utf-8"))
             refused(run_app(install.program, log), "signed with another key")
 
             data = bytearray(artifact.read_bytes())

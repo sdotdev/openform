@@ -43,7 +43,7 @@ def shipped_crates():
     """No crate for a WebDriver server is linked into the app as it is shipped."""
     tree = subprocess.run(
         ["cargo", "tree", "-p", "openform-desktop", "-e", "normal", "--target", "all", "--prefix", "none", "--locked"],
-        cwd=ROOT, check=True, capture_output=True, text=True,
+        cwd=ROOT, check=True, capture_output=True, encoding="utf-8",
     ).stdout
     names = {line.split()[0] for line in tree.splitlines() if line}
     return sorted(n for n in names if any(word in n.lower() for word in CRATES))
