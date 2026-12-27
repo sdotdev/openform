@@ -233,7 +233,7 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await open(page);
   await begin(page);
   const away = async () => {
-    await tab(page, "Requirements");
+    await tab(page, "Brief");
     await expect(page.getByRole("tab", { name: "Ask an agent", exact: true })).toHaveCount(0);
   };
   await away();

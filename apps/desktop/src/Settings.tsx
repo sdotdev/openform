@@ -2,11 +2,13 @@ import type { About } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { lazy, Suspense } from "react";
+import { link as connections } from "./connections/core";
 import { reset } from "./dock";
 import { link as engines } from "./engines/manager";
 import { forgetLayout } from "./layout";
 import { CHAT_WIDTH, forget, IDEA } from "./own";
 
+const Connections = lazy(() => import("./connections/Connections"));
 const Storage = lazy(() => import("./engines/Storage"));
 
 const THEMES = [
@@ -34,6 +36,8 @@ export function Settings({
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>These apply to openform on this computer.</DialogDescription>
         </DialogHeader>
+        {/* One part under another, in this order: the theme, AI connections, the
+            layout, engines and storage, licences, and the version last. */}
         <fieldset>
           <legend className="mb-1.5 font-medium">Theme</legend>
           <div className="flex gap-2">
@@ -49,8 +53,8 @@ export function Settings({
             ))}
           </div>
         </fieldset>
-        <div>
-          <p className="mb-1.5 font-medium">Panels</p>
+        <div className="border-t pt-4">
+          <p className="mb-1.5 font-medium">Layout</p>
           <Button
             variant="outline"
             onClick={() => {
@@ -62,6 +66,11 @@ export function Settings({
             Reset the layout
           </Button>
         </div>
+        {connections.runs && (
+          <Suspense fallback={<p>Loading…</p>}>
+            <Connections />
+          </Suspense>
+        )}
         {engines.runs && (
           <Suspense fallback={<p>Loading…</p>}>
             <Storage
@@ -75,7 +84,7 @@ export function Settings({
             />
           </Suspense>
         )}
-        <p className="text-muted-foreground">
+        <p className="border-t pt-4 text-muted-foreground">
           {about
             ? `openform ${about.version}. Project format ${about.project_schema}, history format ${about.event_schema}.`
             : "The version is not known yet."}

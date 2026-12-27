@@ -229,9 +229,18 @@ test("what was typed is still there after going to another stage and back", asyn
   await sheet.fill("Density 1.24 g/cm3");
   await page.getByRole("button", { name: "Find figures" }).click();
   await page.locator("#panel-materials").getByRole("checkbox").first().check();
-  for (const name of ["Brief", "Tasks"]) await tab(page, name);
+  for (const name of ["Brief", "Team"]) await tab(page, name);
   await tab(page, "Materials");
   await expect(page.getByLabel("Grams shown")).toHaveValue("12.5");
   await expect(sheet).toHaveValue("Density 1.24 g/cm3");
   await expect(page.locator("#panel-materials").getByRole("checkbox").first()).toBeChecked();
+});
+
+test("the command to weigh a part opens the scale and takes the keyboard there", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Weigh a part");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Grams shown")).toBeVisible();
+  await expect(page.locator("#panel-materials summary").filter({ hasText: "Correct by weighing" })).toBeFocused();
 });

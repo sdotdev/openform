@@ -120,7 +120,7 @@ test("the view draws once for each change, and not at all while nothing changes 
   expect(await drawn(page)).toBe(still);
   await page.locator("canvas").press("ArrowLeft");
   await expect.poll(() => drawn(page)).toBe(still + 1);
-  await tab(page, "Tasks");
+  await tab(page, "Team");
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
@@ -250,8 +250,8 @@ test("a run goes on behind another panel in view, and pauses when none shows it"
   await tab(page, "Model");
   const first = await drawn(page);
   await expect.poll(() => drawn(page)).toBeGreaterThan(first);
-  await tab(page, "Requirements");
-  await tab(page, "Tasks");
+  await tab(page, "Brief");
+  await tab(page, "Team");
   await page.waitForTimeout(400);
   await tab(page, "Model");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
