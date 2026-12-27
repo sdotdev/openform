@@ -36,6 +36,8 @@ export function Settings({
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>These apply to openform on this computer.</DialogDescription>
         </DialogHeader>
+        {/* One part under another, in this order: the theme, AI connections, the
+            layout, engines and storage, licences, and the version last. */}
         <fieldset>
           <legend className="mb-1.5 font-medium">Theme</legend>
           <div className="flex gap-2">
@@ -51,8 +53,8 @@ export function Settings({
             ))}
           </div>
         </fieldset>
-        <div>
-          <p className="mb-1.5 font-medium">Panels</p>
+        <div className="border-t pt-4">
+          <p className="mb-1.5 font-medium">Layout</p>
           <Button
             variant="outline"
             onClick={() => {
@@ -82,7 +84,7 @@ export function Settings({
             />
           </Suspense>
         )}
-        <p className="text-muted-foreground">
+        <p className="border-t pt-4 text-muted-foreground">
           {about
             ? `openform ${about.version}. Project format ${about.project_schema}, history format ${about.event_schema}.`
             : "The version is not known yet."}
