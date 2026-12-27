@@ -1,10 +1,8 @@
 // What the engine screens need from the app, and how they get it from the core.
 // The browser tests put a stand-in here.
 //
-// `runs` is still false, so nothing is shown. Before it may be true, every place
-// with a Download button has to show the engine's programs with their versions,
-// its sizes, its licence and its hosts, because that press is the user's yes
-// (decision 0010).
+// Every place with a Download button shows `Details`, because that press is the
+// user's yes (decision 0010).
 
 import type { Command, Engine as Listed } from "@openform/contracts";
 import { send } from "../transport";
@@ -85,7 +83,7 @@ async function change(command: Command) {
 }
 
 export const link: EnginesManager = {
-  runs: false,
+  runs: true,
   get: () => engines,
   subscribe(changed) {
     listeners.add(changed);

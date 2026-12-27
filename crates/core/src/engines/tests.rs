@@ -216,3 +216,18 @@ fn nothing_is_downloaded_that_could_not_be_recorded_or_is_not_known() {
     );
     assert_eq!(shown(&core).state, EngineState::Absent);
 }
+
+#[test]
+fn closing_stops_a_download_and_none_starts_after_it() {
+    let data = tempfile::tempdir().unwrap();
+    let core = core(&data, true);
+    done(&core, install());
+    until(&core, |e| e.received_bytes > 0);
+
+    core.close();
+    assert_eq!(shown(&core).state, EngineState::Absent);
+    assert!(matches!(
+        ask(&core, install()),
+        CommandResult::Failed { error } if error.code == ErrorCode::NotAllowed
+    ));
+}

@@ -2,6 +2,7 @@
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
 import { useRef } from "react";
+import { Details } from "./Details";
 import { type Engine, link } from "./manager";
 import { useCommand, useEngines } from "./use";
 import { size } from "./words";
@@ -30,18 +31,7 @@ function Consent({ engine }: { engine: Engine }) {
           <DialogTitle>Download {engine.name}?</DialogTitle>
           <DialogDescription>This project needs it. openform asks once for each engine.</DialogDescription>
         </DialogHeader>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="text-muted-foreground">Version</dt>
-          <dd>{engine.version}</dd>
-          <dt className="text-muted-foreground">Download</dt>
-          <dd>{size(engine.downloadBytes)}</dd>
-          <dt className="text-muted-foreground">On disk</dt>
-          <dd>{size(engine.installedBytes)}</dd>
-          <dt className="text-muted-foreground">Licence</dt>
-          <dd>{engine.licence}</dd>
-          <dt className="text-muted-foreground">From</dt>
-          <dd className="break-all">{engine.source}</dd>
-        </dl>
+        <Details engine={engine} />
         {problem && (
           <p role="alert" className="text-status-warn">
             {problem}
@@ -94,14 +84,17 @@ export default function Downloads() {
         {list.map(
           (e) =>
             e.state === "failed" && (
-              <p key={e.id} className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5 text-status-warn">
+              <div key={e.id} className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5 text-status-warn">
                 <span>
                   {e.name} was not downloaded. {e.problem}
                 </span>
                 <Button size="sm" variant="outline" onClick={() => void run(() => link.install(e.id))}>
                   Try again
                 </Button>
-              </p>
+                <div className="basis-full text-foreground">
+                  <Details engine={e} />
+                </div>
+              </div>
             ),
         )}
         {problem && (

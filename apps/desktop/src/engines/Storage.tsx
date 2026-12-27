@@ -3,6 +3,7 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
 import { useRef, useState } from "react";
 import { DRAFT_KEYS } from "../drafts";
+import { Details } from "./Details";
 import { Progress } from "./Downloads";
 import { link } from "./manager";
 import { useCommand, useEngines } from "./use";
@@ -118,6 +119,11 @@ export default function Storage({ onRemoved }: { onRemoved: () => void }) {
                   </Button>
                 )}
               </span>
+            )}
+            {e.state !== "installed" && e.state !== "downloading" && (
+              <div className="basis-full">
+                <Details engine={e} />
+              </div>
             )}
           </li>
         ))}
