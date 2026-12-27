@@ -2,10 +2,10 @@ name: Trial 0.1 (macOS frame rate)
 
 # Finds what halves WebKit's frame rate on macOS and tests ways to stop it.
 on:
-  push:
-    branches: [claude/project-thread-dsfcej]
+  pull_request:
     paths:
-      - "trials/0.1-tauri/**"
+      - "trials/0.1-tauri/ui/macos.ts"
+      - "trials/0.1-tauri/src-tauri/src/mac.rs"
       - ".github/workflows/trial-0.1-macos.yml"
   workflow_dispatch:
 
