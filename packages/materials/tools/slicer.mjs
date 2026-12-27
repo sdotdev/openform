@@ -3,13 +3,16 @@
 //
 //   node tools/slicer.mjs known     the shapes used while writing the estimator
 //   node tools/slicer.mjs judged    the shapes that judge it
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import initManifold from "manifold-3d";
 import {
+  gridSettings,
+  gridShapes,
   hangingShapes,
   heldShapes,
   knownSettings,
@@ -22,9 +25,14 @@ import {
 const [set, only] = process.argv.slice(2);
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes, hanging: hangingShapes, held: heldShapes }[
-  set
-](wasm);
+const shapes = {
+  known: knownShapes,
+  judged: printShapes,
+  thin: thinShapes,
+  hanging: hangingShapes,
+  held: heldShapes,
+  grid: gridShapes,
+}[set](wasm);
 const file = new URL("../tests/prusaslicer.json", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "slice-"));
 
@@ -44,8 +52,10 @@ export function stl(shape) {
   return out;
 }
 
-function slice(path, s, extra = []) {
-  const out = join(folder, "out.gcode");
+const run = promisify(execFile);
+let made = 0;
+async function slice(path, s) {
+  const out = join(folder, `${made++}.gcode`);
   const widths = [
     "extrusion",
     "first-layer-extrusion",
@@ -55,7 +65,7 @@ function slice(path, s, extra = []) {
     "solid-infill-extrusion",
     "top-infill-extrusion",
   ];
-  execFileSync(
+  await run(
     "prusa-slicer",
     [
       "--export-gcode",
@@ -88,11 +98,11 @@ function slice(path, s, extra = []) {
       "--fill-pattern",
       s.infill === 1 ? "rectilinear" : "grid",
       ...(s.supports ? ["--support-material"] : []),
-      ...extra,
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    { maxBuffer: 1e8 },
   );
   const text = readFileSync(out, "utf8");
+  rmSync(out);
   return Number(text.match(/filament used \[g\] = ([\d.]+)/)[1]);
 }
 
@@ -103,18 +113,31 @@ let saved = { about, rows: [] };
 try {
   saved = JSON.parse(readFileSync(file, "utf8"));
 } catch {}
-for (const [shape, solid] of Object.entries(shapes)) {
-  if (only && only !== shape) continue;
-  const bytes = stl(solid);
-  const path = join(folder, "shape.stl");
-  writeFileSync(path, bytes);
-  for (const [name, chosen] of Object.entries(set === "known" ? { ...settings, ...knownSettings } : settings)) {
-    const row = { set, shape, settings: name, volume_mm3: Math.round(solid.volume()), grams: slice(path, chosen) };
+const chosenFor = { known: { ...settings, ...knownSettings }, grid: gridSettings }[set] ?? settings;
+const jobs = Object.entries(shapes)
+  .filter(([shape]) => !only || only === shape)
+  .flatMap(([shape, solid], at) => {
+    const bytes = stl(solid);
+    const path = join(folder, `${at}.stl`);
+    writeFileSync(path, bytes);
+    const stl_sha256 = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+    const about = { set, shape, volume_mm3: Math.round(solid.volume()), stl_sha256 };
+    return Object.entries(chosenFor).map(([name, chosen]) => ({ about, path, name, chosen }));
+  });
+const rows = [];
+let next = 0;
+const worker = async () => {
+  while (next < jobs.length) {
+    const at = next++;
+    const { about, path, name, chosen } = jobs[at];
+    const { stl_sha256, ...rest } = about;
+    const row = { ...rest, settings: name, grams: await slice(path, chosen) };
     if (set === "hanging" || set === "held")
-      row.support_grams = +(slice(path, { ...chosen, supports: true }) - row.grams).toFixed(2);
-    saved.rows = saved.rows.filter((r) => !(r.shape === shape && r.settings === name));
-    saved.rows.push({ ...row, stl_sha256: createHash("sha256").update(bytes).digest("hex").slice(0, 16) });
+      row.support_grams = +((await slice(path, { ...chosen, supports: true })) - row.grams).toFixed(2);
+    rows[at] = { ...row, stl_sha256 };
     console.log(row);
   }
-}
-writeFileSync(file, `${JSON.stringify({ about, rows: saved.rows }, null, 1)}\n`);
+};
+await Promise.all([1, 2, 3, 4].map(worker));
+const kept = saved.rows.filter((r) => !rows.some((n) => n.shape === r.shape && n.settings === r.settings));
+writeFileSync(file, `${JSON.stringify({ about, rows: [...kept, ...rows] }, null, 1)}\n`);

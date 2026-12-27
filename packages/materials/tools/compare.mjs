@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import initManifold from "manifold-3d";
 import { printVolume } from "../src/print-volume.ts";
 import {
+  gridSettings,
+  gridShapes,
   hangingShapes,
   heldShapes,
   knownSettings,
@@ -17,9 +19,14 @@ import {
 const set = process.argv[2];
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes, hanging: hangingShapes, held: heldShapes }[
-  set
-](wasm);
+const shapes = {
+  known: knownShapes,
+  judged: printShapes,
+  thin: thinShapes,
+  hanging: hangingShapes,
+  held: heldShapes,
+  grid: gridShapes,
+}[set](wasm);
 const { rows } = JSON.parse(readFileSync(new URL("../tests/prusaslicer.json", import.meta.url), "utf8"));
 const table = {};
 let slowest = 0;
@@ -29,7 +36,7 @@ for (const row of rows.filter((r) => r.set === set)) {
   const ours = printVolume(
     wasm,
     { positions: vertProperties, triangles: triVerts },
-    { ...{ ...settings, ...knownSettings }[row.settings], supports: true },
+    { ...{ ...settings, ...knownSettings, ...gridSettings }[row.settings], supports: true },
   );
   slowest = Math.max(slowest, performance.now() - began);
   table[row.shape] ??= {};

@@ -225,3 +225,70 @@ export function knownShapes({ Manifold }) {
     funnel: rod(30, 12, [0, 0, 0], 25).subtract(rod(27, 9, [0, 0, 3], 22)),
   };
 }
+
+/** Layer heights, walls and infill across a slicer's normal range, for `gridShapes`. */
+export const gridSettings = Object.fromEntries(
+  [0.1, 0.2, 0.3].flatMap((layer_mm) =>
+    [1, 2, 4].flatMap((walls) =>
+      [0, 0.15, 0.4, 1].map((infill) => [
+        `${layer_mm} mm, ${walls} walls, ${infill * 100}%`,
+        { ...settings.everyday, layer_mm, walls, infill },
+      ]),
+    ),
+  ),
+);
+
+/**
+ * Ordinary parts that no rule was fitted to. They were chosen and committed after
+ * the rules for bridges, thin walls and empty prints were settled, to judge them.
+ */
+export function gridShapes({ Manifold, CrossSection }) {
+  const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
+  const rod = (h, r, r2 = r, at = [0, 0, 0]) => Manifold.cylinder(h, r, r2, 72).translate(at);
+  const spin = (points) => new CrossSection([points]).revolve(72);
+  return {
+    "phone case": box(74, 150, 10)
+      .subtract(box(71, 147, 9, [1.5, 1.5, 1.2]))
+      .subtract(box(24, 24, 2, [10, 116, -0.5])),
+    "name plate": box(70, 25, 1.4)
+      .add(box(50, 3, 1, [10, 6, 1.4]))
+      .add(box(40, 3, 1, [10, 14, 1.4])),
+    "hinge leaf": box(40, 30, 2.4)
+      .add(rod(12, 4).rotate([0, 90, 0]).translate([0, 0, 4]))
+      .add(rod(12, 4).rotate([0, 90, 0]).translate([28, 0, 4]))
+      .subtract(rod(40, 1.6).rotate([0, 90, 0]).translate([0, 0, 4]))
+      .subtract(rod(6, 2, 2, [10, 20, -1]))
+      .subtract(rod(6, 2, 2, [30, 20, -1]))
+      .trimByPlane([0, 0, 1], 0),
+    bowl: spin([
+      [0, 0],
+      [18, 0],
+      [38, 24],
+      [36, 24],
+      [17, 2],
+      [0, 2],
+    ]),
+    terraces: box(50, 50, 4)
+      .add(box(38, 38, 4, [4, 4, 4]))
+      .add(box(24, 24, 4, [8, 8, 8]))
+      .add(box(10, 10, 8, [12, 12, 12])),
+    "chess pawn": spin([
+      [0, 0],
+      [12, 0],
+      [12, 4],
+      [6, 9],
+      [4.5, 22],
+      [8, 25],
+      [4, 27],
+      [7, 32],
+      [5, 37],
+      [0, 39],
+    ]),
+    "wall hook": box(20, 4, 50)
+      .add(box(20, 25, 5, [0, 4, 0]))
+      .add(box(20, 4, 14, [0, 25, 0])),
+    "cable tray": box(100, 30, 18).subtract(box(98.4, 28.4, 18, [0.8, 0.8, 1])),
+    "low dome": Manifold.sphere(60, 120).trimByPlane([0, 0, 1], 50).translate([0, 0, -50]),
+    "tall post": rod(90, 7, 5).subtract(rod(80, 2.5, 2.5, [0, 0, 15])),
+  };
+}

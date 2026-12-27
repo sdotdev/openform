@@ -25,6 +25,10 @@ const THINNEST_GAP = 1.3;
 const THINNEST_SPARSE = 1.26;
 /** How far filling reaches into the walls. */
 const REACH = 0.25;
+/** Threads need this much sparse filling under them, in mm, before they are laid as a bridge. */
+const BRIDGE_ROOM = 0.34;
+/** A solid ring narrower than this many lines needs no bridge of its own. */
+const WIDE_BRIDGE = 2.65;
 /** Plastic along the edge of sparse filling, where one line joins the next. */
 const LINK = 0.35;
 
@@ -81,6 +85,8 @@ function solidOf(wasm: ManifoldToplevel, mesh: Mesh, keep: Keep): Manifold {
 interface Slice {
   /** The outline of the part at this height. */
   outline: CrossSection;
+  /** What the round edges of lines leave empty where the part is walls right through. */
+  lost: number;
   /** What is left to fill inside the walls. */
   inside: CrossSection;
 }
@@ -113,7 +119,10 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     if (!known.has(name)) {
       known.set(name, slices.length);
       const left = keep(outline.offset(-s.walls * spacing, "Miter", 2));
-      slices.push({ outline, inside: without(left, THINNEST_GAP) });
+      const inside = without(left, THINNEST_GAP);
+      const near = keep(inside.offset(s.walls * spacing + 0.1, "Miter", 2));
+      const walls = without(keep(outline.subtract(near)), 0.2);
+      slices.push({ outline, inside, lost: ((s.line_mm - spacing) / 2) * length(walls) });
     }
     at.push(known.get(name) as number);
   }
@@ -158,23 +167,54 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     return big.length ? big.reduce((a, b) => keep(a.add(b))) : null;
   };
   const found = new Map<string, CrossSection | null>();
+  const ids = new Map<CrossSection, number>();
   const sparse = (i: number) => {
     const name = `${at[i]}/${at.slice(Math.max(0, i - s.bottom_layers), i + s.top_layers + 1)}/${i < s.bottom_layers}`;
-    if (!found.has(name)) found.set(name, findSparse(i));
+    if (!found.has(name)) {
+      const made = findSparse(i);
+      found.set(name, made);
+      if (made) ids.set(made, ids.size);
+    }
     return found.get(name) as CrossSection | null;
+  };
+
+  /** Sparse filling below this layer, where there is enough of it to lay a bridge on. */
+  const room = Math.max(1, Math.floor(BRIDGE_ROOM / s.layer_mm + 1e-9));
+  const spans = new Map<string, CrossSection | null>();
+  const under = (i: number): CrossSection | null => {
+    if (i < room) return null;
+    const all = Array.from({ length: room }, (_, k) => sparse(i - 1 - k));
+    if (all.includes(null)) return null;
+    const parts = [...new Set(all as CrossSection[])];
+    const name = parts.map((p) => ids.get(p)).join();
+    let span = spans.get(name);
+    if (span === undefined) {
+      span = parts.reduce((a, b) => keep(a.intersect(b)));
+      if (span.isEmpty()) span = null;
+      spans.set(name, span);
+    }
+    return span;
   };
 
   /** The area of plastic in a layer, as if it were all as thick as the layer. */
   const fill = (i: number, here: CrossSection | null, below: CrossSection | null) => {
-    const { outline, inside } = slice(i);
-    let area = outline.area() + REACH * spacing * length(inside) * (here ? s.infill : 1);
+    const { outline, inside, lost } = slice(i);
+    let area = outline.area() - lost + REACH * spacing * length(inside) * (here ? s.infill : 1);
     if (here) {
       const links = s.infill > 0 ? LINK * spacing * length(here) : 0;
       area -= (1 - s.infill) * Math.max(0, here.area() - links);
     }
     if (below) {
       const over = keep(below.intersect(outline));
-      area += (bridging - 1) * (here ? keep(over.subtract(here)) : over).area();
+      const laid = here ? keep(over.subtract(here)) : over;
+      area += (bridging - 1) * laid.area();
+      // With nothing inside to rest on, a bridge runs on until it meets a wall.
+      if (here && s.infill === 0) {
+        const wide = without(keep(laid.intersect(inside)), WIDE_BRIDGE);
+        const touches = (p: CrossSection) => !keep(keep(p.offset(0.1, "Miter", 2)).intersect(wide)).isEmpty();
+        const open = wide.isEmpty() ? [] : keep(over.intersect(here)).decompose().map(keep).filter(touches);
+        area += bridging * open.reduce((sum, p) => sum + p.area(), 0);
+      }
     }
     if (i > 0 && at[i] !== at[i - 1]) {
       const held = keep(slice(i - 1).outline.offset(NOZZLE / 2, "Round", 2, 12));
@@ -183,16 +223,19 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     return area;
   };
   let part = 0;
+  let last: CrossSection | null = null;
   let below: CrossSection | null = null;
   let area = 0;
   let steady = false;
   for (let i = 0; i < layers; i++) {
     const here = sparse(i);
-    const same = i > 0 && at[i] === at[i - 1] && here === below;
-    if (!(same && steady)) area = fill(i, here, below);
+    const now = under(i);
+    const same = i > 0 && at[i] === at[i - 1] && here === last && now === below;
+    if (!(same && steady)) area = fill(i, here, now);
     steady = same;
     part += area * s.layer_mm;
-    below = here;
+    last = here;
+    below = now;
   }
   return { part, supports: s.supports ? supportVolume(slices, at, s, keep) : 0, layers };
 }
