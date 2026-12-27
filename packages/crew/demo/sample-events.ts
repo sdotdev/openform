@@ -1,4 +1,4 @@
-import type { ArtifactRef, Asker, Event, ToolKind } from "@openform/contracts";
+import type { ArtifactRef, Asker, Event, SourceAt, ToolKind } from "@openform/contracts";
 import { arm } from "./arm-geometry";
 
 /**
@@ -17,7 +17,7 @@ const hasTask = new Set<string>();
 /** Adds an event and gives its place in the list. */
 function add<K extends Event["kind"]>(after: number, agent: string, kind: K, payload: Payload<K>) {
   clock += after;
-  if (kind === "task.assigned") hasTask.add(agent);
+  if (kind === "attempt.started") hasTask.add(agent);
   events.push({
     event_id: `sample-${events.length + 1}`,
     sequence: events.length + 1,
@@ -26,10 +26,8 @@ function add<K extends Event["kind"]>(after: number, agent: string, kind: K, pay
     schema_version: 1,
     project_id: sampleProject,
     run_id: sampleRun,
-    agent_id: agent,
-    ...(hasTask.has(agent) && { task_id: taskOf(agent) }),
-    session_id: `session-${agent}`,
-    turn_id: "turn-1",
+    ...(agent && { agent_id: agent, session_id: `session-${agent}`, turn_id: "turn-1" }),
+    ...(hasTask.has(agent) && { task_id: taskOf(agent), attempt_id: `try-${agent}` }),
     kind,
     payload,
   } as unknown as Event);
@@ -37,14 +35,28 @@ function add<K extends Event["kind"]>(after: number, agent: string, kind: K, pay
 }
 const you: Asker = { who: "user" };
 const by = (agent_id: string): Asker => ({ who: "agent", agent_id });
-const file = (name: string, revision = 1): ArtifactRef => ({ name, revision });
+/** Events hold only ids. In the app, the names come from the project's records. */
+const artifacts: Record<string, string> = {};
+export const artifactName = (id: string) => artifacts[id];
+const file = (name: string, version = 1): ArtifactRef => {
+  const artifact_id = `sample-artifact-${name.replace(".", "-")}`;
+  artifacts[artifact_id] = name;
+  return { artifact_id, version };
+};
+const tested = (name: string, version = 1): SourceAt[] => [
+  { source: { from: "artifact", artifact_id: file(name).artifact_id }, revision: `sample-${version}` },
+];
 const running = (who: string) => add(0.3, who, "task.state", { state: "running", waits_for: [] });
-const finish = (after: number, who: string, state: "submitted" | "accepted") =>
-  add(after, who, "task.state", { state, waits_for: [] });
+const finish = (after: number, who: string, state: "submitted" | "merged") =>
+  add(after, who, "attempt.ended", {
+    state,
+    cost: { state: "unknown", reason: "this is sample data" },
+    tokens: {},
+  });
 const blocked = (after: number, who: string, others: string[]) =>
   add(after, who, "task.state", { state: "blocked", waits_for: others.map(taskOf) });
-const give = (after: number, who: string, title: string, from: Asker, waits: string[] = []) =>
-  add(after, who, "task.assigned", { title, from, waits_for: waits.map(taskOf) });
+const give = (after: number, who: string, title: string, from: Asker) =>
+  add(after, who, "attempt.started", { title, from });
 const calls: Record<string, number> = {};
 const begin = (after: number, who: string, tool: ToolKind, label: string, part?: string) => {
   calls[who] = (calls[who] ?? 0) + 1;
@@ -63,6 +75,7 @@ const [claude, sonnet] = [
   { provider: "Claude", model: "Opus 5.6" },
   { provider: "Claude", model: "Sonnet 5.6" },
 ];
+add(0, "", "run.started", { name: "Build the desk arm", started_by: you });
 add(0, "lead", "agent.joined", { name: "Lead", discipline: "lead", tier: "lead", ...claude });
 add(0.2, "mech", "agent.joined", {
   name: "Mechanical",
@@ -125,7 +138,7 @@ give(0.4, "elec", "Wire the servo and button", by("lead"));
 running("elec");
 give(0.4, "brand", "Draft the box label", by("lead"));
 running("brand");
-give(0.4, "test", "Check the full swing", by("lead"), ["mech", "fw"]);
+give(0.4, "test", "Check the full swing", by("lead"));
 blocked(0.3, "test", ["mech", "fw"]);
 
 begin(1, "mech", "read", "Measuring the lid", "lid");
@@ -186,6 +199,7 @@ add(0.3, "test", "test.recorded", {
   name: "Full swing",
   passed: false,
   evidence: "the arm touches the lid at 29 degrees",
+  tested: tested("lid.step"),
 });
 add(0.5, "test", "message.public", { to: by("mech"), text: "The arm hits the lid at 29 degrees." });
 begin(0.8, "mech", "read", "Looking at the clash", "lid");
@@ -240,16 +254,17 @@ add(0.2, "test", "test.recorded", {
   name: "Full swing",
   passed: true,
   evidence: "nothing touches from 0 to 90 degrees",
+  tested: tested("lid.step", 2),
 });
 add(0.3, "test", "drawing.added", {
   drawing_id: "clear",
   drawing: { part_id: "lid", shape: { type: "outline" }, text: "Clears by 7.6 mm", tone: "good" },
 });
 end(0.3, "test", "The arm clears the lid by 7.6 mm");
-finish(0.2, "sweep", "accepted");
-finish(0.2, "test", "accepted");
-finish(0.4, "mech", "accepted");
-finish(0.2, "fw", "accepted");
+finish(0.2, "sweep", "merged");
+finish(0.2, "test", "merged");
+finish(0.4, "mech", "merged");
+finish(0.2, "fw", "merged");
 add(0.3, "test", "handoff.sent", {
   to: "lead",
   artifact: file("swing-report"),

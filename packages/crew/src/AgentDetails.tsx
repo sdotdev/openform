@@ -1,7 +1,7 @@
-import type { AgentId, PartId } from "@openform/contracts";
+import type { AgentId, ArtifactRef, Cost, PartId, Tokens } from "@openform/contracts";
 import { AgentCharacter } from "./AgentCharacter";
-import { activityOf, type Crew, list, nameOf } from "./crew";
-import type { Names } from "./grow";
+import { type ArtifactName, activityOf, artifactWords, type Crew, lineText, list, nameOf } from "./crew";
+import type { Grow } from "./grow";
 import { StatusMark } from "./StatusMark";
 import { disciplineLabel } from "./shapes";
 
@@ -13,18 +13,39 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** An agent can change hundreds of files, so only the newest are named. */
-const few = (names: Names) =>
-  names.size > 6 ? `${names.newest(5).join(", ")} and ${names.size - 5} more` : list(names.newest(6));
+const few = <V,>(names: Grow<string, V>, words: (key: string) => string = (key) => key) =>
+  names.size > 6
+    ? `${names.newest(5).map(words).join(", ")} and ${names.size - 5} more`
+    : list(names.newest(6).map(words));
+
+const amount = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const count = new Intl.NumberFormat("en-GB");
+/** What the provider said, and never a guess. Unknown is not nothing. */
+function usageWords({ cost, tokens }: { cost: Cost; tokens: Tokens }): string {
+  const paid =
+    cost.state === "known"
+      ? `${amount.format(cost.money.millionths / 1e6)} ${cost.money.currency}`
+      : cost.state === "included"
+        ? "Included in the plan"
+        : `Cost unknown: ${cost.reason}`;
+  const used = [
+    tokens.input !== undefined && `${count.format(tokens.input)} tokens in`,
+    tokens.output !== undefined && `${count.format(tokens.output)} tokens out`,
+  ].filter((words) => words !== false);
+  return [paid, ...used].join(", ");
+}
 
 /** One agent up close. Every line comes from a recorded event. */
 export function AgentDetails({
   crew,
   agentId,
   partName,
+  artifactName,
 }: {
   crew: Crew;
   agentId?: AgentId | undefined;
   partName?(id: PartId): string;
+  artifactName?: ArtifactName | undefined;
 }) {
   const a = agentId ? crew.agents.get(agentId) : undefined;
   if (!a) return <p className="crew crew-details crew-none">Choose an agent to see what it is doing.</p>;
@@ -38,9 +59,14 @@ export function AgentDetails({
     ["Why", a.questions[0]?.reason ?? a.task?.reason],
     ["Pointing at", a.pointingAt && (partName?.(a.pointingAt) ?? a.pointingAt)],
     ["Files changed", a.files.size ? few(a.files) : undefined],
-    ["Published", a.artifacts.size ? few(a.artifacts) : undefined],
+    [
+      "Published",
+      a.artifacts.size
+        ? few(a.artifacts, (key) => artifactWords(a.artifacts.get(key) as ArtifactRef, artifactName))
+        : undefined,
+    ],
     ["Reports to", a.reportsTo && nameOf(crew, a.reportsTo)],
-    ["Usage", "Not reported"],
+    ["Usage", a.usage ? usageWords(a.usage) : "Not reported"],
   ];
   return (
     <section className="crew crew-details" aria-label={`${a.name} details`}>
@@ -72,7 +98,7 @@ export function AgentDetails({
         {log.map((line) => (
           <li key={line.id}>
             <time dateTime={line.at}>{clock.format(new Date(line.at))}</time>
-            <span>{line.text}</span>
+            <span>{lineText(line, artifactName)}</span>
           </li>
         ))}
         {!log.length && <li className="crew-none">Nothing yet</li>}

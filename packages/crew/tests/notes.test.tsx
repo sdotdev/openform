@@ -90,7 +90,7 @@ describe("events that fit no agent", () => {
   });
   it("does not count a chat outside any run, another run, or an event that is not about an agent", () => {
     const chat = lost(run(), "x", "run_id", "agent_id").start("y", { run_id: "other", agent_id: "zed" });
-    chat.add("test.recorded", { name: "Swing", passed: true, evidence: "seen" });
+    chat.add("test.recorded", { name: "Swing", passed: true, evidence: "seen", tested: [] });
     expect(notes(strip(chat, "agent_id").crew())).toBe("");
   });
 });

@@ -1,9 +1,26 @@
-import type { Event } from "@openform/contracts";
+import type { Cost, Event } from "@openform/contracts";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { applyEvent, type Crew, CrewList, emptyCrew, replay } from "../src/index";
-import { type Run, run } from "./run";
+import {
+  AgentDetails,
+  applyEvent,
+  artifactWords,
+  type Crew,
+  CrewList,
+  CrewNotes,
+  emptyCrew,
+  lineText,
+  replay,
+} from "../src/index";
+import { artifactName, lid, type Run, run } from "./run";
 
+const text = (node: ReactElement) =>
+  renderToStaticMarkup(node)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const details = (crew: Crew) => text(<AgentDetails crew={crew} agentId="ann" artifactName={artifactName} />);
 const shown = (crew: Crew) => {
   const html = renderToStaticMarkup(<CrewList crew={crew} onSelect={() => {}} />);
   const [status, doing] = [...html.matchAll(/<td>(.*?)<\/td>/g)].map((m) =>
@@ -42,8 +59,8 @@ describe("task state to what is shown", () => {
             drawing_id: "d",
             drawing: { part_id: "lid", shape: { type: "outline" }, tone: "agent" },
           })
-          .add("handoff.sent", { to: "bo", artifact: { name: "lid", revision: 1 }, summary: "" })
-          .add("artifact.published", { artifact: { name: "lid", revision: 1 } }),
+          .add("handoff.sent", { to: "bo", artifact: lid(), summary: "" })
+          .add("artifact.published", { artifact: lid() }),
     ],
   ])("an agent with no task that %s shows Ready", (_, more) => {
     expect(shown(more(run()).crew())).toEqual(["Ready", "ready", "No task yet"]);
@@ -79,18 +96,18 @@ describe("task state to what is shown", () => {
     expect(run().task().state("accepted").ask().agent().status).toBe("waiting");
   });
   it("does not show an old result, or a failed action's result, as the outcome of a task", () => {
-    const again = run().task().start("x").end("x").state("accepted").task("Second", [], { task_id: "t2" });
+    const again = run().task().start("x").end("x").state("accepted").task("Second", { task_id: "t2" });
     expect(shown(again.state("accepted", [], { task_id: "t2" }).crew())[2]).toBe("Second");
     expect(shown(run().task().start("x").end("x", "failed").state("accepted").crew())[2]).toBe("Cut the lid");
   });
   it("ignores late news about an earlier task or an earlier try", () => {
     const first = { attempt_id: "try-1" };
     const second = run()
-      .task("Cut", [], first)
-      .task("Cut", [], { attempt_id: "try-2" })
+      .task("Cut", first)
+      .task("Cut", { attempt_id: "try-2" })
       .state("running", [], { attempt_id: "try-2" });
     expect(second.state("failed", [], first).agent().status).toBe("working");
-    expect(run().task().task("New", [], { task_id: "t2" }).state("failed").agent().status).toBe("queued");
+    expect(run().task().task("New", { task_id: "t2" }).state("failed").agent().status).toBe("working");
   });
 });
 
@@ -146,9 +163,112 @@ describe("actions, questions and turns", () => {
 
 describe("waiting for tasks", () => {
   it("names whoever has the task, and says when nobody has", () => {
-    const r = run().join("bo", "Bo").task("Wire it", [], { agent_id: "bo", task_id: "t2" }).task("Test it", ["t2"]);
-    expect(shown(r.crew())[2]).toBe("Waiting for Bo");
+    const r = run().join("bo", "Bo").task("Wire it", { agent_id: "bo", task_id: "t2" }).task("Test it");
+    expect(shown(r.state("blocked", ["t2"]).crew())[2]).toBe("Waiting for Bo");
     expect(shown(r.state("blocked", ["t2", "t3"]).crew())[2]).toBe("Waiting for Bo and a task nobody has yet");
+    r.tried("failed", undefined, { agent_id: "bo", task_id: "t2" });
+    expect(shown(r.crew())[2], "Bo gave up on it").toBe("Waiting for a task nobody has yet");
+  });
+});
+
+describe("attempts, merges and the end of a run", () => {
+  const working = () =>
+    run()
+      .add("run.started", { name: "Build", started_by: { who: "user" } })
+      .task()
+      .state("running");
+  it.each([
+    ["submitted", "Done", "Cut the lid"],
+    ["merged", "Done", "Cut the lid"],
+    ["rejected", "Failed", "The work was turned down"],
+    ["failed", "Failed", "Cut the lid"],
+    ["stopped", "Ready", "Stopped by you"],
+    ["interrupted", "Interrupted", "Cut off before it finished"],
+  ] as const)("an attempt that ended as %s shows %s", (state, status, doing) => {
+    const crew = working().tried(state).crew();
+    expect([shown(crew)[0], shown(crew)[2]]).toEqual([status, doing]);
+  });
+  it("never calls work that was cut off finished or failed, whatever comes around it", () => {
+    const cut = working().start("x").end("x", "failed").cutOff().turnEnds("failed").cutOff();
+    cut.state("interrupted").tried("interrupted", "The program ended").state("failed").state("queued");
+    cut.add("run.ended", {
+      outcome: "failed",
+      interrupted: true,
+      problem: { kind: "other", message: "openform was closed." },
+    });
+    const crew = cut.crew();
+    expect(shown(crew)).toEqual(["Interrupted", "interrupted", "The program ended"]);
+    expect(text(<CrewNotes crew={crew} />)).toBe("This run was interrupted. openform was closed.");
+    const log = crew.log.map((l) => l.text);
+    expect(log.filter((l) => /^(Ann|The run)/.test(l)).join()).not.toMatch(/(Ann|run) (failed|finished)/);
+    expect(log.at(-1)).toBe("The run was interrupted: openform was closed.");
+  });
+  it.each([
+    ["completed", ""],
+    ["stopped", "You stopped this run."],
+    ["failed", "This run failed."],
+  ] as const)("says how a run ended when it %s, and leaves nobody at work", (outcome, note) => {
+    const crew = working().start("x").ask().add("run.ended", { outcome, interrupted: false }).crew();
+    expect(text(<CrewNotes crew={crew} />)).toBe(note);
+    expect(shown(crew)[0]).toBe("Interrupted");
+    const done = working().tried("merged").add("run.ended", { outcome, interrupted: false });
+    expect(shown(done.crew())[0]).toBe("Done");
+  });
+  it("follows the task after the work was handed in, and not after the attempt came to nothing", () => {
+    expect(shown(working().tried("submitted").state("failed", []).crew())[0]).toBe("Failed");
+    expect(shown(working().tried("interrupted").state("accepted").crew())[0]).toBe("Interrupted");
+  });
+  it("finds who has a task from an event that names no agent", () => {
+    const r = working().state("blocked");
+    delete r.events.at(-1)?.agent_id;
+    expect(shown(r.crew())[0]).toBe("Blocked");
+    r.state("queued", [], { task_id: "t9" });
+    delete r.events.at(-1)?.agent_id;
+    expect([r.crew().unmatched, r.crew().log.at(-1)?.text]).toEqual([0, "A task is queued"]);
+  });
+  it("asks about a clash until it is settled, even after the turn and the run", () => {
+    const r = working()
+      .tried("submitted")
+      .add("merge.conflicted", {
+        id: "k",
+        attempt_id: "try-t",
+        at: { at: "text", path: "arm.ino", first_line: 4, last_line: 6 },
+        base: { side: "gone" },
+        project: { side: "text", text: "a" },
+        attempt: { side: "text", text: "b" },
+      });
+    r.turnEnds("completed").add("run.ended", { outcome: "completed", interrupted: false });
+    expect(shown(r.crew())).toEqual(["Needs you", "waiting", "Two changes to arm.ino, line 4. Which one stays?"]);
+    r.add("merge.resolved", { conflict_id: "k", resolution: { kept: "attempt", by: { who: "user" } } });
+    expect(shown(r.crew())[0]).toBe("Done");
+    expect(r.crew().log.at(-1)?.text).toBe("You settled a clash and kept Ann\u2019s change");
+  });
+  it("shows merged work as done", () => {
+    expect(shown(working().add("merge.finished", { files: [], changes: [] }).crew())[0]).toBe("Done");
+  });
+  it("does not show what was done for the last task as the result of this one", () => {
+    const late = working().start("x").task("New", { task_id: "t2" }).end("x");
+    expect(shown(late.tried("merged", undefined, { task_id: "t2" }).crew())[2]).toBe("New");
+    const named = working().start("x", { attempt_id: "try-old" }).end("x").tried("merged");
+    expect(shown(named.crew())[2]).toBe("Cut the lid");
+    expect(shown(working().start("x").end("x").tried("merged").crew())[2]).toBe("Did x");
+  });
+  it("is still at work when one of two turns ends", () => {
+    const r = working().start("x").start("y", { turn_id: "u2" }).turnEnds("failed", "Lost the line");
+    expect(shown(r.crew())).toEqual(["Working", "working", "Doing y"]);
+  });
+  it("gives the cost as it was reported, and says when it is not known", () => {
+    expect(details(working().crew())).toContain("Usage Not reported");
+    expect(details(working().tried("merged").crew())).toContain("Usage Included in the plan, 1,200 tokens in");
+    const cost = (c: Cost) => details(working().add("attempt.ended", { state: "merged", cost: c, tokens: {} }).crew());
+    expect(cost({ state: "known", money: { millionths: 420_500, currency: "USD" } })).toContain("0.4205 USD");
+    expect(cost({ state: "unknown", reason: "it does not say" })).toContain("Cost unknown: it does not say");
+  });
+  it("uses the name the app gives an artifact, and does not show a bare id", () => {
+    const crew = run().published().crew();
+    expect(details(crew)).toContain("Published lid v1");
+    expect(details(crew)).toContain("Ann published lid v1");
+    expect(text(<AgentDetails crew={crew} agentId="ann" />)).toContain("Ann published a result v1");
   });
 });
 
@@ -191,10 +311,13 @@ describe("one run out of the whole stream", () => {
     expect(after("09")).toBeUndefined();
   });
   it("keeps the newest handoff of each pair, newest last", () => {
-    const give = (r: Run, to: string, revision: number) =>
-      r.add("handoff.sent", { to, artifact: { name: "lid", revision }, summary: "" });
+    const give = (r: Run, to: string, version: number) =>
+      r.add("handoff.sent", { to, artifact: lid(version), summary: "" });
     const crew = give(give(give(run().join("bo", "Bo").join("cy", "Cy"), "bo", 1), "cy", 1), "bo", 2).crew();
-    expect(crew.handoffs.map((h) => `${h.artifact} to ${h.to}`)).toEqual(["lid r1 to cy", "lid r2 to bo"]);
+    expect(crew.handoffs.map((h) => `${artifactWords(h.artifact, artifactName)} to ${h.to}`)).toEqual([
+      "lid v1 to cy",
+      "lid v2 to bo",
+    ]);
   });
   it("keeps the log to 400 lines", () => {
     const r = run();
@@ -244,10 +367,29 @@ describe("events that leave out their run or their agent", () => {
     expect([r.agent("bo").tools, r.agent().tools.length, r.crew().unmatched]).toEqual([[], 1, 1]);
   });
   it("never credits openform with what it did not do", () => {
-    const r = run().add("artifact.published", { artifact: { name: "lid", revision: 1 } }, { session_id: "new" });
-    expect(strip(r, "agent_id").crew().log.at(-1)?.text).toBe("Unknown published lid r1");
+    const r = run().published({ session_id: "new" });
+    expect(
+      strip(r, "agent_id")
+        .crew()
+        .log.map((l) => lineText(l, artifactName))
+        .at(-1),
+    ).toBe("Unknown published lid v1");
+    const asks = run().ask();
+    Object.assign(asks.events.at(-1)?.payload as object, { asked_by: "openform" });
+    expect(asks.crew().log.at(-1)?.text, "inside Ann's session").toBe("openform asks you: Allow it?");
   });
 });
+
+it("stays quick as drawings pile up, and takes them away again", () => {
+  const r = run();
+  const drawing = { part_id: "lid", shape: { type: "outline" }, tone: "agent" } as const;
+  for (let i = 0; i < 20_000; i++) r.add("drawing.added", { drawing_id: `d${i}`, drawing });
+  for (let i = 0; i < 19_998; i++) r.add("drawing.removed", { drawing_ids: [`d${i}`] });
+  const began = performance.now();
+  const crew = r.crew();
+  expect(performance.now() - began).toBeLessThan(3000);
+  expect(crew.drawings.values().map((d) => d.id)).toEqual(["d19998", "d19999"]);
+}, 20_000);
 
 it("stays quick as files and tasks pile up", () => {
   const r = run();
@@ -257,7 +399,7 @@ it("stays quick as files and tasks pile up", () => {
       outcome: "completed",
       files: [{ path: `f${i % 19_000}` }],
       interrupted: false,
-    }).task(`Task ${i}`, [], { task_id: `t${i}` });
+    }).task(`Task ${i}`, { task_id: `t${i}` });
   const began = performance.now();
   const crew = r.crew();
   expect(performance.now() - began).toBeLessThan(3000);

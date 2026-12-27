@@ -2,7 +2,7 @@ import type { Batch, Command, Event, Reply } from "@openform/contracts";
 import { useEffect, useState } from "react";
 import { CrewMap } from "../src/CrewMap";
 import { CrewFeed, CrewNotes, useCrewFeed } from "../src/index";
-import { moments, sampleEvents, sampleProject } from "./sample-events";
+import { artifactName, moments, sampleEvents, sampleProject } from "./sample-events";
 
 /** Stands in for the core: it holds every event, and can lose a message or stop answering. */
 class PretendCore {
@@ -61,7 +61,7 @@ export function CatchUp() {
         </label>
         <CrewNotes {...state} onRetry={() => core.feed.retry()} />
       </div>
-      <CrewMap crew={state.crew} selectedId={agent} onSelect={setAgent} />
+      <CrewMap crew={state.crew} selectedId={agent} onSelect={setAgent} artifactName={artifactName} />
     </main>
   );
 }

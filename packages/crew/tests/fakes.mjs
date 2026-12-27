@@ -53,7 +53,7 @@ const fakes = [
     "status: no task but a message shows Working",
     "src/crew.ts",
     "      return { ...crew, message: {",
-    '      return { ...put({ ...a, task: a.task ?? { id: "", attemptId: undefined, title: "Talking", from: { who: "user" }, state: "running", reason: undefined, waitsFor: [] } }), message: {',
+    '      return { ...put({ ...a, task: a.task ?? { id: "", attemptId: undefined, title: "Talking", from: { who: "user" }, state: "running", over: false, reason: undefined, waitsFor: [] } }), message: {',
   ],
   [
     "status: no task but a finished action shows Done",
@@ -64,8 +64,8 @@ const fakes = [
   [
     "status: failed shown as done",
     "src/crew.ts",
-    'if (state === "failed") return "failed";',
-    'if (state === "failed") return "done";',
+    'if (state === "failed" || state === "rejected") return "failed";',
+    'if (state === "failed" || state === "rejected") return "done";',
   ],
   ["status: failed reads Done in the word only", "src/crew.ts", 'failed: "Failed",', 'failed: "Done",'],
   ["status: every mark reads Working", "src/StatusMark.tsx", "{statusLabel[status]}", "{statusLabel.working}"],
@@ -73,8 +73,8 @@ const fakes = [
   [
     "status: an answered question hides the next one",
     "src/crew.ts",
-    "questions: a.questions.filter((q) => q.id !== id)",
-    "questions: []",
+    "e.payload.approval_id;\n      return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });",
+    "e.payload.approval_id;\n      return put({ ...a, questions: id ? [] : [] });",
   ],
   // Events that cannot be read, and other runs.
   ["unreadable: not counted", "src/crew.ts", "unreadable: base.unreadable + 1", "unreadable: base.unreadable"],
@@ -120,7 +120,7 @@ const fakes = [
   [
     "catching up: asks for ever",
     "src/feed.ts",
-    "if (reader.last > after) return",
+    "if (reader.last > after || this.#told > reply.head) return",
     "if (reader.last >= after && this.#head < 9 && (this.tries = (this.tries ?? 0) + 1) < 50) return",
   ],
   [
@@ -140,7 +140,7 @@ const fakes = [
     "undefined",
   ],
   ["lost: a shared session goes to the first agent", "src/crew.ts", '? "several" :', "? before :"],
-  ["lost: openform gets the credit", "src/crew.ts", '"openform" : "Unknown"', '"openform" : "openform"'],
+  ["lost: openform gets the credit", "src/crew.ts", ': "Unknown";', ': "openform";'],
   [
     "closed early: a task change clears open work",
     "src/crew.ts",
@@ -156,6 +156,40 @@ const fakes = [
     "-webkit-line-clamp: 600;",
     "very long text",
   ],
+  ["task: old work shown as the new result", "src/crew.ts", "tool && tool.attemptId === a.task?.attemptId", "tool"],
+  [
+    "interrupted: shown as failed",
+    "src/crew.ts",
+    'if (state === "interrupted") return "interrupted";',
+    'if (state === "interrupted") return "failed";',
+  ],
+  [
+    "interrupted: the log says failed",
+    "src/crew.ts",
+    'e.payload.interrupted ? "was interrupted" : toolWords',
+    "toolWords",
+  ],
+  ["interrupted: a run cut off reads as failed", "src/crew.ts", 'interrupted ? "interrupted" : outcome', "outcome"],
+  [
+    "run: agents still at work after it ended",
+    "src/crew.ts",
+    "return endRun(crew, runEnd(e.payload));",
+    "return crew;",
+  ],
+  ["merge: a clash is forgotten when the run ends", "src/crew.ts", 'q.id.startsWith("conflict/")', "!q.id"],
+  [
+    "lost: openform's question put in an agent's mouth",
+    "src/crew.ts",
+    'const who = byOpenform(e) ? "openform" : e.agent_id',
+    "const who = e.agent_id",
+  ],
+  [
+    "catching up: stuck after an old batch",
+    "src/feed.ts",
+    "if (head < this.#head) this.#reader",
+    "if (!this) this.#reader",
+  ],
+  ["usage: an unknown cost is left out", "src/AgentDetails.tsx", "`Cost unknown: ", "`0.00 "],
   // The drawn views.
   [
     "map: an invented handoff",

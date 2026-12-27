@@ -3,6 +3,7 @@ import {
   type Command,
   type CommandError,
   type EventId,
+  isKnown,
   type ProjectId,
   type ReceivedEvent,
   type Reply,
@@ -11,12 +12,16 @@ import {
   StreamReader,
 } from "@openform/contracts";
 import { useSyncExternalStore } from "react";
-import { applyEvent, type Crew, emptyCrew } from "./crew";
+import { applyEvent, type Crew, emptyCrew, type RunEnd, runEnd } from "./crew";
 
 export interface CrewRun {
   id: RunId;
   /** ISO time of its first event. */
   startedAt: string;
+  /** Undefined for a run whose start was not recorded. */
+  name: string | undefined;
+  /** Undefined while it goes on. */
+  ended: RunEnd | undefined;
 }
 
 export interface CrewFeedState {
@@ -59,6 +64,8 @@ export class CrewFeed {
   #ids = new Map<number, EventId>();
   #seen = new Set<EventId>();
   #head = 0;
+  /** The newest event that a batch told of since the last question to the core. */
+  #told = 0;
   #asking = false;
   /** Set when the core may hold less than is on screen, until an answer settles it. */
   #doubt = false;
@@ -95,6 +102,7 @@ export class CrewFeed {
     // The same number under another id: what is on screen is not what the core holds.
     if (batch.events.some((e) => (this.#ids.get(e.sequence) ?? e.event_id) !== e.event_id)) return this.#restart();
     this.#head = Math.max(this.#head, batch.head);
+    this.#told = Math.max(this.#told, batch.head);
     const taken = this.#reader.take(batch);
     this.#add(taken.events);
     // Perhaps only a late batch. The answer to a question asked now cannot be late, so it settles this.
@@ -137,6 +145,7 @@ export class CrewFeed {
     if (this.#asking || this.#closed) return;
     this.#asking = true;
     this.#doubt = false;
+    this.#told = 0;
     this.#publish();
     const reader = this.#reader;
     const after = reader.last;
@@ -157,13 +166,16 @@ export class CrewFeed {
     }
     // The core held less than had been read when it was asked: its history was rolled back.
     if (reply.head < after) return this.#restart();
-    this.#head = Math.max(this.#head, reply.head);
     const taken = reader.answer(reply);
     this.#add(taken.events);
+    const head = Math.max(reply.head, this.#told, reader.last);
+    // A batch from before a rollback told of events that the core no longer holds. The answer is newer.
+    if (head < this.#head) this.#reader = new StreamReader(this.#stream, reader.last);
+    this.#head = head;
     if (reader.last < this.#head) {
       // Asking the same thing again at once would go round for ever.
-      if (reader.last > after) return void this.#ask();
-      reader.answer();
+      if (reader.last > after || this.#told > reply.head) return void this.#ask();
+      this.#reader.answer();
       return this.#publish(noProgress);
     }
     if (this.#doubt) return void this.#ask();
@@ -183,11 +195,17 @@ export class CrewFeed {
       if (repeat) continue;
       const run = e.run_id;
       if (run !== undefined && !this.#runs.some((r) => r.id === run)) {
-        this.#runs = [...this.#runs, { id: run, startedAt: e.timestamp }];
+        this.#runs = [...this.#runs, { id: run, startedAt: e.timestamp, name: undefined, ended: undefined }];
         if (this.#chosen === undefined) this.#crew = emptyCrew(run, this.#crew.sessions);
       }
+      if (isKnown(e) && e.kind === "run.started") this.#mark(run, { name: e.payload.name });
+      if (isKnown(e) && e.kind === "run.ended") this.#mark(run, { ended: runEnd(e.payload) });
       this.#crew = applyEvent(this.#crew, e);
     }
+  }
+
+  #mark(id: RunId | undefined, news: Partial<CrewRun>) {
+    this.#runs = this.#runs.map((r) => (r.id === id ? { ...r, ...news } : r));
   }
 
   #publish(problem?: CommandError) {

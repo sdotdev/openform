@@ -1,5 +1,5 @@
-import type { Source } from "@openform/contracts";
-import { CloudDownload, FileQuestion, FlaskConical, History, TriangleAlert } from "lucide-react";
+import type { Source, TurnOutcome } from "@openform/contracts";
+import { CloudDownload, FileQuestion, FlaskConical, History, OctagonPause, TriangleAlert } from "lucide-react";
 import { type Crew, knownSource } from "./crew";
 import type { CrewFeedState } from "./feed";
 
@@ -8,6 +8,12 @@ const words: Record<Exclude<Source, "live">, [text: string, Icon: typeof History
   sample: ["Sample data, no agents are running", FlaskConical],
   test: ["Test data, no agents are running", FlaskConical],
   other: ["Not known to be live", FileQuestion],
+};
+
+const ends: Partial<Record<TurnOutcome | "interrupted", string>> = {
+  interrupted: "This run was interrupted.",
+  stopped: "You stopped this run.",
+  failed: "This run failed.",
 };
 
 export interface CrewNotesProps {
@@ -27,12 +33,21 @@ export function CrewNotes({ crew, catchingUp, problem, onRetry }: CrewNotesProps
   // Only the exact word "live" may go without a note.
   const note = crew.source && crew.source !== "live" ? words[knownSource(crew.source) as "other"] : undefined;
   const Icon = note?.[1];
+  const ended = crew.runEnded && ends[crew.runEnded.outcome];
   return (
     <div className="crew crew-notes">
       {note && Icon && (
         <span className="crew-source" data-kind="source">
           <Icon size={14} aria-hidden />
           {note[0]}
+        </span>
+      )}
+      {ended && (
+        <span className="crew-source" data-kind="ended">
+          <OctagonPause size={14} aria-hidden />
+          <span>
+            {ended} {crew.runEnded?.message}
+          </span>
         </span>
       )}
       <span role="status">

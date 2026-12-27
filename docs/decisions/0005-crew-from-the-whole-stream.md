@@ -15,6 +15,8 @@
 - **A crew is as real as its least real event.** One sample event among live ones marks the whole crew. Only the exact source `live` goes without a note.
 - **An event that leaves out its run or its agent takes them from its session.** Earlier events say whose session it is. What still fits no agent is counted and mentioned. An event whose run cannot be told at all is left alone, because it may be a chat outside any run.
 - **Only a closing event closes something.** An open question or action stays until its own end, or the end of its turn, whatever its task does.
+- **Interrupted is not failed and not finished.** An agent, an action or a run that was cut off is shown as interrupted. When a run ends, nothing in it is shown as still going, except a clash that waits for the user.
+- **A result belongs to its attempt.** What an action did for an earlier attempt is never shown as the outcome of the next.
 - **An event that cannot be read is counted, kept in the log and named as unknown.** Nothing inside it is used.
 
 ## Why not something else

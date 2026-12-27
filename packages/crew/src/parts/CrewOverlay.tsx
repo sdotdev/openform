@@ -36,7 +36,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
   const shownBefore = useShownBefore(crew);
   const slots = useRef(new Map<string, number>());
   const partOf = (id: string) => surface.parts.find((p) => p.id === id && p.outline.length > 0);
-  const drawings = [...crew.drawings, ...yourDrawings].filter((d) => partOf(d.drawing.part_id));
+  const drawings = [...crew.drawings.values(), ...yourDrawings].filter((d) => partOf(d.drawing.part_id));
   const pointing = [...crew.agents.values()].filter((a) => a.pointingAt && partOf(a.pointingAt));
 
   const marks = drawings.map((d) => ({ ...d, ...shapeOf(d.drawing, surface) }));

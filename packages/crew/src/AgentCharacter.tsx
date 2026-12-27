@@ -121,6 +121,7 @@ function Eye({
       return line(`M${-w} ${-w}L${w} ${w}M${w} ${-w}L${-w} ${w}`);
     // Half shut under a flat lid.
     case "blocked":
+    case "interrupted":
       return (
         <g transform={transform}>
           <path

@@ -8,9 +8,13 @@
 import {
   type AgentId,
   type ApprovalId,
+  type ArtifactId,
   type ArtifactRef,
   type Asker,
   type AttemptId,
+  type AttemptState,
+  type ConflictAt,
+  type Cost,
   type Discipline,
   type Drawing,
   type DrawingId,
@@ -19,27 +23,36 @@ import {
   isKnown,
   type PartId,
   type ReceivedEvent,
+  type RecordRef,
+  type RunEnded,
   type RunId,
   type SessionId,
   type Source,
   type TaskId,
   type TaskState,
   type Tier,
+  type Tokens,
   type ToolOutcome,
+  type TurnOutcome,
 } from "@openform/contracts";
 import { addNames, Grow, type Names } from "./grow";
 
 /** A point in a part's own space, in millimetres. */
 export type Vec3 = [number, number, number];
 
-export type AgentStatus = "ready" | "queued" | "working" | "between" | "waiting" | "blocked" | "done" | "failed";
+export type AgentStatus =
+  "ready" | "queued" | "working" | "between" | "waiting" | "blocked" | "interrupted" | "done" | "failed";
 
+/** What an agent is trying, or tried last. */
 export interface AgentTask {
   id: TaskId;
-  attemptId: AttemptId | undefined;
+  attemptId: AttemptId;
   title: string;
   from: Asker;
-  state: TaskState;
+  /** The task's own state while the attempt runs, and how the attempt went after that. */
+  state: TaskState | "rejected" | "stopped";
+  /** True once the attempt has ended, so the agent no longer holds the task. */
+  over: boolean;
   reason: string | undefined;
   waitsFor: readonly TaskId[];
 }
@@ -49,6 +62,8 @@ export interface RunningTool {
   /** A call is unique only within its session and turn, so the key holds all three. */
   key: string;
   label: string;
+  /** What it was started for. An action can outlast its attempt. */
+  attemptId: AttemptId | undefined;
 }
 
 export interface Agent {
@@ -63,9 +78,10 @@ export interface Agent {
   task: AgentTask | undefined;
   /** Every action running right now, oldest first. */
   tools: readonly RunningTool[];
+  /** The last action to end that was part of this attempt. */
   lastTool: { label: string; outcome: ToolOutcome; summary: string | undefined } | undefined;
   /** Questions the user has not answered, oldest first. */
-  questions: readonly { id: ApprovalId; title: string; reason: string | undefined; turn: string }[];
+  questions: readonly { id: ApprovalId; title: string; reason: string | undefined; turn: string | undefined }[];
   /** Turns that are open now. Undefined until the first one is heard of. */
   turns: readonly string[] | undefined;
   /** What went wrong, until the agent gets going again. `stopped` means that nothing is running now. */
@@ -74,14 +90,16 @@ export interface Agent {
   /** Sequence of the event that made it point there. */
   pointedSequence: number;
   files: Names;
-  artifacts: Names;
+  artifacts: Grow<string, ArtifactRef>;
+  /** What the last attempt used, once it has ended. */
+  usage: { cost: Cost; tokens: Tokens } | undefined;
 }
 
 export interface Handoff {
   id: EventId;
   from: AgentId;
   to: AgentId;
-  artifact: string;
+  artifact: ArtifactRef;
   summary: string;
   sequence: number;
 }
@@ -104,8 +122,20 @@ export interface LogLine {
   sequence: number;
   at: string;
   agentId: AgentId | undefined;
+  /** Read it with `lineText`, which puts in the name of the artifact. */
   text: string;
+  artifact: ArtifactRef | undefined;
 }
+
+export interface RunEnd {
+  /** Interrupted when openform closed in the middle. */
+  outcome: TurnOutcome | "interrupted";
+  message: string | undefined;
+}
+export const runEnd = ({ outcome, interrupted, problem }: RunEnded): RunEnd => ({
+  outcome: interrupted ? "interrupted" : outcome,
+  message: problem?.message,
+});
 
 export interface SessionOwner {
   runId: RunId | undefined;
@@ -116,9 +146,14 @@ export interface SessionOwner {
 export interface Crew {
   /** Undefined until a run is chosen. Events of other runs are left out. */
   runId: RunId | undefined;
+  runName: string | undefined;
+  runEnded: RunEnd | undefined;
   agents: ReadonlyMap<AgentId, Agent>;
-  /** Who has each task, because agents wait for tasks and not for each other. */
-  tasks: Grow<TaskId, { title: string; agentId: AgentId }>;
+  /**
+   * Who has each task, because agents wait for tasks and not for each other. No
+   * agent has it after an attempt that came to nothing.
+   */
+  tasks: Grow<TaskId, { title: string; attemptId: AttemptId; agentId: AgentId | undefined }>;
   /**
    * Which run and agent each session works for, learned from every event that
    * says so. Tool, turn and approval events may name only their session.
@@ -126,7 +161,7 @@ export interface Crew {
   sessions: Grow<SessionId, SessionOwner>;
   /** The newest handoff between each two agents, newest last. */
   handoffs: readonly Handoff[];
-  drawings: readonly PlacedDrawing[];
+  drawings: Grow<DrawingId, PlacedDrawing>;
   /** The latest public message, while it is still fresh. Older ones are in the log. */
   message: Message | undefined;
   log: readonly LogLine[];
@@ -149,11 +184,13 @@ const LOG_LIMIT = 400;
 
 export const emptyCrew = (runId?: RunId, sessions: Crew["sessions"] = new Grow()): Crew => ({
   runId,
+  runName: undefined,
+  runEnded: undefined,
   agents: new Map(),
   tasks: new Grow(),
   sessions,
   handoffs: [],
-  drawings: [],
+  drawings: new Grow(),
   message: undefined,
   log: [],
   sequence: 0,
@@ -172,7 +209,9 @@ const lessReal = (a: Source | undefined, b: string): Source => {
   return a && sources.indexOf(a) > sources.indexOf(source) ? a : source;
 };
 
-const over: readonly TaskState[] = ["submitted", "accepted", "failed", "cancelled"];
+/** The agent has no more to do for it. */
+const isOver = (task: AgentTask) =>
+  task.over || ["submitted", "accepted", "failed", "cancelled", "interrupted"].includes(task.state);
 
 function statusOf(a: Agent): AgentStatus {
   if (a.questions.length) return "waiting";
@@ -181,7 +220,9 @@ function statusOf(a: Agent): AgentStatus {
   if (state === "blocked") return "blocked";
   if (a.tools.length) return "working";
   if (state === "submitted" || state === "accepted") return "done";
-  if (state === "failed") return "failed";
+  if (state === "failed" || state === "rejected") return "failed";
+  // Cut off, which is neither finished nor failed.
+  if (state === "interrupted") return "interrupted";
   // The turn ended early, so whatever the task says, nobody is working on it.
   if (a.trouble?.stopped) return "blocked";
   if (state === "queued") return "queued";
@@ -193,8 +234,16 @@ function statusOf(a: Agent): AgentStatus {
 export const nameOf = (crew: Crew, id: AgentId) => crew.agents.get(id)?.name ?? id;
 const askerName = (crew: Crew, asker: Asker, you = "you") =>
   asker.who === "user" ? you : nameOf(crew, asker.agent_id);
-export const artifactName = (a: ArtifactRef) => `${a.name} r${a.revision}`;
-const byAgent = /^(session|turn|reply|tool|agent|task|message|handoff|cursor|drawing)\./;
+/** Events name an artifact only by its id. The app knows its name, from the project's records. */
+export type ArtifactName = (id: ArtifactId) => string | undefined;
+export const artifactWords = (a: ArtifactRef, name?: ArtifactName) =>
+  `${name?.(a.artifact_id) ?? "a result"} v${a.version}`;
+/** Stands in a line of the log for the artifact, whose name can change later. */
+const ARTIFACT = "\uFFFC";
+export const lineText = (line: LogLine, name?: ArtifactName) =>
+  line.artifact ? line.text.replace(ARTIFACT, () => artifactWords(line.artifact as ArtifactRef, name)) : line.text;
+/** `task.state` is not here, because a task can wait without an agent. */
+const byAgent = /^(session|turn|reply|tool|agent|attempt|merge|message|handoff|cursor|drawing)\./;
 /** True for an event that should be about one agent. */
 const needsAgent = (e: Event) =>
   byAgent.test(e.kind) ||
@@ -222,7 +271,9 @@ function place(crew: Crew, e: ReceivedEvent): ReceivedEvent {
   if (isKnown(e)) {
     // An action or a question that is still open belongs to whoever opened it.
     const all = [...crew.agents.values()];
-    if (e.kind === "approval.closed") {
+    if (e.kind === "task.state") {
+      owner = crew.tasks.get(e.task_id as TaskId)?.agentId;
+    } else if (e.kind === "approval.closed") {
       const id = e.payload.approval_id;
       owner = all.find((a) => a.questions.some((q) => q.id === id))?.id;
     } else if (e.kind === "turn.ended") {
@@ -278,7 +329,7 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
   const base = source === crew.source && stale === crew.message ? crew : { ...crew, source, message: stale };
 
   const after = isKnown(e) ? change(base, e) : { ...base, unreadable: base.unreadable + 1 };
-  const text = describeEvent(after, e);
+  const text = describe(after, e, () => ARTIFACT);
   if (after === crew && text === undefined) return crew;
   const line = text !== undefined && {
     id: e.event_id,
@@ -286,6 +337,8 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
     at: e.timestamp,
     agentId: e.agent_id,
     text,
+    artifact:
+      isKnown(e) && (e.kind === "handoff.sent" || e.kind === "artifact.published") ? e.payload.artifact : undefined,
   };
   return { ...after, sequence: e.sequence, log: line ? [...crew.log.slice(1 - LOG_LIMIT), line] : crew.log };
 }
@@ -313,6 +366,7 @@ function change(crew: Crew, e: Event): Crew {
       pointedSequence: 0,
       files: new Grow(),
       artifacts: new Grow(),
+      usage: undefined,
     };
     return put({
       ...(crew.agents.get(e.agent_id) ?? fresh),
@@ -325,32 +379,67 @@ function change(crew: Crew, e: Event): Crew {
       model: p.model,
     });
   }
+  if (e.kind === "run.started") return { ...crew, runName: e.payload.name };
+  if (e.kind === "run.ended") return endRun(crew, runEnd(e.payload));
   const a = e.agent_id ? crew.agents.get(e.agent_id) : undefined;
   if (!a) return crew;
 
   switch (e.kind) {
-    case "task.assigned": {
-      const id = e.task_id ?? e.event_id;
+    case "attempt.started": {
+      const [id, attemptId] = [e.task_id as TaskId, e.attempt_id as AttemptId];
+      const { title, from } = e.payload;
       const task: AgentTask = {
         id,
-        attemptId: e.attempt_id,
-        title: e.payload.title,
-        from: e.payload.from,
-        state: "queued",
+        attemptId,
+        title,
+        from,
+        state: "running",
+        over: false,
         reason: undefined,
-        waitsFor: e.payload.waits_for,
+        waitsFor: [],
       };
-      // The last result and the last trouble belong to the task before.
+      // The last result and the last trouble belong to the attempt before.
       return put(
-        { ...a, task, lastTool: undefined, trouble: undefined },
-        { tasks: crew.tasks.with(id, { title: task.title, agentId: a.id }) },
+        { ...a, task, lastTool: undefined, trouble: undefined, usage: undefined },
+        { tasks: crew.tasks.with(id, { title, attemptId, agentId: a.id }) },
       );
+    }
+    case "attempt.ended": {
+      const { state, reason, cost, tokens } = e.payload;
+      const known = crew.tasks.get(e.task_id as TaskId);
+      const handedIn = state === "submitted" || state === "merged";
+      const more =
+        known && known.attemptId === e.attempt_id && !handedIn
+          ? { tasks: crew.tasks.with(e.task_id as TaskId, { ...known, agentId: undefined }) }
+          : {};
+      // An earlier attempt says nothing about this one.
+      if (!a.task || a.task.attemptId !== e.attempt_id) return { ...crew, ...more };
+      const task = { ...a.task, state: afterAttempt[state], over: true, reason, waitsFor: [] };
+      return put({ ...a, task, trouble: undefined, usage: { cost, tokens } }, more);
+    }
+    case "merge.finished":
+      if (!a.task || a.task.attemptId !== e.attempt_id) return crew;
+      return put({ ...a, task: { ...a.task, state: "accepted", reason: undefined } });
+    case "merge.conflicted": {
+      const { id, at, resolved } = e.payload;
+      if (resolved) return crew;
+      const question = { id: `conflict/${id}`, title: `Two changes to ${conflictPlace(at)}. Which one stays?` };
+      const others = a.questions.filter((q) => q.id !== question.id);
+      // It outlives the turn: only `merge.resolved` closes it.
+      return put({ ...a, questions: [...others, { ...question, reason: undefined, turn: undefined }] });
+    }
+    case "merge.resolved": {
+      const id = `conflict/${e.payload.conflict_id}`;
+      return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });
     }
     case "task.state": {
       // News about an earlier task, or an earlier try at this one, changes nothing now.
       if (!a.task || e.task_id !== a.task.id) return crew;
       if (e.attempt_id && a.task.attemptId && e.attempt_id !== a.task.attemptId) return crew;
       const { state, reason, waits_for } = e.payload;
+      // After the attempt, the task goes on without this agent. Only the verdict on its work is still about it.
+      if (a.task.over && !(a.task.state === "submitted" && ["accepted", "failed", "cancelled"].includes(state)))
+        return crew;
       const task = { ...a.task, state, reason, waitsFor: waits_for };
       // Open actions and questions stay. Only their own closing events, or the end of the turn, close them.
       return put({ ...a, task, trouble: undefined });
@@ -362,10 +451,15 @@ function change(crew: Crew, e: Event): Crew {
       const tools = a.tools.filter((t) => !t.key.startsWith(`${turn}/`));
       const questions = a.questions.filter((q) => q.turn !== turn);
       const turns = (a.turns ?? []).filter((t) => t !== turn);
-      const { outcome, problem } = e.payload;
-      const message = outcome === "failed" ? (problem?.message ?? a.trouble?.message) : undefined;
+      // Another turn is still going, so nothing has stopped.
+      if (turns.length) return put({ ...a, tools, questions, turns });
+      const { outcome, problem, interrupted } = e.payload;
+      const message =
+        outcome === "failed"
+          ? (problem?.message ?? a.trouble?.message ?? (interrupted ? cutOff : undefined))
+          : undefined;
       // Pressing Stop on an agent that has no task leaves it ready for one.
-      const idle = !a.task || over.includes(a.task.state);
+      const idle = !a.task || isOver(a.task);
       const words = outcome === "stopped" && idle ? undefined : (message ?? turnTrouble[outcome]);
       return put({ ...a, tools, questions, turns, trouble: words ? { message: words, stopped: true } : undefined });
     }
@@ -386,14 +480,17 @@ function change(crew: Crew, e: Event): Crew {
         ...a,
         trouble: undefined,
         turns: opened(a, e),
-        tools: [...a.tools.filter((t) => t.key !== key), { key, label: e.payload.label }],
+        tools: [
+          ...a.tools.filter((t) => t.key !== key),
+          { key, label: e.payload.label, attemptId: e.attempt_id ?? a.task?.attemptId },
+        ],
         ...(at !== undefined && { pointingAt: at, pointedSequence: e.sequence }),
       });
     }
     case "tool.renamed": {
       const key = callKey(e, e.payload.call);
       if (!a.tools.some((t) => t.key === key)) return crew;
-      return put({ ...a, tools: a.tools.map((t) => (t.key === key ? { key, label: e.payload.label } : t)) });
+      return put({ ...a, tools: a.tools.map((t) => (t.key === key ? { ...t, label: e.payload.label } : t)) });
     }
     case "tool.ended": {
       const key = callKey(e, e.payload.call);
@@ -402,7 +499,8 @@ function change(crew: Crew, e: Event): Crew {
       return put({
         ...a,
         tools: a.tools.filter((t) => t !== tool),
-        lastTool: tool ? { label: tool.label, outcome, summary } : a.lastTool,
+        // What was done for an earlier task is not a result of this one.
+        lastTool: tool && tool.attemptId === a.task?.attemptId ? { label: tool.label, outcome, summary } : a.lastTool,
         files: addNames(
           a.files,
           files.map((f) => f.path),
@@ -420,18 +518,15 @@ function change(crew: Crew, e: Event): Crew {
     case "handoff.sent": {
       const { to, artifact, summary } = e.payload;
       const others = crew.handoffs.filter((h) => h.from !== a.id || h.to !== to);
-      const sent = { id: e.event_id, from: a.id, to, artifact: artifactName(artifact), summary, sequence: e.sequence };
+      const sent = { id: e.event_id, from: a.id, to, artifact, summary, sequence: e.sequence };
       return { ...crew, handoffs: [...others, sent] };
     }
     case "drawing.added": {
       const { drawing_id: id, drawing } = e.payload;
-      const others = crew.drawings.filter((d) => d.id !== id);
-      return { ...crew, drawings: [...others, { id, agentId: a.id, drawing, sequence: e.sequence }] };
+      return { ...crew, drawings: crew.drawings.with(id, { id, agentId: a.id, drawing, sequence: e.sequence }) };
     }
-    case "drawing.removed": {
-      const gone = e.payload.drawing_ids;
-      return { ...crew, drawings: crew.drawings.filter((d) => !gone.includes(d.id)) };
-    }
+    case "drawing.removed":
+      return { ...crew, drawings: e.payload.drawing_ids.reduce((all, id) => all.without(id), crew.drawings) };
     case "approval.requested": {
       const { approval_id: id, title, details } = e.payload;
       const others = a.questions.filter((q) => q.id !== id);
@@ -441,12 +536,58 @@ function change(crew: Crew, e: Event): Crew {
       const id = e.payload.approval_id;
       return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });
     }
-    case "artifact.published":
-      return put({ ...a, artifacts: addNames(a.artifacts, [artifactName(e.payload.artifact)]) });
+    case "artifact.published": {
+      const { artifact } = e.payload;
+      const key = `${artifact.version} ${artifact.artifact_id}`;
+      return a.artifacts.get(key) ? crew : put({ ...a, artifacts: a.artifacts.with(key, artifact) });
+    }
     default:
       return crew;
   }
 }
+
+/** Nothing goes on after its run, so whatever is still open was cut off. */
+function endRun(crew: Crew, runEnded: RunEnd): Crew {
+  const agents = new Map(crew.agents);
+  for (const a of agents.values()) {
+    // A conflict still waits for the user.
+    const questions = a.questions.filter((q) => q.id.startsWith("conflict/"));
+    const task: AgentTask | undefined =
+      a.task && !isOver(a.task) ? { ...a.task, state: "interrupted", over: true, reason: undefined } : a.task;
+    const next: Agent = { ...a, task, questions, tools: [], turns: a.turns && [] };
+    agents.set(a.id, { ...next, status: statusOf(next) });
+  }
+  return { ...crew, agents, runEnded };
+}
+
+const afterAttempt: Record<AttemptState, AgentTask["state"]> = {
+  running: "running",
+  submitted: "submitted",
+  merged: "accepted",
+  rejected: "rejected",
+  interrupted: "interrupted",
+  stopped: "stopped",
+  failed: "failed",
+};
+const cutOff = "Cut off before it finished";
+
+const recordWords: Record<RecordRef["record"], string> = {
+  name: "the project\u2019s name",
+  brief: "the brief",
+  up: "which way is up",
+  part: "a part",
+  material: "a material",
+  requirement: "a requirement",
+  task: "a task",
+  instance: "a piece",
+  joint: "a joint",
+  wire: "a wire",
+  friction: "a friction value",
+  simulation: "a simulation",
+  artifact: "a result",
+};
+const conflictPlace = (at: ConflictAt) =>
+  at.at === "record" ? recordWords[at.target.record] : at.at === "text" ? `${at.path}, line ${at.first_line}` : at.path;
 
 /** Works out one run from a whole stream that is already complete, such as a saved recording. */
 export const replay = (events: Iterable<ReceivedEvent>, runId: RunId): Crew =>
@@ -459,6 +600,7 @@ export const statusLabel: Record<AgentStatus, string> = {
   between: "Between turns",
   waiting: "Needs you",
   blocked: "Blocked",
+  interrupted: "Interrupted",
   done: "Done",
   failed: "Failed",
 };
@@ -474,31 +616,52 @@ export function activityOf(crew: Crew, a: Agent): string {
   if (question) return question.title;
   if (a.status === "working" && a.tools.length) return a.trouble?.message ?? (a.tools.at(-1)?.label as string);
   if (a.status === "done") return (a.lastTool?.outcome === "completed" && a.lastTool.summary) || (title ?? "");
+  if (a.status === "interrupted") return a.task?.reason ?? cutOff;
+  if (a.task?.state === "rejected" && a.status === "failed") return a.task.reason ?? "The work was turned down";
   if (a.status === "failed") return a.task?.reason ?? a.lastTool?.summary ?? title ?? "";
   if (a.trouble) return a.trouble.message;
   if (a.status === "blocked" || a.status === "queued") {
     const tasks = waitsFor(crew, a);
     const who = tasks.map((t) =>
-      !t ? "a task nobody has yet" : t.agentId === a.id ? t.title : nameOf(crew, t.agentId),
+      !t?.agentId ? "a task nobody has yet" : t.agentId === a.id ? t.title : nameOf(crew, t.agentId),
     );
     return who.length ? `Waiting for ${list([...new Set(who)])}` : (a.task?.reason ?? title ?? "");
   }
   if (a.task?.state === "cancelled") return "Task cancelled";
+  if (a.task?.state === "stopped") return a.task.reason ?? "Stopped by you";
   return title ?? "No task yet";
 }
 
 export const list = (words: readonly string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
+/** Said about the task, because it can be in any state without an agent. */
 const became: Record<TaskState, string> = {
   queued: "is queued",
-  running: "started",
+  running: "is under way",
   blocked: "is blocked",
   awaiting_approval: "is waiting for you",
-  submitted: "submitted the work",
-  accepted: "finished",
+  interrupted: "was interrupted",
+  submitted: "was handed in",
+  accepted: "is accepted",
   failed: "failed",
   cancelled: "was cancelled",
+};
+const attemptWords: Record<AttemptState, string> = {
+  running: "is working",
+  submitted: "handed in the work",
+  merged: "finished, and the work is in the project",
+  rejected: "handed in work that was turned down",
+  interrupted: "was interrupted",
+  stopped: "was stopped",
+  failed: "failed",
+};
+const runWords: Record<RunEnd["outcome"], string> = {
+  completed: "The run finished",
+  stopped: "You stopped the run",
+  model_refused: "The run ended",
+  failed: "The run failed",
+  interrupted: "The run was interrupted",
 };
 const toolWords: Record<ToolOutcome, string> = {
   completed: "finished",
@@ -517,24 +680,52 @@ const byOpenform = (e: ReceivedEvent) =>
  * One plain sentence for the log and for screen readers. Undefined for events
  * that would only be noise here, such as each piece of an answer.
  */
-export function describeEvent(crew: Crew, e: ReceivedEvent): string | undefined {
-  const who = e.agent_id ? nameOf(crew, e.agent_id) : byOpenform(e) ? "openform" : "Unknown";
+export const describeEvent = (crew: Crew, e: ReceivedEvent, artifactName?: ArtifactName) =>
+  describe(crew, e, (a) => artifactWords(a, artifactName));
+
+function describe(crew: Crew, e: ReceivedEvent, artifact: (a: ArtifactRef) => string): string | undefined {
+  // openform can ask something inside an agent's session, and then it is still openform that asks.
+  const who = byOpenform(e) ? "openform" : e.agent_id ? nameOf(crew, e.agent_id) : "Unknown";
   if (!isKnown(e)) return `${who}: something this version of openform cannot read (${e.kind})`;
   switch (e.kind) {
     case "agent.joined":
       return `${e.payload.name} joined`;
-    case "task.assigned":
+    case "run.started":
+      return `${askerName(crew, e.payload.started_by, "You")} started the run: ${e.payload.name}`;
+    case "run.ended": {
+      const { outcome, message } = runEnd(e.payload);
+      return `${runWords[outcome]}${andThen(message)}`;
+    }
+    case "attempt.started":
       return `${askerName(crew, e.payload.from, "You")} gave ${who} a task: ${e.payload.title}`;
-    case "task.state":
-      return `${who} ${became[e.payload.state]}${andThen(e.payload.reason)}`;
+    case "attempt.ended":
+      return `${who} ${attemptWords[e.payload.state]}${andThen(e.payload.reason)}`;
+    case "task.state": {
+      const title = crew.tasks.get(e.task_id as TaskId)?.title;
+      return `${title === undefined ? "A task" : `\u201C${title}\u201D`} ${became[e.payload.state]}${andThen(e.payload.reason)}`;
+    }
+    case "merge.finished":
+      return `${who}\u2019s work was added to the project`;
+    case "merge.conflicted":
+      return `${who}\u2019s work clashes with another change to ${conflictPlace(e.payload.at)}`;
+    case "merge.resolved": {
+      const { kept, by } = e.payload.resolution;
+      const one = by.who === "user" ? "You" : by.who === "agent" ? nameOf(crew, by.agent_id) : "openform";
+      const what = {
+        project: "kept what the project had",
+        attempt: `kept ${who}\u2019s change`,
+        neither: "wrote something new",
+      };
+      return `${one} settled a clash and ${what[kept]}`;
+    }
     case "turn.ended": {
-      const words = turnTrouble[e.payload.outcome];
+      const words = e.payload.interrupted ? cutOff : turnTrouble[e.payload.outcome];
       return words && `${who}: ${e.payload.problem?.message ?? words}`;
     }
     case "tool.started":
       return `${who}: ${e.payload.label}`;
     case "tool.ended":
-      return `${who} ${toolWords[e.payload.outcome]}${andThen(e.payload.summary)}`;
+      return `${who} ${e.payload.interrupted ? "was interrupted" : toolWords[e.payload.outcome]}${andThen(e.payload.summary)}`;
     case "cursor.pointed":
       return `${who} pointed at a part`;
     case "cursor.left":
@@ -542,7 +733,7 @@ export function describeEvent(crew: Crew, e: ReceivedEvent): string | undefined 
     case "message.public":
       return `${who}${e.payload.to ? ` to ${askerName(crew, e.payload.to)}` : ""}: ${e.payload.text}`;
     case "handoff.sent":
-      return `${who} handed ${artifactName(e.payload.artifact)} to ${nameOf(crew, e.payload.to)}`;
+      return `${who} handed ${artifact(e.payload.artifact)} to ${nameOf(crew, e.payload.to)}`;
     case "drawing.added":
       return `${who} drew on a part${andThen(e.payload.drawing.text)}`;
     case "drawing.removed":
@@ -553,7 +744,7 @@ export function describeEvent(crew: Crew, e: ReceivedEvent): string | undefined 
       if (e.payload.outcome === "withdrawn") return `${who} no longer needs an answer`;
       return `${e.payload.decision ? "You" : "openform"} ${e.payload.outcome} it`;
     case "artifact.published":
-      return `${who} published ${artifactName(e.payload.artifact)}`;
+      return `${who} published ${artifact(e.payload.artifact)}`;
     case "test.recorded":
       return `${e.payload.name} ${e.payload.passed ? "passed" : "failed"}: ${e.payload.evidence}`;
     case "problem.reported":

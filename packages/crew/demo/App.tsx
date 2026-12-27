@@ -36,7 +36,7 @@ import {
 import { CrewOverlay, YOU } from "../src/parts/index";
 import { CatchUp } from "./CatchUp";
 import { DeskArm, partNames } from "./DeskArm";
-import { moments, poseAt, sampleEvents, sampleRun } from "./sample-events";
+import { artifactName, moments, poseAt, sampleEvents, sampleRun } from "./sample-events";
 
 const views = [
   { id: "map", label: "Map", Icon: Network },
@@ -83,7 +83,7 @@ export function App() {
 
   const crew = useMemo(() => replay(sampleEvents.slice(0, at + 1), sampleRun), [at]);
   const now = sampleEvents[at]!;
-  const line = describeEvent(crew, now) ?? "";
+  const line = describeEvent(crew, now, artifactName) ?? "";
   const seek = (n: number) => {
     setPlaying(false);
     setAt(Math.max(0, Math.min(last, n)));
@@ -129,8 +129,12 @@ export function App() {
       ) : (
         <>
           <main className="work" aria-label={views.find((v) => v.id === view)!.label}>
-            {view === "map" && <CrewMap crew={crew} selectedId={selected} onSelect={setSelected} />}
-            {view === "list" && <CrewList crew={crew} selectedId={selected} onSelect={setSelected} />}
+            {view === "map" && (
+              <CrewMap crew={crew} selectedId={selected} onSelect={setSelected} artifactName={artifactName} />
+            )}
+            {view === "list" && (
+              <CrewList crew={crew} selectedId={selected} onSelect={setSelected} artifactName={artifactName} />
+            )}
             {view === "parts" && (
               <>
                 <DeskArm angle={pose.angle} lid={pose.lid}>
@@ -174,7 +178,12 @@ export function App() {
                 onMark={(partId) => mark({ part_id: partId, shape: { type: "outline" }, tone: "agent" })}
               />
             )}
-            <AgentDetails crew={crew} agentId={selected} partName={(id) => partNames[id] ?? id} />
+            <AgentDetails
+              crew={crew}
+              agentId={selected}
+              artifactName={artifactName}
+              partName={(id) => partNames[id] ?? id}
+            />
             {crew.agents.get(selected)?.questions.length ? (
               <p className="aside-note">
                 <Hand size={15} aria-hidden /> The app’s approval card goes here. In this sample the answer comes from
@@ -266,6 +275,7 @@ const moods: [AgentStatus, string][] = [
   ["between", "Its turn ended, the task goes on"],
   ["waiting", "Asked you something"],
   ["blocked", "Needs another agent first"],
+  ["interrupted", "Cut off, and yours to restart"],
   ["done", "Handed in the work"],
   ["failed", "The task failed"],
 ];

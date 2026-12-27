@@ -149,6 +149,25 @@ describe("catching up", () => {
     await c.give(now.events);
     isWhole(c.state(), now);
   });
+  it.each(["during", "after"])("is not stuck when a batch from before a rollback comes %s the answer", async (when) => {
+    const c = core();
+    const old = run();
+    for (let i = 0; i < 9; i++) old.say(`old ${i}`);
+    const now = run().say("old 0").say("new");
+    const late = () => c.feed.take(batch(old.events.slice(-1)));
+    if (when === "during") late();
+    await c.give(now.events);
+    if (when === "after") late();
+    expect([c.asked, c.state().catchingUp]).toEqual([[0, 3], { have: 3, of: 10 }]);
+    await c.give([], 3);
+    isWhole(c.state(), now);
+    c.feed.take(batch(now.say("newer").events.slice(-1)));
+    expect(c.asked).toEqual([0, 3]);
+    isWhole(c.state(), now);
+    // It must still notice a real gap.
+    c.feed.take(batch([], 6));
+    expect(c.asked).toEqual([0, 3, 4]);
+  });
   it("does not start again for a batch that was only late", async () => {
     const c = core();
     await c.give(story().events);
@@ -209,6 +228,14 @@ describe("several runs in one stream", () => {
     expect(c.state().crew.agents.size).toBe(0);
     await c.give(two().events);
     isWhole(c.state(), two(), "r2");
+  });
+  it("lists each run with its name and how it ended", async () => {
+    const c = core();
+    const r = run().add("run.started", { name: "Build the arm", started_by: { who: "user" } });
+    await c.give(r.events);
+    expect(c.state().runs).toMatchObject([{ id: "r", name: "Build the arm", ended: undefined }]);
+    c.feed.take(batch(r.add("run.ended", { outcome: "failed", interrupted: true }).events.slice(-1)));
+    expect(c.state().runs).toMatchObject([{ name: "Build the arm", ended: { outcome: "interrupted" } }]);
   });
   it("leaves other streams alone", async () => {
     const c = core();

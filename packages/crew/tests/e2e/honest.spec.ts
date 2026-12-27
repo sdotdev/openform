@@ -38,7 +38,7 @@ const [model, sweep, swing, step] = [
   "Check the full swing",
   "Step through the swing",
 ];
-const early = { "elec>fw": "wiring.json r1", "mech>test": "lid.step r1", "fw>test": "arm-sweep.hex r1" };
+const early = { "elec>fw": "wiring.json v1", "mech>test": "lid.step v1", "fw>test": "arm-sweep.hex v1" };
 
 const story: Record<string, Expected> = {
   working: {
@@ -120,7 +120,7 @@ const story: Record<string, Expected> = {
       cad: ["Done", "Lid is 20 mm long", "Shorten the lid", "Mechanical"],
     },
     waits: [],
-    handoffs: { ...early, "cad>test": "lid.step r2", "test>lead": "swing-report r1" },
+    handoffs: { ...early, "cad>test": "lid.step v2", "test>lead": "swing-report v1" },
     says: ["test", "Lead", "The full swing is clear now."],
     pointing: { test: "Lid", sweep: "Arm" },
     drawings: ["Clears by 7.6 mm"],
@@ -179,10 +179,10 @@ for (const [at, want] of Object.entries(story)) {
     );
     const newest = {
       working: [],
-      handoff: ["arm-sweep.hex r1"],
-      clash: ["arm-sweep.hex r1"],
-      approval: ["arm-sweep.hex r1"],
-      fixed: ["swing-report r1"],
+      handoff: ["arm-sweep.hex v1"],
+      clash: ["arm-sweep.hex v1"],
+      approval: ["arm-sweep.hex v1"],
+      fixed: ["swing-report v1"],
     }[at];
     expect(got.parcels).toEqual(newest);
     expect(got.bubbles).toEqual(

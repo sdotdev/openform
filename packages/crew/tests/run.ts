@@ -3,6 +3,9 @@ import { type Agent, type Crew, replay } from "../src/crew";
 
 type Payload<K extends Event["kind"]> = Extract<Event, { kind: K }>["payload"];
 
+export const lid = (version = 1) => ({ artifact_id: "a1", version });
+export const artifactName = (id: string) => ({ a1: "lid" })[id];
+
 /** Builds a short stream by hand, about one agent called Ann unless told otherwise. */
 export class Run {
   events: ReceivedEvent[] = [];
@@ -22,6 +25,7 @@ export class Run {
       // A session belongs to one agent in one run.
       session_id: `s-${more.run_id ?? "r"}-${more.agent_id ?? "ann"}`,
       turn_id: "u",
+      ...(/^(attempt|merge)/.test(kind) && { attempt_id: `try-${more.task_id ?? "t"}` }),
       kind,
       payload,
       ...more,
@@ -46,12 +50,24 @@ export class Run {
       { name, discipline: "firmware", tier: "discipline", provider: "Codex" },
       { agent_id: id, ...more },
     );
-  task = (title = "Cut the lid", waits_for: string[] = [], more: Partial<Event> = {}) =>
-    this.add("task.assigned", { title, from: { who: "user" }, waits_for }, more);
+  task = (title = "Cut the lid", more: Partial<Event> = {}) =>
+    this.add("attempt.started", { title, from: { who: "user" } }, more);
+  tried = (state: Payload<"attempt.ended">["state"], reason?: string, more: Partial<Event> = {}) =>
+    this.add(
+      "attempt.ended",
+      { state, ...(reason && { reason }), cost: { state: "included" }, tokens: { input: 1200 } },
+      more,
+    );
   state = (state: Payload<"task.state">["state"], waits_for: string[] = [], more: Partial<Event> = {}) =>
     this.add("task.state", { state, waits_for }, more);
   start = (call: string, more: Partial<Event> = {}) =>
     this.add("tool.started", { call, tool: "edit", label: `Doing ${call}` }, more);
+  published = (more: Partial<Event> = {}) => this.add("artifact.published", { artifact: lid() }, more);
+  /** Rust says so when openform closed in the middle. */
+  cutOff = () => {
+    for (const e of this.events.slice(-1)) Object.assign(e.payload as object, { interrupted: true });
+    return this;
+  };
   end = (call: string, outcome: Payload<"tool.ended">["outcome"] = "completed", more: Partial<Event> = {}) =>
     this.add("tool.ended", { call, outcome, summary: `Did ${call}`, interrupted: false }, more);
   ask = (id = "q", title = "Allow it?") =>

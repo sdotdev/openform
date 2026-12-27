@@ -1,6 +1,6 @@
 import type { AgentId, Asker } from "@openform/contracts";
 import { AgentCharacter } from "./AgentCharacter";
-import { type Agent, activityOf, type Crew, nameOf } from "./crew";
+import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf } from "./crew";
 import { StatusMark } from "./StatusMark";
 
 /** Lead first, then each discipline with its helpers underneath. */
@@ -25,10 +25,12 @@ export function CrewList({
   crew,
   selectedId,
   onSelect,
+  artifactName,
 }: {
   crew: Crew;
   selectedId?: AgentId | undefined;
   onSelect(id: string): void;
+  artifactName?: ArtifactName | undefined;
 }) {
   const name = (id: AgentId) => nameOf(crew, id);
   const who = (asker: Asker) => (asker.who === "user" ? "you" : name(asker.agent_id));
@@ -99,7 +101,7 @@ export function CrewList({
                     <ul>
                       {sent.map((h) => (
                         <li key={h.id}>
-                          {h.artifact} to {name(h.to)}
+                          {artifactWords(h.artifact, artifactName)} to {name(h.to)}
                         </li>
                       ))}
                     </ul>

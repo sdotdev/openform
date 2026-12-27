@@ -108,7 +108,8 @@
 .crew-status[data-status="working"] {
   color: var(--foreground);
 }
-.crew-status[data-status="waiting"] {
+.crew-status[data-status="waiting"],
+.crew-status[data-status="interrupted"] {
   color: var(--crew-attention);
 }
 .crew-status[data-status="blocked"],

@@ -1,4 +1,4 @@
-import type { AgentId, Asker } from "@openform/contracts";
+import type { AgentId, ArtifactRef, Asker } from "@openform/contracts";
 import {
   BaseEdge,
   type Edge,
@@ -24,7 +24,7 @@ import {
   useState,
 } from "react";
 import { AgentCharacter } from "./AgentCharacter";
-import { type Agent, activityOf, type Crew, nameOf, waitsFor } from "./crew";
+import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, waitsFor } from "./crew";
 import { layoutCrew, NODE, neighbour, type Place } from "./map-layout";
 import { useReducedMotion, useShownBefore } from "./motion";
 import { StatusMark } from "./StatusMark";
@@ -33,9 +33,12 @@ export interface CrewMapProps {
   crew: Crew;
   selectedId?: AgentId | undefined;
   onSelect(id: string): void;
+  /** Without it, a handoff reads "a result". */
+  artifactName?: ArtifactName | undefined;
 }
 
 interface Shared {
+  artifactName: ArtifactName | undefined;
   crew: Crew;
   selectedId?: AgentId | undefined;
   tabStop: string;
@@ -59,7 +62,7 @@ type LinkEdge = Edge<
     path?: string;
     fresh: boolean;
     quiet: boolean;
-    label?: string;
+    artifact?: ArtifactRef;
     sequence?: number;
     agent: string;
   },
@@ -71,7 +74,7 @@ const BODY_Y = -34;
 const reach = (tier: Agent["tier"]) => (tier === "lead" ? 54 : tier === "helper" ? 34 : 44);
 const sizeOf = (tier: Agent["tier"]) => (tier === "lead" ? 92 : tier === "helper" ? 52 : 72);
 
-export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
+export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapProps) {
   const agents = useMemo(() => [...crew.agents.values()], [crew.agents]);
   // Places depend on who is in the crew, never on what they are doing.
   const roster = agents.map((a) => `${a.id}:${a.tier}:${a.reportsTo ?? ""}`).join("|");
@@ -181,7 +184,7 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
         kind: "handoff",
         fresh,
         quiet: !fresh,
-        label: h.artifact,
+        artifact: h.artifact,
         sequence: h.sequence,
         agent: h.from,
       });
@@ -202,6 +205,7 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
     <MapContext.Provider
       value={{
         crew,
+        artifactName,
         selectedId,
         tabStop,
         shownBefore,
@@ -398,7 +402,7 @@ function Parcel({
 function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
   const s = useShared();
   if (!data) return null;
-  const { from, to, via: c, kind, fresh, quiet, label, agent } = data;
+  const { from, to, via: c, kind, fresh, quiet, artifact, agent } = data;
   const path = data.path ?? `M${from.x} ${from.y}Q${c.x} ${c.y} ${to.x} ${to.y}`;
   const at = { x: from.x * 0.25 + c.x * 0.5 + to.x * 0.25, y: from.y * 0.25 + c.y * 0.5 + to.y * 0.25 };
   const angle = Math.atan2(to.y - c.y, to.x - c.x) * (180 / Math.PI);
@@ -413,7 +417,7 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
           transform={`translate(${to.x} ${to.y}) rotate(${angle})`}
         />
       )}
-      {label && fresh && (
+      {artifact && fresh && (
         <EdgeLabelRenderer>
           <Parcel
             fresh={data.sequence! > s.shownBefore}
@@ -425,7 +429,7 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
               ["--from-y" as string]: `${from.y - at.y}px`,
             }}
           >
-            <Package size={13} aria-hidden /> <span>{label}</span>
+            <Package size={13} aria-hidden /> <span>{artifactWords(artifact, s.artifactName)}</span>
           </Parcel>
         </EdgeLabelRenderer>
       )}
