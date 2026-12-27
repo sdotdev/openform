@@ -47,9 +47,10 @@ for (const f of files) {
         const plane = findStretchPlane(p.shape, a);
         if (!plane) { row.stretch[a] = "no safe place"; continue; }
         try {
-          const part = stretch(p.shape, a, plane.at, 5), i = "XYZ".indexOf(a);
+          const part = stretch(p.shape, a, plane.at, 5, { allowPockets: true }), i = "XYZ".indexOf(a);
           await keep(row.file, `stretch-${a}`, part, { axis: a, at: plane.at, amount: 5 });
           row.stretch[a] = +(measure(part).size[i] - p.size[i]).toFixed(3);
+          if (plane.walls.length) row.stretch[a] += " after asking about a pocket, slot or step";
         }
         catch (e) { row.stretch[a] = e.message.slice(0, 60); }
       }

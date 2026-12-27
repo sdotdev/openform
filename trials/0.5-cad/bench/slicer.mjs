@@ -1,10 +1,10 @@
-// slicer.mjs <base|lid|arm> [settings as JSON, such as '{"walls":4}']: compares printedMass() with PrusaSlicer's own filament figure. Needs prusa-slicer on the PATH.
+// slicer.mjs <base|lid|arm|dome> [settings as JSON, such as '{"walls":4}']: compares printedMass() with PrusaSlicer's own filament figure. Needs prusa-slicer on the PATH.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadKernel } from "../src/kernel.mjs";
-import { makeArm } from "../src/arm.mjs";
+import { makeArm, makeDome } from "../src/arm.mjs";
 import { makeBase, makeLid } from "../src/desk-arm.mjs";
 import { solidMass } from "../src/mass.mjs";
 import { density } from "../src/materials.mjs";
@@ -13,7 +13,7 @@ import { toSTL } from "../src/import-export.mjs";
 
 await loadKernel();
 const dir = mkdtempSync(join(tmpdir(), "slice-")), rho = density("pla").value;
-const parts = { base: makeBase(), lid: makeLid().rotate(180, [0, 0, 0], [1, 0, 0]), arm: makeArm() };
+const parts = { base: makeBase(), lid: makeLid().rotate(180, [0, 0, 0], [1, 0, 0]), arm: makeArm(), dome: makeDome() };
 for (const [name, shape] of Object.entries(parts)) {
   if (process.argv[2] && process.argv[2] !== name) continue;
   const stl = join(dir, `${name}.stl`), solid = solidMass(shape, rho).mass;

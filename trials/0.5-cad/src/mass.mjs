@@ -7,12 +7,18 @@ const shift = (m, [x, y, z]) => [
   [m * (y * y + z * z), -m * x * y, -m * x * z], [-m * x * y, m * (x * x + z * z), -m * y * z], [-m * x * z, -m * y * z, m * (x * x + y * y)]];
 const add = (a, b, k = 1) => a.map((r, i) => r.map((v, j) => v + k * b[i][j]));
 
+/** An unknown density must never turn into a mass of zero. */
+export function checkDensity(density) {
+  if (!(Number.isFinite(density) && density > 0)) throw new Error("density must be a number above zero; this material's density is unknown");
+}
+
 /**
  * One solid with an even density in g/mm³. Inertia is about its own centre of gravity.
  * Mass and centre come from the exact solid. replicad's stock engine cannot return inertia,
  * so that comes from a fine mesh, scaled to the exact mass.
  */
 export function solidMass(shape, density) {
+  checkDensity(density);
   const oc = getOC(), props = new oc.GProp_GProps();
   oc.BRepGProp.VolumeProperties(shape.wrapped, props, false, false, false);
   const c = props.CentreOfMass(), mass = props.Mass() * density;

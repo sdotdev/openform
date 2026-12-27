@@ -1,5 +1,5 @@
 // Estimates what a filament print weighs, layer by layer, without a slicer.
-import { combine } from "./mass.mjs";
+import { checkDensity, combine } from "./mass.mjs";
 
 export const PRINT = Object.freeze({
   layer: 0.2, lineWidth: 0.45, nozzle: 0.4, walls: 2, top: 5, bottom: 4, infill: 0.2,
@@ -26,6 +26,7 @@ function sheet(polygons, z, h, k) {
 
 /** `shape` must be in its printing position. Density is of the filament, in g/mm³. */
 export function printedMass(shape, density, settings) {
+  checkDensity(density);
   const s = { ...PRINT, ...settings }, mesh = shape.meshShape({ tolerance: 0.02, angularTolerance: 0.1 }).wrapped;
   const { min, max } = mesh.boundingBox(), n = Math.round((max[2] - min[2]) / s.layer);
   // Neighbouring lines overlap a little because their edges are round.

@@ -20,7 +20,7 @@ onmessage = async () => {
     off.base = measure(base).volume - baseVolume();
     off.closedLidOverlap = (await time("overlap", () => overlap(base, lid))).volume;
     const again = await time("importOwnStep", async () => importPart(await toSTEP(base)));
-    const wide = await time("widenImported", () => stretch(again.shape, "X", 10, 10));
+    const wide = await time("widenImported", () => stretch(again.shape, "X", 10, 10, { allowPockets: true }));
     off.widened = measure(wide).volume - baseVolume({ width: 100 });
     const nist = new Uint8Array(await (await fetch("/part.stp")).arrayBuffer());
     const part = await time("importNist", () => importPart(nist));

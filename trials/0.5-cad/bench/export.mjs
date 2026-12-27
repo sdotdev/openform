@@ -16,7 +16,7 @@ const save = async (name, shape, volume) => {
 await save("base", makeBase(), baseVolume());
 await save("lid", makeLid(), lidVolume());
 await save("base-100", makeBase({ width: 100 }), baseVolume({ width: 100 }));
-await save("base-imported-widened", stretch((await importPart(await toSTEP(makeBase()))).shape, "X", 10, 10), baseVolume({ width: 100 }));
+await save("base-imported-widened", stretch((await importPart(await toSTEP(makeBase()))).shape, "X", 10, 10, { allowPockets: true }), baseVolume({ width: 100 }));
 const part = await importPart(readFileSync(new URL("../fixtures/nist/nist_ctc_01_asme1_rd.stp", import.meta.url)));
 const hole = findCylinders(part.shape).find((c) => c.hollow && c.complete && Math.abs(c.radius - 17.5) < 1e-6);
 await save("ctc01-hole-20", resizeHole(part.shape, hole, 20), part.volume - Math.PI * (20 ** 2 - 17.5 ** 2) * 100);

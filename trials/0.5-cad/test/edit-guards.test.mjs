@@ -62,11 +62,12 @@ test("a hole with a side port is not treated as a plain hole", async () => {
 
 test("holes on one axis are reported, and changed alone only when asked", async () => {
   const lugs = makeBox([0, 0, 0], [30, 30, 5]).fuse(makeBox([0, 0, 0], [5, 30, 30])).fuse(makeBox([0, 0, 25], [30, 30, 30]));
+  const misaligned = await viaSTEP(drill(block(), 3, 20, 20, 7).cut(makeCylinder(3, 3, [20.02, 20, 0], [0, 0, 1])));
   const clevis = await viaSTEP(drill(lugs, 3, 18, 15));
   const counterbore = await viaSTEP(drill(drill(block(), 3, 20, 20), 6, 20, 20, 6));
   const groove = await viaSTEP(drill(drill(block(), 5, 20, 20), 7, 20, 20, 4, 2));
   const around = await viaSTEP(drill(block(), 8, 20, 20, 5).fuse(makeCylinder(3, 5, [20, 20, 5], [0, 0, 1])));
-  for (const [s, r, count] of [[clevis, 3, 1], [counterbore, 3, 1], [counterbore, 6, 1], [groove, 5, 2], [groove, 7, 2], [around, 8, 1]])
+  for (const [s, r, count] of [[clevis, 3, 1], [misaligned, 3, 1], [counterbore, 3, 1], [counterbore, 6, 1], [groove, 5, 2], [groove, 7, 2], [around, 8, 1]])
     assert.throws(() => resizeHole(s, holeAt(s, r), r * 1.1), (e) => /share this hole's axis/.test(e.message) && e.related.length === count);
   const alone = { allowRelated: true };
   near(measureVolume(resizeHole(clevis, holeAt(clevis, 3), 4, alone)), measureVolume(clevis) - Math.PI * 7 * 5, 0.001);
@@ -96,7 +97,9 @@ test("a hole that is not plain, flat-ended and round is refused", async () => {
   refused(() => resizeHole(split, holeAt(split, 3), 4), /crosses more than one face/);
   const post = findCylinders(await viaSTEP(block().fuse(makeCylinder(5, 10, [20, 20, 10], [0, 0, 1])))).find((c) => !c.hollow);
   refused(() => resizeHole(plain, post, 4), /is a post/);
-  for (const r of [0, -1, NaN]) refused(() => resizeHole(plain, holeAt(plain, 3), r), /above zero/);
+  for (const r of [0, -1, NaN, null]) refused(() => resizeHole(plain, holeAt(plain, 3), r), /above zero/);
+  refused(() => resizeHole(plain, holeAt(plain, 3), Infinity), /must be a number/);
+  for (const r of [3, 3.0009]) refused(() => resizeHole(plain, holeAt(plain, 3), r), /already that size/);
 });
 
 test("blind holes can be resized and keep their floor", async () => {
@@ -114,12 +117,46 @@ test("a stretch does not change the depth of holes that run along it", async () 
   assert.equal(findStretchPlane(through, "X"), null);
 });
 
+test("a second body or a thin floor does not count as wall", async () => {
+  const pocket = makeBox([25, 15, 5], [32, 25, 15]);
+  const body = drill(block(40, 40, 20), 3, 20, 20).cut(pocket.clone());
+  const s = await viaSTEP(replicad.makeCompound([body, pocket]));
+  assert.equal(s.solids.length, 2);
+  refused(() => resizeHole(s, holeAt(s, 3), 4.99), /mm of material would be left around/);
+  assert.ok(resizeHole(s, holeAt(s, 3), 4));
+  const thin = await viaSTEP(drill(block(), 3, 20, 20, 4).cut(makeBox([23.5, 14, 0], [32, 26, 3.95])));
+  refused(() => resizeHole(thin, holeAt(thin, 3), 5), /mm of material would be left below/);
+});
+
+test("a stretch asks before changing the length of a pocket, slot or step", async () => {
+  const bar = () => makeBox([0, 0, 0], [60, 20, 20]);
+  const cuts = { pocket: makeBox([0, 5, 5], [40, 15, 15]), slot: makeBox([0, 5, 15], [40, 15, 20]), step: makeBox([0, 10, 10], [40, 20, 20]),
+    groove: makeCylinder(5, 40, [0, 10, 24], [1, 0, 0]) };
+  for (const [name, cut] of Object.entries(cuts)) {
+    const s = await viaSTEP(bar().cut(cut));
+    assert.throws(() => stretch(s, "X", 20, 10), (e) => /would change length/.test(e.message) && e.walls.length > 0, name);
+    const plane = findStretchPlane(s, "X");
+    assert.ok(plane.at > 40 && !plane.walls.length, `${name}: avoids it, though the place is narrower`);
+  }
+  const pocketed = await viaSTEP(bar().cut(makeBox([0, 5, 5], [40, 15, 15])));
+  near(measureVolume(stretch(pocketed, "X", 20, 10, { allowPockets: true })), 70 * 400 - 50 * 100, 0.001);
+  const channel = await viaSTEP(bar().cut(makeBox([0, 5, 15], [60, 15, 20])));
+  assert.ok(findStretchPlane(channel, "X").walls.length > 0, "no other place, so the user has to choose");
+  assert.equal(findStretchPlane(await viaSTEP(bar().fillet(3)), "X").walls.length, 0, "rounded corners are not pockets");
+  for (const amount of [NaN, 0, null, Infinity]) refused(() => stretch(pocketed, "X", 50, amount), /length that is not zero/);
+});
+
+test("the volume allowance does not grow with the part", () => {
+  const big = () => makeBox([0, 0, 0], [2000, 1000, 500]);
+  refused(() => checkBody(big(), big().cut(makeBox([0, 0, 0], [1, 1, 1])), 0), /ran into other geometry/);
+});
+
 test("a stretch through a feature is refused", async () => {
   const s = await viaSTEP(drill(block(60), 3, 30, 20));
   refused(() => stretch(s, "X", 30, 5), /would be distorted/);
   refused(() => stretch(s, "X", 27, 5), /a face starts or ends/);
   refused(() => stretch(s, "X", 40, -9), /a face starts or ends/);
-  refused(() => stretch(s, "X", 80, 5), /misses the part/);
+  for (const at of [-20, 80]) refused(() => stretch(s, "X", at, 5), /misses the part/);
   near(measure(stretch(s, "X", 50, -9)).size[0], 51, 1e-6);
 });
 

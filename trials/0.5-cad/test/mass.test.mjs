@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadKernel } from "../src/kernel.mjs";
-import { makeArm } from "../src/arm.mjs";
+import { makeArm, makeDome } from "../src/arm.mjs";
 import { armByHand, baseByHand, lidByHand } from "../src/by-hand.mjs";
 import { makeBase, makeLid } from "../src/desk-arm.mjs";
 import { combine, inertiaAbout, solidMass } from "../src/mass.mjs";
@@ -44,11 +44,22 @@ test("a full print is the same body as a solid part", () => {
   same(printedMass(makeArm(), 1, { infill: 1 }), armByHand(1), 1e-3, 0.02, 2e-3);
 });
 
-test("the print estimate stays within 10% of the slicer's figures", () => {
+test("the print estimate is within 10% of the slicer on flat-sided parts, and reads up to 20% low on a ball", () => {
   const { rows } = JSON.parse(fixture("prusaslicer-2.7.2.json"));
-  const parts = { base: makeBase(), lid: makeLid().rotate(180, [0, 0, 0], [1, 0, 0]), arm: makeArm() }, rho = density("pla").value;
-  assert.equal(rows.length, 33);
-  for (const r of rows) near(printedMass(parts[r.part], rho, { infill: r.infill / 100 }).mass, r.slicerG, r.slicerG * 0.1, `${r.part} at ${r.infill}%`);
+  const parts = { base: makeBase(), lid: makeLid().rotate(180, [0, 0, 0], [1, 0, 0]), arm: makeArm(), dome: makeDome() }, rho = density("pla").value;
+  assert.equal(rows.length, 44);
+  for (const r of rows) {
+    const ours = printedMass(parts[r.part], rho, { infill: r.infill / 100 }).mass, what = `${r.part} at ${r.infill}%`;
+    near(ours, r.slicerG, r.slicerG * (r.part === "dome" ? 0.2 : 0.1), what);
+    if (r.part === "dome") assert.ok(ours < r.slicerG, what);
+  }
+});
+
+test("an unknown density is refused, never counted as zero", () => {
+  for (const d of [null, undefined, 0, NaN, -1]) {
+    assert.throws(() => solidMass(makeArm(), d), /density is unknown/);
+    assert.throws(() => printedMass(makeArm(), d), /density is unknown/);
+  }
 });
 
 test("every material value has a unit, source and range, or is openly unknown", () => {

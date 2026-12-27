@@ -198,6 +198,72 @@
    "pattern": "gyroid",
    "infill": 40,
    "slicerG": 15.63
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 0,
+   "slicerG": 3.2
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 10,
+   "slicerG": 4.97
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 15,
+   "slicerG": 5.7
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 20,
+   "slicerG": 6.43
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 40,
+   "slicerG": 9.2
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 60,
+   "slicerG": 11.91
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 80,
+   "slicerG": 14.65
+  },
+  {
+   "part": "dome",
+   "pattern": "grid",
+   "infill": 100,
+   "slicerG": 17.38
+  },
+  {
+   "part": "dome",
+   "pattern": "gyroid",
+   "infill": 10,
+   "slicerG": 4.87
+  },
+  {
+   "part": "dome",
+   "pattern": "gyroid",
+   "infill": 20,
+   "slicerG": 6.27
+  },
+  {
+   "part": "dome",
+   "pattern": "gyroid",
+   "infill": 40,
+   "slicerG": 8.89
   }
  ]
 }

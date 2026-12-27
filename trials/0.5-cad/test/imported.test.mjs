@@ -61,7 +61,7 @@ test("someone else's part is made 25 mm longer without distorting its holes", as
 test("widening an imported base gives the same solid as changing the original parameter", async () => {
   const p = await importPart(await toSTEP(makeBase()));
   for (const width of [100, 80]) {
-    const edited = stretch(p.shape, "X", 10, width - 90).translate(-(width - 90) / 2, 0, 0);
+    const edited = stretch(p.shape, "X", 10, width - 90, { allowPockets: true }).translate(-(width - 90) / 2, 0, 0);
     const wanted = makeBase({ width });
     near(measure(edited).volume, baseVolume({ width }), baseVolume({ width }) * VOLUME, "volume");
     near(replicad.measureVolume(edited.cut(wanted)) + replicad.measureVolume(wanted.cut(edited)), 0, 0.01, "difference");
