@@ -4,7 +4,8 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
-use tauri::{Manager, State, Window, WindowEvent};
+use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
+use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
 
 /// A page that has not answered by now has stopped working, and the window
 /// closes anyway. Longer than two saves may take.
@@ -46,6 +47,58 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             eprintln!("openform could not close its window: {failed}");
         }
     });
+}
+
+/// The id of openform's own Quit item.
+const QUIT: &str = "quit";
+
+/// The usual Mac menu with openform's Quit in place of the system's, which ends
+/// the app without asking any window.
+pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+        let theirs = first.items()?.iter().position(|item| {
+            matches!(item, MenuItemKind::Predefined(item)
+                if item.text().is_ok_and(|text| text.trim_start_matches('&').starts_with("Quit")))
+        });
+        if let Some(at) = theirs {
+            first.remove_at(at)?;
+        }
+        first.append(&MenuItem::with_id(
+            app,
+            QUIT,
+            "Quit openform",
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
+pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    if event.id() == QUIT && !close_every_window(app) {
+        app.exit(0);
+    }
+}
+
+/// An exit asked for while a window is open goes through that window's close.
+pub fn on_run_event(app: &AppHandle, event: RunEvent) {
+    if let RunEvent::ExitRequested { api, .. } = event
+        && close_every_window(app)
+    {
+        api.prevent_exit();
+    }
+}
+
+/// Asks each window to close, as its close button does. Says if there was one.
+fn close_every_window(app: &AppHandle) -> bool {
+    let windows = app.webview_windows();
+    for window in windows.values() {
+        if let Err(failed) = window.close() {
+            eprintln!("openform could not ask its window to close: {failed}");
+        }
+    }
+    !windows.is_empty()
 }
 
 #[tauri::command]

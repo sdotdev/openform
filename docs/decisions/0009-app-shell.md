@@ -9,7 +9,7 @@
 - **Focus from the palette.** The palette focuses the panel itself. The dialog is not asked to, because it would focus the panel's first control.
 - **Narrow panels** get the agent list, not the map, until the user picks. A crew fitted into a narrow panel is too small to read.
 - **No graphics device.** On Linux with no `/dev/dri/renderD*`, openform starts itself again with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. A value the user has set is left alone.
-- **Text is never dropped.** Text typed and not saved is on disk or visibly unsaved, with a way to copy it. The shell holds the window while the page saves (`close.rs`), and closes it anyway after 45 seconds without an answer. Quitting with Cmd+Q on a Mac does not pass through this.
+- **Text is never dropped.** Text typed and not saved is on disk or visibly unsaved, with a way to copy it. The shell holds the window while the page saves (`close.rs`), and closes it anyway after 45 seconds without an answer. On a Mac, openform has its own Quit item, so Cmd+Q passes through this too. Quit from the Dock menu and shutting down do not, because the window library gives no way to hold them.
 - **Folder chooser.** It is opened from Rust (`pick_folder`), so the page needs no dialog permission.
 
 ## Added dependencies

@@ -20,7 +20,7 @@ fn main() -> Result<(), tauri::Error> {
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]
     no_gpu::restart_if_needed();
-    tauri::Builder::default()
+    let mut shell = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(close::Closing::default())
         .on_window_event(close::on_window_event)
@@ -39,6 +39,13 @@ fn main() -> Result<(), tauri::Error> {
             transport::pick_folder,
             close::page_listens,
             close::close_answer
-        ])
-        .run(tauri::generate_context!())
+        ]);
+    // Elsewhere there is no menu, and quitting is closing the window.
+    if cfg!(target_os = "macos") {
+        shell = shell.menu(close::menu).on_menu_event(close::on_menu_event);
+    }
+    shell
+        .build(tauri::generate_context!())?
+        .run(close::on_run_event);
+    Ok(())
 }
