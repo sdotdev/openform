@@ -58,19 +58,48 @@ function environment(profile, port) {
   };
 }
 
-/** Whether a session can be made, which takes a window. The session is ended again. */
-async function hasWindow(port) {
+/**
+ * Makes a session, which takes a window, runs `work` in it and ends it again.
+ * Undefined if no session can be made yet.
+ */
+async function inSession(port, work) {
   const sessions = `http://127.0.0.1:${port}/session`;
-  const reply = await fetch(sessions, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ capabilities: {} }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!reply.ok) return false;
+  const send = (url, method, body) =>
+    fetch(url, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+  const reply = await send(sessions, "POST", { capabilities: {} });
+  if (!reply.ok) return undefined;
   const { value } = await reply.json();
-  await fetch(`${sessions}/${value.sessionId}`, { method: "DELETE", signal: AbortSignal.timeout(5000) });
-  return true;
+  const session = `${sessions}/${value.sessionId}`;
+  try {
+    return await work(async (script) => {
+      const answer = await send(`${session}/execute/sync`, "POST", { script, args: [] });
+      return (await answer.json()).value;
+    });
+  } finally {
+    await send(session, "DELETE");
+  }
+}
+
+/** What the page has stored, once it shows its first screen; null before that. */
+const STORED = 'return document.querySelector("#status") ? Object.keys(localStorage) : null;';
+
+/**
+ * A spec that finds what another one stored, such as the tab left open, tests
+ * something else than it says.
+ */
+async function assertNothingStored(run) {
+  const until = Date.now() + 30_000;
+  let keys = null;
+  while (!Array.isArray(keys)) {
+    if (Date.now() > until) throw new Error("The app never showed its first screen.");
+    keys = await run(STORED);
+  }
+  if (keys.length > 0) throw new Error(`A new profile starts with web storage that is not empty: ${keys.join(", ")}`);
 }
 
 /**
@@ -78,7 +107,11 @@ async function hasWindow(port) {
  * never the user's. What it prints goes to `log`. Stopping it kills it, and
  * removes the profile only if it was made here.
  */
-export async function startApp(port, log, { program = binary, args = [], limitMs = 90_000, profile } = {}) {
+export async function startApp(
+  port,
+  log,
+  { program = binary, args = [], limitMs = 90_000, profile, emptyStorage = false } = {},
+) {
   const own = profile ?? newProfile();
   const child = spawn(program, args, {
     stdio: ["ignore", "pipe", "pipe"],
@@ -110,13 +143,23 @@ export async function startApp(port, log, { program = binary, args = [], limitMs
 
   const until = Date.now() + limitMs;
   while (Date.now() < until && ended === undefined) {
+    let window = false;
     try {
       const reply = await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(1000) });
       // The server answers before there is a window, and gives up on a session
       // after ten seconds without one, which a first start on Windows can pass.
-      if (reply.ok && (await hasWindow(port))) return { stop, gone };
+      window = reply.ok && (await inSession(port, async () => true)) === true;
     } catch {
       // Not listening yet.
+    }
+    if (window) {
+      try {
+        if (emptyStorage) await inSession(port, assertNothingStored);
+      } catch (error) {
+        await stop();
+        throw error;
+      }
+      return { stop, gone };
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

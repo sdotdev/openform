@@ -16,7 +16,8 @@ const PIXELS = 0.0002;
 const accepted = fileURLToPath(new URL(`./screens/${process.platform}/`, import.meta.url));
 const results = fileURLToPath(new URL("./results/", import.meta.url));
 
-export async function matchesScreen(name) {
+/** `without` names what stays out of the picture: it keeps its place, and is blank. */
+export async function matchesScreen(name, { without = [] } = {}) {
   // A caret or a focus ring is there or not by chance. A drawing that moves once
   // must have come to rest, or a new picture would catch it half way.
   await browser.execute(async () => {
@@ -25,6 +26,26 @@ export async function matchesScreen(name) {
     const moving = document.getAnimations().filter((each) => each.effect.getComputedTiming().endTime !== Infinity);
     await Promise.all(moving.map((each) => each.finished.catch(() => {})));
   });
+  for (const selector of without) await show(selector, "hidden");
+  try {
+    await compare(name);
+  } finally {
+    for (const selector of without) await show(selector, "");
+  }
+}
+
+async function show(selector, visibility) {
+  await $(selector).waitForExist();
+  await browser.execute(
+    (where, how) => {
+      document.querySelector(where).style.visibility = how;
+    },
+    selector,
+    visibility,
+  );
+}
+
+async function compare(name) {
   const file = join(accepted, `${name}.png`);
   let problem = "no accepted picture";
   // Waits out what is still moving.
