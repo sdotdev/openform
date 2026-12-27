@@ -49,6 +49,28 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Gives a file a name that is free, and never takes the place of another. When one
+/// is there, also since a moment ago, it says so and leaves both alone.
+pub fn put_in_free_place(from: &Path, to: &Path) -> io::Result<()> {
+    fault::step("put in free place", to)?;
+    patiently(|| {
+        let file = tempfile::TempPath::try_from_path(from)?;
+        let Err(failed) = file.persist_noclobber(to) else {
+            return Ok(());
+        };
+        // It would be removed otherwise.
+        failed.path.keep()?;
+        // Some disks cannot do this in one step, such as a few network drives. There
+        // the last look comes a moment before.
+        if held(&failed.error) || fs::symlink_metadata(to).is_ok() {
+            return Err(failed.error);
+        }
+        fs::rename(from, to)
+    })?;
+    fault::renamed(from, to);
+    Ok(())
+}
+
 /// Moves a file of the user's to another folder, and waits until both what it holds
 /// and its new name are on the disk. Its old place can be used after that.
 pub fn move_away(from: &Path, to: &Path) -> io::Result<()> {
@@ -239,7 +261,12 @@ pub mod fault {
             if what == "create" {
                 w.contents.push(path.to_owned());
             }
-            if what == "create" || what == "remove" || what == "replace" || what == "make folder" {
+            if what == "create"
+                || what == "remove"
+                || what == "replace"
+                || what == "put in free place"
+                || what == "make folder"
+            {
                 w.names.push(path.to_owned());
             }
             match w.stop {
@@ -278,5 +305,36 @@ pub mod fault {
                 w.too_early.push(to.to_owned());
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_free_place_is_taken_and_another_is_left_alone() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let [new, place] = ["new", "place"].map(|name| dir.path().join(name));
+        fs::write(&new, "new").unwrap();
+        put_in_free_place(&new, &place).unwrap();
+        assert!(!new.exists());
+        assert_eq!(fs::read_to_string(&place).unwrap(), "new");
+
+        fs::write(&new, "newer").unwrap();
+        let folder = dir.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        for taken in [&place, &folder] {
+            let error = put_in_free_place(&new, taken).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+            // Both are as they were.
+            assert_eq!(fs::read_to_string(&new).unwrap(), "newer");
+        }
+        assert_eq!(fs::read_to_string(&place).unwrap(), "new");
+        // Another reason is told as it is, and the file is still there.
+        let nowhere = dir.path().join("not there/place");
+        let error = put_in_free_place(&new, &nowhere).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}");
+        assert_eq!(fs::read_to_string(&new).unwrap(), "newer");
     }
 }
