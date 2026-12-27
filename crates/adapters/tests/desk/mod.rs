@@ -1,5 +1,11 @@
 //! A place for one agent to work, and a record of everything that it did.
-#![allow(dead_code, clippy::unwrap_used, clippy::panic)]
+// Tests start Cargo and Git, and a model that listens, without the gate.
+#![allow(
+    dead_code,
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::panic
+)]
 
 pub mod model;
 
@@ -7,7 +13,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use openform_adapters::{Connection, Limits, Open, Provider, Record, Start};
@@ -15,11 +21,12 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{ProjectId, SessionId, TurnId};
 use openform_contracts::kinds::{
-    ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, IgnoredReason, ProblemKind,
-    ToolOutcome, TurnEnded,
+    ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, Decision, IgnoredReason,
+    ProblemKind, ToolOutcome, TurnEnded,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_fake_agent::script::Protocol;
+use openform_gate::{Gate, History};
 use openform_processes::{Environment, Launcher};
 use tempfile::TempDir;
 
@@ -81,6 +88,73 @@ impl Record for Memory {
             return Err(broken());
         }
         kept.text.push((turn, of, block.into(), text.into()));
+        Ok(())
+    }
+}
+
+/// The gate's questions, and what the user says to them. Kept away from the
+/// agent's events, so that a test of those sees nothing else.
+#[derive(Default)]
+pub struct Starts {
+    gate: OnceLock<Arc<Gate>>,
+    bodies: Mutex<Vec<Body>>,
+    /// What to answer at once. With nothing, the question stays open.
+    answer: Mutex<Option<Decision>>,
+}
+
+impl Starts {
+    fn new() -> Arc<Self> {
+        let this = Arc::new(Self::default());
+        *this.answer.lock().unwrap() = Some(Decision::AllowOnce);
+        // The two hold each other, which does not matter in a test.
+        let _ = this.gate.set(Arc::new(Gate::new(this.clone())));
+        this
+    }
+
+    pub fn gate(&self) -> &Arc<Gate> {
+        self.gate.get().unwrap()
+    }
+
+    pub fn answer(&self, answer: Option<Decision>) {
+        *self.answer.lock().unwrap() = answer;
+    }
+
+    /// Each start that the gate heard of, asked about or not.
+    pub fn questions(&self) -> Vec<ApprovalRequested> {
+        let all = self.bodies.lock().unwrap();
+        let asked = all.iter().filter_map(|body| match body {
+            Body::ApprovalRequested(asked) => Some(asked.clone()),
+            _ => None,
+        });
+        asked.collect()
+    }
+
+    pub fn outcomes(&self) -> Vec<ApprovalOutcome> {
+        let all = self.bodies.lock().unwrap();
+        let closed = all.iter().filter_map(|body| match body {
+            Body::ApprovalClosed(closed) => Some(closed.outcome),
+            _ => None,
+        });
+        closed.collect()
+    }
+}
+
+impl History for Starts {
+    fn save(&self, context: &Context, events: Vec<Body>) -> Result<(), String> {
+        for body in &events {
+            let now = jiff::Timestamp::now();
+            let draft = Draft::new(Source::Test, now, context.clone(), body.clone());
+            draft.check().unwrap();
+        }
+        let question = match events.as_slice() {
+            [Body::ApprovalRequested(asked)] => Some(asked.approval_id.clone()),
+            _ => None,
+        };
+        self.bodies.lock().unwrap().extend(events);
+        let answer = *self.answer.lock().unwrap();
+        if let (Some(id), Some(answer)) = (question, answer) {
+            self.gate().answer(&id, answer).unwrap();
+        }
         Ok(())
     }
 }
@@ -151,7 +225,7 @@ pub fn provider(protocol: Protocol) -> Provider {
     }
 }
 
-pub struct Agent(Connection);
+pub struct Agent(pub Connection);
 
 impl std::ops::Deref for Agent {
     type Target = Connection;
@@ -165,14 +239,16 @@ impl Agent {
         self.0.prompt(text, Asker::User)
     }
 
-    pub fn close(self) {
-        self.0.close();
+    /// Its name for the session, once it is open.
+    pub fn session(&self) -> &str {
+        self.0.session().unwrap()
     }
 }
 
 pub struct Desk {
     dir: TempDir,
     pub memory: Arc<Memory>,
+    pub starts: Arc<Starts>,
     context: Context,
 }
 
@@ -234,6 +310,7 @@ impl Desk {
         Self {
             dir,
             memory: Arc::default(),
+            starts: Starts::new(),
             context,
         }
     }
@@ -242,8 +319,29 @@ impl Desk {
         self.dir.path().join("home")
     }
 
+    /// Where the agent works. On a Mac, the folder for temporary files is itself
+    /// behind a link.
     pub fn work(&self) -> PathBuf {
-        self.dir.path().join("work")
+        let work = self.dir.path().join("work");
+        if cfg!(windows) {
+            return work;
+        }
+        fs::canonicalize(work).unwrap()
+    }
+
+    /// The name of it that openform is given, which is a link where that needs no
+    /// rights.
+    fn folder(&self) -> PathBuf {
+        #[cfg(unix)]
+        {
+            let link = self.dir.path().join("link");
+            if !link.exists() {
+                std::os::unix::fs::symlink(self.work(), &link).unwrap();
+            }
+            link
+        }
+        #[cfg(not(unix))]
+        self.work()
     }
 
     pub fn has(&self, file: &str) -> bool {
@@ -256,16 +354,23 @@ impl Desk {
     }
 
     pub fn try_open(&self, wanted: Wanted) -> Result<Agent, CommandError> {
+        let agent = self.begin(wanted);
+        agent.0.session()?;
+        Ok(agent)
+    }
+
+    /// Without waiting until it is open.
+    pub fn begin(&self, wanted: Wanted) -> Agent {
         let provider = provider(wanted.protocol);
         let mut model = None;
         let program = if let Some(real) = wanted.real {
             model = real.model;
-            provider.program(real.path, real.before, self.work(), real.environment)
+            provider.program(real.path, real.before, self.folder(), real.environment)
         } else {
             let path = wanted
                 .program
                 .unwrap_or_else(|| openform_fake_agent::build().unwrap());
-            let mut program = provider.program(path, vec![], self.work(), Environment::clean());
+            let mut program = provider.program(path, vec![], self.folder(), Environment::clean());
             let options = [
                 OsString::from("--state"),
                 self.dir.path().join("state").into(),
@@ -280,10 +385,11 @@ impl Desk {
         };
         let start = Start {
             provider,
+            gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
             program,
             open: Open {
-                folder: self.work().to_str().unwrap().into(),
+                folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
             },
@@ -292,7 +398,7 @@ impl Desk {
             record: self.memory.clone(),
             limits: wanted.limits,
         };
-        Connection::open(start).map(Agent)
+        Agent(Connection::open(start).unwrap())
     }
 
     pub fn break_record(&self, broken: bool) {
@@ -302,6 +408,17 @@ impl Desk {
     /// Every line that openform sent.
     pub fn log(&self) -> String {
         fs::read_to_string(self.dir.path().join("log")).unwrap_or_default()
+    }
+
+    /// Whether the fake agent ever ran. It makes its log first of all.
+    pub fn has_run(&self) -> bool {
+        self.dir.path().join("log").exists()
+    }
+
+    /// How many times a program was started and greeted.
+    pub fn greetings(&self) -> usize {
+        let log = self.log();
+        log.lines().filter(|l| l.contains("\"initialize\"")).count()
     }
 
     pub fn sent_prompts(&self) -> usize {

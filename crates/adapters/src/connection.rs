@@ -6,10 +6,11 @@
 
 use std::collections::VecDeque;
 use std::io::{self, BufRead as _, BufReader, Read as _};
+use std::path::{Path, PathBuf};
 use std::process::ChildStdout;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -21,9 +22,10 @@ use openform_contracts::kinds::{
     SessionReady, TurnEnded, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
+use openform_gate::{Agent, Asking, Gate, NotAllowed, Refused};
 use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
-use crate::provider::Provider;
+use crate::provider::{Asks, Provider};
 use crate::turn::error;
 use crate::{Adapter, Open, Output, limits};
 
@@ -45,7 +47,8 @@ pub trait Record: Send + Sync + 'static {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
-    /// For the program to start and open its session.
+    /// For the program to open its session, once it runs. The time that the user
+    /// takes to allow the start does not count.
     pub start: Duration,
     /// For the program to end its turn after Stop, before it is ended.
     pub stop: Duration,
@@ -71,6 +74,8 @@ impl Default for Limits {
 /// Stop that it did not obey.
 pub struct Start {
     pub provider: Provider,
+    /// Every start goes through it, also one after a Stop.
+    pub gate: Arc<Gate>,
     pub launcher: Launcher,
     pub program: Program,
     pub open: Open,
@@ -97,11 +102,14 @@ enum Call {
     Stop {
         done: Done<()>,
     },
+    /// Says nothing when it is done: the thread ends then.
     Close,
 }
 
 enum Input {
     Call(Call),
+    /// Look at what became of the start.
+    Started,
     Line(Vec<u8>, Room),
     /// A line that is longer than any message can be.
     TooLong,
@@ -151,12 +159,14 @@ impl Drop for Room {
     }
 }
 
+type Opened = Result<String, CommandError>;
+
 /// One agent program and its one session. Dropping it ends the program.
 pub struct Connection {
     calls: SyncSender<Numbered>,
-    worker: Option<JoinHandle<()>>,
-    /// The program's own name for the session, to go on with it later.
-    session: String,
+    worker: Mutex<Option<JoinHandle<()>>>,
+    opening: Mutex<Receiver<Opened>>,
+    opened: OnceLock<Opened>,
 }
 
 fn closed() -> CommandError {
@@ -168,29 +178,32 @@ fn closed() -> CommandError {
 }
 
 impl Connection {
-    /// Starts the program and its session. Takes at most [`Limits::start`], and a
-    /// little more to end a program that does not start.
+    /// Begins to start the program and its session, and returns at once. The user
+    /// may have to allow it first.
     pub fn open(start: Start) -> Result<Self, CommandError> {
         let (calls, input) = sync_channel(LINES_WAITING);
-        let (tell, ready) = channel();
+        let (tell, opening) = channel();
         let mut worker = Worker::new(start, calls.clone(), input, tell);
         let worker = spawn("agent", move || worker.run())?;
-        match ready.recv() {
-            Ok(Ok(session)) => Ok(Self {
-                calls,
-                worker: Some(worker),
-                session,
-            }),
-            Ok(Err(why)) => {
-                let _ = worker.join();
-                Err(why)
-            }
-            Err(_) => Err(closed()),
-        }
+        Ok(Self {
+            calls,
+            worker: Mutex::new(Some(worker)),
+            opening: Mutex::new(opening),
+            opened: OnceLock::new(),
+        })
     }
 
-    pub fn session(&self) -> &str {
-        &self.session
+    /// The program's own name for the session, to go on with it later. Waits until
+    /// the session is open, or says why it is not. That takes as long as the user
+    /// takes to allow it, and then at most [`Limits::start`] and a little more to
+    /// end a program that does not start. Another thread can close it meanwhile.
+    pub fn session(&self) -> Result<&str, CommandError> {
+        let opened = self.opened.get_or_init(|| {
+            let opening = self.opening.lock();
+            let opening = opening.unwrap_or_else(PoisonError::into_inner);
+            opening.recv().unwrap_or_else(|_| Err(closed()))
+        });
+        opened.as_deref().map_err(Clone::clone)
     }
 
     fn call<T>(&self, call: impl FnOnce(Done<T>) -> Call) -> Result<T, CommandError> {
@@ -232,19 +245,27 @@ impl Connection {
 
     /// Whether the program has ended, or was ended.
     pub fn is_closed(&self) -> bool {
-        self.worker.as_ref().is_none_or(JoinHandle::is_finished)
+        self.worker().as_ref().is_none_or(JoinHandle::is_finished)
     }
 
-    /// Stops what runs and ends the program.
-    pub fn close(self) {}
+    /// Stops what runs and ends the program. A question whether it may start is
+    /// taken back.
+    pub fn close(&self) {
+        let _ = self.calls.send((0, Input::Call(Call::Close)));
+        // Held until it has ended, so that a second caller waits for that too.
+        if let Some(worker) = self.worker().take() {
+            let _ = worker.join();
+        }
+    }
+
+    fn worker(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {
+        self.worker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        let _ = self.calls.send((0, Input::Call(Call::Close)));
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
+        self.close();
     }
 }
 
@@ -294,9 +315,100 @@ fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
     }
 }
 
-fn launch(start: &Start, number: u32, to: &SyncSender<Numbered>) -> Result<Live, CommandError> {
-    let name = start.provider.title();
-    let runs = start.provider.runs_at_start(&start.program.folder);
+/// Where a folder behind a link really is. The system tells a program that name of
+/// the folder it is started in, and an agent that was given the other one takes its
+/// own project for a place outside. On Windows a program keeps the name it was given.
+/// A folder that is not there is reported when the program starts.
+fn real_folder(folder: &Path) -> Option<(PathBuf, String)> {
+    if cfg!(windows) {
+        return None;
+    }
+    let real = std::fs::canonicalize(folder).ok()?;
+    let name = real.to_str()?.to_owned();
+    Some((real, name))
+}
+
+/// One start of the program, on a thread of its own, because the user may take
+/// long to allow it.
+struct Launch {
+    provider: Provider,
+    gate: Arc<Gate>,
+    launcher: Launcher,
+    context: Context,
+    agent: Agent,
+    why: String,
+    asking: Asking,
+}
+
+impl Launch {
+    fn run(self) -> Result<Running, CommandError> {
+        // Nobody is asked about a program that will not be started. And a file can
+        // be put there while the user thinks, so it looks again after that.
+        self.check_folder()?;
+        let permit = self
+            .gate
+            .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
+        let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
+        self.check_folder()?;
+        let started = permit.start(&self.launcher, &self.agent.program);
+        started.map_err(|why| match why {
+            NotAllowed::Refused(why) => self.not_allowed(&why),
+            NotAllowed::Over(_) => self.not_allowed(&Refused::Withdrawn),
+            NotAllowed::NotCovered(_) => self.not_started(
+                ErrorCode::NotAllowed,
+                "because its program changed after you allowed it",
+                "Start it again if you changed it yourself, for example with an update.",
+            ),
+            NotAllowed::NotStarted(why) => {
+                error(ErrorCode::NotFound, &format!("{why}."), &self.installed())
+            }
+        })
+    }
+
+    fn check_folder(&self) -> Result<(), CommandError> {
+        check_folder(self.provider, &self.agent.program.folder)
+    }
+
+    fn installed(&self) -> String {
+        let name = self.provider.title();
+        format!("Check that {name} is installed, then try again.")
+    }
+
+    fn not_started(&self, code: ErrorCode, why: &str, next: &str) -> CommandError {
+        let name = self.provider.title();
+        error(code, &format!("{name} was not started, {why}."), next)
+    }
+
+    fn not_allowed(&self, why: &Refused) -> CommandError {
+        let (code, why, next) = match why {
+            Refused::ByTheUser => (
+                ErrorCode::NotAllowed,
+                "because you said no".into(),
+                "Open the session again if you change your mind, or use another agent.".into(),
+            ),
+            Refused::Withdrawn => (
+                ErrorCode::NotAllowed,
+                "because the session or openform was closed first".into(),
+                "Open the session again to go on with it.".into(),
+            ),
+            Refused::Unclear(why) => (
+                ErrorCode::NotFound,
+                format!("because openform could not show you exactly what would run: {why}"),
+                self.installed(),
+            ),
+            Refused::NotRecorded(why) => (
+                ErrorCode::Internal,
+                format!("because openform could not record it: {why}"),
+                "Check that the disk is not full, then try again.".into(),
+            ),
+        };
+        self.not_started(code, &why, &next)
+    }
+}
+
+fn check_folder(provider: Provider, folder: &Path) -> Result<(), CommandError> {
+    let name = provider.title();
+    let runs = provider.runs_at_start(folder);
     let runs = runs.map_err(|why| {
         let message = format!("{name} was not started, because openform could not check what is in this project's folder: {why}.");
         let next = "Check that the folder is still there and that you may open it, then try again.";
@@ -310,13 +422,15 @@ fn launch(start: &Start, number: u32, to: &SyncSender<Numbered>) -> Result<Live,
         let next = "Look at that file. Remove it if you do not need it, or use another agent for this project.";
         return Err(error(ErrorCode::NotAllowed, &message, next));
     }
-    let mut program = start.launcher.start(&start.program).map_err(|e| {
-        let next = format!(
-            "Check that {} is installed, then try again.",
-            start.provider.title()
-        );
-        error(ErrorCode::NotFound, &format!("{e}."), &next)
-    })?;
+    Ok(())
+}
+
+/// Begins to read from a program that was started, and to write to it.
+fn attach(
+    mut program: Running,
+    number: u32,
+    to: &SyncSender<Numbered>,
+) -> Result<Live, CommandError> {
     let (Some(stdout), Some(stderr)) = (program.stdout.take(), program.stderr.take()) else {
         return Err(closed());
     };
@@ -341,6 +455,12 @@ fn launch(start: &Start, number: u32, to: &SyncSender<Numbered>) -> Result<Live,
     Ok(Live { program, lines })
 }
 
+/// A start that nobody has heard of yet.
+struct Starting {
+    asking: Asking,
+    result: Receiver<Result<Running, CommandError>>,
+}
+
 struct Stopping {
     until: Instant,
     done: Vec<Done<()>>,
@@ -348,6 +468,9 @@ struct Stopping {
 
 #[derive(PartialEq)]
 enum State {
+    /// The program is being started, which the user may have to allow first. That
+    /// has no deadline.
+    Starting,
     /// Until then the session must be ready.
     Opening(Instant),
     Ready,
@@ -359,8 +482,10 @@ struct Worker {
     calls: SyncSender<Numbered>,
     input: Receiver<Numbered>,
     /// Hears once whether the session opened.
-    tell: Option<Sender<Result<String, CommandError>>>,
+    tell: Option<Sender<Opened>>,
     number: u32,
+    /// While the state is `Starting`.
+    starting: Option<Starting>,
     live: Option<Live>,
     adapter: Box<dyn Adapter>,
     state: State,
@@ -382,11 +507,15 @@ type Event = (Body, Option<ProviderKey>);
 
 impl Worker {
     fn new(
-        start: Start,
+        mut start: Start,
         calls: SyncSender<Numbered>,
         input: Receiver<Numbered>,
-        tell: Sender<Result<String, CommandError>>,
+        tell: Sender<Opened>,
     ) -> Self {
+        if let Some((folder, name)) = real_folder(&start.program.folder) {
+            start.program.folder = folder;
+            start.open.folder = name;
+        }
         let quiet = calls.clone();
         // It must never wait: a full queue means that the program is not quiet.
         let silence = Silence::after(start.limits.silence, move |time| {
@@ -399,6 +528,7 @@ impl Worker {
             input,
             tell: Some(tell),
             number: 0,
+            starting: None,
             live: None,
             state: State::Closed,
             turn: None,
@@ -412,7 +542,7 @@ impl Worker {
     }
 
     fn run(&mut self) {
-        self.launch();
+        self.launch("You chose to connect it.".into());
         while self.state != State::Closed {
             let next = self.next_deadline();
             let input = match next {
@@ -444,11 +574,46 @@ impl Worker {
         }
     }
 
-    /// Starts the program, for the first time or again.
-    fn launch(&mut self) {
+    /// Begins to start the program, for the first time or again. `why` is for the
+    /// user, who may be asked.
+    fn launch(&mut self, why: String) {
         self.number += 1;
+        self.state = State::Starting;
+        let provider = self.start.provider;
+        let asking = Asking::default();
+        let launch = Launch {
+            provider,
+            gate: self.start.gate.clone(),
+            launcher: self.start.launcher.clone(),
+            context: self.start.context.clone(),
+            agent: Agent {
+                name: provider.title().into(),
+                program: self.start.program.clone(),
+                sandbox: provider.sandbox(),
+                asks_first: provider.asks() == Asks::Confirmed,
+            },
+            why,
+            asking: asking.clone(),
+        };
+        let (done, result) = channel();
+        let (calls, number) = (self.calls.clone(), self.number);
+        let work = move || {
+            let _ = done.send(launch.run());
+            let _ = calls.send((number, Input::Started));
+        };
+        self.starting = Some(Starting { asking, result });
+        if let Err(why) = spawn("agent-starts", work) {
+            self.not_opened(&why);
+        }
+    }
+
+    fn started(&mut self) {
+        let Some(starting) = self.starting.take() else {
+            return;
+        };
+        let result = starting.result.recv().unwrap_or_else(|_| Err(closed()));
         self.state = State::Opening(Instant::now() + self.start.limits.start);
-        match launch(&self.start, self.number, &self.calls) {
+        match result.and_then(|program| attach(program, self.number, &self.calls)) {
             Ok(live) => {
                 self.live = Some(live);
                 let outputs = self.adapter.connect();
@@ -510,6 +675,7 @@ impl Worker {
                 let outputs = self.adapter.receive(&line);
                 let _ = self.perform(outputs);
             }
+            Input::Started => self.started(),
             Input::End => self.ended_by_itself(),
             Input::TooLong => {
                 let message = "The agent sent a message that is longer than 64 MB, so openform ended it. Open the session again to go on.";
@@ -542,7 +708,7 @@ impl Worker {
 
     fn serve(&mut self, call: Call) {
         match call {
-            Call::Prompt { .. } if matches!(self.state, State::Opening(_)) => {
+            Call::Prompt { .. } if matches!(self.state, State::Starting | State::Opening(_)) => {
                 self.waiting.push_back(call);
             }
             Call::Prompt {
@@ -759,16 +925,36 @@ impl Worker {
     }
 
     fn not_opened(&mut self, why: &CommandError) {
-        if let Some(tell) = self.tell.take() {
-            let _ = tell.send(Err(why.clone()));
-        }
         let kind = ProblemKind::Other;
         let message = why.message.clone();
-        self.finish(CloseReason::Ended, Some(Problem { kind, message }));
+        let problem = Problem { kind, message };
+        if let Some(tell) = self.tell.take() {
+            let _ = tell.send(Err(why.clone()));
+        } else if !self.connected {
+            // It was open before, and nobody waits to hear that it is not again.
+            let problem = problem.clone();
+            let retrying = false;
+            let told = Body::ProblemReported(ProblemReported { problem, retrying });
+            let _ = self.record(vec![(told, None)]);
+        }
+        for call in self.waiting.drain(..) {
+            if let Call::Prompt { done, .. } = call {
+                let _ = done.send(Err(why.clone()));
+            }
+        }
+        self.finish(CloseReason::Ended, Some(problem));
     }
 
     /// Ends the program and everything that it started.
     fn end_program(&mut self) -> Option<Ended> {
+        // Once this returns, it was started already or never will be.
+        let starting = self.starting.take().and_then(|starting| {
+            self.start.gate.withdraw(&starting.asking);
+            starting.result.recv().ok()?.ok()
+        });
+        if let Some(program) = starting {
+            return Some(program.stop());
+        }
         self.live.take().map(|live| live.program.stop())
     }
 
@@ -798,7 +984,10 @@ impl Worker {
         if self.save(vec![(closed, None)]).is_ok() {
             self.connected = false;
             self.adapter = self.start.provider.adapter(self.start.open.clone());
-            self.launch();
+            let name = self.start.provider.title();
+            self.launch(format!(
+                "openform ended {name}'s program, so that nothing from the last turn goes on running. It has to start again to go on with this session. No prompt is sent to it."
+            ));
         }
     }
 
@@ -941,12 +1130,19 @@ mod tests {
         }
     }
 
+    impl openform_gate::History for Nothing {
+        fn save(&self, _: &Context, _: Vec<Body>) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
     #[test]
     fn a_prompt_that_waits_is_not_sent_after_a_stop() {
         let provider = Provider::OpenCode;
         let program = provider.program("x".into(), vec![], "x".into(), Environment::default());
         let start = Start {
             provider,
+            gate: Arc::new(Gate::new(Arc::new(Nothing))),
             launcher: Launcher {
                 supervisor: "x".into(),
                 notes: "x".into(),

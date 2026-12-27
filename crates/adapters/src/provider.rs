@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use openform_gate::Sandbox;
 use openform_processes::{Environment, Program};
 use serde_json::json;
 
@@ -55,6 +56,15 @@ impl Provider {
         match self {
             Self::Codex => Asks::Confirmed,
             Self::OpenCode => Asks::Unproven,
+        }
+    }
+
+    /// What keeps its commands in check on this computer, as far as openform can
+    /// tell. The less good answer where it cannot.
+    pub fn sandbox(self) -> Sandbox {
+        match self {
+            Self::Codex if codex_sandbox_works() => Sandbox::Maker,
+            Self::Codex | Self::OpenCode => Sandbox::None,
         }
     }
 
@@ -129,6 +139,31 @@ impl Provider {
             Self::OpenCode => Box::new(acp::Acp::new(self.name(), &["todowrite", "invalid"], open)),
         }
     }
+}
+
+/// On macOS, Codex uses the system's own sandbox, which is always there. On Linux
+/// it needs user namespaces, which Ubuntu 24.04 and most containers keep from it. On
+/// Windows it depends on how the user set Codex up, which openform cannot see.
+fn codex_sandbox_works() -> bool {
+    let read = |name: &str| fs::read_to_string(Path::new("/proc").join(name)).ok();
+    cfg!(target_os = "macos") || (cfg!(target_os = "linux") && has_namespaces(read))
+}
+
+/// By what Linux says of itself, as nothing is started to try it out. Where it
+/// says nothing about a limit, that limit is not there, but for the first and the
+/// last, which every Linux has.
+fn has_namespaces(read: impl Fn(&str) -> Option<String>) -> bool {
+    let number = |name: &str| read(name).map(|text| text.trim().parse::<u64>().ok());
+    let limit = number("sys/user/max_user_namespaces").flatten();
+    let is_or_absent = |name, good| number(name).is_none_or(|n| n == Some(good));
+    limit.is_some_and(|n| n > 0)
+        && is_or_absent("sys/kernel/unprivileged_userns_clone", 1)
+        && is_or_absent("sys/kernel/apparmor_restrict_unprivileged_userns", 0)
+        // A filter on system calls, such as Docker's, can forbid them too.
+        && read("self/status").is_some_and(|status| {
+            let filter = status.lines().find_map(|l| l.strip_prefix("Seccomp:"));
+            filter.is_some_and(|f| f.trim() == "0")
+        })
 }
 
 /// Codex 0.180.0 marks a project as trusted, for good and in the user's own
@@ -220,6 +255,38 @@ fn opencode_settings() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sandbox_is_only_claimed_where_nothing_speaks_against_it() {
+        let with = |changes: &[(&str, Option<&str>)]| {
+            has_namespaces(|name| {
+                if let Some((_, text)) = changes.iter().find(|(n, _)| *n == name) {
+                    return text.map(str::to_owned);
+                }
+                match name {
+                    "sys/user/max_user_namespaces" => Some("64266\n".into()),
+                    "self/status" => Some("Name:\tx\nSeccomp:\t0\nSeccomp_filters:\t0\n".into()),
+                    _ => None,
+                }
+            })
+        };
+        let max = "sys/user/max_user_namespaces";
+        let clone = "sys/kernel/unprivileged_userns_clone";
+        let apparmor = "sys/kernel/apparmor_restrict_unprivileged_userns";
+        assert!(with(&[]));
+        assert!(with(&[(clone, Some("1\n")), (apparmor, Some("0\n"))]));
+        for change in [
+            (max, Some("0\n")),
+            (max, None),
+            (clone, Some("0\n")),
+            (apparmor, Some("1\n")),
+            (apparmor, Some("?")),
+            ("self/status", Some("Seccomp:\t2\n")),
+            ("self/status", None),
+        ] {
+            assert!(!with(&[change]), "{change:?}");
+        }
+    }
 
     #[test]
     fn every_folder_name_is_good_toml() {

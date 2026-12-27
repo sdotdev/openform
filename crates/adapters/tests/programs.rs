@@ -7,7 +7,7 @@
 //! -- --ignored`. The workflow `agent-programs.yml` does that. `OPENFORM_AGENTS`
 //! names another folder with a `node_modules`.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
 
 mod desk;
 

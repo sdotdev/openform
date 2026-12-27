@@ -450,7 +450,8 @@ fn an_agent_that_would_run_something_from_the_project_is_not_started() {
             why.message.contains("before it can ask"),
             "{file:?}: {why:?}"
         );
-        assert_eq!(desk.log(), "", "{file:?}: it was started");
+        assert!(!desk.has_run(), "{file:?}: it was started");
+        assert!(desk.starts.questions().is_empty(), "asked for nothing");
         // Codex does not look at these.
         desk.open(Wanted::new(Protocol::Codex));
     }
@@ -480,4 +481,167 @@ fn a_plugin_is_found_by_every_way_to_the_folder() {
         assert!(opencode.runs_at_start(&relative).unwrap().is_some());
     }
     assert!(opencode.runs_at_start(&desk.work().join("gone")).is_err());
+}
+
+// Starting through the permission gate. The fake agent logs every line that it
+// hears, and makes its log as soon as it runs.
+
+/// OpenCode cannot prove that it asks, so the user is asked about each start.
+#[test]
+fn a_no_starts_nothing() {
+    for (answer, says) in [
+        (Decision::Refuse, "you said no"),
+        // As openform closes.
+        (Decision::AllowOnce, "was closed first"),
+    ] {
+        let desk = Desk::new();
+        desk.starts.answer(Some(answer));
+        if answer == Decision::AllowOnce {
+            desk.starts.gate().close();
+        }
+        let agent = desk.begin(Wanted::new(Protocol::Acp));
+        let why = agent.0.session().unwrap_err();
+        assert!(why.message.contains(says), "{why:?}");
+        assert!(!why.next_step.is_empty());
+        desk.wait(|| agent.is_closed().then_some(()));
+        assert!(agent.prompt("fake:reply").is_err());
+        assert!(!desk.has_run(), "{answer:?}: it was started");
+        assert!(desk.bodies().is_empty(), "{:?}", desk.bodies());
+    }
+}
+
+#[test]
+fn the_user_is_told_what_is_missing_before_a_start() {
+    let desk = Desk::new();
+    desk.open(Wanted::new(Protocol::Acp));
+    let [question] = &desk.starts.questions()[..] else {
+        panic!("{:?}", desk.starts.questions());
+    };
+    let told = question.details.extra_access.clone().unwrap().join("\n");
+    assert!(told.contains("OpenCode has no sandbox"), "{told}");
+    assert!(told.contains("cannot confirm that OpenCode asks"), "{told}");
+    // Codex confirms that it asks. Its sandbox depends on the computer.
+    let desk = Desk::new();
+    desk.open(Wanted::new(Protocol::Codex));
+    let question = desk.starts.questions().remove(0);
+    let told = question.details.extra_access.unwrap_or_default().join("\n");
+    assert!(!told.contains("cannot confirm"), "{told}");
+    let has_sandbox = provider(Protocol::Codex).sandbox() == openform_gate::Sandbox::Maker;
+    assert_eq!(told.contains("Codex has no sandbox"), !has_sandbox);
+}
+
+#[test]
+fn the_user_may_take_longer_than_the_program_may() {
+    let desk = Desk::new();
+    desk::build();
+    desk.starts.answer(None);
+    let mut wanted = Wanted::new(Protocol::Acp);
+    wanted.limits.start = Duration::from_secs(3);
+    let agent = desk.begin(wanted);
+    let asked = desk.wait(|| desk.starts.questions().pop());
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(!agent.is_closed() && !desk.has_run());
+    // Nothing runs, so Stop has nothing to wait for.
+    let begun = Instant::now();
+    agent.stop().unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(1));
+    let gate = desk.starts.gate();
+    gate.answer(&asked.approval_id, Decision::AllowOnce)
+        .unwrap();
+    agent.session();
+    let turn = agent.prompt("fake:reply").unwrap();
+    desk.wait_for(&turn, |t| t.end.clone());
+}
+
+#[test]
+fn closing_takes_back_the_question_about_a_start() {
+    let desk = Desk::new();
+    desk.starts.answer(None);
+    let agent = desk.begin(Wanted::new(Protocol::Acp));
+    let asked = desk.wait(|| desk.starts.questions().pop());
+    std::thread::scope(|scope| {
+        // As the app does: one thread waits for the session, another closes it.
+        let waits = scope.spawn(|| agent.0.session().map(str::to_owned));
+        let begun = Instant::now();
+        agent.close();
+        assert!(begun.elapsed() < Duration::from_secs(1));
+        let why = waits.join().unwrap().unwrap_err();
+        assert!(why.message.contains("closed"), "{why:?}");
+    });
+    assert_eq!(desk.starts.outcomes(), [ApprovalOutcome::Withdrawn]);
+    let gate = desk.starts.gate();
+    let late = gate.answer(&asked.approval_id, Decision::AllowOnce);
+    assert!(late.is_err());
+    assert!(!desk.has_run());
+}
+
+/// A plugin that appears while the user reads the question.
+#[test]
+fn the_folder_is_looked_at_again_after_the_yes() {
+    let desk = Desk::new();
+    desk.starts.answer(None);
+    let agent = desk.begin(Wanted::new(Protocol::Acp));
+    let asked = desk.wait(|| desk.starts.questions().pop());
+    let plugins = desk.work().join(".opencode/plugin");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::write(plugins.join("a.js"), "").unwrap();
+    let gate = desk.starts.gate();
+    gate.answer(&asked.approval_id, Decision::AllowOnce)
+        .unwrap();
+    let why = agent.0.session().unwrap_err();
+    assert!(why.message.contains("before it can ask"), "{why:?}");
+    assert!(!desk.has_run());
+}
+
+/// A yes is for one start. After a Stop that ended the program, the user is asked
+/// again, and told why. Stop does not wait for that.
+#[test]
+fn a_start_after_a_stop_passes_the_gate_again() {
+    for answer in [Decision::AllowOnce, Decision::Refuse] {
+        let desk = Desk::new();
+        let agent = desk.open(Wanted::new(Protocol::Acp));
+        let session = agent.session().to_owned();
+        let turn = agent.prompt("fake:stop_ignored").unwrap();
+        desk.wait(|| (desk.sent_prompts() == 1).then_some(()));
+        desk.starts.answer(None);
+        let begun = Instant::now();
+        agent.stop().unwrap();
+        assert!(begun.elapsed() < Duration::from_secs(15));
+        assert!(desk.turn(&turn).end.is_some());
+        let opened = |desk: &Desk| {
+            let all = desk.bodies();
+            let open = |b: &&Body| matches!(b, Body::SessionReady(_));
+            all.iter().filter(open).count()
+        };
+        let asked = desk.wait(|| desk.starts.questions().get(1).cloned());
+        let why = asked.details.reason.clone().unwrap();
+        assert!(why.contains("start again to go on"), "{why}");
+        let starts = desk.greetings();
+        assert_eq!((starts, opened(&desk)), (1, 1));
+        let gate = desk.starts.gate();
+        std::thread::scope(|scope| {
+            // It waits until the session is open again.
+            let next = scope.spawn(|| agent.prompt("fake:reply"));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(!next.is_finished());
+            gate.answer(&asked.approval_id, answer).unwrap();
+            let next = next.join().unwrap();
+            if answer == Decision::Refuse {
+                let why = next.unwrap_err();
+                assert!(why.message.contains("you said no"), "{why:?}");
+                return;
+            }
+            desk.wait_for(&next.unwrap(), |t| t.end.clone());
+        });
+        assert_eq!(agent.session(), session);
+        if answer == Decision::Refuse {
+            desk.wait(|| agent.is_closed().then_some(()));
+            assert_eq!(desk.greetings(), 1);
+            assert_eq!(opened(&desk), 1);
+            let told = desk.problems().pop().unwrap();
+            assert!(told.contains("you said no"), "{told}");
+        } else {
+            assert_eq!((desk.greetings(), opened(&desk)), (2, 2));
+        }
+    }
 }

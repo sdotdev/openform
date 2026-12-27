@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 jiff = { version = "1", default-features = false, features = ["std"] }
 openform-contracts.workspace = true
+openform-gate = { path = "../gate" }
 openform-processes.workspace = true
 regex.workspace = true
 serde.workspace = true
