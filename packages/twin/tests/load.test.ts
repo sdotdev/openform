@@ -1,7 +1,7 @@
 // Weight, friction and inertia against calculations by hand. Every part here is made up, and none is a real product.
 import type { Joint, Part, Quantity } from "@openform/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { type Effort, loadContact, type Reading, type Twin } from "../src/index.ts";
+import { type Effort, loadContact, type Reading, Twin } from "../src/index.ts";
 import { Mechanism } from "../src/motion.ts";
 import type { Vector } from "../src/space.ts";
 import { readWiring } from "../src/wiring.ts";
@@ -228,6 +228,22 @@ describe("speed and current under a load", () => {
     expect(products).toBeGreaterThan(1.5 * rod({}));
   });
 
+  it("a piece that is placed turned has its inertia turned with it", () => {
+    // A thin rod along its own x. Turned a quarter about z it lies along y, the joint's axis, and then has none.
+    const rod = b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 1000, 1000]);
+    const after = (turn: [number, number, number, number]) => {
+      const setup = b.plan(onBattery(rod, upright(drives("motor")), [0, 1, 0]));
+      const arm = setup.project.instances.find((i) => i.id === "arm");
+      if (arm?.place.state !== "known") throw new Error("The arm has no place.");
+      arm.place.turn = turn;
+      const twin = new Twin(setup);
+      twin.runTo(0.1);
+      return reading(twin, "motor", "motor").position;
+    };
+    expect(after([0, 0, Math.SQRT1_2, Math.SQRT1_2])).toBeCloseTo(120, 0);
+    expect(after([0, 0, 0, 1])).toBeLessThan(30);
+  });
+
   it("a plain motor lifts 1% less than its stall load, and not 1% more", () => {
     // 100 N·mm on 0.5 mm a degree lift 100 × π / 180 / 0.5 N.
     const kg = (100 * Math.PI) / 180 / 0.5 / G;
@@ -363,6 +379,19 @@ describe("what nobody knows", () => {
     const arm: Part = { ...heavy, mass: { ...mass, mass: guessed } };
     expect(runFor(withServo(arm, turning(drives("servo"))), 0.01).frame().estimates).toEqual(["The mass of arm"]);
     expect(runFor(withServo(heavy, turning(drives("servo"))), 0.01).frame().estimates).toEqual([]);
+  });
+
+  it("refuses a free current that is not below the stall current", () => {
+    const servo = { ...b.servo, actuator: b.servoActuator({ free_amps: b.is(0.3, "A") }) };
+    expect(() => b.twin(withServo(heavy, turning({}), [0, 1, 0], {}, servo))).toThrow(
+      "The free current of servo is 300 mA, and its stall current 300 mA.",
+    );
+  });
+
+  it("without a stall current, a plain motor says that its load is not checked", () => {
+    const motor = { ...b.motor, actuator: b.motorActuator({ stall_amps: b.nobodyKnows }) };
+    const twin = runFor({ pieces: { motor, battery: b.battery }, wires: [] }, 0.01);
+    expect(limits(twin)).toContain("neither its current nor whether a load slows or stalls it is worked out");
   });
 
   it("refuses an efficiency above 1", () => {

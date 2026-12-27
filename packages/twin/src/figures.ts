@@ -2,7 +2,7 @@
 import type { Evidence, Project, Quantity, Unit } from "@openform/contracts";
 import type { Weights } from "./load.ts";
 import { MODELS } from "./parts/index.ts";
-import { pieces } from "./values.ts";
+import { inAmps, known, pieces } from "./values.ts";
 
 /**
  * Throws with a plain message at the first wrong figure of a piece or joint. An
@@ -61,6 +61,12 @@ export function checkFigures(project: Project, weights: Weights = {}): string[] 
       check(rating.stall_amps, "A", of("stall current"));
       check(rating.free_amps, "A", of("free current"));
       check(rating.idle_amps, "A", of("idle current"));
+      const [free, stall] = [known(rating.free_amps), known(rating.stall_amps)];
+      if (free !== undefined && stall !== undefined && free >= stall) {
+        throw new Error(
+          `${of("free current")} is ${inAmps(free)}, and its stall current ${inAmps(stall)}. A motor takes more when it is stuck. Correct it in the record.`,
+        );
+      }
     }
     check(actuator.inertia, actuator.moves === "turns" ? "kg*mm2" : "kg", of("inertia of the moving parts"));
   }

@@ -312,7 +312,10 @@ export const motor: PartModel = {
         ["a", "b"],
       );
     }
-    if (!stuck) around.unsure(`The stall current of ${around.name} is not known, so its current is not worked out.`);
+    if (!stuck)
+      around.unsure(
+        `The stall current of ${around.name} is not known, so neither its current nor whether a load slows or stalls it is worked out.`,
+      );
     if (free === undefined) {
       around.unsure(`The free current of ${around.name} is not known, so the twin leaves out what rubs inside it.`);
     }
