@@ -313,6 +313,7 @@ function stopped(
   const limit = { state: "known" as const, number: stop, unit: turns ? ("deg" as const) : ("mm" as const), evidence };
   const where = inUnit(stop, turns);
   const motor = joint.driven_by && pieceName(project, joint.driven_by.motor);
+  // The motor's own position is in degrees, also where the joint slides.
   return {
     kind: "stop_joint",
     text: `Stop ${joint.name} at ${where}.`,
@@ -327,7 +328,7 @@ function stopped(
     look_at: [
       `This figure stops nothing in the real product. Give the part a stop there${
         motor && joint.driven_by
-          ? `, or change the sketch so that ${motor} goes no further than ${inUnit((stop - joint.driven_by.offset) / joint.driven_by.ratio, turns)}`
+          ? `, or change the sketch so that ${motor} goes no further than ${inUnit((stop - joint.driven_by.offset) / joint.driven_by.ratio, true)}`
           : ""
       }.`,
     ],

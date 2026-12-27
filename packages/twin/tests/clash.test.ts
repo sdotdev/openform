@@ -83,6 +83,18 @@ describe("the desk arm and its lid", () => {
     ]);
   });
 
+  it("says how far the motor may go, and not the joint, where a gear is between them", () => {
+    const first = setup();
+    const joints = first.project.joints.map((j) => ({
+      ...j,
+      ...(j.driven_by && { driven_by: { ...j.driven_by, ratio: 0.5, offset: 10 } }),
+    }));
+    const { fixes } = findFixes({ ...first, project: { ...first.project, joints } }, ["arm", "lid"], DAY);
+    const stop = fixes.find((f) => f.kind === "stop_joint");
+    const at = Number.parseFloat(stop?.changes[0]?.after ?? "");
+    expect(stop?.look_at[0]).toContain(`Shoulder servo goes no further than ${(at - 10) * 2} degrees`);
+  });
+
   it("is judged the same where the lid blocks the arm, though the servo stalls there too", () => {
     const first = setup();
     const blocks = { ...first, simulation: { ...first.simulation, contact: "blocks" as const } };
@@ -91,6 +103,15 @@ describe("the desk arm and its lid", () => {
       ["Move Lid 44 mm in the +z direction.", true],
       [expect.stringMatching(/^Stop Shoulder at 3\d(\.5)? degrees\.$/), false],
     ]);
+  });
+
+  it("is worked out from where the arm would go, and not from where the lid holds it", () => {
+    // A lid too deep to push aside and too thick to go under the arm, so it goes up, past the arm's end.
+    const first = desk(b.box(100, 80, 400, [0, 58, 0]));
+    const blocks = { ...first, simulation: { ...first.simulation, contact: "blocks" as const } };
+    const [move] = findFixes(blocks, ["arm", "lid"], DAY).fixes;
+    // The far corner of the arm goes round at 160.1 mm from the axis, at y 34. The lid begins at y 78.
+    expect(move).toMatchObject({ text: "Move Lid 117.5 mm in the +y direction.", works: true });
   });
 
   it("leaves more room for a shape that is less exact, and says when it is too rough to trust", () => {
@@ -140,6 +161,29 @@ describe("a fix", () => {
     expect(fixes.map((f) => f.text)).toEqual(["Move wall 16 mm in the +y direction.", "Stop rail at 32 mm."]);
     // No motor pushes against this stop, so it is a fix too.
     expect(fixes.every((f) => f.works)).toBe(true);
+  });
+
+  it("does not bring them together again where they were apart", () => {
+    // The box starts 40 mm above the wall and goes through it to 60 mm below. A wall just above
+    // where they first met would be in the way of the start.
+    const down = slides("rail", "base", "box");
+    if (down.moves.motion === "slides") {
+      down.moves.axis = [0, -1, 0];
+      down.moves.highest = b.is(100, "mm");
+    }
+    const setup = rail({
+      at: { base: [0, 0, 0], box: [0, 40, 0], wall: [0, 0, 0] },
+      joints: [down, fixed("base", "wall")],
+      shapes: { box: b.box(10, 10, 10), wall: b.box(200, 10, 200) },
+      run: {
+        seconds: 1,
+        inputs: [{ at_seconds: 0.5, input: { input: "move_joint", joint: { joint_id: "rail", position: 100 } } }],
+      },
+    });
+    expect(findFixes(setup, ["box", "wall"], DAY).fixes[0]).toMatchObject({
+      text: "Move wall 51 mm in the +y direction.",
+      works: true,
+    });
   });
 
   it("says first which one moves, whatever their ids are", () => {
