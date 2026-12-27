@@ -30,8 +30,10 @@ interface Piece {
 const CUTS = 12;
 /** Manifold's corners are this exact, in mm, on parts of ordinary size. */
 const NOISE = 1e-4;
-/** Cuts can leave flakes thinner than this, in mm. They hold nothing, and Rapier cannot use them. */
+/** Rapier cannot use a piece thinner than this, in mm. Cuts can leave some, and a part may have a sheet that thin. */
 const FLAKE = 1e-4;
+/** So such a piece is made this much larger all round, in mm. */
+const PADDING = 5e-4;
 
 /**
  * Cuts a part into pieces without dents, for finding contact.
@@ -61,32 +63,36 @@ export function contactPieces(
   };
   try {
     const whole = keep(solidOf(wasm, mesh));
-    let open = whole.decompose().map((s) => piece(keep(s)));
+    const lumps = whole.decompose().map(keep);
+    // With fewer pieces allowed than there are lumps, one hull goes round all of them.
+    let open = (lumps.length <= most ? lumps : [whole]).map(piece);
     const done: Piece[] = [];
     while (open.length) {
       // The worst comes first, so that a cap leaves the best result it can.
       open.sort((a, b) => a.past - b.past);
       const worst = open.pop() as Piece;
-      const cut =
-        worst.past > within_mm && open.length + done.length + 2 <= most
-          ? split(worst.solid, worst.hull, keep)
-          : undefined;
-      if (cut) open = open.concat(cut.map(piece));
+      const cut = worst.past > within_mm ? split(worst.solid, worst.hull, keep) : undefined;
+      if (cut && open.length + done.length + cut.length <= most) open = open.concat(cut.map(piece));
       else done.push(worst);
     }
-    const solid = done.filter(({ hull }) => thickness(hull) > FLAKE);
     const volume = done.reduce((sum, p) => sum + p.solid.volume(), 0);
-    if (!solid.length || Math.abs(volume / whole.volume() - 1) > 1e-6) {
+    if (Math.abs(volume / whole.volume() - 1) > 1e-6) {
       throw new Error("The part could not be cut into pieces without losing some of it. Repair it in the CAD model.");
     }
+    const finished = done.map(({ hull, past }) => {
+      if (thickness(hull) > FLAKE) return { points: corners(hull), past };
+      const sides = [-PADDING, PADDING];
+      const around = sides.flatMap((x) => sides.flatMap((y) => sides.map((z): Point => [x, y, z])));
+      const points = corners(hull).flatMap((p) => around.map((by) => p.map((v, k) => v + by[k as 0]) as Point));
+      return { points: corners(keep(wasm.Manifold.hull(points))), past: past + Math.sqrt(3) * PADDING };
+    });
     // Corners are written in single precision, which can move them by this much.
     const { min, max } = whole.boundingBox();
     const rounding = 2 ** -22 * Math.max(...[...min, ...max].map(Math.abs));
-    const past_mm = Math.max(...solid.map((p) => p.past)) + rounding;
     return {
-      pieces: solid.map(({ hull }) => corners(hull)),
-      past_mm,
-      mesh_mm: mesh_mm + (solid.length < done.length ? FLAKE : 0),
+      pieces: finished.map((p) => p.points),
+      past_mm: Math.max(...finished.map((p) => p.past)) + rounding,
+      mesh_mm,
     };
   } finally {
     for (const made of trash) made.delete();

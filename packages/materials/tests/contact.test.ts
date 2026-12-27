@@ -204,6 +204,31 @@ describe("contact pieces", () => {
     }
   });
 
+  test("there are never more pieces than allowed, even when a part is in many lumps", () => {
+    const lumps = Manifold.union([0, 20, 40, 60].map((x) => box([5, 5, 5], [x, 0, 0])));
+    for (const most of [1, 3, 4, 10]) {
+      const found = cut(lumps, 0.02, most);
+      expect(found.pieces.length).toBeLessThanOrEqual(most);
+      const { missed, furthest } = judge(lumps, found);
+      expect(missed).toBe(0);
+      expect(furthest).toBeLessThanOrEqual(found.past_mm + 1e-3);
+    }
+    seed = 7;
+    for (let i = 0; i < 30; i++) {
+      const most = 1 + Math.floor(12 * random());
+      expect(cut(anyPart(), 0.02, most).pieces.length).toBeLessThanOrEqual(most);
+    }
+  });
+
+  test("a sheet too thin for Rapier is made thicker, not left out", () => {
+    const sheet = box([5, 5, 0.00008], [100, 0, 0]);
+    const found = cut(box([5, 5, 5]).add(sheet));
+    expect(found.pieces).toHaveLength(2);
+    expect(found.pieces.map(planesOf).some((piece) => holds(piece, [102, 2, 0.00004]))).toBe(true);
+    expect(found.past_mm).toBeGreaterThan(0.0005);
+    expect(found.past_mm).toBeLessThan(0.0015);
+  });
+
   test("cuts leave no flakes, which Rapier cannot use", { timeout: 60_000 }, () => {
     seed = 7;
     for (let i = 0; i < 60; i++) {
