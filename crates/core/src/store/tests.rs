@@ -489,10 +489,22 @@ fn a_reader_notices_a_file_that_moved_in_between() {
 fn a_staged_file_that_is_gone_is_reported() {
     let dir = start(Job::Recover);
     fs::remove_file(dir.path().join(".openform/journal/0")).unwrap();
-    let error = ProjectStore::open(dir.path()).err().unwrap().to_string();
-    assert!(
-        error.contains("journal/0") && error.contains(BRIEF),
-        "{error}"
+    let plan = journal::read_plan(dir.path()).unwrap().unwrap();
+    let before = folder::read_all(dir.path()).unwrap().0;
+    let finished = journal::finish(dir.path(), &plan, &mut vec![]);
+    for error in [
+        finished.unwrap_err(),
+        ProjectStore::open(dir.path()).err().unwrap(),
+    ] {
+        let error = error.to_string();
+        assert!(
+            error.contains("journal/0") && error.contains(BRIEF),
+            "{error}"
+        );
+    }
+    assert_eq!(
+        folder::read_all(dir.path()).unwrap().0[BRIEF],
+        before[BRIEF]
     );
 }
 
@@ -1347,6 +1359,18 @@ fn contents_reach_the_disk_before_their_names_do() {
             .collect();
         assert!(left.is_empty(), "{job:?} never flushed {left:?}");
     }
+}
+
+#[test]
+fn every_new_folder_is_flushed_into_the_one_above() {
+    let dir = TempDir::new().unwrap();
+    fault::watch(None);
+    files::make_folder(&dir.path().join("a/b/c")).unwrap();
+    let seen = fault::seen();
+    assert_eq!(
+        (seen.flushes, seen.names),
+        (3 * usize::from(cfg!(unix)), vec![])
+    );
 }
 
 #[test]
