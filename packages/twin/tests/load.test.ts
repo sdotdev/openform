@@ -791,6 +791,9 @@ describe("over a grid of loads, efficiencies and frictions, against a separate c
           if (clear(holds) && last.effort.stalled !== (!arrived || holds > 1)) {
             wrong.push(`${what} ends at ${last.position}: ${JSON.stringify(last.effort)}`);
           }
+          // At rest it only holds, and does not want to lift again.
+          if (arrived && Math.abs(last.effort.needs / 150 - Math.max(0, holds)) > 1e-6)
+            wrong.push(`${what} holds too hard`);
           if ((load + rubs) / efficiency < 0.99 && (!arrived || steps.some(flagged)))
             wrong.push(`${what} is no trouble`);
           // Wherever its own weight carries it down harder than it can hold, it says so at that moment.
