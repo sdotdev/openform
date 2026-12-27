@@ -235,8 +235,19 @@ fn pick(lines: &mut [Line<'_>], currency: &str) {
             });
         match next {
             Some((shop, _)) => shops.insert(shop),
-            None => return,
+            None => break,
         };
+    }
+    // A shop added late may sell cheaper what was given to an earlier one.
+    for line in lines.iter_mut() {
+        let Some(item) = line.item else { continue };
+        if item.chosen.is_some() || item.supply != Supply::Bought {
+            continue;
+        }
+        line.offer = open(item, currency)
+            .into_iter()
+            .filter(|o| shops.contains(o.shop.as_str()))
+            .min_by_key(|o| (order(o, line.needed).1, &o.id));
     }
 }
 

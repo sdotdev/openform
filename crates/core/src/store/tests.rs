@@ -2477,3 +2477,39 @@ fn a_buying_list_that_is_a_link_is_not_followed() {
         Err(ProjectError::Link(_))
     ));
 }
+
+#[test]
+fn a_buying_list_with_more_than_is_known_is_not_read() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    let file = dir.path().join("buying.json");
+    let with = |supply: &str| {
+        format!(
+            r#"{{"format":1,"currency":"GBP","units":1,"items":[
+            {{"id":"a","name":"A","each":1,"supply":{supply},"offers":[]}}]}}"#
+        )
+    };
+    for supply in [
+        r#"{"by":"have","later":true}"#,
+        r#"{"by":"printed","per_kg":{"millionths":1,"currency":"GBP","later":1}}"#,
+    ] {
+        std::fs::write(&file, with(supply)).unwrap();
+        assert!(store.read_buying(today).is_err(), "{supply}");
+    }
+    std::fs::write(&file, with(r#"{"by":"printed","per_kg":null}"#)).unwrap();
+    store.read_buying(today).unwrap();
+}
+
+#[test]
+fn the_sum_follows_a_part_that_another_program_changed() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    store.read_buying(today).unwrap();
+    let file = dir.path().join("parts/lid.json");
+    let lid = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, lid.replace("\"count\": 1", "\"count\": 7")).unwrap();
+    let found = store.read_buying(today).unwrap().tally;
+    assert!(found.lines.iter().any(|l| l.name == "Lid" && l.needed == 7));
+}

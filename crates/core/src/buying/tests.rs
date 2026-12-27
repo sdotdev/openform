@@ -280,3 +280,19 @@ fn offers_in_two_other_currencies_are_not_compared() {
     let found = sum(&list(vec![item("one", 1, vec![dollars, yen])]));
     assert_eq!(pounds(&found), [(9, "USD")]);
 }
+
+#[test]
+fn a_shop_that_is_needed_anyway_sells_what_it_has_cheaper() {
+    let mut chosen = item("one", 1, vec![offer("a", "A", 5, 1)]);
+    chosen.chosen = Some("a".into());
+    let found = sum(&list(vec![
+        chosen,
+        item(
+            "two",
+            1,
+            vec![offer("b", "A", 100, 1), offer("c", "B", 1, 1)],
+        ),
+        item("three", 1, vec![offer("d", "B", 1, 1)]),
+    ]));
+    assert_eq!(pounds(&found), [(7, "GBP")]);
+}

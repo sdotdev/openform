@@ -6,6 +6,7 @@ use std::io;
 use jiff::civil::Date;
 use openform_contracts::buying::{Buying, BuyingList};
 use openform_contracts::record::Revision;
+use serde_json::Value;
 
 use super::ProjectStore;
 use crate::buying;
@@ -19,6 +20,38 @@ fn disk(why: io::Error) -> ProjectError {
     ProjectError::Disk {
         file: NAME.into(),
         why,
+    }
+}
+
+/// Reads the list, and refuses one that holds anything that saving it again
+/// would lose. Types that deny unknown fields do not do so in every variant.
+fn parse(bytes: &[u8]) -> Result<BuyingList, ProjectError> {
+    let damaged = |why: serde_json::Error| ProjectError::damaged(NAME, why);
+    let found: Value = serde_json::from_slice(bytes).map_err(damaged)?;
+    let list: BuyingList = serde_json::from_slice(bytes).map_err(damaged)?;
+    let kept = serde_json::to_value(&list).map_err(damaged)?;
+    match lost(&found, &kept) {
+        Some(field) => Err(ProjectError::damaged(
+            NAME,
+            format!("it holds \"{field}\", which this openform does not know"),
+        )),
+        None => Ok(list),
+    }
+}
+
+/// The first field of `found` that `kept` does not have. An empty one loses nothing.
+fn lost(found: &Value, kept: &Value) -> Option<String> {
+    match (found, kept) {
+        (Value::Object(found), Value::Object(kept)) => {
+            found.iter().find_map(|(name, value)| match kept.get(name) {
+                Some(kept) => lost(value, kept),
+                None => (!value.is_null()).then(|| name.clone()),
+            })
+        }
+        (Value::Array(found), Value::Array(kept)) => {
+            found.iter().zip(kept).find_map(|(f, k)| lost(f, k))
+        }
+        _ => None,
     }
 }
 
@@ -44,12 +77,10 @@ impl ProjectStore {
 
     /// The list as the folder holds it now, and its sum with the parts as they are.
     pub fn read_buying(&mut self, today: Date) -> Result<Buying, ProjectError> {
+        // Another program may have changed a part since it was read.
+        self.catch_up(false)?;
         let bytes = self.buying_file()?;
-        let list: Option<BuyingList> = bytes
-            .as_deref()
-            .map(serde_json::from_slice)
-            .transpose()
-            .map_err(|why| ProjectError::damaged(NAME, why))?;
+        let list = bytes.as_deref().map(parse).transpose()?;
         if let Some(list) = &list {
             buying::check(list).map_err(|why| ProjectError::damaged(NAME, format!("it {why}")))?;
         }
