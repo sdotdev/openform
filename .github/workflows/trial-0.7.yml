@@ -1,0 +1,139 @@
+# Trial 0.7: can every engine be trimmed and run with nothing preinstalled?
+# Only sizes, checksums and logs are kept. Engine files are never uploaded.
+name: trial-0.7 engines
+
+on:
+  pull_request:
+    paths: ['trials/0.7-engines/**', '.github/workflows/trial-0.7.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-0.7-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  uno:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/uno/run.py 2>&1 | tee uno.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: uno-${{ matrix.os }}
+          path: |
+            trials/0.7-engines/out/*.json
+            uno.log
+          retention-days: 7
+
+  uno-arm64-mac:
+    # Arduino ships no Apple silicon compiler, so build one and compare behaviour
+    # with the official x64 build running under Rosetta on the same machine.
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: '22' }
+      - run: softwareupdate --install-rosetta --agree-to-license || true
+      - run: python trials/0.7-engines/uno/build_gcc.py 2>&1 | tee build.log
+      - run: NATIVE_TOOLCHAIN="$PWD/trials/0.7-engines/work/uno-native/prefix" python trials/0.7-engines/uno/run.py 2>&1 | tee uno.log
+      - name: Every shipped program links only to macOS system libraries
+        run: |
+          cd trials/0.7-engines/work/uno/engine/avr
+          find bin avr/bin libexec -type f | while read -r program; do
+            file "$program" | grep -q 'Mach-O' || continue
+            file "$program" | grep -q 'arm64' || { echo "not arm64: $program"; exit 1; }
+            otool -L "$program" | tail -n +2
+            if otool -L "$program" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/|@loader_path|[^/]*liblto_plugin)'; then
+              echo "non-system library in $program"; exit 1
+            fi
+            echo "ok: $program"
+          done
+      - run: |
+          cd trials/0.7-engines/uno/behave && npm ci
+          node behave.mjs ../../work/uno/hex/reference ../../work/uno/hex/trimmed ../../out/uno-behaviour-macos-arm64.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: uno-arm64-mac
+          path: |
+            trials/0.7-engines/out/*.json
+            build.log
+            uno.log
+          retention-days: 7
+
+  node:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/node/run.py 2>&1 | tee node.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: node-${{ matrix.os }}
+          path: |
+            trials/0.7-engines/out/*.json
+            node.log
+          retention-days: 7
+
+  esp32:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/esp32/run.py 2>&1 | tee esp32.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: esp32-${{ matrix.os }}
+          path: |
+            trials/0.7-engines/out/*.json
+            esp32.log
+          retention-days: 7
+
+  kicad:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/kicad/run.py 2>&1 | tee kicad.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: kicad-windows
+          path: |
+            trials/0.7-engines/out/*.json
+            kicad.log
+          retention-days: 7

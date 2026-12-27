@@ -1,0 +1,5 @@
+(footprint "LED_0805" (version 20240108) (generator "openform") (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2.5 0) (layer "F.Fab") (uuid "1dd0abb3-5b4b-525f-96ca-bfd7b5b7e0aa") (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" "LED_0805" (at 0 2.5 0) (layer "F.Fab") (uuid "884cc6fc-fa0d-525a-9cb2-56cffae059c7") (effects (font (size 1 1) (thickness 0.15))))
+  (attr smd) (fp_rect (start -1.8 -1.0) (end 1.8 1.0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd") (uuid "3002753b-dd8f-50e3-af53-8b0a06644834")) (pad "1" smd rect (at -1.0 0) (size 1.0 1.3) (layers "F.Cu" "F.Paste" "F.Mask")  (uuid "eb9be171-70b9-53d7-bcb7-bbbfad1d110a")) (pad "2" smd rect (at 1.0 0) (size 1.0 1.3) (layers "F.Cu" "F.Paste" "F.Mask")  (uuid "89dd417d-86be-5459-be15-3dda2863bda6"))
+)
