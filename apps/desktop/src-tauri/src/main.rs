@@ -4,11 +4,11 @@
 // A release build on Windows would otherwise open a console window as well.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close;
 #[cfg(target_os = "linux")]
 mod no_gpu;
 #[cfg(feature = "smoke")]
 mod smoke;
-mod close;
 mod transport;
 
 use std::sync::Arc;
