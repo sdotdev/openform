@@ -2,7 +2,7 @@ import initManifold, { type Manifold as Solid } from "manifold-3d";
 import { describe, expect, test } from "vitest";
 import type { Mesh, Point } from "../src";
 import { type ContactPieces, contactPieces } from "../src/contact";
-import { meshOf } from "./helpers";
+import { asCad, meshOf } from "./helpers";
 
 const wasm = await initManifold();
 wasm.setup();
@@ -22,12 +22,12 @@ const random = () => {
 type Plane = [Point, number];
 /** The outer planes of a set of corners, worked out here so that the code is not its own judge. */
 function planesOf(corners: Point[]): Plane[] {
-  const { positions, triangles } = meshOf(Manifold.hull(corners));
-  return trianglesOf({ positions, triangles }).flatMap(([a, b, c]) => {
+  const { vertProperties, triVerts } = Manifold.hull(corners).getMesh64();
+  return trianglesOf({ positions: vertProperties, triangles: triVerts }).flatMap(([a, b, c]) => {
     const [u, v] = [sub(b, a), sub(c, a)];
     const way: Point = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const size = Math.hypot(...way);
-    if (size < 1e-7) return [];
+    if (size < 1e-9) return [];
     const unit = way.map((x) => x / size) as Point;
     return [[unit, dot(unit, a)] as Plane];
   });
@@ -118,7 +118,8 @@ const shapes: Record<string, [Solid, number]> = {
       .add(box([4, 20, 40]))
       .rotate([20, 35, 50])
       .translate([900, -700, 300]),
-    2,
+    // The third is a sliver, from rounding.
+    3,
   ],
 };
 
@@ -136,6 +137,24 @@ describe("contact pieces", () => {
       expect(furthest).toBeLessThanOrEqual(found.past_mm + 1e-3);
     },
   );
+
+  test("triangles as a CAD engine gives them, with no shared corners, come out the same", () => {
+    for (const name of ["a plate with four holes", "a hinge knuckle"]) {
+      const mesh = meshOf((shapes[name] as [Solid, number])[0]);
+      const run = (m: Mesh) => contactPieces(wasm, m, { within_mm: 0.02, mesh_mm: 0 });
+      expect(run(asCad(mesh)).pieces.length).toBe(run(mesh).pieces.length);
+      expect(run(asCad(mesh)).past_mm).toBeCloseTo(run(mesh).past_mm, 3);
+    }
+  });
+
+  test("a large part far from the origin is cut, though rounding changes its volume a little", () => {
+    let plate = box([600, 400, 3]);
+    for (let i = 0; i < 9; i++) {
+      plate = plate.subtract(rod(9, 12, 16, [60 + 90 * Math.floor(i / 3), 70 + 120 * (i % 3), -3]));
+    }
+    const far = plate.rotate([31, 15.5, 31]).translate([300, 300, 300]);
+    expect(cut(far, 1, 60).pieces.length).toBe(60);
+  });
 
   test("a coarser cut has fewer pieces, and the stated distance is still true", { timeout: 60_000 }, () => {
     for (const [solid] of Object.values(shapes)) {
@@ -229,6 +248,50 @@ describe("contact pieces", () => {
     expect(found.past_mm).toBeLessThan(0.0015);
   });
 
+  test("a sheet with no thickness is refused, not left out", () => {
+    const [a, b] = [meshOf(box([5, 5, 5])), meshOf(box([5, 5, 1], [20, 0, 0]))];
+    const flat = Array.from(b.positions, (x, i) => (i % 3 === 2 ? 0 : x));
+    const both = {
+      positions: [...Array.from(a.positions), ...flat],
+      triangles: [...Array.from(a.triangles), ...Array.from(b.triangles, (c) => c + a.positions.length / 3)],
+    };
+    expect(() => contactPieces(wasm, both, { within_mm: 0.02, mesh_mm: 0 })).toThrow("has no thickness");
+  });
+
+  test("a wire is made wide enough for Rapier, and that is stated", () => {
+    // Rapier 0.21 refused all bars under a thousandth of their length in both directions.
+    for (const [long, thick] of [
+      [100, 0.01],
+      [600, 0.3],
+      [10, 0.001],
+    ] as const) {
+      const found = cut(box([long, thick, thick]));
+      const across = [1, 2].map((k) => {
+        const all = (found.pieces[0] as Point[]).map((p) => p[k as 1]);
+        return Math.max(...all) - Math.min(...all);
+      });
+      expect(Math.max(...across)).toBeGreaterThan(0.0014 * long);
+      expect(found.past_mm).toBeGreaterThanOrEqual((Math.max(...across) - thick) / 2);
+    }
+    expect(cut(box([100, 0.3, 0.3])).past_mm).toBeLessThan(0.001);
+  });
+
+  test("a finely curved hollow part stops in time, frees what it used, and states what is left", {
+    timeout: 60_000,
+  }, () => {
+    const ball = Manifold.sphere(12, 96).subtract(Manifold.sphere(10, 96));
+    const before = process.memoryUsage().rss;
+    const found = cut(ball);
+    // All the pieces it had tried were once kept to the end, which took 4.4 GB here.
+    expect(process.memoryUsage().rss - before).toBeLessThan(500e6);
+    expect(found.pieces.length).toBeGreaterThan(1);
+    // Going on until there are 200 pieces takes over a minute.
+    expect(found.pieces.length).toBeLessThan(60);
+    // The middle of the hollow is 10 mm from the wall. The proof gives at most its whole width.
+    expect(found.past_mm).toBeGreaterThanOrEqual(judge(ball, found, 5).furthest);
+    expect(found.past_mm).toBeLessThanOrEqual(20.01);
+  });
+
   test("cuts leave no flakes, which Rapier cannot use", { timeout: 60_000 }, () => {
     seed = 7;
     for (let i = 0; i < 60; i++) {
@@ -249,6 +312,8 @@ describe("contact pieces", () => {
     expect(() => contactPieces(wasm, open, { within_mm: 1, mesh_mm: 0 })).toThrow("not closed");
     const flipped = { positions, triangles: Array.from(triangles).reverse() };
     expect(() => contactPieces(wasm, flipped, { within_mm: 1, mesh_mm: 0 })).toThrow("inside out");
+    const many = { positions, triangles: { length: 150_003 } };
+    expect(() => contactPieces(wasm, many, { within_mm: 1, mesh_mm: 0 })).toThrow("has 50001 triangles");
     expect(() => cut(box([1, 1, 1]), 0)).toThrow("above 0");
     expect(() => contactPieces(wasm, open, { within_mm: 1, mesh_mm: -1 })).toThrow("true surface");
     expect(() => contactPieces(wasm, open, { within_mm: 1, mesh_mm: 0, most: 0 })).toThrow("at least one");

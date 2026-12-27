@@ -2,7 +2,7 @@ import initManifold from "manifold-3d";
 import { describe, expect, test } from "vitest";
 import { materials } from "../src";
 import { HOLLOW_ACCURACY, PRINT_ACCURACY, printMass } from "../src/print";
-import { meshOf, today } from "./helpers";
+import { asCad, meshOf, today } from "./helpers";
 import { compared } from "./slicer-rows";
 
 const wasm = await initManifold();
@@ -36,6 +36,11 @@ describe("what a print weighs", () => {
     expect(part.evidence).toMatchObject({ supplied_by: "openform", obtained: "estimate" });
     expect(part.evidence.conditions).toContain("Within 10% of PrusaSlicer 2.7.2");
     expect(supports).toMatchObject({ state: "unknown", reason: "Supports are turned off." });
+  });
+
+  test("triangles as a CAD engine gives them, with no shared corners, weigh the same", () => {
+    const { part } = printMass(wasm, asCad(cube), everyday, pla, today);
+    expect(part).toEqual(printMass(wasm, cube, everyday, pla, today).part);
   });
 
   test("a full print is nearly solid, and an empty one is only its shell", () => {
