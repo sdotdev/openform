@@ -9,6 +9,7 @@ export const KIND_NEEDS = {
   "connection.opened": [],
   "connection.closed": [],
   "account.changed": [],
+  "connection.changed": [],
   "session.ready": ["project_id","session_id"],
   "turn.started": ["project_id","session_id","turn_id"],
   "turn.ended": ["project_id","session_id","turn_id"],
@@ -64,7 +65,11 @@ export const TIME_LIMITS_MS = {
   read_buying: 15000,
   save_buying: 15000,
   read_events: 15000,
-  connect: 60000,
+  read_connections: 15000,
+  check_connection: 15000,
+  sign_in: 30000,
+  sign_out: 30000,
+  choose_connection: 30000,
   read_engines: 15000,
   install_engine: 15000,
   cancel_engine: 15000,
@@ -72,6 +77,11 @@ export const TIME_LIMITS_MS = {
   remove_everything: 60000,
   start_session: 60000,
   resume_session: 60000,
+  start_run: 15000,
+  pause_run: 15000,
+  resume_run: 15000,
+  stop_run: 15000,
+  read_run: 15000,
   prompt: 15000,
   answer: 15000,
   stop: 20000,
@@ -116,7 +126,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "buying", "value": Buying } | { "answer": "engines", "value": Engines } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "buying", "value": Buying } | { "answer": "engines", "value": Engines } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -295,7 +305,7 @@ previews: Array<Preview>,
  */
 head: number, };
 
-export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
 
 /**
  * An agent's offer is a proposal: it counts only once the user takes it.
@@ -367,6 +377,12 @@ notices: Array<Notice>, };
 
 export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "openform" } | { "who": "outside" };
 
+/**
+ * An offer from another shop that openform would pick from, and what it saves on
+ * this line, before delivery.
+ */
+export type Cheaper = { offer: string, saves: Money, };
+
 export type Checker = { "by": "command", program: string, arguments: Array<string>, } | { "by": "reviewer" } | { "by": "user" };
 
 export type CloseReason = "closed" | "program_ended" | "ended";
@@ -375,7 +391,7 @@ export type Command = { "command": "about" } | { "command": "create_project", "a
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -432,7 +448,79 @@ field?: string, } | { "at": "text", path: ProjectPath, first_line: number, last_
 
 export type ConflictId = string;
 
+export type ConnectionChanged = { provider: string, };
+
+export type ConnectionCheck = { 
+/**
+ * When it ended. UTC, as in "2026-12-27T04:00:00Z".
+ */
+at: string, 
+/**
+ * Absent when the program does not say.
+ */
+version?: string, 
+/**
+ * Whether openform was tested with that version.
+ */
+tested: boolean, account: AccountStatus, 
+/**
+ * What its AI said to the test prompt, when one was sent.
+ */
+reply?: string, };
+
+/**
+ * Only the user makes this choice.
+ */
+export type ConnectionChoice = { on: boolean, 
+/**
+ * Absent until the user chose. See `facts.asks_who_pays`.
+ */
+pays?: Pays, 
+/**
+ * Whether a crew may use the user's plan, where `facts.crew_warning` is.
+ */
+crew_on_plan: boolean, };
+
 export type ConnectionClosed = { provider: string, reason: CloseReason, problem?: Problem, };
+
+/**
+ * What the user should know before they connect.
+ */
+export type ConnectionFacts = { needs: string, costs: string, 
+/**
+ * Who can see what the user sends.
+ */
+data: string, links: Array<string>, 
+/**
+ * What an agent can do to the project. Show it beside Start: when openform has
+ * nothing else to warn of, pressing Start is the user's yes and no question comes.
+ */
+at_start: string, 
+/**
+ * The day on which openform's makers read those pages, as in "2026-12-27".
+ * Absent: never. Say so on the screen.
+ */
+terms_read?: string, 
+/**
+ * Whether it needs `pays`. OpenCode does not: each of its models has its own.
+ */
+asks_who_pays: boolean, 
+/**
+ * Whether `key` can be chosen in this version of openform.
+ */
+takes_key: boolean, 
+/**
+ * The risk that the user accepts with `crew_on_plan`. Absent when there is none.
+ */
+crew_warning?: string, 
+/**
+ * Whether `sign_in` works for it. Else `sign_in` here says what the user does.
+ */
+can_sign_in: boolean, sign_in: string, 
+/**
+ * The same for `sign_out`, with what signing out leaves.
+ */
+can_sign_out: boolean, sign_out: string, };
 
 export type ConnectionOpened = { 
 /**
@@ -443,6 +531,34 @@ provider: string, program: string,
  * Absent when the program does not say.
  */
 version?: string, can_resume: boolean, };
+
+/**
+ * One agent program, as it is now on this computer.
+ */
+export type ConnectionSetup = { 
+/**
+ * The short name, as in `start_session`.
+ */
+provider: string, title: string, state: ConnectionState, 
+/**
+ * Why it is in this state, in words for the user.
+ */
+says?: string, 
+/**
+ * What openform is doing with it now. It may wait for the user's answer to a
+ * question in openform's own stream.
+ */
+busy?: ConnectionWork, 
+/**
+ * The check that `state` comes from. Show its time with the state: whatever it
+ * found may have changed since. Gone when openform closes, and when the user
+ * chooses something else or signs in or out.
+ */
+check?: ConnectionCheck, choice: ConnectionChoice, facts: ConnectionFacts, };
+
+export type ConnectionState = "not_supported" | "not_installed" | "off" | "not_checked" | "signed_out" | "ready" | "limited" | "broken";
+
+export type ConnectionWork = "checking" | "signing_in";
 
 export type Contact = "blocks" | "is_reported";
 
@@ -591,7 +707,7 @@ project_id?: ProjectId, run_id?: RunId, task_id?: TaskId, attempt_id?: AttemptId
 /**
  * See [`ProviderKey`]. Absent when the provider gives no stable identity.
  */
-provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
+provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
 
 /**
  * One event, for good. A repeat is ignored.
@@ -888,6 +1004,12 @@ export type MessagePublic = { text: string,
  */
 to?: Asker, };
 
+export type ModelsFor = { discipline?: Discipline, 
+/**
+ * The first choice first. The next one takes over when a limit is reached.
+ */
+models: Array<WorkModel>, };
+
 /**
  * In whole millionths, because fractions of a cent add up wrongly otherwise.
  */
@@ -941,6 +1063,34 @@ kind: ArtifactKind, about?: RecordRef, tool?: Tool,
  * changes while the work goes on, the result is then out of date at once.
  */
 sources: Array<SourceAt>, files: Array<NewFile>, };
+
+/**
+ * What the user agrees to when they start a run. Nothing here has a default that costs
+ * money: whatever they did not choose is refused, and never guessed.
+ */
+export type NewRun = { 
+/**
+ * A few words, such as "Build the desk arm".
+ */
+name: string, 
+/**
+ * Who may do the work. A discipline without an entry of its own goes by the entry
+ * that names none, and without that one nobody does its tasks.
+ */
+models: Array<ModelsFor>, budget: Budget, 
+/**
+ * The user agreed to a paid key without a limit on money. Without this, such a run
+ * does not start.
+ */
+without_cap: boolean, 
+/**
+ * How many agents work at once. Absent means three.
+ */
+at_once?: number, 
+/**
+ * Files that agents may see although they look like secrets, or are ignored.
+ */
+allowed?: Array<ProjectPath>, };
 
 export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_late", file: string, why: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
 /**
@@ -1013,6 +1163,8 @@ export type OutOfDate = { artifact_id: ArtifactId,
  */
 because: Array<Cause>, };
 
+export type Paid = "plan" | "key";
+
 export type Part = { id: PartId, name: string, 
 /**
  * How many the product uses. There may be fewer instances, because nobody
@@ -1058,6 +1210,11 @@ export type PassCondition = {
  * In plain words, such as "The lid clears the arm by 1 mm".
  */
 text: string, checked_by: Checker, };
+
+/**
+ * Who pays.
+ */
+export type Pays = "plan" | "key";
 
 /**
  * A place on a part where a wire can go. Its id is unique within the part.
@@ -1280,7 +1437,7 @@ export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -1336,11 +1493,18 @@ export type RunLimits = { allows: Action,
  */
 times?: number, };
 
+/**
+ * A run as it is now.
+ */
+export type RunNow = { run_id: RunId, state: RunState, budget: Budget, used: Used, };
+
 export type RunStarted = { 
 /**
  * A few words for a list of runs, such as "Build the desk arm".
  */
 name: string, started_by: Asker, };
+
+export type RunState = "going" | "paused" | "stopping" | "ended";
 
 /**
  * The version that was saved, or the one that was the same already.
@@ -1526,7 +1690,11 @@ export type TallyLine = {
 /**
  * Absent for a part that the list does not name yet.
  */
-item?: string, part?: PartId, name: string, needed: number, cost: LineCost, };
+item?: string, part?: PartId, name: string, needed: number, cost: LineCost, 
+/**
+ * Set when keeping to few shops costs more here than it has to.
+ */
+cheaper?: Cheaper, };
 
 /**
  * Something to be done. Together, `waits_for` makes the tasks a graph with no
@@ -1624,7 +1792,12 @@ tax_on_top: boolean,
 /**
  * Nobody knows whether some price in it has its tax in it.
  */
-tax_unknown: boolean, };
+tax_unknown: boolean, 
+/**
+ * What will be paid may be more: something has no price, or delivery or tax
+ * is missing from this sum. A screen says "at least".
+ */
+at_least: boolean, };
 
 /**
  * Where the whole product balances, with every joint at zero.
@@ -1683,6 +1856,20 @@ export type UnknownPieces = { part_id: PartId,
 count: number, reason: string, };
 
 /**
+ * What a run has used so far.
+ */
+export type Used = { 
+/**
+ * In each currency by itself. A cost that nobody reported counts with all that was
+ * set aside for it.
+ */
+money: Array<Money>, tokens: number, prompts: number, 
+/**
+ * Prompts whose cost nobody reported. Say so beside the sum.
+ */
+cost_unknown: number, };
+
+/**
  * The moments of a shape's volume about its own centre, along the part's axes, in
  * mm⁵. Times the density in kg/mm³, they are moments of inertia in kg·mm².
  */
@@ -1706,3 +1893,22 @@ export type Wire = { id: WireId, from: PinAt, to: PinAt,
 colour?: string, };
 
 export type WireId = string;
+
+/**
+ * One way to have work done. The same model on a plan and with a paid key are two of
+ * them, because a yes to one is no yes to the other.
+ */
+export type WorkModel = { 
+/**
+ * The connection's short name, such as "codex".
+ */
+provider: string, 
+/**
+ * Absent for whatever the provider picks.
+ */
+model?: string, paid: Paid, 
+/**
+ * With a key: the most that one prompt may cost, as the user says. Without it, a
+ * limit on money lets no prompt leave, because nobody knows what to set aside.
+ */
+most_per_prompt?: Money, };

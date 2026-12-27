@@ -34,7 +34,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
             <DialogTitle>Remove all of this from this computer?</DialogTitle>
             <DialogDescription>
               This cannot be undone. Your projects stay where they are, with any text in them that is not saved yet. So
-              do your choices for the AI connections.
+              do your choices for the AI connections, and their sign-ins.
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc pl-5">

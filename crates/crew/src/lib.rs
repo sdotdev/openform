@@ -24,6 +24,7 @@ mod models;
 mod records;
 mod room;
 mod runner;
+mod runs;
 #[cfg(test)]
 // Only for tests, which start git and this test program itself.
 #[allow(clippy::disallowed_methods)]
@@ -32,7 +33,7 @@ mod text;
 mod tree;
 mod work;
 
-pub use book::{AttemptRow, CheckResult, Limits, Passed, RunRow, RunState};
+pub use book::{AttemptRow, CheckResult, Limits, Passed, RunRow};
 pub use budget::{Day, Price, Reached, Used};
 pub use choice::{Doing, Next, Silent, Spending, Standing};
 pub use crew::{
@@ -43,9 +44,11 @@ pub use error::CrewError;
 pub use leave_out::{LeftOut, Why};
 pub use merge::Answer;
 pub use models::{
-    Account, Approved, Model, Most, Paid, Rate, Refusal, Refused, Rule, Usage, Wait, Window,
-    limit_in_log,
+    Account, Approved, Model, Most, Rate, Refusal, Refused, Rule, Usage, Wait, Window, limit_in_log,
 };
+// The same words on the screen and here.
+pub use openform_contracts::run::{Paid, RunState};
 pub use room::memory_free;
 pub use runner::{Around, Command, Heard, Pays, Program, Programs, Runner, Seat};
+pub use runs::{Openform, Runs};
 pub use work::{Fits, HandedIn, Obeyed, Outcome, Prepared, ToCheck, Wanted};

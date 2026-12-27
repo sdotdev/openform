@@ -4,6 +4,7 @@ import type { Priority, TaskState } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
@@ -131,6 +132,14 @@ function PartsPanel() {
       <Suspense fallback={<Empty>Loading the parts…</Empty>}>
         <Parts />
       </Suspense>
+    </Panel>
+  );
+}
+
+function BuyPanel() {
+  return (
+    <Panel id="buy" title="Buy">
+      <Buying />
     </Panel>
   );
 }
@@ -361,6 +370,7 @@ export const PANELS = [
   { id: "brief", title: "Brief", view: when(BriefPanel) },
   { id: "parts", title: "Parts", view: when(PartsPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
+  { id: "buy", title: "Buy", view: when(BuyPanel) },
   { id: "agents", title: "Team", view: when(TeamPanel) },
   { id: "view3d", title: "Model", view: when(ModelPanel) },
 ] as const;

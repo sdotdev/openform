@@ -95,6 +95,8 @@ kinds! {
     "connection.opened" ConnectionOpened(ConnectionOpened) needs APP app_only;
     "connection.closed" ConnectionClosed(ConnectionClosed) needs APP app_only;
     "account.changed" AccountChanged(AccountChanged) needs APP app_only;
+    /// What `read_connections` gives for it is no longer the same.
+    "connection.changed" ConnectionChanged(ConnectionChanged) needs APP app_only;
 
     // One conversation with an agent program.
     "session.ready" SessionReady(SessionReady) needs SESSION;
@@ -198,6 +200,11 @@ pub enum AccountStatus {
     NotNeeded,
     /// The program has no way to tell us.
     NotReported,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ConnectionChanged {
+    pub provider: String,
 }
 
 // Sessions -------------------------------------------------------------------

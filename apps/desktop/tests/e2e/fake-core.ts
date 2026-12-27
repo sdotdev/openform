@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  Buying,
   Event,
   Notice,
   OpenedProject,
@@ -28,6 +29,8 @@ export interface Core {
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
+  /** What the core answers about buying. */
+  buying?: Buying;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
 }
@@ -69,7 +72,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull }) => {
+    ({ opened, events, live, stops, diskFull, buying }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -99,6 +102,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         wire: "wires",
         artifact: "artifacts",
       };
+      let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
@@ -325,6 +329,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "read_buying":
+            return done({ answer: "buying", value: kept_buying });
+          case "save_buying":
+            // The core does the sum. Here only the list is kept, and the sum that the test gave.
+            kept_buying = { ...kept_buying, list: request.args.list, revision: `b${++revision}` };
+            return done({ answer: "buying", value: kept_buying });
           case "read_result":
           case "read_shapes": {
             // What the page saved itself comes first.
@@ -387,6 +397,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       live: core.events === "live",
       stops: Array.isArray(core.events),
       diskFull: core.diskFull === true,
+      buying: core.buying,
     },
   );
 }

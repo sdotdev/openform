@@ -6,6 +6,7 @@
 
 mod book;
 mod choices;
+mod setups;
 #[cfg(test)]
 mod tests;
 
@@ -16,15 +17,20 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 use std::{env, fs};
 
-use openform_adapters::{Access, Connection, Disk, Limits, Open, Provider, Start};
+use openform_adapters::setup::{self, Crew};
+use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
 use openform_contracts::command::{CommandError, ErrorCode};
-use openform_contracts::event::{Context, Source};
+use openform_contracts::connection::{
+    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
+};
+use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{AgentId, ApprovalId, ProjectId, RunId, SessionId, TurnId};
-use openform_contracts::kinds::{ApprovalAsker, Asker, Decision};
+use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
 use openform_gate::{BadAnswer, Gate};
-use openform_processes::Launcher;
+use openform_processes::{Launcher, Program};
 use serde::{Deserialize, Serialize};
 
 use crate::error::At as _;
@@ -32,6 +38,7 @@ use crate::history::Stream;
 use crate::recorder::Histories;
 use crate::{files, folder, hold, registry};
 use book::{Book, Books};
+use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
     CommandError {
@@ -70,6 +77,9 @@ struct Kept {
 
 struct Live {
     project: ProjectId,
+    provider: Provider,
+    access: Access,
+    in_crew: bool,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
@@ -104,6 +114,11 @@ pub struct Agents {
     gate: Arc<Gate>,
     books: Arc<Books>,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
+    setups: Arc<Setups>,
+    /// Held while a choice changes, and from reading one until what it allows is
+    /// among `live` or `setups`. So a change misses nothing that it should end.
+    choosing: Mutex<()>,
+    histories: Arc<Histories>,
     source: Source,
 }
 
@@ -114,7 +129,7 @@ impl Agents {
         source: Source,
         computer: Computer,
     ) -> Self {
-        let books = Arc::new(Books::new(source, histories));
+        let books = Arc::new(Books::new(source, histories.clone()));
         Self {
             folder: app_data.join("agents"),
             path: computer.path,
@@ -126,6 +141,9 @@ impl Agents {
             gate: Arc::new(Gate::new(books.clone())),
             books,
             live: Mutex::default(),
+            setups: Arc::default(),
+            choosing: Mutex::default(),
+            histories,
             source,
         }
     }
@@ -149,6 +167,7 @@ impl Agents {
         agent: Option<AgentId>,
     ) -> Result<SessionId, CommandError> {
         let known = known(provider)?;
+        let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), known, run.is_some())?;
         let kept = Kept {
             project: place.project.clone(),
@@ -186,6 +205,7 @@ impl Agents {
                 )
             })?;
         let provider = known(&kept.provider)?;
+        let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, kept.run.is_some())?;
         if word(access) != kept.access {
             return Err(error(
@@ -219,7 +239,7 @@ impl Agents {
         session: SessionId,
         kept: Kept,
     ) -> Result<(), CommandError> {
-        let found = provider.installed(&self.path, &self.home)?;
+        let (program, own) = self.program(provider, access, &place.root)?;
         let folder = place.root.to_str().ok_or_else(|| {
             error(
                 ErrorCode::Invalid,
@@ -227,7 +247,6 @@ impl Agents {
                 "Rename the folder, then try again.",
             )
         })?;
-        let own = self.folder.join(provider.name());
         let note = self.note(&session);
         save(&note, &kept)?;
         let context = Context {
@@ -252,13 +271,7 @@ impl Agents {
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
-            program: provider.program(
-                found.path,
-                vec![],
-                place.root.clone(),
-                (&own, access),
-                found.environment,
-            ),
+            program,
             own,
             open: Open {
                 folder: folder.into(),
@@ -275,6 +288,9 @@ impl Agents {
         let connection = Connection::open(start).inspect_err(|_| self.books.close(&session))?;
         let agent = Arc::new(Live {
             project: place.project,
+            provider,
+            access,
+            in_crew: context.run_id.is_some(),
             connection,
             closing: AtomicBool::new(false),
             watch: Mutex::default(),
@@ -316,6 +332,212 @@ impl Agents {
             }
         }
         Ok(())
+    }
+
+    fn program(
+        &self,
+        provider: Provider,
+        access: Access,
+        folder: &Path,
+    ) -> Result<(Program, PathBuf), CommandError> {
+        let found = provider.installed(&self.path, &self.home)?;
+        let own = self.folder.join(provider.name());
+        let place = (&*own, access);
+        let program = provider.program(found.path, vec![], folder.into(), place, found.environment);
+        Ok((program, own))
+    }
+
+    /// What there is to connect, for the setup screens. It starts nothing.
+    pub fn connections(&self) -> Result<Vec<ConnectionSetup>, CommandError> {
+        let all = choices::all(&self.choices())?;
+        Ok(all
+            .into_iter()
+            .map(|(provider, choice)| self.connection(provider, choice))
+            .collect())
+    }
+
+    fn connection(&self, provider: Provider, choice: ConnectionChoice) -> ConnectionSetup {
+        let (busy, checked) = self.setups.now(provider);
+        let simple = |state| Checked {
+            state,
+            says: None,
+            check: None,
+        };
+        let now = match provider.installed(&self.path, &self.home) {
+            Err(why) => Checked {
+                state: match why.code {
+                    ErrorCode::NotSupported => ConnectionState::NotSupported,
+                    _ => ConnectionState::NotInstalled,
+                },
+                says: Some(format!("{} {}", why.message, why.next_step)),
+                check: None,
+            },
+            Ok(_) if !choice.on => simple(ConnectionState::Off),
+            Ok(_) => checked.unwrap_or_else(|| simple(ConnectionState::NotChecked)),
+        };
+        ConnectionSetup {
+            provider: provider.name().into(),
+            title: provider.title().into(),
+            state: now.state,
+            says: now.says,
+            busy,
+            check: now.check,
+            choice,
+            facts: facts(provider),
+        }
+    }
+
+    /// Begins to find out whether it works, and returns at once.
+    pub fn check(&self, provider: &str, ask_ai: bool) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        let access = choices::access(&self.choices(), provider, false)?;
+        let start = self.trial(provider, access)?;
+        let work = move |work: &setups::Work| looked(start, ask_ai, work);
+        self.begin(provider, ConnectionWork::Checking, work)
+    }
+
+    /// Begins to sign in, and returns at once. An earlier try ends.
+    pub fn sign_in(&self, provider: &str) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        if !can_sign_in(provider) {
+            return Err(error(
+                ErrorCode::NotSupported,
+                &format!("openform cannot start the sign-in of {}.", provider.title()),
+                provider.facts().sign_in,
+            ));
+        }
+        let access = choices::access(&self.choices(), provider, false)?;
+        if access != Access::Account {
+            return Err(error(
+                ErrorCode::Invalid,
+                &format!(
+                    "openform can only sign in to a plan, and you chose a key for {}.",
+                    provider.title()
+                ),
+                provider.facts().sign_in,
+            ));
+        }
+        let start = self.trial(provider, access)?;
+        let found = provider.installed(&self.path, &self.home)?;
+        let plain = Program {
+            path: found.path,
+            args: vec![],
+            folder: start.program.folder.clone(),
+            environment: found.environment,
+        };
+        let program = provider.sign_in(plain, &start.own).ok_or_else(closed)?;
+        self.setups.forget(provider);
+        self.begin(
+            provider,
+            ConnectionWork::SigningIn,
+            move |work| match setups::sign_in(
+                provider,
+                &program,
+                &start.gate,
+                &start.launcher,
+                work,
+            ) {
+                Ok(()) => looked(start, false, work),
+                Err(says) => Checked {
+                    state: ConnectionState::NotChecked,
+                    says: Some(says),
+                    check: None,
+                },
+            },
+        )
+    }
+
+    pub fn sign_out(&self, provider: &str) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let name = provider.title();
+        if !provider.has_own_folder() {
+            return Err(error(
+                ErrorCode::NotSupported,
+                &format!("openform keeps no sign-in for {name}."),
+                provider.facts().sign_out,
+            ));
+        }
+        let _choosing = hold(&self.choosing);
+        self.setups.forget(provider);
+        self.end_those(|live| live.provider == provider);
+        let done = provider.sign_out(&self.folder.join(provider.name()));
+        self.changed(provider);
+        done.map(drop).map_err(|why| {
+            error(
+                ErrorCode::Internal,
+                &format!("openform could not remove all that it keeps for {name}: {why}."),
+                "Close other programs that use it, then sign out again.",
+            )
+        })
+    }
+
+    /// Keeps the user's choice, and ends what it no longer allows.
+    pub fn choose(&self, provider: &str, choice: ConnectionChoice) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        choices::choose(&self.choices(), provider, choice)?;
+        self.setups.forget(provider);
+        self.end_those(|live| {
+            let access = choices::access(&self.choices(), provider, live.in_crew);
+            live.provider == provider && access != Ok(live.access)
+        });
+        self.changed(provider);
+        Ok(())
+    }
+
+    /// A start that is only checked, in an empty folder.
+    fn trial(&self, provider: Provider, access: Access) -> Result<Start, CommandError> {
+        let folder = self.folder.join("check");
+        files::make_folder(&folder).at(&folder)?;
+        let (program, own) = self.program(provider, access, &folder)?;
+        Ok(Start {
+            provider,
+            gate: self.gate.clone(),
+            launcher: self.launcher.clone(),
+            program,
+            own,
+            open: Open {
+                folder: folder.to_string_lossy().into(),
+                model: None,
+                access,
+                resume: None,
+            },
+            context: Context::default(),
+            source: self.source,
+            record: setup::no_record(),
+            files: Arc::new(Disk),
+            limits: Limits::default(),
+        })
+    }
+
+    fn begin(
+        &self,
+        provider: Provider,
+        doing: ConnectionWork,
+        work: impl FnOnce(&setups::Work) -> Checked + Send + 'static,
+    ) -> Result<(), CommandError> {
+        // Its questions and its end are told there.
+        self.histories.app()?;
+        let (histories, source) = (self.histories.clone(), self.source);
+        let then = move || changed(&histories, source, provider);
+        self.setups.begin(provider, doing, work, then)?;
+        self.changed(provider);
+        Ok(())
+    }
+
+    fn changed(&self, provider: Provider) {
+        changed(&self.histories, self.source, provider);
+    }
+
+    fn end_those(&self, which: impl Fn(&Live) -> bool) {
+        let all = hold(&self.live)
+            .iter()
+            .filter(|(_, live)| which(live))
+            .map(|(session, live)| (session.clone(), live.clone()))
+            .collect();
+        self.end(all);
     }
 
     /// Sends it, unless the session is not open now. Then nothing was sent.
@@ -382,22 +604,14 @@ impl Agents {
 
     /// Ends every agent of one project, and returns when nothing of them is left.
     pub fn close_project(&self, project: &ProjectId) {
-        let all = hold(&self.live)
-            .iter()
-            .filter(|(_, live)| live.project == *project)
-            .map(|(session, live)| (session.clone(), live.clone()))
-            .collect();
-        self.end(all);
+        self.end_those(|live| live.project == *project);
     }
 
     /// Ends them all, and starts none after this.
     pub fn close(&self) {
         self.gate.close();
-        let all = hold(&self.live)
-            .iter()
-            .map(|(session, live)| (session.clone(), live.clone()))
-            .collect();
-        self.end(all);
+        self.setups.close();
+        self.end_those(|_| true);
     }
 
     /// All at the same time, because each can take some seconds.
@@ -440,7 +654,57 @@ impl Agents {
     }
 }
 
-fn save(note: &Path, kept: &Kept) -> Result<(), CommandError> {
+/// With one short prompt to its AI when `ask_ai`.
+fn looked(start: Start, ask_ai: bool, work: &setups::Work) -> Checked {
+    let patience = ask_ai.then_some(Duration::from_secs(60));
+    let opened = |agent: &Arc<Connection>| {
+        let agent = Arc::downgrade(agent);
+        work.stops_with(move || {
+            if let Some(agent) = agent.upgrade() {
+                agent.close();
+            }
+        });
+    };
+    setup::check(start, &[], patience, &opened).into()
+}
+
+/// Tells the screen to read the connections again.
+fn changed(histories: &Histories, source: Source, provider: Provider) {
+    let provider = provider.name().into();
+    let body = Body::ConnectionChanged(ConnectionChanged { provider });
+    let told = Draft::new(source, jiff::Timestamp::now(), Context::default(), body);
+    // When the history cannot be used, the user is told that already.
+    let _ = histories.app().and_then(|app| app.add(vec![told]));
+}
+
+/// The others need a terminal, or cannot be started yet.
+fn can_sign_in(provider: Provider) -> bool {
+    provider == Provider::Codex
+}
+
+fn facts(provider: Provider) -> ConnectionFacts {
+    let facts = provider.facts();
+    ConnectionFacts {
+        needs: facts.needs.into(),
+        costs: facts.costs.into(),
+        data: facts.data.into(),
+        links: facts.links.iter().map(|&link| link.into()).collect(),
+        at_start: format!("{IN_PROJECT}."),
+        terms_read: facts.terms_read.map(Into::into),
+        asks_who_pays: choices::asks_who_pays(provider),
+        takes_key: choices::takes_key(provider),
+        crew_warning: match facts.crew {
+            Crew::Yes => None,
+            Crew::KeyUnlessAgreed(why) => Some(why.into()),
+        },
+        can_sign_in: can_sign_in(provider),
+        sign_in: facts.sign_in.into(),
+        can_sign_out: provider.has_own_folder(),
+        sign_out: facts.sign_out.into(),
+    }
+}
+
+fn save(note: &Path, kept: &impl Serialize) -> Result<(), CommandError> {
     let write = || -> io::Result<()> {
         let text = folder::json(kept).map_err(io::Error::other)?;
         files::make_folder(note.parent().unwrap_or(note))?;

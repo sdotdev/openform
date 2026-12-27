@@ -29,6 +29,9 @@ use crate::provider::{Asks, Provider};
 use crate::turn::error;
 use crate::{Access, Adapter, Files, Open, Output, limits, paths};
 
+/// What the user should know before an agent starts in their project.
+pub const IN_PROJECT: &str = "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand";
+
 /// Where events go. The history does this in openform.
 pub trait Record: Send + Sync + 'static {
     /// Returns when the disk has them. Whatever must not happen unrecorded waits
@@ -657,8 +660,7 @@ impl Worker {
     /// A test of the connection works in an empty folder, and has nothing to say here.
     fn notes(&self) -> Vec<String> {
         let of_project = self.start.context.project_id.is_some();
-        let note = "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand";
-        of_project.then(|| note.into()).into_iter().collect()
+        of_project.then(|| IN_PROJECT.into()).into_iter().collect()
     }
 
     fn started(&mut self) {

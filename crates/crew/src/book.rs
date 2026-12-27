@@ -16,7 +16,7 @@ use openform_contracts::path::ProjectPath;
 use openform_contracts::project::PassCondition;
 use openform_contracts::record::RecordRef;
 use openform_contracts::run::{
-    Attempt, Budget, Cost, Lease, MergeConflict, Money, Reservation, Tokens,
+    Attempt, Budget, Cost, Lease, MergeConflict, Money, Reservation, RunState, Tokens,
 };
 use rusqlite::{
     Connection, ErrorCode, OptionalExtension as _, Transaction, TransactionBehavior, params,
@@ -133,17 +133,6 @@ pub struct RunRow {
     /// What the project ignored when the run began. It holds until the run is over.
     pub ignored: Vec<IgnoreFile>,
     pub started_at: jiff::Timestamp,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RunState {
-    Going,
-    /// Agents finish the step they are in, and nothing new starts.
-    Paused,
-    /// The user stopped it. It ends when every program has.
-    Stopping,
-    Ended,
 }
 
 /// How many may work at once, and how long an agent may be silent.

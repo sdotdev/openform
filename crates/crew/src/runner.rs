@@ -20,7 +20,7 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::Context;
 use openform_contracts::id::{AgentId, AttemptId, ReservationId, RunId, TurnId};
 use openform_contracts::kinds::{Body, ProblemKind, TurnEnded};
-use openform_contracts::project::PassCondition;
+use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::run::{Cost, Tokens};
 use openform_core::ProjectStore;
 
@@ -32,6 +32,8 @@ use crate::{Doing, Model, Most, Paid, Refusal, Refused, RunState};
 
 /// How often the drive looks around when nothing happens.
 const TICK: Duration = Duration::from_secs(3);
+/// How long a command may take to end before the user hears of it.
+const ENDS: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// The most that is kept of what an agent said last, in bytes.
 const SAID: usize = 64 * 1024;
 
@@ -79,7 +81,8 @@ pub trait Program: Send + Sync {
     fn ready(&self) -> Result<Pays, CommandError>;
 
     /// Returns when the prompt is recorded and on its way, with the turn that it
-    /// begins. An error means that it certainly did not leave. Once this is closed, it
+    /// begins. The events of that turn carry exactly this id, or its end is never
+    /// heard. It returns also when the program ends meanwhile. An error means that it certainly did not leave. Once this is closed, it
     /// is always an error, because a prompt can be on its way here when that happens.
     fn prompt(&self, text: &str) -> Result<TurnId, CommandError>;
 
@@ -257,7 +260,7 @@ enum Word {
     /// Its program is gone.
     Gone(AttemptId, String),
     /// Its command is gone.
-    Checked(Check, Result<(bool, String), String>),
+    Checked(Check, Result<(bool, String), NotRun>),
     Changed,
     Settled(AttemptId),
     Stop(AttemptId),
@@ -293,6 +296,20 @@ impl Event {
     }
 }
 
+/// Why a command did not run to its end.
+enum NotRun {
+    /// The work or the project changed before it began.
+    OutOfDate,
+    /// In words for the user.
+    Because(String),
+}
+
+impl From<String> for NotRun {
+    fn from(why: String) -> Self {
+        Self::Because(why)
+    }
+}
+
 /// One program, from the moment it is asked for until it is gone.
 struct Hand {
     /// Absent when it could not even begin.
@@ -302,13 +319,28 @@ struct Hand {
     prompt: Option<(ReservationId, jiff::Timestamp)>,
     /// The turn that this prompt began, once its program said so.
     turn: Option<TurnId>,
-    /// Turns that ended before that, one of which can be this one.
+    /// The prompt that is on its way, while nobody knows its turn yet.
+    asking: Option<ReservationId>,
+    /// Turns that ended meanwhile, one of which can be this one.
     early: Vec<(TurnId, Turn)>,
     /// The last stretch of text, and its name.
     said: (String, String),
     /// It was ready once.
     open: bool,
     ending: bool,
+    /// The program is gone and why, but not yet known is which of the turns that ended
+    /// was the answer to its prompt.
+    gone: Option<String>,
+}
+
+impl Hand {
+    /// The call that sent this prompt is over. Gives the turns that ended meanwhile.
+    fn returned(&mut self, prompt: &ReservationId) -> Vec<(TurnId, Turn)> {
+        if self.asking.take_if(|asking| asking == prompt).is_none() {
+            return vec![];
+        }
+        std::mem::take(&mut self.early)
+    }
 }
 
 /// One command, for one condition on exactly one piece of work.
@@ -322,7 +354,10 @@ struct Check {
 /// A command on its way. It can be closed before it has even begun.
 #[derive(Default)]
 struct Slot {
-    closed: bool,
+    /// Since when it has to end.
+    closed: Option<Instant>,
+    /// The user knows that it does not end.
+    told: bool,
     command: Option<Arc<dyn Command>>,
 }
 
@@ -386,6 +421,7 @@ impl Work {
             }
             if Instant::now() >= next {
                 self.tick();
+                self.name_what_does_not_end();
                 next = Instant::now() + TICK;
             }
         }
@@ -410,12 +446,25 @@ impl Work {
             Word::MayNot(id, why) => self.tell(&id, News::MayNot(why)),
             Word::Heard(id, turn, event) => self.heard(&id, turn, event),
             Word::Sent(id, prompt, turn) => self.sent(&id, &prompt, turn),
-            Word::Broke(id, why) => self.end(&id, why),
+            Word::Broke(id, why) => {
+                self.end(&id, why);
+                let gone = self.hands.get_mut(&id).and_then(|hand| {
+                    hand.asking = None;
+                    hand.early.clear();
+                    hand.gone.take()
+                });
+                self.now_gone(&id, gone);
+            }
             Word::Trouble(why) => self.problem(CrewError::NotNow(why)),
             Word::NotSent(id, prompt, why) => {
+                let gone = self.hands.get_mut(&id).and_then(|hand| {
+                    hand.returned(&prompt);
+                    hand.gone.take_if(|_| hand.asking.is_none())
+                });
                 if self.done_with(&id, Some(&prompt)).is_some() {
                     self.tell(&id, News::NotSent { prompt, why });
                 }
+                self.now_gone(&id, gone);
             }
             Word::Log(id, prompt, log) => {
                 // What it wrote about an earlier prompt says nothing about this one.
@@ -425,6 +474,13 @@ impl Work {
                 }
             }
             Word::Gone(id, why) => {
+                if let Some(hand) = self.hands.get_mut(&id)
+                    && !hand.early.is_empty()
+                {
+                    // It did its work and ended before it was known which turn that was.
+                    hand.gone = Some(why);
+                    return;
+                }
                 self.hands.remove(&id);
                 self.tell(&id, News::Ended(why));
             }
@@ -434,10 +490,10 @@ impl Work {
                 self.check_waiting();
                 // Nobody waits for this one any more. The same can be asked for anew by
                 // now, and this is not its answer.
-                if slot.is_none_or(|slot| inside(&slot).closed) {
+                if slot.is_none_or(|slot| inside(&slot).closed.is_some()) {
                     return;
                 }
-                if result.is_err() {
+                if matches!(result, Err(NotRun::Because(_))) {
                     // The user can let it run and say no again, and hears of each.
                     self.told.clear();
                 }
@@ -453,7 +509,8 @@ impl Work {
                         passed,
                         evidence,
                     },
-                    Err(why) => News::NotChecked {
+                    Err(NotRun::OutOfDate) => News::OutOfDate { condition, seen },
+                    Err(NotRun::Because(why)) => News::NotChecked {
                         condition,
                         seen,
                         why,
@@ -618,10 +675,12 @@ impl Work {
             model,
             prompt: None,
             turn: None,
+            asking: None,
             early: vec![],
             said: Default::default(),
             open: false,
             ending: false,
+            gone: None,
         };
         let words = self.words.clone();
         match opened {
@@ -707,6 +766,7 @@ impl Work {
         // Its turn can end before the call returns.
         hand.prompt = Some((prompt.clone(), self.around.now()));
         hand.turn = None;
+        hand.asking = Some(prompt.clone());
         hand.early.clear();
         hand.said = Default::default();
         let (to, model) = (self.words.clone(), hand.model.clone());
@@ -739,13 +799,24 @@ impl Work {
         let Some(hand) = self.hands.get_mut(id) else {
             return;
         };
-        if hand.prompt.as_ref().is_none_or(|(now, _)| now != prompt) {
-            return;
+        // What follows from the end of this turn can already be the next prompt, so all
+        // that belongs to this one goes first.
+        let early = hand.returned(prompt);
+        let gone = hand.gone.take_if(|_| hand.asking.is_none());
+        if hand.prompt.as_ref().is_some_and(|(now, _)| now == prompt) {
+            hand.turn = Some(turn.clone());
+            if let Some((_, ended)) = early.into_iter().find(|(of, _)| *of == turn) {
+                self.turn_over(id, ended);
+            }
         }
-        let early = std::mem::take(&mut hand.early);
-        hand.turn = Some(turn.clone());
-        if let Some((_, ended)) = early.into_iter().find(|(of, _)| *of == turn) {
-            self.turn_over(id, ended);
+        self.now_gone(id, gone);
+    }
+
+    /// The program was gone before its prompt returned, and by now that has.
+    fn now_gone(&mut self, id: &AttemptId, gone: Option<String>) {
+        if let Some(why) = gone {
+            self.hands.remove(id);
+            self.tell(id, News::Ended(why));
         }
     }
 
@@ -792,7 +863,8 @@ impl Work {
                 match (of, &hand.turn) {
                     // An earlier turn can end twice, and that is not the end of this one.
                     (Some(of), Some(now)) if of != *now => {}
-                    (Some(of), None) => hand.early.push((of, turn)),
+                    (Some(of), None) if hand.asking.is_some() => hand.early.push((of, turn)),
+                    (Some(_), None) => {}
                     _ => self.turn_over(id, turn),
                 }
             }
@@ -855,13 +927,36 @@ impl Work {
         let context = self.context(&check.attempt);
         aside("crew-check", move || {
             let result = guarded(|| begin(&crew, &*around, &check, context, &slot, &to));
-            let result = result.and_then(|begun| begun).and_then(|command| {
-                let result = guarded(|| command.wait());
-                end(&*command, &to);
-                result.and_then(|result| result.map_err(|e| in_words(&e)))
-            });
+            let result = result
+                .map_err(NotRun::from)
+                .and_then(|begun| begun)
+                .and_then(|command| {
+                    let result = guarded(|| command.wait());
+                    end(&*command, &to);
+                    Ok(result?.map_err(|e| in_words(&e))?)
+                });
             let _ = to.send(Word::Checked(check, result));
         });
+    }
+
+    /// Closing waits for every command, and so does a new round of the same check. The
+    /// user has to know for which.
+    fn name_what_does_not_end(&self) {
+        for (check, slot) in &self.checks {
+            let mut slot = inside(slot);
+            if slot.told || slot.closed.is_none_or(|since| since.elapsed() < ENDS) {
+                continue;
+            }
+            slot.told = true;
+            let name = match &check.condition.checked_by {
+                Checker::Command { program, .. } => program.as_str(),
+                _ => "The command",
+            };
+            self.problem(CrewError::NotNow(format!(
+                "{name} checked \"{}\" and does not end. openform waits for it. End it yourself if that takes too long.",
+                check.condition.text
+            )));
+        }
     }
 
     /// Begins what waited for a folder that is free by now.
@@ -884,24 +979,31 @@ fn begin(
     context: Context,
     slot: &Mutex<Slot>,
     words: &Sender<Word>,
-) -> Result<Arc<dyn Command>, String> {
+) -> Result<Arc<dyn Command>, NotRun> {
     let copy = crew
         .to_check(&check.attempt, &check.condition, &check.seen)
-        .map_err(|e| e.to_string())?;
-    if inside(slot).closed {
-        return Err("It was not needed any more.".to_owned());
+        .map_err(|e| match e {
+            CrewError::OutOfDate => NotRun::OutOfDate,
+            e => NotRun::Because(e.to_string()),
+        })?;
+    if inside(slot).closed.is_some() {
+        return Err(not_needed());
     }
     let command = around
         .command(&check.condition, &copy.folder, context)
         .map_err(|e| in_words(&e))?;
     let mut slot = inside(slot);
-    if !slot.closed {
+    if slot.closed.is_none() {
         slot.command = Some(command.clone());
         return Ok(command);
     }
     drop(slot);
     end(&*command, words);
-    Err("It was not needed any more.".to_owned())
+    Err(not_needed())
+}
+
+fn not_needed() -> NotRun {
+    NotRun::Because("It was not needed any more.".into())
 }
 
 fn inside(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
@@ -911,7 +1013,7 @@ fn inside(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
 /// Ends a command, or keeps it from beginning. It can take a while until it is gone.
 fn close(slot: &Mutex<Slot>, words: &Sender<Word>) {
     let mut slot = inside(slot);
-    slot.closed = true;
+    slot.closed.get_or_insert_with(Instant::now);
     if let Some(command) = slot.command.take() {
         drop(slot);
         let words = words.clone();

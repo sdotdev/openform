@@ -30,7 +30,7 @@ use openform_contracts::stream::PreviewOf;
 use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
-pub use connection::{Connection, Limits, Record, Start};
+pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
 pub use installed::Installed;
 pub use paths::{Disk, Files, NoFiles, Now};
 pub use provider::{Access, Asks, Provider};
