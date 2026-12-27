@@ -1,9 +1,22 @@
 openform — Open-source AI product creation studio
 Full product vision, requirements and technical architecture
-Revision 1.0 · 27 December 2026 · Working name (not trademark-checked)
+Revision 1.1 · 27 December 2026 · Working name (not trademark-checked)
 From an idea to a complete, inspectable, editable and tested product — software, physical hardware, design, branding and packaging — in one visual workspace powered by the user's own AI agents.
 
 This is the target product, not a reduced MVP. The delivery sequence at the end exists to make the full vision achievable, not to remove features. Proposed technologies and integrations are architectural decisions, not claims that they have already been implemented or tested.
+Revision 1.1 decisions
+These were agreed with the project owner on 27 December 2026. Where they differ from the sections below, these win.
+- Headline: your product runs before it exists. The focus is the whole loop: idea or import, design, simulate, fix, build, then compare the real thing with the simulation.
+- Living twin: firmware runs on a simulated board, drives the circuit and moves the project's own 3D parts. Clashes and failures are visible, agents propose fixes, and a real board can later be compared with the twin. Simulation starts with a stated set of supported parts.
+- Bring your own work and skills: a user can import their CAD, code or circuits and their own agent skills, and openform helps with the disciplines they lack. Example: a CAD designer imports an enclosure or mechanism, gets the electronics and firmware done with them, learns some of it, and ends with the whole thing made.
+- Learning is optional: explanations, arrows and labels drawn on the actual part, pin or file, and the choice to do a step yourself and have it checked.
+- Personal projects come first: packaging, branding, store assets and manufacturing handoff are available when wanted and never required.
+- Agent crew: a lead, discipline leads and workers. Each is an original flat character whose face shifts as it turns, trailing a cursor to what it is working on, with its model shown. Cursors and messages reflect only real activity. Work is routed by model strength and by usage limits where providers report them.
+- Visual references: Grok Bot for the characters, HeyClicky for pointing and drawing, T3 Code for a calm workspace.
+- Onboarding: working demo products can be tried before connecting any account, with a clearly labelled replay of how each was built.
+- Delivery: build in large autonomous runs with tested, runnable results, asking the owner only for real decisions.
+- Closest known product: Velxio, which says it runs firmware against circuits and 3D robots with an AI agent. openform aims at the user's own mechanical design, clash finding and fixing, and real-versus-twin comparison. Velxio's open-source edition is AGPLv3, so any code reuse affects the licence choice.
+
 1. Product thesis
 openform is a cross-platform, local-first desktop product engineering IDE. Conventional coding agents operate primarily on files and conversations; openform makes the product and its visual artifacts the primary interface. A user can describe an app, physical device, or combined hardware/software product, then work alongside specialist agents to design, implement, inspect, test and prepare it for release.
 
@@ -30,6 +43,7 @@ Electronics beginner	Get a compatible parts list, wiring, firmware, enclosure an
 Maker / embedded developer	Iterate on a device, PCB, CAD, firmware and companion application together.
 Designer / founder	Explore concepts, inspect actual prototypes, validate ideas and produce a launch kit.
 Small product team	Coordinate specialist agents, revisions, test evidence, design reviews and handoffs.
+CAD designer / mechanical maker	Import an existing design, get electronics and firmware added, learn along the way and finish a working thing.
 Project modes: software (web, desktop, mobile, CLI, game where supported); hardware (prototype, electronics, mechanical device); hybrid (connected devices and companion applications); design/launch (brand, packaging, marketing and documentation for existing products). Users can add or remove disciplines at any point. Existing repositories and CAD projects are importable; a new project need not start from a prompt.
 3. The complete user journey
 1. Install the desktop app, choose a project directory and connect supported local agent runtimes or API credentials. A tool doctor detects OS, versions, Git, compilers, CAD tools and available device tooling; explain missing prerequisites and obtain consent before installing anything.
@@ -381,6 +395,11 @@ Second reference project: software-only habit/productivity app with functioning 
 - Windows and macOS CI and installation smoke tests pass for supported versions; optional tool failures are isolated and actionable.
 - Threat model tested: malicious preview cannot reach privileged IPC, path escapes denied, rejected approval not executed, secret redaction tested, no auto-purchase/upload/flash.
 - Reference projects have documented setup, fixtures, known limits and a reproducible walkthrough. Performance and accessibility measured, not asserted.
+- The twin runs a reference project's firmware, moves its 3D parts, and reports a deliberately introduced clash; after a fix the clash no longer occurs.
+- An imported CAD assembly and a user-supplied skill can be used in a project without converting the user's source files.
+- A new user can run a demo product before connecting an account.
+- A personal project can be completed without enabling packaging, branding or manufacturing.
+
 14. Open-source strategy and future monetisation
 Start with the complete local application, core engine, artifact schemas, viewers, skills and reference projects open source. Proposed licence Apache-2.0 (explicit patent provisions and permissive adoption); MIT is an alternative, AGPL if reciprocal network-use terms better suit goals. This is a decision to confirm, not legal advice. Review dependency and asset licences, provider SDK terms, trademarks and contribution policy. Use SPDX identifiers, third-party notices, DCO or agreed contribution policy, public roadmap, issue templates, security policy and clear governance. Do not assume you can later relicense third-party contributions without appropriate rights; already released versions remain available under their original terms.
 
@@ -432,17 +451,3 @@ Provider and tool interfaces are evolving. Selected official references consulte
 - KiCad CLI documentation — actual automation and exports; master docs may differ from released versions.
 Additional proposed tool resources (not independently integration-tested): Rust, Tokio, React, Three.js, CadQuery, OpenSCAD, FreeCAD, PlatformIO, Wokwi, Playwright, T3 Code. These are suggested integrations, not endorsements or verified interoperability claims.
 Product north star: A person with an idea, a computer and limited resources can see, understand, direct and verify the process of turning that idea into a real product. Agents do the work alongside them; artifacts make it tangible; source and evidence remain theirs.
-
-    To pick up a draggable item, press the space bar.
-    While dragging, use the arrow keys to move the item.
-    Press space again to drop the item in its new position, or press escape to cancel.
-  
-
-
-    
-  
-
-
-    To pick up a draggable item, press the space bar.
-    While dragging, use the arrow keys to move the item.
-    Press space again to drop the item in its new position, or press escape to cancel.
