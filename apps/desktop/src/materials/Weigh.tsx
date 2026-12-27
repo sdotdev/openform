@@ -21,6 +21,7 @@ export function Weigh({
   const [step, setStep] = useState("1");
   const [pieces, setPieces] = useState("1");
   const [copy, setCopy] = useState(false);
+  const [moisture, setMoisture] = useState("12");
   const [problem, setProblem] = useState<string>();
   const part = parts.find((p) => p.id === partId) ?? parts[0];
   if (!part) return null;
@@ -41,12 +42,20 @@ export function Weigh({
         const old = project.materials.find((m) => m.id === materialId);
         if (copy && solid && old) {
           const id = `${old.id}-weighed-${crypto.randomUUID().slice(0, 8)}`;
-          const made = measuredCopy(old, { id, name: `${old.name} (weighed)` }, mass, now.mass.geometry.volume);
+          const made = measuredCopy(
+            old,
+            { id, name: `${old.name} (weighed)` },
+            mass,
+            now.mass.geometry.volume,
+            // Wood weighs more when damp, so its figure says how damp it was.
+            old.family === "wood" ? Number(moisture) / 100 : undefined,
+          );
           records.push({ record: "material", value: made });
           materialId = id;
         }
-        // The core marks which material and shape this figure was made for.
-        const masses = [...now.mass.masses, { mass, made_for: "" }];
+        // The core marks which material and shape this figure was made for. It
+        // goes first, because of two weighings on one day the first one counts.
+        const masses = [{ mass, made_for: "" }, ...now.mass.masses];
         records.push({ record: "part", value: { ...now, mass: { ...now.mass, material_id: materialId, masses } } });
         return records;
       });
@@ -98,6 +107,12 @@ export function Weigh({
           <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
           Also keep a copy of {from.name} with the density this gives
         </label>
+      )}
+      {solid && copy && from?.family === "wood" && (
+        <div className="grid w-48 gap-1.5">
+          <Label htmlFor="moisture">Moisture in the wood, %</Label>
+          <Input id="moisture" inputMode="decimal" value={moisture} onChange={(e) => setMoisture(e.target.value)} />
+        </div>
       )}
       {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">

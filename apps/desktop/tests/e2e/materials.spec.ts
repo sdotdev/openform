@@ -76,10 +76,42 @@ test("a weighed part is saved as the user's measurement, for the core to mark", 
   await expect(page.getByLabel("Grams shown")).toHaveValue("");
   const [edit] = await written(page);
   const mass = edit?.record.value.mass as { masses: { mass: Record<string, unknown>; made_for: string }[] };
-  expect(mass.masses.at(-1)).toMatchObject({
+  expect(mass.masses[0]).toMatchObject({
     made_for: "",
     mass: { number: 0.006, unit: "kg", evidence: { supplied_by: "user", obtained: "measured" } },
   });
+});
+
+test("a second weighing on the same day is the one that counts", async ({ page }) => {
+  await open(page);
+  await show(page);
+  await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
+  for (const grams of ["120", "12"]) {
+    await page.getByLabel("Grams shown").fill(grams);
+    await page.getByRole("button", { name: "Save the weight" }).click();
+    await expect(page.getByLabel("Grams shown")).toHaveValue("");
+  }
+  const [edit] = await written(page);
+  const mass = edit?.record.value.mass as { masses: { mass: { number: number } }[] };
+  // The first of equally trusted figures of one day is the one that is used.
+  expect(mass.masses[0]?.mass.number).toBe(0.012);
+});
+
+test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
+  await open(page);
+  await show(page);
+  await page.getByLabel(/^Search \d+ materials/).fill("oak");
+  const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
+  await found.first().getByRole("button", { name: /^Add/ }).click();
+  const made = page.getByRole("region", { name: "What the parts are made of" });
+  const wood = await made.getByLabel("Base").locator("option").last().textContent();
+  await made.getByLabel("Base").selectOption({ label: wood ?? "" });
+  await page.getByLabel("Part", { exact: true }).selectOption({ label: "Base" });
+  await page.getByRole("checkbox", { name: /Also keep a copy/ }).check();
+  await expect(page.getByLabel("Moisture in the wood, %")).toHaveValue("12");
+  await page.getByLabel("Grams shown").fill("25");
+  await page.getByRole("button", { name: "Save the weight" }).click();
+  await expect(page.getByRole("list", { name: "Materials in this project" })).toContainText("(weighed)");
 });
 
 test("weights that make no sense are refused in words, and nothing is written", async ({ page }) => {
