@@ -263,8 +263,6 @@ export async function build(
   } catch (error) {
     if (engine.full()) throw error;
     throw new Refused(FAULT, !(error instanceof Refused));
-  } finally {
-    engine.keep.most = Number.POSITIVE_INFINITY;
   }
 }
 

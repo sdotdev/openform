@@ -270,6 +270,16 @@ describe("hostile code", () => {
     own.close();
   });
 
+  test("the limit on shapes goes with the code, also when that is refused", async () => {
+    for (const code of [PLATE, "let nothing;"]) {
+      await buildHere(engine, loadQuick, { code, date: "2026-12-27" }).catch(() => undefined);
+      expect(engine.keep.most).toBe(1_000_000);
+      // As the worker does after each job.
+      engine.keep.free();
+      expect(engine.keep.most).toBe(Number.POSITIVE_INFINITY);
+    }
+  });
+
   test("a step that never ends in the CAD engine ends the worker", { timeout: 60_000 }, async () => {
     const own = new CadClient(() => thread());
     const code = `function main(cad) {

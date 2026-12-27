@@ -47,7 +47,9 @@ export class Keep {
     }
   }
 
+  /** Frees all of it. The next job may be one without a limit. */
   free() {
+    this.most = Number.POSITIVE_INFINITY;
     const all = [...this.#held].reverse();
     this.#held.clear();
     for (const held of all) {
