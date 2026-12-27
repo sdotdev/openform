@@ -623,7 +623,7 @@
           "number": "0.298",
           "unit": "lb/in³",
           "at": "table 7.3.2.0(d), page 7-15",
-          "conditions": "Room temperature."
+          "conditions": "Room temperature. Rod and bar, precipitation hardened from the annealed state (TF00)."
         }
       ],
       "stiffness": [
@@ -632,7 +632,7 @@
           "number": "18.5",
           "unit": "10³ ksi",
           "at": "table 7.3.2.0(d), page 7-15",
-          "conditions": "Room temperature."
+          "conditions": "Room temperature. Rod and bar, precipitation hardened from the annealed state (TF00)."
         }
       ]
     }
@@ -710,7 +710,7 @@
           "number": "12,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness."
         }
       ]
     }
@@ -1486,7 +1486,7 @@
     "id": "longleaf-pine",
     "name": "Longleaf pine",
     "family": "wood",
-    "also": ["softwood", "pitch pine", "yellow pine"],
+    "also": ["softwood", "yellow pine"],
     "properties": {
       "density": [
         {
@@ -1888,7 +1888,7 @@
           "number": "1900",
           "unit": "kg/m³",
           "at": "table 2, page 9",
-          "conditions": "Room temperature. The source collected it from another work (its reference 17)."
+          "conditions": "The source gives no temperature. It collected it from another work (its reference 17)."
         }
       ]
     }
@@ -1905,7 +1905,7 @@
           "number": "790",
           "unit": "kg/m³",
           "at": "table 2, page 11",
-          "conditions": "Room temperature. The source collected it from another work."
+          "conditions": "The source gives no temperature. It collected it from other works (its references 17 and 19)."
         }
       ]
     }
@@ -1922,7 +1922,7 @@
           "number": "770",
           "unit": "kg/m³",
           "at": "table 2, page 11",
-          "conditions": "Room temperature. The source collected it from another work."
+          "conditions": "The source gives no temperature. It collected it from other works (its references 17 and 19)."
         }
       ]
     }
@@ -2045,7 +2045,7 @@
           "number": "1180",
           "unit": "kg/m³",
           "at": "page 17",
-          "conditions": "Room temperature. The source collected it from another work (its reference 25)."
+          "conditions": "The source gives no temperature. It collected it from another work (its reference 25)."
         }
       ]
     }
@@ -2062,7 +2062,7 @@
           "number": "1400",
           "unit": "kg/m³",
           "at": "page 18",
-          "conditions": "Room temperature. The source collected it from another work (its reference 26)."
+          "conditions": "The source gives no temperature. It collected it from another work (its reference 26)."
         }
       ]
     }
@@ -2079,7 +2079,7 @@
           "number": "1050",
           "unit": "kg/m³",
           "at": "page 19",
-          "conditions": "Room temperature. The source collected it from another work (its reference 26)."
+          "conditions": "The source gives no temperature. It collected it from another work (its reference 26)."
         }
       ]
     }
@@ -2096,7 +2096,7 @@
           "number": "34",
           "unit": "kg/m³",
           "at": "page 20",
-          "conditions": "Room temperature. The source collected it from another work (its references 17 and 26). Foam is sold in many densities, so weigh yours."
+          "conditions": "The source gives no temperature. It collected it from other works (its references 17 and 26). Foam is sold in many densities, so weigh yours."
         }
       ]
     }

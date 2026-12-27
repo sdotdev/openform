@@ -1,4 +1,5 @@
 import { Button, Label, Status } from "@openform/ui";
+import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
 import { useChosen } from "./chosen";
 import { Timeline } from "./Timeline";
@@ -34,9 +35,6 @@ export function Run() {
   );
   // Nothing may say that there is no clash for these.
   const unchecked = (frame?.contact_unsure ?? []).map(piece).join(", ");
-  const touches = (frame?.touches ?? [])
-    .filter((t) => t.now)
-    .map((t) => ({ text: `${t.pieces.map(piece).join(" touches ")}.`, pieces: t.pieces }));
   /** A key that lights the parts of one problem in the 3D view. */
   const find = (ids: readonly string[]) => {
     const drawn = [...new Set(ids)].filter((id) => {
@@ -136,11 +134,12 @@ export function Run() {
           {running ? (pace?.behind ? "Running slower than asked." : "Running.") : pace ? "Paused." : ""}
         </p>
       </div>
+      <Applied twin={store} frame={frame} finished={finished} />
       <section aria-labelledby="problems">
         <h2 id="problems" className="font-medium">
           Problems
         </h2>
-        {problems.length + stops.length + touches.length === 0 ? (
+        {problems.length + stops.length + (frame?.touches.length ?? 0) === 0 ? (
           <p className="text-muted-foreground">
             {!frame ? "Nothing has run yet." : unchecked ? "No other problem found so far." : "None found so far."}
           </p>
@@ -161,7 +160,8 @@ export function Run() {
                 <span className="block">{find(p.pins.map((pin) => pin.instance_id))}</span>
               </li>
             ))}
-            {[...stops, ...touches].map(({ text, pieces }) => (
+            {frame && <Clashes twin={store} project={project} frame={frame} show={find} />}
+            {stops.map(({ text, pieces }) => (
               <li key={text} className="border-l-2 border-status-clash pl-3">
                 {text}
                 <span className="block">{find(pieces)}</span>

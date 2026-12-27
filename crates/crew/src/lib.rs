@@ -7,14 +7,17 @@
 
 mod book;
 mod budget;
+mod choice;
 mod crew;
 mod disk;
+mod drive;
 mod error;
 mod fit;
 mod git;
 mod graph;
 mod leave_out;
 mod merge;
+mod models;
 mod records;
 #[cfg(test)]
 // Only for tests, which start git and this test program itself.
@@ -24,10 +27,18 @@ mod text;
 mod tree;
 mod work;
 
-pub use book::{AttemptRow, Limits, Passed, RunRow, RunState};
-pub use budget::{Day, Price, Used};
-pub use crew::{Allowed, Begun, Choice, Crew, Cut, EndNow, Events, Plan, Ready, Recovered};
+pub use book::{AttemptRow, CheckResult, Limits, Passed, RunRow, RunState};
+pub use budget::{Day, Price, Reached, Used};
+pub use choice::{Doing, Next, Silent, Spending, Standing};
+pub use crew::{
+    Allowed, Begun, Choice, Crew, Cut, EndNow, Events, Plan, Ready, Recovered, Waiting,
+};
+pub use drive::{Do, Drive, News, Step, Turn};
 pub use error::CrewError;
 pub use leave_out::{LeftOut, Why};
 pub use merge::Answer;
-pub use work::{Fits, HandedIn, Obeyed, Outcome, Prepared, Wanted};
+pub use models::{
+    Account, Approved, Model, Most, Paid, Rate, Refusal, Refused, Rule, Usage, Wait, Window,
+    limit_in_log,
+};
+pub use work::{Fits, HandedIn, Obeyed, Outcome, Prepared, ToCheck, Wanted};
