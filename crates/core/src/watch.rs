@@ -171,9 +171,11 @@ impl Watch {
     /// one is the one that may.
     pub fn is_alone(&mut self) -> bool {
         if self.held.is_none() {
+            // Windows refuses to lock a file that is only open for adding to it.
             let file = File::options()
-                .append(true)
+                .write(true)
                 .create(true)
+                .truncate(false)
                 .open(self.held_at());
             self.held = file.ok().filter(|file| file.try_lock().is_ok());
         }

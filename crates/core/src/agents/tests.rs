@@ -741,9 +741,10 @@ fn another_id_on_disk_does_not_hide_what_an_agent_changed() {
         "Easier"
     );
     // It is still at work, and still belongs to the project.
-    assert_eq!(notes(&bench).len(), 1);
+    assert!(core.agents.is_live(&project));
     let project_id = project.clone();
     ask(&core, Command::CloseProject { project_id }).unwrap();
+    assert!(!core.agents.is_live(&project));
     assert!(notes(&bench).is_empty(), "an agent runs with no project");
 }
 
@@ -1122,7 +1123,10 @@ fn opening_the_project_again_never_ends_the_rules() {
         let folder = bench.dir.path().join("arm").to_str().unwrap().to_owned();
         ask(&core, Command::OpenProject { folder }).unwrap();
         // It was ended where nothing could be noted.
-        let at_work = !notes(&bench).is_empty();
+        let at_work = core.agents.is_live(&project);
+        if cfg!(unix) {
+            assert_eq!(at_work, !notes(&bench).is_empty(), "{how}");
+        }
         assert_eq!(at_work, how != "in the way", "{how}");
         write_brief(&bench, "Easier still");
         let expected = if at_work { "" } else { "Easier still" };

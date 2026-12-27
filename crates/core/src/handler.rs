@@ -39,7 +39,7 @@ const PATIENCE: Duration = Duration::from_secs(1);
 pub struct Core {
     registry: Registry,
     histories: Arc<Histories>,
-    agents: Agents,
+    pub(crate) agents: Agents,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
