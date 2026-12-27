@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use openform_contracts::command::{Changed, Read};
 use openform_contracts::id::{AgentId, ProjectId};
 use openform_contracts::kinds::ChangedBy;
+use openform_contracts::material::MassReport;
 use openform_contracts::project::{
     Access, Notice, OpenedProject, PROJECT_SCHEMA_VERSION, Project, ReadOnlyReason,
 };
@@ -21,6 +22,7 @@ use crate::error::{At, ProjectError};
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
+use crate::mass;
 use crate::rules;
 use crate::upgrade;
 
@@ -45,6 +47,7 @@ pub struct ProjectStore {
     left_out: Vec<Notice>,
     /// What the user has not been told yet.
     untold: Vec<Notice>,
+    known_files: results::Known,
 }
 
 type Records = BTreeMap<RecordRef, CurrentRecord>;
@@ -220,10 +223,12 @@ impl ProjectStore {
             notices.extend(kept.drain(..).map(notice));
             files = new;
         }
-        Ok((
-            Self::new(root, Ok(lock), files, project, &notices)?,
-            notices,
-        ))
+        let mut store = Self::new(root, Ok(lock), files, project, &notices)?;
+        // The project is whole without them, so a copy that cannot be made now
+        // does not stop it from opening. The next save tries again.
+        let _ = store.make_copies(&[]);
+        notices.extend(store.untold());
+        Ok((store, notices))
     }
 
     fn new(
@@ -250,6 +255,7 @@ impl ProjectStore {
                 .cloned()
                 .collect(),
             untold: vec![],
+            known_files: results::Known::default(),
         })
     }
 
@@ -337,6 +343,7 @@ impl ProjectStore {
         }
 
         let mut new = self.project.clone();
+        let mut results = Vec::new();
         for edit in edits {
             let before = self.records.get(&edit.target()).map(|now| &now.record);
             if !sets_goals {
@@ -346,7 +353,8 @@ impl ProjectStore {
                 Edit::Write { record, .. } => {
                     let mut record = rules::sign(record, before, by)?;
                     if let ProjectRecord::Artifact(new) = &mut record {
-                        rules::add_versions(new, before, by)?;
+                        self.has_files(rules::add_versions(new, before, by)?)?;
+                        results.push(new.id.clone());
                     }
                     put(&mut new, record);
                 }
@@ -357,7 +365,11 @@ impl ProjectStore {
             }
         }
         rules::date_masses(&mut new, &self.project);
+        self.may_copy_out(&new, &results)?;
+        self.note_copies(&results)?;
+        // When this fails the note stays, and the copies are made of what is there.
         self.save(new)?;
+        self.make_copies(&results)?;
         Ok(Changed {
             changes: touched.iter().map(|t| at(t, self.records.get(t))).collect(),
             outside,
@@ -377,6 +389,12 @@ impl ProjectStore {
             Some(now) => rules::revision_of(&now.record, fields).map(Some),
             None => Ok(None),
         }
+    }
+
+    /// The weight of the whole, as the folder is now.
+    pub fn weigh(&mut self) -> Result<MassReport, ProjectError> {
+        self.catch_up(false)?;
+        Ok(mass::of_project(&self.project))
     }
 
     /// The records asked for, as they are in the folder now.
@@ -799,3 +817,7 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod result_tests;

@@ -274,6 +274,28 @@ it("a small piece that sits far from its joint, and lies turned, does not jump o
   expect(Math.abs((touch?.first.joint?.position ?? 0) - meets)).toBeLessThan(0.02);
 });
 
+// The rules are in crates/contracts/src/artifact.rs: any sheet, but nothing narrower than a thousandth of its length.
+it.each([
+  [30, 0.0001],
+  [30, 0.01],
+  [0.075, 0.075],
+])("a solid %d mm wide and %d mm thick, 900 mm from the middle of its part, is found", (wide, thick) => {
+  const points_mm = [0, thick].flatMap((x) =>
+    [0, wide].flatMap((y) => [0, 50].map((z): [number, number, number] => [900 + x, 900 + y, 900 + z])),
+  );
+  const twin = b.twin({
+    pieces: { base: b.plain("base"), block: b.plain("block"), sheet: b.plain("sheet") },
+    at: { base: [0, 0, 0], block: [0, 0, 0], sheet: [300 - 900, -900, -900] },
+    joints: [slides("rail", "base", "block")],
+    shapes: { block: b.box(10, 10, 10), sheet: [{ solid: "hull", points_mm }] },
+  });
+  twin.give(turn("rail", 294.9));
+  expect(twin.frame().touches).toEqual([]);
+  twin.give(turn("rail", 300));
+  const [touch] = twin.frame().touches;
+  expect(Math.abs((touch?.first.joint?.position ?? 0) - 295)).toBeLessThan(0.05);
+});
+
 describe("a shape that is not close to the real part", () => {
   const exact = { past_mm: 0, mesh_mm: 0 };
   const with_ = (arm: { past_mm: number; mesh_mm: number } | undefined) =>

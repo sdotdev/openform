@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use openform_contracts::artifact::Artifact;
+use openform_contracts::artifact::{Artifact, ArtifactVersion};
 use openform_contracts::kinds::ChangedBy;
 use openform_contracts::material::MassProperties;
 use openform_contracts::project::{Part, Project, Task};
@@ -53,12 +53,13 @@ pub fn keep_results(target: &RecordRef, by: &ChangedBy) -> Result<(), ProjectErr
     }
 }
 
-/// Lets versions be added, never changed, and says who made the new ones.
-pub fn add_versions(
-    new: &mut Artifact,
+/// Lets versions be added, never changed, and says who made the new ones. Gives
+/// those back.
+pub fn add_versions<'a>(
+    new: &'a mut Artifact,
     before: Option<&ProjectRecord>,
     by: &ChangedBy,
-) -> Result<(), ProjectError> {
+) -> Result<&'a [ArtifactVersion], ProjectError> {
     let old = match before {
         Some(ProjectRecord::Artifact(old)) => old.versions.as_slice(),
         _ => &[],
@@ -69,10 +70,11 @@ pub fn add_versions(
             new.name
         )));
     }
-    for version in &mut new.versions[old.len()..] {
+    let added = &mut new.versions[old.len()..];
+    for version in added.iter_mut() {
         version.made_by = by.clone();
     }
-    Ok(())
+    Ok(added)
 }
 
 /// Marks figures with who really brought them.

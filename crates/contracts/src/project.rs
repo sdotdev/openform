@@ -419,6 +419,18 @@ impl Project {
         self.check_artifacts()
     }
 
+    /// Which result each readable file belongs to, by the folded path.
+    pub fn makers(&self) -> BTreeMap<String, &Artifact> {
+        let files = |a: &'_ Artifact| -> Vec<String> {
+            let files = a.current().map_or(&[][..], |v| &v.files);
+            files.iter().map(|f| f.path.folded()).collect()
+        };
+        self.artifacts
+            .iter()
+            .flat_map(|a| files(a).into_iter().map(move |path| (path, a)))
+            .collect()
+    }
+
     fn check_simulation(&self, simulation: &Simulation) -> Result<(), BadProject> {
         let name = || simulation.name.clone();
         simulation
@@ -458,14 +470,21 @@ impl Project {
     }
 
     /// Refuses results that wait for each other. Only what each is made from now
-    /// counts, because an older version cannot be made again.
+    /// counts, because an older version cannot be made again. A file that another
+    /// result puts in the folder stands for that result. A result may name its own
+    /// file, as a sketch does that the user edits by hand.
     fn check_artifacts(&self) -> Result<(), BadProject> {
+        let makers = self.makers();
         let sources = |a: &Artifact| {
             let used = a.current().map_or(&[][..], |v| &v.sources);
             used.iter()
                 .filter_map(|s| match &s.source {
                     SourceRef::Artifact { artifact_id } => Some(artifact_id.clone()),
-                    _ => None,
+                    SourceRef::File { path } => makers
+                        .get(&path.folded())
+                        .map(|maker| maker.id.clone())
+                        .filter(|id| *id != a.id),
+                    SourceRef::Record { .. } => None,
                 })
                 .collect::<Vec<_>>()
         };

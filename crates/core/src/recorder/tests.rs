@@ -5,6 +5,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use openform_contracts::artifact::{ArtifactKind, Content, NewFile, NewResult};
 use openform_contracts::command::{Answer, Command, CommandError, CommandResult, Request};
 use openform_contracts::event::{Context, Draft, Event, Source, StreamId};
 use openform_contracts::id::{CommandId, ProjectId, SessionId, TurnId};
@@ -366,6 +367,59 @@ fn work_done_after_a_crash_is_noticed_even_in_a_new_project() {
     say(&core, &id, "mine");
     let batch: Batch = live.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(changes(&batch.events), [brief_by(ChangedBy::User)]);
+}
+
+#[test]
+fn a_saved_result_is_recorded_as_the_users() {
+    let desk = Desk::new();
+    let core = desk.core();
+    let id = id(&desk.create(&core));
+    desk.write_brief("from a text editor");
+    let save = |text: &str| {
+        let result = NewResult {
+            id: "notes".parse().unwrap(),
+            name: "Notes".into(),
+            kind: ArtifactKind::Other,
+            about: None,
+            tool: None,
+            sources: vec![],
+            files: vec![NewFile {
+                path: "notes.txt".parse().unwrap(),
+                content: Content::Text(text.into()),
+            }],
+        };
+        let project_id = id.clone();
+        let result = Box::new(result);
+        match ask(&core, Command::SaveResult { project_id, result }) {
+            Ok(Answer::Saved(saved)) => (saved.result, saved.changed.notices),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (first, _) = save("one");
+    save("two");
+    let restore = Command::RestoreResult {
+        project_id: id.clone(),
+        result: first,
+    };
+    ask(&core, restore).unwrap();
+
+    let all = changes(&events(&core, &id));
+    let notes = RecordRef::Artifact("notes".parse().unwrap());
+    let by_user = (ChangedBy::User, vec![notes]);
+    assert_eq!(all.iter().filter(|c| **c == by_user).count(), 3, "{all:?}");
+    assert!(all.contains(&brief_by(ChangedBy::Outside)), "{all:?}");
+    assert_eq!(all.len(), 4, "{all:?}");
+
+    // The disk is full for the history alone. The user is told with this answer.
+    let block =
+        "CREATE TRIGGER full BEFORE INSERT ON events BEGIN SELECT raise(ABORT, 'full'); END";
+    let history = Connection::open(desk.history(&id)).unwrap();
+    history.execute_batch(block).unwrap();
+    let (_, notices) = save("three");
+    assert!(
+        matches!(&notices[..], [Notice::HistoryFailed { .. }]),
+        "{notices:?}"
+    );
 }
 
 #[test]

@@ -122,8 +122,118 @@ pub struct StoredFile {
     pub sha256: String,
 }
 
-/// One version of a result, by name. For events and handoffs.
+/// Something that was made, to be saved as the next version of a result. A result
+/// that does not exist yet begins with it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct NewResult {
+    pub id: ArtifactId,
+    pub name: String,
+    /// It never changes after the first version.
+    pub kind: ArtifactKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<RecordRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<Tool>,
+    /// As `look_up_sources` gave them **before** the work began. When something
+    /// changes while the work goes on, the result is then out of date at once.
+    pub sources: Vec<SourceAt>,
+    pub files: Vec<NewFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct NewFile {
+    pub path: ProjectPath,
+    pub content: Content,
+}
+
+/// A result whose sources are no longer what they were.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct OutOfDate {
+    pub artifact_id: ArtifactId,
+    /// At least one.
+    pub because: Vec<Cause>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "cause", rename_all = "snake_case")]
+pub enum Cause {
+    Changed {
+        source: SourceRef,
+    },
+    /// It was removed.
+    Gone {
+        source: SourceRef,
+    },
+    /// A file that is there, but could not be read.
+    Unreadable {
+        source: SourceRef,
+        why: String,
+    },
+    /// It was made from a result that is itself out of date. `first` is where that
+    /// began.
+    Behind {
+        artifact_id: ArtifactId,
+        first: SourceRef,
+    },
+}
+
+/// What differs between two versions of one result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Comparison {
+    /// Only the files that differ.
+    pub files: Vec<StoredFileChange>,
+    /// Only the sources that differ.
+    pub sources: Vec<SourceChange>,
+    /// The tool of each, when that differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<ToolChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct StoredFileChange {
+    pub path: ProjectPath,
+    /// Absent when the first of the two versions does not have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one: Option<StoredFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two: Option<StoredFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct SourceChange {
+    pub source: SourceRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one: Option<Revision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two: Option<Revision>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ToolChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one: Option<Tool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two: Option<Tool>,
+}
+
+/// Where one version stands between others. A report belongs to the exact version
+/// that it tested, and to no other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Links {
+    /// The versions of other results that it was made from. One whose files no
+    /// version has any more is left out.
+    pub made_from: Vec<ArtifactRef>,
+    /// The versions of other results that were made from it, such as its tests.
+    pub used_by: Vec<ArtifactRef>,
+}
+
+/// One version of a result, by name. For events and handoffs.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ArtifactRef {
     pub artifact_id: ArtifactId,
     pub version: u32,
@@ -199,6 +309,11 @@ pub enum ShapeRead {
         solids: Vec<Solid>,
         #[serde(flatten)]
         off: Off,
+        /// Why it no longer shows the part as it is now, such as an older version of
+        /// the user's file. Empty when it does. Say so wherever it is used.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(optional, as = "Option<Vec<Cause>>")]
+        out_of_date: Vec<Cause>,
     },
     /// Why there is a shape and it cannot be used, for the user.
     Failed { why: String },
@@ -220,6 +335,8 @@ pub enum BadSolid {
     Turn(usize),
     #[error("solid {0} is flat, or has fewer than 4 corners")]
     Flat(usize),
+    #[error("solid {0} is as thin as a wire for its length, which the twin cannot use")]
+    Wire(usize),
 }
 
 impl Solids {
@@ -246,6 +363,9 @@ impl Solids {
 const FARTHEST_MM: f64 = 1e6;
 /// Thinner than this, in mm, is flat.
 const FLAT_MM: f64 = 1e-6;
+/// The twin's engine often refuses a hull that is narrower than this part of its
+/// length, however large. A thin sheet it takes, at any thickness that was tried.
+const NARROWEST: f64 = 1e-3;
 
 impl Solid {
     fn check(&self, n: usize) -> Result<(), BadSolid> {
@@ -274,6 +394,9 @@ impl Solid {
                 if is_flat(points_mm) {
                     return Err(BadSolid::Flat(n));
                 }
+                if is_wire(points_mm) {
+                    return Err(BadSolid::Wire(n));
+                }
             }
         }
         Ok(())
@@ -282,8 +405,23 @@ impl Solid {
 
 /// Whether all points lie in one plane, or nearly.
 fn is_flat(points: &[[f64; 3]]) -> bool {
+    sizes(points)[2] < FLAT_MM
+}
+
+/// Whether the twin may refuse it, because it is narrow for its length. The twin
+/// counts in single precision, in which corners far from the middle can fall together.
+fn is_wire(points: &[[f64; 3]]) -> bool {
+    let single = |p: &[f64; 3]| p.map(|x| f64::from(x as f32));
+    let [long, wide, _] = sizes(&points.iter().map(single).collect::<Vec<_>>());
+    long == 0.0 || wide < long * NARROWEST
+}
+
+/// How far the points lie apart: from the first one, then from the line to the one
+/// farthest from it, then from the plane of those two and the one farthest off it.
+/// The last ones are not numbers when there is no such line or plane.
+fn sizes(points: &[[f64; 3]]) -> [f64; 3] {
     let Some(first) = points.first() else {
-        return true;
+        return [0.0; 3];
     };
     let from = |p: &[f64; 3]| [p[0] - first[0], p[1] - first[1], p[2] - first[2]];
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -295,7 +433,6 @@ fn is_flat(points: &[[f64; 3]]) -> bool {
         ]
     };
     let long = |a: [f64; 3]| dot(a, a).sqrt();
-    // The farthest point, then the farthest from that line, then from that plane.
     let farthest = |by: &dyn Fn([f64; 3]) -> [f64; 3]| {
         let all = points.iter().map(|p| by(from(p)));
         all.max_by(|a, b| long(*a).total_cmp(&long(*b)))
@@ -304,8 +441,9 @@ fn is_flat(points: &[[f64; 3]]) -> bool {
     let along = farthest(&|p| p);
     let across = farthest(&|p| cross(along, p));
     let off = |p: &[f64; 3]| (dot(across, from(p)) / long(across)).abs();
-    // Points in one line give no number here, which `max` passes over.
-    points.iter().map(off).fold(0.0, f64::max) < FLAT_MM
+    // `max` passes over what is not a number, as when all lie in one line.
+    let thick = points.iter().map(off).fold(0.0, f64::max);
+    [long(along), long(across) / long(along), thick]
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -446,6 +584,26 @@ mod tests {
         // A thin needle is no solid, however long: this one is 0.000,000,5 mm wide.
         let needle = "[[0,0,0],[1000,0,0],[500,5e-7,0],[500,0,5e-7]]";
         assert_eq!(hull(needle), Err(BadSolid::Flat(2)));
+        // The twin could not tell these corners apart, so far out.
+        let grain = |at: f64| {
+            let to = at + 0.01;
+            hull(&format!(
+                "[[{at},{at},{at}],[{to},{at},{at}],[{at},{to},{at}],[{at},{at},{to}]]"
+            ))
+        };
+        assert_eq!(grain(900.0), Ok(()));
+        assert_eq!(grain(900_000.0), Err(BadSolid::Wire(2)));
+        // The twin takes a sheet of 0.0001 mm out there, and refuses many wires.
+        let far = |wide: f64, thick: f64| {
+            let (y, z) = (900.0 + wide, 900.0 + thick);
+            hull(&format!(
+                "[[900,900,900],[950,900,900],[900,{y},900],[950,{y},{z}],[900,900,{z}]]"
+            ))
+        };
+        assert_eq!(far(30.0, 0.0001), Ok(()));
+        assert_eq!(far(0.0001, 30.0), Ok(()));
+        assert_eq!(far(0.06, 0.06), Ok(()));
+        assert_eq!(far(0.02, 0.02), Err(BadSolid::Wire(2)));
         assert_eq!(hull("[[0,0,1e7]]"), Err(BadSolid::Number(2)));
     }
 

@@ -21,7 +21,7 @@ use crate::mass;
 // Helpers --------------------------------------------------------------------
 
 /// A copy of the example project, beside a file of the user's own.
-fn fixture() -> TempDir {
+pub fn fixture() -> TempDir {
     copy_of("v2")
 }
 
@@ -37,7 +37,7 @@ fn copy_of(version: &str) -> TempDir {
     dir
 }
 
-fn open(root: &Path) -> ProjectStore {
+pub fn open(root: &Path) -> ProjectStore {
     let (store, notices) = ProjectStore::open(root).unwrap();
     assert_eq!(notices, []);
     store
@@ -48,11 +48,11 @@ fn look(root: &Path) -> Project {
     understand(&read_steadily(root).unwrap().0).unwrap()
 }
 
-fn id<T: std::str::FromStr<Err: std::fmt::Debug>>(text: &str) -> T {
+pub fn id<T: std::str::FromStr<Err: std::fmt::Debug>>(text: &str) -> T {
     text.parse().unwrap()
 }
 
-fn part(project: &Project, name: &str) -> Part {
+pub fn part(project: &Project, name: &str) -> Part {
     let found = project.parts.iter().find(|p| p.id.as_str() == name);
     found.unwrap().clone()
 }
@@ -61,7 +61,7 @@ fn current(store: &ProjectStore, target: &RecordRef) -> CurrentRecord {
     store.records[target].clone()
 }
 
-fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
+pub fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
     let based_on = store
         .records
         .get(&record.reference())
@@ -72,7 +72,7 @@ fn write(store: &ProjectStore, record: ProjectRecord) -> Edit {
     }
 }
 
-fn remove(store: &ProjectStore, target: RecordRef) -> Edit {
+pub fn remove(store: &ProjectStore, target: RecordRef) -> Edit {
     let based_on = current(store, &target).revision;
     Edit::Remove { target, based_on }
 }
@@ -128,7 +128,13 @@ fn a_new_project_reopens_as_it_was_saved() {
         (vec![], "Desk arm")
     );
 
-    let from = open(fixture().path());
+    let example = fixture();
+    let from = open(example.path());
+    // The contents of a result come before its record.
+    copy(
+        &example.path().join("artifacts/files"),
+        &root.join("artifacts/files"),
+    );
     let edits: Vec<Edit> = from
         .records
         .values()
@@ -2387,6 +2393,7 @@ fn a_shape_is_read_as_the_folder_is_now() {
                     result,
                     solids,
                     off,
+                    ..
                 },
             ..
         },
