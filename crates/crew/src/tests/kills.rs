@@ -304,11 +304,15 @@ fn check(n: u64, base: &Path) {
     }
 }
 
+/// How many places to pass over. Saving to the disk for certain is many times slower
+/// on Windows and macOS.
+const SOME: u64 = if cfg!(target_os = "linux") { 17 } else { 151 };
+
 /// Some of them each time. All of them take minutes:
 /// `cargo test -p openform-crew --release -- --ignored every_change`
 #[test]
 fn nothing_is_lost_or_done_twice_when_it_is_ended() {
-    end_at_each(17);
+    end_at_each(SOME);
 }
 
 #[test]
