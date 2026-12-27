@@ -264,7 +264,7 @@ pub fn finish(root: &Path, plan: &Plan, kept: &mut Vec<KeptAside>) -> Result<(),
 
 /// Copies a file to `.openform/kept/` when it holds something the plan did not
 /// know of, so that nobody's edit is lost.
-fn keep_aside(
+pub fn keep_aside(
     root: &Path,
     file: &str,
     known: &[&String],

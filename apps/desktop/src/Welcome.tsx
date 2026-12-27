@@ -156,12 +156,13 @@ export function Welcome({
           void make();
         }}
       >
-        <div className="rounded-2xl border border-input bg-card p-3 focus-within:border-ring">
+        <div className="rounded-2xl border border-input bg-card p-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-ring focus-within:border-ring">
           <label htmlFor="idea" className="sr-only">
             What do you want to make?
           </label>
           <textarea
             id="idea"
+            data-ring="outer"
             rows={3}
             value={idea}
             onChange={(e) => {

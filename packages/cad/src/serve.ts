@@ -83,6 +83,9 @@ export function serve(host: Host): (message: ToCad) => void {
       let text = "The CAD engine ran into a fault with this part, and was stopped. The file may be damaged.";
       if (loading) {
         text = `The CAD engine could not be loaded: ${error instanceof Error ? error.message : String(error)}`;
+      } else if (engine?.keep.over) {
+        text =
+          "The code of this part makes too many lines and shapes. They would fill the computer's memory, so it was stopped. Draw with fewer lines, or take fewer steps.";
       } else if (engine?.full()) {
         text = `This part needs more than ${engine.most_mb} MB of memory, so the CAD engine was stopped. Simplify the part, or split it.`;
       } else if (error instanceof Refused) text = error.message;

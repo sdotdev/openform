@@ -11,7 +11,7 @@ use openform_contracts::command::{Changed, SetAside};
 use openform_contracts::id::{ProjectId, SessionId, SetAsideId};
 use openform_contracts::kinds::{ChangedBy, ChangesSetAside, NotTaken, SetAsideItem};
 use openform_contracts::project::{Notice, Project};
-use openform_contracts::record::{Edit, ProjectRecord, RecordRef, Revision};
+use openform_contracts::record::{Conflict, Edit, ProjectRecord, RecordRef, Revision};
 use serde_json::Value as Json;
 
 use super::{ProjectStore, Records, put, records, take, understand};
@@ -58,11 +58,22 @@ pub(super) struct Guard {
     told: Vec<ChangesSetAside>,
     /// Another window has the project, and agents of this one may still be at work.
     held: Option<File>,
+    /// Another window may have had the project since the watch was last used.
+    is_old: bool,
 }
 
 impl Guard {
     pub fn is_on(&self) -> bool {
         self.watch.is_some()
+    }
+
+    pub fn is_old(&self) -> bool {
+        self.is_on() && self.is_old
+    }
+
+    /// The lock was away for a while.
+    pub fn may_be_old(&mut self) {
+        self.is_old = true;
     }
 
     /// Forgets it, because another window has the project now. That one finds the
@@ -87,6 +98,28 @@ impl Guard {
         if let Some(watch) = &mut self.watch {
             // Without this note, the files tell whether the save counted.
             let _ = watch.placed(now);
+        }
+    }
+
+    /// `buying.json` as openform knows it, when it is watched.
+    pub fn list(&self) -> Option<Option<&[u8]>> {
+        self.watch.as_ref().map(Watch::list)
+    }
+
+    /// `next` and `placed` for `buying.json`.
+    pub fn next_list(&mut self, now: &Files, list: Option<&[u8]>) -> Result<(), ProjectError> {
+        let Some(watch) = &mut self.watch else {
+            return Ok(());
+        };
+        let noted = watch.next_list(list);
+        noted
+            .or_else(|_| watch.write_anew(now).and_then(|()| watch.next_list(list)))
+            .at(WATCHED)
+    }
+
+    pub fn placed_list(&mut self, now: &Files) {
+        if let Some(watch) = &mut self.watch {
+            let _ = watch.placed_list(now);
         }
     }
 }
@@ -130,18 +163,51 @@ impl ProjectStore {
                 });
                 // Something of that agent may still run. Whoever starts one asks again.
                 let id = &self.project.manifest.id;
-                self.guard.watch = Watch::start(&apart.watched, &self.root, id, &self.files).ok();
+                let list = self.list_there();
+                self.guard.watch =
+                    Watch::start(&apart.watched, &self.root, id, &self.files, list).ok();
                 return Ok(());
             }
             Err(why) => return Err(why).at(WATCHED),
         };
-        let files = before.when(&self.files);
+        self.go_by(watch, before.when(&self.files))?;
+        self.catch_up(true)?;
+        Ok(())
+    }
+
+    fn go_by(&mut self, mut watch: Watch, files: Files) -> Result<(), ProjectError> {
         let project = understand(&files)?;
         self.records = records(&project)?;
         (self.files, self.project) = (files, project);
+        if let Ok(found) = self.buying_file() {
+            // It is settled here all the same. A full disk must not keep the user out.
+            let _ = watch.settle_list(found.as_deref());
+        }
+        if let Some(old) = self.guard.watch.take() {
+            watch.go_on_for(old);
+        }
         self.guard.watch = Some(watch);
-        self.catch_up(true)?;
         Ok(())
+    }
+
+    /// Goes by the copy on the disk again, because another window may have saved what
+    /// the user did there. Without a copy, what is known here is all there is.
+    pub(super) fn go_by_the_copy(&mut self) -> Result<(), ProjectError> {
+        if let Some(apart) = &self.guard.apart
+            && let Ok(Some((watch, before))) =
+                Watch::left(&apart.watched, &self.root, &self.project.manifest.id)
+        {
+            let (now, _) = folder::read_all(&self.root)?;
+            self.go_by(watch, before.when(&now))?;
+        }
+        self.guard.is_old = false;
+        Ok(())
+    }
+
+    /// The list as it is, when openform starts to watch it. One that cannot be read
+    /// holds nothing that counts.
+    fn list_there(&self) -> Option<Vec<u8>> {
+        self.buying_file().ok().flatten()
     }
 
     /// From here on, what changes in the files is judged. Must be done before an agent
@@ -157,7 +223,9 @@ impl ProjectStore {
         };
         if self.guard.watch.is_none() {
             let id = &self.project.manifest.id;
-            let watch = Watch::start(&apart.watched, &self.root, id, &self.files).at(WATCHED)?;
+            let list = self.list_there();
+            let watch =
+                Watch::start(&apart.watched, &self.root, id, &self.files, list).at(WATCHED)?;
             self.guard.watch = Some(watch);
         }
         Ok(())
@@ -184,7 +252,10 @@ impl ProjectStore {
     /// Writes the copy again from what is known here, so that whoever opens the folder
     /// next can go by it.
     pub fn watch_anew(&mut self) -> Result<(), ProjectError> {
+        let is_ours = self.has_the_lock() && !self.guard.is_old;
         match &mut self.guard.watch {
+            // Another window may know more.
+            Some(_) if !is_ours => Ok(()),
             Some(watch) => watch.write_anew(&self.files).at(WATCHED),
             None => Ok(()),
         }
@@ -199,6 +270,7 @@ impl ProjectStore {
     /// It goes on when another window may have some at work.
     pub fn last_look(&mut self) -> Result<(), ProjectError> {
         self.catch_up(true)?;
+        self.judge_buying(true)?;
         if let Some(watch) = &mut self.guard.watch {
             if !watch.is_alone() {
                 return Ok(());
@@ -234,7 +306,11 @@ impl ProjectStore {
             return self.watch();
         };
         let id = &old.project.manifest.id;
-        let watch = Watch::start(&apart.watched, &self.root, id, &old.files).at(WATCHED);
+        let list = match old.guard.list() {
+            Some(list) => list.map(<[u8]>::to_vec),
+            None => self.list_there(),
+        };
+        let watch = Watch::start(&apart.watched, &self.root, id, &old.files, list).at(WATCHED);
         match watch {
             Ok(watch) => self.guard.watch = Some(watch),
             Err(why) => {
@@ -251,16 +327,6 @@ impl ProjectStore {
         // If this fails, the next use of the project tries again, and says why.
         let _ = self.catch_up(true);
         Ok(())
-    }
-
-    /// Reads the copy again, which another opening of this project may have changed.
-    pub(super) fn watch_again(&mut self) {
-        if let (Some(apart), true) = (&self.guard.apart, self.guard.is_on())
-            && let Ok(Some((watch, _))) =
-                Watch::left(&apart.watched, &self.root, &self.project.manifest.id)
-        {
-            self.guard.watch = Some(watch);
-        }
     }
 
     /// What was set aside since this was last asked, for the history.
@@ -434,6 +500,15 @@ impl ProjectStore {
                     "it says that openform made it, and openform did not. Make it again in openform".into(),
                 ));
             }
+        }
+        self.catch_up(true)?;
+        if let (None, None, Some(now)) = (&kept.written, &based_on, self.records.get(&kept.target))
+        {
+            // It was gone when the user looked, and is there again.
+            return Err(ProjectError::Conflict(vec![Conflict {
+                target: kept.target,
+                now: Some(Box::new(now.clone())),
+            }]));
         }
         let edit = match (kept.written, based_on) {
             (Some(record), based_on) => Some(Edit::Write { record, based_on }),

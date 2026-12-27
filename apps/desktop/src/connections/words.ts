@@ -1,14 +1,20 @@
-import type { AccountStatus } from "@openform/contracts";
+import type { AccountStatus, ConnectionSetup, ConnectionState, ConnectionWork } from "@openform/contracts";
 import type { Tone } from "@openform/ui";
-import type { ConnectionState } from "./core";
 
 export const states: Record<ConnectionState, [Tone, string]> = {
-  unchecked: ["idle", "Not checked"],
+  not_supported: ["idle", "Not in this version"],
   not_installed: ["idle", "Not installed"],
+  off: ["idle", "Off"],
+  not_checked: ["idle", "Not checked"],
   signed_out: ["warn", "Signed out"],
   ready: ["ok", "Ready"],
   limited: ["warn", "Limit reached"],
   broken: ["clash", "Not working"],
+};
+
+export const works: Record<ConnectionWork, string> = {
+  checking: "Checking…",
+  signing_in: "Signing in…",
 };
 
 export const accounts: Record<AccountStatus, string> = {
@@ -20,3 +26,24 @@ export const accounts: Record<AccountStatus, string> = {
 
 export const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** True until the user said who pays, where the program asks. The core starts none before that. */
+export const unpaid = (c: ConnectionSetup) => c.facts.asks_who_pays && !c.choice.pays;
+
+/** Why a session cannot be started with it now, in a few words. Undefined when it can. */
+export function whyNot(c: ConnectionSetup): string | undefined {
+  if (c.state === "not_supported") return "not yet";
+  if (c.state === "not_installed") return "not installed";
+  if (!c.choice.on) return "off";
+  if (unpaid(c)) return "choose who pays";
+  return undefined;
+}
+
+export const testCost = (c: ConnectionSetup) =>
+  !c.facts.asks_who_pays
+    ? "A test sends one short request, which costs whatever its model costs."
+    : c.choice.pays === "key"
+      ? "A test sends one short request, which is charged to your key."
+      : c.choice.pays === "plan"
+        ? "A test sends one short request, which uses your plan."
+        : "A test sends one short request, which uses your plan or your key.";

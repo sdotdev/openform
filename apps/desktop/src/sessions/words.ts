@@ -9,8 +9,6 @@ export const providers: Record<string, string> = {
   grok: "Grok Build",
 };
 export const providerName = (key: string) => providers[key] ?? key;
-/** The others need a choice between a plan and a key, which no screen asks for yet. */
-export const startable = ["opencode"];
 
 export const allowWords: Record<Exclude<Decision, "refuse">, string> = {
   allow_once: "Allow once",

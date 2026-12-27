@@ -21,7 +21,7 @@ mod watch;
 
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::{Figures, ProjectStore};
+pub use store::{Figures, Judged, ProjectStore, judge_buying};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

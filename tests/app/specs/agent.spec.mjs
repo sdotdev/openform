@@ -29,6 +29,8 @@ const started = () => expect(panel()).not.toHaveText(expect.stringContaining("Th
 describe("an agent in the app", () => {
   it("asks first, does what is allowed, stops, and is found again", async () => {
     const folder = await createProject("With an agent");
+    // It is off until the core has said which programs there are.
+    await button("Start a session").waitForEnabled();
     await button("Start a session").click();
     // Nothing of it runs before this.
     await expect(asks("openform asks", "Start OpenCode")).toExist();

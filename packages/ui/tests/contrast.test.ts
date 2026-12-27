@@ -37,6 +37,9 @@ const text: [string, string[]][] = [
 const controls: [string, string[]][] = [
   ["input", surfaces],
   ["ring", surfaces],
+  // The lines of a drawing carry meaning too.
+  ["line", surfaces],
+  ["ink", surfaces],
 ];
 
 describe.each([":root", ".dark"])("%s", (selector) => {

@@ -13,7 +13,7 @@ export interface Engine {
   most_mb: number;
   /** What it holds. It never gives any back, so this is also the most that it has needed. */
   mb(): number;
-  /** Whether it asked for more than it may have. After that it cannot be trusted. */
+  /** Whether it asked for more memory, or made more shapes, than it may have. After that it cannot be trusted. */
   full(): boolean;
 }
 
@@ -40,7 +40,7 @@ export async function loadEngine(most_mb: number, wasm?: Uint8Array): Promise<En
     }
     return grow(pages);
   };
-  return { oc, cad, keep, most_mb, mb: () => Math.round(memory.buffer.byteLength / MB), full: () => full };
+  return { oc, cad, keep, most_mb, mb: () => Math.round(memory.buffer.byteLength / MB), full: () => full || keep.over };
 }
 
 let small: Promise<ManifoldToplevel> | undefined;
