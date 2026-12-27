@@ -1,0 +1,76 @@
+import type { Source } from "@openform/contracts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AgentDetails, type Crew, CrewNotes, emptyCrew } from "../src/index";
+import { run } from "./run";
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const notes = (crew: Crew) => text(renderToStaticMarkup(<CrewNotes crew={crew} />));
+const from = (...all: string[]) => {
+  const r = run();
+  r.events = [];
+  for (const source of all) r.say("Hi", { source: source as Source });
+  return r.crew();
+};
+
+describe("where the events come from", () => {
+  it("says nothing for live events alone", () => expect(notes(from("live"))).toBe(""));
+  it.each([
+    ["replay", "Replay of recorded events"],
+    ["sample", "Sample data, no agents are running"],
+    ["test", "Test data, no agents are running"],
+    ["other", "Not known to be live"],
+    ["something newer", "Not known to be live"],
+    ["LIVE", "Not known to be live"],
+    ["", "Not known to be live"],
+  ])("one event from %j among live ones is enough for a note", (source, note) => {
+    expect(notes(from(source))).toBe(note);
+    expect(notes(from("live", source, "live"))).toBe(note);
+  });
+  it("does not trust a crew that was put together by hand either", () => {
+    expect(notes({ ...emptyCrew("r"), source: "constructor" as Source })).toBe("Not known to be live");
+  });
+  it("names the least real of several sources", () => {
+    expect(notes(from("sample", "other", "replay", "live"))).toBe("Sample data, no agents are running");
+    expect(notes(from("replay", "other"))).toBe("Not known to be live");
+  });
+});
+
+describe("events this version cannot read", () => {
+  const odd = () => run().task().state("running").unreadable("agent.danced").unreadable("task.state");
+  it("counts them, keeps them in the log and never uses what is inside", () => {
+    const crew = odd().crew();
+    expect(notes(crew)).toBe("2 events this version of openform cannot read");
+    expect(notes(run().unreadable("x").crew())).toBe("1 event this version of openform cannot read");
+    expect(crew.agents.get("ann")?.status).toBe("working");
+    const details = text(renderToStaticMarkup(<AgentDetails crew={crew} agentId="ann" />));
+    expect(details).toContain("Ann: something this version of openform cannot read (agent.danced)");
+  });
+  it("still marks the crew when an unreadable event is not live", () => {
+    expect(notes(run().unreadable("agent.danced", { source: "other" }).crew())).toContain("Not known to be live");
+  });
+  it("shows a provider's unknown message as unknown", () => {
+    const crew = run().add("provider.unknown", { provider: "codex", name: "item/new", details: {} }).crew();
+    expect(crew.log.at(-1)?.text).toBe("codex sent something openform does not know (item/new)");
+  });
+});
+
+describe("a crew that is not complete", () => {
+  const crew = from("live");
+  const behind = { have: 3, of: 9 };
+  const problem = { code: "no_reply", message: "No answer.", next_step: "Restart it." } as const;
+  const html = (props: object) => renderToStaticMarkup(<CrewNotes crew={crew} {...props} />);
+  it("says that it is catching up", () => {
+    expect(text(html({ catchingUp: behind }))).toBe("Catching up. What you see may be out of date.");
+    expect(text(html({}))).toBe("");
+  });
+  it("says what went wrong and what to do, with a way to try again", () => {
+    expect(text(html({ catchingUp: behind, problem, onRetry: () => {} }))).toBe(
+      "This may be out of date. No answer. Restart it. Try again",
+    );
+  });
+});
