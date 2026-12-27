@@ -1,0 +1,50 @@
+import type { Command, Reply } from "@openform/contracts";
+import { example } from "@openform/contracts/example";
+import { expect, it } from "vitest";
+import { coreSupply } from "./supply";
+
+const simulation = example.simulations[0] as (typeof example.simulations)[number];
+const answers =
+  (answer: unknown, asked: Command[] = []) =>
+  async (command: Command) => {
+    asked.push(command);
+    return { command_id: "c", result: "done", answer } as Reply;
+  };
+
+it("asks for the board's .hex file, and reads it as text or base64", async () => {
+  const asked: Command[] = [];
+  const text = coreSupply(answers({ answer: "file", value: { as: "text", content: ":00" } }, asked));
+  expect(await text.firmware(example, simulation)).toEqual({ board: ":00" });
+  expect(asked[0]).toMatchObject({
+    command: "read_result",
+    args: { result: { artifact_id: "firmware", version: 1 }, path: "firmware/arm.hex" },
+  });
+  const bytes = coreSupply(answers({ answer: "file", value: { as: "base64", content: btoa(":01") } }));
+  expect(await bytes.firmware(example, simulation)).toEqual({ board: ":01" });
+});
+
+it("says which firmware has no .hex file", async () => {
+  const supply = coreSupply(answers({ answer: "done" }));
+  await expect(supply.firmware({ ...example, artifacts: [] }, simulation)).rejects.toThrow(
+    'The firmware "firmware" has no .hex file in version 1.',
+  );
+});
+
+it("keeps why a shape failed, and calls nothing close that does not say how close", async () => {
+  const done = { read: "done", result: { artifact_id: "s", version: 1 }, solids: [] };
+  const supply = coreSupply(
+    answers({
+      answer: "shapes",
+      value: [
+        { part_id: "arm", shape: { ...done, past_mm: 0.1, mesh_mm: 0.02 } },
+        { part_id: "base", shape: { ...done, past_mm: 0.1 } },
+        { part_id: "lid", shape: { read: "failed", why: "Damaged." } },
+      ],
+    }),
+  );
+  expect(await supply.shapes(example)).toEqual({
+    solids: { arm: [], base: [] },
+    closeness: { arm: { past_mm: 0.1, mesh_mm: 0.02 } },
+    failed: { lid: "Damaged." },
+  });
+});

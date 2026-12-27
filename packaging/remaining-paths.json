@@ -1,0 +1,27 @@
+{
+  "comment": "Everything openform may leave on a computer after it is uninstalled. packaging/README.md says what each holds.",
+  "windows": [
+    "{APPDATA}/io.github.sdotdev.openform",
+    "{LOCALAPPDATA}/io.github.sdotdev.openform",
+    "HKEY_CURRENT_USER/Software/github/openform",
+    "{HOME}/Documents/openform-check-project"
+  ],
+  "macos": [
+    "{HOME}/Library/Application Support/io.github.sdotdev.openform",
+    "{HOME}/Library/Caches/io.github.sdotdev.openform",
+    "{HOME}/Library/Caches/openform",
+    "{HOME}/Library/WebKit/io.github.sdotdev.openform",
+    "{HOME}/Library/WebKit/openform",
+    "{HOME}/Library/Preferences/io.github.sdotdev.openform.plist",
+    "{HOME}/Library/Saved Application State/io.github.sdotdev.openform.savedState",
+    "{HOME}/Documents/openform-check-project"
+  ],
+  "linux": [
+    "{HOME}/.local/share/io.github.sdotdev.openform",
+    "{HOME}/.cache/io.github.sdotdev.openform",
+    "{HOME}/.config/io.github.sdotdev.openform",
+    "{HOME}/.local/share/openform",
+    "{HOME}/.cache/openform",
+    "{HOME}/Documents/openform-check-project"
+  ]
+}

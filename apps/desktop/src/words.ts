@@ -1,5 +1,5 @@
 // What the screen says about things the core reports, in plain words.
-import type { MassProperties, Notice, ReadOnlyReason, TaskState } from "@openform/contracts";
+import type { MassProperties, Notice, Obtained, ReadOnlyReason, TaskState } from "@openform/contracts";
 
 const count = (n: number, thing: string) => `${n.toLocaleString("en")} ${thing}${n === 1 ? "" : "s"}`;
 
@@ -62,8 +62,20 @@ export const taskStateText: Record<TaskState, string> = {
   cancelled: "Cancelled",
 };
 
+/** How a weight that was given was come by, so that a guess is never taken for a weighing. */
+const weighedBy: Record<Obtained, string> = {
+  measured: "Weight measured on a scale",
+  datasheet: "Weight from a datasheet",
+  reference: "Weight from a published figure",
+  calculated: "Weight worked out",
+  sliced: "Weight estimated by the slicer",
+  estimate: "Weight is an estimate",
+};
+
 /** How a part's weight is known, without working it out here. */
 export function massText(mass: MassProperties, materialName: (id: string) => string | undefined): string {
-  if (mass.from === "supplied") return "Weight from a scale or a datasheet";
+  if (mass.from === "supplied") {
+    return mass.mass.state === "known" ? weighedBy[mass.mass.evidence.obtained] : "Weight not known yet";
+  }
   return `Weight worked out from its shape and material: ${materialName(mass.material_id) ?? "a missing material"}`;
 }

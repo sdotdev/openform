@@ -19,6 +19,7 @@
     "avr8js": "0.21.2"
   },
   "devDependencies": {
+    "@openform/materials": "workspace:*",
     "@types/node": "^24.19.5"
   }
 }

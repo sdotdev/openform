@@ -42,6 +42,8 @@ interface Piece {
   /** Three directions at right angles, the first two across the thinnest sides. */
   axes: [Point, Point, Point];
   past: number;
+  /** What it was sliced around. The small dents that are left on a slice no longer show it. */
+  round?: Axis;
 }
 
 /** How many ways to cut a piece are compared. */
@@ -88,12 +90,27 @@ export function contactPieces(
   // Refuses a shape that is open, inside out, or has lumps that overlap.
   measureSolid(mesh, 2 * mesh_mm + 1e-3);
 
+  const cut = (slices: boolean) => cutUp(wasm, mesh, { within_mm, mesh_mm, most }, slices);
+  const first = cut(false);
+  // A part that is very far off would stay too far off, and take twice as long.
+  if (first.past_mm <= within_mm || first.past_mm > 100 * within_mm) return first;
+  // Slices are worse for most parts, and much better for one with a round hole that has a round rim, such as a bearing.
+  const second = cut(true);
+  return second.past_mm < first.past_mm ? second : first;
+}
+
+function cutUp(
+  wasm: ManifoldToplevel,
+  mesh: Mesh,
+  { within_mm, mesh_mm, most }: { within_mm: number; mesh_mm: number; most: number },
+  slices: boolean,
+): ContactPieces {
   // The work is done around the middle of the part, because figures are most exact near zero.
   const { middle, furthest } = extent(mesh);
   // Corners are often written in single precision, which can move them by this much.
   const rounding = 2 ** -22 * furthest;
   const whole = centred(wasm, mesh, middle, rounding);
-  const job: Job = { wasm, within_mm, rounding, work: 0 };
+  const job: Job = { wasm, within_mm, rounding, slices, work: 0 };
   const open: Piece[] = [];
   const done: Piece[] = [];
   try {
@@ -116,6 +133,7 @@ export function contactPieces(
       const parts = split(job, worst, room);
       const cut = parts && piecesOf(job, parts, worst.around, worst.past);
       if (!cut) continue;
+      if (worst.round) for (const piece of cut) piece.round = worst.round;
       done.pop();
       open.push(...cut);
       worst.solid.delete();
@@ -147,6 +165,8 @@ interface Job {
   wasm: ManifoldToplevel;
   within_mm: number;
   rounding: number;
+  /** Whether to slice what is round, like a cake. */
+  slices: boolean;
   /** How many triangles have been handled. Time would do, but then the same part would not always give the same pieces. */
   work: number;
 }
@@ -464,9 +484,17 @@ function highest(corners: Point[], way: Point): number {
 
 const widthAlong = (corners: Point[], way: Point) => highest(corners, way) + highest(corners, times(way, -1));
 
+type Three = [Point, Point, Point];
+/** An inner corner: the plane midway between its two sides, and the middle of the edge. */
+interface Dent extends Plane {
+  weight: number;
+  place: Point;
+}
+
 /** Cuts a piece along one side of an inner corner, whichever leaves the least to fill. */
-function split(job: Job, { solid }: Piece, room: number): Manifold[] | undefined {
-  const [along, between] = innerCorners(solid);
+function split(job: Job, piece: Piece, room: number): Manifold[] | undefined {
+  const { solid } = piece;
+  const [along, between, dents] = innerCorners(solid);
   const spare = (solid: Manifold) => {
     const hull = solid.hull();
     const left = hull.volume() - solid.volume();
@@ -494,6 +522,12 @@ function split(job: Job, { solid }: Piece, room: number): Manifold[] | undefined
     }
     return found?.parts;
   };
+  if (job.slices) {
+    const axis = piece.round ?? axisOf(dents);
+    const slices = axis && best(halves(dents, axis, piece.round ? LATER : SHARE));
+    if (slices) piece.round = axis;
+    if (slices) return slices;
+  }
   return best(along) ?? best(between);
 }
 
@@ -501,11 +535,11 @@ function split(job: Job, { solid }: Piece, room: number): Manifold[] | undefined
  * The planes that could cut each inner corner, those that matter most first:
  * along the two faces that meet there, and midway between them.
  */
-function innerCorners(solid: Manifold): [Plane[], Plane[]] {
+function innerCorners(solid: Manifold): [Plane[], Plane[], Dent[]] {
   const { corners, turns, planes: faces } = shellOf(solid);
   const sides = new Map<string, number>();
   const along = new Map<string, Plane & { weight: number }>();
-  const between: (Plane & { weight: number })[] = [];
+  const between: Dent[] = [];
   for (let t = 0; t < turns.length; t += 3) {
     for (let k = 0; k < 3; k++) {
       const [a, b] = [turns[t + k] as number, turns[t + ((k + 1) % 3)] as number];
@@ -522,7 +556,8 @@ function innerCorners(solid: Manifold): [Plane[], Plane[]] {
       const size = Math.hypot(...middle);
       if (size > 1e-9) {
         const way = middle.map((x) => x / size) as Point;
-        between.push({ way, at: dot(corners[a] as Point, way), weight });
+        const place = times(plus(corners[a] as Point, corners[b] as Point), 0.5);
+        between.push({ way, at: dot(corners[a] as Point, way), weight, place });
       }
       for (const plane of [mine, faces[other] as Plane]) {
         if (!plane.way.some(Boolean)) continue;
@@ -534,7 +569,118 @@ function innerCorners(solid: Manifold): [Plane[], Plane[]] {
     }
   }
   const heavy = (a: { weight: number }, b: { weight: number }) => b.weight - a.weight;
-  return [[...along.values()].sort(heavy), between.sort(heavy)];
+  return [[...along.values()].sort(heavy), between.sort(heavy), between];
+}
+
+/** The axis of a round hole, as a direction and a place on it. */
+type Axis = { way: Point; at: Point };
+
+/**
+ * The axis that most of the dents of a piece go round. Midway between two sides
+ * of a round hole, a plane goes through its axis. The triangles on a round rim
+ * have other dents too, so what lies far from the axis counts less each time.
+ */
+function axisOf(dents: Dent[]): Axis | undefined {
+  if (dents.length < 6) return undefined;
+  let found: Axis | undefined;
+  for (let round = 0; round < 12; round++) {
+    const seen = found;
+    const weights = dents.map((d) => d.weight * (seen ? 1 / (1 + (20 * off(d, seen)) ** 2) : 1));
+    const spread = [0, 1, 2].map((i) =>
+      [0, 1, 2].map((j) =>
+        dents.reduce((sum, { way }, n) => sum + (weights[n] as number) * (way[i] as number) * (way[j] as number), 0),
+      ),
+    ) as Three;
+    const way = leastOf(spread);
+    if (!way) return undefined;
+    const [u, v] = acrossOf(way);
+    // The place that lies on the most of the planes.
+    let [uu, uv, vv, ua, va] = [0, 0, 0, 0, 0];
+    for (const [n, dent] of dents.entries()) {
+      const weight = weights[n] as number;
+      const [p, q] = [dot(dent.way, u), dot(dent.way, v)];
+      uu += weight * p * p;
+      uv += weight * p * q;
+      vv += weight * q * q;
+      ua += weight * p * dent.at;
+      va += weight * q * dent.at;
+    }
+    const size = uu * vv - uv * uv;
+    if (!(size > 1e-9 * (uu + vv) ** 2)) return undefined;
+    found = { way, at: plus(times(u, (ua * vv - va * uv) / size), times(v, (va * uu - ua * uv) / size)) };
+  }
+  return found;
+}
+
+/** Two directions at right angles to one and to each other. */
+function acrossOf(way: Point): [Point, Point] {
+  const side = cross(way, Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]);
+  const u = times(side, 1 / Math.hypot(...side));
+  return [u, cross(way, u)];
+}
+
+/** How far a dent is from going round an axis: 0 when its plane goes through it, and 1 when it goes another way. */
+function off({ way, at, place }: Dent, axis: Axis): number {
+  const out = minus(place, axis.at);
+  const far = Math.hypot(...minus(out, times(axis.way, dot(out, axis.way))));
+  return Math.max(Math.abs(dot(way, axis.way)), Math.abs(dot(way, axis.at) - at) / Math.max(far, 1e-9));
+}
+
+/**
+ * The plane through the axis that halves what goes round it, when that is most
+ * of the dents. Slices like those of a cake fill a round hole far less than cuts
+ * along its sides, however round its rim is.
+ */
+function halves(dents: Dent[], axis: Axis, share: number): Plane[] {
+  const [u, v] = acrossOf(axis.way);
+  const all = dents.reduce((sum, d) => sum + d.weight, 0);
+  const round = dents.filter((d) => off(d, axis) < 0.1);
+  if (!round.length || round.reduce((sum, d) => sum + d.weight, 0) < share * all) return [];
+  const angles = round.map(({ place }) => {
+    const out = minus(place, axis.at);
+    return Math.atan2(dot(out, v), dot(out, u));
+  });
+  // They lie between the two ends of the widest gap.
+  angles.sort((a, b) => a - b);
+  let [gap, first] = [2 * Math.PI + (angles[0] as number) - (angles.at(-1) as number), angles[0] as number];
+  for (let i = 1; i < angles.length; i++) {
+    const wide = (angles[i] as number) - (angles[i - 1] as number);
+    if (wide > gap) [gap, first] = [wide, angles[i] as number];
+  }
+  const half = first + (2 * Math.PI - gap) / 2;
+  const way = plus(times(u, -Math.sin(half)), times(v, Math.cos(half)));
+  return [{ way, at: dot(way, axis.at) }];
+}
+/** The share of a piece's dents that has to go round an axis, at first and once it is a slice. */
+const SHARE = 0.5;
+const LATER = 0.05;
+
+/** The direction in which a spread is smallest, by turning it until only its own axes are left. */
+function leastOf(spread: Three): Point | undefined {
+  const m = spread.map((row) => [...row]) as Three;
+  const turned: Three = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  for (let round = 0; round < 12; round++) {
+    for (const [p, q] of [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ] as const) {
+      if (Math.abs(m[p][q]) < 1e-15) continue;
+      const angle = Math.atan2(2 * m[p][q], m[q][q] - m[p][p]) / 2;
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      for (const rows of [m, turned]) {
+        for (const row of rows) [row[p], row[q]] = [c * row[p] - s * row[q], s * row[p] + c * row[q]];
+      }
+      for (const k of [0, 1, 2] as const) [m[p][k], m[q][k]] = [c * m[p][k] - s * m[q][k], s * m[p][k] + c * m[q][k]];
+    }
+  }
+  const least = ([0, 1, 2] as const).reduce((a, b) => (m[b][b] < m[a][a] ? b : a));
+  const way = turned.map((row) => row[least]) as Point;
+  return way.every(Number.isFinite) ? way : undefined;
 }
 
 function shellOf(solid: Manifold): Shell {

@@ -32,7 +32,7 @@ Run `printMass` in a worker. It took up to 11 seconds for the slowest print test
 - `mesh_mm` is how far the triangles may be from the true surface, as the CAD engine was asked. On an outer curve it makes contact seem late. Do not add the two.
 - `within_mm` is what to aim for. When `most` pieces are not enough, `past_mm` says what was reached. Always read it: on a part with many curves it can be many millimetres.
 
-The work is capped too, so any part of up to 20,000 triangles takes about 4 seconds and 0.2 GB at most. A part with more than 50,000 is refused.
+The work is capped too, so any part of up to 20,000 triangles takes about 8 seconds and 0.2 GB at most. A part that misses `within_mm` by a little is cut a second time, into slices round the axis of its hole, like a cake. The better of the two counts. A bearing of 22 mm with round rims comes to 0.09 mm that way, and to 0.3 mm without. A part with more than 50,000 is refused.
 
 A piece with almost no thickness is made 0.0005 mm thicker on both sides, and a piece as thin as a wire is made 0.15% as wide as it is long, because Rapier 0.21 refuses it otherwise. `past_mm` counts both. Rapier itself measures sheets of 0.01 mm or less wrong by about their own thickness.
 

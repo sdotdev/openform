@@ -143,7 +143,9 @@ test("what was not read from the file is said with the part", async () => {
   expect(made.notes.join(" ")).toMatch(/Not read from the file: 1 body that could not be made solid.*servo_bracket/);
 });
 
-test("triangles are never further from the surface than stated, also where it curves two ways", async () => {
+test("triangles are never further from the surface than stated, also where it curves two ways", {
+  timeout: 30_000,
+}, async () => {
   const ball = await stepOf(cad.makeSphere(20) as Shape);
   for (const mesh_mm of [0.5, 0.05]) {
     const { positions, triangles } = (await make(ball, { view: { mesh_mm, turn: 1 }, contact: { most: 1 } })).view;
@@ -219,6 +221,16 @@ test("STL makes the same part, and says that its triangles are all there is", as
   const open = (await stlOf(shape)).slice(0, -50);
   new DataView(open.buffer).setUint32(80, (open.length - 84) / 50, true);
   await expect(make(open, { unit_mm: 1 })).rejects.toThrow("gaps");
+});
+
+test("a bearing with round rims is close enough to trust its contacts", { timeout: 120_000 }, async () => {
+  const ring = cad
+    .makeCylinder(11, 7)
+    .cut(cad.makeCylinder(4, 9, [0, 0, -1]))
+    .fillet(0.3) as Shape;
+  const { contact, notes } = await make(await stepOf(ring));
+  expect("past_mm" in contact && contact.past_mm).toBeLessThan(0.12);
+  expect(notes).toEqual([]);
 });
 
 test("a part with much detail says how early contact can seem", { timeout: 120_000 }, async () => {

@@ -118,6 +118,57 @@ test("sizes that make no sense are refused", async () => {
   }
 });
 
+test("a shape with nothing in it is refused with its line, before it can stop the CAD engine", async () => {
+  for (const [code, reason] of [
+    ["cad.makeBaseBox(1, 1, 0)", /`makeBaseBox` .* no thickness/],
+    ["cad.makeBaseBox(1, 1, 0).fuse(cad.makeBaseBox(1, 1, 1))", /`makeBaseBox` .* no thickness/],
+    ["cad.makeCylinder(5, 0)", /no thickness/],
+    ["cad.makeSphere(0)", /no thickness/],
+    ["cad.drawRectangle(5, 5).sketchOnPlane('XY').extrude(0)", /`extrude` .* no thickness/],
+    ["cad.drawRectangle(0, 5).sketchOnPlane('XY').extrude(3)", /no thickness/],
+    ["cad.makeBaseBox(1, 1, 1).scale(0)", /`scale` .* no thickness/],
+    ["cad.makeBaseBox(1, 1, 1).cut(cad.makeBaseBox(3, 3, 3))", /`cut` .*nothing solid is left/],
+    ["cad.makeBaseBox(1, 1, 1).intersect(cad.makeBaseBox(1, 1, 1).translate(1, 0, 0))", /nothing solid is left/],
+  ] as const) {
+    const said = await why(`function main(cad) {\n  return ${code};\n}`);
+    expect(said, code).toMatch(/^refused: .* in line 2: /);
+    expect(said, code).toMatch(reason);
+  }
+  // Very thin is not nothing.
+  expect((await build("function main(cad) { return cad.makeBaseBox(1, 1, 0.001); }")).opened.bodies).toHaveLength(1);
+});
+
+test("a name keeps what people see of it, and nothing that turns or hides text", async () => {
+  const { opened, sizes } = await build(String.raw`
+    const sizes = { a: { label: "Wid\u202Eth", value: 1, min: 1, max: 2 } };
+    function main(cad) {
+      const names = ["a\\X2\\00E9\\X0\\b", "\\S\\d", "x\u202Ey\u2066z\u2069", "\u202E"];
+      return names.map((name, at) => ({ name, shape: cad.makeBaseBox(1, 1, 1).translate(at * 3, 0, 0) }));
+    }`);
+  expect(opened.bodies.map((b) => b.part)).toEqual(["a/X2/00E9/X0/b", "/S/d", "xyz", "Part 4"]);
+  expect(sizes[0]?.label).toBe("Width");
+});
+
+test("a fault in the CAD engine ends it, also when the code hides the fault", async () => {
+  const faulty = Object.create(engine.cad, {
+    makeSphere: {
+      value: () => {
+        throw new WebAssembly.RuntimeError("null function or function signature mismatch");
+      },
+    },
+  });
+  const run = (main: string) =>
+    buildHere({ ...engine, cad: faulty }, loadQuick, { code: `function main(cad) { ${main} }`, date: "2026-12-27" });
+  await expect(run("return cad.makeSphere(1);")).rejects.toMatchObject({
+    broken: true,
+    message: expect.stringMatching(/line 1: `makeSphere` did not work here: the CAD engine cannot/),
+  });
+  await expect(run("try { cad.makeSphere(1); } catch {} return cad.makeBaseBox(1, 1, 1);")).rejects.toMatchObject({
+    broken: true,
+  });
+  await expect(run("return cad.makeCylinder(-1, 1);")).rejects.toMatchObject({ broken: false });
+});
+
 describe("hostile code", () => {
   test("finds nothing to reach the outside with", async () => {
     const seen = await why("function main() { throw new Error(Object.getOwnPropertyNames(globalThis).join(' ')); }");
@@ -183,6 +234,32 @@ describe("hostile code", () => {
     const error = await own.run({ job: "build", code, date: "2026-12-27" }, 3).catch((e: CadProblem) => e);
     expect(error).toMatchObject({ kind: "too_slow" });
     expect((await own.run({ job: "build", code: PLATE, date: "2026-12-27" })).opened.bodies).toHaveLength(1);
+    own.close();
+  });
+
+  test("what QuickJS itself cannot take is the fault of the code, and not of the CAD engine", async () => {
+    for (const code of [
+      "return eval('['.repeat(2e5) + ']'.repeat(2e5));",
+      "let a = []; for (let i = 0; i < 1e5; i++) a = [a]; return JSON.stringify(a);",
+    ]) {
+      expect(await why(`function main() { ${code} }`)).toMatch(/^refused: .*nested thousands deep/);
+    }
+    for (const thrown of [
+      "{ message: { toString: null, valueOf: null } }",
+      "{ message: 'odd', name: { toString: null }, stack: { toString: null } }",
+      "null",
+      "Symbol('x')",
+    ]) {
+      expect(await why(`function main() { throw ${thrown}; }`), thrown).toMatch(/^refused: .*(no reason|odd)/);
+    }
+    expect((await build(PLATE)).opened.bodies).toHaveLength(1);
+  });
+
+  test("code that cannot be interrupted is stopped, and the code is blamed", { timeout: 60_000 }, async () => {
+    const own = new CadClient(() => thread());
+    const code = "function main() { Array.prototype.indexOf.call({ length: 2 ** 53 - 1 }, 1); }";
+    const error = await own.run({ job: "build", code, date: "2026-12-27" }, 2).catch((e: CadProblem) => e);
+    expect(error).toMatchObject({ kind: "too_slow", message: expect.stringMatching(/^The code of this part took/) });
     own.close();
   });
 
