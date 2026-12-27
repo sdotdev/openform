@@ -2,6 +2,7 @@
 //! shell (decision 0001), so a test can drive all of it without a window.
 
 mod agents;
+mod aside;
 mod buying;
 mod engines;
 mod error;
@@ -17,6 +18,7 @@ mod rules;
 mod store;
 pub mod units;
 mod upgrade;
+mod watch;
 
 pub use error::ProjectError;
 pub use handler::Core;

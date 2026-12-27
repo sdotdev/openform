@@ -524,6 +524,16 @@ export class Session {
     this.#setBrief({ theirs: undefined, text: theirs.text, saved: theirs.text, revision: theirs.revision });
   }
 
+  /** Something the core told by itself. */
+  tell(notice: Notice) {
+    this.#set({ notices: withNew(this.#state.notices, [notice]) });
+  }
+
+  /** Takes away every notice of a kind, because there is nothing left to do about it. */
+  forget(kind: Notice["notice"]) {
+    this.#set({ notices: this.#state.notices.filter((n) => n.notice !== kind) });
+  }
+
   dismiss(at: number) {
     this.#set({ notices: this.#state.notices.filter((_, n) => n !== at) });
   }

@@ -31,6 +31,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** What the core answers about buying. */
   buying?: Buying;
+  /** Why the shell would not open a link. */
+  notOpened?: string;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
 }
@@ -72,7 +74,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying }) => {
+    ({ opened, events, live, stops, diskFull, buying, notOpened }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -124,6 +126,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         if (name !== "request") {
           sent.push({ command: name, args });
+          if (name === "open_offer" && notOpened) throw notOpened;
           return null;
         }
         const request = args.request;
@@ -329,6 +332,33 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "list_set_aside":
+          case "read_records":
+          case "take_set_aside":
+          case "drop_set_aside": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that wants them.
+            const aside = (window as any).openformAside;
+            if (!aside) break;
+            if (request.command === "list_set_aside") return done({ answer: "set_aside", value: aside.items });
+            if (request.command === "read_records") {
+              const brief = { record: { record: "brief", value: opened.project.brief }, revision: `r${revision}` };
+              return done({ answer: "records", value: { records: [brief, ...aside.records], notices: [] } });
+            }
+            if (aside.refuse)
+              return failed({
+                code: "invalid",
+                message: "That change cannot be saved: it does not fit.",
+                next_step: "",
+              });
+            const at = aside.items.findIndex((i: { id: string }) => i.id === request.args.set_aside_id);
+            const [item] = aside.items.splice(at, 1);
+            if (request.command === "drop_set_aside") return done({ answer: "done" });
+            if (item.target.record === "brief") {
+              opened.project.brief = item.written.value;
+              revision += 1;
+            }
+            return done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
+          }
           case "read_buying":
             return done({ answer: "buying", value: kept_buying });
           case "save_buying":
@@ -398,6 +428,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       stops: Array.isArray(core.events),
       diskFull: core.diskFull === true,
       buying: core.buying,
+      notOpened: core.notOpened,
     },
   );
 }

@@ -19,6 +19,9 @@ openform-contracts.workspace = true
 openform-core.workspace = true
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
+# Opens a shop's link in the user's own browser. Not registered as a plugin, so
+# the page has none of its commands.
+tauri-plugin-opener = "2.7"
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 # Only in the builds the update test makes. openform has no updates of its own yet.
 tauri-plugin-updater = { version = "2.14", optional = true }

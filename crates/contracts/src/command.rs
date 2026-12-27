@@ -19,12 +19,16 @@ use crate::buying::{Buying, BuyingList};
 use crate::connection::{ConnectionChoice, ConnectionSetup};
 use crate::engine::Engines;
 use crate::event::StreamId;
-use crate::id::{AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, TurnId};
-use crate::kinds::Decision;
+use crate::id::{
+    AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
+};
+use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
 use crate::path::ProjectPath;
 use crate::project::{Notice, OpenedProject};
-use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef, Revision};
+use crate::record::{
+    Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
+};
 use crate::run::{NewRun, RunNow};
 use crate::stream::Batch;
 use crate::value::Unit;
@@ -74,6 +78,23 @@ pub enum Command {
         project_id: ProjectId,
         result: ArtifactRef,
         path: ProjectPath,
+    },
+    /// What was written while an agent was at work, and not taken over.
+    ListSetAside {
+        project_id: ProjectId,
+    },
+    /// Takes one of them after all, as the user's own change. `based_on` is what the
+    /// record was when the user decided, and absent when there was none.
+    TakeSetAside {
+        project_id: ProjectId,
+        set_aside_id: SetAsideId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based_on: Option<Revision>,
+    },
+    /// Throws one of them away for good.
+    DropSetAside {
+        project_id: ProjectId,
+        set_aside_id: SetAsideId,
     },
     /// `buying.json` and what it comes to.
     ReadBuying {
@@ -266,6 +287,9 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // Large files take a while.
     ("read_result", 60_000),
     ("read_shapes", 60_000),
+    ("list_set_aside", 15_000),
+    ("take_set_aside", 15_000),
+    ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
     ("save_buying", 15_000),
     ("read_events", 15_000),
@@ -333,6 +357,8 @@ pub enum Answer {
     Connections(Vec<ConnectionSetup>),
     Buying(Box<Buying>),
     Engines(Engines),
+    /// The oldest first.
+    SetAside(Vec<SetAside>),
     Session(SessionId),
     Turn(TurnId),
     /// To every command about a run. Empty only when none goes on.
@@ -355,6 +381,22 @@ pub struct Changed {
     pub outside: Vec<RecordChange>,
     /// Things the user should be told, as when a project opens.
     pub notices: Vec<Notice>,
+}
+
+/// One change that openform did not take over as it was written.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetAside {
+    pub id: SetAsideId,
+    #[ts(type = "string")]
+    pub noticed_at: jiff::Timestamp,
+    pub target: RecordRef,
+    /// The record as it was written. Absent when it was removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub written: Option<Box<ProjectRecord>>,
+    pub why: NotTaken,
+    /// The sessions that were open at the time.
+    pub during: Vec<SessionId>,
 }
 
 /// The version that was saved, or the one that was the same already.

@@ -28,10 +28,11 @@ It is written for every source, also when only `format` is in it. It is a `Store
 | `view.bin` | Triangles to draw: corners, normals, corner numbers | The 3D view |
 | `part.solids.json` | What `make` gives as `contact`: `solids`, `past_mm` and `mesh_mm`, or no solids and `why_none` | The twin and the 3D view. The core checks it first |
 | `shape.json` | Everything below | The weights and the app |
+| `part.step` | Only for a part made by code: the STEP file that the code gave | Whoever wants the part in another program |
 
 | In `shape.json` | Why |
 | --- | --- |
-| `from.sha256` | Which source bytes. It has to match the `StoredFile` of the CAD file |
+| `from.sha256` | Which source bytes. It has to match the `StoredFile` of the CAD file, or of `part.step` for a part made by code |
 | `from.unit_mm`, `from.options` | The unit, the bodies and how fine. Other choices give other shapes |
 | `from.tool` | Name and version, for `ArtifactVersion.tool` |
 | `view`: how many corners and triangles, `colours`, `mesh_mm` | How to read `view.bin`, and how far it is from the true surface |
@@ -39,6 +40,7 @@ It is written for every source, also when only `format` is in it. It is a `Store
 | `contact` | `past_mm` and `mesh_mm`, or `why_none`, as in `part.solids.json`. The parts list can say that contact is not to be trusted without reading megabytes of solids |
 | `geometry` | A copy of what goes in the part's record, for `weighParts` |
 | `notes` | Sentences the user has to see |
+| `sizes` | Only for a part made by code: each size with its label, unit, limits and the value that was used. The app shows the fields without starting the engine |
 
 A name that ends in `.solids.json` is how the core finds the contact pieces, so the source artifact must not hold one. Both distances have to be shown to the user, and `why_none` is a sentence for them too.
 
@@ -57,6 +59,8 @@ cad/Lid/made/view.bin
 cad/Lid/made/part.solids.json
 cad/Lid/made/shape.json
 ```
+
+The source of a part made by code is `cad/Plate/Plate.js`, in the place of the STEP file.
 
 A reader finds a file by the last part of its name among the results about the part, never by the folder. When a part is removed, the core leaves its files in the folder, and the app says so.
 

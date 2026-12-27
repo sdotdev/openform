@@ -47,7 +47,7 @@ pub fn keep_goals(edit: &Edit, before: Option<&ProjectRecord>) -> Result<(), Pro
 /// Results are history, so only the user may throw them away.
 pub fn keep_results(target: &RecordRef, by: &ChangedBy) -> Result<(), ProjectError> {
     match (target, by) {
-        (RecordRef::Artifact(_), ChangedBy::Agent { .. }) => {
+        (RecordRef::Artifact(_), ChangedBy::Agent { .. } | ChangedBy::Outside) => {
             Err(ProjectError::NotForAgents("remove a result"))
         }
         _ => Ok(()),
@@ -70,7 +70,8 @@ pub fn add_versions(
             new.name
         ));
     }
-    let agent = matches!(by, ChangedBy::Agent { .. });
+    let unknown = *by == ChangedBy::Outside;
+    let agent = unknown || matches!(by, ChangedBy::Agent { .. });
     if let Some(before) = before {
         if before.kind != new.kind {
             return bad(format!(
@@ -78,7 +79,7 @@ pub fn add_versions(
                 before.name
             ));
         }
-        let its_own = old.iter().all(|v| v.made_by == *by);
+        let its_own = !unknown && old.iter().all(|v| v.made_by == *by);
         if agent && !its_own && (&before.name, &before.about) != (&new.name, &new.about) {
             return Err(ProjectError::NotForAgents(
                 "change the name of a result that others worked on too, or what it is about",
@@ -119,7 +120,9 @@ pub fn add_versions(
     };
     for version in &mut signed.versions {
         version.made_by = by.clone();
-        version.made_at = now;
+        if !unknown {
+            version.made_at = now;
+        }
     }
     signed.versions.splice(0..0, old.iter().cloned());
     Ok((signed, old.len()))
@@ -148,7 +151,7 @@ pub fn sign(
 }
 
 /// Whether a tool could be taken for one of openform's own, also with a Cyrillic "o".
-fn looks_like_ours(tool: &Tool) -> bool {
+pub fn looks_like_ours(tool: &Tool) -> bool {
     let plain = |c: char| c == ' ' || c.is_ascii_graphic();
     !tool.name.chars().all(plain) || tool.name.to_lowercase().contains("openform")
 }
@@ -194,7 +197,16 @@ fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy, moved: bool) {
                     ChangedBy::User if evidence.get("supplied_by") == Some(&"openform".into()) => {
                         evidence.insert("supplied_by".into(), "user".into());
                     }
-                    ChangedBy::User | ChangedBy::Openform | ChangedBy::Outside => {}
+                    // Made in the files while an agent was at work, by whoever it was.
+                    ChangedBy::Outside => {
+                        evidence.insert("supplied_by".into(), "outside".into());
+                        evidence.remove("confirmed_by_user");
+                        // Only the user need not name one.
+                        if evidence.get("source").is_none_or(Json::is_null) {
+                            evidence.insert("source".into(), OUTSIDE.into());
+                        }
+                    }
+                    ChangedBy::User | ChangedBy::Openform => {}
                 }
             }
             for (name, value) in fields {
@@ -220,6 +232,8 @@ fn sign_all(new: &mut Json, old: &Json, by: &ChangedBy, moved: bool) {
 
 /// The source of a figure that the user gave without one.
 const MOVED: &str = "The user's figure, from before an agent changed what it describes";
+
+const OUTSIDE: &str = "None was given. It was changed in the files while an agent was at work";
 
 /// Fields that no figure beside them depends on. A new field counts as one that
 /// matters until it is added here, because the other way round nobody would notice.

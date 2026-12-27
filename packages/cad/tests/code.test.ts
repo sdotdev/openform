@@ -33,6 +33,21 @@ function main(cad, { width, holes }) {
 }`;
 const holes = (n: number) => n * Math.PI * 4 * 5;
 
+test("a shape has the colour that the code gave it, and none when it gave none", async () => {
+  const { opened } = await build(`function main(cad) {
+    const box = (x) => cad.makeBaseBox(1, 2, 3).translateX(x);
+    return [
+      { shape: box(0) }, { shape: box(5), colour: "#00ff00" }, { shape: box(9) }, { shape: box(12), colour: "#0000ff" },
+    ];
+  }`);
+  expect(opened.bodies.map((b) => [b.part, ...b.colours])).toEqual([
+    ["Part 1"],
+    ["Part 2", "#00ff00"],
+    ["Part 3"],
+    ["Part 4", "#0000ff"],
+  ]);
+});
+
 test("a part made by code is built, changed by one size and built again", async () => {
   const first = await build(PLATE);
   expect(first.sizes).toEqual([

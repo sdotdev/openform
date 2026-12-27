@@ -642,6 +642,24 @@ fn the_most_trusted_value_wins_then_the_newest() {
     );
 }
 
+/// Nobody knows who changed a file while an agent was at work.
+#[test]
+fn a_figure_from_outside_is_worth_what_an_agents_is() {
+    use Obtained::*;
+    for how in [Measured, Datasheet, Reference, Calculated, Sliced, Estimate] {
+        let trust = |by, confirmed| {
+            let mut figure = weight(by, how, "2026-12-27", 5.0);
+            let evidence = figure.evidence_mut().unwrap();
+            evidence.confirmed_by_user = confirmed;
+            evidence.trust()
+        };
+        let day = Some("2026-12-27".parse().unwrap());
+        assert_eq!(trust(Supplier::Outside, None), Trust::Estimate, "{how:?}");
+        let confirmed = trust(Supplier::Outside, day);
+        assert_eq!(confirmed, trust(Supplier::Agent, day), "{how:?}");
+    }
+}
+
 #[test]
 fn a_figure_never_stands_in_for_another_direction() {
     use openform_contracts::material::Direction::*;
