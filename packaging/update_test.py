@@ -111,16 +111,30 @@ def run_app(program, log):
     return lines
 
 
-def wait_for_installer():
-    """Until no installer, and no app it started again, has run for a while."""
+def wait_for_installer(program):
+    """Until no installer has run for a while, then closes the app it reopened.
+
+    In passive mode the installer starts openform again when it is done, without
+    this test's settings, so that copy would stay open for good.
+    """
     quiet_since = time.monotonic()
     end = quiet_since + 300
     while time.monotonic() - quiet_since < 15:
-        if any("openform" in (p.info["name"] or "").lower() for p in psutil.process_iter(["name"])):
+        names = [(p.info["name"] or "").lower() for p in psutil.process_iter(["name"])]
+        installers = [n for n in names if "openform" in n and n != program.name.lower()]
+        if installers:
             quiet_since = time.monotonic()
         if time.monotonic() > end:
-            raise SystemExit("the installer never finished")
+            raise SystemExit(f"the installer never finished: {installers}")
         time.sleep(1)
+    reopened = []
+    for process in psutil.process_iter(["exe"]):
+        # Only the copy this test installed, never another openform.
+        if process.info["exe"] and os.path.normcase(process.info["exe"]) == os.path.normcase(program):
+            process.kill()
+            reopened.append(process)
+    print(f"closed {len(reopened)} copy the installer reopened")
+    psutil.wait_procs(reopened, timeout=30)
 
 
 def refused(lines, why):
@@ -165,7 +179,7 @@ def main():
             if not any(line == f"{OLD} installing {NEW}" for line in lines):
                 raise SystemExit(f"the update did not start: {lines}")
             if S.SYSTEM == "windows":
-                wait_for_installer()
+                wait_for_installer(install.program)
             lines = run_app(install.program, log)
             if not lines or lines[-1] != f"{NEW} is current":
                 raise SystemExit(f"the app is not at {NEW} after updating: {lines}")
