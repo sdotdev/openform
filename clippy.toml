@@ -2,3 +2,13 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-print-in-tests = true
+
+# Everything that openform does to the computer goes through the gate
+# (docs/decisions/0010-gate.md). Tests and the two crates that do the work say so.
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "ask the gate, and start it with the permit" },
+  { path = "openform_processes::Launcher::start", reason = "ask the gate, and start it with the permit", allow-invalid = true },
+  { path = "std::net::TcpStream::connect", reason = "ask the gate for the host first" },
+  { path = "std::net::TcpStream::connect_timeout", reason = "ask the gate for the host first" },
+  { path = "std::net::UdpSocket::bind", reason = "ask the gate for the host first" },
+]

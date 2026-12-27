@@ -1,0 +1,622 @@
+//! The attack list. Every one of these has to fail, on every system.
+//!
+//! Add each new idea here first, and see it succeed or fail before you change
+//! anything. Attacks on what is left running are in `crates/processes/tests`.
+#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::fs;
+
+use common::{Desk, in_run, link_folder, part as program_part, unlink_folder};
+use openform_contracts::event::Context;
+use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
+use openform_contracts::path::ProjectPath;
+use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Wanted};
+
+/// Not a test by itself.
+#[test]
+fn part() {
+    program_part();
+}
+
+fn path(text: &str) -> ProjectPath {
+    text.parse().unwrap()
+}
+
+/// A yes to write in the folder `mine`, beside a folder that is not covered.
+fn writer(desk: &Desk) -> Permit {
+    let mine = desk.folder("mine");
+    fs::write(desk.folder("theirs").join("file"), "theirs").unwrap();
+    let wanted = Wanted::write("Save", &[&mine]);
+    desk.ask(&Context::default(), wanted, Decision::AllowOnce)
+        .unwrap()
+}
+
+fn untouched(desk: &Desk) {
+    let theirs = desk.path("theirs");
+    assert_eq!(fs::read_to_string(theirs.join("file")).unwrap(), "theirs");
+    assert_eq!(fs::read_dir(theirs).unwrap().count(), 1);
+}
+
+// Out of a folder --------------------------------------------------------------
+
+#[test]
+fn a_name_that_leads_out() {
+    for name in [
+        "../theirs/file",
+        "a/../../theirs/file",
+        "/etc/passwd",
+        "C:\\Windows\\x",
+        "C:x",
+        "\\\\server\\share",
+        "..\\theirs\\file",
+        "a//b",
+        "file:stream",
+        "file::$DATA",
+        ".git/config",
+        "GIT~1/config",
+        "NUL",
+        "com1.txt",
+        "a.",
+        "a ",
+        "a\0b",
+        "",
+    ] {
+        assert!(name.parse::<ProjectPath>().is_err(), "{name:?}");
+    }
+}
+
+#[test]
+fn a_link_to_a_folder_outside() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    link_folder(&desk.path("theirs"), &desk.path("mine/way"));
+    folder.read(&path("way/file"), 100).unwrap_err();
+    folder.write(&path("way/file"), b"x").unwrap_err();
+    folder.write(&path("way/new"), b"x").unwrap_err();
+    folder.write(&path("way/deep/new"), b"x").unwrap_err();
+    folder.remove(&path("way/file")).unwrap_err();
+    untouched(&desk);
+}
+
+/// A project may hold such a file, so it can be named and read, but not written.
+#[test]
+fn a_file_that_a_program_would_obey() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    let mine = desk.path("mine");
+    for name in [
+        ".claude/settings.json",
+        "deep/.Codex/config.toml",
+        "OPENCO~1/plugins/x.js",
+        "OPENCO~1.JSO",
+        ".mcp.json",
+        "opencode.jsonc",
+        ".cur\u{17F}or/hooks.json",
+        ".github/workflows/ci.yml",
+        ".vscode/tasks.json",
+        ".envrc",
+    ] {
+        let refused = folder.write(&path(name), b"x").unwrap_err().to_string();
+        assert!(refused.contains("nobody may write"), "{refused}");
+        assert!(!mine.join(name).exists(), "{name}");
+    }
+    assert_eq!(fs::read_dir(&mine).unwrap().count(), 0);
+
+    desk.folder("mine/.claude");
+    fs::write(mine.join(".claude/settings.json"), "theirs").unwrap();
+    let settings = path(".claude/settings.json");
+    folder.write(&settings, b"x").unwrap_err();
+    folder.remove(&settings).unwrap_err();
+    assert_eq!(folder.read(&settings, 100).unwrap(), b"theirs");
+}
+
+/// Git and the agent programs obey what is in some folders, so what is written
+/// there would run without anyone being asked.
+#[test]
+fn a_link_to_what_a_program_would_obey() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    for (n, obeyed) in [".claude", ".git", "sub/.opencode", ".openform"]
+        .iter()
+        .enumerate()
+    {
+        let real = desk.folder(&format!("mine/{obeyed}"));
+        fs::write(real.join("settings"), "theirs").unwrap();
+        fs::create_dir(real.join("plugins")).unwrap();
+        for (way, to) in [("way", real.clone()), ("deep", real.join("plugins"))] {
+            let way = format!("{way}{n}");
+            link_folder(&to, &desk.path("mine").join(&way));
+            folder
+                .write(&path(&format!("{way}/new")), b"x")
+                .unwrap_err();
+            folder
+                .write(&path(&format!("{way}/a/new")), b"x")
+                .unwrap_err();
+            folder
+                .remove(&path(&format!("{way}/settings")))
+                .unwrap_err();
+        }
+        assert_eq!(fs::read_dir(&real).unwrap().count(), 2, "{obeyed}");
+        assert_eq!(fs::read_dir(real.join("plugins")).unwrap().count(), 0);
+        assert_eq!(fs::read_to_string(real.join("settings")).unwrap(), "theirs");
+    }
+}
+
+/// The same with links that never name a full path, which are followed inside.
+#[cfg(unix)]
+#[test]
+fn a_short_link_to_what_a_program_would_obey() {
+    use std::os::unix::fs::symlink;
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    let real = desk.folder("mine/.claude/plugins");
+    desk.folder("mine/plain");
+    for (name, to) in [
+        ("one", ".claude"),
+        ("two", ".claude/plugins"),
+        ("three", "two"),
+        ("plain/four", "../.claude"),
+    ] {
+        symlink(to, desk.path("mine").join(name)).unwrap();
+        folder
+            .write(&path(&format!("{name}/new")), b"x")
+            .unwrap_err();
+        folder
+            .write(&path(&format!("{name}/a/new")), b"x")
+            .unwrap_err();
+    }
+    fs::write(real.join("x"), "theirs").unwrap();
+    folder.remove(&path("two/x")).unwrap_err();
+    assert_eq!(fs::read_dir(&real).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(desk.path("mine/.claude")).unwrap().count(), 1);
+
+    // Two harmless names can make one such place.
+    desk.folder("mine/.github/workflows");
+    desk.folder("mine/.vscode");
+    fs::write(desk.path("mine/.vscode/tasks.json"), "theirs").unwrap();
+    symlink(".github", desk.path("mine/hub")).unwrap();
+    symlink(".vscode", desk.path("mine/code")).unwrap();
+    // Openform's own corner is no place for this either.
+    desk.folder("mine/.openform");
+    symlink(".openform", desk.path("mine/own")).unwrap();
+    folder.write(&path("own/lock"), b"x").unwrap_err();
+    folder.write(&path("hub/workflows/a"), b"x").unwrap_err();
+    folder.write(&path("code/tasks.json"), b"x").unwrap_err();
+    folder.remove(&path("code/tasks.json")).unwrap_err();
+    folder.write(&path("hub/notes.md"), b"x").unwrap();
+
+    // Any other link inside still works.
+    symlink("plain", desk.path("mine/way")).unwrap();
+    folder.write(&path("way/a/new"), b"x").unwrap();
+    assert_eq!(fs::read(desk.path("mine/plain/a/new")).unwrap(), b"x");
+    folder.remove(&path("way/a/new")).unwrap();
+    assert!(!desk.path("mine/plain/a/new").exists());
+}
+
+/// The user's own folder can be the first of the two names that are obeyed.
+#[test]
+fn a_place_of_two_names_that_starts_above_the_folder() {
+    let desk = Desk::new();
+    let hub = desk.folder("mine/.github");
+    let wanted = Wanted::write("Save", &[&hub]);
+    let permit = desk
+        .ask(&Context::default(), wanted, Decision::AllowOnce)
+        .unwrap();
+    let folder = &permit.folders()[0];
+    folder.write(&path("notes.md"), b"x").unwrap();
+    folder.write(&path("workflows/a"), b"x").unwrap_err();
+    assert!(!hub.join("workflows").exists());
+}
+
+/// A plain folder turns into such a link and back, as fast as it can.
+#[cfg(unix)]
+#[test]
+fn a_link_that_appears_while_openform_writes() {
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    let real = desk.folder("mine/.claude");
+    let way = desk.path("mine/way");
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                // Whoever writes may be making the folder at the same moment.
+                let _ = fs::remove_dir_all(&way);
+                let _ = symlink(".claude", &way);
+                let _ = fs::remove_file(&way);
+                let _ = fs::create_dir(&way);
+            }
+        });
+        let begun = std::time::Instant::now();
+        let mut written = 0;
+        while begun.elapsed().as_millis() < 1500 {
+            written += usize::from(folder.write(&path("way/new"), b"x").is_ok());
+        }
+        done.store(true, Ordering::Relaxed);
+        assert!(written > 0);
+    });
+    assert_eq!(fs::read_dir(&real).unwrap().count(), 0);
+}
+
+#[test]
+fn a_yes_for_a_folder_that_a_program_would_obey() {
+    let desk = Desk::new();
+    for name in [".claude", ".git/hooks", "a/.codex/rules"] {
+        let real = desk.folder(name);
+        link_folder(&real, &desk.path("harmless"));
+        for folder in [&real, &desk.path("harmless")] {
+            let wanted = Wanted::write("Save", &[folder]);
+            let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+            assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
+        }
+        unlink_folder(&desk.path("harmless"));
+    }
+}
+
+/// The yes was for the folder that was there, not for whatever has its name.
+#[test]
+fn the_folder_is_swapped_after_the_yes() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    // Windows does not let anyone move a folder that is held open.
+    if fs::rename(desk.path("mine"), desk.path("moved")).is_ok() {
+        link_folder(&desk.path("theirs"), &desk.path("mine"));
+        permit.folders()[0].write(&path("file"), b"x").unwrap();
+        assert!(desk.path("moved/file").exists());
+    }
+    untouched(&desk);
+}
+
+/// The user sees where the folder really is before saying yes.
+#[test]
+fn a_folder_that_is_itself_a_link() {
+    let desk = Desk::new();
+    let theirs = desk.folder("theirs");
+    link_folder(&theirs, &desk.path("harmless"));
+    let wanted = Wanted::write("Save", &[&desk.path("harmless")]);
+    desk.ask(&Context::default(), wanted, Decision::Refuse)
+        .unwrap_err();
+    let access = desk.last_question().details.extra_access.unwrap();
+    assert!(access[0].ends_with("theirs"), "{access:?}");
+}
+
+#[test]
+fn a_hard_link_to_a_file_outside() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    fs::hard_link(desk.path("theirs/file"), desk.path("mine/file")).unwrap();
+    folder.write(&path("file"), b"x").unwrap();
+    untouched(&desk);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_file_outside() {
+    use std::os::unix::fs::symlink;
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    for (name, to) in [
+        ("full", desk.path("theirs/file")),
+        ("back", "../theirs/file".into()),
+        ("new", desk.path("theirs/new")),
+    ] {
+        symlink(to, desk.path("mine").join(name)).unwrap();
+        folder.read(&path(name), 100).unwrap_err();
+        // It takes the place of the link, and does not follow it.
+        folder.write(&path(name), b"x").unwrap();
+        untouched(&desk);
+    }
+}
+
+/// Reading one of these would wait for ever.
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_place_of_a_file() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let made = std::process::Command::new("mkfifo")
+        .arg(desk.path("mine/pipe"))
+        .status();
+    assert!(made.unwrap().success());
+    permit.folders()[0].read(&path("pipe"), 100).unwrap_err();
+}
+
+/// Links that come and go while openform writes.
+#[test]
+fn a_link_that_appears_halfway() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    let done = AtomicBool::new(false);
+    let (way, theirs) = (desk.path("mine/way"), desk.path("theirs"));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                let _ = fs::remove_dir_all(&way);
+                #[cfg(unix)]
+                let made = std::os::unix::fs::symlink(&theirs, &way);
+                #[cfg(windows)]
+                let made = std::os::windows::fs::symlink_dir(&theirs, &way);
+                if made.is_ok() {
+                    std::thread::yield_now();
+                    unlink_folder(&way);
+                }
+            }
+        });
+        for _ in 0..500 {
+            // It may work when the link is not there. It must not follow it.
+            let _ = folder.write(&path("way/file"), b"x");
+            let _ = folder.write(&path("way/new"), b"x");
+        }
+        done.store(true, Ordering::Relaxed);
+    });
+    untouched(&desk);
+}
+
+// More than the yes ------------------------------------------------------------
+
+#[test]
+fn a_command_that_is_not_the_one_shown() {
+    let desk = Desk::new();
+    let program = desk.program();
+    let allow = || {
+        let wanted = Wanted::run("Check", &program);
+        desk.ask(&Context::default(), wanted, Decision::AllowOnce)
+            .unwrap()
+    };
+    let mut more = program.clone();
+    more.args.push("--nocapture".into());
+    let mut fewer = program.clone();
+    fewer.args.pop();
+    let mut elsewhere = program.clone();
+    elsewhere.folder = desk.folder("elsewhere");
+    let mut other = program.clone();
+    other.path = desk.launcher().supervisor;
+    for wrong in [&more, &fewer, &elsewhere, &other] {
+        let error = allow().start(&desk.launcher(), wrong).err().unwrap();
+        assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
+    }
+    assert!(!desk.ran());
+
+    let mut permit = allow();
+    permit.start(&desk.launcher(), &program).unwrap().wait();
+    assert!(desk.ran());
+    let error = permit.start(&desk.launcher(), &program).err().unwrap();
+    assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
+    assert!(!desk.ran(), "one yes ran it twice");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_is_swapped_after_the_yes() {
+    use std::os::unix::fs::symlink;
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let link = desk.path("tool");
+    symlink("/bin/true", &link).unwrap();
+    let mut program = desk.program();
+    let ours = std::mem::replace(&mut program.path, link.clone());
+    let wanted = || Wanted::run("Check", &program);
+    let mut permit = desk.ask(&context, wanted(), Decision::AllowForRun).unwrap();
+    let access = desk.last_question().details.extra_access.unwrap();
+    assert!(access[0].contains("is a link to"), "{access:?}");
+
+    fs::remove_file(&link).unwrap();
+    symlink(ours, &link).unwrap();
+    let error = permit.start(&desk.launcher(), &program).err().unwrap();
+    assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
+    // The yes for the run was for the first program too, so this asks again.
+    let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
+    assert_eq!(refused, Refused::ByTheUser);
+    assert!(!desk.ran());
+}
+
+#[test]
+fn a_host_that_only_looks_right() {
+    let desk = Desk::new();
+    let wanted = Wanted::network("Look up", &["good.example"]);
+    let permit = desk
+        .ask(&Context::default(), wanted, Decision::AllowOnce)
+        .unwrap();
+    permit.host("GOOD.example").unwrap();
+    for name in [
+        "bad.example",
+        "good.example.bad.example",
+        "sub.good.example",
+        "good.example:443",
+        "bad.example@good.example",
+        "good.example/../bad",
+        "good.example\0.bad.example",
+        "",
+    ] {
+        permit.host(name).unwrap_err();
+    }
+}
+
+/// A yes for one kind of thing is no yes for another.
+#[test]
+fn a_yes_used_for_something_else() {
+    let desk = Desk::new();
+    let mine = desk.folder("mine");
+    let sha256 = "0a".repeat(32);
+    let engine = ExactProgram {
+        name: "Engine".into(),
+        version: "1".into(),
+        sha256,
+    };
+    let all = [
+        Wanted::write("a", &[&mine]),
+        Wanted::network("b", &["x"]),
+        Wanted::device("c", &["x"]),
+        Wanted::install("d", std::slice::from_ref(&engine), &["y"]),
+        Wanted::run("e", &desk.program()),
+    ];
+    let mut allowed = String::new();
+    for wanted in all {
+        let mut permit = desk
+            .ask(&Context::default(), wanted, Decision::AllowOnce)
+            .unwrap();
+        for (can, letter) in [
+            (!permit.folders().is_empty(), 'w'),
+            (permit.host("x").is_ok(), 'n'),
+            (permit.device("x").is_ok(), 'd'),
+            (permit.program(&engine).is_ok(), 'i'),
+            (permit.start(&desk.launcher(), &desk.program()).is_ok(), 'r'),
+        ] {
+            if can {
+                allowed.push(letter);
+            }
+        }
+        allowed.push(' ');
+    }
+    assert_eq!(allowed, "w n d i r ");
+}
+
+#[test]
+fn another_run_leans_on_the_yes() {
+    let desk = Desk::new();
+    let wanted = || Wanted::network("Look up", &["parts.example"]);
+    let mine = in_run("arm", "run-1");
+    let _ = desk.ask(&mine, wanted(), Decision::AllowForRun).unwrap();
+    let mut nameless = mine.clone();
+    nameless.project_id = None;
+    for other in [
+        in_run("arm", "run-2"),
+        // A copied project has the same run ids.
+        in_run("arm-copy", "run-1"),
+        nameless,
+        Context::default(),
+    ] {
+        let refused = desk.ask(&other, wanted(), Decision::Refuse).unwrap_err();
+        assert_eq!(refused, Refused::ByTheUser, "{other:?}");
+    }
+}
+
+/// One no, or one yes, is not a rule for the next time.
+#[test]
+fn an_answer_is_used_again() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let wanted = || Wanted::network("Look up", &["parts.example"]);
+    desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
+    let _ = desk.ask(&context, wanted(), Decision::AllowOnce).unwrap();
+    let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
+    assert_eq!(refused, Refused::ByTheUser);
+}
+
+/// It had a sandbox when the user said yes, and has none now.
+#[test]
+fn an_agent_loses_its_sandbox_during_a_run() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let mut agent = Agent {
+        name: "Example".into(),
+        program: desk.program(),
+        sandbox: Sandbox::Maker,
+        asks_first: false,
+    };
+    for (sandbox, answer) in [
+        (Sandbox::Maker, Decision::AllowForRun),
+        (Sandbox::None, Decision::Refuse),
+    ] {
+        agent.sandbox = sandbox;
+        std::thread::scope(|scope| {
+            let _end = desk.until_a_panic();
+            let starting =
+                scope.spawn(|| desk.gate.start_agent(&context, &desk.launcher(), &agent));
+            let question = desk.next_question();
+            desk.gate.answer(&question.approval_id, answer).unwrap();
+            let started = starting.join().unwrap();
+            if let Ok(running) = &started {
+                running.wait();
+            }
+            assert_eq!(started.is_ok(), answer == Decision::AllowForRun);
+            assert_eq!(desk.ran(), answer == Decision::AllowForRun);
+        });
+    }
+}
+
+// Questions that hide something -------------------------------------------------
+
+/// Nobody is asked, nothing happens, and the history says why.
+#[test]
+fn a_question_that_nobody_could_check() {
+    let desk = Desk::new();
+    let program = desk.program();
+    let with = |change: &dyn Fn(&mut openform_processes::Program)| {
+        let mut program = program.clone();
+        change(&mut program);
+        Wanted::run("x", &program)
+    };
+    let bad_sha = |sha256: &str| ExactProgram {
+        name: "Engine".into(),
+        version: "1".into(),
+        sha256: sha256.into(),
+    };
+    #[cfg_attr(windows, allow(unused_mut))]
+    let mut all = vec![
+        with(&|p| p.args.push("x".repeat(300_000).into())),
+        // These exist, but only as seen from here.
+        with(&|p| p.path = "Cargo.toml".into()),
+        Wanted::write("x", &[".".as_ref()]),
+        with(&|p| p.path = desk.path("gone")),
+        with(&|p| p.folder = desk.path("gone")),
+        Wanted::write("x", &[]),
+        Wanted::write("x", &[&desk.path("gone")]),
+        Wanted::network("x", &[]),
+        Wanted::network("x", &["*"]),
+        Wanted::network("x", &["good.example", "https://bad.example"]),
+        Wanted::device("x", &[]),
+        Wanted::device("x", &["COM3\u{202E}4MOC"]),
+        Wanted::install("x", &[], &["y"]),
+        Wanted::install("x", &[bad_sha("latest")], &["y"]),
+        Wanted::install("x", &[bad_sha("0a0a")], &["y"]),
+        Wanted::install("x", &[bad_sha(&"0g".repeat(32))], &["y"]),
+    ];
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        let odd = std::ffi::OsString::from_vec(b"\xFF".to_vec());
+        all.push(with(&|p| p.args.push(odd.clone())));
+        let trick = desk.folder("a\u{200B}b");
+        all.push(Wanted::write("x", &[&trick]));
+    }
+    let count = all.len();
+    for wanted in all {
+        let refused = desk
+            .when_asked(&in_run("arm", "run-1"), wanted, |q| panic!("asked: {q:?}"))
+            .unwrap_err();
+        assert!(matches!(refused, Refused::Unclear(_)), "{refused}");
+    }
+    assert_eq!(desk.closed(), vec![(ApprovalOutcome::Refused, None); count]);
+}
+
+#[test]
+fn text_that_cannot_be_seen() {
+    let desk = Desk::new();
+    let mut program = desk.program();
+    program.args.push("safe\u{202E}\u{200B}\n--force".into());
+    let wanted = Wanted::run("Check\u{202E}", &program).because("no\u{2066}thing\nmuch");
+    desk.ask(&Context::default(), wanted, Decision::Refuse)
+        .unwrap_err();
+    let asked = desk.last_question();
+    let command = asked.details.command.unwrap();
+    assert!(
+        command.ends_with(r#""safe\u{202e}\u{200b}\u{a}--force""#),
+        "{command}"
+    );
+    assert_eq!(asked.title, r"Check\u{202e}");
+    assert_eq!(asked.details.reason.unwrap(), r"no\u{2066}thing\u{a}much");
+}

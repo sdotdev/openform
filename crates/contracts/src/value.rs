@@ -228,7 +228,9 @@ pub enum BadValue {
     BadInertia,
     #[error("an unknown value must say why it is unknown")]
     NoReason,
-    #[error("a value that the user did not supply must name its source")]
+    #[error(
+        "a figure from an agent or from openform must name its source, also when it takes the place of a figure of the user's that has none. Say where the new one comes from"
+    )]
     NoSource,
 }
 
