@@ -26,18 +26,18 @@ export function readNamedParts(bytes) {
     const { returnValue, anAttribute } = l.FindAttribute(oc.TDataStd_Name.GetID());
     return returnValue ? new oc.TCollection_AsciiString(anAttribute.Get(), 0).ToCString() : null;
   };
-  const walk = (label) => {
+  const walk = (label, place) => { // place: where the assembly holding this label sits
     const kids = new oc.NCollection_Sequence_TDF_Label();
     if (T.GetComponents(label, kids, false)) {
       for (let i = 1; i <= kids.Length(); i++) {
         const ref = new oc.TDF_Label(), kid = kids.Value(i);
-        if (T.GetReferredShape(kid, ref) && T.IsAssembly(ref)) walk(ref);
-        else out.push({ name: nameOf(kid), shape: cast(T.GetShape(kid)) });
+        if (T.GetReferredShape(kid, ref) && T.IsAssembly(ref)) walk(ref, place.Multiplied(T.GetLocation(kid)));
+        else out.push({ name: nameOf(kid), shape: cast(T.GetShape(kid).Moved(place, false)) });
       }
-    } else out.push({ name: nameOf(label), shape: cast(T.GetShape(label)) });
+    } else out.push({ name: nameOf(label), shape: cast(T.GetShape(label).Moved(place, false)) });
   };
   const roots = new oc.NCollection_Sequence_TDF_Label();
   oc.XCAFDoc_DocumentTool.ShapeTool(doc.Main()).GetFreeShapes(roots);
-  for (let i = 1; i <= roots.Length(); i++) walk(roots.Value(i));
+  for (let i = 1; i <= roots.Length(); i++) walk(roots.Value(i), new oc.TopLoc_Location());
   return out;
 }

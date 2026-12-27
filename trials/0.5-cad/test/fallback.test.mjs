@@ -31,3 +31,11 @@ test("part names and positions are read from an assembly", () => {
   const body = parts.find((p) => p.name === "servo_body").shape;
   nearSize(body.boundingBox.center, [30, 0, 0]);
 });
+
+test("parts inside a moved and turned sub-assembly keep their real positions", () => {
+  const parts = readNamedParts(fixture("assembly-nested.step"));
+  assert.equal(parts.length, 2);
+  const at = parts.map((p) => p.shape.boundingBox.center.map((v) => Math.round(v * 1e6) / 1e6 + 0)).sort((a, b) => a[1] - b[1]);
+  nearSize(at[0], [0, -40, 0]);
+  nearSize(at[1], [10, 50, 0]);
+});
