@@ -27,7 +27,7 @@ const MapContext = createContext<Shared | null>(null);
 const useShared = () => useContext(MapContext)!;
 
 type AgentNode = Node<{ agentId: string }, "agent">;
-type LinkEdge = Edge<{ from: Place; to: Place; via: Place; kind: "task" | "handoff" | "wait"; fresh: boolean; quiet: boolean; label?: string; agent: string }, "link">;
+type LinkEdge = Edge<{ from: Place; to: Place; via: Place; kind: "report" | "task" | "handoff" | "wait"; path?: string; fresh: boolean; quiet: boolean; label?: string; agent: string }, "link">;
 
 /** How far the drawn body reaches from its centre, so lines stop at its edge. */
 const BODY_Y = -34;
@@ -83,13 +83,20 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
       const [s, t] = [crew.agents.get(source), crew.agents.get(target)];
       if (!p || !q || !s || !t || source === target) return;
       const [a, b] = [{ x: p.x, y: p.y + BODY_Y }, { x: q.x, y: q.y + BODY_Y }];
-      const via = d.kind === "task" ? middle(a, b) : control(a, b, open, d.kind === "wait" ? 0.5 : 0.28);
+      const via = d.kind === "task" || d.kind === "report" ? middle(a, b) : control(a, b, open, d.kind === "wait" ? 0.5 : 0.28);
       out.push({ id, source, target, type: "link", focusable: false, data: { ...d, via, from: towards(a, via, reach(s.tier) + 4), to: towards(b, via, reach(t.tier) + 8) } });
     };
     for (const a of crew.agents.values()) {
-      if (a.task) add(`task-${a.id}`, a.task.from, a.id, { kind: "task", fresh: false, quiet: a.status === "done", agent: a.task.from });
+      // Who reports to whom is always shown. The line is stronger while there is work on it.
+      const boss = a.reportsTo ? crew.agents.get(a.reportsTo) : undefined;
+      const given = !!a.task && a.task.from === boss?.id;
+      if (boss) {
+        const path = reportPath(places.get(boss.id)!, places.get(a.id)!, reach(boss.tier), reach(a.tier), a.tier === "helper");
+        add(`report-${a.id}`, boss.id, a.id, { kind: given ? "task" : "report", path, fresh: false, quiet: a.status === "done", agent: boss.id });
+      }
+      if (a.task && !given) add(`task-${a.id}`, a.task.from, a.id, { kind: "task", fresh: false, quiet: a.status === "done", agent: a.task.from });
       if (a.status === "blocked" || a.status === "queued")
-        for (const w of a.task?.waitsFor ?? []) if (!crew.handoffs.some((h) => h.from === w && h.to === a.id)) add(`wait-${a.id}-${w}`, w, a.id, { kind: "wait", fresh: false, quiet: false, agent: w });
+        for (const w of a.task?.waitsFor ?? []) add(`wait-${a.id}-${w}`, w, a.id, { kind: "wait", fresh: false, quiet: false, agent: w });
     }
     // One line per pair, showing the newest thing that was handed over.
     const newest = new Map(crew.handoffs.map((h) => [`${h.from}>${h.to}`, h]));
@@ -207,6 +214,24 @@ const towards = (p: Place, q: Place, r: number) => {
   const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
   return { x: p.x + ((q.x - p.x) / d) * r, y: p.y + ((q.y - p.y) / d) * r };
 };
+/** One unbroken line from an agent to someone who reports to it, clear of the words under each. */
+function reportPath(p: Place, h: Place, rp: number, rh: number, helper: boolean): string {
+  const [dx, dy] = [h.x - p.x, h.y - p.y];
+  const [py, hy] = [p.y + BODY_Y, h.y + BODY_Y];
+  const side = dx < 0 ? -1 : 1;
+  if (dy > NODE.height * 0.9 && Math.abs(dx) < 12) return `M${p.x} ${p.y + NODE.height / 2 - 4}L${h.x} ${hy - rh - 6}`;
+  // Just below: around the outside of the words, into the side.
+  if (dy > NODE.height * 0.9 && Math.abs(dx) < 100) {
+    const out = Math.max(p.x * side, h.x * side) * side + side * 92;
+    return `M${p.x + side * (rp + 4)} ${py}C${out} ${py} ${out} ${hy} ${h.x + side * (rh + 4)} ${hy}`;
+  }
+  // A second helper further out: across, then down.
+  if (helper && dy > NODE.height * 0.9 && Math.abs(dx) < 260) return `M${p.x + side * (rp + 4)} ${py}C${h.x} ${py} ${h.x} ${py + 20} ${h.x} ${hy - rh - 6}`;
+  const [a, b] = [{ x: p.x, y: py }, { x: h.x, y: hy }];
+  const [from, to] = [towards(a, b, rp + 4), towards(b, a, rh + 8)];
+  return `M${from.x} ${from.y}L${to.x} ${to.y}`;
+}
+
 /** Bends a line into the open middle, and below the lead's name when it would cross it. */
 function control(a: Place, b: Place, open: Place, pull: number): Place {
   const m = middle(a, b);
@@ -219,14 +244,14 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
   const s = useShared();
   if (!data) return null;
   const { from, to, via: c, kind, fresh, quiet, label, agent } = data;
-  const path = `M${from.x} ${from.y}Q${c.x} ${c.y} ${to.x} ${to.y}`;
+  const path = data.path ?? `M${from.x} ${from.y}Q${c.x} ${c.y} ${to.x} ${to.y}`;
   const at = { x: from.x * 0.25 + c.x * 0.5 + to.x * 0.25, y: from.y * 0.25 + c.y * 0.5 + to.y * 0.25 };
   const angle = Math.atan2(to.y - c.y, to.x - c.x) * (180 / Math.PI);
   const discipline = s.crew.agents.get(agent)?.discipline;
   return (
     <g className="crew-link" data-kind={kind} data-fresh={fresh} data-quiet={quiet} data-discipline={discipline}>
       <BaseEdge id={id} path={path} />
-      {kind !== "task" && <path className="crew-link-head" d="M0 0L-10 -5.5L-7.5 0L-10 5.5Z" transform={`translate(${to.x} ${to.y}) rotate(${angle})`} />}
+      {(kind === "handoff" || kind === "wait") && <path className="crew-link-head" d="M0 0L-10 -5.5L-7.5 0L-10 5.5Z" transform={`translate(${to.x} ${to.y}) rotate(${angle})`} />}
       {label && fresh && (
         <EdgeLabelRenderer>
           <span

@@ -67,6 +67,7 @@
 .crew-link path { fill: none; }
 .crew-link .react-flow__edge-path { stroke: var(--border); stroke-width: 1.5; }
 .crew-link[data-kind="task"][data-quiet="false"] .react-flow__edge-path { stroke: color-mix(in oklab, var(--muted-foreground) 55%, var(--background)); }
+.crew-link[data-kind="report"] .react-flow__edge-path, .crew-link[data-kind="task"][data-quiet="true"] .react-flow__edge-path { stroke: color-mix(in oklab, var(--muted-foreground) 32%, var(--background)); }
 .crew-link[data-kind="handoff"] .react-flow__edge-path { stroke: var(--agent); stroke-width: 2.5; }
 .crew-link[data-kind="handoff"][data-quiet="true"] { opacity: .5; }
 .crew-link[data-kind="handoff"][data-quiet="true"] .react-flow__edge-path { stroke-width: 1.75; }

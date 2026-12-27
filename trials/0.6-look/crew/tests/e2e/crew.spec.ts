@@ -52,6 +52,28 @@ test("arrow keys walk the map and the details follow", async ({ page }) => {
   await expect(page.locator('[data-agent="lead"]')).toBeFocused();
 });
 
+test("everyone has one unbroken line to whoever they report to", async ({ page }) => {
+  for (const at of ["working", "approval", "fixed"]) {
+    await open(page, `/?at=${at}#map`);
+    const lines = await page.evaluate(() => {
+      const words = [...document.querySelectorAll(".crew-node-name, .crew-node-doing")].map((e) => e.getBoundingClientRect());
+      return [...document.querySelectorAll<SVGPathElement>('.crew-link:is([data-kind="report"], [data-kind="task"]) .react-flow__edge-path')].map((p) => {
+        const [m, n] = [p.getScreenCTM()!, p.getTotalLength()];
+        const hidden = Array.from({ length: 60 }, (_, i) => p.getPointAtLength((n * i) / 59).matrixTransform(m)).filter((q) => words.some((w) => q.x > w.left && q.x < w.right && q.y > w.top && q.y < w.bottom)).length;
+        return `${p.id} ${hidden}`;
+      });
+    });
+    expect(lines.sort()).toEqual(["mech", "fw", "elec", "brand", "test", "cad", "sweep"].map((a) => `report-${a} 0`).sort());
+    await page.goto("about:blank");
+  }
+});
+
+test("a wait is drawn even after an earlier handoff between the same two", async ({ page }) => {
+  await open(page, "/?at=handoff#map");
+  await expect(page.locator('.crew-link[data-kind="wait"] .react-flow__edge-path')).toHaveAttribute("id", "wait-test-fw");
+  await expect(page.locator('[id="handoff-fw>test"]')).toHaveCount(1);
+});
+
 test("nothing moves and no frames are asked for between events", async ({ page }) => {
   await page.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window);

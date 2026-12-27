@@ -196,6 +196,8 @@ export function applyEvent(crew: Crew, e: CrewEvent): Crew {
   const next = { ...base };
   switch (e.kind) {
     case "task.assigned":
+      // The last result belongs to the task before.
+      a.lastTool = undefined;
       a.task = {
         id: e.task_id ?? e.event_id,
         title: e.payload.title,

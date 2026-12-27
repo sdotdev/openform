@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, emptyCrew, replay, type CrewEvent } from "../src/events.ts";
+import { activityOf, applyEvent, emptyCrew, replay, type CrewEvent } from "../src/events.ts";
 import { arm, clashAngle, clearance } from "../demo/arm-geometry.ts";
 import { moments, poseAt, sampleEvents } from "../demo/sample-events.ts";
 
@@ -30,6 +30,14 @@ describe("the crew follows its events", () => {
   it("asks for the person until the answer event arrives", () => {
     expect(upTo(moments.approval).agents.get("mech")!.status).toBe("waiting");
     expect(upTo(moments.approval + 1).agents.get("mech")!.status).toBe("working");
+  });
+  it("does not show an old result on a new task", () => {
+    const done = upTo(sampleEvents.length - 1);
+    const next = [
+      make({ event_id: "n1", sequence: 1000, agent_id: "elec", task_id: "t2", kind: "task.assigned", payload: { title: "Review the new part", from: "lead" } }),
+      make({ event_id: "n2", sequence: 1001, agent_id: "elec", task_id: "t2", kind: "task.state", payload: { state: "accepted" } }),
+    ].reduce(applyEvent, done);
+    expect(activityOf(next.agents.get("elec")!, String)).toBe("Review the new part");
   });
   it("ends an old message after eight seconds of event time", () => {
     const said = sampleEvents.find((e) => e.kind === "message.public")!;
