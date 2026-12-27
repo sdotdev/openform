@@ -313,8 +313,9 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 4.4 | CAD studio | CAD | Select, resize, section, explode, check fit and export |
 | 4.5 | Product and research | Product and brand studio | Requirements link to tasks, tests and dated sources |
 | 4.6 | Brand and packaging | Product and brand studio | Logo, icons and box outline export as editable files at true size |
-| 4.7 | Sourcing and assembly | Product and brand studio | Dated prices, alternatives and step-by-step build guide |
+| 4.7 | [Buying the parts](briefs/buying.md) and building it | Product and brand studio | A personal project shows where to buy each part, with a link and a dated price, a total that openform adds up itself, alternatives, and a step-by-step build guide |
 | 4.8 | Test lab | Test engineer | Every result shows its command, version, time and log |
+| 4.9 | [Costs of making it to sell](briefs/buying.md) | Product and brand studio | The cost for one is shown at each batch size, with price steps, minimum orders, tooling, assembly and what is still unknown |
 | 5.1 | Context One controller | Electronics, CAD, Software studio | Firmware, case, companion app and wiring share one set of sizes and pins |
 | 5.2 | Habit app | Software studio, Brand | Built, tested and exported without fetching any hardware engine |
 | 5.3 | Real against twin | Living twin | Readings from the real board appear beside the simulated ones |
