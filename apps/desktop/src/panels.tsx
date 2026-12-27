@@ -7,6 +7,7 @@ import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { DockContext, ToPlan } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { taskStateText } from "./words";
@@ -236,7 +237,13 @@ function TasksPanel() {
   return (
     <Panel id="tasks" title="Tasks">
       {tasks.length === 0 ? (
-        <Empty>No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.</Empty>
+        <>
+          <Empty>
+            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
+            what the product must be.
+          </Empty>
+          <ToPlan />
+        </>
       ) : (
         <ul className="divide-y">
           {tasks.map((task) => (
@@ -327,7 +334,9 @@ export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]
 
 const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
   <WhenVisible api={props.api}>
-    <View />
+    <DockContext.Provider value={props.containerApi}>
+      <View />
+    </DockContext.Provider>
   </WhenVisible>
 );
 
