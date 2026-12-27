@@ -32,6 +32,9 @@ importers:
       '@openform/crew':
         specifier: workspace:*
         version: link:../../packages/crew
+      '@openform/materials':
+        specifier: workspace:*
+        version: link:../../packages/materials
       '@openform/twin':
         specifier: workspace:*
         version: link:../../packages/twin

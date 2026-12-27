@@ -127,6 +127,29 @@ test("the view is drawn again after the graphics are taken away and given back",
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
 });
 
+test("pieces that touch are tinted and named, and nothing is while they are apart", async ({ page }) => {
+  await open(page, { firmware: true });
+  // A lid so deep that the arm starts inside it.
+  await page.evaluate(
+    (shapes) => Object.assign((window as unknown as { openformSupply: object }).openformSupply, { shapes }),
+    { arm: box(120, 12, 16, [60, 0, 0]), lid: box(100, 60, 70, [50, 2, 0]) },
+  );
+  await tab(page, "3D");
+  await tab(page, "Run");
+  await expect(page.getByText(/ touches /)).toHaveCount(0);
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
+  await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
+  // Once the run is over its worker has ended, so Reset goes back to the records,
+  // where nothing has been checked for contact.
+  await page.getByLabel("Speed").selectOption("4");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
+  await expect(page.locator("#panel-view3d").getByText(/ touches /)).toHaveCount(0);
+});
+
 test("a run starts, pauses, steps, resets and changes speed by keyboard", async ({ page }) => {
   const problems = await open(page, { firmware: true, shapes: true });
   await tab(page, "Run");
