@@ -155,16 +155,6 @@ impl Job {
     /// One that is ended that way stays in the list until it is over.
     fn end(&self) -> Rest {
         let end = Instant::now() + FORCE;
-        if crate::OLD.load(std::sync::atomic::Ordering::Relaxed) {
-            loop {
-                self.terminate();
-                match self.members() {
-                    Ok(left) if left.is_empty() => return Rest::Gone,
-                    left if Instant::now() > end => return Rest::Left(left.unwrap_or_default()),
-                    _ => std::thread::sleep(Duration::from_millis(10)),
-                }
-            }
-        }
         // Two at once would each see what the other had begun.
         let _alone = self.ending.lock().unwrap_or_else(PoisonError::into_inner);
         // What is already there may go on, and nothing can be added. Without this it

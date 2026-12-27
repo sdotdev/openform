@@ -646,29 +646,3 @@ fn a_programs_output_arrives_whole() {
     assert!(text.contains("test part ... ok"), "{text}");
     assert_eq!(running.wait().code, Some(0));
 }
-
-/// For one run only.
-#[cfg(windows)]
-#[test]
-fn proof_for_windows() {
-    let round = || {
-        let dir = TempDir::new().unwrap();
-        let running = start(dir.path(), "multiplies");
-        wait_for_ticks(dir.path());
-        let ended = running.stop();
-        let before = ticks(dir.path());
-        sleep(Duration::from_millis(500));
-        assert_eq!(ended.rest, Rest::Gone);
-        ticks(dir.path()) != before
-    };
-    let mut failed = [0, 0];
-    for n in 0..60 {
-        let old = n % 2 == 0;
-        openform_processes::OLD.store(old, std::sync::atomic::Ordering::Relaxed);
-        failed[usize::from(!old)] += usize::from(round());
-    }
-    panic!(
-        "PROOF: multiplies, 30 runs each: {} failed before, {} after",
-        failed[0], failed[1]
-    );
-}
