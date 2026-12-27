@@ -61,6 +61,7 @@ describe("the user's own CAD files", () => {
   });
 
   it("can be code, and then the part follows its sizes", async () => {
+    await tab("Parts");
     await button("Make a part from code").click();
     await shows("60 × 40 × 5 mm");
     await $('//label[text()="Width"]/following::input[1]').setValue("125");
