@@ -1,0 +1,82 @@
+name: Mac
+
+# Everything that needs an Apple silicon Mac, in one job, because GitHub has very
+# few of them (docs/decisions/0025-mac-checks.md). It checks main and not pull
+# requests, so one Mac can cover several changes at once. A failure here is
+# repaired before anything else, and nothing is released without a pass.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "trials/**", "*.md"]
+  # Once a night too, in case GitHub had no Mac by day.
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run that waits or works is never cut off by a newer push. Of the pushes that
+# come meanwhile only the newest is kept, and it runs next.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  NO_COLOR: "1"
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # The version comes from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The version comes from package.json, and npm checks its signature.
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - id: ready
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm -r run build
+      # Each of these runs even when one before it failed, so that one Mac shows
+      # every fault there is.
+      - name: Lint what differs by system
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm test
+      # Opens the real window and reads what the core answered from the page.
+      - name: The window opens
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm smoke
+      - name: Drive the app
+        id: app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm --filter @openform/app-tests e2e
+      # The real agent programs, as in agent-programs.yml.
+      - name: Agent programs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          (cd crates/adapters/programs && npm ci --no-audit --no-fund && node unpack.mjs)
+          cargo test --locked -p openform-adapters --test programs -- --ignored --test-threads 2
+      # A screenshot, the page, what the app printed, and WebdriverIO's logs.
+      - if: ${{ !cancelled() && steps.app.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: failure-mac
+          path: tests/app/results/
