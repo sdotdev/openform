@@ -17,8 +17,9 @@ fetch() { # url sha256
   local file="downloads/${1##*/}"
   if [ ! -f "$file" ]; then
     echo "downloading ${1##*/}" >&2
-    curl -fsSL --retry 3 -o "$file.partial" "$1"
-    echo "$2  $file.partial" | sha256sum --check --quiet >&2
+    # Called as $(fetch ...), where bash ignores "set -e", so failures must exit by hand.
+    curl -fsSL --retry 3 -o "$file.partial" "$1" || exit 1
+    echo "$2  $file.partial" | sha256sum --check --quiet >&2 || { rm -f "$file.partial"; exit 1; }
     mv "$file.partial" "$file"
   fi
   echo "$file"
