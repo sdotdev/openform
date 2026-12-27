@@ -104,7 +104,11 @@ export default function Downloads() {
               </p>
             ),
         )}
-        {problem && <p className="border-b px-3 py-1.5 text-status-warn">{problem}</p>}
+        {problem && (
+          <p role="alert" className="border-b px-3 py-1.5 text-status-warn">
+            {problem}
+          </p>
+        )}
       </div>
       {wanted && <Consent key={wanted.id} engine={wanted} />}
     </>
