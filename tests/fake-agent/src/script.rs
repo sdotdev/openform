@@ -154,6 +154,7 @@ impl Script {
                 (Bad::UnknownNotification, Protocol::Acp) => Some("session/update unheard_of"),
                 (Bad::UnknownRequest, Protocol::Codex) => Some("fake/unheardOfRequest"),
                 (Bad::UnknownRequest, Protocol::Acp) => Some("fake/unheard_of_request"),
+                (Bad::LeftRunning, Protocol::Acp) => Some("_x.ai/task_backgrounded"),
                 (Bad::NotJson | Bad::InvalidUtf8 | Bad::HalfALine, _) => Some(NOT_JSON),
                 _ => None,
             })
@@ -279,6 +280,9 @@ pub enum Bad {
     RepeatedToolEnd,
     /// The turn ends with a word openform does not know.
     UnknownTurnEnd,
+    /// Grok Build's notices about a command that goes on after its turn, and about the
+    /// turn that begins when it ends. ACP only.
+    LeftRunning,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -375,6 +379,7 @@ built_in!(
     "huge_reply",
     "recall",
     "ready",
+    "left_running",
 );
 
 /// The script a session runs when the prompt names none.

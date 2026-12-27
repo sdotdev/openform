@@ -517,6 +517,8 @@ struct Worker {
     state: State,
     turn: Option<TurnId>,
     stopping: Option<Stopping>,
+    /// Until when the program must have stopped a turn that it began by itself.
+    unwanted: Option<Instant>,
     /// A tool that may not have asked, and since when.
     suspect: Option<(String, Instant)>,
     /// Prompts that came while the session was being opened again.
@@ -561,6 +563,7 @@ impl Worker {
             state: State::Closed,
             turn: None,
             stopping: None,
+            unwanted: None,
             suspect: None,
             waiting: VecDeque::new(),
             silence,
@@ -663,7 +666,10 @@ impl Worker {
             .suspect
             .as_ref()
             .map(|(_, since)| *since + self.start.limits.ask);
-        [opening, stop, suspect].into_iter().flatten().min()
+        [opening, stop, self.unwanted, suspect]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     fn check_deadlines(&mut self) {
@@ -679,6 +685,13 @@ impl Worker {
             );
         }
         if self.stopping.as_ref().is_some_and(|s| now >= s.until) {
+            self.cut_off();
+        }
+        if !self.adapter.turn().is_unwanted() {
+            self.unwanted = None;
+        } else if self.unwanted.is_none() {
+            self.unwanted = Some(now + self.start.limits.stop);
+        } else if self.unwanted.is_some_and(|until| now >= until) {
             self.cut_off();
         }
         let suspect = self.adapter.turn().suspect().map(str::to_owned);

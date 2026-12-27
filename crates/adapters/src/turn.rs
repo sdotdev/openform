@@ -129,6 +129,11 @@ pub struct Turn {
     ignored: Vec<(String, IgnoredReason)>,
     unknown: BTreeSet<String>,
     problems: BTreeSet<String>,
+    /// The program began a turn by itself, and was told to stop it.
+    unwanted: bool,
+    /// Tools of earlier turns that may still be at work. Their programs let them go on
+    /// after a Stop.
+    left: BTreeSet<String>,
     out: Vec<Output>,
 }
 
@@ -151,6 +156,8 @@ impl Turn {
             ignored: vec![],
             unknown: BTreeSet::new(),
             problems: BTreeSet::new(),
+            unwanted: false,
+            left: BTreeSet::new(),
             out: vec![],
         }
     }
@@ -179,6 +186,24 @@ impl Turn {
     /// Whether the user is being asked something.
     pub fn is_asking(&self) -> bool {
         !self.questions.is_empty()
+    }
+
+    /// This tool goes on, although its turn ends or it is said to have ended.
+    pub(crate) fn goes_on(&mut self, call: &str) {
+        self.left.insert(call.into());
+    }
+
+    pub(crate) fn is_over(&mut self, call: &str) {
+        self.left.remove(call);
+    }
+
+    /// Whether the program still has to stop a turn that it began by itself.
+    pub fn is_unwanted(&self) -> bool {
+        self.unwanted
+    }
+
+    pub(crate) fn unwanted(&mut self, unwanted: bool) {
+        self.unwanted = unwanted;
     }
 
     /// Whether a tool may be at work, whatever the program says. After a Stop
@@ -247,6 +272,14 @@ impl Turn {
             let problem = Problem { kind, message };
             self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
         }
+    }
+
+    /// Tells the user of something each time that it happens.
+    pub(crate) fn tell(&mut self, kind: ProblemKind, message: &str) {
+        let message = limits::words(&limits::clean(message));
+        let problem = Problem { kind, message };
+        let retrying = false;
+        self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
     }
 
     /// `name` is the program's own name for the message it belongs to, if any.
@@ -702,7 +735,8 @@ impl Turn {
     /// program about them.
     pub(crate) fn stop(&mut self) -> Vec<Json> {
         self.stopping = true;
-        self.busy = self.tools.iter().any(|t| t.begun || t.asked == Asked::No);
+        let works = self.tools.iter().any(|t| t.begun || t.asked == Asked::No);
+        self.busy = works || !self.left.is_empty();
         self.close_questions(None)
     }
 
@@ -733,6 +767,9 @@ impl Turn {
         };
         let replies = self.close_questions(None);
         for tool in std::mem::take(&mut self.tools) {
+            if tool.asked == Asked::Allowed {
+                self.left.insert(tool.call.clone());
+            }
             let outcome = match (tool.asked, outcome) {
                 (Asked::Refused, _) => ToolOutcome::Refused,
                 (Asked::Waiting | Asked::Withdrawn, _) => ToolOutcome::Withdrawn,

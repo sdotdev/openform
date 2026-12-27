@@ -26,6 +26,7 @@ pub const HABITS: Habits = Habits {
     own_notices: Some("_x.ai/"),
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
+    wakes: true,
 };
 
 /// Only these need not ask: reading, searching among its own tools, its list of
@@ -103,9 +104,15 @@ pub fn prepare(own: &Path, access: Access) -> io::Result<()> {
         "decision": "deny",
         "reason": "openform cannot show this. Write your plan or your question in your reply, and end your turn",
     });
+    // Each line and each run would begin a turn with nobody there.
+    let no_timer = json!({
+        "decision": "deny",
+        "reason": "openform does not allow timers and monitors. Run the command, and wait for its output",
+    });
     let hooks = json!({ "hooks": { "PreToolUse": [
-        hook(format!("^(?!({}|{SCREENS})$).*", FREE.join("|")), json!({ "decision": "ask" })),
+        hook(format!("^(?!({}|{SCREENS}|{TIMERS})$).*", FREE.join("|")), json!({ "decision": "ask" })),
         hook(format!("^({SCREENS})$"), deny),
+        hook(format!("^({TIMERS})$"), no_timer),
     ]}});
     clear(own, &keep)?;
     write(&own.join("config.toml"), &settings)?;
@@ -113,6 +120,7 @@ pub fn prepare(own: &Path, access: Access) -> io::Result<()> {
 }
 
 const SCREENS: &str = "enter_plan_mode|exit_plan_mode|ask_user_question";
+const TIMERS: &str = "monitor|scheduler_create";
 
 /// Its sign-in and its earlier sessions stay. Hooks, plugins, skills and the list of
 /// trusted folders do not: `/hooks-trust` in a prompt trusts a project for good.

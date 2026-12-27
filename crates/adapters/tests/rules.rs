@@ -1719,6 +1719,229 @@ fn what_only_grok_adds_is_left_out() {
     assert_eq!(asked.title, "Edit `a.txt`");
 }
 
+/// Grok Build tells when a command goes on after its turn, and begins a turn when it
+/// ends. The user would pay for that, but it is no reason to end the session.
+#[test]
+fn a_command_that_was_left_running_does_not_end_grok() {
+    let own = |method: &str, params: Value| {
+        let mut params = params;
+        params["sessionId"] = json!("s1");
+        json!({ "method": format!("_x.ai/{method}"), "params": params })
+    };
+    let runs = |turn: &str| own("queue/changed", json!({ "runningPromptId": turn }));
+    let over = |turn: &str| {
+        let update = json!({ "sessionUpdate": "turn_completed", "prompt_id": turn });
+        own("session_notification", json!({ "update": update }))
+    };
+    let of = |turn: Option<&str>, update: Value| {
+        let mut params = json!({ "sessionId": "s1", "update": update });
+        if let Some(turn) = turn {
+            params["_meta"]["promptId"] = json!(turn);
+        }
+        json!({ "method": "session/update", "params": params })
+    };
+    let said = |turn: &str| {
+        let content = json!({ "type": "text", "text": "It ended." });
+        of(
+            Some(turn),
+            json!({ "sessionUpdate": "agent_message_chunk", "content": content }),
+        )
+    };
+    let uses = |turn: &str, call: &str, tool: &str| {
+        let meta = json!({ "x.ai/tool": { "name": tool } });
+        let call = json!({ "sessionUpdate": "tool_call", "toolCallId": call, "_meta": meta });
+        of(Some(turn), call)
+    };
+    let is_now = |call: &str, status: &str| {
+        of(
+            None,
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": call, "status": status }),
+        )
+    };
+    let ended = |outputs: &[Output]| outputs.iter().any(|o| matches!(o, Output::EndProgram(_)));
+    let cancels = |talk: &Talk| {
+        talk.sent()
+            .filter(|m| m["method"] == "session/cancel")
+            .count()
+    };
+    let problems = |outputs: &[Output]| {
+        let told = |o: &Output| matches!(o, Output::Event(Body::ProblemReported(_), _));
+        outputs.iter().filter(|o| told(o)).count()
+    };
+    let left = || {
+        let mut talk = Talk::ready(Provider::Grok);
+        talk.prompt("t1");
+        let run = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+        talk.answer(&run, Decision::AllowOnce).unwrap();
+        let task = json!({ "tool_call_id": "c1", "task_id": "k1", "command": "npm test" });
+        assert_eq!(
+            talk.hear(&own("task_backgrounded", json!({ "update": task }))),
+            []
+        );
+        talk.done("t1", "c1");
+        let done = |o: &Output| matches!(o, Output::Event(Body::ToolEnded(_), _));
+        assert!(talk.all.iter().any(done));
+        talk
+    };
+    let woken = || {
+        let mut talk = left();
+        talk.end("t1");
+        let outputs = talk.hear(&runs("task-completed-k1"));
+        assert_eq!((cancels(&talk), problems(&outputs)), (1, 1));
+        assert!(talk.adapter.turn().is_unwanted());
+        talk
+    };
+
+    // What it says is passed over, and so is a look at a file. A question gets a no.
+    let mut talk = woken();
+    for message in [
+        said("task-completed-k1"),
+        uses("task-completed-k1", "c2", "read_file"),
+        is_now("c2", "completed"),
+        uses("task-completed-k1", "c3", "run_terminal_command"),
+    ] {
+        let outputs = talk.hear(&message);
+        assert!(!ended(&outputs) && !shows_text(&outputs), "{message}");
+    }
+    let outputs = talk.asks("t2", "c3", "q3", &none());
+    assert_eq!(question(&outputs), None);
+    assert!(matches!(&outputs[..], [Output::Send(no)]
+        if no["result"]["outcome"]["outcome"] == "cancelled"));
+    // Another turn's end is not this one's.
+    talk.hear(&over("t9"));
+    assert!(talk.adapter.turn().is_unwanted());
+    talk.hear(&over("task-completed-k1"));
+    assert!(!talk.adapter.turn().is_unwanted());
+    // Then all is as before. What still comes of that turn is late.
+    talk.prompt("t2");
+    assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
+    assert!(shows_text(&talk.hear(&said("t2"))));
+    assert!(question(&talk.asks("t2", "c4", "q4", &none())).is_some());
+    talk.end("t2");
+    assert!(ended(&talk.hear(&said("t9"))));
+
+    // A tool that must ask and does not is no less wrong there.
+    for tool in ["run_terminal_command", "new_tool"] {
+        let mut talk = woken();
+        talk.hear(&uses("task-completed-k1", "c2", tool));
+        assert!(ended(&talk.hear(&is_now("c2", "in_progress"))), "{tool}");
+    }
+
+    // Nobody left that one running.
+    for turn in ["task-completed-k2", "t2"] {
+        let mut talk = left();
+        talk.end("t1");
+        assert_eq!(talk.hear(&runs(turn)), []);
+        assert!(ended(&talk.hear(&said(turn))), "{turn}");
+    }
+
+    // The user's next prompt waits behind it, and a cancel could end that too.
+    let mut talk = left();
+    talk.end("t1");
+    talk.prompt("t2");
+    assert_eq!(talk.hear(&runs("task-completed-k1")), []);
+    assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
+    assert!(shows_text(&talk.hear(&said("t2"))));
+    assert_eq!(cancels(&talk), 0);
+
+    // What the command prints meanwhile belongs to no turn, however late it comes. A
+    // new tool can have its old name.
+    let mut talk = left();
+    talk.end("t1");
+    let before = talk.all.len();
+    for turn in ["t2", "t3"] {
+        talk.prompt(turn);
+        assert!(!ended(&talk.hear(&is_now("c1", "in_progress"))));
+        let started = |o: &Output| matches!(o, Output::Event(Body::ToolStarted(_), _));
+        assert!(!talk.all.iter().skip(before).any(started));
+        talk.end(turn);
+        assert!(!ended(&talk.hear(&is_now("c1", "in_progress"))));
+    }
+    // After a Stop it shows that something still runs.
+    talk.prompt("t4");
+    talk.stop();
+    talk.reply("session/prompt", &json!({ "stopReason": "cancelled" }));
+    let outputs = talk.hear(&is_now("c1", "in_progress"));
+    assert!(outputs.contains(&Output::StillBusy), "{outputs:?}");
+}
+
+/// Codex goes on with a command although the turn that began it is over, and Stop only
+/// ends the turn that runs now.
+#[test]
+fn stop_also_counts_for_what_an_earlier_turn_left() {
+    let own = |method: &str, update: Value| {
+        let params = json!({ "sessionId": "s1", "update": update });
+        json!({ "method": format!("_x.ai/{method}"), "params": params })
+    };
+    let begun = |provider| {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let run = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+        talk.answer(&run, Decision::AllowOnce).unwrap();
+        talk
+    };
+    let is_busy = |talk: &mut Talk| {
+        talk.prompt("t3");
+        talk.stop();
+        talk.adapter.turn().is_busy()
+    };
+    for provider in Provider::ALL {
+        for over in [false, true] {
+            let mut talk = begun(provider);
+            talk.end("t1");
+            talk.prompt("t2");
+            talk.end("t2");
+            if over {
+                talk.done("t1", "c1");
+            }
+            assert_eq!(is_busy(&mut talk), !over, "{provider:?}");
+        }
+    }
+    // Grok says that such a command has ended, and tells its end apart.
+    for wakes in [None, Some(false), Some(true)] {
+        let mut talk = begun(Provider::Grok);
+        let task = json!({ "tool_call_id": "c1", "task_id": "k1", "command": "npm test" });
+        talk.hear(&own("task_backgrounded", task));
+        talk.done("t1", "c1");
+        talk.end("t1");
+        if let Some(wakes) = wakes {
+            let task = json!({ "task_id": "k1" });
+            let update = json!({ "task_snapshot": task, "will_wake": wakes });
+            talk.hear(&own("task_completed", update));
+        }
+        if wakes == Some(true) {
+            let turn = json!({ "sessionId": "s1", "runningPromptId": "task-completed-k1" });
+            let outputs = talk.hear(&json!({ "method": "_x.ai/queue/changed", "params": turn }));
+            assert!(outputs.iter().any(|o| matches!(o, Output::Send(_))));
+        }
+        assert_eq!(is_busy(&mut talk), wakes.is_none(), "{wakes:?}");
+    }
+}
+
+/// It is not a tool, and not something that the agent did unasked.
+#[test]
+fn a_shortened_conversation_is_told_and_goes_on() {
+    let mut talk = Talk::ready(Provider::Claude);
+    let hello = talk.sent().find(|m| m["method"] == "initialize").unwrap();
+    assert!(hello["params"]["clientCapabilities"]["session"]["compaction"].is_object());
+    talk.prompt("t1");
+    let mut told = |id: &str, status: &str| {
+        let update =
+            json!({ "sessionUpdate": "compaction_update", "compactionId": id, "status": status });
+        let update = json!({ "sessionId": "s1", "update": update });
+        let outputs = talk.hear(&json!({ "method": "session/update", "params": update }));
+        let told = |o: &Output| matches!(o, Output::Event(Body::ProblemReported(p), _) if p.problem.message.contains("shortened"));
+        assert_eq!(outputs.iter().filter(|o| told(o)).count(), outputs.len());
+        outputs.len()
+    };
+    assert_eq!(told("a", "in_progress"), 0);
+    assert_eq!(told("a", "completed"), 1);
+    // The adapter can say so twice.
+    assert_eq!(told("a", "completed"), 0);
+    assert_eq!(told("b", "failed"), 0);
+    assert_eq!(told("c", "completed"), 1);
+}
+
 #[test]
 fn a_refused_request_says_what_kind_of_no_it_was() {
     for (error, kind) in [

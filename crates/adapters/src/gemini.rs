@@ -25,6 +25,7 @@ pub const HABITS: Habits = Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
+    wakes: false,
 };
 
 /// Helpers of its own and timers. openform would not see what they do.

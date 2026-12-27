@@ -5,6 +5,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Result, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -29,6 +30,9 @@ pub struct Model {
     pub asked: Arc<Mutex<Vec<Value>>>,
     /// A status line and an answer to give in place of the steps.
     pub refuses: Arc<Mutex<Option<Refusal>>>,
+    /// How long the conversation is said to be, to Claude Code. It is short again once
+    /// the program has asked for a summary.
+    pub tokens: Arc<AtomicU64>,
 }
 
 type Refusal = (&'static str, Value);
@@ -41,13 +45,15 @@ impl Model {
         let kept = asked.clone();
         let refuses: Arc<Mutex<Option<Refusal>>> = Arc::default();
         let refuse = refuses.clone();
+        let tokens = Arc::new(AtomicU64::new(1));
+        let long = tokens.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (kept, refuse) = (kept.clone(), refuse.clone());
+                let (kept, refuse, long) = (kept.clone(), refuse.clone(), long.clone());
                 // An error means that the program hung up, as after a Stop.
                 thread::spawn(move || {
                     let refuse = || refuse.lock().unwrap().clone();
-                    serve(stream, &kept, refuse)
+                    serve(stream, &kept, refuse, &long)
                 });
             }
         });
@@ -55,6 +61,7 @@ impl Model {
             address,
             asked,
             refuses,
+            tokens,
         }
     }
 }
@@ -63,6 +70,7 @@ fn serve(
     mut stream: TcpStream,
     asked: &Mutex<Vec<Value>>,
     refuses: impl Fn() -> Option<Refusal>,
+    tokens: &AtomicU64,
 ) -> Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut first = String::new();
@@ -95,7 +103,7 @@ fn serve(
     } else if first.contains("/chat/completions") {
         chat(&mut stream, &body)
     } else if first.contains("/messages?") || first.contains("/messages ") {
-        anthropic(&mut stream, &body)
+        anthropic(&mut stream, &body, tokens)
     } else if first.contains("GenerateContent") {
         google(&mut stream, &body)
     } else if first.starts_with("GET ") && first.contains("/models ") {
@@ -440,13 +448,21 @@ fn google(out: &mut TcpStream, body: &Value) -> Result<()> {
 }
 
 /// Anthropic's format, which Claude Code uses.
-fn anthropic(out: &mut TcpStream, body: &Value) -> Result<()> {
+fn anthropic(out: &mut TcpStream, body: &Value, tokens: &AtomicU64) -> Result<()> {
     fn send(out: &mut TcpStream, value: &Value) -> Result<()> {
         let kind = value["type"].as_str().unwrap();
         write!(out, "event: {kind}\ndata: {value}\n\n")?;
         out.flush()
     }
-    let step = step(body);
+    let last = messages(body).last().map(text_of).unwrap_or_default();
+    let step = if last.contains("create a detailed summary") {
+        tokens.store(1, Ordering::SeqCst);
+        // One that is too short does not count.
+        let said = "The user asked for some words and got them. ".repeat(20);
+        json!({ "say": format!("<summary>\n{said}\n</summary>") })
+    } else {
+        step(body)
+    };
     if step == "limit" {
         // The header is how the real one says that trying again is no use.
         let error = json!({ "type": "error", "error": {
@@ -475,7 +491,13 @@ fn anthropic(out: &mut TcpStream, body: &Value) -> Result<()> {
         let part = json!({ "type": "input_json_delta", "partial_json": input.to_string() });
         (begun, vec![part], Duration::ZERO, "tool_use")
     };
-    let usage = json!({ "input_tokens": 1, "output_tokens": 1 });
+    // The adapter only shortens a conversation that the AI's address keeps for an hour.
+    let tokens = tokens.load(Ordering::SeqCst);
+    let kept = json!({ "ephemeral_1h_input_tokens": tokens, "ephemeral_5m_input_tokens": 0 });
+    let usage = json!({
+        "input_tokens": 1, "output_tokens": 1,
+        "cache_creation_input_tokens": tokens, "cache_creation": kept,
+    });
     let mut message = json!({
         "id": format!("msg_{call}"), "type": "message", "role": "assistant", "model": body["model"],
         "content": [], "stop_reason": null, "stop_sequence": null, "usage": usage,

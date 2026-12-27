@@ -304,6 +304,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
+    wakes: false,
 };
 
 /// What Codex would do by itself. A goal goes on using the AI after its turn, after

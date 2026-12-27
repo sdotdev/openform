@@ -26,6 +26,7 @@ pub const HABITS: Habits = Habits {
     own_notices: Some("_auth/"),
     title_ends_at: None,
     session: Some(session),
+    wakes: false,
 };
 
 /// Its list of steps, which the adapter passes on as a plan.
@@ -56,6 +57,8 @@ fn session() -> Json {
     let ask = [ACTS, &["Skill", "Agent", "Monitor", "mcp__*"]].concat();
     let settings = json!({
         "disableAutoMode": "disable",
+        // The adapter would shorten the conversation by itself when the user is away.
+        "idleCompaction": false,
         "permissions": {
             "defaultMode": "default",
             "disableBypassPermissionsMode": "disable",

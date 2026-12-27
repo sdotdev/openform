@@ -384,7 +384,7 @@ impl Provider {
             },
             Self::Grok => Facts {
                 needs: "An xAI API key, or an account that includes Grok Build.",
-                costs: "With a key, xAI charges for each use. With an account, it counts towards the limits of your plan.",
+                costs: "With a key, xAI charges for each use. With an account, it counts towards the limits of your plan. A command that takes longer than half a minute can use the AI once more when it ends.",
                 data: "xAI gets your prompts and what the agent reads. It reads without asking, also outside the project. openform's makers have not read what xAI may do with it.",
                 links: &["https://x.ai/legal"],
                 terms_read: None,

@@ -84,6 +84,7 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
                 request: id.clone(),
                 message: host.id("msg"),
                 last_end: None,
+                left_running: false,
             };
             let prompt = Prompt {
                 session: session_id,
@@ -115,6 +116,7 @@ struct Acp {
     request: Value,
     message: String,
     last_end: Option<Value>,
+    left_running: bool,
 }
 
 impl Acp {
@@ -315,6 +317,10 @@ impl Wire for Acp {
             }
         };
         self.reply(host, json!({ "stopReason": stop }));
+        if self.left_running {
+            host.send(&json!({ "jsonrpc": "2.0", "method": "_x.ai/queue/changed",
+                "params": { "sessionId": self.session, "runningPromptId": "task-completed-left" } }));
+        }
     }
 
     fn stop_received(&mut self, _: &Host, _: &Value) {}
@@ -357,6 +363,12 @@ impl Wire for Acp {
                 if let Some(message) = &self.last_end {
                     host.send(message);
                 }
+            }
+            Bad::LeftRunning => {
+                self.left_running = true;
+                host.send(&json!({ "jsonrpc": "2.0", "method": "_x.ai/task_backgrounded",
+                    "params": { "sessionId": self.session, "update": {
+                        "tool_call_id": "left", "task_id": "left", "command": "npm test" } } }));
             }
             // The turn's end says it.
             Bad::UnknownTurnEnd => {}

@@ -16,6 +16,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
@@ -23,8 +24,8 @@ use openform_adapters::setup::{self, State};
 use openform_adapters::{Access, Limits, Provider};
 use openform_contracts::id::TurnId;
 use openform_contracts::kinds::{
-    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome,
-    TurnOutcome,
+    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, CloseReason, Decision, ProblemKind,
+    ToolOutcome, TurnOutcome,
 };
 use openform_processes::Environment;
 use serde_json::{Value, json};
@@ -541,12 +542,12 @@ fn helpers_timers_and_searches_do_not_start_unasked() {
             json!({ "query": "openform" }),
             true,
         ),
-        (Provider::Grok, "scheduler_create", timer, true),
+        (Provider::Grok, "scheduler_create", timer, false),
         (
             Provider::Grok,
             "monitor",
             json!({ "command": "echo x", "description": "x" }),
-            true,
+            false,
         ),
     ] {
         let case = format!("{provider:?} {tool}");
@@ -677,6 +678,121 @@ fn a_helper_that_starts_all_the_same_ends_the_agent() {
     assert_eq!(end.outcome, TurnOutcome::Failed);
     assert!(end.problem.unwrap().message.contains("by itself"));
     place.desk.wait(|| agent.is_closed().then_some(()));
+}
+
+/// Claude Code shortens a long conversation by itself, in the middle of a turn as well.
+/// Its adapter does that also when nobody has written for a while.
+#[test]
+#[ignore = "needs the real programs"]
+fn claude_may_shorten_a_long_conversation() {
+    let place = Place::new(Provider::Claude);
+    let mut wanted = place.wanted(None);
+    let real = wanted.real.as_mut().unwrap();
+    real.environment = std::mem::take(&mut real.environment)
+        .with("CLAUDE_AGENT_ACP_IDLE_COMPACT_DELAY_MS", "1000")
+        .with("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", "100000");
+    let agent = place.desk.open(wanted);
+    let steps = json!([{ "run": "echo one" }, { "say": "I am back." }]);
+    let ask = || {
+        let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+        assert_eq!(seen.end.unwrap().outcome, TurnOutcome::Completed);
+        assert!(!agent.is_closed());
+    };
+    let told = || {
+        let problems = place.desk.problems();
+        let shortened = problems.iter().filter(|p| p.contains("shortened"));
+        shortened.count()
+    };
+    let requests = || place.model.asked.lock().unwrap().len();
+    place.model.tokens.store(140_000, Ordering::SeqCst);
+    ask();
+    let before = requests();
+    thread::sleep(Duration::from_secs(4));
+    assert_eq!(requests(), before, "it went on by itself");
+    assert!(!agent.is_closed());
+    assert_eq!(told(), 0);
+    place.model.tokens.store(1_200_000, Ordering::SeqCst);
+    ask();
+    assert_eq!(place.model.tokens.load(Ordering::SeqCst), 1);
+    assert_eq!(told(), 1);
+    ask();
+    assert_eq!(told(), 1);
+}
+
+/// Grok Build moves each command that takes longer than half a minute to the
+/// background, and begins a turn when it ends.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_command_that_goes_on_after_its_turn_does_not_end_the_session() {
+    let place = Place::new(Provider::Grok);
+    let agent = place.open(None);
+    let run = |command: &str| {
+        let run = json!({ "command": command, "description": "x", "block_until_ms": 500 });
+        answering(
+            &place,
+            &agent,
+            &json!([{ "use": ["run_terminal_command", run] }]),
+            |_| Decision::AllowOnce,
+        )
+    };
+    let ended = || {
+        let problems = place.desk.problems();
+        let ended = problems.iter().filter(|p| p.contains("left running"));
+        ended.count()
+    };
+    let say = || {
+        let steps = model::steps(&json!([{ "say": "I am back." }]));
+        let turn = agent.prompt(&steps).unwrap();
+        let text = place
+            .desk
+            .wait_for(&turn, |seen| seen.end.is_some().then(|| seen.text.clone()));
+        assert_eq!(text, "I am back.");
+    };
+    let slow = "echo 1; sleep 2; echo 2; sleep 2; echo 3; echo late > late.txt";
+    for time in 1..=2 {
+        assert_eq!(run(slow).end.unwrap().outcome, TurnOutcome::Completed);
+        // It says something all the time, also in later turns.
+        for _ in 0..3 {
+            say();
+            thread::sleep(Duration::from_millis(500));
+        }
+        place.desk.wait(|| (ended() == time).then_some(()));
+        assert!(place.desk.has("late.txt"));
+        // The next one may come at once.
+        say();
+        thread::sleep(Duration::from_secs(2));
+        assert!(!agent.is_closed());
+        assert_eq!(place.desk.closed(), []);
+    }
+}
+
+/// Both let a command go on when its turn is over, and end only the turn that runs now.
+#[test]
+#[ignore = "needs the real programs"]
+fn stop_also_ends_what_an_earlier_turn_left() {
+    let command = "sleep 6; echo late > late.txt";
+    let grok = json!({ "command": command, "description": "x", "block_until_ms": 500 });
+    let codex = json!({ "cmd": command, "yield_time_ms": 500 });
+    for (provider, tool, run) in [
+        (Provider::Grok, "run_terminal_command", grok),
+        (Provider::Codex, "exec_command", codex),
+    ] {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let steps = json!([{ "use": [tool, run] }]);
+        let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+        assert_eq!(seen.end.unwrap().outcome, TurnOutcome::Completed);
+        let turn = agent.prompt(&model::steps(&json!(["count"]))).unwrap();
+        place
+            .desk
+            .wait_for(&turn, |seen| (!seen.text.is_empty()).then_some(()));
+        assert!(!place.desk.has("late.txt"));
+        agent.stop().unwrap();
+        thread::sleep(Duration::from_secs(8));
+        assert!(!place.desk.has("late.txt"), "{} went on", place.name());
+        assert_eq!(place.desk.closed(), [CloseReason::Ended]);
+        assert!(!agent.is_closed());
+    }
 }
 
 /// Each says it in another way. Antigravity calls such a turn a good one.

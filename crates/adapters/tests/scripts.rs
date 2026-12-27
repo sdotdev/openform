@@ -81,7 +81,12 @@ fn play(script: &Script, provider: Provider, action: UserAction) {
     } else if end.is_some_and(|e| e.outcome == TurnOutcome::Completed) {
         assert_eq!(shown, [], "{case}");
     }
-    assert_eq!(seen.unknown, script.unknown(protocol(provider)), "{case}");
+    let mut unknown = script.unknown(protocol(provider));
+    if provider == Provider::Grok {
+        // Its own notices are no news to openform.
+        unknown.retain(|name| !name.starts_with("_x.ai/"));
+    }
+    assert_eq!(seen.unknown, unknown, "{case}");
     let ignored = seen.ignored.iter().map(|(name, why)| (&**name, *why));
     let ignored: Vec<_> = ignored.collect();
     assert_eq!(ignored, script.ignored(protocol(provider)), "{case}");
@@ -204,6 +209,26 @@ fn a_stop_that_is_obeyed_leaves_the_program_running() {
             assert_eq!(end.outcome, TurnOutcome::Completed);
         }
     }
+}
+
+/// It works with nobody there, and takes no notice of being told to stop.
+#[test]
+fn an_agent_that_goes_on_by_itself_is_started_again() {
+    let desk = Desk::new();
+    let agent = desk.open(Wanted::new(Provider::Grok));
+    let session = agent.session().to_owned();
+    let turn = agent.prompt("fake:left_running").unwrap();
+    let end = desk.wait_for(&turn, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    desk.wait(|| (desk.greetings() == 2).then_some(()));
+    assert_eq!(desk.closed(), [CloseReason::Ended]);
+    let told = desk.problems();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("npm test"), "{told:?}");
+    let next = agent.prompt("fake:reply").unwrap();
+    let end = desk.wait_for(&next, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    assert_eq!(agent.session(), session);
 }
 
 #[test]

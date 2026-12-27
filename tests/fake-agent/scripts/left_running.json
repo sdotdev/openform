@@ -1,0 +1,19 @@
+{
+  "about": "A command goes on after the turn. When it ends, the agent begins to work by itself and cannot be stopped, as Grok Build might.",
+  "only": "acp",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "left_running"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

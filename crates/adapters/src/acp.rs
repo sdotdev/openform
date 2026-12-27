@@ -107,6 +107,9 @@ pub struct Habits {
     pub title_ends_at: Option<&'static str>,
     /// What openform sends it with every session, under `_meta`.
     pub session: Option<fn() -> Json>,
+    /// Whether it begins a turn of its own when a command ends that it had left
+    /// running.
+    pub wakes: bool,
 }
 
 /// The place of a tool's name in programs that give it no other.
@@ -128,6 +131,20 @@ pub struct Acp {
     past: BTreeSet<String>,
     /// An error that came as a reply, if nothing came after it.
     failed: Option<Problem>,
+    /// Commands that the user allowed and that go on after their tool ended, by the
+    /// program's name for each, with the tool that started it.
+    left_running: BTreeMap<String, Left>,
+    /// The program's name for the last turn that such a command began.
+    woken: Option<String>,
+    /// The tools of that turn, and whether each need not ask.
+    woken_tools: BTreeMap<String, bool>,
+    /// The program's name for the last time it shortened the conversation.
+    shortened: Option<String>,
+}
+
+struct Left {
+    call: String,
+    command: String,
 }
 
 const SKIPPED: &[&str] = &[
@@ -640,6 +657,10 @@ impl Acp {
             messages: BTreeSet::new(),
             past: BTreeSet::new(),
             failed: None,
+            left_running: BTreeMap::new(),
+            woken: None,
+            woken_tools: BTreeMap::new(),
+            shortened: None,
         }
     }
 
@@ -814,13 +835,16 @@ impl Acp {
             return self.account(params);
         }
         if method != "session/update" {
+            if self.habits.wakes && self.is_mine(params) {
+                self.left(method, params);
+            }
             let own = self.habits.own_notices;
             if own.is_some_and(|own| method.starts_with(own)) {
                 return;
             }
             return self.turn.unknown(method, params.clone());
         }
-        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+        if !self.is_mine(params) {
             let works = matches!(
                 text(&params["update"], "sessionUpdate"),
                 "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update"
@@ -831,7 +855,12 @@ impl Acp {
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let update = &params["update"];
+        if self.is_woken(params) {
+            return self.woken_works(update);
+        }
         match text(update, "sessionUpdate") {
+            "compaction_update" => self.shortened(update),
+            "compaction_summary_chunk" => {}
             "agent_message_chunk" => self.piece(PreviewOf::Reply, update),
             "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
             "tool_call" => self.tool(update, true),
@@ -841,6 +870,110 @@ impl Acp {
                 .turn
                 .unknown(&format!("session/update {other}"), update.clone()),
         }
+    }
+
+    fn is_mine(&self, params: &Json) -> bool {
+        self.session.is_some() && params["sessionId"].as_str() == self.session.as_deref()
+    }
+
+    /// Follows the commands that the program leaves running. When one ends, it begins a
+    /// turn to report that. The user would pay for it without having asked, so it is
+    /// stopped, and the session goes on.
+    fn left(&mut self, method: &str, params: &Json) {
+        let update = &params["update"];
+        match method {
+            "_x.ai/task_backgrounded" => {
+                let left = Left {
+                    call: name(&update["tool_call_id"]).unwrap_or_default(),
+                    command: text(update, "command").into(),
+                };
+                self.turn.goes_on(&left.call);
+                self.left_running
+                    .insert(text(update, "task_id").into(), left);
+            }
+            // The other ones it tells the AI in the turn that runs.
+            "_x.ai/task_completed" if update["will_wake"] != true => {
+                let task = &update["task_snapshot"]["task_id"];
+                let left = self.left_running.remove(task.as_str().unwrap_or_default());
+                if let Some(left) = left {
+                    self.turn.is_over(&left.call);
+                }
+            }
+            "_x.ai/queue/changed" => {
+                let turn = text(params, "runningPromptId");
+                let Some(left) = turn
+                    .strip_prefix("task-completed-")
+                    .and_then(|task| self.left_running.remove(task))
+                else {
+                    return;
+                };
+                self.turn.is_over(&left.call);
+                self.woken_tools.clear();
+                self.woken = Some(turn.into());
+                // A prompt of the user's waits behind it, and a cancel could end that.
+                if self.turn.is_running() {
+                    return;
+                }
+                let cancel = json!({ "sessionId": self.session });
+                let cancel = self.rpc.notice("session/cancel", Some(cancel));
+                self.turn.push(Output::Send(cancel));
+                self.turn.unwanted(true);
+                let message = format!(
+                    "A command that the agent had left running has ended: {}\nThe agent began to work on that by itself, and openform stopped it, because it uses your plan or your key. Send a prompt to go on.",
+                    left.command
+                );
+                self.turn.tell(ProblemKind::Other, &message);
+            }
+            "_x.ai/session_notification"
+                if update["sessionUpdate"] == "turn_completed"
+                    && update["prompt_id"].as_str() == self.woken.as_deref() =>
+            {
+                self.turn.unwanted(false);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether this belongs to a turn that a command began, and not to the user's.
+    fn is_woken(&self, params: &Json) -> bool {
+        let turn = params["_meta"]["promptId"].as_str();
+        let call = name(&params["update"]["toolCallId"]);
+        self.woken.is_some()
+            && (turn == self.woken.as_deref()
+                || turn.is_none() && call.is_some_and(|call| self.woken_tools.contains_key(&call)))
+    }
+
+    /// What it says is passed over, and so are looks at files. Anything else has to ask,
+    /// and gets no yes.
+    fn woken_works(&mut self, update: &Json) {
+        let Some(call) = name(&update["toolCallId"]) else {
+            return self
+                .turn
+                .ignore("session/update text", IgnoredReason::OtherTurn);
+        };
+        let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
+        let free = real.map(|name| self.habits.harmless.contains(&name));
+        let known = self.woken_tools.entry(call).or_insert(false);
+        *known = free.unwrap_or(*known);
+        if !*known && matches!(text(update, "status"), "in_progress" | "completed") {
+            return self.turn.unasked_turn();
+        }
+        self.turn.ignore("tool call", IgnoredReason::OtherTurn);
+    }
+
+    /// Whether this is about a command that was left running, and not a new tool.
+    fn is_left(&self, call: &str) -> bool {
+        !self.turn.has_open(call) && self.left_running.values().any(|left| left.call == call)
+    }
+
+    fn shortened(&mut self, update: &Json) {
+        let this = owned(&update["compactionId"]);
+        if text(update, "status") != "completed" || this.is_some() && this == self.shortened {
+            return;
+        }
+        self.shortened = this;
+        let message = "The agent shortened the earlier conversation to make room. It may have lost details, so repeat what matters.";
+        self.turn.tell(ProblemKind::Other, message);
     }
 
     /// ACP's proposal for telling whose account is in use. What the account is
@@ -914,6 +1047,13 @@ impl Acp {
     /// The first sight of a tool starts it, whichever message that is. Gives false
     /// when it has no place in this turn, or ended it.
     fn see(&mut self, name: &str, call: &str, update: &Json, new: bool) -> bool {
+        if !new && self.is_left(call) {
+            self.turn.ignore(name, IgnoredReason::AlreadyFinished);
+            if matches!(text(update, "status"), "in_progress" | "completed") {
+                self.turn.still_moves();
+            }
+            return false;
+        }
         if self.turn.is_new_outside(call) {
             self.turn.outside();
             return false;
@@ -921,6 +1061,9 @@ impl Acp {
         if self.turn.is_late(name, call, new) {
             if matches!(text(update, "status"), "in_progress" | "completed") {
                 self.turn.still_moves();
+            }
+            if matches!(text(update, "status"), "completed" | "failed") {
+                self.turn.is_over(call);
             }
             return false;
         }
@@ -1091,7 +1234,7 @@ impl Acp {
         let outcome =
             |rpc: &Rpc<Pending>, outcome: Json| rpc.answer(id, json!({ "outcome": outcome }));
         let no = outcome(&self.rpc, json!({ "outcome": "cancelled" }));
-        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+        if !self.is_mine(params) {
             self.turn.push(Output::Send(no));
             if self.is_another(params) {
                 return self.turn.unasked_turn();
@@ -1100,6 +1243,11 @@ impl Acp {
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let asked = &params["toolCall"];
+        let of_woken =
+            name(&asked["toolCallId"]).is_some_and(|c| self.woken_tools.contains_key(&c));
+        if of_woken || self.turn.is_unwanted() {
+            return self.turn.push(Output::Send(no));
+        }
         let Some(call) = &name(&asked["toolCallId"]) else {
             return self.turn.refuse(None, no, "openform cannot read");
         };
@@ -1240,7 +1388,9 @@ impl Adapter for Acp {
         // and asks first.
         let params = json!({
             "protocolVersion": VERSION,
-            "clientCapabilities": {},
+            // So Claude's adapter does not call it a tool when it shortens the
+            // conversation.
+            "clientCapabilities": { "session": { "compaction": {} } },
             "clientInfo": { "name": "openform", "version": env!("CARGO_PKG_VERSION") },
         });
         self.request("initialize", params, Pending::Initialize);

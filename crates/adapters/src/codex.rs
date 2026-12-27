@@ -406,6 +406,10 @@ impl Codex {
             if reason == IgnoredReason::OtherTurn && tool {
                 self.turn.still_moves();
             }
+            if method == "item/completed" {
+                self.turn
+                    .is_over(&limits::name(text(&params["item"], "id")));
+            }
             return;
         }
         let delta = text(params, "delta");
