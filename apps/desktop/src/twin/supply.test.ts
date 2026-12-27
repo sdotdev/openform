@@ -30,6 +30,13 @@ it("says which firmware has no .hex file", async () => {
   );
 });
 
+it("says in plain words that the firmware is damaged", async () => {
+  const supply = coreSupply(answers({ answer: "file", value: { as: "base64", content: "not base64!" } }));
+  await expect(supply.firmware(example, simulation)).rejects.toThrow(
+    /^The firmware ".+" is damaged\. Build it again\.$/,
+  );
+});
+
 it("keeps why a shape failed, and calls nothing close that does not say how close", async () => {
   const done = { read: "done", result: { artifact_id: "s", version: 1 }, solids: [] };
   const supply = coreSupply(

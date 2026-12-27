@@ -1,6 +1,13 @@
 import type { Action, Decision, RunLimits, ToolOutcome, TurnEnded } from "@openform/contracts";
 
-export const providers: Record<string, string> = { codex: "Codex", opencode: "OpenCode" };
+// The names the core knows them by.
+export const providers: Record<string, string> = {
+  codex: "Codex",
+  claude: "Claude Code",
+  opencode: "OpenCode",
+  gemini: "Gemini (Antigravity)",
+  grok: "Grok Build",
+};
 export const providerName = (key: string) => providers[key] ?? key;
 
 export const allowWords: Record<Exclude<Decision, "refuse">, string> = {

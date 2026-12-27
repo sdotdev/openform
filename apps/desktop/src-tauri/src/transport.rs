@@ -7,7 +7,7 @@ use openform_contracts::command::{Reply, Request};
 use openform_contracts::stream::Batch;
 use openform_core::Core;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 /// Passes a request to the core, away from the thread that draws the window.
@@ -39,4 +39,17 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|folder| folder.into_path().map(|path| path.display().to_string()))
         .transpose()
         .map_err(|error| error.to_string())
+}
+
+/// Where new projects go when the user does not choose: a folder of openform's
+/// own in their documents, or in their home folder on a system that names no
+/// documents folder. It is only named here, and made with the first project.
+#[tauri::command]
+pub fn projects_folder(app: AppHandle) -> Result<String, String> {
+    let paths = app.path();
+    let base = paths
+        .document_dir()
+        .or_else(|_| paths.home_dir())
+        .map_err(|error| error.to_string())?;
+    Ok(base.join("openform").display().to_string())
 }

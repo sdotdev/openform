@@ -44,3 +44,31 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | Give a part a material | Open Materials, scroll to "What the parts are made of", choose | Finding it below the list |
 | Run the arm and find a clash | Open Run, Start, open 3D | Fixed by the Test stage, which shows both, and by naming the parts |
 | Answer an agent | Not possible on main | Comes with 1.9 |
+
+## Five jobs again, after the four stages
+
+27 December 2026, on main at bce840c. Counted by walking the screens in a browser with the test core. This is one reader's count, not a test with newcomers.
+
+| Job | Steps | Doubts before | Doubts now |
+| --- | --- | --- | --- |
+| Make a project | Name, folder, Create | 1: which folder | 1: unchanged |
+| Add a requirement | Type, priority, Add | 0 | 0 |
+| Give a part a material | Build, Materials, scroll to "What the parts are made of", choose | 1: it is below the list | 1: unchanged |
+| Run the arm and find a clash | Test, Start, "Show in 3D" | 2: where is 3D, which part | 0 |
+| Answer an agent | "Agents, 1 question", read, Deny or Allow | not possible on main | 0, with sample data |
+
+What was left, the folder question and Materials as one long scroll, is changed with this note: the folder is filled in from the name (`openform` in the documents folder, or in the home folder where there is none), "What the parts are made of" comes right after the weight, and weighing and datasheets are folded away until asked for.
+
+## At rest and scrolling, on Linux
+
+A release build of the app from main, on a 4-core virtual machine under `xvfb`, so without a graphics card. CPU is all of the app's processes over 30 seconds, as a share of one core.
+
+| Screen at rest | CPU |
+| --- | --- |
+| First screen | 0.03% or less |
+| Plan | 0.03% |
+| Build | 0.03% or less |
+
+Scrolling the Materials panel for 240 frames: 95 of 100 frames took 11 ms or less, and none over 17 ms, with the frosted sheets as they are. Without a graphics card there is no screen refresh to hold to, so this shows that nothing is slow, not how it looks on a real screen. The blur can stay.
+
+Not measured: a packaged install, a real graphics card, macOS and Windows.
