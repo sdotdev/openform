@@ -7,7 +7,7 @@ import type { Direction, Evidence, Material, Property, Quantity, Reading, Trust,
 const ORDER: Trust[] = ["user_measured", "calculated", "maker_datasheet", "published_reference", "sliced", "estimate"];
 
 export function trustOf({ supplied_by: by, obtained: how, confirmed_by_user }: Evidence): Trust {
-  if (by === "agent" && !confirmed_by_user) return "estimate";
+  if ((by === "agent" || by === "outside") && !confirmed_by_user) return "estimate";
   if (how === "measured" && by === "user") return "user_measured";
   if ((how === "measured" && by === "manufacturer") || how === "datasheet") return "maker_datasheet";
   if ((how === "measured" && by === "published_reference") || how === "reference") return "published_reference";

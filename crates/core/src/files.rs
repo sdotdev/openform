@@ -1,7 +1,7 @@
 //! Every change to a disk goes through here, so that a test can stop at each one.
 
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Seek as _, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -15,6 +15,21 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fault::step("half written", path)?;
     file.write_all(&bytes[half..])?;
     fault::step("written, not flushed", path)?;
+    flush(&file, path)
+}
+
+/// Adds to a file, which counts up to `size` until now, and waits until it is on the
+/// disk. What an earlier one left behind that, when it was cut short, goes.
+pub fn append(path: &Path, size: u64, bytes: &[u8]) -> io::Result<()> {
+    fault::step("append", path)?;
+    let mut file = File::options().write(true).open(path)?;
+    file.set_len(size)?;
+    file.seek(io::SeekFrom::Start(size))?;
+    let half = bytes.len() / 2;
+    file.write_all(&bytes[..half])?;
+    fault::step("half added", path)?;
+    file.write_all(&bytes[half..])?;
+    fault::step("added, not flushed", path)?;
     flush(&file, path)
 }
 

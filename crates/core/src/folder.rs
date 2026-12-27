@@ -304,20 +304,22 @@ pub fn version(files: &Files) -> Result<u32, ProjectError> {
         .ok_or_else(|| ProjectError::damaged(MANIFEST, "it has no schema_version"))
 }
 
-/// Reads a project in the current format. Anything unexpected is an error,
-/// because the next save would lose it.
-pub fn decode(files: &Files) -> Result<Project, ProjectError> {
-    let project = decode_with(files, &mut |path, why| match why.strip_prefix(EXTRA) {
+/// Whether its records fit together.
+pub fn fits(project: &Project) -> Result<(), ProjectError> {
+    let bad = |bad| ProjectError::damaged("The project", bad);
+    project.check().map_err(bad)
+}
+
+/// Reads a project in the current format. Anything unexpected is an error, because the
+/// next save would lose it. Does not ask whether the records fit together.
+pub fn decode_each(files: &Files) -> Result<Project, ProjectError> {
+    decode_with(files, &mut |path, why| match why.strip_prefix(EXTRA) {
         Some(field) => Err(ProjectError::UnknownField {
             file: path.into(),
             field: field.into(),
         }),
         None => Err(ProjectError::damaged(path, why)),
-    })?;
-    project
-        .check()
-        .map_err(|bad| ProjectError::damaged("The project", bad))?;
-    Ok(project)
+    })
 }
 
 /// Reads what it can of a project that holds something unknown, to look at only.
@@ -543,14 +545,14 @@ pub mod tests {
 
     /// The example project that every package tests against.
     pub fn sample() -> Project {
-        decode(&read_all(&fixture("v2")).unwrap().0).unwrap()
+        decode_each(&read_all(&fixture("v2")).unwrap().0).unwrap()
     }
 
     /// The frozen project from before version 2, brought up to date.
     pub fn old_sample() -> Project {
         let mut files = read_all(&fixture("v1")).unwrap().0;
         crate::upgrade::run(&mut files, 1).unwrap();
-        decode(&files).unwrap()
+        decode_each(&files).unwrap()
     }
 
     /// A folder and all that is in it.

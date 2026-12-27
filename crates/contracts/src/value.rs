@@ -147,6 +147,9 @@ pub enum Supplier {
     /// openform worked it out itself, such as a volume from a shape. Only the core
     /// can say so.
     Openform,
+    /// Someone who changed the project's files while an agent was at work. That can
+    /// have been the agent or the user, and openform cannot know which.
+    Outside,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -178,7 +181,9 @@ pub enum Trust {
 impl Evidence {
     pub fn trust(&self) -> Trust {
         // An agent can misread a datasheet, or make one up.
-        if self.supplied_by == Supplier::Agent && self.confirmed_by_user.is_none() {
+        if matches!(self.supplied_by, Supplier::Agent | Supplier::Outside)
+            && self.confirmed_by_user.is_none()
+        {
             return Trust::Estimate;
         }
         match (self.obtained, self.supplied_by) {
@@ -192,7 +197,7 @@ impl Evidence {
             // An agent has no scales, so nobody can confirm that it measured.
             (Obtained::Calculated, Supplier::Openform) => Trust::Calculated,
             (Obtained::Sliced, _) => Trust::Sliced,
-            (Obtained::Measured, Supplier::Agent | Supplier::Openform)
+            (Obtained::Measured, Supplier::Agent | Supplier::Outside | Supplier::Openform)
             | (Obtained::Calculated | Obtained::Estimate, _) => Trust::Estimate,
         }
     }

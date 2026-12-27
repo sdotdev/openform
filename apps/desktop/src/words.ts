@@ -27,6 +27,15 @@ export function noticeText(notice: Notice): string {
       }. The damaged file is at ${notice.kept_at}. The project itself is not affected.`;
     case "work_interrupted":
       return "openform ended while agents were working. That work is marked as interrupted, and nothing was sent again.";
+    case "set_aside": {
+      const kept = notice.count
+        ? `${count(notice.count, "change")} in this project's files ${notice.count === 1 ? "was" : "were"} made while an agent was working, and not taken over. You can still use ${notice.count === 1 ? "it" : "them"}.`
+        : "";
+      const lost = notice.not_kept
+        ? `${count(notice.not_kept, notice.count ? "more change" : "change")} made while an agent was working could not be kept, because there is no more room. Look at those that are kept, and use them or throw them away.`
+        : "";
+      return [kept, lost].filter(Boolean).join(" ");
+    }
     case "history_failed":
       return `This project's history cannot be used at the moment: ${notice.why} You can still change the project, but agents cannot work until then.`;
     default:
