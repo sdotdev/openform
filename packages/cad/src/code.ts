@@ -30,6 +30,8 @@ const LIMITS = {
   calls: 50_000,
   /** The longest text that one call may hand over. */
   message: 1_000_000,
+  /** Lines, faces, shapes and all else that the CAD engine keeps for the code. At most 340 bytes of JavaScript each. */
+  held: 1_000_000,
   sizes: 200,
   bodies: 1000,
 };
@@ -81,6 +83,7 @@ export class Bench {
   take(message: string): string {
     const start = performance.now();
     try {
+      if (this.#engine.full()) throw new Refused("The CAD engine is out of memory.");
       if (++this.#calls > LIMITS.calls) throw new Refused(`The code asked for more than ${LIMITS.calls} steps.`);
       if (message.length > LIMITS.message) throw new Refused("One step was given too much at once.");
       const [at, name, given] = JSON.parse(message) as [unknown, unknown, unknown];
@@ -99,6 +102,8 @@ export class Bench {
     if (this.#kindOf(made) !== "shape") {
       throw new Refused("`main` has to return a solid shape, or a list of { shape, name, colour }.");
     }
+    if ((made as { _wrapped?: unknown })._wrapped === null)
+      throw new Refused(`\`main\` returned a shape that ${USED_UP}`);
     return made as Shape3D;
   }
 
@@ -210,9 +215,14 @@ export class Bench {
 /** The engine stopped halfway, and not by throwing an error of its own. After that it may give wrong shapes, or none. */
 const isFault = (error: unknown): boolean => error instanceof WebAssembly.RuntimeError || error instanceof RangeError;
 
+/** replicad frees the old shape, which its own error does not explain. */
+const USED_UP =
+  "an earlier step has used up. Moving, turning, mirroring or scaling a shape replaces it. Write `shape.clone()` there to keep the old one.";
+
 /** The engine throws numbers and objects of its own, which say nothing to people. */
 function why(error: unknown): string {
   const text = error instanceof Error && !isFault(error) ? error.message : "";
+  if (text === "This object has been deleted") return `it was given a shape that ${USED_UP}`;
   return /^[\x20-\x7e]{3,200}$/.test(text)
     ? text
     : "the CAD engine cannot make this shape. A radius may be too large, or two shapes may not meet.";
@@ -232,10 +242,11 @@ export async function build(
   runtime.setMaxStackSize(LIMITS.stack_kb * 1024);
   const start = performance.now();
   // The time that the CAD engine takes has a limit of its own.
-  runtime.setInterruptHandler(() => performance.now() - start - bench.busy_ms > LIMITS.seconds * 1000);
+  runtime.setInterruptHandler(() => engine.full() || performance.now() - start - bench.busy_ms > LIMITS.seconds * 1000);
   // The same code has to give the same part, so it cannot know the time.
   const box = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
   let made: [Size[], Shaped[]];
+  engine.keep.most = LIMITS.held;
   try {
     made = run(box, bench, code, sizes);
   } catch (error) {
@@ -252,6 +263,8 @@ export async function build(
   } catch (error) {
     if (engine.full()) throw error;
     throw new Refused(FAULT, !(error instanceof Refused));
+  } finally {
+    engine.keep.most = Number.POSITIVE_INFINITY;
   }
 }
 
@@ -294,10 +307,14 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
     }
     return {
       shape: bench.shape(ref),
-      name: (typeof name === "string" && plain(name).slice(0, 100)) || `Part ${at + 1}`,
+      name: (typeof name === "string" && [...plain(name)].slice(0, 100).join("")) || `Part ${at + 1}`,
       ...(colour !== undefined && { colour }),
     };
   });
+  // The file would hold it once, and nobody would know where the other one went.
+  if (new Set(shapes.map((s) => s.shape)).size < shapes.length) {
+    throw new Refused("`main` returned the same shape twice. Move one of them, or return it once.");
+  }
   return [sizes, shapes];
 }
 
@@ -375,7 +392,10 @@ function readSizes(listed: unknown, given: Record<string, number>): Size[] {
 
 async function exportStep({ cad }: Engine, shapes: Shaped[], date: string): Promise<Uint8Array> {
   const list = shapes.map(({ shape, name, colour }) => ({ shape, name, color: colour ?? GREY }));
-  const file = await cad.exportSTEP(list, { unit: "MM", modelUnit: "MM" }).text();
+  const bytes = new Uint8Array(await cad.exportSTEP(list, { unit: "MM", modelUnit: "MM" }).arrayBuffer());
+  // The engine breaks long names after so many bytes, also inside a letter. What follows then is no start of one.
+  const whole = bytes.filter((byte, at) => byte !== 10 || ((bytes[at + 1] ?? 0) & 0xc0) !== 0x80);
+  const file = new TextDecoder().decode(whole);
   return new TextEncoder().encode(
     tidy(
       withoutColour(

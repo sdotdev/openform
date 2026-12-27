@@ -12,10 +12,18 @@ export interface Held {
  */
 export class Keep {
   readonly #held = new Set<Held>();
+  /** The most that a job may hold. Each also takes a few hundred bytes of JavaScript, which nothing else limits. */
+  most = Number.POSITIVE_INFINITY;
+  /** Whether a job wanted more than that. */
+  over = false;
 
   /** Hands back what it is given, and frees it at the end of the job. */
   readonly it = <T extends Held>(made: T): T => {
     this.#held.add(made);
+    if (this.#held.size > this.most) {
+      this.over = true;
+      throw new RangeError("The CAD engine may not hold more shapes.");
+    }
     return made;
   };
 
