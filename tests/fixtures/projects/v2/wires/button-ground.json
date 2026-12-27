@@ -1,0 +1,12 @@
+{
+  "id": "button-ground",
+  "from": {
+    "instance_id": "button",
+    "pin_id": "b1"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-1"
+  },
+  "colour": "black"
+}

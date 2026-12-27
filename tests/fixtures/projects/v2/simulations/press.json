@@ -1,0 +1,37 @@
+{
+  "id": "press",
+  "name": "Hold the button for a second",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [
+    {
+      "joint_id": "shoulder-turn",
+      "position": 0.0
+    }
+  ],
+  "contact": "is_reported",
+  "inputs": [
+    {
+      "at_seconds": 0.5,
+      "input": {
+        "input": "press",
+        "instance_id": "button"
+      }
+    },
+    {
+      "at_seconds": 1.5,
+      "input": {
+        "input": "let_go",
+        "instance_id": "button"
+      }
+    }
+  ],
+  "seconds": 3.0
+}

@@ -8,9 +8,15 @@ mod samples;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use openform_contracts::artifact::*;
+use openform_contracts::assembly::*;
 use openform_contracts::event::*;
 use openform_contracts::kinds::*;
 use openform_contracts::material::*;
+use openform_contracts::path::ProjectPath;
+use openform_contracts::project::*;
+use openform_contracts::record::*;
+use openform_contracts::simulation::*;
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use samples::*;
@@ -28,6 +34,10 @@ fn every_shape_reads_back_as_written() {
     requests().iter().for_each(round_trip);
     replies().iter().for_each(round_trip);
     mass_reports().iter().for_each(round_trip);
+    attempts().iter().for_each(round_trip);
+    leases().iter().for_each(round_trip);
+    reservations().iter().for_each(round_trip);
+    conflicts().iter().for_each(round_trip);
 }
 
 #[test]
@@ -68,19 +78,72 @@ fn typescript_samples_match_what_rust_writes() {
     let list = |value: &dyn erased::Json| value.text();
     let text = format!(
         "// Written from crates/contracts by `pnpm contracts`. Do not edit by hand.\n\
-         import type {{ Batch, Event, MassReport, Reply, Request }} from \"./generated\";\n\n\
+         import type {{ Attempt, Batch, Event, Lease, MassReport, MergeConflict, Reply, Request, Reservation }} from \"./generated\";\n\n\
          export const events: Event[] = {};\n\n\
          export const batch: Batch = {};\n\n\
          export const requests: Request[] = {};\n\n\
          export const replies: Reply[] = {};\n\n\
-         export const massReports: MassReport[] = {};\n",
+         export const massReports: MassReport[] = {};\n\n\
+         export const attempts: Attempt[] = {};\n\n\
+         export const leases: Lease[] = {};\n\n\
+         export const reservations: Reservation[] = {};\n\n\
+         export const conflicts: MergeConflict[] = {};\n",
         list(&events()),
         list(&batch()),
         list(&requests()),
         list(&replies()),
         list(&mass_reports()),
+        list(&attempts()),
+        list(&leases()),
+        list(&reservations()),
+        list(&conflicts()),
     );
     same_as_file("samples.ts", &text);
+}
+
+/// The project in `tests/fixtures/projects/v2`, which every package tests against.
+fn example() -> Project {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v2");
+    fn read<T: DeserializeOwned>(path: PathBuf) -> T {
+        serde_json::from_slice(&std::fs::read(&path).unwrap())
+            .unwrap_or_else(|e| panic!("{path:?}: {e}"))
+    }
+    fn list<T: DeserializeOwned>(root: &std::path::Path, name: &str) -> Vec<T> {
+        let files = std::fs::read_dir(root.join(name)).unwrap();
+        let files = files.map(|f| f.unwrap().path());
+        files.filter(|p| p.is_file()).map(read).collect()
+    }
+    let mut project = Project {
+        manifest: read(root.join("openform.json")),
+        brief: std::fs::read_to_string(root.join("brief.md")).unwrap(),
+        parts: list(&root, "parts"),
+        materials: list(&root, "materials"),
+        requirements: list(&root, "requirements"),
+        tasks: list(&root, "tasks"),
+        instances: list(&root, "instances"),
+        joints: list(&root, "joints"),
+        wires: list(&root, "wires"),
+        friction: list(&root, "friction"),
+        simulations: list(&root, "simulations"),
+        artifacts: list(&root, "artifacts"),
+    };
+    project.sort();
+    project
+}
+
+#[test]
+fn the_example_project_is_the_same_in_typescript() {
+    let example = example();
+    example.check().unwrap();
+    round_trip(&example);
+    let text = format!(
+        "// Written from tests/fixtures/projects/v2 by `pnpm contracts`. Do not edit by hand.\n\
+         import type {{ Project }} from \"./generated\";\n\n\
+         /** The project that every package tests against. Not a real product. */\n\
+         export const example: Project = {};\n",
+        erased::Json::text(&example)
+    );
+    same_as_file("example.ts", &text);
 }
 
 mod erased {
@@ -115,6 +178,7 @@ fn each_kind_refuses_to_go_without_the_ids_it_needs() {
                 Field::ProjectId => c.project_id = None,
                 Field::RunId => c.run_id = None,
                 Field::TaskId => c.task_id = None,
+                Field::AttemptId => c.attempt_id = None,
                 Field::AgentId => c.agent_id = None,
                 Field::SessionId => c.session_id = None,
                 Field::TurnId => c.turn_id = None,
@@ -146,6 +210,62 @@ fn an_account_event_cannot_enter_a_project() {
         Err(BadEvent::AppEventInProject {
             kind: "account.changed"
         })
+    );
+}
+
+/// An agent that could send these could close a run, or name one as it liked.
+#[test]
+fn only_the_core_starts_and_ends_a_run() {
+    let ended = |outcome| {
+        Body::RunEnded(RunEnded {
+            outcome,
+            problem: None,
+            interrupted: false,
+        })
+    };
+    let check = |context, body: &Body| {
+        Draft::new(
+            Source::Live,
+            jiff::Timestamp::UNIX_EPOCH,
+            context,
+            body.clone(),
+        )
+        .check()
+    };
+    let started = Body::RunStarted(RunStarted {
+        name: "Build the desk arm".into(),
+        started_by: Asker::User,
+    });
+    let changes: [fn(&mut Context); 3] = [
+        |c| c.agent_id = Some(id("mara")),
+        |c| c.session_id = Some(id("s1")),
+        |c| {
+            c.provider_key = ProviderKey::new(ProviderKeyParts {
+                provider: "codex",
+                session: "s1",
+                turn: Some("t1"),
+                kind: "run.ended",
+                item: Some("i1"),
+                position: 0,
+            });
+        },
+    ];
+    for body in [started, ended(TurnOutcome::Completed)] {
+        check(context(&body), &body).unwrap();
+        for change in changes {
+            let mut context = context(&body);
+            change(&mut context);
+            let kind = body.kind();
+            assert_eq!(
+                check(context, &body),
+                Err(BadEvent::NotFromTheCore { kind })
+            );
+        }
+    }
+    let refused = ended(TurnOutcome::ModelRefused);
+    assert_eq!(
+        check(context(&refused), &refused),
+        Err(BadEvent::RunRefused)
     );
 }
 
@@ -473,7 +593,11 @@ fn weight(by: Supplier, how: Obtained, date: &str, number: f64) -> Quantity {
 fn with(readings: impl IntoIterator<Item = (Quantity, Option<Direction>)>) -> Material {
     let readings = readings
         .into_iter()
-        .map(|(value, direction)| Reading { value, direction })
+        .map(|(value, direction)| Reading {
+            value,
+            direction,
+            moisture: None,
+        })
         .collect();
     Material {
         properties: [(Property::TensileStrength, readings)].into(),
@@ -667,7 +791,6 @@ fn a_missing_number_is_never_read_as_zero() {
 
 #[test]
 fn a_project_that_points_nowhere_is_refused() {
-    use openform_contracts::project::BadProject;
     project().check().unwrap();
 
     let mut p = project();
@@ -690,4 +813,571 @@ fn a_project_that_points_nowhere_is_refused() {
     let mut p = project();
     p.parts[1].id = id("LID");
     assert!(matches!(p.check(), Err(BadProject::SameId(_))));
+}
+
+type Broken = (&'static str, fn(&mut Project), fn(&BadProject) -> bool);
+
+#[test]
+fn a_product_that_cannot_be_put_together_is_refused() {
+    fn turns(p: &mut Project) -> (&mut Point, &mut Quantity, &mut Quantity) {
+        let Motion::Turns {
+            axis,
+            lowest,
+            friction,
+            ..
+        } = &mut p.joints[0].moves
+        else {
+            panic!()
+        };
+        (axis, lowest, friction)
+    }
+    let value: fn(&BadProject) -> bool = |b| matches!(b, BadProject::Value { .. });
+    let cases: &[Broken] = &[
+        (
+            "a piece of no part",
+            |p| p.instances[0].part_id = id("gone"),
+            |b| matches!(b, BadProject::NoPart { .. }),
+        ),
+        (
+            "two pieces of one lid",
+            |p| p.instances[1].part_id = id("lid"),
+            |b| matches!(b, BadProject::TooManyPieces { pieces: 2, .. }),
+        ),
+        (
+            "a turn that also stretches",
+            |p| {
+                p.instances[1].place = Place::Known {
+                    at_mm: [0.0; 3],
+                    turn: [0.0, 0.0, 0.0, 2.0],
+                }
+            },
+            value,
+        ),
+        ("a slanted axis", |p| turns(p).0[0] = 1.0, value),
+        (
+            "limits in the wrong unit",
+            |p| *turns(p).1 = known(0.0, Unit::Millimetre),
+            value,
+        ),
+        (
+            "limits the wrong way round",
+            |p| *turns(p).1 = known(170.0, Unit::Degree),
+            value,
+        ),
+        (
+            "friction that pushes",
+            |p| *turns(p).2 = known(-1.0, Unit::NewtonMillimetre),
+            value,
+        ),
+        (
+            "a fixed joint with a motor",
+            |p| p.joints[0].moves = Motion::Fixed,
+            value,
+        ),
+        (
+            "a motor that is a lid",
+            |p| p.joints[0].driven_by.as_mut().unwrap().motor = id("lid-1"),
+            |b| matches!(b, BadProject::NotAMotor { .. }),
+        ),
+        (
+            "a drive that gains torque",
+            |p| p.joints[0].driven_by.as_mut().unwrap().efficiency = known(1.1, Unit::Ratio),
+            value,
+        ),
+        (
+            "a drive that does nothing",
+            |p| p.joints[0].driven_by.as_mut().unwrap().ratio = 0.0,
+            value,
+        ),
+        (
+            "a piece that hangs from two",
+            |p| p.joints[1].child = id("wrist"),
+            |b| matches!(b, BadProject::TwoParents(_)),
+        ),
+        (
+            "a ring of joints",
+            |p| p.joints[1].child = id("shoulder"),
+            |b| b.to_string().contains("Shoulder → Wrist → Shoulder"),
+        ),
+        (
+            "a wire to no pin",
+            |p| p.wires[0].to.pin_id = id("gone"),
+            |b| matches!(b, BadProject::NoPin { .. }),
+        ),
+        (
+            "a wire to itself",
+            |p| p.wires[0].to = p.wires[0].from.clone(),
+            |b| matches!(b, BadProject::WireToItself(_)),
+        ),
+        (
+            "two pins of one name",
+            |p| p.parts[1].pins[1].id = id("gnd"),
+            |b| matches!(b, BadProject::SameId(_)),
+        ),
+        (
+            "a joined pin that is not there",
+            |p| p.parts[1].joined_pins[0].push(id("gone")),
+            |b| matches!(b, BadProject::JoinedPin { .. }),
+        ),
+        (
+            "a pin in two groups",
+            |p| p.parts[1].joined_pins.push(vec![id("gnd"), id("signal")]),
+            |b| matches!(b, BadProject::JoinedPin { .. }),
+        ),
+        (
+            "volts in amperes",
+            |p| p.parts[1].pins[0].volts = known(5.0, Unit::Ampere),
+            value,
+        ),
+        (
+            "a torque in newtons",
+            |p| {
+                p.parts[1].actuator.as_mut().unwrap().ratings[0].stall_strength =
+                    known(5.0, Unit::Newton)
+            },
+            value,
+        ),
+        (
+            "a setting that is not a number",
+            |p| {
+                let value = known(f64::NAN, Unit::Ohm);
+                let settings = &mut p.parts[1].settings;
+                settings.insert("resistance".into(), Setting::Measured { value });
+            },
+            value,
+        ),
+        (
+            "a limit on a pin that is not there",
+            |p| p.parts[1].shared_limits[0].pins.push(id("gone")),
+            |b| matches!(b, BadProject::LimitedPin { .. }),
+        ),
+        (
+            "a surface that is not there",
+            |p| p.parts[0].surface = Some(id("gone")),
+            |b| matches!(b, BadProject::NoMaterial { .. }),
+        ),
+        (
+            "a held piece on a joint",
+            |p| p.instances[2].held = true,
+            |b| matches!(b, BadProject::HeldByTwo(_)),
+        ),
+        ("no way up", |p| p.manifest.up = [0.0; 3], value),
+        (
+            "pulses that are used but not accepted",
+            |p| {
+                let Control::Pulse {
+                    shortest_accepted, ..
+                } = &mut p.parts[1].actuator.as_mut().unwrap().control
+                else {
+                    panic!()
+                };
+                *shortest_accepted = known(0.001, Unit::Second);
+            },
+            value,
+        ),
+        (
+            "firmware that was never made",
+            |p| p.simulations[0].boards[0].firmware.version = 2,
+            |b| matches!(b, BadProject::NoArtifact { version: 2, .. }),
+        ),
+        (
+            "a sketch that was not built",
+            |p| p.simulations[0].boards[0].firmware.artifact_id = id("sketch"),
+            |b| matches!(b, BadProject::NotFirmware { .. }),
+        ),
+        (
+            "a build of two files",
+            |p| {
+                let files = &mut p.artifacts[1].versions[0].files;
+                files.push(files[0].clone());
+                files[1].path = "firmware/other.hex".parse().unwrap();
+            },
+            |b| matches!(b, BadProject::NotFirmware { .. }),
+        ),
+        (
+            "two results at one place",
+            |p| {
+                let path = "Firmware/ARM.ino".parse().unwrap();
+                p.artifacts[1].versions[0].files[0].path = path;
+            },
+            |b| matches!(b, BadProject::SamePath { .. }),
+        ),
+        (
+            "a button that is not there",
+            |p| {
+                p.simulations[0].inputs[0].input = Input::Press {
+                    instance_id: id("gone"),
+                }
+            },
+            |b| matches!(b, BadProject::NoInstance { .. }),
+        ),
+        (
+            "a start for no joint",
+            |p| p.simulations[0].start[0].joint_id = id("gone"),
+            |b| matches!(b, BadProject::NoJoint { .. }),
+        ),
+        (
+            "inputs out of order",
+            |p| p.simulations[0].inputs.swap(0, 1),
+            value,
+        ),
+        (
+            "an input after the end",
+            |p| p.simulations[0].seconds = 2.0,
+            value,
+        ),
+        (
+            "a dial past its end",
+            |p| {
+                p.simulations[0].inputs[2].input = Input::Dial {
+                    instance_id: id("wrist"),
+                    share: 1.5,
+                }
+            },
+            value,
+        ),
+    ];
+    for (what, spoil, is_named) in cases {
+        let mut p = project();
+        spoil(&mut p);
+        let bad = p.check().expect_err(what);
+        assert!(is_named(&bad), "{what}: {bad}");
+    }
+}
+
+#[test]
+fn rings_are_refused_and_named() {
+    let mut p = project();
+    let task = |name: &str, needs: &[&str]| {
+        let mut task = project().tasks[0].clone();
+        task.id = id(name);
+        task.title = name.to_uppercase();
+        task.waits_for = needs.iter().map(|n| id(n)).collect();
+        task
+    };
+    p.tasks = vec![
+        task("a", &["b"]),
+        task("b", &["c", "d"]),
+        task("c", &["b"]),
+        task("d", &[]),
+    ];
+    let ring = p.check().unwrap_err().to_string();
+    assert!(ring.ends_with("ring: B → C → B"), "{ring}");
+
+    // Results: only what the newest version was made from counts.
+    let mut p = project();
+    let from = |name: &str| SourceAt {
+        source: SourceRef::Artifact {
+            artifact_id: id(name),
+        },
+        revision: Revision("1".into()),
+    };
+    let mut other = p.artifacts[0].clone();
+    other.id = id("other");
+    other.versions[1].files.clear();
+    other.versions[0].sources = vec![from("sketch")];
+    other.versions[1].sources = vec![];
+    p.artifacts[0].versions[1].sources = vec![from("other")];
+    p.artifacts.insert(1, other);
+    p.check().unwrap();
+    p.artifacts[1].versions[1].sources = vec![from("sketch")];
+    assert!(matches!(p.check(), Err(BadProject::Ring(_))));
+
+    // Materials. One that is based on something from the library is fine.
+    let mut p = project();
+    p.materials[0].based_on = Some(id("library-metal"));
+    p.check().unwrap();
+    p.materials[0].based_on = Some(id("own-6061"));
+    assert!(matches!(p.check(), Err(BadProject::Ring(_))));
+}
+
+/// 2.7 needs 5,000 results, and this runs on every save.
+#[test]
+fn a_long_chain_of_results_is_not_slow() {
+    let mut p = project();
+    p.simulations.clear();
+    let one = p.artifacts[0].clone();
+    p.artifacts = (0..5000)
+        .map(|n| {
+            let mut a = one.clone();
+            a.id = id(&format!("a{n}"));
+            a.versions[1].files[0].path = format!("firmware/{n}.ino").parse().unwrap();
+            a.versions[1].sources = vec![SourceAt {
+                source: SourceRef::Artifact {
+                    artifact_id: id(&format!("a{}", n + 1)),
+                },
+                revision: Revision("1".into()),
+            }];
+            a
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    p.check().unwrap();
+    // It takes a few hundredths of a second. The old way took many seconds.
+    assert!(started.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn a_result_with_a_false_history_is_refused() {
+    type Case = (fn(&mut Artifact), fn(&BadArtifact) -> bool);
+    let cases: &[Case] = &[
+        (|a| a.versions.clear(), |b| *b == BadArtifact::Versions),
+        (
+            |a| a.versions[1].version = 3,
+            |b| *b == BadArtifact::Versions,
+        ),
+        (
+            |a| a.versions[1].restored_from = Some(2),
+            |b| *b == BadArtifact::Restored(2),
+        ),
+        (
+            |a| {
+                let again = a.versions[0].sources[0].clone();
+                a.versions[0].sources.push(again);
+            },
+            |b| *b == BadArtifact::SameSource(1),
+        ),
+        (
+            |a| {
+                if let SourceRef::Record { fields, .. } = &mut a.versions[0].sources[0].source {
+                    fields.push(RecordField::Mass);
+                }
+            },
+            |b| matches!(b, BadArtifact::Field { version: 1, field } if field == "mass"),
+        ),
+        (
+            |a| {
+                a.versions[0].sources[0].source = SourceRef::Record {
+                    target: RecordRef::Artifact(id("other")),
+                    fields: vec![],
+                }
+            },
+            |b| *b == BadArtifact::ArtifactAsRecord(1),
+        ),
+        (
+            |a| a.versions[0].files[0].sha256 = "5f1c".into(),
+            |b| matches!(b, BadArtifact::Fingerprint(_)),
+        ),
+        (
+            |a| {
+                let mut again = a.versions[0].files[0].clone();
+                again.path = "firmware/ARM.INO".parse().unwrap();
+                a.versions[0].files.push(again);
+            },
+            |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
+        ),
+        (
+            |a| a.versions[0].files[0].path = "Tasks/T1.JSON".parse().unwrap(),
+            |b| matches!(b, BadArtifact::RecordPath(_)),
+        ),
+        (
+            |a| a.versions[0].files[0].sha256 = "../../x".into(),
+            |b| matches!(b, BadArtifact::Fingerprint(_)),
+        ),
+    ];
+    for (n, (spoil, is_named)) in cases.iter().enumerate() {
+        let mut p = project();
+        spoil(&mut p.artifacts[0]);
+        match p.check() {
+            Err(BadProject::Artifact { why, .. }) => assert!(is_named(&why), "{n}: {why}"),
+            other => panic!("{n}: {other:?}"),
+        }
+    }
+}
+
+/// A result there would replace a record, and be read back as the user's own edit.
+#[test]
+fn a_result_cannot_take_the_place_of_a_record() {
+    for theirs in [
+        "openform.json",
+        "OpenForm.JSON",
+        "OPENFO~2.JSO",
+        "brief.md",
+        "Brief.md",
+        "tasks/t1.json",
+        "Tasks/T1.JSON",
+        "ta\u{17F}ks/t1.json",
+        "tas\u{212A}s/t1.json",
+        "in\u{FB06}ances/arm.json",
+        "REQUIR~1/r1.json",
+        "RE4F1C~1/r1.json",
+        "parts/lid.json",
+        "parts",
+        "artifacts/reach.json",
+        "artifacts/files/x",
+        "simulations/a/b.csv",
+    ] {
+        assert!(
+            theirs.parse::<ProjectPath>().unwrap().is_a_records(),
+            "{theirs}"
+        );
+    }
+    for free in [
+        "firmware/parts/lid.json",
+        "docs/brief.md",
+        "tasks.md",
+        "parts-list.md",
+        "openform.json.txt",
+        "a~1",
+        "task~x/y",
+        "reports/reach.md",
+    ] {
+        assert!(
+            !free.parse::<ProjectPath>().unwrap().is_a_records(),
+            "{free}"
+        );
+    }
+}
+
+/// A name that no record has would never change, and so never be out of date.
+#[test]
+fn every_field_a_result_can_name_is_a_real_one() {
+    let p = project();
+    let whole = [
+        ProjectRecord::Part(p.parts[1].clone()),
+        ProjectRecord::Material(p.materials[0].clone()),
+        ProjectRecord::Instance(p.instances[0].clone()),
+        ProjectRecord::Joint(p.joints[0].clone()),
+        ProjectRecord::Wire(p.wires[0].clone()),
+    ];
+    let mut seen = 0;
+    for record in &whole {
+        let json = serde_json::to_value(record).unwrap();
+        for field in record.reference().fields() {
+            assert!(json["value"].get(field.name()).is_some(), "{field:?}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 19);
+}
+
+#[test]
+fn a_path_stays_inside_the_project_on_every_system() {
+    for good in [
+        "firmware/arm.ino",
+        "Größe 模型/a b.step",
+        ".gitignore",
+        "git/config",
+        "a~1",
+        "console.txt",
+    ] {
+        good.parse::<ProjectPath>().unwrap();
+    }
+    for bad in [
+        "",
+        "/etc/passwd",
+        "../x",
+        "a/../x",
+        "a//b",
+        "a/",
+        "./a",
+        "C:/x",
+        "a\\b",
+        ".openform/journal/plan.json",
+        ".OpenForm/lock",
+        ".git/hooks/pre-commit",
+        "lib/.GIT/config",
+        ".git./config",
+        ".git /config",
+        "GIT~1/config",
+        "OPENFO~1/lock",
+        ".g\u{200C}it/config",
+        "a.txt:hidden",
+        "nul",
+        "aux.txt",
+        "a/Com1.tar.gz",
+        "end.",
+        "end ",
+        "new\nline",
+    ] {
+        assert!(bad.parse::<ProjectPath>().is_err(), "{bad:?}");
+        assert!(serde_json::from_value::<ProjectPath>(json!(bad)).is_err());
+    }
+}
+
+#[test]
+fn wood_is_compared_at_one_moisture() {
+    let reading = |number, moisture| Reading {
+        value: weight(
+            Supplier::PublishedReference,
+            Obtained::Reference,
+            "2026-01-01",
+            number,
+        ),
+        direction: None,
+        moisture,
+    };
+    let of = |readings: Vec<Reading>| {
+        let mut wood = project().materials[0].clone();
+        wood.properties = std::collections::BTreeMap::from([(Property::Density, readings)]);
+        wood.value(Property::Density, None).number()
+    };
+    let (dry, usual, wet) = (
+        reading(4e-7, Some(0.0)),
+        reading(5e-7, Some(0.12)),
+        reading(8e-7, Some(0.3)),
+    );
+    assert_eq!(of(vec![wet.clone()]), Some(8e-7));
+    assert_eq!(of(vec![wet.clone(), usual, dry.clone()]), Some(5e-7));
+    // Neither is a fair answer, so there is none.
+    assert_eq!(of(vec![wet, dry.clone()]), None);
+    assert_eq!(of(vec![reading(6e-7, None), dry]), None);
+}
+
+#[test]
+fn a_weighed_print_beats_the_slicer_which_beats_an_estimate() {
+    let figure = |by, how, number| Quantity::Known {
+        number,
+        unit: Unit::Kilogram,
+        range: None,
+        evidence: Evidence {
+            source: Some("x".into()),
+            ..evidence(by, how, "2026-01-01")
+        },
+    };
+    let record = |mass| MassOnRecord {
+        mass,
+        made_for: Revision(String::new()),
+    };
+    // The better ones are older, so that the newest does not win by its date.
+    let mut all = [
+        figure(Supplier::Openform, Obtained::Estimate, 1.0),
+        figure(Supplier::Openform, Obtained::Sliced, 2.0),
+        figure(Supplier::User, Obtained::Measured, 3.0),
+    ];
+    if let Quantity::Known { evidence, .. } = &mut all[0] {
+        evidence.date = "2026-12-01".parse().unwrap();
+    }
+    let MassProperties::Calculated {
+        material_id,
+        process,
+        geometry,
+        ..
+    } = project().parts[0].mass.clone()
+    else {
+        panic!()
+    };
+    let mut mass = MassProperties::Calculated {
+        material_id,
+        process,
+        geometry,
+        masses: vec![],
+    };
+    assert_eq!(mass.on_record(|_| true), None);
+    for n in 1..=3 {
+        let MassProperties::Calculated { masses, .. } = &mut mass else {
+            panic!()
+        };
+        *masses = all[..n].iter().cloned().map(record).collect();
+        assert_eq!(mass.on_record(|_| true).unwrap().number(), Some(n as f64));
+    }
+    // An agent that says it ran the slicer is only guessing until the user agrees.
+    let MassProperties::Calculated { masses, .. } = &mut mass else {
+        panic!()
+    };
+    *masses = vec![record(figure(Supplier::Agent, Obtained::Sliced, 1.0))];
+    assert_eq!(
+        mass.on_record(|_| true).unwrap().trust(),
+        Some(Trust::Estimate)
+    );
 }

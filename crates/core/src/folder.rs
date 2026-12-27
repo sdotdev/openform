@@ -6,11 +6,15 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use openform_contracts::artifact::Artifact;
+use openform_contracts::assembly::{Instance, Joint, Wire};
 use openform_contracts::id::{PartId, ProjectId};
-use openform_contracts::material::Material;
+use openform_contracts::material::{FrictionPair, Material};
+use openform_contracts::path::RECORD_FOLDERS;
 use openform_contracts::project::{
     Manifest, Notice, PROJECT_SCHEMA_VERSION, Part, Project, Requirement, Task,
 };
+use openform_contracts::simulation::Simulation;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
@@ -23,7 +27,6 @@ pub const BRIEF: &str = "brief.md";
 pub const PRIVATE: &str = ".openform";
 /// The most that one file may hold. A brief of this size is a few thousand pages.
 pub const FILE_LIMIT: u64 = 16 * 1024 * 1024;
-const LISTS: [&str; 4] = ["parts", "materials", "requirements", "tasks"];
 
 /// The files of a project, by their path inside it, always written with `/`.
 pub type Files = BTreeMap<String, Vec<u8>>;
@@ -37,7 +40,7 @@ pub fn is_ours(path: &str) -> bool {
     let Some((list, file)) = path.split_once('/') else {
         return false;
     };
-    LISTS.contains(&list)
+    RECORD_FOLDERS.contains(&list)
         && file
             .strip_suffix(".json")
             .is_some_and(|id| PartId::from_str(id).is_ok())
@@ -114,7 +117,7 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
     let mut files = Files::new();
     let mut notices = Vec::new();
     let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned()];
-    for list in LISTS {
+    for list in RECORD_FOLDERS {
         for name in names(root, list)? {
             let path = format!("{list}/{name}");
             if is_ours(&path) {
@@ -135,13 +138,15 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
             files.insert(path, bytes);
         }
     }
-    let copies: Vec<(String, String)> = files
+    let strays: Vec<Notice> = files
         .iter()
-        .filter_map(|(path, bytes)| Some((path.clone(), copy_of(path, bytes, &files)?)))
+        .filter_map(|(path, bytes)| stray(path, bytes))
         .collect();
-    for (path, original) in copies {
-        files.remove(&path);
-        notices.push(looks_like_a_copy(path, &original));
+    for notice in strays {
+        if let Notice::LeftOut { file, .. } = &notice {
+            files.remove(file);
+        }
+        notices.push(notice);
     }
     for name in names(root, "")? {
         for original in [MANIFEST, BRIEF] {
@@ -172,24 +177,28 @@ fn looks_like_a_copy(file: String, original: &str) -> Notice {
     Notice::LeftOut {
         file,
         why: format!(
-            "It looks like a copy of {original}, as a sync program makes when two people change one file. Compare the two, and keep one."
+            "It looks like a copy of {original}, as a sync program makes when two people change one file. Keep the one you want, under the name {original}."
         ),
     }
 }
 
-/// The file that this one is a copy of. OneDrive adds the computer's name, as in
-/// "lid-DESKTOP-7F3K.json", and that is a usable id.
-fn copy_of(path: &str, bytes: &[u8], files: &Files) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Id {
-        id: String,
-    }
+/// Says why a file in a record folder is no record of this project, if it is not.
+///
+/// It may be a copy: OneDrive adds the computer's name, as in
+/// "lid-DESKTOP-7F3K.json", and that is a usable id. The original may be gone,
+/// because someone removed that part. Or it is a file of the user's own. One that is
+/// not even JSON may be a damaged record, so that is not passed over.
+fn stray(path: &str, bytes: &[u8]) -> Option<Notice> {
     let (list, name) = path.split_once('/')?;
-    let Id { id } = parse(bytes).ok()?;
-    let original = format!("{list}/{id}.json");
-    // When two files hold each other's id, neither is a copy.
-    let owner: Id = parse(files.get(&original)?).ok()?;
-    (name.strip_suffix(".json")? != id && owner.id == id).then_some(original)
+    let whole: Json = parse(bytes).ok()?;
+    match whole["id"].as_str() {
+        Some(id) if name.strip_suffix(".json")? == id => None,
+        Some(id) => Some(looks_like_a_copy(path.into(), &format!("{list}/{id}.json"))),
+        None => Some(Notice::LeftOut {
+            file: path.into(),
+            why: "It has no id, so it is not one of openform's records. If it is your own file, keep it in another folder.".into(),
+        }),
+    }
 }
 
 pub fn json(value: &impl Serialize) -> Result<Vec<u8>, ProjectError> {
@@ -215,6 +224,24 @@ pub fn encode(project: &Project) -> Result<Files, ProjectError> {
     }
     for x in &project.tasks {
         files.insert(format!("tasks/{}.json", x.id), json(x)?);
+    }
+    for x in &project.instances {
+        files.insert(format!("instances/{}.json", x.id), json(x)?);
+    }
+    for x in &project.joints {
+        files.insert(format!("joints/{}.json", x.id), json(x)?);
+    }
+    for x in &project.wires {
+        files.insert(format!("wires/{}.json", x.id), json(x)?);
+    }
+    for x in &project.friction {
+        files.insert(format!("friction/{}.json", x.id), json(x)?);
+    }
+    for x in &project.simulations {
+        files.insert(format!("simulations/{}.json", x.id), json(x)?);
+    }
+    for x in &project.artifacts {
+        files.insert(format!("artifacts/{}.json", x.id), json(x)?);
     }
     Ok(files)
 }
@@ -309,6 +336,22 @@ fn decode_with(files: &Files, complain: Complain) -> Result<Project, ProjectErro
             complain,
         )?,
         tasks: read_list(files, "tasks/", |x: &Task| x.id.as_str(), complain)?,
+        instances: read_list(files, "instances/", |x: &Instance| x.id.as_str(), complain)?,
+        joints: read_list(files, "joints/", |x: &Joint| x.id.as_str(), complain)?,
+        wires: read_list(files, "wires/", |x: &Wire| x.id.as_str(), complain)?,
+        friction: read_list(
+            files,
+            "friction/",
+            |x: &FrictionPair| x.id.as_str(),
+            complain,
+        )?,
+        simulations: read_list(
+            files,
+            "simulations/",
+            |x: &Simulation| x.id.as_str(),
+            complain,
+        )?,
+        artifacts: read_list(files, "artifacts/", |x: &Artifact| x.id.as_str(), complain)?,
     })
 }
 
@@ -444,12 +487,19 @@ pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
             id: ProjectId::new(),
             name: name.trim().into(),
             created_at: now,
+            up: [0.0, 0.0, 1.0],
         },
         brief: String::new(),
         parts: vec![],
         materials: vec![],
         requirements: vec![],
         tasks: vec![],
+        instances: vec![],
+        joints: vec![],
+        wires: vec![],
+        friction: vec![],
+        simulations: vec![],
+        artifacts: vec![],
     }
 }
 
@@ -457,9 +507,21 @@ pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
 pub mod tests {
     use super::*;
 
-    /// The frozen project in `tests/fixtures/projects/v1`.
+    /// The example project that every package tests against.
     pub fn sample() -> Project {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v1");
-        decode(&read_all(&root).unwrap().0).unwrap()
+        decode(&read_all(&fixture("v2")).unwrap().0).unwrap()
+    }
+
+    /// The frozen project from before version 2, brought up to date.
+    pub fn old_sample() -> Project {
+        let mut files = read_all(&fixture("v1")).unwrap().0;
+        crate::upgrade::run(&mut files, 1).unwrap();
+        decode(&files).unwrap()
+    }
+
+    pub fn fixture(version: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/projects")
+            .join(version)
     }
 }
