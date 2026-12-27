@@ -1,0 +1,62 @@
+import type { PinAt } from "@openform/contracts";
+
+export type ProblemKind =
+  | "missing_ground"
+  | "not_powered"
+  | "wrong_voltage"
+  | "wrong_pin"
+  | "outputs_fight"
+  | "short"
+  | "too_much_current"
+  | "floating"
+  | "unclear_level"
+  | "backwards"
+  | "same_address"
+  | "too_fast"
+  | "unknown_value"
+  | "no_model"
+  | "not_simulated";
+
+export interface Problem {
+  kind: ProblemKind;
+  /** What is wrong and what to do, in plain words. */
+  text: string;
+  /** The pins it is about, so that an arrow can point at them. */
+  pins: PinAt[];
+  /** In simulated time. Wiring problems are there from the start, at 0. */
+  first_seconds: number;
+  last_seconds: number;
+  /** How often it began. */
+  times: number;
+  /** Whether it is happening now. */
+  now: boolean;
+}
+
+/** Keeps one entry for each problem, however often it comes back, so a long run needs no more memory. */
+export class Problems {
+  readonly #all = new Map<string, Problem>();
+
+  begin(seconds: number, kind: ProblemKind, text: string, pins: PinAt[] = []) {
+    const key = `${kind}|${pins.map((p) => `${p.instance_id}/${p.pin_id}`).join()}|${pins.length ? "" : text}`;
+    const old = this.#all.get(key);
+    if (!old) {
+      this.#all.set(key, { kind, text, pins, first_seconds: seconds, last_seconds: seconds, times: 1, now: true });
+    } else {
+      if (!old.now) old.times++;
+      old.now = true;
+      old.last_seconds = seconds;
+    }
+    return key;
+  }
+
+  end(seconds: number, key: string) {
+    const problem = this.#all.get(key);
+    if (!problem?.now) return;
+    problem.now = false;
+    problem.last_seconds = seconds;
+  }
+
+  list(): Problem[] {
+    return [...this.#all.values()].map((problem) => ({ ...problem }));
+  }
+}

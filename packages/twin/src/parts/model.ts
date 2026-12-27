@@ -1,0 +1,101 @@
+import type { Input, Part } from "@openform/contracts";
+import type { Element, NetState } from "../circuit.ts";
+import type { ProblemKind } from "../problems.ts";
+
+/** What a part model may know: its own record, its own pins, and the time. Never the firmware. */
+export interface Surroundings {
+  readonly part: Part;
+  /** The name of this piece, for messages. */
+  readonly name: string;
+  /** Such as "Shoulder servo GND", for messages. */
+  pinName(pin: string): string;
+  readonly seconds: number;
+  /** Whether its ground and its supply are connected, with a voltage that it accepts. */
+  readonly powered: boolean;
+  net(pin: string): number;
+  volts(pin: string): { state: NetState; volts?: number };
+  /** Puts something between its pins. Change it only through `change`. */
+  add<K extends Element["kind"]>(element: Element & { kind: K }): Element & { kind: K };
+  /** Holds a pin at a voltage from inside the part. NaN when the voltage is not known, undefined to let go. */
+  hold(pin: string, volts: number | undefined): void;
+  change(what: () => void): void;
+  amps(element: Element): number | undefined;
+  /** Starts a problem, or keeps it going. Returns what `solved` needs. */
+  problem(kind: ProblemKind, text: string, pins?: string[]): string;
+  solved(problem: string | undefined): void;
+}
+
+/** Something that moves a joint. Positions are its own, in degrees, or in mm when it slides. */
+export interface Motor {
+  readonly position: number;
+  /** Where it would be after `seconds` with nothing in its way. */
+  aim(seconds: number): number;
+  /** Where it got to. */
+  put(position: number): void;
+}
+
+/** Talks on an I2C bus. */
+export interface I2cDevice {
+  readonly address: number | undefined;
+  readonly pins: { data: string; clock: string };
+  start(write: boolean): void;
+  /** False refuses the byte. */
+  write(byte: number): boolean;
+  read(): number;
+}
+
+export type Reading =
+  | { kind: "switch"; closed: boolean }
+  | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: boolean }
+  | { kind: "resistor"; amps?: number }
+  | { kind: "dial"; share: number; volts?: number }
+  | {
+      kind: "servo";
+      position: number;
+      target?: number;
+      pulse_seconds?: number;
+      /** Unknown when the record does not say how long it waits for a pulse. */
+      signal: "none" | "present" | "lost" | "unknown";
+    }
+  | { kind: "motor"; position: number; speed?: number; volts?: number }
+  | { kind: "driver"; output: "forward" | "backward" | "stopped" | "off" }
+  | {
+      kind: "characters";
+      on: boolean;
+      backlight: boolean;
+      rows: string[];
+      /** The eight letters that a sketch can draw, each eight rows of five dots. */
+      drawn: number[][];
+    }
+  | {
+      kind: "pixels";
+      on: boolean;
+      width: number;
+      height: number;
+      /** One byte for eight pixels, left to right and top to bottom, with the first pixel in the highest bit. */
+      bits: Uint8Array;
+    };
+
+export interface PartRun {
+  /** The voltage on one of its pins, or the current through it, may have changed. */
+  changed?(): void;
+  /** Once every simulated millisecond. */
+  tick?(seconds: number): void;
+  input?(input: Input): void;
+  readonly motor?: Motor;
+  readonly i2c?: I2cDevice;
+  read(): Reading;
+}
+
+export interface PartModel {
+  /** The value of `twin_model` in a part's record. */
+  readonly name: string;
+  /** The ids that the part's pins must have. */
+  readonly pins: readonly string[];
+  /** The names it reads from the part's `settings`, with what each one means. */
+  readonly settings: Readonly<Record<string, string>>;
+  /** How it works out its currents, and what it leaves out. The app shows this. */
+  readonly currents: string;
+  readonly leavesOut: readonly string[];
+  start(around: Surroundings): PartRun;
+}
