@@ -2,7 +2,6 @@ import type { Material, PrintSettings, Quantity } from "@openform/contracts";
 import type { ManifoldToplevel } from "manifold-3d";
 import type { Mesh } from "./mesh";
 import { printVolume } from "./print-volume";
-import { measureSolid } from "./solid";
 import { figureOf, positive, unknown } from "./value";
 
 export type { Mesh } from "./mesh";
@@ -63,8 +62,6 @@ export function printMass(
   material: Material,
   date: string,
 ): PrintMass {
-  // Refuses a shape whose lumps would be counted twice or taken off.
-  measureSolid(mesh, 0.1);
   const { part, supports, layers } = printVolume(wasm, mesh, settings);
   const why = untested(settings);
   if (why) return { part: unknown(why), supports: unknown(why), layers };
