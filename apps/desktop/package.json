@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/instrument-sans": "6.0.0",
     "@fontsource/ibm-plex-mono": "6.0.1",
+    "@openform/cad": "workspace:*",
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
     "@openform/materials": "workspace:*",

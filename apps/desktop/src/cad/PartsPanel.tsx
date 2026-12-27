@@ -1,0 +1,312 @@
+import type { Part, Project } from "@openform/contracts";
+import { massFigure } from "@openform/materials";
+import { Button, Status } from "@openform/ui";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useProject } from "../context";
+import { figureText, whereFrom } from "../materials/words";
+import { massText } from "../words";
+import { Ask } from "./Ask";
+import { useCad, useCadState } from "./context";
+import { filesOf, folderOf, isNeeded, weighsThis } from "./files";
+import type { Cad, CadState, Shape, Work } from "./store";
+import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
+
+// The library of materials is large, so it loads once there is a part to choose one for.
+const MadeOf = lazy(async () => ({ default: (await import("./MadeOf")).MadeOf }));
+
+const ACCEPT = ".step,.stp,.stl";
+
+const STEPS: Record<Work["step"], string> = {
+  reading: "Reading",
+  measuring: "Measuring",
+  asking: "Waiting for your answer about",
+  making: "Making the shape of",
+  saving: "Saving",
+};
+
+/** A button that opens the system's own file chooser. */
+function Choose({
+  label,
+  variant,
+  multiple = false,
+  onFiles,
+}: {
+  label: string;
+  variant?: "outline" | "default";
+  multiple?: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button size="sm" variant={variant ?? "outline"} onClick={() => input.current?.click()}>
+        {label}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPT}
+        multiple={multiple}
+        hidden
+        aria-label={label}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          // The same file can be chosen again.
+          e.target.value = "";
+          if (files.length) onFiles(files);
+        }}
+      />
+    </>
+  );
+}
+
+/** How long it has taken, once that is long enough to wonder. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(performance.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.floor((now - since) / 1000);
+  return seconds < 3 ? null : <span className="font-mono text-xs text-muted-foreground">{seconds} s</span>;
+}
+
+function Progress({ cad, state }: { cad: Cad; state: CadState }) {
+  const { work, waiting, news } = state;
+  return (
+    <div className="grid gap-2 empty:hidden">
+      {/* Always there, so that each step is read out as it comes. */}
+      <p role="status" className="empty:hidden">
+        {work
+          ? `${STEPS[work.step]} ${work.file}${work.step === "asking" ? "" : "…"}${waiting ? ` (${waiting} more to come)` : ""}`
+          : news?.good && news.text}
+      </p>
+      {work && (
+        <div className="flex items-center gap-3">
+          {work.step !== "saving" && (
+            <Button size="sm" variant="outline" onClick={() => cad.stop()}>
+              Stop
+            </Button>
+          )}
+          {work.step !== "asking" && <Elapsed since={work.since} />}
+        </div>
+      )}
+      {work?.question && work.step === "asking" && (
+        <Ask key={work.since} question={work.question} answer={(a) => cad.answer(a)} />
+      )}
+      {news && !news.good && (
+        <p role="alert" className="rounded-lg bg-status-clash-soft px-3 py-2 text-status-clash">
+          {news.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const Notes = ({ notes }: { notes: string[] }) => (
+  <ul className="list-disc pl-5 text-muted-foreground">
+    {notes.map((note) => (
+      <li key={note}>{note}</li>
+    ))}
+  </ul>
+);
+
+function Weight({ project, part, shaped }: { project: Project; part: Part; shaped: boolean }) {
+  const figure = massFigure(project, part);
+  if (figure.state === "unknown") {
+    return (
+      <p>
+        <span className="font-medium">Weight not known.</span>{" "}
+        <span className="text-muted-foreground">
+          {shaped && part.mass.from === "supplied" ? "Choose what it is made of below." : figure.reason}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <div>
+      <p>
+        <span className="font-medium">{figureText(figure)}</span>
+        {part.count > 1 && " each"}
+      </p>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground underline underline-offset-4">
+          Where this weight comes from<span className="sr-only">: {part.name}</span>
+        </summary>
+        <ul className="mt-1 border-l-2 pl-3 text-muted-foreground">
+          {whereFrom(figure).map(([name, text]) => (
+            <li key={name}>
+              {name}: {text}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function ShapeOf({ shape }: { shape: Shape | undefined }) {
+  if (!shape) return <p className="text-muted-foreground">Reading its shape…</p>;
+  if (shape.read === "failed") {
+    return <p className="text-status-warn">Its shape cannot be shown. {shape.why}</p>;
+  }
+  const { box_mm, geometry, contact, notes } = shape.shape;
+  const doubt = contactDoubt(contact);
+  return (
+    <div className="grid gap-1">
+      <p className="font-mono text-xs">
+        {sizeText(sizeOf(box_mm))}, {volumeText(geometry.volume)}
+      </p>
+      {shape.late && <Status tone="warn">Shape out of date</Status>}
+      {doubt && (
+        <div>
+          <Status tone="warn">Contact not to be trusted</Status>
+          <p className="text-muted-foreground">{doubt}</p>
+        </div>
+      )}
+      {notes.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground underline underline-offset-4">
+            Notes about its shape ({notes.length})
+          </summary>
+          <Notes notes={notes} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Remove({ part, folder, cad }: { part: Part; folder: string | undefined; cad: Cad }) {
+  const [sure, setSure] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (sure) keep.current?.focus();
+  }, [sure]);
+  if (!sure) {
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setSure(true)}>
+        Remove<span className="sr-only"> {part.name}</span>
+      </Button>
+    );
+  }
+  return (
+    <fieldset className="flex w-full flex-wrap items-center gap-2">
+      <legend className="contents">{`Remove ${part.name} from the project?${folder ? ` Its files stay in the folder ${folder}.` : ""}`}</legend>
+      <Button size="sm" variant="destructive" onClick={() => void cad.remove(part.id).then(setProblem)}>
+        Remove it
+      </Button>
+      <Button ref={keep} size="sm" variant="outline" onClick={() => setSure(false)}>
+        Keep it
+      </Button>
+      {problem && (
+        <p role="alert" className="w-full text-status-clash">
+          {problem}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: CadState; readOnly: boolean }) {
+  const { opened } = useProject();
+  const { project } = opened;
+  const { source, made } = filesOf(project, part.id);
+  const shape = state.shapes[part.id];
+  const busy = state.work !== undefined;
+  const read = shape?.read === "done" ? shape : undefined;
+  const oldWeight = read !== undefined && !weighsThis(part.mass, read.shape);
+  const again = source && (!made || shape?.read === "failed" || read?.late || oldWeight);
+  return (
+    <div className="grid gap-2">
+      {made ? (
+        <ShapeOf shape={shape} />
+      ) : (
+        <p className="text-status-warn">Its file is in the project, and its shape has not been made yet.</p>
+      )}
+      <Weight project={project} part={part} shaped />
+      {oldWeight && (
+        <div>
+          <Status tone="warn">Weight out of date</Status>
+          <p className="text-muted-foreground">It was worked out from an earlier shape.</p>
+        </div>
+      )}
+      {made && !readOnly && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading the materials…</p>}>
+          <MadeOf part={part} project={project} choose={(material) => cad.madeOf(part.id, material)} />
+        </Suspense>
+      )}
+      {source && (
+        <p className="break-all text-muted-foreground">
+          From <span className="font-mono text-xs">{source.cad.path}</span>
+        </p>
+      )}
+      {!readOnly && !busy && (
+        <div className="flex flex-wrap gap-2">
+          {again && (
+            <Button size="sm" onClick={() => void cad.again(part.id)}>
+              Make its shape again
+            </Button>
+          )}
+          <Choose label="Open a newer file" onFiles={(files) => cad.open(files.slice(0, 1), part.id)} />
+          {!isNeeded(project, part.id) && <Remove part={part} folder={source && folderOf(source.cad.path)} cad={cad} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Parts() {
+  const { opened } = useProject();
+  const cad = useCad();
+  const state = useCadState(cad);
+  const { project } = opened;
+  const readOnly = opened.access.mode === "read_only";
+  const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
+  return (
+    <div className="grid content-start gap-3">
+      {!readOnly && cad && state && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!state.work && (
+            <Choose
+              label="Open a CAD file"
+              variant={project.parts.length ? "outline" : "default"}
+              multiple
+              onFiles={(files) => cad.open(files)}
+            />
+          )}
+          {!state.work && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
+        </div>
+      )}
+      {cad && state && <Progress cad={cad} state={state} />}
+      {project.parts.length === 0 ? (
+        <p className="text-muted-foreground">No parts yet.</p>
+      ) : (
+        <ul aria-label="Parts" className="divide-y">
+          {project.parts.map((part) => {
+            const { source, made } = filesOf(project, part.id);
+            return (
+              <li key={part.id} className="grid gap-1 py-3">
+                <p className="font-medium">
+                  {part.name} <span className="text-muted-foreground">× {part.count}</span>
+                </p>
+                {(source || made) && cad && state ? (
+                  <CadPart part={part} cad={cad} state={state} readOnly={readOnly} />
+                ) : (
+                  <>
+                    <p className="text-muted-foreground">{massText(part.mass, material)}</p>
+                    {!readOnly && cad && !state?.work && !isNeeded(project, part.id) && (
+                      <div>
+                        <Remove part={part} folder={undefined} cad={cad} />
+                      </div>
+                    )}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -2,10 +2,10 @@ import { Button, Status } from "@openform/ui";
 import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useEffect, useRef } from "react";
 import { Chat } from "./Chat";
+import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
-import { KeptContext } from "./kept";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import { Split } from "./Split";
@@ -60,7 +60,7 @@ export function Workspace({
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      <KeptContext.Provider value={kept}>
+      <WithCad session={session} kept={kept} onFiles={() => dock.current && show(dock.current, "parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
           <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1">
             <h1 ref={title} tabIndex={-1} className="truncate text-base font-semibold" title={opened.folder}>
@@ -151,7 +151,7 @@ export function Workspace({
             )}
           </div>
         </div>
-      </KeptContext.Provider>
+      </WithCad>
     </SessionContext.Provider>
   );
 }

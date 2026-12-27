@@ -7,6 +7,7 @@ import {
   AmbientLight,
   Box3,
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -31,14 +32,27 @@ import { extent } from "./extent";
 export interface Piece {
   id: string;
   solids: Solid[];
+  /** Its true surface as triangles, drawn in place of the solids. */
+  mesh?: Mesh3d | undefined;
   /** By what it is made of. Bought parts, and parts of nothing known, are grey. */
   colour?: number | undefined;
+}
+
+export interface Mesh3d {
+  positions: Float32Array;
+  /** Null when every triangle is flat. */
+  normals: Float32Array | null;
+  triangles: Uint32Array;
+  /** Which triangles have which colour, in order. Null means the colour of what it is made of. */
+  colours: { triangles: number; colour: string | null }[];
 }
 
 export type Places = Frame["places"];
 
 /** Grey that material colours are mixed towards, so that the lines carry the drawing. */
 const DIM = 0x5a616c;
+/** Two faces that meet at a larger angle than this have a line between them, in degrees. Curves are drawn in finer steps. */
+const SHARP = 20;
 /** The most points kept of one piece's path. */
 const TRAIL = 600;
 /** How far a piece must go, in millimetres, to add a point to its path. */
@@ -52,11 +66,44 @@ function geometry(solid: Solid): BufferGeometry {
   return box.translate(...solid.at_mm);
 }
 
+function surface({ positions, normals, triangles, colours }: Mesh3d): BufferGeometry {
+  let shape = new BufferGeometry();
+  shape.setAttribute("position", new BufferAttribute(positions, 3));
+  shape.setIndex(new BufferAttribute(triangles, 1));
+  if (normals) shape.setAttribute("normal", new BufferAttribute(normals, 3));
+  else {
+    // Corners that share a normal would look round.
+    const shared = shape;
+    shape = shape.toNonIndexed();
+    shared.dispose();
+    shape.computeVertexNormals();
+  }
+  let first = 0;
+  for (const [at, { triangles: count }] of colours.entries()) {
+    shape.addGroup(first, 3 * count, at);
+    first += 3 * count;
+  }
+  return shape;
+}
+
+interface Drawn {
+  surface: BufferGeometry;
+  edges: BufferGeometry;
+}
+
+/** What a piece looks like. Copies of one part have the same object here. */
+const looks = ({ mesh, solids }: Piece): Mesh3d | Solid[] => mesh ?? solids;
+
+const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === b.colour && looks(a) === looks(b);
+
 export class View {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
+  #shown: readonly Piece[] = [];
+  /** Finding the edges of a detailed part takes long, so its copies share them, and they are kept as long as it is shown. */
+  #drawn = new Map<Mesh3d | Solid[], Drawn[]>();
   /** Bought parts and parts of nothing known: seen through, as no material is. */
   readonly #solid = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.3, depthWrite: false });
   readonly #edge = new LineBasicMaterial();
@@ -146,22 +193,53 @@ export class View {
     this.#path.color.set(token("--ink", "#c9ced8"));
   }
 
+  /** Gives the pieces to draw. The same ones again change nothing, so the view stays where the user turned it. */
   show(pieces: readonly Piece[]) {
+    if (pieces.length === this.#shown.length && pieces.every((p, at) => same(p, this.#shown[at]))) return;
+    const before = this.#drawn;
+    this.#drawn = new Map();
     this.#clear();
-    for (const { id, solids, colour } of pieces) {
+    this.#shown = pieces;
+    for (const piece of pieces) {
+      const { id, solids, mesh, colour } = piece;
+      const look = looks(piece);
+      const drawn =
+        this.#drawn.get(look) ??
+        before.get(look) ??
+        (mesh ? [surface(mesh)] : solids.map(geometry)).map((s) => ({
+          surface: s,
+          edges: new EdgesGeometry(s, SHARP),
+        }));
+      this.#drawn.set(look, drawn);
+      before.delete(look);
       const group = new Group();
       const material = colour === undefined ? this.#solid : this.#colour(colour);
-      group.userData.material = material;
-      for (const solid of solids) {
-        const shape = geometry(solid);
-        group.add(new Mesh(shape, material), new LineSegments(new EdgesGeometry(shape, 20), this.#edge));
+      // A colour that the file gives counts before that of the material.
+      const own = mesh?.colours.map((c) =>
+        c.colour ? this.#colour(Number.parseInt(c.colour.slice(1), 16)) : material,
+      );
+      group.userData.material = own ?? material;
+      for (const { surface, edges } of drawn) {
+        group.add(new Mesh(surface, group.userData.material), new LineSegments(edges, this.#edge));
       }
       group.visible = false;
       this.#pieces.set(id, group);
       this.#scene.add(group);
     }
+    this.#forget(before);
     this.#fitted = false;
+    // For tests: how often there was something else to draw.
+    const { dataset } = this.#renderer.domElement;
+    dataset.shown = String(Number(dataset.shown ?? 0) + 1);
     this.draw();
+  }
+
+  #forget(drawn: Map<unknown, Drawn[]>) {
+    for (const { surface, edges } of [...drawn.values()].flat()) {
+      surface.dispose();
+      edges.dispose();
+    }
+    drawn.clear();
   }
 
   #colour(colour: number) {
@@ -415,10 +493,7 @@ export class View {
   }
 
   #clear() {
-    for (const group of this.#pieces.values()) {
-      this.#scene.remove(group);
-      for (const child of group.children) (child as Mesh).geometry.dispose();
-    }
+    for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#removeFloor();
     this.#removeTrails();
@@ -432,6 +507,7 @@ export class View {
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
     this.#clear();
+    this.#forget(this.#drawn);
     this.#solid.dispose();
     this.#edge.dispose();
     this.#measure.dispose();
