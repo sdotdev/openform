@@ -38,6 +38,7 @@ fn main() -> Result<(), tauri::Error> {
         })
         .invoke_handler(tauri::generate_handler![
             transport::request,
+            transport::listen,
             transport::pick_folder,
             close::page_listens,
             close::close_answer

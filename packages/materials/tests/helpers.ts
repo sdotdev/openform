@@ -41,3 +41,11 @@ export function solidPart(material: Material, mass: Partial<Extract<Part["mass"]
     },
   };
 }
+
+/** The same shape as a CAD engine gives it: faces share no corners, even where they meet. */
+export function asCad({ positions, triangles }: Mesh): Mesh {
+  return {
+    positions: Array.from(triangles).flatMap((c) => [0, 1, 2].map((k) => positions[3 * c + k] as number)),
+    triangles: Array.from(triangles, (_, i) => i),
+  };
+}

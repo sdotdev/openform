@@ -1,6 +1,6 @@
 //! Joins streamed text, so that hundreds of tiny pieces become a few events.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use openform_contracts::event::{Context, Draft, Source};
@@ -59,12 +59,23 @@ pub struct Texts {
     /// In the order in which each began.
     waiting: Vec<Waiting>,
     next_piece: HashMap<Key, u32>,
+    /// Turns that have had text here and did not end since.
+    going: HashSet<(SessionId, TurnId)>,
     /// The turns that ended last. A program can go on talking after that.
     ended: VecDeque<(SessionId, TurnId)>,
     due: Option<Instant>,
 }
 
 impl Texts {
+    /// Whether the history has to be asked if this turn ended, because nothing was
+    /// said in it since openform started.
+    pub fn is_new(&self, context: &Context) -> bool {
+        let (Some(session), Some(turn)) = (&context.session_id, &context.turn_id) else {
+            return false;
+        };
+        !self.going.contains(&(session.clone(), turn.clone()))
+    }
+
     /// Takes text in, and gives what to show at once.
     pub fn add(&mut self, text: Text, now: jiff::Timestamp) -> Result<Vec<Preview>, HistoryError> {
         let (Some(session), Some(turn)) = (&text.context.session_id, &text.context.turn_id) else {
@@ -86,6 +97,7 @@ impl Texts {
             of: text.of as u8,
             block: text.block.clone(),
         };
+        self.going.insert((session.clone(), turn.clone()));
         let next = self.next_piece.entry(key.clone()).or_default();
         let mut previews = Vec::new();
         for part in parts(&text.text) {
@@ -164,6 +176,7 @@ impl Texts {
             // No more text comes, so its counters can go.
             self.next_piece
                 .retain(|key, _| key.session != *session || key.turn != *turn);
+            self.going.remove(&(session.clone(), turn.clone()));
         } else if let Some(at) = self
             .ended
             .iter()

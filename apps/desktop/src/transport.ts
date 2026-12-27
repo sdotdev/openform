@@ -1,13 +1,39 @@
 // The only file on the screen's side that knows about the desktop shell. Its
-// other half is src-tauri/src/transport.rs. Every command passes through here,
-// and every batch of events will, so that the shell can be replaced.
-import { type Send, sendWith } from "@openform/contracts";
-import { invoke } from "@tauri-apps/api/core";
+// other half is src-tauri/src/transport.rs. Every command and every batch of
+// events passes through here, so that the shell can be replaced.
+import { type Batch, type Send, sendWith } from "@openform/contracts";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 const overTauri: Send = (request) => invoke("request", { request });
 
 /** Every command has a time limit, from the contracts. */
 export const send = sendWith(overTauri);
+
+const takers = new Set<(batch: Batch) => void>();
+let listening: Promise<void> | undefined;
+
+/**
+ * Hears of every batch of events, for the app and for each open project, until
+ * the function that it gives back is called. The core sends to one place in the
+ * page, so all who listen share it.
+ */
+export function onBatch(take: (batch: Batch) => void): () => void {
+  takers.add(take);
+  void listen();
+  return () => void takers.delete(take);
+}
+
+/** Done once the core sends batches. Wait for it before the first `read_events`, or something is missed in between. */
+export function listen(): Promise<void> {
+  if (!listening) {
+    const batches = new Channel<Batch>();
+    batches.onmessage = (batch) => {
+      for (const take of takers) take(batch);
+    };
+    listening = invoke("listen", { batches });
+  }
+  return listening;
+}
 
 /** The system's own folder chooser. Gives nothing back when the user cancels it. */
 export const pickFolder = () => invoke<string | null>("pick_folder");

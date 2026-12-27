@@ -244,6 +244,10 @@ impl Stream {
         hold(&self.sessions).fill(&mut text.context, None)?;
         self.belongs(&text.context.stream())?;
         let queue = self.queue()?;
+        let new = hold(&queue.waiting).texts.is_new(&text.context);
+        if new && unfinished::has_ended(&hold(&self.shared.reader), &text.context)? {
+            return Err(HistoryError::TurnEnded);
+        }
         let mut waiting = hold(&queue.waiting);
         if waiting.closing {
             return Err(HistoryError::Closed);
@@ -274,6 +278,11 @@ impl Stream {
     /// while the last one is before `head`.
     pub fn read(&self, after: u64) -> Result<Batch, HistoryError> {
         self.shared.read(after)
+    }
+
+    /// The newest `sequence` that this window knows of.
+    pub fn head(&self) -> u64 {
+        self.shared.head()
     }
 
     /// Follows what is new, from a `sequence` the reader already has, or 0.
@@ -552,7 +561,9 @@ fn next(queue: &Queue, retry_at: Option<Instant>) -> (Vec<Job>, bool) {
     }
 }
 
-type Results = (Vec<(Saved, usize)>, Vec<Done>);
+/// Each with its size.
+type Added = Vec<(Saved, usize)>;
+type Results = (Added, Vec<Done>);
 
 /// Saves everything that waits in one transaction. Whatever this returns, it is
 /// either all on the disk or none of it is.
@@ -578,9 +589,8 @@ fn save(
         }
         done.push(match &job.act {
             Act::Add(events) => {
-                if let Some(saved) = add_all(&change, &mut head, events, writer)? {
-                    let sizes = events.iter().map(Ready::len);
-                    all.extend(saved.iter().cloned().zip(sizes));
+                if let Some((saved, new)) = add_all(&change, &mut head, events, writer)? {
+                    all.extend(new);
                     Done::Events(saved)
                 } else {
                     Done::TooLate
@@ -629,33 +639,43 @@ fn snapshot_sum(at: u64, state: &str) -> i64 {
 
 /// Adds the events of one caller, all of them or none. Gives nothing when one of
 /// them comes after the end of its turn. What others are saving stays.
+///
+/// What is still open in a turn is closed right before its end. So the second
+/// list, of all that was added, can be longer than what the caller hears of.
 fn add_all(
     change: &Transaction<'_>,
     head: &mut u64,
     events: &[Ready],
     writer: &str,
-) -> Result<Option<Vec<Saved>>, HistoryError> {
+) -> Result<Option<(Vec<Saved>, Added)>, HistoryError> {
     let act = |sql| change.prepare_cached(sql)?.execute([]);
     if events.is_empty() {
-        return Ok(Some(vec![]));
+        return Ok(Some((vec![], vec![])));
     }
     act("SAVEPOINT events")?;
     let before = *head;
     let mut saved = Vec::with_capacity(events.len());
+    let mut all = Vec::with_capacity(events.len());
     for event in events {
         // A repeat adds nothing, so it may come at any time.
-        if unfinished::is_too_late(change, &event.event)?
-            && !db::has(change, &event.event.event_id, &event.event.context)?
-        {
+        let repeat = db::has(change, &event.event.event_id, &event.event.context)?;
+        if !repeat && unfinished::is_too_late(change, &event.event)? {
             act("ROLLBACK TO events")?;
             act("RELEASE events")?;
             *head = before;
             return Ok(None);
         }
-        saved.push(db::add(change, head, event, writer)?);
+        if !repeat {
+            for left in unfinished::left_in_turn(change, &event.event)? {
+                all.push((db::add(change, head, &left, writer)?, left.len()));
+            }
+        }
+        let done = db::add(change, head, event, writer)?;
+        all.push((done.clone(), event.len()));
+        saved.push(done);
     }
     act("RELEASE events")?;
-    Ok(Some(saved))
+    Ok(Some((saved, all)))
 }
 
 fn claim(db: &Transaction<'_>, id: &CommandId, mark: &mut Mark) -> Result<Claim, HistoryError> {

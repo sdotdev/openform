@@ -62,7 +62,7 @@ pub fn salvage(
             *known = known.take().or(reply);
         }
     }
-    let (confirmed, claimed) = mark::read(damaged, stream);
+    let (confirmed, claimed) = mark::read(damaged, stream)?;
     let mut claimed = claimed.unwrap_or_default();
     // Nobody can tell whether one without a time is lost.
     claimed.add(0, 0);

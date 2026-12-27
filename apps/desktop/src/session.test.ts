@@ -383,3 +383,45 @@ describe("after the second review", () => {
     expect(second.getState().offered).toBeUndefined();
   });
 });
+
+describe("writing records", () => {
+  const material = { id: "pla", name: "PLA", family: "filament" as const, properties: {} };
+  const record = { record: "material" as const, value: material };
+
+  /** Opened with one material on record. */
+  const withMaterial = () => {
+    const reply = opened("", "r1");
+    if (reply.result === "done" && reply.answer.answer === "project") {
+      reply.answer.value.revisions.push({ target: { record: "material", id: "pla" }, revision: "m1" });
+    }
+    return reply;
+  };
+
+  it("writes on top of the revision that was read, and reads the project again", async () => {
+    const { session, asked } = fake(withMaterial(), changed("r1"), withMaterial());
+    await session.open("/work/x");
+    const other = { ...record, value: { ...material, id: "new" } };
+    expect(await session.write([record, other])).toBeUndefined();
+    expect(asked.map((c) => c.command)).toEqual(["open_project", "change_project", "open_project"]);
+    const edits = asked[1]?.command === "change_project" ? asked[1].args.edits : [];
+    expect(edits).toEqual([
+      { edit: "write", record, based_on: "m1" },
+      // A record that is new has nothing to be on top of.
+      { edit: "write", record: other },
+    ]);
+  });
+
+  it("says why when the record changed meanwhile, and reads it again", async () => {
+    const { session, asked } = fake(withMaterial(), conflict("", "r2"), withMaterial());
+    await session.open("/work/x");
+    expect((await session.write([record]))?.code).toBe("conflict");
+    expect(asked.at(-1)?.command).toBe("open_project");
+  });
+
+  it("writes nothing to a project that cannot be changed", async () => {
+    const { session, asked } = fake(opened("", "r1", "read_only"));
+    await session.open("/work/x");
+    expect((await session.write([record]))?.code).toBe("read_only");
+    expect(asked).toHaveLength(1);
+  });
+});

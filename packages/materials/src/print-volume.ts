@@ -55,7 +55,7 @@ export function printVolume(wasm: ManifoldToplevel, mesh: Mesh, settings: PrintS
   }
 }
 
-type Keep = <T extends { delete(): void }>(made: T) => T;
+export type Keep = <T extends { delete(): void }>(made: T) => T;
 
 function check(s: PrintSettings) {
   const bad =
@@ -66,21 +66,21 @@ function check(s: PrintSettings) {
   if (s.layer_mm > s.line_mm) throw new RangeError("A line cannot be thinner than the layer is high.");
 }
 
-function solidOf(wasm: ManifoldToplevel, mesh: Mesh, keep: Keep): Manifold {
+/** The solid inside a closed set of triangles. */
+export function solidOf(wasm: ManifoldToplevel, mesh: Mesh, keep: Keep): Manifold {
+  // CAD engines repeat the corners that two faces share. `merge` gives a new mesh.
   const made = new wasm.Mesh({
     numProp: 3,
     vertProperties: Float32Array.from(mesh.positions),
     triVerts: Uint32Array.from(mesh.triangles),
-  });
-  // CAD engines repeat the corners that two faces share.
-  made.merge();
+  }).merge();
   let solid: Manifold;
   try {
     solid = keep(new wasm.Manifold(made));
   } catch {
-    throw new Error("The shape is not closed, so it cannot be weighed.");
+    throw new Error("The shape is not closed. Repair it in the CAD model.");
   }
-  if (!(solid.volume() > 0)) throw new Error("The shape is empty or inside out, so it cannot be weighed.");
+  if (!(solid.volume() > 0)) throw new Error("The shape is empty or inside out. Repair it in the CAD model.");
   return solid;
 }
 

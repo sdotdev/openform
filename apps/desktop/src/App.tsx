@@ -3,6 +3,7 @@ import { Button, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { OnBatch } from "./crew";
 import { Palette } from "./Palette";
 import { noteRecent } from "./recent";
 import { Settings } from "./Settings";
@@ -15,7 +16,17 @@ const MAC = navigator.platform.startsWith("Mac");
 // The panel system is large, so it loads when a project is first opened.
 const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Workspace }));
 
-export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; pickFolder: PickFolder }) {
+export function App({
+  session,
+  ask,
+  onBatch,
+  pickFolder,
+}: {
+  session: Session;
+  ask: Ask;
+  onBatch: OnBatch;
+  pickFolder: PickFolder;
+}) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [status, setStatus] = useState({ text: "Starting…", failed: false });
   const [about, setAbout] = useState<About>();
@@ -95,7 +106,14 @@ export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; 
       <main className="min-h-0 flex-1 overflow-auto">
         {opened ? (
           <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-            <Workspace key={opened.project.manifest.id} session={session} state={state} ask={ask} onReady={onReady} />
+            <Workspace
+              key={opened.project.manifest.id}
+              session={session}
+              state={state}
+              ask={ask}
+              onBatch={onBatch}
+              onReady={onReady}
+            />
           </Suspense>
         ) : (
           <Welcome

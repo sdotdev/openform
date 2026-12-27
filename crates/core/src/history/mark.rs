@@ -14,13 +14,17 @@
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use openform_contracts::event::StreamId;
 
 use super::db;
+use super::error::HistoryError;
 use super::ranges::{MOST, Ranges, made_at};
 use crate::files;
+
+/// How long another program may keep the file from being read.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Confirmed {
@@ -59,13 +63,30 @@ pub fn make(
 
 /// What was confirmed, and when commands were claimed. Each is missing when that
 /// part is missing or damaged, or belongs to another history.
-pub fn read(history: &Path, of: &StreamId) -> (Option<Confirmed>, Option<Ranges>) {
+///
+/// It fails when the file is there and cannot be read. That says nothing about the
+/// history: a virus scanner may be holding it.
+pub fn read(
+    history: &Path,
+    of: &StreamId,
+) -> Result<(Option<Confirmed>, Option<Ranges>), HistoryError> {
+    let bytes = || {
+        let begun = Instant::now();
+        loop {
+            match fs::read(place(history)) {
+                Ok(bytes) => return Ok(bytes),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+                Err(_) if begun.elapsed() < PATIENCE => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    };
     let mut found = (None, None);
     // Another window may be writing it at this moment.
     for _ in 0..20 {
-        let Ok(bytes) = fs::read(place(history)) else {
-            break;
-        };
+        let bytes = bytes()?;
         let (first, second) = bytes.split_at(bytes.len().min(SAVED * 8));
         found = (read_saved(of, first), read_claims(of, second));
         if found.0.is_some() && found.1.is_some() {
@@ -73,7 +94,7 @@ pub fn read(history: &Path, of: &StreamId) -> (Option<Confirmed>, Option<Ranges>
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    found
+    Ok(found)
 }
 
 impl Mark {

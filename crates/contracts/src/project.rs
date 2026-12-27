@@ -236,6 +236,24 @@ pub enum Notice {
     CopyCheckFailed {
         why: String,
     },
+    /// The project's history was damaged. openform kept the damaged file at
+    /// `kept_at` and saved what it could read, so the history may be incomplete.
+    HistoryRepaired {
+        kept_at: String,
+        #[ts(type = "number")]
+        saved: u64,
+        /// At least this many events are missing. Zero means that nobody knows.
+        #[ts(type = "number")]
+        lost: u64,
+    },
+    /// openform ended while something was running. It is closed now, and nothing
+    /// was sent again. The events that closed it say `interrupted: true`.
+    WorkInterrupted,
+    /// The history cannot be read or added to at the moment. The project's own
+    /// files are not affected, and openform keeps trying. `why` also says what to do.
+    HistoryFailed {
+        why: String,
+    },
 }
 
 /// Refuses things that need each other in a ring, and names one ring.
