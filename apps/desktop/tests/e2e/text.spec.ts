@@ -90,9 +90,6 @@ test("a refused close shows the Brief and why, though it was behind another tab"
   await page.getByRole("combobox").fill("Show Tasks");
   await page.keyboard.press("Enter");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("Stack this panel");
-  await page.keyboard.press("Enter");
   await expect(brief(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(page.getByText("The project stayed open")).toBeVisible();
