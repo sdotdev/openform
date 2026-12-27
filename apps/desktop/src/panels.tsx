@@ -1,7 +1,7 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
-import type { TaskState } from "@openform/contracts";
-import { Button, Status, Textarea, type Tone } from "@openform/ui";
+import type { Priority, TaskState } from "@openform/contracts";
+import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
 import { useProject } from "./context";
@@ -92,7 +92,9 @@ function PartsPanel() {
   return (
     <Panel id="parts" title="Parts">
       {parts.length === 0 ? (
-        <Empty>This project has no parts yet.</Empty>
+        <Empty>
+          No parts yet. They are listed here once a design has them, and openform cannot run agents to make one yet.
+        </Empty>
       ) : (
         <ul className="divide-y">
           {parts.map((part) => (
@@ -111,13 +113,53 @@ function PartsPanel() {
 
 const priority = { must: "Must", should: "Should", could: "Could" } as const;
 
+function AddRequirement() {
+  const { session, state } = useProject();
+  const [text, setText] = useState("");
+  const [must, setMust] = useState<Priority>("must");
+  return (
+    <form
+      aria-label="Add a requirement"
+      className="mt-3 flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) void session.addRequirement(text.trim(), must).then((added) => added && setText(""));
+      }}
+    >
+      <div className="grid min-w-40 flex-1 gap-1.5">
+        <Label htmlFor="requirement">New requirement</Label>
+        <Input id="requirement" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" required />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="priority">Priority</Label>
+        <select
+          id="priority"
+          className="h-8 rounded-lg border border-input bg-background px-2"
+          value={must}
+          onChange={(e) => setMust(e.target.value as Priority)}
+        >
+          {Object.entries(priority).map(([value, word]) => (
+            <option key={value} value={value}>
+              {word}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Button type="submit" disabled={state.busy !== undefined}>
+        Add
+      </Button>
+    </form>
+  );
+}
+
 function RequirementsPanel() {
   const { opened } = useProject();
   const { requirements } = opened.project;
+  const readOnly = opened.access.mode === "read_only";
   return (
     <Panel id="requirements" title="Requirements">
       {requirements.length === 0 ? (
-        <Empty>This project has no requirements yet.</Empty>
+        <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
       ) : (
         <ul className="divide-y">
           {requirements.map((r) => (
@@ -128,6 +170,7 @@ function RequirementsPanel() {
           ))}
         </ul>
       )}
+      {!readOnly && <AddRequirement />}
     </Panel>
   );
 }
@@ -150,7 +193,7 @@ function TasksPanel() {
   return (
     <Panel id="tasks" title="Tasks">
       {tasks.length === 0 ? (
-        <Empty>This project has no tasks yet.</Empty>
+        <Empty>No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.</Empty>
       ) : (
         <ul className="divide-y">
           {tasks.map((task) => (
@@ -174,7 +217,7 @@ function MaterialsPanel() {
   return (
     <Panel id="materials" title="Materials">
       {materials.length === 0 ? (
-        <Empty>This project has no materials yet.</Empty>
+        <Empty>No materials yet. They are listed here when a part is given one.</Empty>
       ) : (
         <ul className="divide-y">
           {materials.map((m) => (

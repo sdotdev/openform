@@ -1,6 +1,15 @@
 // The one open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
-import type { Command, CommandError, Notice, OpenedProject, RecordChange, Reply, Revision } from "@openform/contracts";
+import type {
+  Command,
+  CommandError,
+  Notice,
+  OpenedProject,
+  Priority,
+  RecordChange,
+  Reply,
+  Revision,
+} from "@openform/contracts";
 
 export interface Brief {
   /** What is in the editor. */
@@ -133,6 +142,28 @@ export class Session {
   }
 
   /** Saves what can be saved, then closes. Refuses while text would be lost. */
+  /** Adds one requirement, and reads the project again so that it is listed. */
+  async addRequirement(text: string, priority: Priority) {
+    const project_id = this.#projectId;
+    if (!project_id || this.#state.opened?.access.mode !== "read_write") return false;
+    const reply = await this.ask({
+      command: "change_project",
+      args: {
+        project_id,
+        edits: [
+          { edit: "write", record: { record: "requirement", value: { id: crypto.randomUUID(), text, priority } } },
+        ],
+      },
+    });
+    if (this.#projectId !== project_id) return false;
+    if (reply.result === "failed") {
+      this.#set({ error: reply.error });
+      return false;
+    }
+    await this.reload();
+    return true;
+  }
+
   async close() {
     const project_id = this.#projectId;
     if (!project_id || this.#state.busy) return false;

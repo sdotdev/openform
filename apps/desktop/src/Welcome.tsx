@@ -64,6 +64,7 @@ export function Welcome({
   const [recent, setRecent] = useState(readRecent);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when a project opens or closes.
   useEffect(() => setRecent(readRecent()), [state.opened]);
+  const quiet = !state.busy && !status.failed && status.text !== "Starting…";
 
   return (
     <div className="mx-auto grid min-h-full max-w-4xl content-center gap-6 px-6 py-8">
@@ -139,7 +140,8 @@ export function Welcome({
         </form>
       </div>
       <div className="flex items-center gap-3 text-muted-foreground">
-        <p id="status" role="status">
+        {/* That all is well needs no line on screen. The version is in Settings. */}
+        <p id="status" role="status" className={quiet ? "sr-only" : undefined}>
           {state.busy ?? status.text}
         </p>
         {status.failed && (

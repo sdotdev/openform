@@ -74,6 +74,7 @@ test("the agent map loads when first shown, and leaves the page when hidden", as
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
   await command(page, "Show Agents");
   await expect(page.locator("#panel-agents")).toBeFocused();
+  await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(true);
   await command(page, "Show Tasks");
@@ -140,6 +141,7 @@ for (const theme of ["dark", "light"] as const) {
     await create(page);
     await accessible(page);
     await command(page, "Show Agents");
+    await page.getByRole("button", { name: "Map" }).press("Enter");
     await expect(page.locator(".react-flow")).toBeVisible();
     await accessible(page);
     await page.getByRole("button", { name: "List" }).press("Enter");
@@ -156,4 +158,28 @@ test("the settings window passes the automated rules", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await accessible(page);
+});
+
+test("a narrow panel gets the list of agents, and the map is one press away", async ({ page }) => {
+  await start(page, { events: true });
+  await create(page);
+  await command(page, "Show Agents");
+  await expect(page.getByRole("region", { name: "Agent list" })).toBeVisible();
+  await expect(page.locator(".react-flow")).toHaveCount(0);
+  await page.getByRole("button", { name: "Map" }).press("Enter");
+  await expect(page.locator(".react-flow")).toBeVisible();
+});
+
+test("a requirement is added by keyboard", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await command(page, "Show Requirements");
+  await page.getByLabel("New requirement").fill("Folds flat");
+  await page.getByLabel("New requirement").press("Enter");
+  await expect(page.getByLabel("New requirement")).toHaveValue("");
+  const [change] = await sent(page, "change_project");
+  expect((change?.args as { edits: { record: unknown }[] } | undefined)?.edits[0]?.record).toMatchObject({
+    record: "requirement",
+    value: { text: "Folds flat", priority: "must" },
+  });
 });

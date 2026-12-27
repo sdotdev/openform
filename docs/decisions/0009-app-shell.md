@@ -7,6 +7,8 @@
 - **Loading.** The first screen loads no panel system. The agent map and its graph library load when the Agents panel is first shown.
 - **Only what exists is shown.** The Agents panel appears only when the core answers `read_events`. There is no 3D view or code editor yet, because no command reads a result's files.
 - **Focus from the palette.** The palette focuses the panel itself. The dialog is not asked to, because it would focus the panel's first control.
+- **Narrow panels** get the agent list, not the map, until the user picks. A crew fitted into a narrow panel is too small to read.
+- **No graphics device.** On Linux with no `/dev/dri/renderD*`, openform starts itself again with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. A value the user has set is left alone.
 - **Folder chooser.** It is opened from Rust (`pick_folder`), so the page needs no dialog permission.
 
 ## Added dependencies
@@ -15,4 +17,4 @@
 
 ## Not settled
 
-Memory when idle was measured on Linux with software drawing only, see the pull request. It needs measuring on each system with a graphics card.
+Memory when idle was measured on Linux with no graphics device only: 207 MB with the switch above, 377 MB without it. It needs measuring on each system with a graphics card.

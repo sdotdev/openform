@@ -6,13 +6,25 @@ import type { AgentId, PartId } from "@openform/contracts";
 import { AgentDetails, type CrewFeed, CrewList, CrewNotes, useCrewFeed } from "@openform/crew";
 import { CrewMap } from "@openform/crew/map";
 import { Button } from "@openform/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProject } from "./context";
+
+/** Below this width the whole crew fits only as small print. */
+const MAP_NEEDS_PX = 760;
 
 export function AgentsView({ feed }: { feed: CrewFeed }) {
   const { opened } = useProject();
   const state = useCrewFeed(feed);
-  const [view, setView] = useState<"map" | "list">("map");
+  /** Undefined until the user picks. A narrow panel then gets the list, whose text does not shrink. */
+  const [picked, setView] = useState<"map" | "list">();
+  const [narrow, setNarrow] = useState<boolean>();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => entry && setNarrow(entry.contentRect.width < MAP_NEEDS_PX));
+    if (root.current) observer.observe(root.current);
+    return () => observer.disconnect();
+  }, []);
+  const view = picked ?? (narrow === undefined ? undefined : narrow ? "list" : "map");
   const [chosen, setChosen] = useState<AgentId>();
   // Events hold only ids. The names are in the project's records.
   const artifactName = (id: string) => opened.project.artifacts.find((a) => a.id === id)?.name;
@@ -21,7 +33,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
   const shown = { crew: state.crew, selectedId: chosen, onSelect: select, artifactName };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div ref={root} className="flex h-full min-h-0 flex-col gap-2">
       <CrewNotes {...state} onRetry={() => feed.retry()} />
       {state.crew.agents.size === 0 ? (
         !state.catchingUp && <p className="text-muted-foreground">No agent has worked on this project yet.</p>
@@ -41,7 +53,10 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
               </Button>
             ))}
           </fieldset>
-          <div className="min-h-64 flex-1">{view === "map" ? <CrewMap {...shown} /> : <CrewList {...shown} />}</div>
+          <div className="min-h-64 flex-1">
+            {view === "map" && <CrewMap {...shown} />}
+            {view === "list" && <CrewList {...shown} />}
+          </div>
           <AgentDetails crew={state.crew} agentId={chosen} artifactName={artifactName} partName={partName} />
         </>
       )}

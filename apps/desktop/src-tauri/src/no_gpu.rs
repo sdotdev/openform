@@ -1,0 +1,46 @@
+//! On Linux with no graphics device, the web view's shared-buffer drawing costs
+//! about 150 MB and gains nothing, so it is turned off there.
+
+use std::ffi::OsStr;
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+
+const SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+
+/// Starts openform again with the switch set, when there is no graphics device.
+/// What the user has set themselves is left alone.
+pub fn restart_if_needed() {
+    let devices = std::fs::read_dir("/dev/dri")
+        .map(|found| found.flatten().map(|entry| entry.file_name()).collect())
+        .unwrap_or_else(|_| Vec::new());
+    if std::env::var_os(SWITCH).is_some() || has_graphics(&devices) {
+        return;
+    }
+    let Ok(app) = std::env::current_exe() else {
+        return;
+    };
+    // `exec` comes back only when it failed, and then openform starts as it is.
+    let failed = Command::new(app)
+        .args(std::env::args_os().skip(1))
+        .env(SWITCH, "1")
+        .exec();
+    eprintln!("openform could not restart for a computer with no graphics card: {failed}");
+}
+
+fn has_graphics(devices: &[impl AsRef<OsStr>]) -> bool {
+    devices
+        .iter()
+        .any(|name| name.as_ref().to_string_lossy().starts_with("renderD"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_graphics;
+
+    #[test]
+    fn only_a_render_device_counts_as_graphics() {
+        assert!(has_graphics(&["card0", "renderD128"]));
+        assert!(!has_graphics(&["card0", "by-path"]));
+        assert!(!has_graphics(&[] as &[&str]));
+    }
+}

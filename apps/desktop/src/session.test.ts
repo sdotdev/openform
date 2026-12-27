@@ -163,3 +163,30 @@ describe("opening and closing", () => {
     expect(asked).toHaveLength(1);
   });
 });
+
+describe("a requirement added by hand", () => {
+  it("is written as a new record, and the project is read again", async () => {
+    const { session, asked } = fake(opened("", "r1"), changed("r2"), opened("", "r1"));
+    await session.open("/arm");
+    expect(await session.addRequirement("Lifts 200 g", "should")).toBe(true);
+    const [, write, read] = asked;
+    expect(write?.command === "change_project" && write.args.edits[0]).toMatchObject({
+      edit: "write",
+      record: { record: "requirement", value: { text: "Lifts 200 g", priority: "should" } },
+    });
+    expect(basedOn(write)).toBeUndefined();
+    expect(read?.command).toBe("open_project");
+  });
+
+  it("says why when it is refused, and is not written in a read-only project", async () => {
+    const { session, asked } = fake(opened("", "r1"), failed);
+    await session.open("/arm");
+    expect(await session.addRequirement("Lifts", "must")).toBe(false);
+    expect(session.getState().error?.code).toBe("disk_full");
+    const locked = fake(opened("", "r1", "read_only"));
+    await locked.session.open("/arm");
+    expect(await locked.session.addRequirement("Lifts", "must")).toBe(false);
+    expect(locked.asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+  });
+});

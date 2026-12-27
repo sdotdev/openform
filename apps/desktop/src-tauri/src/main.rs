@@ -4,6 +4,8 @@
 // A release build on Windows would otherwise open a console window as well.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod no_gpu;
 #[cfg(feature = "smoke")]
 mod smoke;
 mod transport;
@@ -14,6 +16,9 @@ use openform_core::Core;
 use tauri::Manager;
 
 fn main() -> Result<(), tauri::Error> {
+    // Before the window: the web view reads the switch when it starts.
+    #[cfg(target_os = "linux")]
+    no_gpu::restart_if_needed();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
