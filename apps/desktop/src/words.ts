@@ -1,0 +1,54 @@
+// What the screen says about things the core reports, in plain words.
+import type { MassProperties, Notice, ReadOnlyReason, TaskState } from "@openform/contracts";
+
+export function noticeText(notice: Notice): string {
+  switch (notice.notice) {
+    case "save_finished":
+      return "The last save was cut short. openform has now finished it.";
+    case "upgraded":
+      return `This project was upgraded from format ${notice.from} to ${notice.to}. A backup is at ${notice.backup}.`;
+    case "copied":
+      return `The same project is also at ${notice.other}. Give this copy its own id to keep their histories apart.`;
+    case "moved":
+      return `This project moved here from ${notice.from}.`;
+    case "left_out":
+      return `${notice.file} was left out: ${notice.why}. The file is still on the disk.`;
+    case "kept_aside":
+      return `${notice.file} changed while a save was unfinished. The save was finished, and the other version is at ${notice.kept_at}.`;
+    case "copy_check_failed":
+      return `openform could not tell whether this project is a copy: ${notice.why}.`;
+  }
+}
+
+export function readOnlyText(why: ReadOnlyReason): string {
+  switch (why.reason) {
+    case "open_elsewhere":
+      return "Another openform window is using this project. Close it there, then reload.";
+    case "newer_version":
+      return `A newer openform made this project (format ${why.found}; this one knows ${why.known}). Update openform to change it.`;
+    case "unknown_field":
+      return `${why.file} holds "${why.field}", which this openform does not know. Saving would lose it, so nothing is saved. Update openform, or remove the field.`;
+    case "unfinished":
+      return `The last save could not be finished, because ${why.file} cannot be replaced: ${why.why}. Free that file, then reload.`;
+    case "not_allowed":
+      return "The folder or the disk does not allow writing. Change its permissions, then reload.";
+  }
+}
+
+export const taskStateText: Record<TaskState, string> = {
+  queued: "Queued",
+  running: "Running",
+  blocked: "Blocked",
+  awaiting_approval: "Waiting for you",
+  interrupted: "Interrupted",
+  submitted: "Submitted, not yet checked",
+  accepted: "Accepted",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+/** How a part's weight is known, without working it out here. */
+export function massText(mass: MassProperties, materialName: (id: string) => string | undefined): string {
+  if (mass.from === "supplied") return "Given";
+  return `Worked out from ${materialName(mass.material_id) ?? "a missing material"}`;
+}

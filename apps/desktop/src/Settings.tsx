@@ -1,0 +1,61 @@
+import type { About } from "@openform/contracts";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
+import type { DockviewApi } from "dockview-react";
+import { reset } from "./dock";
+import { forgetLayout } from "./layout";
+
+const THEMES = [
+  ["dark", "Dark"],
+  ["light", "Light"],
+  ["system", "Match the system"],
+] as const;
+
+export function Settings({
+  open,
+  onOpenChange,
+  about,
+  dock,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  about: About | undefined;
+  dock: DockviewApi | undefined;
+}) {
+  const { theme, setTheme } = useTheme();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>These apply to openform on this computer.</DialogDescription>
+        </DialogHeader>
+        <fieldset>
+          <legend className="mb-1.5 font-medium">Theme</legend>
+          <div className="flex gap-2">
+            {THEMES.map(([value, label]) => (
+              <Button
+                key={value}
+                variant={theme === value ? "default" : "outline"}
+                aria-pressed={theme === value}
+                onClick={() => setTheme(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+        <div>
+          <p className="mb-1.5 font-medium">Panels</p>
+          <Button variant="outline" onClick={() => (dock ? reset(dock) : forgetLayout())}>
+            Reset the layout
+          </Button>
+        </div>
+        <p className="text-muted-foreground">
+          {about
+            ? `openform ${about.version}. Project format ${about.project_schema}, history format ${about.event_schema}.`
+            : "The version is not known yet."}
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+}

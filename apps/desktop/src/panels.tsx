@@ -1,0 +1,213 @@
+// The panels of an open project. Each shows what the core read from the folder.
+
+import type { TaskState } from "@openform/contracts";
+import { Button, Status, Textarea, type Tone } from "@openform/ui";
+import type { IDockviewPanelProps } from "dockview-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useProject } from "./context";
+import { Problem } from "./Problem";
+import { massText, taskStateText } from "./words";
+
+/** How long typing must stop before the brief is saved. */
+const SAVE_AFTER_MS = 800;
+
+function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section
+      id={`panel-${id}`}
+      tabIndex={-1}
+      aria-label={title}
+      className="h-full overflow-auto bg-background p-3 focus-visible:-outline-offset-2"
+    >
+      {children}
+    </section>
+  );
+}
+
+const Empty = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
+
+function BriefPanel() {
+  const { session, state, opened } = useProject();
+  const { brief } = state;
+  const readOnly = opened.access.mode === "read_only";
+  const unsaved = brief.text !== brief.saved;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typing must start the wait again.
+  useEffect(() => {
+    if (!unsaved || readOnly || brief.theirs || brief.problem) return;
+    const timer = setTimeout(() => void session.save(), SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [session, brief.text, brief.theirs, brief.problem, unsaved, readOnly]);
+
+  return (
+    <Panel id="brief" title="Brief">
+      <div className="flex h-full flex-col gap-2">
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          <label htmlFor="brief" className="font-medium">
+            What the product is, in your words
+          </label>
+          <p role="status" className="text-xs text-muted-foreground">
+            {readOnly ? "Read only" : brief.saving ? "Saving…" : unsaved ? "Not saved yet" : "Saved"}
+          </p>
+        </div>
+        <Problem error={brief.problem} />
+        {brief.problem && (
+          <Button className="self-start" onClick={() => void session.save()}>
+            Try saving again
+          </Button>
+        )}
+        {brief.theirs && (
+          <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
+            <p>The brief changed in the folder while you were typing. Your text is below, and has not been saved.</p>
+            <pre className="my-2 max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+              {brief.theirs.text || "(empty)"}
+            </pre>
+            <div className="flex gap-2">
+              <Button onClick={() => void session.keepMine()}>Keep my text</Button>
+              <Button variant="outline" onClick={() => session.keepTheirs()}>
+                Use the folder's text
+              </Button>
+            </div>
+          </div>
+        )}
+        <Textarea
+          id="brief"
+          className="min-h-40 flex-1 resize-none font-mono"
+          value={brief.text}
+          readOnly={readOnly}
+          placeholder="A desk arm that lifts a flag when I press a button"
+          onChange={(e) => session.type(e.target.value)}
+          onBlur={() => void session.save()}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function PartsPanel() {
+  const { opened } = useProject();
+  const { parts, materials } = opened.project;
+  const material = (id: string) => materials.find((m) => m.id === id)?.name;
+  return (
+    <Panel id="parts" title="Parts">
+      {parts.length === 0 ? (
+        <Empty>This project has no parts yet.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {parts.map((part) => (
+            <li key={part.id} className="py-2">
+              <p className="font-medium">
+                {part.name} <span className="text-muted-foreground">× {part.count}</span>
+              </p>
+              <p className="text-muted-foreground">{massText(part.mass, material)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+const priority = { must: "Must", should: "Should", could: "Could" } as const;
+
+function RequirementsPanel() {
+  const { opened } = useProject();
+  const { requirements } = opened.project;
+  return (
+    <Panel id="requirements" title="Requirements">
+      {requirements.length === 0 ? (
+        <Empty>This project has no requirements yet.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {requirements.map((r) => (
+            <li key={r.id} className="flex gap-3 py-2">
+              <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
+              <span>{r.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+const tone: Record<TaskState, Tone> = {
+  queued: "idle",
+  running: "info",
+  blocked: "warn",
+  awaiting_approval: "warn",
+  interrupted: "warn",
+  submitted: "info",
+  accepted: "ok",
+  failed: "clash",
+  cancelled: "idle",
+};
+
+function TasksPanel() {
+  const { opened } = useProject();
+  const { tasks } = opened.project;
+  return (
+    <Panel id="tasks" title="Tasks">
+      {tasks.length === 0 ? (
+        <Empty>This project has no tasks yet.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {tasks.map((task) => (
+            <li key={task.id} className="py-2">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{task.title}</span>
+                <Status tone={tone[task.state]}>{taskStateText[task.state]}</Status>
+              </p>
+              {task.detail && <p className="text-muted-foreground">{task.detail}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function MaterialsPanel() {
+  const { opened } = useProject();
+  const { materials } = opened.project;
+  return (
+    <Panel id="materials" title="Materials">
+      {materials.length === 0 ? (
+        <Empty>This project has no materials yet.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {materials.map((m) => (
+            <li key={m.id} className="py-2">
+              <p className="font-medium">{m.name}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** Takes a hidden panel off the page, so that it does no work. */
+export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
+  const [visible, setVisible] = useState(api.isVisible);
+  useEffect(() => {
+    setVisible(api.isVisible);
+    const listener = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
+    return () => listener.dispose();
+  }, [api]);
+  return visible ? children : null;
+}
+
+const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
+  <WhenVisible api={props.api}>
+    <View />
+  </WhenVisible>
+);
+
+export const PANELS = [
+  { id: "brief", title: "Brief", view: when(BriefPanel) },
+  { id: "tasks", title: "Tasks", view: when(TasksPanel) },
+  { id: "parts", title: "Parts", view: when(PartsPanel) },
+  { id: "materials", title: "Materials", view: when(MaterialsPanel) },
+  { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
+] as const;

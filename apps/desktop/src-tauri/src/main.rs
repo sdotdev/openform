@@ -15,6 +15,7 @@ use tauri::Manager;
 
 fn main() -> Result<(), tauri::Error> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             #[cfg(not(feature = "smoke"))]
             let data = app.path().app_data_dir()?;
@@ -25,6 +26,9 @@ fn main() -> Result<(), tauri::Error> {
             smoke::watch(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![transport::request])
+        .invoke_handler(tauri::generate_handler![
+            transport::request,
+            transport::pick_folder
+        ])
         .run(tauri::generate_context!())
 }

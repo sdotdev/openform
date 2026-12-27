@@ -1,0 +1,94 @@
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  useTheme,
+} from "@openform/ui";
+import type { DockviewApi } from "dockview-react";
+import { useRef } from "react";
+import { move, reset, show } from "./dock";
+import { PANELS } from "./panels";
+import type { Session } from "./session";
+
+export function Palette({
+  open,
+  onOpenChange,
+  session,
+  dock,
+  onSettings,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  session: Session;
+  /** Set while a project is on screen. */
+  dock: DockviewApi | undefined;
+  onSettings: () => void;
+}) {
+  const { setTheme } = useTheme();
+  /** Where focus goes once the palette has closed, instead of where it was. */
+  const next = useRef<string | undefined>(undefined);
+
+  const run = (action: () => void, focus?: string) => () => {
+    next.current = focus;
+    onOpenChange(false);
+    action();
+  };
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Commands"
+      description="Move around the project and change settings"
+      // A command that goes somewhere focuses that place, not its first control.
+      finalFocus={() => {
+        const target = next.current;
+        next.current = undefined;
+        return target ? (document.getElementById(target) ?? true) : true;
+      }}
+    >
+      <Command>
+        <CommandInput placeholder="Type a command" aria-label="Search commands" />
+        <CommandList>
+          <CommandEmpty>Nothing matches.</CommandEmpty>
+          {dock && (
+            <>
+              <CommandGroup heading="Show">
+                {PANELS.map((p) => (
+                  <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
+                    Show {p.title}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+              <CommandGroup heading="Arrange">
+                {(["left", "right", "above", "below"] as const).map((side) => (
+                  <CommandItem key={side} onSelect={() => run(() => move(dock, side))()}>
+                    Move this panel {side}
+                  </CommandItem>
+                ))}
+                <CommandItem onSelect={() => run(() => move(dock, "within"))()}>
+                  Stack this panel with others
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => reset(dock))()}>Reset the layout</CommandItem>
+              </CommandGroup>
+              <CommandGroup heading="Project">
+                <CommandItem onSelect={() => run(() => void session.reload())()}>Reload from the folder</CommandItem>
+                <CommandItem onSelect={() => run(() => void session.close())()}>Close project</CommandItem>
+              </CommandGroup>
+            </>
+          )}
+          <CommandGroup heading="openform">
+            <CommandItem onSelect={() => run(onSettings)()}>Settings</CommandItem>
+            <CommandItem onSelect={() => run(() => setTheme("dark"))()}>Use dark theme</CommandItem>
+            <CommandItem onSelect={() => run(() => setTheme("light"))()}>Use light theme</CommandItem>
+            <CommandItem onSelect={() => run(() => setTheme("system"))()}>Match the system theme</CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}
