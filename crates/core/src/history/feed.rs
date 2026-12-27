@@ -210,20 +210,25 @@ pub struct Feed {
     next: Instant,
     /// When it last looked for what another window has saved.
     looked: Instant,
-    /// Whether `after` is known to exist.
-    checked: bool,
+    /// Why this reader has to start again, if `after` did not exist when it began.
+    /// Later it may, and mean something else.
+    wrong_start: Option<HistoryError>,
 }
 
 impl Feed {
     /// Starts after a `sequence` that the reader already has, or 0.
     pub fn new(shared: Arc<Shared>, after: u64) -> Self {
+        // Another window may have added it, or a repair gave out new numbers.
+        let wrong_start = (after > shared.head())
+            .then(|| shared.read(after).err())
+            .flatten();
         Self {
             shared,
             after,
             previews_after: 0,
             next: Instant::now(),
             looked: Instant::now(),
-            checked: false,
+            wrong_start,
         }
     }
 
@@ -231,11 +236,9 @@ impl Feed {
     /// apart, unless there is more than one can hold.
     pub fn next(&mut self, wait: Duration) -> Result<Option<Batch>, HistoryError> {
         let shared = self.shared.clone();
-        if !self.checked && self.after > shared.head() {
-            // Another window may have added it, or a repair gave out new numbers.
-            shared.read(self.after)?;
+        if let Some(why) = &self.wrong_start {
+            return Err(why.clone());
         }
-        self.checked = true;
         let until = Instant::now() + wait;
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
         loop {

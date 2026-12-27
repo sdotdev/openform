@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use openform_contracts::event::{Context, Draft, Event};
+use openform_contracts::id::EventId;
 use openform_contracts::stream::{BATCH_LIMIT, BATCH_LIMIT_BYTES, EVENT_LIMIT_BYTES};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, Transaction, params};
@@ -11,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use super::error::HistoryError;
 use super::mark::{Confirmed, Mark};
+use super::ranges::{Ranges, made_at};
 use super::{sessions, unfinished};
 use crate::files::fingerprint;
 
@@ -43,6 +45,10 @@ const TABLES: &str = "
         sequence INTEGER NOT NULL,
         writer TEXT NOT NULL
     ) STRICT;
+    -- Turns that have ended, so that nothing is added to them.
+    CREATE TABLE ended_turns (
+        turn TEXT PRIMARY KEY
+    ) STRICT, WITHOUT ROWID;
     -- The newest `session.ready` of each session.
     CREATE TABLE sessions (
         session_id TEXT PRIMARY KEY,
@@ -55,9 +61,9 @@ const TABLES: &str = "
         checksum INTEGER NOT NULL,
         state TEXT NOT NULL
     ) STRICT;
+    -- Commands that began, and rows of `unsure`.
     CREATE TABLE commands (
         command_id TEXT PRIMARY KEY,
-        claimed_at INTEGER NOT NULL,
         checksum INTEGER NOT NULL,
         reply TEXT
     ) STRICT;
@@ -65,10 +71,7 @@ const TABLES: &str = "
     CREATE TABLE file (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         -- How often something was saved. See `mark`.
-        saves INTEGER NOT NULL,
-        -- When it was made from a damaged one, in milliseconds. Commands from
-        -- before that may be missing.
-        repaired_at INTEGER
+        saves INTEGER NOT NULL
     ) STRICT;
     INSERT INTO file (id, saves) VALUES (1, 0);
 ";
@@ -149,12 +152,12 @@ pub fn check(db: &Connection) -> Result<(), HistoryError> {
             )));
         }
     }
-    let mut query = db.prepare("SELECT command_id, claimed_at, checksum, reply FROM commands")?;
+    let mut query = db.prepare("SELECT command_id, checksum, reply FROM commands")?;
     let mut rows = query.query([])?;
     while let Some(row) = rows.next()? {
-        let reply: Option<String> = row.get(3)?;
+        let reply: Option<String> = row.get(2)?;
         let id: String = row.get(0)?;
-        if row.get::<_, i64>(2)? != command_checksum(&id, row.get(1)?, reply.as_deref()) {
+        if row.get::<_, i64>(1)? != command_checksum(&id, reply.as_deref()) {
             return Err(HistoryError::Damaged("a command has changed".into()));
         }
     }
@@ -162,23 +165,78 @@ pub fn check(db: &Connection) -> Result<(), HistoryError> {
 }
 
 /// Keeps a command, and the reply once there is one.
-pub fn put_command(
-    db: &Connection,
-    id: &str,
-    claimed_at: i64,
-    reply: Option<&str>,
-) -> Result<(), HistoryError> {
-    let sum = command_checksum(id, claimed_at, reply);
+pub fn put_command(db: &Connection, id: &str, reply: Option<&str>) -> Result<(), HistoryError> {
+    let sum = command_checksum(id, reply);
     db.prepare_cached(
-        "INSERT OR REPLACE INTO commands (command_id, claimed_at, checksum, reply)
-         VALUES (?1, ?2, ?3, ?4)",
+        "INSERT OR REPLACE INTO commands (command_id, checksum, reply) VALUES (?1, ?2, ?3)",
     )?
-    .execute(params![id, claimed_at, sum, reply])?;
+    .execute(params![id, sum, reply])?;
     Ok(())
 }
 
-pub fn command_checksum(id: &str, claimed_at: i64, reply: Option<&str>) -> i64 {
-    checksum(format!("{id} {claimed_at} {reply:?}").as_bytes())
+pub fn command_checksum(id: &str, reply: Option<&str>) -> i64 {
+    checksum(format!("{id} {reply:?}").as_bytes())
+}
+
+/// Before the times of a stretch in which a command may have begun that is not in
+/// the table. These rows stand among the commands, because then they are checked
+/// and rescued like them.
+const UNSURE: &str = "unsure ";
+
+/// The stretch that such a row stands for.
+pub fn unsure_in(id: &str) -> Option<(u64, u64)> {
+    let (from, to) = id.strip_prefix(UNSURE)?.split_once(' ')?;
+    Some((from.parse().ok()?, to.parse().ok()?))
+}
+
+/// When commands were made that may have begun and are not in the table.
+pub fn unsure(db: &Connection) -> Result<Ranges, HistoryError> {
+    let mut query =
+        db.prepare_cached("SELECT command_id FROM commands WHERE command_id LIKE ?1 || '%'")?;
+    let mut rows = query.query([UNSURE])?;
+    let mut ranges = Ranges::default();
+    while let Some(row) = rows.next()? {
+        if let Some((from, to)) = unsure_in(row.get_ref(0)?.as_str().unwrap_or_default()) {
+            ranges.add(from, to);
+        }
+    }
+    Ok(ranges)
+}
+
+pub fn set_unsure(db: &Connection, ranges: &Ranges) -> Result<(), HistoryError> {
+    db.execute(
+        "DELETE FROM commands WHERE command_id LIKE ?1 || '%'",
+        [UNSURE],
+    )?;
+    for (from, to) in ranges.all() {
+        put_command(db, &format!("{UNSURE}{from} {to}"), None)?;
+    }
+    Ok(())
+}
+
+/// Lets go of the oldest commands beyond the newest `keep`. Their times are kept,
+/// so that none of them ever runs again.
+pub fn forget_commands(db: &Connection, keep: u32) -> Result<(), HistoryError> {
+    let mut query = db.prepare(
+        "SELECT command_id FROM commands WHERE command_id NOT LIKE ?1 || '%'
+         ORDER BY command_id DESC LIMIT -1 OFFSET ?2",
+    )?;
+    let old: Vec<String> = query
+        .query_map(params![UNSURE, keep], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    if old.is_empty() {
+        return Ok(());
+    }
+    let mut unsure = unsure(db)?;
+    for id in old {
+        // Without a time there would be nothing left to know it by.
+        let made = made_at(&id);
+        if made > 0 {
+            unsure.add(made, made);
+            db.execute("DELETE FROM commands WHERE command_id = ?1", [id])?;
+        }
+    }
+    set_unsure(db, &unsure)
 }
 
 /// What was saved, as far as this file says.
@@ -302,9 +360,8 @@ pub fn add_rescued(
 }
 
 /// Whether adding it would only be a repeat.
-pub fn is_saved(db: &Connection, draft: &Draft) -> Result<bool, HistoryError> {
-    let key = key_of(&draft.context);
-    Ok(find(db, draft.event_id.as_str(), key.as_deref())?.is_some())
+pub fn has(db: &Connection, id: &EventId, context: &Context) -> Result<bool, HistoryError> {
+    Ok(find(db, id.as_str(), key_of(context).as_deref())?.is_some())
 }
 
 fn key_of(context: &Context) -> Option<String> {

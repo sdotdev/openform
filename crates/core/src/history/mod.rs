@@ -17,6 +17,7 @@ mod kills;
 mod mark;
 mod pages;
 mod place;
+mod ranges;
 mod salvage;
 mod sessions;
 mod stream;

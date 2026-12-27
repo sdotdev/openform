@@ -6,8 +6,8 @@
 
 use openform_contracts::event::{Context, Draft, Event};
 use openform_contracts::kinds::{
-    ApprovalClosed, ApprovalOutcome, AttemptEnded, Body, CloseReason, ConnectionClosed, Problem,
-    ProblemKind, RunEnded, ToolEnded, ToolOutcome, TurnEnded, TurnOutcome,
+    ApprovalClosed, ApprovalOutcome, AttemptEnded, Body, CloseReason, ConnectionClosed, Field,
+    Problem, ProblemKind, RunEnded, ToolEnded, ToolOutcome, TurnEnded, TurnOutcome,
 };
 use openform_contracts::run::{AttemptState, Cost, Tokens};
 use rusqlite::{Connection, params};
@@ -21,6 +21,10 @@ enum Change {
     Ends(String),
 }
 
+fn turn(of: &Context) -> String {
+    json!(["turn", of.session_id, of.turn_id]).to_string()
+}
+
 fn change(event: &Event, writer: &str) -> Option<Change> {
     use Change::{Ends, Starts};
     let Context {
@@ -30,7 +34,7 @@ fn change(event: &Event, writer: &str) -> Option<Change> {
         run_id,
         ..
     } = &event.context;
-    let turn = || json!(["turn", session_id, turn_id]).to_string();
+    let turn = || turn(&event.context);
     // The same tool name can come back in another turn.
     let tool = |call: &str| json!(["tool", session_id, turn_id, call]).to_string();
     let approval = |id: &_| json!(["approval", id]).to_string();
@@ -127,6 +131,33 @@ fn closing(event: &Event) -> Option<(u8, Body)> {
     })
 }
 
+/// Whether an event belongs inside a turn that has ended, as from a command that
+/// an agent left running.
+pub fn is_too_late(db: &Connection, event: &Event) -> Result<bool, HistoryError> {
+    let inside = match event.known() {
+        Some(
+            Body::TurnStarted(_)
+            | Body::TurnEnded(_)
+            | Body::ReplyText(_)
+            | Body::ToolStarted(_)
+            | Body::ToolRenamed(_)
+            | Body::ToolOutput(_)
+            | Body::ToolEnded(_),
+        ) => true,
+        // openform itself may ask at any time.
+        Some(body @ (Body::ApprovalRequested(_) | Body::ApprovalClosed(_))) => {
+            body.needs().contains(&Field::TurnId)
+        }
+        _ => false,
+    };
+    if !inside {
+        return Ok(false);
+    }
+    Ok(db
+        .prepare_cached("SELECT 1 FROM ended_turns WHERE turn = ?1")?
+        .exists([turn(&event.context)])?)
+}
+
 /// Keeps the list of open things in step with an event, in the same transaction.
 pub fn note(
     db: &Connection,
@@ -145,6 +176,10 @@ pub fn note(
             .execute([item])?,
         None => 0,
     };
+    if matches!(event.known(), Some(Body::TurnEnded(_))) {
+        db.prepare_cached("INSERT OR IGNORE INTO ended_turns (turn) VALUES (?1)")?
+            .execute([turn(&event.context)])?;
+    }
     Ok(())
 }
 

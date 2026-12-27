@@ -32,15 +32,21 @@ struct Frame<'a> {
     page: usize,
     /// Whether a saving ends here.
     ends: bool,
-    /// Whether it is from the journal's present round. SQLite writes over old
-    /// rounds, and their ends stay behind until then.
+    /// SQLite starts the journal anew when all of it is in the file, with another
+    /// number here. It writes over old rounds, and their ends stay until then.
+    round: usize,
+    /// Whether it is from the journal's present round.
     present: bool,
     bytes: &'a [u8],
 }
 
+/// Every page in the journal that belongs to a finished saving.
+///
+/// A saving that failed, as on a full disk, can leave pages behind that have no
+/// end after them. What is in those was never confirmed, and `add` said so.
 fn frames(journal: &[u8], size: usize) -> Vec<Frame<'_>> {
     let salt = journal.get(16..24).unwrap_or_default();
-    journal
+    let mut all: Vec<Frame<'_>> = journal
         .get(JOURNAL_HEADER..)
         .unwrap_or_default()
         .chunks_exact(FRAME_HEADER + size)
@@ -49,11 +55,24 @@ fn frames(journal: &[u8], size: usize) -> Vec<Frame<'_>> {
             Some(Frame {
                 page: number(header, 0, 4)?.checked_sub(1)?,
                 ends: number(header, 4, 4)? != 0,
+                round: number(header, 8, 8)?,
                 present: header[8..16] == *salt,
                 bytes,
             })
         })
-        .collect()
+        .collect();
+    let mut last_ends = HashMap::new();
+    for (at, frame) in all.iter().enumerate().filter(|(_, f)| f.ends) {
+        last_ends.insert(frame.round, at);
+    }
+    let mut at = 0;
+    all.retain(|frame| {
+        at += 1;
+        last_ends
+            .get(&frame.round)
+            .is_some_and(|end| at - 1 <= *end)
+    });
+    all
 }
 
 /// How many savings the journal holds after its first `read` pages, which are

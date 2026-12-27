@@ -524,6 +524,12 @@ fn a_session_says_whom_its_events_are_for() {
         (last.context.clone(), last.source),
         (full.clone(), Source::Test)
     );
+    // Its turn was closed as well, so the next one begins.
+    let plain = Context {
+        turn_id: Some(TurnId::new()),
+        ..plain
+    };
+    full.turn_id.clone_from(&plain.turn_id);
     opened
         .stream
         .add(vec![draft(&plain, ready(true)), draft(&plain, tool("u"))])
@@ -987,19 +993,6 @@ fn a_command_runs_once_even_after_a_restart() {
     let stream = app();
     assert_eq!(stream.claim(&done), Ok(Claim::Answered(Box::new(reply))));
     assert_eq!(stream.claim(&cut_short), Ok(Claim::Unfinished));
-
-    // After a month nobody asks any more.
-    drop(stream);
-    let place = Place::new();
-    let stream = place.history().app().unwrap().stream;
-    assert_eq!(stream.claim(&done), Ok(Claim::Run));
-    drop(stream);
-    let db = Connection::open(place.dir.path().join("history/app/events-1.db")).unwrap();
-    let long_ago = jiff::Timestamp::now().as_second() - 31 * 86400;
-    db::put_command(&db, done.as_str(), long_ago, None).unwrap();
-    drop(db);
-    let stream = place.history().app().unwrap().stream;
-    assert_eq!(stream.claim(&done), Ok(Claim::Run));
 }
 
 #[test]
@@ -1585,7 +1578,7 @@ fn no_changed_bit_makes_a_command_run_twice() {
         let opened = app();
         assert!(opened.damage.is_some());
         assert_eq!(opened.stream.claim(&id), Ok(Claim::Unfinished));
-        // One made after the repair cannot have run before it.
+        // One made after all of those cannot have run before the repair.
         thread::sleep(Duration::from_millis(2));
         let new = CommandId::new();
         assert_eq!(opened.stream.claim(&new), Ok(Claim::Run));
@@ -1977,4 +1970,273 @@ fn a_long_history_loads_quickly() {
     let StreamId::Project { .. } = stream.id() else {
         panic!()
     };
+}
+
+// The recheck of the review --------------------------------------------------
+
+/// An id as a program makes it whose clock says this many milliseconds.
+fn id_made_at(ms: i64) -> CommandId {
+    let (time, new) = (format!("{ms:012x}"), CommandId::new());
+    let id = format!("{}-{}-7{}", &time[..8], &time[8..], &new.as_str()[15..]);
+    id.parse().unwrap()
+}
+
+/// The app's history, repaired after it lost some commands.
+fn lose_the_commands(place: &Place, which: &str) -> Opened {
+    let file = place.dir.path().join("history/app/events-1.db");
+    let db = Connection::open(&file).unwrap();
+    db.execute_batch("PRAGMA secure_delete = ON").unwrap();
+    db.execute("DELETE FROM commands WHERE command_id LIKE ?1", [which])
+        .unwrap();
+    drop(db);
+    fs::write(file.with_extension("suspect"), "").unwrap();
+    let opened = place.history().app().unwrap();
+    assert!(opened.damage.is_some());
+    opened
+}
+
+#[test]
+fn a_wrong_clock_neither_repeats_a_command_nor_stops_new_ones() {
+    let now = jiff::Timestamp::now().as_millisecond();
+    let (hour, year) = (3_600_000, 365 * 86_400_000);
+    // What the clock said when the command was made. The clock is right again
+    // before the repair.
+    for ahead in [-year, -hour, -1000, hour, year] {
+        let place = Place::new();
+        let app = place.history().app().unwrap().stream;
+        let usual = CommandId::new();
+        let id = id_made_at(now + ahead);
+        let asked_late = id_made_at(now + ahead - 1);
+        for id in [&usual, &id, &asked_late] {
+            assert_eq!(app.claim(id), Ok(Claim::Run));
+        }
+        app.close().unwrap();
+        let stream = lose_the_commands(&place, "%").stream;
+        for id in [&usual, &id] {
+            assert_eq!(stream.claim(id), Ok(Claim::Unfinished), "{ahead}");
+        }
+        for after in [60_000, 2 * 86_400_000, 300 * 86_400_000] {
+            let new = id_made_at(now + after);
+            assert_eq!(stream.claim(&new), Ok(Claim::Run), "{ahead}, then {after}");
+        }
+        // The next repair knows it as well.
+        stream.close().unwrap();
+        let folder = place.dir.path().join("history/app");
+        fs::write(folder.join("events-2.suspect"), "").unwrap();
+        let stream = place.history().app().unwrap().stream;
+        for id in [&id, &asked_late] {
+            assert_eq!(stream.claim(id), Ok(Claim::Unfinished), "{ahead}");
+        }
+        assert_eq!(
+            stream.claim(&id_made_at(now + 100 * 86_400_000)),
+            Ok(Claim::Run)
+        );
+    }
+}
+
+#[test]
+fn without_the_mark_the_commands_that_are_left_still_say_when_others_ran() {
+    let place = Place::new();
+    let now = jiff::Timestamp::now().as_millisecond();
+    let ids = [0, 1, 2].map(|n| id_made_at(now + n));
+    let app = place.history().app().unwrap().stream;
+    for id in &ids {
+        assert_eq!(app.claim(id), Ok(Claim::Run));
+    }
+    app.close().unwrap();
+    let file = place.dir.path().join("history/app/events-1.db");
+    fs::remove_file(mark::place(&file)).unwrap();
+    let stream = lose_the_commands(&place, ids[1].as_str()).stream;
+    for id in &ids {
+        assert_eq!(stream.claim(id), Ok(Claim::Unfinished));
+    }
+}
+
+#[test]
+fn old_commands_are_let_go_of_and_still_never_run_again() {
+    let place = Place::new();
+    let app = || place.history().app().unwrap();
+    let begin = jiff::Timestamp::now().as_millisecond() - 20_000 * 60_000;
+    let ids: Vec<_> = (0..10_050)
+        .map(|n| id_made_at(begin + n * 60_000))
+        .collect();
+    let undated: CommandId = "000ff7a5-2f3c-4c11-9d6e-5b1f0f1f7a10".parse().unwrap();
+    app().stream.close().unwrap();
+    let db = Connection::open(place.dir.path().join("history/app/events-1.db")).unwrap();
+    let change = db.unchecked_transaction().unwrap();
+    for id in ids.iter().chain([&undated]) {
+        db::put_command(&change, id.as_str(), None).unwrap();
+    }
+    change.commit().unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let opened = app();
+        assert_eq!(opened.damage, None);
+        let count: i64 = opened.stream.count("commands");
+        assert!((10_000..10_010).contains(&count), "{count}");
+        for id in [
+            &ids[0],
+            &ids[20],
+            &ids[49],
+            &ids[50],
+            &ids[10_049],
+            &undated,
+        ] {
+            assert_eq!(opened.stream.claim(id), Ok(Claim::Unfinished));
+        }
+        assert_eq!(opened.stream.claim(&CommandId::new()), Ok(Claim::Run));
+        // Nothing is known of this one, and nothing without a time was let go of.
+        let id = CommandId::new().as_str().replacen("-7", "-4", 1);
+        assert_eq!(opened.stream.claim(&id.parse().unwrap()), Ok(Claim::Run));
+    }
+}
+
+#[test]
+fn a_repair_brings_back_nothing_that_was_refused() {
+    let place = Place::new();
+    let stream = place.fine();
+    for n in 0..5 {
+        stream.add(vec![note(&place.id, n)]).unwrap();
+    }
+    // So little memory that a large saving reaches the journal before it fails.
+    stream.sql("PRAGMA cache_size = 5").unwrap();
+    stream
+        .sql(
+            "CREATE TRIGGER no BEFORE INSERT ON events WHEN new.event LIKE '%test 1200%'
+             BEGIN SELECT raise(ABORT, 'no'); END",
+        )
+        .unwrap();
+    let refused = (1000..1201).map(|n| note(&place.id, n)).collect();
+    assert!(stream.add(refused).is_err());
+    let leftover = fs::read(place.journal()).unwrap();
+    let wrong = "test 1001";
+    assert!(
+        !places_of(&leftover, wrong).is_empty(),
+        "nothing was left over"
+    );
+    // Right after it, and once something small was saved over the start of it.
+    for more in [0, 1] {
+        for n in 0..more {
+            stream.add(vec![note(&place.id, 500 + n)]).unwrap();
+        }
+        let whole = 5 + more;
+        for header_too in [false, true] {
+            let crashed = place.crashed(|_, j| {
+                if header_too {
+                    j[17] ^= 1;
+                }
+            });
+            fs::write(crashed.folder().join("events-1.suspect"), "").unwrap();
+            let opened = crashed.open();
+            assert_eq!(opened.damage.unwrap().saved, whole as u64);
+            let events = read_all(&opened.stream);
+            assert!(!format!("{events:?}").contains(wrong));
+        }
+    }
+}
+
+#[test]
+fn nothing_is_added_to_a_turn_after_its_end() {
+    let place = Place::new();
+    let stream = place.fine();
+    let context = turn(&place.id);
+    let end = draft(&context, ended());
+    stream
+        .add(vec![draft(&context, started()), end.clone()])
+        .unwrap();
+    let id = ApprovalId::new();
+    let late = [
+        started(),
+        ended(),
+        tool("x"),
+        tool_ended("x"),
+        asked(&id, ApprovalAsker::Agent),
+        Body::ReplyText(ReplyText {
+            block: "1".into(),
+            first_piece: 0,
+            last_piece: 0,
+            text: "late".into(),
+        }),
+    ];
+    for body in late {
+        let kind = body.kind();
+        // All or nothing, and what came with it is fine by itself.
+        let both = vec![note(&place.id, 1), draft(&context, body)];
+        assert_eq!(stream.add(both), Err(HistoryError::TurnEnded), "{kind}");
+    }
+    // In one go as well.
+    let other = turn(&place.id);
+    let all = [started(), ended(), tool("y")].map(|body| draft(&other, body));
+    assert_eq!(stream.add(all.to_vec()), Err(HistoryError::TurnEnded));
+    assert_eq!(read_all(&stream).len(), 2);
+    // The same event again is only a repeat, and openform may ask at any time.
+    assert_eq!(stream.add(vec![end]).unwrap(), [Saved::Repeat(2)]);
+    stream
+        .add(vec![
+            draft(&context, asked(&id, ApprovalAsker::Openform)),
+            draft(&other, started()),
+            draft(&other, tool("y")),
+        ])
+        .unwrap();
+    assert_eq!(read_all(&stream).len(), 5);
+}
+
+/// Several callers are saved together, and one of them comes too late.
+#[test]
+fn a_late_event_does_not_harm_what_is_saved_beside_it() {
+    let place = Place::new();
+    let stream = place.fine();
+    let context = turn(&place.id);
+    stream
+        .add(vec![draft(&context, started()), draft(&context, ended())])
+        .unwrap();
+    thread::scope(|s| {
+        for n in 0..8 {
+            let (stream, context, id) = (&stream, &context, &place.id);
+            s.spawn(move || {
+                for m in 0..50 {
+                    if n % 2 == 0 {
+                        stream.add(vec![note(id, n * 100 + m)]).unwrap();
+                    } else {
+                        let late = vec![note(id, 9000), draft(context, tool("x"))];
+                        assert_eq!(stream.add(late), Err(HistoryError::TurnEnded));
+                    }
+                }
+            });
+        }
+    });
+    let events = read_all(&stream);
+    assert_eq!(events.len(), 202);
+    assert!(!format!("{events:?}").contains("test 9000"));
+}
+
+#[test]
+fn a_reader_from_before_a_repair_starts_again_even_when_much_was_added_since() {
+    let place = Place::new();
+    let stream = place.fine();
+    stream.add(vec![note(&place.id, 0)]).unwrap();
+    let mut feed = stream.follow(5);
+    for n in 0..10 {
+        stream.add(vec![note(&place.id, n)]).unwrap();
+    }
+    for _ in 0..2 {
+        let next = feed.next(Duration::from_secs(5));
+        assert_eq!(next, Err(HistoryError::StartAgain(5)));
+    }
+}
+
+#[test]
+fn what_was_confirmed_in_another_project_is_not_believed() {
+    let (place, stream, _) = all_in_the_journal();
+    let other = Place::new();
+    let more = other.fine();
+    for n in 0..300 {
+        more.add(vec![note(&other.id, n)]).unwrap();
+    }
+    let crashed = place.crashed(|_, _| ());
+    let wrong = mark::place(&other.file(1));
+    fs::copy(&wrong, mark::place(&crashed.file(1))).unwrap();
+    let damage = crashed.open().damage.unwrap();
+    assert_eq!((damage.saved, damage.lost), (100, 0));
+    drop(stream);
 }

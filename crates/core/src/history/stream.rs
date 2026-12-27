@@ -23,6 +23,7 @@ use super::mark::Mark;
 use super::place::Lock;
 use super::sessions::Sessions;
 use super::text::{Text, Texts};
+use super::unfinished;
 
 /// While the disk refuses, streamed text waits in memory up to this much.
 const WAITING_LIMIT: usize = 16 << 20;
@@ -99,6 +100,8 @@ enum Act {
 enum Done {
     Events(Vec<Saved>),
     Claim(Claim),
+    /// Nothing was added, because a turn had ended.
+    TooLate,
     Nothing,
 }
 
@@ -174,7 +177,7 @@ impl Stream {
             // earlier attempt.
             let repeat = (ready || filled.is_err())
                 && (events.iter().any(|e: &Ready| e.is_same_as(&draft))
-                    || db::is_saved(&hold(&self.shared.reader), &draft)?);
+                    || db::has(&hold(&self.shared.reader), &draft.event_id, &draft.context)?);
             if !repeat {
                 filled?;
             }
@@ -347,6 +350,13 @@ impl Stream {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub(super) fn count(&self, table: &str) -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        let count = hold(&self.shared.reader).query_row(&sql, [], |row| row.get(0));
+        count.unwrap_or(-1)
+    }
+
     /// Saves what still waits, and closes. What was left open in this history is
     /// closed as interrupted the next time it is opened.
     pub fn close(mut self) -> Result<(), HistoryError> {
@@ -406,7 +416,11 @@ impl Stream {
         }
         queue.news.notify_one();
         // The thread is gone only if it panicked.
-        answer.recv().unwrap_or(Err(HistoryError::Closed))
+        match answer.recv() {
+            Ok(Ok(Done::TooLate)) => Err(HistoryError::TurnEnded),
+            Ok(done) => done,
+            Err(_) => Err(HistoryError::Closed),
+        }
     }
 }
 
@@ -564,22 +578,21 @@ fn save(
         }
         done.push(match &job.act {
             Act::Add(events) => {
-                let mut saved = Vec::with_capacity(events.len());
-                for event in events {
-                    let one = db::add(&change, &mut head, event, writer)?;
-                    all.push((one.clone(), event.len()));
-                    saved.push(one);
+                if let Some(saved) = add_all(&change, &mut head, events, writer)? {
+                    let sizes = events.iter().map(Ready::len);
+                    all.extend(saved.iter().cloned().zip(sizes));
+                    Done::Events(saved)
+                } else {
+                    Done::TooLate
                 }
-                Done::Events(saved)
             }
-            Act::Claim(id) => Done::Claim(claim(&change, id)?),
+            Act::Claim(id) => Done::Claim(claim(&change, id, mark)?),
             Act::Answer(id, reply) => {
-                let claimed_at = change
-                    .prepare_cached("SELECT claimed_at FROM commands WHERE command_id = ?1")?
-                    .query_row([id.as_str()], |row| row.get(0))
-                    .optional()?;
-                if let Some(claimed_at) = claimed_at {
-                    db::put_command(&change, id.as_str(), claimed_at, Some(reply))?;
+                let known = change
+                    .prepare_cached("SELECT 1 FROM commands WHERE command_id = ?1")?
+                    .exists([id.as_str()])?;
+                if known {
+                    db::put_command(&change, id.as_str(), Some(reply))?;
                 }
                 Done::Nothing
             }
@@ -614,29 +627,52 @@ fn snapshot_sum(at: u64, state: &str) -> i64 {
     db::checksum(format!("{at} {state}").as_bytes())
 }
 
-/// When an id was made, in milliseconds. It starts with that, unless it came from
-/// somewhere that makes other ids.
-fn made_at(id: &CommandId) -> Option<i64> {
-    let digits = id.as_str().replace('-', "");
-    let is_dated = digits.len() == 32 && digits.as_bytes()[12] == b'7';
-    is_dated.then(|| i64::from_str_radix(&digits[..12], 16).ok())?
+/// Adds the events of one caller, all of them or none. Gives nothing when one of
+/// them comes after the end of its turn. What others are saving stays.
+fn add_all(
+    change: &Transaction<'_>,
+    head: &mut u64,
+    events: &[Ready],
+    writer: &str,
+) -> Result<Option<Vec<Saved>>, HistoryError> {
+    let act = |sql| change.prepare_cached(sql)?.execute([]);
+    if events.is_empty() {
+        return Ok(Some(vec![]));
+    }
+    act("SAVEPOINT events")?;
+    let before = *head;
+    let mut saved = Vec::with_capacity(events.len());
+    for event in events {
+        // A repeat adds nothing, so it may come at any time.
+        if unfinished::is_too_late(change, &event.event)?
+            && !db::has(change, &event.event.event_id, &event.event.context)?
+        {
+            act("ROLLBACK TO events")?;
+            act("RELEASE events")?;
+            *head = before;
+            return Ok(None);
+        }
+        saved.push(db::add(change, head, event, writer)?);
+    }
+    act("RELEASE events")?;
+    Ok(Some(saved))
 }
 
-fn claim(db: &Transaction<'_>, id: &CommandId) -> Result<Claim, HistoryError> {
+fn claim(db: &Transaction<'_>, id: &CommandId, mark: &mut Mark) -> Result<Claim, HistoryError> {
     let found: Option<Option<String>> = db
         .prepare_cached("SELECT reply FROM commands WHERE command_id = ?1")?
         .query_row([id.as_str()], |row| row.get(0))
         .optional()?;
     Ok(match found {
         None => {
-            let now = jiff::Timestamp::now();
-            db::put_command(db, id.as_str(), now.as_second(), None)?;
-            let repaired: Option<i64> =
-                db.query_row("SELECT repaired_at FROM file", [], |row| row.get(0))?;
-            match repaired {
-                // The repair may have missed it, so nobody knows whether it ran.
-                Some(at) if made_at(id).is_none_or(|made| made <= at) => Claim::Unfinished,
-                _ => Claim::Run,
+            // Written before the claim is.
+            mark.claim(id.as_str())?;
+            db::put_command(db, id.as_str(), None)?;
+            // A repair may have missed it, so nobody knows whether it ran.
+            if db::unsure(db)?.cover(id) {
+                Claim::Unfinished
+            } else {
+                Claim::Run
             }
         }
         // A reply that this version cannot read still means that it ran.

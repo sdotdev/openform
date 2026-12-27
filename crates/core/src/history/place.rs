@@ -31,6 +31,7 @@ use super::error::HistoryError;
 use super::feed::Shared;
 use super::mark::{self, Confirmed, Mark};
 use super::pages;
+use super::ranges::Ranges;
 use super::salvage::{self, Damage};
 use super::stream::Stream;
 use super::unfinished;
@@ -44,8 +45,8 @@ const SUSPECT: &str = "suspect";
 const OPENING_PATIENCE: Duration = Duration::from_secs(10);
 /// More unread savings in the journal than one that a power cut can leave there.
 const UNREAD_SAVINGS: usize = 2;
-/// How long a reply is kept for a retry.
-const KEEP_COMMANDS_DAYS: i64 = 30;
+/// How many commands are kept for a retry. Counted, because the clock can be wrong.
+const KEEP_COMMANDS: u32 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -133,14 +134,19 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
     clear(&work, &draft)?;
 
     let mut number = newest(folder)?;
-    if number == 0 && mark::read(&path(folder, 1)).is_some_and(|m| m.saves > 0) {
+    if number == 0
+        && mark::read(&path(folder, 1), &stream)
+            .0
+            .is_some_and(|m| m.saves > 0)
+    {
         // Its file is gone, and SQLite would add the old journal to a new one.
         number = 1;
     }
     if number == 0 {
         db::make(&draft)?.close().map_err(|(_, e)| e)?;
         number = 1;
-        mark::make(&path(folder, number), Confirmed::default())?;
+        let (nothing, no_claims) = (Confirmed::default(), Ranges::default());
+        mark::make(&path(folder, number), &stream, nothing, &no_claims)?;
         files::replace(&draft, &path(folder, number))?;
         files::flush_folder(folder)?;
     }
@@ -148,7 +154,7 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
     let in_use = Lock::new(lock_file(&folder.join("use.lock"))?);
     let alone = in_use.take()?;
     let mut damage = None;
-    let mut db = match ready(&path(folder, number), alone) {
+    let mut db = match ready(&path(folder, number), &stream, alone) {
         Err(HistoryError::Damaged(_)) => {
             // Anyone else would go on writing to the old file.
             if !alone {
@@ -157,7 +163,7 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
             let (old, new) = (path(folder, number), path(folder, number + 1));
             damage = Some(salvage::salvage(&old, &new, &work, &stream, now)?);
             number += 1;
-            ready(&new, alone)?
+            ready(&new, &stream, alone)?
         }
         db => db?,
     };
@@ -172,7 +178,7 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
     let own_lock = match mode {
         Mode::Read => None,
         Mode::Write => {
-            let mut mark = Mark::open(&path)?;
+            let mut mark = Mark::open(&path, &stream)?;
             interrupted = close_interrupted(folder, &mut db, now, &mut mark)?;
             let lock = Lock::new(lock_file(&writer_lock(folder, &writer))?);
             if !lock.take()? {
@@ -207,7 +213,7 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
 
 /// Opens the file and looks for damage. When there is any, this has changed
 /// neither the file nor its journal. `alone` says that nobody else has it open.
-fn ready(path: &Path, alone: bool) -> Result<Connection, HistoryError> {
+fn ready(path: &Path, stream: &StreamId, alone: bool) -> Result<Connection, HistoryError> {
     let damaged = |why: &str| Err(HistoryError::Damaged(why.into()));
     if path.with_extension(SUSPECT).exists() {
         return damaged("an event could not be read");
@@ -222,7 +228,7 @@ fn ready(path: &Path, alone: bool) -> Result<Connection, HistoryError> {
         }
     }
     // Read before the history, because another window may be adding to both.
-    let Some(confirmed) = mark::read(path) else {
+    let (Some(confirmed), Some(_)) = mark::read(path, stream) else {
         return damaged("nothing says how much of it was confirmed");
     };
     let db = db::connect(path)?;
@@ -263,15 +269,7 @@ fn close_interrupted(
             count += unfinished::close(&change, &writer, now)?;
         }
     }
-    change.execute(
-        "DELETE FROM commands WHERE claimed_at < ?1",
-        [now.as_second() - KEEP_COMMANDS_DAYS * 24 * 60 * 60],
-    )?;
-    // Nothing is older than this now, so the repair no longer matters either.
-    change.execute(
-        "UPDATE file SET repaired_at = NULL WHERE repaired_at < ?1",
-        [now.as_millisecond() - KEEP_COMMANDS_DAYS * 24 * 60 * 60 * 1000],
-    )?;
+    db::forget_commands(&change, KEEP_COMMANDS)?;
     db::commit(change, before, mark)?;
     // Their lock files say nothing more.
     for entry in fs::read_dir(folder)? {

@@ -15,6 +15,7 @@ use super::db::{self, Ready};
 use super::error::HistoryError;
 use super::mark;
 use super::pages::{Cell, Pages, Row};
+use super::ranges::made_at;
 use crate::files;
 
 /// What a repair did.
@@ -47,7 +48,7 @@ pub fn salvage(
     let pages = Pages::new(&file, &journal, size as usize);
     // Only where each one is, so that they are not all in memory twice.
     let mut found = BTreeMap::new();
-    let mut commands: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
+    let mut commands: BTreeMap<String, Option<String>> = BTreeMap::new();
     for place in pages.places() {
         // The journal can hold the same page many times.
         let new = |row: &Row| !found.contains_key(&row.number);
@@ -55,17 +56,26 @@ pub fn salvage(
             (new(row) && event_in(row, stream).is_some()).then_some(row.number)
         }) {
             found.insert(number, place);
-        } else if let Some((id, at, reply)) = pages.row(place, command_in) {
+        } else if let Some((id, reply)) = pages.row(place, command_in) {
             // An older copy of the row, from before the reply, can still be about.
-            let known = commands.entry(id).or_insert((at, None));
-            known.1 = known.1.take().or(reply);
+            let known = commands.entry(id).or_default();
+            *known = known.take().or(reply);
         }
     }
-    for (id, (at, reply)) in &commands {
-        db::put_command(&change, id, *at, reply.as_deref())?;
+    let (confirmed, claimed) = mark::read(damaged, stream);
+    let mut claimed = claimed.unwrap_or_default();
+    // Nobody can tell whether one without a time is lost.
+    claimed.add(0, 0);
+    for (id, reply) in &commands {
+        if let Some((from, to)) = db::unsure_in(id) {
+            claimed.add(from, to);
+        } else {
+            claimed.add(made_at(id), 0);
+            db::put_command(&change, id, reply.as_deref())?;
+        }
     }
-    change.execute("UPDATE file SET repaired_at = ?1", [now.as_millisecond()])?;
-    let confirmed = mark::read(damaged).map_or(0, |mark| mark.head);
+    db::set_unsure(&change, &claimed)?;
+    let confirmed = confirmed.map_or(0, |mark| mark.head);
     let last = found.last_key_value().map_or(0, |(n, _)| db::unsigned(*n));
     let lost = last.max(confirmed).saturating_sub(found.len() as u64);
     for place in found.into_values() {
@@ -101,7 +111,7 @@ pub fn salvage(
     change.commit()?;
     let confirmed = db::confirmed(&to)?;
     to.close().map_err(|(_, e)| e)?;
-    mark::make(new, confirmed)?;
+    mark::make(new, stream, confirmed, &claimed)?;
     files::replace(&draft, new)?;
     if let Some(folder) = new.parent() {
         files::flush_folder(folder)?;
@@ -151,10 +161,9 @@ fn event_in(row: &Row, stream: &StreamId) -> Option<(Event, String)> {
 }
 
 /// Prompts that were sent must not be sent again, so these matter as well.
-fn command_in(row: &Row) -> Option<(String, i64, Option<String>)> {
+fn command_in(row: &Row) -> Option<(String, Option<String>)> {
     let [
         Cell::Text(id),
-        Cell::Number(at),
         Cell::Number(sum),
         reply @ (Cell::Null | Cell::Text(_)),
     ] = &row.cells[..]
@@ -165,5 +174,5 @@ fn command_in(row: &Row) -> Option<(String, i64, Option<String>)> {
         Cell::Text(reply) => Some(reply.clone()),
         _ => None,
     };
-    (db::command_checksum(id, *at, reply.as_deref()) == *sum).then(|| (id.clone(), *at, reply))
+    (db::command_checksum(id, reply.as_deref()) == *sum).then(|| (id.clone(), reply))
 }
