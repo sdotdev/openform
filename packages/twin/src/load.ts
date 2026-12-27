@@ -42,7 +42,10 @@ export interface Load {
   /** What rubs while it moves, and what must be overcome to start. Always positive. */
   friction: number;
   toStart: number;
-  /** Zero when `inertiaKnown` is false, and then it reaches its speed at once. */
+  /**
+   * What the motor feels while it speeds up, so with the losses on the way.
+   * Zero when `inertiaKnown` is false, and then it reaches its speed at once.
+   */
   inertia: number;
   inertiaKnown: boolean;
   /** False when a friction or an efficiency is not known. Then it needs at least this much. */
@@ -144,7 +147,7 @@ export class Loads {
     if (!all) return NO_LOAD;
     const load: Load = { ...NO_LOAD, from: [] };
     // One motor can turn several joints, and what sits behind two of them moves with both.
-    const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector }>();
+    const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector; loss: number }>();
     for (const { joint, drive, carried } of all) {
       const { moves } = joint;
       const line = this.#mechanism.line(joint.id);
@@ -155,6 +158,8 @@ export class Loads {
       const toStart = Math.max(friction ?? 0, known(moves.to_start) ?? 0);
       const efficiency = known(drive.efficiency);
       if (friction === undefined || known(moves.to_start) === undefined || efficiency === undefined) load.sure = false;
+      // What gets lost on the way must be pushed too.
+      const loss = 1 / (efficiency ?? 1);
       let hold = 0;
       for (const piece of carried) {
         const kg = known(piece.weight?.mass) ?? 0;
@@ -171,20 +176,19 @@ export class Loads {
           carried: piece,
           push: old ? add(old.push, push) : push,
           spin: old ? add(old.spin, spin) : spin,
+          loss: Math.max(loss, old?.loss ?? 1),
         });
       }
       load.hold += hold;
-      // What gets lost on the way must be pushed too.
-      const loss = 1 / (efficiency ?? 1);
       load.friction += (Math.abs(hold) + (friction ?? 0) * ratio) * loss - Math.abs(hold);
       load.toStart += (Math.abs(hold) + toStart * ratio) * loss - Math.abs(hold);
     }
-    for (const { carried, push, spin } of moved.values()) {
+    for (const { carried, push, spin, loss } of moved.values()) {
       const kg = known(carried.weight?.mass) ?? 0;
       load.from.push({ name: carried.name, kg, hold: -(kg * dot(push, this.#down)) / MM_PER_M });
       const about = this.#about(carried, kg, spin);
       if (about === undefined) load.inertiaKnown = false;
-      else load.inertia += (kg * dot(push, push) + about) / MM_PER_M;
+      else load.inertia += ((kg * dot(push, push) + about) * loss) / MM_PER_M;
     }
     if (!load.inertiaKnown) load.inertia = 0;
     load.from.sort((a, b) => Math.abs(b.hold) - Math.abs(a.hold));

@@ -388,6 +388,7 @@ export class Twin {
         this.#settle();
       },
       amps: (element) => islandOf(element)?.solution.amps(element),
+      closed: (element) => islandOf(element)?.solution.closed(element) ?? false,
       problem: (kind, text, pins = []) => this.#problems.begin(now(), kind, text, pins.map(at)),
       solved: (problem) => {
         if (problem !== undefined) this.#problems.end(now(), problem);

@@ -339,8 +339,9 @@ export const motor: PartModel = {
     let volts: number | undefined = 0;
     let amps: number | undefined = 0;
     let since = 0;
-    /** Since the last step: volts × seconds, amperes × seconds, and the seconds in which current flowed. */
+    /** Since the last step: volts × seconds, amperes × seconds, and the seconds in which current could flow. */
     let sum = { volts: 0, amps: 0, flowed: 0 };
+    let closed = false;
     let recent: { seconds: number; volts: number; amps: number; moved: number }[] = [];
     let pushes: { seconds: number; push: number; drag: number }[] = [];
     let unknown = false;
@@ -357,7 +358,7 @@ export const motor: PartModel = {
       else {
         sum.volts += volts * length;
         sum.amps += amps * length;
-        if (Math.abs(amps) > 1e-9) sum.flowed += length;
+        if (closed) sum.flowed += length;
       }
     };
     return {
@@ -369,6 +370,10 @@ export const motor: PartModel = {
         if (sure) volts = (a.volts ?? 0) - (b.volts ?? 0);
         else volts = a.state === "floating" || b.state === "floating" ? 0 : undefined;
         amps = winding ? around.amps(winding) : 0;
+        // At its free speed, a motor without friction takes no current either, and is still driven.
+        closed = winding !== undefined && around.closed(winding);
+        // With one side loose, only the voltage that it makes itself is left.
+        if (winding && !closed && volts !== undefined) volts = 0;
         if (volts === undefined) {
           across = around.problem(
             "unknown_value",
@@ -409,7 +414,7 @@ export const motor: PartModel = {
             pushes = [];
           } else if (!winding || ohms === undefined) speed = ((sum.volts / seconds) * first.speed) / first.at;
           else {
-            // While current flows, turning faster makes it smaller.
+            // While its circuit is closed, turning faster makes it smaller.
             const slope = (pushPerAmp * backPerSpeed) / ohms;
             const latest = {
               seconds,

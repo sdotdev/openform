@@ -192,6 +192,9 @@ describe("speed and current under a load", () => {
     expect(off(at(b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 1000, 0])))).toBeLessThan(0.01);
     // Gears of 1 to 2 make it four times as small to the motor.
     expect(off(at(b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 4000, 0]), drives("motor", 0.5)))).toBeLessThan(0.01);
+    // Half of the push gets lost, so half of the inertia takes as long.
+    const lossy = b.weighs(b.plain("arm"), 0.1, [0, 0, 0], [0, 500, 0]);
+    expect(off(at(lossy, drives("motor", 1, b.is(0.5, "1"))))).toBeLessThan(0.01);
     // A record that takes it about the axis, and not about the centre.
     const about = armOf(0.1);
     if (about.mass.from !== "supplied" || about.mass.inertia.state !== "known") throw new Error("No inertia.");
@@ -258,6 +261,18 @@ describe("speed and current under a load", () => {
     // Halfway there it has half its speed, and halfway between its free and its stall current.
     const half = reading(lift(0.5 * kg), "motor", "motor");
     expect(half).toMatchObject({ speed: expect.closeTo(600, 1), amps: expect.closeTo(0.55, 4) });
+  });
+
+  it("a plain motor of unknown friction keeps its free speed, where it takes no current", () => {
+    for (const free_amps of [b.nobodyKnows, b.is(0, "A")]) {
+      const motor = { ...b.motor, actuator: b.motorActuator({ free_amps }) };
+      const wires = ["battery.plus motor.a", "motor.b battery.minus"];
+      const twin = runFor({ pieces: { battery: b.battery, motor }, wires }, 1);
+      expect(reading(twin, "motor", "motor")).toMatchObject({
+        speed: expect.closeTo(1200, 3),
+        amps: expect.closeTo(0, 6),
+      });
+    }
   });
 
   it("a plain motor behind a resistor gets what the resistor leaves", () => {

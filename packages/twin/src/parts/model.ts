@@ -26,6 +26,8 @@ export interface Surroundings {
   hold(pin: string, volts: number | undefined): void;
   change(what: () => void): void;
   amps(element: Element): number | undefined;
+  /** Whether current can flow through it now, also when none does. */
+  closed(element: Element): boolean;
   /** Starts a problem, or keeps it going. Returns what `solved` needs. */
   problem(kind: ProblemKind, text: string, pins?: string[]): string;
   solved(problem: string | undefined): void;

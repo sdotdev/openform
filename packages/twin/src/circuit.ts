@@ -55,6 +55,8 @@ export interface Solution {
   pulled(net: Net): number | undefined;
   /** Through each element from a to b. Infinity when nothing limits it, undefined when it is not known. */
   amps(element: Element): number | undefined;
+  /** Whether current can flow through it, because something sets the voltage on both its sides. */
+  closed(element: Element): boolean;
   /** What each group of sources on one wire gives together. Negative when it takes current in. */
   given: { sources: Source[]; amps: number | undefined }[];
   /** Pairs of sources that hold one wire at different voltages. */
@@ -281,6 +283,14 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
       if (missing) return undefined;
       // Known to nobody is not the same as none.
       return through.has(element) ? through.get(element) : 0;
+    },
+    closed(element) {
+      const rest = new Groups();
+      for (const branch of branches) {
+        if (branch.element !== element && branch.lit !== false) rest.join(branch.a, branch.b);
+      }
+      const set = new Set([...fixed.keys(), ...pulls.map((p) => p.net)].map((net) => rest.find(net)));
+      return [element.a, element.b].every((net) => set.has(rest.find(groups.find(net))));
     },
     pulled(net) {
       const best = new Map<Net, number>();

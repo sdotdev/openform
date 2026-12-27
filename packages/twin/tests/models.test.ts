@@ -28,6 +28,7 @@ function bench(part: typeof b.servo) {
     hold: () => {},
     change: (what) => what(),
     amps: () => 0,
+    closed: () => false,
     problem: (kind) => {
       problems.push(kind);
       return kind;
