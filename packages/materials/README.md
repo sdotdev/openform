@@ -11,7 +11,7 @@ What things are made of, and what they weigh. The library has 109 materials: 89 
 | Measure a CAD shape | `geometryOf(mesh, tolerance_mm, date)`, for the part's record |
 | Weigh the product | `weigh(project)`. It gives the mass, what is unknown, the centre and the inertia, and `notes` to show beside them |
 | Estimate a print | `printMass(wasm, mesh, settings, material, date)` from `@openform/materials/print`. Pass Manifold after `setup()` |
-| Correct by weighing | `onTheScales(grams, step_g, date)`, then `measuredCopy(...)` for a solid piece, or put it on a print's record |
+| Correct by weighing | `onTheScales(grams, step_g, date, pieces)`, then `measuredCopy(...)` for a solid piece, or put it on a print's record |
 | Use the slicer's figure | `fromTheSlicer(grams, program, date)` |
 | Import a datasheet | `readDatasheet(text)` gives proposals. Show each beside its line, then `accept(...)` the ones the user agrees with |
 | Check strength | `checkStrength(material, load)`. Always show `label`, and show `refused` instead of a result when it is set |

@@ -4,18 +4,27 @@ import { positive } from "./value";
 // The user's own figures. None of these fills in who made it: the core does that
 // from who asked, so an agent cannot pass its own figure off as the user's.
 
-/** What the scales say. `step_g` is the smallest step they show. */
-export function onTheScales(grams: number, step_g: number, date: string): Quantity {
+/**
+ * What one piece weighs by the scales. `step_g` is the smallest step they show.
+ * Weighing several alike pieces together gives a small part a better figure.
+ */
+export function onTheScales(grams: number, step_g: number, date: string, pieces = 1): Quantity {
+  if (!(Number.isInteger(pieces) && pieces > 0)) throw new RangeError("Say how many pieces were on the scales.");
   if (!(grams > 0)) throw new RangeError("Type what the scales show, in grams. It must be more than zero.");
   if (!(step_g > 0)) throw new RangeError("Say the smallest step the scales show, such as 0.1 g.");
   if (step_g >= grams) throw new RangeError("These scales are too coarse for this part. Weigh several together.");
   return {
     state: "known",
-    number: grams / 1000,
+    number: grams / 1000 / pieces,
     unit: "kg",
     // The last digit is rounded, and kitchen scales are often one step out.
-    range: { low: (grams - step_g) / 1000, high: (grams + step_g) / 1000 },
-    evidence: { supplied_by: "user", obtained: "measured", date, conditions: `Scales with ${step_g} g steps.` },
+    range: { low: (grams - step_g) / 1000 / pieces, high: (grams + step_g) / 1000 / pieces },
+    evidence: {
+      supplied_by: "user",
+      obtained: "measured",
+      date,
+      conditions: `${pieces > 1 ? `${pieces} pieces weighed together, on scales` : "Scales"} with ${step_g} g steps.`,
+    },
   };
 }
 

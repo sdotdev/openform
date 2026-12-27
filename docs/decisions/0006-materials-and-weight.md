@@ -22,7 +22,7 @@
 ## Why not something else
 
 - Converted figures typed by hand cannot be checked against a page, and hide mistakes.
-- Scaling a print by its infill share alone reads curved parts 13.6% low. The first trial showed this on a sphere.
+- A simpler estimate, from volume, surface and infill share, reads curved parts low. In the first trial a sphere came out 13.6% light.
 - Shipping a slicer would add its size and its AGPL licence. PrusaSlicer is a test tool only, and its figures are recorded in the tests.
 
 ## Known limits

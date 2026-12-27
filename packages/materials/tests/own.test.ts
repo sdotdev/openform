@@ -49,6 +49,10 @@ describe("correcting a material by weighing", () => {
 
   test("scales that cannot show the difference are refused", () => {
     expect(() => onTheScales(0.8, 1, today)).toThrow("too coarse");
+    const ten = real(onTheScales(8, 1, today, 10));
+    expect(ten.number).toBeCloseTo(0.0008, 12);
+    expect(ten.range?.high).toBeCloseTo(0.0009, 12);
+    expect(() => onTheScales(8, 1, today, 0)).toThrow("how many pieces");
     expect(() => onTheScales(0, 1, today)).toThrow("more than zero");
     expect(() => onTheScales(-5, 1, today)).toThrow("more than zero");
     expect(() => fromTheSlicer(3, " ", today)).toThrow("which slicer");
