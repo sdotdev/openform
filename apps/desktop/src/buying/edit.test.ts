@@ -1,6 +1,6 @@
 import type { BuyingList } from "@openform/contracts";
 import { describe, expect, test } from "vitest";
-import { change, millionths, offer, type Typed, take, withoutOffer } from "./edit";
+import { change, millionths, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
 
 const typed: Typed = {
   shop: "Shop",
@@ -51,5 +51,30 @@ describe("changing the list", () => {
     expect(next.items).toHaveLength(1);
     expect(next.items[0]?.offers).toEqual([]);
     expect(next.items[0]).not.toHaveProperty("chosen");
+  });
+});
+
+describe("a price seen again", () => {
+  test("is written back as it was typed", () => {
+    for (const text of ["3", "3.50", "0.000001", "19.999999"]) expect(plain(millionths(text) ?? 0)).toBe(text);
+  });
+
+  test("is the user's, dated today, without steps that nobody looked at", () => {
+    const old = {
+      ...made(),
+      delivery: 2_000_000,
+      price_steps: [{ from_packs: 10, millionths: 3_000_000 }],
+      brought_by: { who: "agent" as const, name: "An agent" },
+    };
+    const found = seenAgain(old, "4.20", "", "2027-02-01");
+    expect(found).toMatchObject({
+      id: old.id,
+      price: { millionths: 4_200_000, currency: "GBP" },
+      price_steps: [],
+      seen: "2027-02-01",
+      brought_by: { who: "user" },
+    });
+    expect(found).not.toHaveProperty("delivery");
+    expect(typeof seenAgain(old, "£4", "", "2027-02-01")).toBe("string");
   });
 });
