@@ -168,3 +168,74 @@ fn the_example_does_not_pretend() {
     }
     assert!(project.brief.contains("example that came with openform"));
 }
+
+/// Many tests use the project in `tests/fixtures`, so what they prove is only true of
+/// this one while both have the same shapes, wires and firmware.
+#[test]
+fn the_example_works_like_the_one_that_the_tests_use() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects");
+    let tested = |path: &str| {
+        let on_top = fixtures.join("v2-shapes").join(path);
+        fs::read(on_top).or_else(|_| fs::read(fixtures.join("v2").join(path)))
+    };
+    let shipped = example::project("Desk arm", jiff::Timestamp::now()).unwrap();
+    let json = |path: String| -> serde_json::Value {
+        serde_json::from_slice(&tested(&path).unwrap()).unwrap()
+    };
+    let same = |list: &str, all: Vec<(&str, serde_json::Value)>| {
+        let mut names = folder::names(&fixtures.join("v2"), list).unwrap();
+        names.retain(|name| name.ends_with(".json"));
+        assert_eq!(names.len(), all.len(), "{list}");
+        for (id, shipped) in all {
+            let mut both = [shipped, json(format!("{list}/{id}.json"))];
+            both.iter_mut().for_each(without_origin);
+            assert_eq!(both[0], both[1], "{list}/{id}");
+        }
+    };
+    fn value(x: &impl serde::Serialize) -> serde_json::Value {
+        serde_json::to_value(x).unwrap()
+    }
+    let all = |list: &str| -> Vec<(String, serde_json::Value)> {
+        let whole = value(&shipped);
+        let list = whole[list].as_array().unwrap().iter();
+        list.map(|x| (x["id"].as_str().unwrap().to_owned(), x.clone()))
+            .collect()
+    };
+    for list in ["instances", "joints", "wires", "simulations"] {
+        let all = all(list);
+        same(list, all.iter().map(|(id, x)| (&**id, x.clone())).collect());
+    }
+    // What a run reads of each part: its pins, its motor and its settings.
+    for (id, mut part) in all("parts") {
+        let mut tested = json(format!("parts/{id}.json"));
+        for x in [&mut part, &mut tested] {
+            let x = x.as_object_mut().unwrap();
+            x.remove("mass");
+            x.remove("count");
+        }
+        without_origin(&mut part);
+        without_origin(&mut tested);
+        assert_eq!(part, tested, "{id}");
+    }
+    let files = shipped
+        .artifacts
+        .iter()
+        .flat_map(|a| &a.current().unwrap().files);
+    for file in files {
+        let there = tested(file.path.as_str()).unwrap();
+        assert_eq!(results::sha256(&there), file.sha256, "{}", file.path);
+    }
+}
+
+/// Takes out who said a figure, and why one is not known.
+fn without_origin(x: &mut serde_json::Value) {
+    match x {
+        serde_json::Value::Object(all) => {
+            all.remove("evidence");
+            all.remove("reason");
+            all.values_mut().for_each(without_origin);
+        }
+        serde_json::Value::Array(all) => all.iter_mut().for_each(without_origin),
+        _ => {}
+    }
+}
