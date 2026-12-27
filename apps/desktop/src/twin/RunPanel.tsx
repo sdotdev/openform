@@ -1,0 +1,164 @@
+import { Button, Label, Status } from "@openform/ui";
+import { useState } from "react";
+import { useTwin } from "./use-twin";
+import { readingText } from "./words";
+
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
+const STEPS = [0.01, 0.1, 1];
+const select = "h-8 rounded-lg border border-input bg-background px-2";
+
+export function Run() {
+  const { store, state, project } = useTwin();
+  const { simulation, frame, pace } = state;
+  const [step, setStep] = useState(0.1);
+  if (!simulation) {
+    return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
+  }
+  const running = pace?.running === true;
+  const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+  const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
+  const problems = frame?.problems ?? [];
+  const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
+    held_by
+      ? [
+          `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+        ]
+      : [],
+  );
+  const touches = (frame?.touches ?? []).filter((t) => t.now).map((t) => `${t.pieces.map(piece).join(" touches ")}.`);
+
+  return (
+    <div className="grid content-start gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Status tone="info">Simulated. No real board is used.</Status>
+        {project.simulations.length > 1 && (
+          <span className="flex items-center gap-1.5">
+            <Label htmlFor="run">Run</Label>
+            <select id="run" className={select} value={simulation.id} onChange={(e) => store.choose(e.target.value)}>
+              {project.simulations.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
+      </div>
+      <p className="font-medium">{simulation.name}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Button onClick={() => (running ? store.pause() : void store.start())} disabled={state.opening}>
+          {running ? "Pause" : "Start"}
+        </Button>
+        <Button variant="outline" onClick={() => void store.step(step)} disabled={state.opening}>
+          Step
+        </Button>
+        <span className="flex items-center gap-1.5">
+          <Label htmlFor="step">Step length</Label>
+          <select id="step" className={select} value={step} onChange={(e) => setStep(Number(e.target.value))}>
+            {STEPS.map((s) => (
+              <option key={s} value={s}>
+                {s} s
+              </option>
+            ))}
+          </select>
+        </span>
+        <Button variant="outline" onClick={() => store.reset()} disabled={!frame}>
+          Reset
+        </Button>
+        <span className="flex items-center gap-1.5">
+          <Label htmlFor="speed">Speed</Label>
+          <select
+            id="speed"
+            className={select}
+            value={state.speed}
+            onChange={(e) => store.setSpeed(Number(e.target.value))}
+          >
+            {SPEEDS.map((s) => (
+              <option key={s} value={s}>
+                {s}×
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      {state.error && (
+        <p role="alert" className="rounded-md border-2 border-status-clash p-2">
+          {state.error}
+        </p>
+      )}
+      <div>
+        <p data-testid="time" className="tabular-nums">
+          Simulated time {(frame?.seconds ?? 0).toFixed(2)} of {simulation.seconds} s
+        </p>
+        <p data-testid="pace" className={pace?.behind ? "text-status-warn" : "text-muted-foreground"}>
+          {state.opening ? "Getting the run ready…" : (pace?.text ?? (state.error ? "Stopped." : "Not started."))}
+        </p>
+        {/* Said aloud only when it changes, not at every number. */}
+        <p role="status" className="sr-only">
+          {running ? (pace?.behind ? "Running slower than asked." : "Running.") : pace ? "Paused." : ""}
+        </p>
+      </div>
+      <section aria-labelledby="problems">
+        <h2 id="problems" className="font-medium">
+          Problems
+        </h2>
+        {problems.length + stops.length + touches.length === 0 ? (
+          <p className="text-muted-foreground">{frame ? "None found so far." : "Nothing has run yet."}</p>
+        ) : (
+          <ul className="list-disc pl-5">
+            {problems.map((p) => (
+              <li key={`${p.kind}-${p.text}`}>
+                {p.text}{" "}
+                <span className="text-muted-foreground">
+                  {p.now ? "Happening now." : `Last at ${p.last_seconds.toFixed(2)} s.`}
+                </span>
+              </li>
+            ))}
+            {[...stops, ...touches].map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="limits">
+        <h2 id="limits" className="font-medium">
+          What this simulation leaves out
+        </h2>
+        {frame ? (
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {frame.limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">Listed once the run has started.</p>
+        )}
+      </section>
+      {frame && Object.keys(frame.readings).length > 0 && (
+        <section aria-labelledby="readings">
+          <h2 id="readings" className="font-medium">
+            Simulated readings
+          </h2>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+            {Object.entries(frame.readings).map(([id, reading]) => (
+              <div key={id} className="contents">
+                <dt>{piece(id)}</dt>
+                <dd className="text-muted-foreground">{readingText(reading)}</dd>
+              </div>
+            ))}
+          </dl>
+          {frame.serial.text && (
+            <section
+              aria-label="Printed by the board"
+              className="mt-2 max-h-32 overflow-auto rounded-md bg-muted p-2"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+              tabIndex={0}
+            >
+              <pre className="font-mono text-xs">{frame.serial.text}</pre>
+            </section>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
