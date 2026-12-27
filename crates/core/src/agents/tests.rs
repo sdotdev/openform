@@ -1270,13 +1270,16 @@ fn only_the_crew_goes_on_with_its_sessions() {
     let bench = Bench::new();
     let core = bench.core();
     let project = bench.project(&core);
-    let copy = bench.copy(&project, "a");
-    let seat = seat_of(Provider::OpenCode, &RunId::new(), copy);
-    let session = core.start_seat(&project, seat, nobody()).unwrap();
-    allow_start(&core, &project, 1);
-    core.end_session(&project, &session);
-    let error = resume(&core, &project, &session).unwrap_err();
-    assert!(error.message.contains("belongs to a crew"), "{error:?}");
+    // One in a copy, and one that reads the project itself.
+    for folder in [Some(bench.copy(&project, "a")), None] {
+        let mut seat = seat_of(Provider::OpenCode, &RunId::new(), bench.arm());
+        seat.folder = folder;
+        let session = core.start_seat(&project, seat, nobody()).unwrap();
+        allow_start(&core, &project, 1);
+        core.end_session(&project, &session);
+        let error = resume(&core, &project, &session).unwrap_err();
+        assert!(error.message.contains("belongs to a crew"), "{error:?}");
+    }
 }
 
 #[test]

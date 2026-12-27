@@ -357,7 +357,8 @@ impl Agents {
                     "Start a new session. What was said in this one stays here to read.",
                 )
             })?;
-        if kept.folder.is_some() {
+        // Also when it worked in the project itself, without a copy.
+        if kept.run.is_some() {
             return Err(error(
                 ErrorCode::NotAllowed,
                 "This session belongs to a crew, which starts its agents itself.",
@@ -366,7 +367,7 @@ impl Agents {
         }
         let provider = known(&kept.provider)?;
         let _choosing = hold(&self.choosing);
-        let access = choices::access(&self.choices(), provider, kept.run.is_some())?;
+        let access = choices::access(&self.choices(), provider, false)?;
         if word(access) != kept.access {
             return Err(error(
                 ErrorCode::NotAllowed,
