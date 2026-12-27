@@ -27,7 +27,7 @@ const names: Record<string, string> = {
 const lead: [string, string, string, string] = ["Working", "Lead the desk arm", "Lead the desk arm", "you"];
 const label: [string, string, string, string] = ["Working", "Drawing the label", "Draft the box label", "Lead"];
 const wired: [string, string, string, string] = [
-  "Done",
+  "Waiting for review",
   "Signal on pin 9, button on pin 2",
   "Wire the servo and button",
   "Lead",
@@ -117,7 +117,7 @@ const story: Record<string, Expected> = {
       fw: ["Done", "Could stop at 25 degrees instead", sweep, "Lead"],
       test: ["Done", "The arm clears the lid by 7.6 mm", swing, "Lead"],
       sweep: ["Done", "Reached 90 degrees", step, "Tester"],
-      cad: ["Done", "Lid is 20 mm long", "Shorten the lid", "Mechanical"],
+      cad: ["Waiting for review", "Lid is 20 mm long", "Shorten the lid", "Mechanical"],
     },
     waits: [],
     handoffs: { ...early, "cad>test": "lid.step v2", "test>lead": "swing-report v1" },
@@ -165,6 +165,7 @@ for (const [at, want] of Object.entries(story)) {
       working: "Working",
       waiting: "Needs you",
       blocked: "Blocked",
+      review: "Waiting for review",
       done: "Done",
     };
     expect(got.agents).toEqual(Object.fromEntries(Object.entries(want.agents).map(([id, [s, d]]) => [id, [s, d]])));

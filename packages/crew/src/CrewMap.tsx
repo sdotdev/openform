@@ -69,6 +69,8 @@ type LinkEdge = Edge<
   "link"
 >;
 
+const handedIn = (a: Agent) => a.status === "done" || a.status === "review";
+
 /** How far the drawn body reaches from its centre, so lines stop at its edge. */
 const BODY_Y = -34;
 const reach = (tier: Agent["tier"]) => (tier === "lead" ? 54 : tier === "helper" ? 34 : 44);
@@ -167,13 +169,13 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
           kind: given ? "task" : "report",
           path,
           fresh: false,
-          quiet: a.status === "done",
+          quiet: handedIn(a),
           agent: boss.id,
         });
       }
       const giver = agentOf(a.task?.from);
       if (giver && !given)
-        add(`task-${a.id}`, giver, a.id, { kind: "task", fresh: false, quiet: a.status === "done", agent: giver });
+        add(`task-${a.id}`, giver, a.id, { kind: "task", fresh: false, quiet: handedIn(a), agent: giver });
       for (const w of new Set(waitsFor(crew, a).map((t) => t?.agentId)))
         if (w) add(`wait-${a.id}-${w}`, w, a.id, { kind: "wait", fresh: false, quiet: false, agent: w });
     }

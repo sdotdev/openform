@@ -109,6 +109,7 @@
   color: var(--foreground);
 }
 .crew-status[data-status="waiting"],
+.crew-status[data-status="returned"],
 .crew-status[data-status="interrupted"] {
   color: var(--crew-attention);
 }

@@ -276,7 +276,9 @@ const moods: [AgentStatus, string][] = [
   ["waiting", "Asked you something"],
   ["blocked", "Needs another agent first"],
   ["interrupted", "Cut off, and yours to restart"],
-  ["done", "Handed in the work"],
+  ["review", "Handed in, not checked yet"],
+  ["returned", "A check turned the work down"],
+  ["done", "Checked and in the project"],
   ["failed", "The task failed"],
 ];
 

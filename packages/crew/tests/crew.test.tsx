@@ -35,7 +35,7 @@ describe("task state to what is shown", () => {
     ["running", "Working", "working", "Cut the lid"],
     ["blocked", "Blocked", "blocked", "Cut the lid"],
     ["awaiting_approval", "Needs you", "waiting", "Cut the lid"],
-    ["submitted", "Done", "done", "Cut the lid"],
+    ["submitted", "Waiting for review", "review", "Cut the lid"],
     ["accepted", "Done", "done", "Cut the lid"],
     ["failed", "Failed", "failed", "Cut the lid"],
     ["cancelled", "Ready", "ready", "Task cancelled"],
@@ -71,7 +71,7 @@ describe("task state to what is shown", () => {
 
   it.each([
     ["accepted", "Done"],
-    ["submitted", "Done"],
+    ["submitted", "Waiting for review"],
     ["failed", "Failed"],
     ["cancelled", "Ready"],
   ] as const)("%s leaves open questions and actions open until they close", (state, after) => {
@@ -178,9 +178,9 @@ describe("attempts, merges and the end of a run", () => {
       .task()
       .state("running");
   it.each([
-    ["submitted", "Done", "Cut the lid"],
+    ["submitted", "Waiting for review", "Cut the lid"],
     ["merged", "Done", "Cut the lid"],
-    ["rejected", "Failed", "The work was turned down"],
+    ["rejected", "Sent back", "Cut the lid"],
     ["failed", "Failed", "Cut the lid"],
     ["stopped", "Ready", "Stopped by you"],
     ["interrupted", "Interrupted", "Cut off before it finished"],
@@ -216,6 +216,9 @@ describe("attempts, merges and the end of a run", () => {
   });
   it("follows the task after the work was handed in, and not after the attempt came to nothing", () => {
     expect(shown(working().tried("submitted").state("failed", []).crew())[0]).toBe("Failed");
+    expect(shown(working().tried("submitted").state("accepted").crew())[0]).toBe("Done");
+    const back = working().tried("submitted").tried("rejected", "The lid touches").crew();
+    expect([shown(back)[0], shown(back)[2]]).toEqual(["Sent back", "The lid touches"]);
     expect(shown(working().tried("interrupted").state("accepted").crew())[0]).toBe("Interrupted");
   });
   it("finds who has a task from an event that names no agent", () => {
@@ -240,7 +243,7 @@ describe("attempts, merges and the end of a run", () => {
     r.turnEnds("completed").add("run.ended", { outcome: "completed", interrupted: false });
     expect(shown(r.crew())).toEqual(["Needs you", "waiting", "Two changes to arm.ino, line 4. Which one stays?"]);
     r.add("merge.resolved", { conflict_id: "k", resolution: { kept: "attempt", by: { who: "user" } } });
-    expect(shown(r.crew())[0]).toBe("Done");
+    expect(shown(r.crew())[0]).toBe("Waiting for review");
     expect(r.crew().log.at(-1)?.text).toBe("You settled a clash and kept Ann\u2019s change");
   });
   it("shows merged work as done", () => {

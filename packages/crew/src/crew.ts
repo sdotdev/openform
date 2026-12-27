@@ -41,7 +41,17 @@ import { addNames, Grow, type Names } from "./grow";
 export type Vec3 = [number, number, number];
 
 export type AgentStatus =
-  "ready" | "queued" | "working" | "between" | "waiting" | "blocked" | "interrupted" | "done" | "failed";
+  | "ready"
+  | "queued"
+  | "working"
+  | "between"
+  | "waiting"
+  | "blocked"
+  | "interrupted"
+  | "review"
+  | "returned"
+  | "done"
+  | "failed";
 
 /** What an agent is trying, or tried last. */
 export interface AgentTask {
@@ -219,8 +229,11 @@ function statusOf(a: Agent): AgentStatus {
   if (state === "awaiting_approval") return "waiting";
   if (state === "blocked") return "blocked";
   if (a.tools.length) return "working";
-  if (state === "submitted" || state === "accepted") return "done";
-  if (state === "failed" || state === "rejected") return "failed";
+  if (state === "accepted") return "done";
+  // Nobody has checked it yet.
+  if (state === "submitted") return "review";
+  if (state === "rejected") return "returned";
+  if (state === "failed") return "failed";
   // Cut off, which is neither finished nor failed.
   if (state === "interrupted") return "interrupted";
   // The turn ended early, so whatever the task says, nobody is working on it.
@@ -601,6 +614,8 @@ export const statusLabel: Record<AgentStatus, string> = {
   waiting: "Needs you",
   blocked: "Blocked",
   interrupted: "Interrupted",
+  review: "Waiting for review",
+  returned: "Sent back",
   done: "Done",
   failed: "Failed",
 };
@@ -615,9 +630,10 @@ export function activityOf(crew: Crew, a: Agent): string {
   const question = a.questions[0];
   if (question) return question.title;
   if (a.status === "working" && a.tools.length) return a.trouble?.message ?? (a.tools.at(-1)?.label as string);
-  if (a.status === "done") return (a.lastTool?.outcome === "completed" && a.lastTool.summary) || (title ?? "");
+  if (a.status === "done" || a.status === "review")
+    return (a.lastTool?.outcome === "completed" && a.lastTool.summary) || (title ?? "");
   if (a.status === "interrupted") return a.task?.reason ?? cutOff;
-  if (a.task?.state === "rejected" && a.status === "failed") return a.task.reason ?? "The work was turned down";
+  if (a.status === "returned") return a.task?.reason ?? title ?? "";
   if (a.status === "failed") return a.task?.reason ?? a.lastTool?.summary ?? title ?? "";
   if (a.trouble) return a.trouble.message;
   if (a.status === "blocked" || a.status === "queued") {
@@ -651,7 +667,7 @@ const attemptWords: Record<AttemptState, string> = {
   running: "is working",
   submitted: "handed in the work",
   merged: "finished, and the work is in the project",
-  rejected: "handed in work that was turned down",
+  rejected: "had the work sent back",
   interrupted: "was interrupted",
   stopped: "was stopped",
   failed: "failed",
