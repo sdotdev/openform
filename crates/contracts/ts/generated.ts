@@ -766,7 +766,11 @@ axis: [number, number, number], lowest: Quantity, highest: Quantity,
  */
 friction: Quantity, to_start: Quantity, };
 
-export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, };
+export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
+/**
+ * At least this many events are missing. Zero means that nobody knows.
+ */
+lost: number, } | { "notice": "work_interrupted" } | { "notice": "history_failed", why: string, };
 
 export type Obtained = "measured" | "datasheet" | "reference" | "calculated" | "sliced" | "estimate";
 

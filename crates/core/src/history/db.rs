@@ -182,6 +182,8 @@ pub fn command_checksum(id: &str, reply: Option<&str>) -> i64 {
 /// the table. These rows stand among the commands, because then they are checked
 /// and rescued like them.
 const UNSURE: &str = "unsure ";
+/// Written so that SQLite can use its index. "!" comes right after the space.
+pub(super) const IS_UNSURE: &str = "command_id >= 'unsure ' AND command_id < 'unsure!'";
 
 /// The stretch that such a row stands for.
 pub fn unsure_in(id: &str) -> Option<(u64, u64)> {
@@ -191,9 +193,10 @@ pub fn unsure_in(id: &str) -> Option<(u64, u64)> {
 
 /// When commands were made that may have begun and are not in the table.
 pub fn unsure(db: &Connection) -> Result<Ranges, HistoryError> {
-    let mut query =
-        db.prepare_cached("SELECT command_id FROM commands WHERE command_id LIKE ?1 || '%'")?;
-    let mut rows = query.query([UNSURE])?;
+    let mut query = db.prepare_cached(&format!(
+        "SELECT command_id FROM commands WHERE {IS_UNSURE}"
+    ))?;
+    let mut rows = query.query([])?;
     let mut ranges = Ranges::default();
     while let Some(row) = rows.next()? {
         if let Some((from, to)) = unsure_in(row.get_ref(0)?.as_str().unwrap_or_default()) {
@@ -204,10 +207,7 @@ pub fn unsure(db: &Connection) -> Result<Ranges, HistoryError> {
 }
 
 pub fn set_unsure(db: &Connection, ranges: &Ranges) -> Result<(), HistoryError> {
-    db.execute(
-        "DELETE FROM commands WHERE command_id LIKE ?1 || '%'",
-        [UNSURE],
-    )?;
+    db.execute(&format!("DELETE FROM commands WHERE {IS_UNSURE}"), [])?;
     for (from, to) in ranges.all() {
         put_command(db, &format!("{UNSURE}{from} {to}"), None)?;
     }
@@ -217,12 +217,12 @@ pub fn set_unsure(db: &Connection, ranges: &Ranges) -> Result<(), HistoryError> 
 /// Lets go of the oldest commands beyond the newest `keep`. Their times are kept,
 /// so that none of them ever runs again.
 pub fn forget_commands(db: &Connection, keep: u32) -> Result<(), HistoryError> {
-    let mut query = db.prepare(
-        "SELECT command_id FROM commands WHERE command_id NOT LIKE ?1 || '%'
-         ORDER BY command_id DESC LIMIT -1 OFFSET ?2",
-    )?;
+    let mut query = db.prepare(&format!(
+        "SELECT command_id FROM commands WHERE NOT ({IS_UNSURE})
+         ORDER BY command_id DESC LIMIT -1 OFFSET ?1"
+    ))?;
     let old: Vec<String> = query
-        .query_map(params![UNSURE, keep], |row| row.get(0))?
+        .query_map([keep], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     if old.is_empty() {
         return Ok(());

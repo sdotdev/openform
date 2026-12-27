@@ -14,8 +14,8 @@ if (!sample) throw new Error("the contracts have no sample project");
 export interface Core {
   /** Makes every save fail, as a full disk would. */
   diskFull?: boolean;
-  /** Whether this core keeps events, as 1.2 will. */
-  events?: boolean;
+  /** Whether this core keeps events: all of the sample from the start, or none until `fake.happen()`. */
+  events?: "all" | "live";
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
@@ -29,6 +29,10 @@ export interface Switches {
   loseReplies: boolean;
   /** The next save finds another program's change, and tells of a kept version once. */
   outside: Notice | undefined;
+  /** Makes the sample events happen now, and tells the page in batches. */
+  happen: () => void;
+  /** Sends the page a batch that a test made up. */
+  tell: (batch: unknown) => void;
 }
 
 export async function fakeCore(page: Page, core: Core = {}) {
@@ -41,13 +45,41 @@ export async function fakeCore(page: Page, core: Core = {}) {
   } as OpenedProject;
   const events = core.events ? sampleEvents.map((e) => ({ ...e, project_id: opened.project.manifest.id })) : undefined;
   await page.addInitScript(
-    ({ opened, events, diskFull }) => {
+    ({ opened, events, live, diskFull }) => {
       const sent: { command: string; args?: unknown }[] = [];
-      const fake: Switches = { locked: false, loseReplies: false, outside: undefined };
+      const fake: Switches = {
+        locked: false,
+        loseReplies: false,
+        outside: undefined,
+        happen: () => {},
+        tell: () => {},
+      };
+      let index = 0;
+      let kept = live ? 0 : (events?.length ?? 0);
+      const callbacks = new Map<number, (message: unknown) => void>();
+      const transformCallback = (callback: (message: unknown) => void) => {
+        callbacks.set(callbacks.size + 1, callback);
+        return callbacks.size;
+      };
       let revision = 1;
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
+        if (name === "listen") {
+          // What Tauri itself does with a channel: numbered messages to a callback.
+          const heard = callbacks.get(args.batches.id);
+          fake.tell = (batch) => heard?.({ index: index++, message: batch });
+          fake.happen = () => {
+            if (!events) return;
+            const stream = { stream: "project", project_id: opened.project.manifest.id };
+            while (kept < events.length) {
+              const some = events.slice(kept, kept + 5);
+              kept += some.length;
+              heard?.({ index: index++, message: { stream, events: some, head: kept } });
+            }
+          };
+          return null;
+        }
         if (name !== "request") {
           sent.push({ command: name, args });
           return null;
@@ -145,6 +177,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
             // biome-ignore lint/suspicious/noExplicitAny: set by the test that wants agents.
             const agent = (window as any).openformAgent;
             if (!agent) break;
+            if (agent.hang === request.command) return new Promise(() => {});
             if (agent.refuse === request.command)
               return failed({
                 code: "internal",
@@ -162,15 +195,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
               const { stream, after } = request.args;
               return done({
                 answer: "events",
-                value: { stream, events: events.filter((e) => e.sequence > after), head: events.length },
+                value: { stream, events: events.slice(0, kept).filter((e) => e.sequence > after), head: kept },
               });
             }
         }
         return failed({ code: "not_supported", message: "openform cannot do that yet.", next_step: "Wait." });
       };
-      Object.assign(window, { __TAURI_INTERNALS__: { invoke }, sent, fake });
+      Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
     },
-    { opened, events, diskFull: core.diskFull === true },
+    { opened, events, live: core.events === "live", diskFull: core.diskFull === true },
   );
 }
 

@@ -51,3 +51,19 @@ test("an event told of while the history is read is asked for too", async () => 
     "Request 4",
   ]);
 });
+
+test("a whole batch is told of once", async () => {
+  let live: (b: Batch) => void = () => {};
+  const ask = async () =>
+    ({ command_id: "c", result: "done", answer: { answer: "events", value: batch([], 0) } }) as unknown as Reply;
+  const store = new SessionStore(project, ask, (take) => {
+    live = take;
+    return () => {};
+  });
+  await settle();
+  let told = 0;
+  store.subscribe(() => told++);
+  live(batch([1, 2, 3, 4, 5], 5));
+  expect(told).toBe(1);
+  expect(store.getState().sessions[0]?.turns).toHaveLength(5);
+});

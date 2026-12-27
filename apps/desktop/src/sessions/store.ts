@@ -56,6 +56,10 @@ export interface AgentSession {
   turns: Turn[];
   /** The last trouble told of, until the next turn starts. */
   trouble: string | undefined;
+  /** When anything was last heard from it, in ms since 1970. */
+  heard: number;
+  /** When each running tool started, by its call. */
+  since: Record<string, number>;
 }
 
 export interface Approval {
@@ -75,11 +79,13 @@ export interface SessionsState {
   approvals: Approval[];
   /** The session on screen. */
   chosen: SessionId | undefined;
-  /** Text typed and not yet sent. */
-  draft: string;
+  /** Text typed and not yet sent, for each session. */
+  drafts: Record<string, string>;
+  /** Questions whose answer is on its way. */
+  answering: ReadonlySet<ApprovalId>;
   /** Sessions that were asked to stop, and have not ended their turn. */
   stopping: ReadonlySet<SessionId>;
-  /** A command is being sent. */
+  /** A session is being started, resumed or given a request. */
   busy: boolean;
   /** Why the last command or reading failed. */
   problem: CommandError | undefined;
@@ -95,7 +101,8 @@ const empty: SessionsState = {
   sessions: [],
   approvals: [],
   chosen: undefined,
-  draft: "",
+  drafts: {},
+  answering: new Set(),
   stopping: new Set(),
   busy: false,
   problem: undefined,
@@ -108,6 +115,9 @@ export class SessionStore {
   /** Text streamed and not saved yet, by turn and block, then by piece. */
   #previews = new Map<string, Map<number, string>>();
   #closed = false;
+  /** Above zero while many changes are made at once, so that listeners hear once. */
+  #holding = 0;
+  #changed = false;
   /** A `read_events` is on its way. Its reply tells what is still missing. */
   #reading = false;
   readonly #stop: () => void;
@@ -139,8 +149,10 @@ export class SessionStore {
   take(batch: Batch) {
     if (this.#closed) return;
     const taken = this.#reader.take(batch);
-    this.#apply(taken.events);
-    this.#preview(taken.previews);
+    this.#together(() => {
+      this.#apply(taken.events);
+      this.#preview(taken.previews);
+    });
     if (taken.askAfter !== undefined && !this.#reading) void this.#read(taken.askAfter);
   }
 
@@ -159,7 +171,7 @@ export class SessionStore {
       return this.#set({ problem: strange });
     }
     const taken = this.#reader.answer(reply.answer.value);
-    this.#apply(taken.events);
+    this.#together(() => this.#apply(taken.events));
     // Still behind, perhaps of a newer event that a batch told of meanwhile.
     if (taken.askAfter === undefined) return;
     // Stop if nothing new came, or it would go round for ever. The next batch asks again.
@@ -183,7 +195,17 @@ export class SessionStore {
   }
 
   choose = (chosen: SessionId) => this.#set({ chosen, problem: undefined });
-  type = (draft: string) => this.#set({ draft });
+
+  /** The session on screen: the chosen one, or the newest. */
+  current() {
+    const { sessions, chosen } = this.#state;
+    return sessions.find((s) => s.id === chosen) ?? sessions.at(-1);
+  }
+
+  type(draft: string) {
+    const id = this.current()?.id;
+    if (id) this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
+  }
 
   async start(provider: string) {
     const answer = await this.#command({
@@ -196,34 +218,39 @@ export class SessionStore {
   }
 
   async prompt() {
-    const { chosen, draft, busy } = this.#state;
-    if (!chosen || busy || !draft.trim()) return;
+    const id = this.current()?.id;
+    const text = id && this.#state.drafts[id];
+    if (!id || this.#state.busy || !text?.trim()) return;
     const answer = await this.#command({
       command: "prompt",
-      args: { project_id: this.projectId, session_id: chosen, text: draft },
+      args: { project_id: this.projectId, session_id: id, text },
     });
     // Text typed while it was being sent stays.
-    if (answer && this.#state.draft === draft) this.#set({ draft: "" });
+    if (answer && this.#state.drafts[id] === text) this.#set({ drafts: { ...this.#state.drafts, [id]: "" } });
   }
 
   async resume() {
-    const { chosen } = this.#state;
-    if (chosen)
-      await this.#command({ command: "resume_session", args: { project_id: this.projectId, session_id: chosen } });
+    const id = this.current()?.id;
+    if (id) await this.#command({ command: "resume_session", args: { project_id: this.projectId, session_id: id } });
   }
 
   async stop(sessionId: SessionId) {
     // At once, so that nothing can be allowed after Stop was pressed.
-    this.#set({ stopping: new Set(this.#state.stopping).add(sessionId) });
-    const answer = await this.#command({
-      command: "stop",
-      args: { project_id: this.projectId, session_id: sessionId },
-    });
-    if (!answer) this.#stopped(sessionId);
+    this.#set({ stopping: new Set(this.#state.stopping).add(sessionId), problem: undefined });
+    const reply = await this.#send({ command: "stop", args: { project_id: this.projectId, session_id: sessionId } });
+    if (reply.result !== "failed") return;
+    this.#set({ problem: reply.error });
+    this.#stopped(sessionId);
   }
 
+  /** Deny is always sent, at once. A second Allow waits for the first answer. */
   async answer(approvalId: ApprovalId, decision: Decision) {
-    await this.#command({ command: "answer", args: { approval_id: approvalId, decision } });
+    if (decision !== "refuse" && this.#state.answering.has(approvalId)) return;
+    this.#set({ answering: new Set(this.#state.answering).add(approvalId), problem: undefined });
+    const reply = await this.#send({ command: "answer", args: { approval_id: approvalId, decision } });
+    const answering = new Set(this.#state.answering);
+    answering.delete(approvalId);
+    this.#set({ answering, ...(reply.result === "failed" && { problem: reply.error }) });
   }
 
   #stopped(sessionId: SessionId) {
@@ -235,7 +262,9 @@ export class SessionStore {
   #with(id: SessionId, change: (session: AgentSession) => AgentSession) {
     const have = this.#state.sessions;
     const found = have.find((s) => s.id === id);
-    const next = change(found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined });
+    const next = change(
+      found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined, heard: 0, since: {} },
+    );
     return found ? have.map((s) => (s === found ? next : s)) : [...have, next];
   }
 
@@ -253,6 +282,7 @@ export class SessionStore {
       const pieces = this.#previews.get(key) ?? new Map<number, string>();
       this.#previews.set(key, pieces);
       pieces.set(p.piece, p.text);
+      this.#set({ sessions: this.#with(p.session_id, (s) => ({ ...s, heard: Date.now() })) });
       // A block seen first as a preview still needs its place in the turn.
       this.#set({
         sessions: this.#turn(p.session_id, p.turn_id, (t) =>
@@ -280,6 +310,10 @@ export class SessionStore {
 
   #event(e: Event) {
     const { session_id: sid, turn_id: tid } = e;
+    // The time it happened, so that history read later is not taken for news.
+    const at = Date.parse(e.timestamp);
+    if (sid && e.kind !== "connection.closed")
+      this.#set({ sessions: this.#with(sid, (s) => ({ ...s, heard: Math.max(s.heard, at) })) });
     const item = (call: string, change: (tool: Extract<Item, { kind: "tool" }>) => Item) => {
       if (!sid || !tid) return;
       this.#set({
@@ -322,6 +356,7 @@ export class SessionStore {
       case "tool.started": {
         if (!sid || !tid) return;
         const { call, label } = e.payload;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, since: { ...s.since, [call]: at } })) });
         this.#set({
           sessions: this.#turn(sid, tid, (t) => ({
             ...t,
@@ -390,8 +425,24 @@ export class SessionStore {
     }
   }
 
+  #together(change: () => void) {
+    this.#holding++;
+    try {
+      change();
+    } finally {
+      this.#holding--;
+      if (!this.#holding && this.#changed) this.#tell();
+    }
+  }
+
   #set(change: Partial<SessionsState>) {
     this.#state = { ...this.#state, ...change };
+    if (this.#holding) this.#changed = true;
+    else this.#tell();
+  }
+
+  #tell() {
+    this.#changed = false;
     for (const listener of this.#listeners) listener();
   }
 }

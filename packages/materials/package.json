@@ -8,6 +8,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./contact": "./src/contact.ts",
     "./print": "./src/print.ts"
   },
   "scripts": {

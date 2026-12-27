@@ -8,7 +8,8 @@ async function open(page: Page, core: Core = {}, agent = true) {
     if (m.type() === "error") problems.push(m.text());
   });
   page.on("pageerror", (e) => problems.push(e.message));
-  await fakeCore(page, core);
+  // A core that keeps events, with none yet: each test makes up its own.
+  await fakeCore(page, { events: "live", ...core });
   if (agent) await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
@@ -24,7 +25,7 @@ async function events(page: Page, list: [string, object, object?][], previews: o
   await page.evaluate(
     ({ list, previews }) => {
       const w = window as unknown as {
-        openformAgent: { send: (batch: unknown) => void };
+        fake: { tell: (batch: unknown) => void };
         head?: number;
         sent: { command: string; args?: { stream?: { project_id: string } } }[];
       };
@@ -45,7 +46,7 @@ async function events(page: Page, list: [string, object, object?][], previews: o
           payload,
         };
       });
-      w.openformAgent.send({
+      w.fake.tell({
         stream: { stream: "project", project_id: project },
         events: batch,
         previews,
@@ -130,6 +131,7 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
   await events(page, [approval("ap-1", "Run a command")]);
   await expect(deny(page)).toBeFocused();
   await expect(page.getByText("rm -r build")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow once" })).toBeEnabled();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Allow once" })).toBeFocused();
   await accessible(page);
@@ -216,4 +218,124 @@ test("a read-only project asks no agent for anything", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
   await page.getByRole("tab", { name: "Session", exact: true }).click();
   await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
+});
+
+test("a press meant for one question cannot allow the next", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [approval("ap-1", "First"), approval("ap-2", "Second")]);
+  const allow = page.getByRole("button", { name: "Allow once" }).first();
+  await expect(allow).toBeEnabled();
+  const place = await allow.boundingBox();
+  if (!place) throw new Error("no button");
+  const press = () => page.mouse.click(place.x + 5, place.y + 5);
+  await press();
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "allowed", interrupted: false }],
+  ]);
+  // The next question has moved under the pointer.
+  await expect(page.getByRole("heading", { name: "The agent asks: Second" })).toBeVisible();
+  await press();
+  await expect(allow).toBeDisabled();
+  expect(await sent(page, "answer")).toHaveLength(1);
+  await expect(allow).toBeEnabled();
+});
+
+test("Deny goes through while something else is still being sent", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await page.evaluate(() => Object.assign(window.openformAgent ?? {}, { hang: "answer" }));
+  await events(page, [approval("ap-1", "Run a command")]);
+  const allow = page.getByRole("button", { name: "Allow once" });
+  await allow.click();
+  // The answer has no reply yet.
+  await expect(allow).toBeDisabled();
+  await deny(page).press("Enter");
+  expect((await sent(page, "answer")).map((s) => (s.args as { decision: string }).decision)).toEqual([
+    "allow_once",
+    "refuse",
+  ]);
+});
+
+test("hidden characters are shown, and long text says it is long", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const command = Array.from({ length: 48 }, (_, i) => `echo ${i}`).join("\n");
+  const title = `Run \u202Etxt.exe ${"long ".repeat(60)}END`;
+  await events(page, [
+    [
+      "approval.requested",
+      {
+        approval_id: "ap-1",
+        asked_by: "agent",
+        title,
+        details: { command, hosts: ["exa\u200Bmple.org"], raw: { a: "\u2066" } },
+        choices: ["allow_once"],
+      },
+    ],
+  ]);
+  const card = page.getByRole("region", { name: /^The agent asks/ });
+  await expect(card.getByRole("heading")).toContainText("Run [U+202E]txt.exe");
+  await expect(card.getByRole("heading")).not.toContainText("END");
+  await expect(card).toContainText("END");
+  await expect(card).toContainText("exa[U+200B]mple.org");
+  await expect(card).toContainText("48 lines, scroll to read all of it.");
+  await expect(page.getByText(/^Waiting for your answer/)).toContainText("[U+202E]");
+  await accessible(page);
+});
+
+test("each session keeps its own typed text", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Request" });
+  const ready = (id: string) =>
+    events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
+  await ready("ses-1");
+  await box.fill("For the first");
+  await ready("ses-2");
+  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-2" });
+  await expect(box).toHaveValue("");
+  await box.fill("For the second");
+  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-1" });
+  await expect(box).toHaveValue("For the first");
+});
+
+test("a quiet turn is told, naming a tool that runs, and nothing is stopped", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await open(page);
+  await begin(page);
+  const quiet = page.getByText("Nothing from the agent for 2 minutes.");
+  await page.clock.fastForward("01:00");
+  await expect(quiet).toHaveCount(0);
+  await page.clock.fastForward("01:30");
+  await expect(quiet).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop the agent" })).toBeVisible();
+  // While a question waits the agent is waiting for the user, so it is not called quiet.
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(quiet).toHaveCount(0);
+  await events(page, [
+    ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "allowed", interrupted: false }],
+    ["tool.started", { call: "c1", tool: "command", label: "cargo build" }],
+  ]);
+  await page.clock.fastForward("02:30");
+  await expect(page.getByText(/^Running for \d+ minutes: cargo build$/)).toBeVisible();
+  expect(await sent(page, "stop")).toHaveLength(0);
+});
+
+test("a long session draws the last 50 requests and offers the earlier ones", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Session", exact: true }).click();
+  await events(
+    page,
+    Array.from({ length: 53 }, (_, i) => [
+      "turn.started",
+      { prompt: `Request ${i + 1}`, asked_by: { who: "user" } },
+      { turn_id: `turn-${i}` },
+    ]),
+  );
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list.getByText("Request 53")).toBeVisible();
+  await expect(list.getByText(/Request 3$/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Show 3 earlier requests" }).press("Enter");
+  await expect(list.getByText(/Request 3$/)).toHaveCount(1);
 });
