@@ -268,6 +268,8 @@ it("refuses what is not a message and a step that is too long, and goes on", asy
 });
 
 it("the page's side waits while the page is hidden, and then goes on", () => {
+  // A real worker fits too, which only the type check can tell.
+  ((real: Worker): WorkerLike => real) satisfies object;
   const told: unknown[] = [];
   const worker: WorkerLike = { postMessage: (m) => told.push(m), onmessage: null, onerror: null, terminate: () => {} };
   let seen = () => {};
@@ -308,9 +310,11 @@ it("the page's side settles every save, also when the worker dies", async () => 
   const client = new TwinClient(worker, { frame: () => {}, failed: (text) => told.push(text) });
   const { simulation } = b.exampleSetup();
   const [one, two, three] = [client.save("a", "a"), client.save("b", "b"), client.save("c", "c")];
-  worker.onmessage?.({ data: { say: "saved", simulation, answer: 1 } });
-  worker.onmessage?.({ data: { say: "failed", message: "No.", answer: 2 } });
-  worker.onerror?.({ message: "out of memory" });
+  const hears = worker.onmessage as ((event: { data: object }) => void) | null;
+  const breaks = worker.onerror as ((event: { message: string }) => void) | null;
+  hears?.({ data: { say: "saved", simulation, answer: 1 } });
+  hears?.({ data: { say: "failed", message: "No.", answer: 2 } });
+  breaks?.({ message: "out of memory" });
   await expect(one).resolves.toBe(simulation);
   await expect(two).rejects.toThrow("No.");
   await expect(three).rejects.toThrow("out of memory");

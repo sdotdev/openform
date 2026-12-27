@@ -5,8 +5,9 @@ import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 /** The part of a `Worker` that this uses. */
 export interface WorkerLike {
   postMessage(message: ToTwin): void;
-  onmessage: ((event: { data: FromTwin }) => void) | null;
-  onerror: ((event: { message?: string }) => void) | null;
+  // `never`, because a real worker's own type for these takes a whole event. This class only sets them.
+  onmessage: ((event: never) => void) | null;
+  onerror: ((event: never) => void) | null;
   terminate(): void;
 }
 
@@ -38,7 +39,7 @@ export class TwinClient {
     this.#worker = worker;
     this.#page = page;
     page?.addEventListener("visibilitychange", this.#seen);
-    worker.onmessage = ({ data }) => {
+    worker.onmessage = ({ data }: { data: FromTwin }) => {
       if (data.say === "frame") listener.frame(data.frame, data.pace);
       else if (data.say === "saved") {
         this.#answers.get(data.answer)?.done(data.simulation);
@@ -50,7 +51,7 @@ export class TwinClient {
         else listener.failed(data.message);
       }
     };
-    worker.onerror = ({ message }) => {
+    worker.onerror = ({ message }: { message?: string }) => {
       const text = `The simulation stopped by itself${message ? `: ${message}` : ""}. Open it again.`;
       for (const waits of this.#answers.values()) waits.failed(new Error(text));
       this.#answers.clear();
