@@ -3,6 +3,7 @@
   "windows": [
     "{APPDATA}/io.github.sdotdev.openform",
     "{LOCALAPPDATA}/io.github.sdotdev.openform",
+    "HKEY_CURRENT_USER/Software/github/openform",
     "{HOME}/Documents/openform-check-project"
   ],
   "macos": [

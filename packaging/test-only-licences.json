@@ -1,0 +1,7 @@
+{
+  "comment": "npm packages that only the whole-app tests use and that nothing shipped may contain. contents.py checks that. The value is the licence that keeps each one off the approved list.",
+  "packages": {
+    "css-value": "none in its metadata",
+    "@promptbook/utils": "CC-BY-4.0"
+  }
+}

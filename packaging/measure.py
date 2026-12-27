@@ -71,7 +71,7 @@ def start_times(program):
             if S.SYSTEM == "linux":
                 args = ["dbus-run-session", "--", *args]
             began = time.monotonic()
-            subprocess.run(args, env={**os.environ, "OPENFORM_SMOKE_DATA": data}, check=True, timeout=180)
+            subprocess.run(args, env={**os.environ, "OPENFORM_SMOKE_DATA": data, "OPENFORM_TEST_DATA": data}, check=True, timeout=180)
             times.append(round(time.monotonic() - began, 2))
     print(f"start times, the first one cold: {times}")
     return times
@@ -90,7 +90,12 @@ def traces():
     found = set()
     for root in filter(None, roots):
         for folder, folders, files in os.walk(root):
-            folders[:] = [f for f in folders if os.path.join(folder, f) not in skip]
+            # Windows keeps old folder names as junctions that lead back up, so
+            # following them finds the same files again and again.
+            folders[:] = [
+                f for f in folders
+                if os.path.join(folder, f) not in skip and not os.path.isjunction(os.path.join(folder, f))
+            ]
             for name in folders + files:
                 if "openform" in name.lower():
                     found.add(os.path.join(folder, name))

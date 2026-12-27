@@ -10,6 +10,7 @@ How openform's installers are built and checked. Everything here makes
 | `check-limits.mjs`, `limits.json` | Fails a build that breaks a limit in the build plan |
 | `contents.py` | Fails a build that has a test-only server or switch in it |
 | `licences.mjs` | Lists every dependency's licence and fails on an unapproved one |
+| `test-only-licences.json` | The test tools whose licences are allowed only because they never ship |
 | `affected.mjs` | Decides which checks a change needs |
 | `tauri.dev.json` | Labels the builds as development builds |
 
@@ -28,6 +29,8 @@ These are the only other paths openform may leave behind, and
 
 - `%APPDATA%\io.github.sdotdev.openform`: history and settings
 - `%LOCALAPPDATA%\io.github.sdotdev.openform`: the web view's own data
+- `HKEY_CURRENT_USER\Software\github\openform` (registry): where the installer
+  put the program, so that the next install offers the same folder
 
 **macOS** (drag `openform.app` to the Bin; all under `~/Library`)
 

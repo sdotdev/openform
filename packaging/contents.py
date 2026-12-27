@@ -5,8 +5,12 @@
 The second form checks the check: it fails unless the file is caught.
 """
 
+import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +23,8 @@ MARKERS = [
     "tauri-plugin-wdio",
     "tauri_plugin_wdio",
     "OPENFORM_SMOKE_DATA",
+    "OPENFORM_TEST_DATA",
+    "TAURI_WEBDRIVER_PORT",
     "OPENFORM_UPDATE_LOG",
 ]
 CRATES = ("webdriver", "wdio")
@@ -43,6 +49,26 @@ def shipped_crates():
     return sorted(n for n in names if any(word in n.lower() for word in CRATES))
 
 
+def in_sources(maps, names):
+    """The packages in `names` that any of these source maps was made from."""
+    sources = [s.replace("\\", "/") for path in maps for s in json.loads(Path(path).read_text()).get("sources", [])]
+    return sorted(n for n in names if any(f"node_modules/{n}/" in s for s in sources))
+
+
+def shipped_packages():
+    """No test-only npm package is bundled into the page that gets installed."""
+    names = json.loads((ROOT / "packaging/test-only-licences.json").read_text())["packages"]
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(
+            [shutil.which("pnpm"), "exec", "vite", "build", "--sourcemap", "--outDir", out, "--emptyOutDir"],
+            cwd=ROOT / "apps/desktop", check=True, env=os.environ,
+        )
+        maps = list(Path(out).rglob("*.map"))
+        if not maps:
+            raise SystemExit("the page was built without source maps, so nothing was checked")
+        return in_sources(maps, names)
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--must-find":
         found = scan([sys.argv[2]])
@@ -53,7 +79,10 @@ def main():
     crates = shipped_crates()
     if crates:
         raise SystemExit(f"the shipped app links {crates}")
-    print("No WebDriver crate is linked into the shipped app.")
+    packages = shipped_packages()
+    if packages:
+        raise SystemExit(f"the installed page contains test-only packages: {packages}")
+    print("No WebDriver crate or test-only package is in the shipped app.")
 
 
 if __name__ == "__main__":

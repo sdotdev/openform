@@ -3,7 +3,7 @@
 //
 //   node packaging/licences.mjs [report.json]
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -75,8 +75,14 @@ export function allowed(expression) {
   }
 }
 
-/** A font may also be under the Open Font License, which lets an app carry it. */
+const testOnly = JSON.parse(readFileSync(join(import.meta.dirname, "test-only-licences.json"), "utf8")).packages;
+
+/**
+ * Also approved: a font under the Open Font License, which lets an app carry it,
+ * and the named test tools, which are never shipped (contents.py checks that).
+ */
 export function approvedFor({ from, name, licence }) {
+  if (from === "npm" && Object.hasOwn(testOnly, name)) return true;
   return allowed(licence) || (licence === "OFL-1.1" && from === "npm" && name.startsWith("@fontsource"));
 }
 

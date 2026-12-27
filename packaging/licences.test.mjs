@@ -38,3 +38,10 @@ test("the font licence is approved for fonts and nothing else", () => {
   assert.equal(approvedFor({ ...font, name: "left-pad" }), false);
   assert.equal(approvedFor({ ...font, from: "cargo" }), false);
 });
+
+test("a named test tool passes, from npm only", () => {
+  const tool = { from: "npm", name: "css-value", licence: "Unknown" };
+  assert.equal(approvedFor(tool), true);
+  assert.equal(approvedFor({ ...tool, from: "cargo" }), false);
+  assert.equal(approvedFor({ ...tool, name: "css-values" }), false);
+});
