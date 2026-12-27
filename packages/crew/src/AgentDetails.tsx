@@ -1,19 +1,39 @@
-import type { AgentId, ArtifactRef, Cost, PartId, Tokens } from "@openform/contracts";
+import type {
+  AgentId,
+  ArtifactRef,
+  CommandError,
+  Cost,
+  FileChange,
+  PartId,
+  SessionId,
+  Tokens,
+} from "@openform/contracts";
+import { type ReactNode, useState } from "react";
 import { AgentCharacter } from "./AgentCharacter";
-import { type ArtifactName, activityOf, artifactWords, type Crew, lineText, list, nameOf } from "./crew";
+import {
+  type Agent,
+  type ArtifactName,
+  activityOf,
+  artifactWords,
+  type Crew,
+  clock,
+  lineText,
+  list,
+  nameOf,
+  openSessions,
+  type PartOfFile,
+  partAt,
+  type Spent,
+  statusLabel,
+  waitingOn,
+  waitingWords,
+} from "./crew";
 import type { Grow } from "./grow";
 import { StatusMark } from "./StatusMark";
 import { disciplineLabel } from "./shapes";
 
-/** In the time zone of this computer. */
-const clock = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
-/** An agent can change hundreds of files, so only the newest are named. */
-const few = <V,>(names: Grow<string, V>, words: (key: string) => string = (key) => key) =>
+/** An agent can publish many results, so only the newest are named. */
+const few = <V,>(names: Grow<string, V>, words: (key: string) => string) =>
   names.size > 6
     ? `${names.newest(5).map(words).join(", ")} and ${names.size - 5} more`
     : list(names.newest(6).map(words));
@@ -35,46 +55,58 @@ function usageWords({ cost, tokens }: { cost: Cost; tokens: Tokens }): string {
   return [paid, ...used].join(", ");
 }
 
-/** One agent up close. Every line comes from a recorded event. */
-export function AgentDetails({
-  crew,
-  agentId,
-  partName,
-  artifactName,
-}: {
+const tries = (n: number) => (n === 1 ? "1 attempt" : `${n} attempts`);
+/** Every part of the sum is named, so an unknown cost can never pass for nothing. */
+function spentWords({ known, included, unknown }: Spent): string | undefined {
+  const parts = Object.entries(known).map(([currency, sum]) => `${amount.format(sum / 1e6)} ${currency}`);
+  if (included) parts.push(`${tries(included)} included in a plan`);
+  if (unknown) parts.push(`${tries(unknown)} at a cost nobody reported`);
+  return parts.length ? list(parts) : undefined;
+}
+
+const answers = { allowed: "allowed it", refused: "refused it", withdrawn: "" };
+
+export interface AgentDetailsProps {
   crew: Crew;
   agentId?: AgentId | undefined;
   partName?(id: PartId): string;
   artifactName?: ArtifactName | undefined;
-}) {
-  const a = agentId ? crew.agents.get(agentId) : undefined;
+  /** From `partOfFileIn`. Without it, only events that name a part say where the agent is. */
+  partOfFile?: PartOfFile | undefined;
+  /** Sends Stop for each session, and gives back what went wrong. Without it, there is no Stop button. */
+  onStop?(sessions: readonly SessionId[]): Promise<CommandError | undefined>;
+  /** `readChange` of the feed. Without it, changed files are only named. */
+  readChange?(sequence: number, path: string): Promise<FileChange | CommandError>;
+}
+
+/** One agent up close: its task, changes, approvals and cost. Every line comes from a recorded event. */
+export function AgentDetails(props: AgentDetailsProps) {
+  const a = props.agentId ? props.crew.agents.get(props.agentId) : undefined;
   if (!a) return <p className="crew crew-details crew-none">Choose an agent to see what it is doing.</p>;
+  // A new agent starts with everything closed, and with no answer to an earlier Stop.
+  return <Details key={a.id} a={a} {...props} />;
+}
+
+function Details({
+  a,
+  crew,
+  partName,
+  artifactName,
+  partOfFile,
+  onStop,
+  readChange,
+}: AgentDetailsProps & { a: Agent }) {
   const log = crew.log
     .filter((line) => line.agentId === a.id)
     .slice(-8)
     .reverse();
-  // The narrow list leaves these two out, so they must be whole here.
-  const from = a.task && (a.task.from.who === "user" ? "you" : nameOf(crew, a.task.from.agent_id));
+  const part = partAt(a, partOfFile);
+  const waiting = waitingOn(crew, a);
+  const from = a.task?.from;
+  const helpers = [...crew.agents.values()].filter((b) => b.reportsTo === a.id);
   const sent = crew.handoffs
     .filter((h) => h.from === a.id)
     .map((h) => `${artifactWords(h.artifact, artifactName)} to ${nameOf(crew, h.to)}`);
-  const rows: [string, string | undefined][] = [
-    ["Task", a.task?.title],
-    ["From", from],
-    ["Now", activityOf(crew, a)],
-    ["Why", a.questions[0]?.reason ?? a.task?.reason],
-    ["Pointing at", a.pointingAt && (partName?.(a.pointingAt) ?? a.pointingAt)],
-    ["Files changed", a.files.size ? few(a.files) : undefined],
-    [
-      "Published",
-      a.artifacts.size
-        ? few(a.artifacts, (key) => artifactWords(a.artifacts.get(key) as ArtifactRef, artifactName))
-        : undefined,
-    ],
-    ["Handed over", sent.length ? list(sent) : undefined],
-    ["Reports to", a.reportsTo && nameOf(crew, a.reportsTo)],
-    ["Usage", a.usage ? usageWords(a.usage) : "Not reported"],
-  ];
   return (
     <section className="crew crew-details" aria-label={`${a.name} details`}>
       <header>
@@ -89,19 +121,81 @@ export function AgentDetails({
         </div>
       </header>
       <StatusMark status={a.status} />
-      <dl>
-        {rows.map(
-          ([k, v]) =>
-            v && (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ),
+      {/* A replay, a sample or a run that is over has nothing to stop. */}
+      {onStop && crew.source === "live" && !crew.runEnded && <Stop a={a} onStop={onStop} />}
+      <Rows
+        rows={[
+          ["Now", activityOf(crew, a)],
+          ["Waiting for", waiting && waitingWords(crew, waiting)],
+          ["Why", a.questions[0]?.reason ?? a.task?.reason],
+          ["At", part && (partName?.(part) ?? part)],
+          ["Reports to", a.reportsTo && nameOf(crew, a.reportsTo)],
+          ["Helpers", helpers.length ? list(helpers.map((h) => `${h.name} (${statusLabel[h.status]})`)) : undefined],
+        ]}
+      />
+      <Part title="Task" open>
+        {a.task ? (
+          <Rows
+            rows={[
+              ["Title", a.task.title],
+              ["From", from && (from.who === "user" ? "you" : nameOf(crew, from.agent_id))],
+            ]}
+          />
+        ) : (
+          <p className="crew-none">No task yet</p>
         )}
-      </dl>
+      </Part>
+      <Part title="Changes" note={a.files.size ? count.format(a.files.size) : "None"}>
+        <Rows
+          rows={[
+            [
+              "Published",
+              a.artifacts.size
+                ? few(a.artifacts, (key) => artifactWords(a.artifacts.get(key) as ArtifactRef, artifactName))
+                : undefined,
+            ],
+            ["Handed over", sent.length ? list(sent) : undefined],
+          ]}
+        />
+        <Changes a={a} readChange={readChange} />
+      </Part>
+      <Part title="Approvals" note={a.questions.length ? `${a.questions.length} for you` : undefined}>
+        <ul>
+          {a.questions.map((q) => (
+            <li key={q.id}>
+              {q.title} <b>Waiting for you</b>
+            </li>
+          ))}
+          {a.answered.toReversed().map((q) => (
+            <li key={q.id}>
+              {q.title}{" "}
+              <span className="crew-none">
+                {q.outcome === "withdrawn"
+                  ? "No longer needed"
+                  : `${q.byYou ? "You" : "openform"} ${answers[q.outcome]}`}
+              </span>
+            </li>
+          ))}
+          {!a.questions.length && !a.answered.length && <li className="crew-none">It has asked for nothing</li>}
+        </ul>
+      </Part>
+      <Part title="Cost">
+        <Rows
+          rows={[
+            [
+              a.task && !a.task.over ? "This attempt" : "Last attempt",
+              a.usage
+                ? usageWords(a.usage)
+                : a.task && !a.task.over
+                  ? "Unknown until the attempt ends"
+                  : "Not reported",
+            ],
+            ["This run", spentWords(a.spent)],
+          ]}
+        />
+      </Part>
       <h3>Recent events</h3>
-      <ol>
+      <ol className="crew-lines">
         {log.map((line) => (
           <li key={line.id}>
             <time dateTime={line.at}>{clock.format(new Date(line.at))}</time>
@@ -111,5 +205,133 @@ export function AgentDetails({
         {!log.length && <li className="crew-none">Nothing yet</li>}
       </ol>
     </section>
+  );
+}
+
+function Rows({ rows }: { rows: readonly (readonly [string, string | undefined])[] }) {
+  if (rows.every(([, v]) => !v)) return null;
+  return (
+    <dl>
+      {rows.map(
+        ([k, v]) =>
+          v && (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+function Part({
+  title,
+  note,
+  open,
+  children,
+}: {
+  title: string;
+  note?: string | undefined;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={open}>
+      <summary>
+        {title} {note && <span className="crew-none">{note}</span>}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/**
+ * It says "Stopping" until an event says that the turn has ended, because only
+ * then has the program really stopped. The button never goes away while the run
+ * goes on, so the keyboard does not lose its place.
+ */
+function Stop({ a, onStop }: { a: Agent; onStop: NonNullable<AgentDetailsProps["onStop"]> }) {
+  const [asked, setAsked] = useState<readonly string[]>([]);
+  const [error, setError] = useState<CommandError>();
+  const sessions = openSessions(a);
+  const stopping = asked.some((turn) => a.turns?.includes(turn));
+  const press = async () => {
+    if (stopping || !sessions.length) return;
+    const turns = a.turns ?? [];
+    setAsked(turns);
+    setError(undefined);
+    const problem = await onStop(sessions);
+    if (!problem) return;
+    setAsked([]);
+    setError(problem);
+  };
+  return (
+    <div className="crew-stop">
+      <button type="button" aria-disabled={stopping || !sessions.length} onClick={() => void press()}>
+        {stopping ? "Stopping" : "Stop"} {a.name}
+      </button>
+      <span role="status">
+        {stopping ? "Asked it to stop. It has not ended yet." : !sessions.length ? "Nothing is running." : ""}
+      </span>
+      {error && (
+        <p role="alert">
+          {error.message} {error.next_step}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const FILES = 50;
+function Changes({ a, readChange }: { a: Agent; readChange: AgentDetailsProps["readChange"] }) {
+  if (!a.files.size) return <p className="crew-none">No changed files were reported</p>;
+  const newest = a.files.newest(FILES).reverse();
+  return (
+    <>
+      <ul>
+        {newest.map((path) => {
+          const sequence = a.changes.get(path) as number;
+          return (
+            <li key={path}>
+              {/* A newer change to the same file is read again. */}
+              {readChange ? <Change key={sequence} path={path} read={() => readChange(sequence, path)} /> : path}
+            </li>
+          );
+        })}
+      </ul>
+      {a.files.size > FILES && (
+        <p className="crew-none">And {count.format(a.files.size - FILES)} more, changed earlier</p>
+      )}
+    </>
+  );
+}
+
+function Change({ path, read }: { path: string; read(): Promise<FileChange | CommandError> }) {
+  const [found, setFound] = useState<FileChange | CommandError>();
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open && (!found || "code" in found)) void read().then(setFound);
+      }}
+    >
+      <summary>{path}</summary>
+      {!found ? (
+        <p className="crew-none">Reading</p>
+      ) : "code" in found ? (
+        <p role="alert">
+          {found.message} {found.next_step}
+        </p>
+      ) : found.diff ? (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
+        <pre tabIndex={0}>{found.diff}</pre>
+      ) : (
+        <p className="crew-none">
+          {found.left_out_bytes
+            ? `This change was too large to keep (${count.format(found.left_out_bytes)} bytes). Open the file to see it.`
+            : "The agent did not say what changed in it."}
+        </p>
+      )}
+    </details>
   );
 }

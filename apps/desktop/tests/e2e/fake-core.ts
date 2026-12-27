@@ -2,7 +2,7 @@
 // built from the contracts' samples. The real core is checked by `pnpm smoke`.
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
-import type { Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
+import type { Event, Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
 
@@ -14,8 +14,11 @@ if (!sample) throw new Error("the contracts have no sample project");
 export interface Core {
   /** Makes every save fail, as a full disk would. */
   diskFull?: boolean;
-  /** Whether this core keeps events: all of the sample from the start, or none until `fake.happen()`. */
-  events?: "all" | "live";
+  /**
+   * Whether this core keeps events: all of the sample from the start, or none until `fake.happen()`.
+   * With a list, it holds those and lets a session be stopped.
+   */
+  events?: "all" | "live" | Partial<Event>[];
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
@@ -43,9 +46,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
     notices: [],
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
-  const events = core.events ? sampleEvents.map((e) => ({ ...e, project_id: opened.project.manifest.id })) : undefined;
+  const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
+  const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, diskFull }) => {
+    ({ opened, events, live, stops, diskFull }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -174,6 +178,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "prompt":
           case "answer":
           case "stop": {
+            if (stops && request.command === "stop") return done({ answer: "done" });
             // biome-ignore lint/suspicious/noExplicitAny: set by the test that wants agents.
             const agent = (window as any).openformAgent;
             if (!agent) break;
@@ -218,7 +223,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
               const { stream, after } = request.args;
               return done({
                 answer: "events",
-                value: { stream, events: events.slice(0, kept).filter((e) => e.sequence > after), head: kept },
+                value: { stream, events: events.slice(0, kept).filter((e) => (e.sequence ?? 0) > after), head: kept },
               });
             }
         }
@@ -226,7 +231,13 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
     },
-    { opened, events, live: core.events === "live", diskFull: core.diskFull === true },
+    {
+      opened,
+      events,
+      live: core.events === "live",
+      stops: Array.isArray(core.events),
+      diskFull: core.diskFull === true,
+    },
   );
 }
 

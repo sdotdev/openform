@@ -14,11 +14,13 @@ feed.take(batch);
 const state = useCrewFeed(feed);
 <CrewNotes {...state} onRetry={() => feed.retry()} />
 <CrewList crew={state.crew} selectedId={id} onSelect={setId} />
+<AgentDetails crew={state.crew} agentId={id} onStop={stop} readChange={(at, path) => feed.readChange(at, path)} />
+<CrewNews crew={state.crew} /> // reads out questions, handovers, results and trouble
 ```
 
 | Import | Holds |
 | --- | --- |
-| `@openform/crew` | Characters, list, details, notes, status marks, the feed |
+| `@openform/crew` | Characters, list, timeline, details, notes, status marks, the feed |
 | `@openform/crew/map` and `map.css` | `CrewMap`. It brings React Flow, so load both when the map is first opened |
 | `@openform/crew/parts` and `parts.css` | `CrewOverlay`, for any viewer that can supply a `PartsSurface` |
 | `@openform/crew/three` | Makes a `PartsSurface` from a Three.js scene |
@@ -33,6 +35,32 @@ const state = useCrewFeed(feed);
 - Call `feed.close()` when the project closes, and `feed.show(runId)` to look at another run from `state.runs`, which holds each run's name and how it ended. Without a choice, the feed follows the newest run.
 - Give `CrewMap` a parent with a height. It never opens with words under 12 px: in a small panel it shows part of the crew, and the user pans or uses the arrow keys for the rest. Take hidden views off the page; the feed goes on without them.
 - Supply the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.
+- Give `AgentDetails` an `onStop` that sends `stop` for each session. The button is there only for a live run that goes on. It says "Stopping" until an event says that the turn has ended.
+
+## Where a cursor goes
+
+An agent stands beside a part only because an event says so. The newest that applies counts:
+
+| Event | Where the cursor goes |
+| --- | --- |
+| `cursor.pointed` | To its `part_id`, until `cursor.left`, another `cursor.pointed` or an action that names a part. An action that names none does not move it |
+| `tool.started` with a `part_id` | To that part, until the agent starts an action that names none, or its turn, its attempt or the run ends |
+| `tool.started` without one | Back to its task, unless a running action still names a part |
+| `tool.ended` with `files` | To the part of the last file, unless the agent or a running action names one |
+| `tool.ended`, refused or withdrawn | Back to its task, because nothing was done there |
+| `cursor.left` | Back to its task |
+
+A file belongs to a part when it is one of the current files of a result whose record is `about` that part (`partOfFileIn`). Paths have to match whole, from the project folder. A file that no record names, or that two parts share, places nothing: openform never guesses from a name. So whoever records `files` has to give them relative to the project folder.
+
+A part that the product uses more than once gets the cursor at its first placed piece, because events name parts and not pieces.
+
+## What an agent waits for
+
+`waitingOn` says one of: you (an open question or a clash), a usage limit (the provider reported one), another agent (who has the task it waits for), a task that nobody has yet, or a tool that runs.
+
+## Speed
+
+`pnpm speed` measures the time from an event reaching the screen's side to the frame that shows it, with 20 agents and 10,000 events before it. `SLOWER=4 pnpm speed` slows the processor four times.
 
 Why it reads the whole stream: [decision 0005](../../docs/decisions/0005-crew-from-the-whole-stream.md).
 
@@ -46,6 +74,7 @@ Run these here, or from the root with `pnpm --filter @openform/crew`.
 | `pnpm test:browser` | Builds the demo and tests it in Chromium, with the automated WCAG 2.2 AA rules |
 | `pnpm fakes` | Breaks the code on purpose, one lie at a time, and checks that a test fails |
 | `pnpm demo` | The demo page, on written sample events. No agent, model or simulator is involved |
+| `pnpm speed` | Measures how soon an update is on screen, in Chromium |
 | `pnpm bench`, `pnpm shots` | Timings, and screenshots in `screenshots/` |
 
 `test:browser`, `fakes` and `shots` need the Chromium that belongs to Playwright 1.63.0.

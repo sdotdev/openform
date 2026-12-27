@@ -3,6 +3,7 @@ import {
   Box,
   CloudDownload,
   Hand,
+  History,
   List,
   Moon,
   MousePointer2,
@@ -13,6 +14,7 @@ import {
   Rotate3d,
   SkipBack,
   SkipForward,
+  Smile,
   Sun,
   Trash2,
   Users,
@@ -25,6 +27,7 @@ import {
   type AgentStatus,
   CrewList,
   CrewNotes,
+  CrewTimeline,
   describeEvent,
   disciplineLabel,
   emptyCrew,
@@ -35,15 +38,18 @@ import {
 } from "../src/index";
 import { CrewOverlay, YOU } from "../src/parts/index";
 import { CatchUp } from "./CatchUp";
+import { Crowd } from "./Crowd";
 import { DeskArm, partNames } from "./DeskArm";
 import { artifactName, moments, poseAt, sampleEvents, sampleRun } from "./sample-events";
 
 const views = [
   { id: "map", label: "Map", Icon: Network },
   { id: "list", label: "List", Icon: List },
+  { id: "timeline", label: "Timeline", Icon: History },
   { id: "parts", label: "On the parts", Icon: Box },
   { id: "catch-up", label: "Catching up", Icon: CloudDownload },
-  { id: "characters", label: "Characters", Icon: Users },
+  { id: "crowd", label: "Crew of 20", Icon: Users },
+  { id: "characters", label: "Characters", Icon: Smile },
 ] as const;
 type View = (typeof views)[number]["id"];
 const viewFromHash = (): View => views.find((v) => v.id === location.hash.slice(1))?.id ?? "map";
@@ -60,6 +66,7 @@ export function App() {
   const [at, setAt] = useState(startAt);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState(query.get("agent") ?? "lead");
+  const [onlyOne, setOnlyOne] = useState(false);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const [tool, setTool] = useState<"look" | "point" | "draw">("look");
   const [yours, setYours] = useState<PlacedDrawing[]>([]);
@@ -109,7 +116,7 @@ export function App() {
             </a>
           ))}
         </nav>
-        {view !== "catch-up" && (
+        {view !== "catch-up" && view !== "crowd" && (
           <CrewNotes crew={view === "characters" ? { ...emptyCrew(), source: "sample" } : crew} />
         )}
         <button
@@ -126,6 +133,8 @@ export function App() {
         <Characters />
       ) : view === "catch-up" ? (
         <CatchUp />
+      ) : view === "crowd" ? (
+        <Crowd />
       ) : (
         <>
           <main className="work" aria-label={views.find((v) => v.id === view)!.label}>
@@ -134,6 +143,17 @@ export function App() {
             )}
             {view === "list" && (
               <CrewList crew={crew} selectedId={selected} onSelect={setSelected} artifactName={artifactName} />
+            )}
+            {view === "timeline" && (
+              <CrewTimeline
+                crew={crew}
+                agentId={onlyOne ? selected : undefined}
+                onAgent={(id) => {
+                  setOnlyOne(id !== undefined);
+                  if (id) setSelected(id);
+                }}
+                artifactName={artifactName}
+              />
             )}
             {view === "parts" && (
               <>
