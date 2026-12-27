@@ -147,7 +147,8 @@ def build(toolchain, hardware, libraries, sketch, out):
 
     def compile_tree(folder, prefix):
         return [compile_one(f, out / prefix / (f.relative_to(folder).as_posix() + ".o"))
-                for f in sorted(folder.rglob("*")) if f.suffix in FLAGS]
+                for f in sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix())
+                if f.suffix in FLAGS]
 
     main = out / f"{sketch.stem}.ino.cpp"
     main.write_text(text)
