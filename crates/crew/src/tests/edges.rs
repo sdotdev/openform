@@ -791,6 +791,9 @@ fn no_command_finds_what_another_left() {
     let first = folder(&build());
     put(&first, "made.txt", "made");
     fs::write(first.join("code/arm.ino"), "changed").unwrap();
+    // Both can run at the same time.
+    folder(&other);
+    assert!(first.join("made.txt").is_file());
     for of in [&other, &build()] {
         let next = folder(of);
         assert!(!next.join("made.txt").exists());
