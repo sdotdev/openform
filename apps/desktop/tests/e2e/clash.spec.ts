@@ -66,6 +66,8 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   const view = page.locator("#panel-view3d");
   await move.getByRole("button", { name: /^Show after in 3D/ }).click();
   await expect(view).toContainText("Not applied: Move Lid 44.5 mm in the +z direction.");
+  // From the bottom of the base at -20 mm to the top of the moved lid at 79.5 mm.
+  await expect(view).toContainText("99.5 mm");
   await expect(page.locator("canvas")).toHaveAttribute("data-lit", "lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
   expect(await sent(page, "change_project")).toEqual([]);

@@ -84,7 +84,7 @@ it("ends its worker with the answer, and when it is stopped", async () => {
   await settle();
   // An answer that comes too late belongs to nobody.
   await answer(0);
-  expect(store.getState()).toMatchObject({ looking: true, found: undefined });
+  expect(store.getState()).toMatchObject({ looking: true, found: undefined, problem: undefined });
   await answer(1);
   expect(store.getState()).toMatchObject({ looking: false, found: { fixes: [fix] } });
   expect(workers[1]?.ended).toBe(true);
