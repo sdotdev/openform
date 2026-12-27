@@ -1,6 +1,6 @@
 openform — Open-source AI product creation studio
 Full product vision, requirements and technical architecture
-Revision 1.1 · 27 December 2026 · Working name (not trademark-checked)
+Revision 1.2 · 27 December 2026 · Working name (not trademark-checked)
 From an idea to a complete, inspectable, editable and tested product — software, physical hardware, design, branding and packaging — in one visual workspace powered by the user's own AI agents.
 
 This is the target product, not a reduced MVP. The delivery sequence at the end exists to make the full vision achievable, not to remove features. Proposed technologies and integrations are architectural decisions, not claims that they have already been implemented or tested.
@@ -16,6 +16,13 @@ These were agreed with the project owner on 27 December 2026. Where they differ 
 - Onboarding: working demo products can be tried before connecting any account, with a clearly labelled replay of how each was built.
 - Delivery: build in large autonomous runs with tested, runnable results, asking the owner only for real decisions.
 - Closest known product: Velxio, which says it runs firmware against circuits and 3D robots with an AI agent. openform aims at the user's own mechanical design, clash finding and fixing, and real-versus-twin comparison. Velxio's open-source edition is AGPLv3, so any code reuse affects the licence choice.
+
+Revision 1.2 decisions
+The owner asked for one complete install that uses only the disk space and memory it needs (27 December 2026). The approach and the numbers below are the proposed way to do that. Where these differ from anything below, these win.
+- One install: users install openform and nothing else. Common tools ship inside the app. Large specialist engines (KiCad checks, ESP32 tools, web app tools) download, verify and set themselves up the first time a project needs them. No separate installers, no command line, no "missing prerequisite" screens. The tool doctor becomes a background repair step.
+- Only what it needs: engines start on demand, stop when idle, are shared between projects and can be removed in one click. Targets: first download 150 MB, installed 400 MB before extra engines, 350 MB memory when idle, 700 MB running the demo. Automated checks fail a build that exceeds them.
+- Still outside our control: signing in to each AI account, Apple's Xcode for iOS builds, and AI programs whose makers do not allow preinstalling. Those get a one-click Connect that fetches the maker's own program.
+- Consent stays: starting a project that needs an engine shows its name, size and licence once. Purchases, publishing and flashing a board keep their own approvals.
 
 1. Product thesis
 openform is a cross-platform, local-first desktop product engineering IDE. Conventional coding agents operate primarily on files and conversations; openform makes the product and its visual artifacts the primary interface. A user can describe an app, physical device, or combined hardware/software product, then work alongside specialist agents to design, implement, inspect, test and prepare it for release.
@@ -46,7 +53,7 @@ Small product team	Coordinate specialist agents, revisions, test evidence, desig
 CAD designer / mechanical maker	Import an existing design, get electronics and firmware added, learn along the way and finish a working thing.
 Project modes: software (web, desktop, mobile, CLI, game where supported); hardware (prototype, electronics, mechanical device); hybrid (connected devices and companion applications); design/launch (brand, packaging, marketing and documentation for existing products). Users can add or remove disciplines at any point. Existing repositories and CAD projects are importable; a new project need not start from a prompt.
 3. The complete user journey
-1. Install the desktop app, choose a project directory and connect supported local agent runtimes or API credentials. A tool doctor detects OS, versions, Git, compilers, CAD tools and available device tooling; explain missing prerequisites and obtain consent before installing anything.
+1. Install the desktop app, choose a project directory and connect supported local agent runtimes or API credentials. A tool doctor detects OS, versions, Git, compilers, CAD tools and available device tooling; explain missing prerequisites and obtain consent before installing anything. (Revision 1.2: openform supplies its own tools, so users do not install prerequisites themselves.)
 2. Create or import a project; choose a mode, describe the idea, attach sketches, images, specifications, datasheets and existing files. Set budget, available parts, tools, target users, platform, skill level, aesthetic, accessibility, deadline and privacy constraints. Unknowns remain explicitly unknown.
 3. Product architect interviews the user, proposes alternatives and trade-offs, generates requirements and success criteria. User chooses or edits a concept, reviews assumptions, and approves an initial specification.
 4. Planner turns the specification into a dependency-aware task graph. User can choose an autonomous bounded run, a guided mode with checkpoints, or manual task-by-task mode. Select provider/model per role, budgets, concurrency and permissions. Preview likely external costs before executing.
@@ -216,7 +223,7 @@ Example shared constraint: display module has exact manufacturer/module ID, boar
 Event envelope: event_id, sequence, timestamp, project_id, run_id, task_id, attempt_id, agent_id, provider_session_id, kind, payload, schema_version. Event types include task transitions, agent public message delta, tool start/end, file diff, artifact published, dependency invalidated, approval requested/resolved, test recorded, usage updated, error and heartbeat. Append durable state transitions; coalesce high-frequency display deltas. Idempotency keys, bounded channels, ordered per-session events, snapshots and reconnect replay prevent duplicated UI actions. Do not store hidden model reasoning or unnecessary sensitive raw provider data.
 9. Technical architecture and full stack
 9.1 Chosen direction
-Rust-first native orchestration core; Tauri 2 desktop host; React/TypeScript visual frontend. Not 100% Rust UI: rich web-based visualization libraries and mature editors reduce development risk. Rust handles asynchronous I/O, process lifecycle, filesystem safety, persistence and scheduling; it does not speed up remote inference. Keep heavy CAD/simulation engines in worker processes with cancellation and resource limits. Do not bundle every engineering dependency initially; tool doctor manages supported optional installations with user consent.
+Rust-first native orchestration core; Tauri 2 desktop host; React/TypeScript visual frontend. Not 100% Rust UI: rich web-based visualization libraries and mature editors reduce development risk. Rust handles asynchronous I/O, process lifecycle, filesystem safety, persistence and scheduling; it does not speed up remote inference. Keep heavy CAD/simulation engines in worker processes with cancellation and resource limits. Revision 1.2: bundle the common tools in trimmed form and fetch large engines automatically on first use, with one clear consent.
 ```mermaid
 flowchart TD
   UI[React + TypeScript studio] --> IPC[Tauri typed IPC]
@@ -365,7 +372,7 @@ Threat model includes untrusted generated code, malicious repositories and skill
 11. Cross-platform, accessibility and distribution
 Primary targets Windows 11 (x64; ARM64 after validation) and currently supported macOS releases (Apple Silicon first, Intel when dependency support is verified). Linux is planned, not a launch blocker. Use a platform abstraction for process groups, PTY, path canonicalization, permissions, serial ports, file dialogs, keychain, shell quoting and executable discovery. Avoid relying on Bash in core workflows; invoke explicit argument arrays. Test paths with spaces, non-ASCII characters and Windows case-insensitivity. Platform-specific tooling is optional and visible in capability matrix. iOS/Xcode on Mac, Android SDK where installed, Windows native builds on supported hosts. Do not claim cross-compilation for all targets.
 
-Ship native installers through Tauri bundling; macOS signing/notarisation and Windows signing may incur fees. Publish checksums and tested binaries, source builds and installation docs. Handle OS WebView differences (WebView2 vs WKWebView), GPU support, accessibility and DPI. CI matrix covers core, adapters, mock providers, representative UI flows and packaging smoke tests. Avoid requiring all optional CAD/firmware dependencies for first launch. Provide a tool doctor with reproducible diagnostics and uninstall instructions.
+Ship native installers through Tauri bundling; macOS signing/notarisation and Windows signing may incur fees. Publish checksums and tested binaries, source builds and installation docs. Handle OS WebView differences (WebView2 vs WKWebView), GPU support, accessibility and DPI. CI matrix covers core, adapters, mock providers, representative UI flows and packaging smoke tests. First launch needs no extra downloads: the Uno demo works offline. Provide a tool doctor with reproducible diagnostics and uninstall instructions.
 
 Accessibility: keyboard-operable canvases and agent graph alternatives, meaningful labels, focus management, scalable text, contrast, reduced motion, textual equivalents for visual tests, screen reader-friendly tables and non-colour status cues. Localisation-ready strings, explicit units and currency formatting.
 12. Reference project: Context One Mac controller
