@@ -10,6 +10,7 @@ What things are made of, and what they weigh. The library has 112 materials: 88 
 | Read the figure to use | `figureOf(material, "density")`. The answer is a `Quantity`, so it is either known with a range and evidence, or unknown with a reason |
 | Measure a CAD shape | `geometryOf(mesh, tolerance_mm, date)`, for the part's record |
 | Weigh the product | `weigh(project)`. It gives the mass, what is unknown, the centre and the inertia, and `notes` to show beside them |
+| Give the twin its weights | `weighParts(project)`, by part id: `mass`, `centre_of_gravity` and `inertia` as contract records, in the part's own space. The inertia is about the centre of gravity |
 | Estimate a print | `printMass(wasm, mesh, settings, material, date)` from `@openform/materials/print`. Pass Manifold after `setup()` |
 | Correct by weighing | `onTheScales(grams, step_g, date, pieces)`, then `measuredCopy(...)` for a solid piece, or put it on a print's record |
 | Use the slicer's figure | `fromTheSlicer(grams, program, date)` |
