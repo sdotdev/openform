@@ -107,6 +107,27 @@ test("the total says what it lacks, and a price is added by hand", async ({ page
   expect(found.violations).toEqual([]);
 });
 
+test("a link is opened by a click, and the page names the offer and not the address", async ({ page }) => {
+  await open(page, { buying });
+  const button = page.getByRole("button", { name: "Open shop.example" });
+  await expect(button).toBeAttached();
+  expect(await sent(page, "open_offer")).toEqual([]);
+  await page.getByText("Test screw", { exact: false }).first().click();
+  await button.click();
+  await expect
+    .poll(async () => (await sent(page, "open_offer")).map((s) => s.args))
+    .toEqual([{ projectId: expect.any(String), offer: "o", shown: "https://shop.example/screws" }]);
+});
+
+test("a link that was not opened says why, and the list is read again", async ({ page }) => {
+  await open(page, { buying, notOpened: "The link has changed, so it was not opened." });
+  await page.getByRole("button", { name: "Open shop.example" }).click();
+  await expect(page.getByText("The link has changed, so it was not opened.")).toBeVisible();
+  const commands = () => page.evaluate(() => (window as unknown as { sent: { command: string }[] }).sent);
+  const names = (await commands()).map((s) => s.command);
+  expect(names.lastIndexOf("read_buying")).toBeGreaterThan(names.indexOf("open_offer"));
+});
+
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
   await page.getByLabel("Currency", { exact: true }).fill("EUR");

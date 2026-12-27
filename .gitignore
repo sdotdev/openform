@@ -5,4 +5,5 @@ dist/
 .DS_Store
 test-results/
 dist-e2e/
+playwright-report/
 apps/desktop/src-tauri/binaries/

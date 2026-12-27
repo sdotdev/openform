@@ -15,6 +15,7 @@ use serde_json::Value as Json;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
+use super::outside_tests;
 use super::*;
 use crate::files::fault::{self, DIED, Then};
 use crate::folder::BRIEF;
@@ -81,7 +82,7 @@ pub fn remove(store: &ProjectStore, target: RecordRef) -> Edit {
 }
 
 /// A change to four files at once: one new, one gone and two different.
-fn big_change(store: &ProjectStore) -> Vec<Edit> {
+pub fn big_change(store: &ProjectStore) -> Vec<Edit> {
     let p = store.project();
     let mut lid = part(p, "lid");
     lid.count = 2;
@@ -524,7 +525,7 @@ fn a_reader_never_sees_half_a_save() {
             let Ok((files, _)) = read_steadily(dir.path()) else {
                 continue;
             };
-            let p = folder::decode(&files).unwrap();
+            let p = folder::decode_each(&files).unwrap();
             let Ok(n) = p.brief.parse::<u32>() else {
                 continue;
             };
@@ -1765,11 +1766,15 @@ fn a_folder_that_cannot_be_written_opens_to_read() {
 // Crashes --------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Job {
+pub enum Job {
     Save,
     Upgrade,
     Create,
     Recover,
+    /// Opening it after files changed while an agent was at work.
+    Judge,
+    /// A save of the user's own at such a time.
+    WatchedSave,
 }
 
 fn run(job: Job, root: &Path) -> Result<(), ProjectError> {
@@ -1781,6 +1786,12 @@ fn run(job: Job, root: &Path) -> Result<(), ProjectError> {
         }
         Job::Create => ProjectStore::create(root, "New", jiff::Timestamp::UNIX_EPOCH).map(|_| ()),
         Job::Upgrade | Job::Recover => ProjectStore::open(root).map(|_| ()),
+        Job::Judge => outside_tests::opened(root).map(|_| ()),
+        Job::WatchedSave => {
+            let mut store = outside_tests::opened(root)?;
+            let edits = big_change(&store);
+            store.change(&edits, &ChangedBy::User).map(|_| ())
+        }
     }
 }
 
@@ -1793,8 +1804,9 @@ fn child() {
     };
     let (job, rest) = told.split_once('|').unwrap();
     let (step, root) = rest.split_once('|').unwrap();
-    let job = [Job::Save, Job::Upgrade, Job::Create, Job::Recover]
-        .into_iter()
+    let all = [Job::Save, Job::Upgrade, Job::Create, Job::Recover];
+    let job = (all.into_iter())
+        .chain([Job::Judge, Job::WatchedSave])
         .find(|j| format!("{j:?}") == job)
         .unwrap();
     fault::watch(Some((step.parse().unwrap(), Then::Die)));
@@ -1841,7 +1853,7 @@ fn every_flush_reaches_the_system() {
 
 /// Runs the job in another process that ends at `step`. False when the job had
 /// fewer steps than that.
-fn crash(job: Job, step: usize, root: &Path) -> bool {
+pub fn crash(job: Job, step: usize, root: &Path) -> bool {
     let done = process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "store::tests::child", "--test-threads=1"])
         .env(
@@ -1859,7 +1871,7 @@ fn crash(job: Job, step: usize, root: &Path) -> bool {
 
 /// Does something for each step from 1, a few at a time, and gives how many
 /// steps there were.
-fn at_every_step(act: impl Fn(usize) -> bool + Sync) -> usize {
+pub fn at_every_step(act: impl Fn(usize) -> bool + Sync) -> usize {
     let next = AtomicUsize::new(1);
     let steps = AtomicUsize::new(usize::MAX);
     let workers = thread::available_parallelism().map_or(2, |n| n.get());
@@ -1893,6 +1905,8 @@ fn start(job: Job) -> TempDir {
     match job {
         Job::Save => fixture(),
         Job::Upgrade => old_fixture(),
+        Job::Judge => outside_tests::changed_meanwhile(),
+        Job::WatchedSave => outside_tests::watched(),
         Job::Create => {
             let dir = TempDir::new().unwrap();
             fs::create_dir(dir.path().join("parts")).unwrap();

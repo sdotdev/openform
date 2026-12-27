@@ -30,6 +30,7 @@ jobs:
       code: ${{ steps.affected.outputs.code }}
       rust: ${{ steps.affected.outputs.rust }}
       packages: ${{ steps.affected.outputs.packages }}
+      screen: ${{ steps.affected.outputs.screen }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,3 +122,32 @@ jobs:
           pnpm --filter @openform/crew fakes
       # Opens the real window and reads what the core answered from the page.
       - run: pnpm smoke
+
+  # The desktop's screens in a real browser, with a stand-in for the core. A job
+  # of its own, so that it answers in minutes and does not wait for Rust.
+  browser:
+    needs: changes
+    if: needs.changes.outputs.screen == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @openform/desktop exec playwright install --with-deps chromium
+      - run: pnpm --filter @openform/desktop test:browser --reporter=list,html
+      # The report, and what each failed test left.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: failure()
+        with:
+          name: browser-tests
+          path: |
+            apps/desktop/playwright-report/
+            apps/desktop/test-results/
+          retention-days: 14

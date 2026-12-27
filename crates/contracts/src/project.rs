@@ -256,6 +256,13 @@ pub enum Notice {
     /// openform ended while something was running. It is closed now, and nothing
     /// was sent again. The events that closed it say `interrupted: true`.
     WorkInterrupted,
+    /// So many changes were made while an agent was at work and not taken over.
+    /// `list_set_aside` shows them, and the user can still take each. So many more were
+    /// `not_kept`, because what is kept had reached its limit.
+    SetAside {
+        count: u32,
+        not_kept: u32,
+    },
     /// The history cannot be read or added to at the moment. The project's own
     /// files are not affected, and openform keeps trying. `why` also says what to do.
     HistoryFailed {

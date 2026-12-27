@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "What the page may ask of Tauri itself: nothing. Its commands, such as request, listen, pick_folder and projects_folder, are openform's own.",
+  "description": "What the page may ask of Tauri itself: nothing. Its commands, such as request, listen, pick_folder, projects_folder and open_offer, are openform's own.",
   "windows": ["main"],
   "permissions": []
 }

@@ -1,6 +1,7 @@
 import type { Made } from "@openform/cad";
 import type { Geometry, Part, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
+import { folderName, safeName } from "../names";
 import {
   fileName,
   filesOf,
@@ -10,13 +11,12 @@ import {
   packView,
   readShape,
   readSource,
-  safeName,
   shapeFile,
   toBase64,
   unpackView,
   weighsThis,
 } from "./files";
-import { contactDoubt, sizeText, volumeText } from "./words";
+import { contactDoubt, sizeProblem, sizeText, volumeText } from "./words";
 
 const view = {
   positions: Float32Array.of(0, 0, 0, 1.5, 0, 0, 0, -2, 0.25),
@@ -92,7 +92,16 @@ it("reads what the user said about a file, and never guesses", () => {
     unit_mm: 25.4,
     bodies: [0, 2],
   });
-  for (const bad of ["", "null", '{"format":2}', '{"format":1,"unit_mm":0}', '{"format":1,"bodies":[-1]}']) {
+  expect(readSource('{"format":1,"sizes":{"width":60}}')).toEqual({ format: 1, sizes: { width: 60 } });
+  for (const bad of [
+    "",
+    "null",
+    '{"format":1,"sizes":{"width":"60"}}',
+    '{"format":1,"sizes":null}',
+    '{"format":2}',
+    '{"format":1,"unit_mm":0}',
+    '{"format":1,"bodies":[-1]}',
+  ]) {
     expect(() => readSource(bad)).toThrow("Open the file again.");
   }
 });
@@ -108,13 +117,26 @@ it("carries bytes of any length as text", () => {
 it("makes names that every system takes", () => {
   expect(safeName('a/b\\c:<d>"|?*e', "x")).toBe("a b c d e");
   expect(safeName("../../etc", "x")).toBe("etc");
-  expect(safeName("con.old", "x")).toBe("x");
+  expect(["con.old", "COM¹", "lpt³.step"].map((n) => safeName(n, "x"))).toEqual(["x", "x", "x"]);
+  // Half an emoji cannot be saved.
+  expect(safeName(`${"a".repeat(59)}😀b`, "x")).toBe(`${"a".repeat(59)}😀`);
   expect(safeName("\u202e. ", "x")).toBe("x");
   expect(safeName(`${"a".repeat(59)}. b`, "x")).toBe("a".repeat(59));
   expect(fileName("Lid.STP", "STEP")).toBe("Lid.STP");
   // What is in the file counts, not what it is called.
   expect(fileName("lid.stl", "STEP")).toBe("lid.step");
   expect(fileName("part.solids.json", "STL")).toBe("part.solids.json.stl");
+});
+
+it("gives a new project a folder name that every system takes", () => {
+  expect(["Desk arm", " Größe: 2/3? ", "con", "COM1.v2", "...", "\u202eab"].map(folderName)).toEqual([
+    "desk-arm",
+    "größe-2-3",
+    "project-con",
+    "project-com1.v2",
+    "",
+    "ab",
+  ]);
 });
 
 describe("the results of a part", () => {
@@ -173,6 +195,9 @@ it("sees when a weight was worked out from another shape", () => {
   // The core writes that the user vouches for it.
   expect(weighsThis(mass(known(8, "user")), now)).toBe(true);
   expect(weighsThis(mass(known(9, "user")), now)).toBe(false);
+  // Another way to make the same shape gives other last digits.
+  expect(weighsThis(mass(known(8 - 1e-14, "user")), now)).toBe(true);
+  expect(weighsThis(mass(known(8.00001, "user")), now)).toBe(false);
   expect(weighsThis(mass(shape.geometry), now)).toBe(false);
   expect(weighsThis({ from: "supplied" } as Part["mass"], now)).toBe(true);
 });
@@ -189,4 +214,16 @@ it("knows which parts something else needs", () => {
   } as unknown as Project;
   expect(isNeeded(project, "lid")).toBe(false);
   expect(isNeeded(project, "arm")).toBe(true);
+});
+
+it("takes a size only when the code can", () => {
+  const size = { id: "n", label: "Holes", value: 2, min: 1, max: 4, unit: "count" as const };
+  expect(["1", "4", " 2 "].map((t) => sizeProblem(size, t))).toEqual([undefined, undefined, undefined]);
+  expect(sizeProblem(size, "2.5")).toBe("Give a whole number.");
+  expect(sizeProblem({ ...size, unit: "deg" }, "2.5")).toBeUndefined();
+  for (const bad of ["", " ", "x", "0", "5", "Infinity"]) {
+    expect(sizeProblem(size, bad)).toBe("Give a number from 1 to 4.");
+  }
+  expect(readShape(JSON.stringify({ ...shape, sizes: [size] })).sizes).toEqual([size]);
+  expect(() => readShape(JSON.stringify({ ...shape, sizes: [{ ...size, max: null }] }))).toThrow("is damaged");
 });

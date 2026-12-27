@@ -3,7 +3,7 @@
 import type { ConnectionSetup } from "../../../../crates/contracts/ts/generated";
 
 export const atStart =
-  "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand.";
+  "It works in the project's own folder, so it can also change the project's files. openform puts your goals back and shows you what was changed, also when you change them by hand meanwhile.";
 
 type Some = Partial<Omit<ConnectionSetup, "choice" | "facts">> & {
   choice?: Partial<ConnectionSetup["choice"]>;

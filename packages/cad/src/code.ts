@@ -374,9 +374,30 @@ function readSizes(listed: unknown, given: Record<string, number>): Size[] {
 }
 
 async function exportStep({ cad }: Engine, shapes: Shaped[], date: string): Promise<Uint8Array> {
-  const list = shapes.map(({ shape, name, colour }) => ({ shape, name, ...(colour && { color: colour }) }));
+  const list = shapes.map(({ shape, name, colour }) => ({ shape, name, color: colour ?? GREY }));
   const file = await cad.exportSTEP(list, { unit: "MM", modelUnit: "MM" }).text();
-  return new TextEncoder().encode(tidy(file, date));
+  return new TextEncoder().encode(
+    tidy(
+      withoutColour(
+        file,
+        shapes.map((s) => s.colour === undefined),
+      ),
+      date,
+    ),
+  );
+}
+
+const GREY = "#b4b8bc";
+
+/** replicad gives every shape a colour. This takes it from those that the code gave none, so that they can show their material. */
+function withoutColour(step: string, bare: boolean[]): string {
+  const given =
+    /#\d+\s*=\s*MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION\([^;]*;\s*#\d+\s*=\s*STYLED_ITEM\([^;]*#(\d+)\s*\);\s*/g;
+  // The colours come in any order. The bodies that they are for are numbered in the order of the shapes.
+  const bodies = [...step.matchAll(given)].map(([, body]) => Number(body)).sort((a, b) => a - b);
+  // One for each shape. If it is ever otherwise, grey is right enough.
+  if (bodies.length !== bare.length) return step;
+  return step.replace(given, (whole, body) => (bare[bodies.indexOf(Number(body))] ? "" : whole));
 }
 
 /** Puts right what the engine writes, so that the same part gives the same file. */

@@ -9,3 +9,7 @@
 | avr-libc | with avr-gcc 7.3.0-atmel3.6.1-arduino7 | Modified BSD | https://github.com/avrdudes/avr-libc |
 
 To build it again, also with a changed library, compile `arm.ino` for `arduino:avr:uno` with those versions. Line endings in the file here are LF.
+
+# Shapes for the desk arm
+
+`v2-shapes` holds only what is added to `v2`: copy it on top of a copy of `v2`. The base, the arm and the lid are then parts made by code, with the files as the core and the CAD engine wrote them, and the lid has the weight figures of its shape. `v2` itself has none, because other tests count on that. `packages/cad/tests/example.test.ts` checks that the code still gives these shapes.
