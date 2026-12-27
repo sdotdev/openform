@@ -23,6 +23,9 @@ fn is_whole(store: &mut ProjectStore) {
         }
     }
     assert_eq!(store.out_of_date().unwrap(), []);
+    // Git on Windows must not change what results hold.
+    let rule = fs::read(locate(store.root(), "artifacts/files/.gitattributes")).unwrap();
+    assert_eq!(rule, b"* -text\n");
 }
 
 #[test]
@@ -112,6 +115,25 @@ fn another_copy_leaves_what_is_there_alone() {
     first.read(&[]).unwrap();
     assert_eq!(first.project().brief, "Mine");
     assert_eq!(folder::names(&theirs, "").unwrap(), ["notes.txt"]);
+}
+
+/// Two windows, and a click in each at the same time.
+#[test]
+fn two_copies_at_once_get_a_place_each() {
+    let dir = TempDir::new().unwrap();
+    let parent = dir.path().to_owned();
+    let theirs = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let kept = theirs.clone();
+    // Just before this one makes the folder that it found free.
+    fault::meanwhile("make folder", "Desk arm", move || {
+        *kept.borrow_mut() = Some(copy_of_it(&parent).0);
+    });
+    let (mut mine, _) = copy_of_it(dir.path());
+    let mut theirs = theirs.take().unwrap();
+    assert!(theirs.root().ends_with("Desk arm"));
+    assert!(mine.root().ends_with("Desk arm 2"));
+    is_whole(&mut mine);
+    is_whole(&mut theirs);
 }
 
 #[test]
