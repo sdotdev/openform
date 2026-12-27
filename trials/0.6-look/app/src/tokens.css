@@ -1,0 +1,101 @@
+/*
+  openform design tokens. Every colour in the app comes from this file.
+  Packages such as trials/0.6-look/crew use these variable names, so rename with care.
+  Neutrals keep the workspace quiet. Colour belongs to agents and to status.
+*/
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+
+  --background: #f6f6f4;
+  --surface: #fcfcfb;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #18181b;
+  --card-foreground: #18181b;
+  --popover-foreground: #18181b;
+  --muted: #ececea;
+  --muted-foreground: #55555e;
+  --accent: #e9e9e6;
+  --accent-foreground: #18181b;
+  --primary: #1f1f23;
+  --primary-foreground: #fafafa;
+  --secondary: #ececea;
+  --secondary-foreground: #18181b;
+  --border: #dddcd8;
+  --input: #86858b;
+  --ring: #2563c9;
+
+  --destructive: #b42318;
+  --status-ok: #1d6b3f;
+  --status-warn: #855300;
+  --status-clash: #b42318;
+  --status-info: #1c5fb8;
+  --status-ok-soft: #e3f1e8;
+  --status-warn-soft: #f8edd8;
+  --status-clash-soft: #fbe7e5;
+  --status-info-soft: #e4eefb;
+
+  --agent-lead: #6b41cc;
+  --agent-mechanical: #0a7356;
+  --agent-code: #1565c0;
+  --agent-electronics: #8a5a00;
+  --agent-design: #b0306e;
+  --agent-foreground: #ffffff;
+
+  --twin-stage: #efefec;
+  --twin-grid: #cfcec9;
+  --twin-body: #9a9da6;
+  --twin-servo: #3b63c4;
+  --twin-arm: #d98a1c;
+  --twin-lid: #6f7480;
+  --twin-clash: #d92d20;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #121214;
+  --surface: #17171a;
+  --card: #1c1c20;
+  --popover: #202025;
+  --foreground: #ededf0;
+  --card-foreground: #ededf0;
+  --popover-foreground: #ededf0;
+  --muted: #252529;
+  --muted-foreground: #a6a6b0;
+  --accent: #2a2a30;
+  --accent-foreground: #ededf0;
+  --primary: #ededf0;
+  --primary-foreground: #17171a;
+  --secondary: #252529;
+  --secondary-foreground: #ededf0;
+  --border: #2e2e34;
+  --input: #6c6c77;
+  --ring: #7fb0f5;
+
+  --destructive: #ff8a80;
+  --status-ok: #6fd39a;
+  --status-warn: #e8b45a;
+  --status-clash: #ff8a80;
+  --status-info: #84b6f7;
+  --status-ok-soft: #16281e;
+  --status-warn-soft: #2c2415;
+  --status-clash-soft: #331b1a;
+  --status-info-soft: #172335;
+
+  --agent-lead: #b398f5;
+  --agent-mechanical: #4fcca6;
+  --agent-code: #74b2f8;
+  --agent-electronics: #e0ae4b;
+  --agent-design: #f08bbb;
+  --agent-foreground: #141417;
+
+  --twin-stage: #161619;
+  --twin-grid: #33333a;
+  --twin-body: #6d717c;
+  --twin-servo: #5b86e8;
+  --twin-arm: #f0a030;
+  --twin-lid: #a3a8b4;
+  --twin-clash: #ff5a4f;
+}
