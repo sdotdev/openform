@@ -24,6 +24,7 @@ use crate::material::MassReport;
 use crate::path::ProjectPath;
 use crate::project::{Notice, OpenedProject};
 use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef, Revision};
+use crate::run::{NewRun, RunNow};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -180,6 +181,33 @@ pub enum Command {
         project_id: ProjectId,
         session_id: SessionId,
     },
+    /// The crew begins to work on the project's tasks, within what the user agreed to
+    /// here. Replies as soon as the run has begun. One project has one run at a time.
+    StartRun {
+        project_id: ProjectId,
+        run: Box<NewRun>,
+    },
+    /// Agents finish the turn that they are in, and nothing new starts.
+    PauseRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    ResumeRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    /// Ends every agent of the run and keeps their work. Replies at once with
+    /// `stopping`; `run.ended` follows when every program is gone. One agent alone is
+    /// stopped with `stop`, for its session.
+    StopRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    /// The run that goes on in this project, if there is one. No event says that a run
+    /// is paused or what it has used, so ask when the screen opens.
+    ReadRun {
+        project_id: ProjectId,
+    },
     Prompt {
         project_id: ProjectId,
         session_id: SessionId,
@@ -231,6 +259,11 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // Programs can be slow to start the first time.
     ("start_session", 60_000),
     ("resume_session", 60_000),
+    ("start_run", 15_000),
+    ("pause_run", 15_000),
+    ("resume_run", 15_000),
+    ("stop_run", 15_000),
+    ("read_run", 15_000),
     ("prompt", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
@@ -276,6 +309,8 @@ pub enum Answer {
     Buying(Box<Buying>),
     Session(SessionId),
     Turn(TurnId),
+    /// To every command about a run. Empty only when none goes on.
+    Run(Option<Box<RunNow>>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

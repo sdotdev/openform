@@ -76,8 +76,15 @@ interface Moment {
  * Changes that keep the two pieces of a clash apart. It runs the whole run
  * again for each, so it takes some seconds and belongs in a worker. Call
  * `loadContact` once before. It changes nothing, and gives the records to write.
+ * `tell` hears what it does before each run, in words.
  */
-export function findFixes(setup: Setup, pieces: readonly [InstanceId, InstanceId], today: string): Fixes {
+export function findFixes(
+  setup: Setup,
+  pieces: readonly [InstanceId, InstanceId],
+  today: string,
+  tell: (text: string) => void = () => {},
+): Fixes {
+  tell("Looking at how the two move past each other.");
   const { project, simulation, shapes = {}, closeness = {} } = setup;
   const first = new Twin(setup);
   const seen = simulation.contact === "is_reported" ? path(setup, first, pieces) : undefined;
@@ -105,6 +112,7 @@ export function findFixes(setup: Setup, pieces: readonly [InstanceId, InstanceId
 
   const fixes: Fix[] = [];
   const judge = (fix: Omit<Fix, "works" | "why_not" | "tried">): Fix => {
+    tell(`Trying in a run: ${fix.text}`);
     const changed = { ...setup, project: withRecords(project, fix.records) };
     const after = found(changed, new Twin(changed));
     const old = new Set(before.problems.map(problemKey));

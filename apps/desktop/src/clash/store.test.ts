@@ -26,7 +26,11 @@ function make() {
   if (first) project.simulations.push({ ...first, id: "other", name: "Another run" });
   const workers: (WorkerLike & { asked: number; ended: boolean })[] = [];
   const twin = new TwinStore(
-    { firmware: async () => ({}), shapes: async () => ({ solids: {}, closeness: {}, failed: {} }) },
+    {
+      firmware: async () => ({}),
+      shapes: async () => ({ solids: {}, closeness: {}, failed: {} }),
+      sources: async () => ({ sources: [] }),
+    },
     () => {
       const worker = {
         onmessage: null,

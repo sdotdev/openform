@@ -2320,6 +2320,78 @@ export const requests: Request[] = [
       "project_id": "desk-arm",
       "session_id": "s1"
     }
+  },
+  {
+    "command_id": "c19",
+    "command": "start_run",
+    "args": {
+      "project_id": "desk-arm",
+      "run": {
+        "name": "Build the desk arm",
+        "models": [
+          {
+            "models": [
+              {
+                "provider": "codex",
+                "paid": "plan"
+              },
+              {
+                "provider": "opencode",
+                "model": "some/model",
+                "paid": "key",
+                "most_per_prompt": {
+                  "millionths": 500000,
+                  "currency": "USD"
+                }
+              }
+            ]
+          },
+          {
+            "discipline": "tester",
+            "models": []
+          }
+        ],
+        "budget": {
+          "money": {
+            "millionths": 5000000,
+            "currency": "USD"
+          }
+        },
+        "without_cap": false,
+        "at_once": 2
+      }
+    }
+  },
+  {
+    "command_id": "c20",
+    "command": "pause_run",
+    "args": {
+      "project_id": "desk-arm",
+      "run_id": "run-1"
+    }
+  },
+  {
+    "command_id": "c21",
+    "command": "resume_run",
+    "args": {
+      "project_id": "desk-arm",
+      "run_id": "run-1"
+    }
+  },
+  {
+    "command_id": "c22",
+    "command": "stop_run",
+    "args": {
+      "project_id": "desk-arm",
+      "run_id": "run-1"
+    }
+  },
+  {
+    "command_id": "c23",
+    "command": "read_run",
+    "args": {
+      "project_id": "desk-arm"
+    }
   }
 ];
 
@@ -9545,6 +9617,37 @@ export const replies: Reply[] = [
   },
   {
     "command_id": "c15",
+    "result": "done",
+    "answer": {
+      "answer": "run",
+      "value": null
+    }
+  },
+  {
+    "command_id": "c16",
+    "result": "done",
+    "answer": {
+      "answer": "run",
+      "value": {
+        "run_id": "run-1",
+        "state": "paused",
+        "budget": {},
+        "used": {
+          "money": [
+            {
+              "millionths": 1250000,
+              "currency": "USD"
+            }
+          ],
+          "tokens": 48000,
+          "prompts": 4,
+          "cost_unknown": 1
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c17",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -9553,7 +9656,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c18",
     "result": "failed",
     "error": {
       "code": "conflict",

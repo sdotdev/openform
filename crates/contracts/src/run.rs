@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 use crate::artifact::StoredFile;
 use crate::id::{AgentId, AttemptId, ConflictId, ProjectId, ReservationId, RunId, TaskId};
-use crate::kinds::ChangedBy;
+use crate::kinds::{ChangedBy, Discipline};
 use crate::path::ProjectPath;
 use crate::record::{CurrentRecord, RecordRef};
 
@@ -227,4 +227,96 @@ impl Budget {
             || self.prompts == Some(0)
             || self.minutes == Some(0)
     }
+}
+
+/// What the user agrees to when they start a run. Nothing here has a default that costs
+/// money: whatever they did not choose is refused, and never guessed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct NewRun {
+    /// A few words, such as "Build the desk arm".
+    pub name: String,
+    /// Who may do the work. A discipline without an entry of its own goes by the entry
+    /// that names none, and without that one nobody does its tasks.
+    pub models: Vec<ModelsFor>,
+    pub budget: Budget,
+    /// The user agreed to a paid key without a limit on money. Without this, such a run
+    /// does not start.
+    #[serde(default)]
+    pub without_cap: bool,
+    /// How many agents work at once. Absent means three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<u32>,
+    /// Files that agents may see although they look like secrets, or are ignored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<ProjectPath>>")]
+    pub allowed: Vec<ProjectPath>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ModelsFor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discipline: Option<Discipline>,
+    /// The first choice first. The next one takes over when a limit is reached.
+    pub models: Vec<WorkModel>,
+}
+
+/// One way to have work done. The same model on a plan and with a paid key are two of
+/// them, because a yes to one is no yes to the other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct WorkModel {
+    /// The connection's short name, such as "codex".
+    pub provider: String,
+    /// Absent for whatever the provider picks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub paid: Paid,
+    /// With a key: the most that one prompt may cost, as the user says. Without it, a
+    /// limit on money lets no prompt leave, because nobody knows what to set aside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most_per_prompt: Option<Money>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Paid {
+    /// By the month, or not at all, so that a prompt has no price of its own.
+    Plan,
+    /// Through a key, where every prompt costs money. Also when openform cannot tell.
+    Key,
+}
+
+/// A run as it is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RunNow {
+    pub run_id: RunId,
+    pub state: RunState,
+    pub budget: Budget,
+    pub used: Used,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    Going,
+    /// Agents finish the turn that they are in, and nothing new starts.
+    Paused,
+    /// The user stopped it. It ends when every program has.
+    Stopping,
+    Ended,
+}
+
+/// What a run has used so far.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Used {
+    /// In each currency by itself. A cost that nobody reported counts with all that was
+    /// set aside for it.
+    pub money: Vec<Money>,
+    #[ts(type = "number")]
+    pub tokens: u64,
+    pub prompts: u32,
+    /// Prompts whose cost nobody reported. Say so beside the sum.
+    pub cost_unknown: u32,
 }

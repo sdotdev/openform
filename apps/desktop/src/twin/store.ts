@@ -2,6 +2,7 @@
 // while the user moves between them, and pauses when none of them is on screen.
 import type { Project, Simulation } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
+import type { Tested } from "../results/sources";
 import type { Read, TwinSupply } from "./supply";
 
 export interface TwinState {
@@ -13,6 +14,8 @@ export interface TwinState {
   pace: Pace | undefined;
   /** In words, ready to show. */
   error: string | undefined;
+  /** The run on screen, once it has reached its end. */
+  ended: Ended | undefined;
   shapes: Shapes;
   /** Why a part's shape could not be read. */
   unread: Read["failed"];
@@ -21,7 +24,7 @@ export interface TwinState {
 /** How often the words on screen follow a running twin. The 3D view gets every frame. */
 const WORDS_EVERY_MS = 100;
 
-const empty = { opening: false, frame: undefined, pace: undefined, error: undefined } as const;
+const empty = { opening: false, frame: undefined, pace: undefined, error: undefined, ended: undefined } as const;
 
 /** A paused twin keeps the computer's memory this long, then its worker ends. */
 export const IDLE_MS = 2 * 60 * 1000;
@@ -32,10 +35,22 @@ const SAME = 1e-6;
 
 /**
  * Everything a run could be made from. Only words that cannot matter are left
- * out, so that a field added later ends a run rather than leaving it stale.
+ * out, and results of tests, as a run that is saved would else end itself. So
+ * a field added later ends a run rather than leaving it stale.
  */
 export const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks, ...records }: Project) =>
-  JSON.stringify(records);
+  JSON.stringify({
+    ...records,
+    artifacts: records.artifacts.filter(({ kind }) => kind !== "motion" && kind !== "test_report"),
+  });
+
+/** A run that reached its end, and what it was made from. */
+export interface Ended {
+  project: Project;
+  simulation: Simulation;
+  frame: Frame;
+  tested: Tested;
+}
 
 export class TwinStore {
   #state: TwinState = { ...empty, simulation: undefined, speed: 1, shapes: {}, unread: {} };
@@ -143,6 +158,8 @@ export class TwinStore {
     const generation = this.#generation;
     this.#set({ opening: true, error: undefined });
     try {
+      // First, so that a file that changes while the others are read shows.
+      const tested = await this.supply.sources(project, simulation);
       const firmware = await this.supply.firmware(project, simulation);
       const { solids: shapes, closeness } = await this.supply.shapes(project);
       if (generation !== this.#generation) return undefined;
@@ -155,6 +172,8 @@ export class TwinStore {
           if (soon) {
             this.#state = { ...this.#state, frame, pace };
             for (const listener of this.#frames) listener();
+          } else if (!pace.running && this.#finished(frame)) {
+            this.#set({ frame, pace, ended: { project, simulation, frame, tested } });
           } else this.#set({ frame, pace });
           this.#rest(frame, pace.running);
         },

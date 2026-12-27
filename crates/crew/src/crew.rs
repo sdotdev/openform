@@ -22,15 +22,16 @@ use openform_contracts::run::{
 use openform_core::history::Stream;
 use openform_core::{ProjectError, ProjectStore};
 
-use crate::book::{AttemptRow, Book, Limits, Page, RunRow, RunState, Step, Use, UseState, event};
+use crate::book::{AttemptRow, Book, Limits, Page, RunRow, Step, Use, UseState, event};
 use crate::budget::{Day, Price, Reached, Used, total};
 use crate::choice::Talk;
 use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
 use crate::leave_out::{LeftOut, Rules};
-use crate::models::{Model, Most, Paid, Wait, believed, in_words, more, price};
+use crate::models::{Model, Most, Wait, believed, in_words, more, price};
 use crate::tree::Store;
+use crate::{Paid, RunState};
 
 /// Where the events go. In openform this is the project's history.
 ///
@@ -560,7 +561,15 @@ impl Crew {
             });
             self.say(page, self.about_run(&run.id), body, now)
         })?;
-        self.deliver(project)?;
+        if let Err(e) = self.deliver(project) {
+            // Nobody would carry it out, and it would stand in the way of the next one.
+            // That it began and ended reaches the history later.
+            self.stop(&run.id)?;
+            return match self.end_run(project, &run.id, now) {
+                Err(other) if self.run(&run.id)?.state != RunState::Ended => Err(other),
+                _ => Err(e),
+            };
+        }
         Ok(run.id)
     }
 

@@ -3,8 +3,9 @@ name: Installers
 # Builds the installers, installs them, measures them against the limits in the
 # build plan, updates them and removes them again. Everything is unsigned, kept
 # for a few days, and never released. See packaging/README.md.
-# There are few Mac machines, so a pull request builds installers only when the
-# packaging itself changes. Everything else is covered once a night on main.
+# A pull request builds installers only when the packaging itself changes, and for
+# Windows and Linux only, because GitHub has few Macs. All four are built once a
+# night on main. Start it by hand after a change to the packaging on the Mac.
 on:
   pull_request:
     paths:
@@ -35,11 +36,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, name: windows-x64 }
-          - { os: macos-latest, name: macos-apple-silicon }
-          - { os: macos-15-intel, name: macos-intel }
-          - { os: ubuntu-24.04, name: linux-x64 }
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"os":"windows-latest","name":"windows-x64"},{"os":"ubuntu-24.04","name":"linux-x64"}]'
+          || '[{"os":"windows-latest","name":"windows-x64"},{"os":"ubuntu-24.04","name":"linux-x64"},{"os":"macos-latest","name":"macos-apple-silicon"},{"os":"macos-15-intel","name":"macos-intel"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:

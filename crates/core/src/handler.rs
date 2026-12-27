@@ -422,6 +422,16 @@ impl Core {
                 self.agents.choose(&provider, choice)?;
                 Ok(Answer::Done)
             }
+            Command::StartRun { .. }
+            | Command::PauseRun { .. }
+            | Command::ResumeRun { .. }
+            | Command::StopRun { .. }
+            | Command::ReadRun { .. } => Err(CommandError {
+                code: ErrorCode::NotSupported,
+                message: "This version of openform cannot do that yet.".into(),
+                next_step: "Update openform when a newer version is out.".into(),
+                conflicts: vec![],
+            }),
         }
     }
 

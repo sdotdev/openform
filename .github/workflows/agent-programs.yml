@@ -2,7 +2,8 @@ name: Agent programs
 
 # The five real agent programs, in the versions that openform offers, against a
 # stand-in for the model on the same machine. No account and no secrets. They are
-# large, so this runs only when something about them changes.
+# large, so this runs only when something about them changes. The Mac runs them on
+# main (mac.yml).
 on:
   pull_request:
     paths:
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:

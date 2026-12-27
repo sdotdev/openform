@@ -55,3 +55,15 @@ it("keeps why a shape failed, and calls nothing close that does not say how clos
     failed: { lid: "Damaged." },
   });
 });
+
+it("names no sources when the project was read again and is another one", async () => {
+  const asked: Command[] = [];
+  const other = { ...example, wires: [] };
+  const supply = (now: typeof example) =>
+    coreSupply(answers({ answer: "sources", value: [] }, asked), () => ({ project: now, revisions: [] }) as never);
+  expect(await supply(other).sources(example, simulation)).toMatchObject({ unknown: expect.stringContaining("again") });
+  expect(asked).toEqual([]);
+  // Words in the brief change no run.
+  await supply({ ...example, brief: "Other words" }).sources(example, simulation);
+  expect(asked).toMatchObject([{ command: "look_up_sources" }]);
+});

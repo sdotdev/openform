@@ -157,10 +157,13 @@ export function serve(host: Host): (message: ToTwin) => void {
       case "save":
         host.send({ say: "saved", simulation: twin.save(message.id, message.name), answer: message.answer });
         break;
-      case "fix":
+      case "fix": {
         stop();
-        host.send({ say: "fixes", fixes: findFixes(setup, message.pieces, message.today), answer: message.answer });
+        const { pieces, today, answer } = message;
+        const fixes = findFixes(setup, pieces, today, (text) => host.send({ say: "trying", text, answer }));
+        host.send({ say: "fixes", fixes, answer });
         break;
+      }
       default:
         throw new Error(NOT_FOR_US);
     }

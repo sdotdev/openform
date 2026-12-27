@@ -8,7 +8,7 @@ use std::fmt;
 use std::time::Duration;
 
 use openform_contracts::kinds::{Discipline, ProblemKind};
-use openform_contracts::run::{Cost, Money, Tokens};
+use openform_contracts::run::{Cost, Money, Paid, Tokens};
 use serde::{Deserialize, Serialize};
 
 use crate::budget::Price;
@@ -25,15 +25,6 @@ pub struct Model {
     /// Absent for whatever the provider picks.
     pub name: Option<String>,
     pub paid: Paid,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Paid {
-    /// By the month, or not at all, so that a prompt has no price of its own.
-    Plan,
-    /// Through a key, where every prompt costs money.
-    Key,
 }
 
 impl fmt::Display for Model {

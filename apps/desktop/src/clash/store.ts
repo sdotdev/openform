@@ -9,6 +9,8 @@ export interface FixState {
   /** The two pieces that this is about. */
   pieces: [InstanceId, InstanceId] | undefined;
   looking: boolean;
+  /** What the search does now, and when it began, by the clock of the page. */
+  doing: { text: string; since: number } | undefined;
   found: Fixes | undefined;
   /** Shown in 3D with this change, though nothing is written yet. */
   preview: { fix: Fix; places: Frame["places"] } | undefined;
@@ -27,6 +29,7 @@ export interface Records {
 const nothing: FixState = {
   pieces: undefined,
   looking: false,
+  doing: undefined,
   found: undefined,
   preview: undefined,
   applied: undefined,
@@ -105,7 +108,8 @@ export class FixStore {
     this.#run = simulation.id;
     // Two runs at once would make both slow.
     this.twin.pause();
-    this.#set({ ...nothing, pieces, looking: true });
+    const since = performance.now();
+    this.#set({ ...nothing, pieces, looking: true, doing: { text: "Getting the run ready.", since } });
     try {
       const firmware = await this.twin.supply.firmware(project, simulation);
       const { solids: shapes, closeness } = await this.twin.supply.shapes(project);
@@ -117,11 +121,11 @@ export class FixStore {
         });
         this.#client = client;
         client.open({ project, simulation, firmware, shapes, closeness });
-        client.findFixes(pieces, today()).then(done, failed);
+        client.findFixes(pieces, today(), (text) => mine() && this.#set({ doing: { text, since } })).then(done, failed);
       });
-      if (mine()) this.#set({ looking: false, found });
+      if (mine()) this.#set({ looking: false, doing: undefined, found });
     } catch (error) {
-      if (mine()) this.#set({ looking: false, problem: words(error) });
+      if (mine()) this.#set({ looking: false, doing: undefined, problem: words(error) });
     } finally {
       if (mine()) this.#end();
     }

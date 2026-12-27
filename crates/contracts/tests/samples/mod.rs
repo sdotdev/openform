@@ -1100,6 +1100,57 @@ pub fn requests() -> Vec<Request> {
             project_id: project_id(),
             session_id: session_id(),
         },
+        Command::StartRun {
+            project_id: project_id(),
+            run: Box::new(NewRun {
+                name: "Build the desk arm".into(),
+                models: vec![
+                    ModelsFor {
+                        discipline: None,
+                        models: vec![
+                            WorkModel {
+                                provider: "codex".into(),
+                                model: None,
+                                paid: Paid::Plan,
+                                most_per_prompt: None,
+                            },
+                            WorkModel {
+                                provider: "opencode".into(),
+                                model: Some("some/model".into()),
+                                paid: Paid::Key,
+                                most_per_prompt: Some(dollars(500_000)),
+                            },
+                        ],
+                    },
+                    ModelsFor {
+                        discipline: Some(Discipline::Tester),
+                        models: vec![],
+                    },
+                ],
+                budget: Budget {
+                    money: Some(dollars(5_000_000)),
+                    ..Budget::default()
+                },
+                without_cap: false,
+                at_once: Some(2),
+                allowed: vec![],
+            }),
+        },
+        Command::PauseRun {
+            project_id: project_id(),
+            run_id: id("run-1"),
+        },
+        Command::ResumeRun {
+            project_id: project_id(),
+            run_id: id("run-1"),
+        },
+        Command::StopRun {
+            project_id: project_id(),
+            run_id: id("run-1"),
+        },
+        Command::ReadRun {
+            project_id: project_id(),
+        },
     ]
     .into_iter()
     .zip(1..)
@@ -1207,6 +1258,18 @@ pub fn replies() -> Vec<Reply> {
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),
         Answer::Connections(vec![checked(), unknown()]),
+        Answer::Run(None),
+        Answer::Run(Some(Box::new(RunNow {
+            run_id: id("run-1"),
+            state: RunState::Paused,
+            budget: Budget::default(),
+            used: Used {
+                money: vec![dollars(1_250_000)],
+                tokens: 48_000,
+                prompts: 4,
+                cost_unknown: 1,
+            },
+        }))),
     ];
     let mut results: Vec<CommandResult> = answers
         .into_iter()
@@ -1291,4 +1354,11 @@ pub fn mass_reports() -> Vec<MassReport> {
             },
         },
     ]
+}
+
+fn dollars(millionths: u64) -> Money {
+    Money {
+        millionths,
+        currency: "USD".into(),
+    }
 }

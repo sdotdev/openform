@@ -14,19 +14,13 @@ const screen = [
   /^\.github\/workflows\/cad-browser\.yml$/,
 ];
 
-const everywhere = ["ubuntu-24.04", "windows-latest", "macos-latest"];
-/** GitHub often has no Mac for half an hour, and Rust is what differs there. Main always runs on all three. */
-const withoutMac = everywhere.slice(0, 2);
-
 export function affected(files) {
   const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
-  const rust = code.some((file) => !screen.some((pattern) => pattern.test(file)));
   return {
     // The crew package has browser tests, which are only worth their minutes here.
     packages: files.some((file) => file.startsWith("packages/") || file === "pnpm-lock.yaml"),
     code: code.length > 0,
-    rust,
-    systems: rust ? everywhere : withoutMac,
+    rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
   };
 }
 
@@ -40,7 +34,7 @@ function main() {
             .split("\n")
             .filter(Boolean),
         )
-      : { packages: true, code: true, rust: true, systems: everywhere };
+      : { packages: true, code: true, rust: true };
   const lines = Object.entries(result).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
