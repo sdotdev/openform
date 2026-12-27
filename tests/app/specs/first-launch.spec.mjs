@@ -1,0 +1,70 @@
+// The first thing a newcomer can do: one click opens the example, and the run, the
+// clash and the fix work. No account is connected, and on Linux there is no network at
+// all (run.mjs).
+import { readdirSync } from "node:fs";
+import { connect } from "node:net";
+import { join } from "node:path";
+import { button, onDisk, ready } from "../page.mjs";
+import { projectsFolder as home } from "../running.mjs";
+
+const run = () => $("#panel-run");
+const says = (text, wait) => expect(run()).toHaveText(expect.stringContaining(text), { wait });
+
+/** Whether anything outside this computer can be reached. */
+const reachable = () =>
+  new Promise((resolve) => {
+    const socket = connect({ host: "1.1.1.1", port: 443, timeout: 3000 });
+    const over = (is) => () => {
+      socket.destroy();
+      resolve(is);
+    };
+    socket.once("connect", over(true)).once("error", over(false)).once("timeout", over(false));
+  });
+
+describe("the first launch", () => {
+  before(async () => {
+    if (process.env.OPENFORM_E2E_OFFLINE) expect(await reachable()).toBe(false);
+    await ready();
+  });
+
+  it("opens the desk arm with one click, as a copy of the user's own", async () => {
+    await button("Open the desk arm").click();
+    await $('[role="tab"][aria-label="Model"]').waitForExist();
+    await expect($("h1")).toHaveText("Desk arm");
+    expect(readdirSync(home())).toEqual(["Desk arm"]);
+  });
+
+  it("finds in a run that the arm hits the lid", async function () {
+    this.timeout(150_000);
+    await $('[role="tab"][aria-label="Model"]').click();
+    await expect($("#panel-view3d canvas")).toBeDisplayed();
+    await button("Start").click();
+    await says("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", 60_000);
+    await says("Result saved as version 1,", 60_000);
+  });
+
+  it("finds a fix, and the next run is clean", async function () {
+    this.timeout(400_000);
+    await $('button[aria-label="Find a fix: Arm and Lid"]').click();
+    const higher = 'Change "Height above the base" of Lid from 60 mm to 107.5 mm.';
+    const apply = $(`button[aria-label='Apply and run again: ${higher}']`);
+    await apply.waitForExist({ timeout: 240_000, timeoutMsg: "no higher lid was found" });
+    await apply.click();
+    await expect($('[aria-label="Applied change"]')).toHaveText(
+      expect.stringContaining("The new run found no contact between the two."),
+      { wait: 90_000 },
+    );
+    await says("Result saved as version 2,", 30_000);
+  });
+
+  it("makes another copy the next time, and leaves the changed one alone", async () => {
+    const changed = onDisk(join(home(), "Desk arm"), "cad/Lid/source.json");
+    expect(JSON.parse(changed).sizes).toEqual({ height: 107.5 });
+    await button("Close project").click();
+    await button("Open the desk arm").click();
+    await expect($("h1")).toHaveText("Desk arm 2");
+    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2"]);
+    expect(onDisk(join(home(), "Desk arm"), "cad/Lid/source.json")).toBe(changed);
+    expect(JSON.parse(onDisk(join(home(), "Desk arm 2"), "cad/Lid/source.json")).sizes).toBeUndefined();
+  });
+});

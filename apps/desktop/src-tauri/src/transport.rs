@@ -48,7 +48,11 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
 /// made with the first project.
 #[tauri::command]
 pub fn projects_folder(app: AppHandle) -> Result<String, String> {
-    let base = app.path().home_dir().map_err(|error| error.to_string())?;
+    #[cfg(not(any(feature = "smoke", feature = "e2e")))]
+    let base = app.path().home_dir();
+    #[cfg(any(feature = "smoke", feature = "e2e"))]
+    let base = crate::test_data::home_folder(&app);
+    let base = base.map_err(|error| error.to_string())?;
     Ok(base.join("openform").display().to_string())
 }
 

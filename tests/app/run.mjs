@@ -2,8 +2,10 @@
 //
 //   pnpm --filter @openform/app-tests e2e
 //
+// More words are for WebdriverIO, such as --spec first-launch.
 // OPENFORM_E2E_NO_BUILD=1 reuses the last build. After a failure, results/ holds
 // a screenshot, the page, what the app printed and WebdriverIO's logs.
+import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { release } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -24,11 +26,32 @@ if (!process.env.OPENFORM_E2E_NO_BUILD) {
   ]);
 }
 rmSync(fileURLToPath(new URL("./results/", import.meta.url)), { recursive: true, force: true });
-const headless = process.platform === "linux" && !process.env.DISPLAY;
-const wdio = "pnpm --filter @openform/app-tests exec wdio run wdio.conf.mjs";
-// With no desktop, GTK can wait half a minute at every start of the app for a
-// desktop service that never answers. With no session bus there is none to ask.
-runAll(
-  [headless ? `xvfb-run -a ${wdio}` : wdio],
-  headless ? { DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" } : {},
-);
+const linux = process.platform === "linux";
+
+/**
+ * The command in a network that only has this computer in it, so that whatever works
+ * in these tests works offline. It takes an administrator to make one, so without the
+ * right to be one the tests run as they are. The other systems have no such switch.
+ */
+function offline(command) {
+  const [user, group] = [process.getuid(), process.getgid()];
+  if (user === 0) return `unshare --net sh -c 'ip link set lo up && exec ${command}'`;
+  if (spawnSync("sudo", ["-n", "true"]).status !== 0) {
+    if (process.env.CI) throw new Error("the app tests cannot switch the network off here");
+    console.log("The network stays on, because that takes sudo without a password.");
+    return undefined;
+  }
+  const again = `setpriv --reuid=${user} --regid=${group} --init-groups ${command}`;
+  return `sudo -n -E env "PATH=$PATH" "HOME=$HOME" unshare --net sh -c 'ip link set lo up && exec ${again}'`;
+}
+
+const headless = linux && !process.env.DISPLAY;
+const wdio = ["pnpm --filter @openform/app-tests exec wdio run wdio.conf.mjs", ...process.argv.slice(2)].join(" ");
+const command = headless ? `xvfb-run -a ${wdio}` : wdio;
+const alone = linux ? offline(command) : undefined;
+runAll([alone ?? command], {
+  ...(alone && { OPENFORM_E2E_OFFLINE: "1" }),
+  // With no desktop, GTK can wait half a minute at every start of the app for a
+  // desktop service that never answers. With no session bus there is none to ask.
+  ...(headless && { DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" }),
+});
