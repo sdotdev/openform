@@ -1,22 +1,65 @@
 // What the twin needs that is not in a record: built firmware and the solids of
-// parts. The core cannot read either from a project folder yet (package 2.7), so
-// the app has none. The browser tests put their own file in this one's place.
-import type { InstanceId, Project, Simulation } from "@openform/contracts";
-import type { Shapes } from "@openform/twin";
+// parts. The core reads both from the project folder. The browser tests stand in
+// for the core, not for this file.
+import type { CommandError, InstanceId, PartId, Project, Simulation } from "@openform/contracts";
+import type { Closeness, Shapes } from "@openform/twin";
+import type { Ask } from "../session";
 
-export interface TwinSupply {
-  /** False while the core cannot supply firmware. Then there is no Run panel. */
-  readonly runs: boolean;
-  /** The text of each board's `.hex` file. Throws with words for the user. */
-  firmware(project: Project, simulation: Simulation): Promise<Record<InstanceId, string>>;
+export interface Read {
   /** The solids of each part that has any. */
-  shapes(project: Project): Promise<Shapes>;
+  solids: Shapes;
+  /** How far those solids are from the real part, where the file says. */
+  closeness: Record<PartId, Closeness>;
+  /** Why a part's shape could not be read, in the core's words. */
+  failed: Record<PartId, string>;
 }
 
-export const supply: TwinSupply = {
-  runs: false,
-  firmware: async () => {
-    throw new Error("openform cannot read firmware files yet, so nothing can run.");
-  },
-  shapes: async () => ({}),
-};
+export interface TwinSupply {
+  /** The text of each board's `.hex` file. Throws with words for the user. */
+  firmware(project: Project, simulation: Simulation): Promise<Record<InstanceId, string>>;
+  shapes(project: Project): Promise<Read>;
+}
+
+const strange = "openform gave an answer that this screen does not understand. Restart openform.";
+const said = (error: CommandError) => new Error(`${error.message} ${error.next_step}`);
+
+export function coreSupply(ask: Ask): TwinSupply {
+  return {
+    async firmware(project, simulation) {
+      const read = simulation.boards.map(async ({ instance_id, firmware }) => {
+        const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);
+        const version = artifact?.versions.find((v) => v.version === firmware.version);
+        const file = version?.files.find((f) => f.path.endsWith(".hex"));
+        if (!file)
+          throw new Error(
+            `The firmware "${artifact?.name ?? firmware.artifact_id}" has no .hex file in version ${firmware.version}. Build it again.`,
+          );
+        const reply = await ask({
+          command: "read_result",
+          args: { project_id: project.manifest.id, result: firmware, path: file.path },
+        });
+        if (reply.result === "failed") throw said(reply.error);
+        if (reply.answer.answer !== "file") throw new Error(strange);
+        const { as, content } = reply.answer.value;
+        return [instance_id, as === "text" ? content : atob(content)] as const;
+      });
+      return Object.fromEntries(await Promise.all(read));
+    },
+    async shapes(project) {
+      const reply = await ask({ command: "read_shapes", args: { project_id: project.manifest.id } });
+      if (reply.result === "failed") throw said(reply.error);
+      if (reply.answer.answer !== "shapes") throw new Error(strange);
+      const out: Read = { solids: {}, closeness: {}, failed: {} };
+      for (const { part_id, shape } of reply.answer.value) {
+        if (shape.read === "failed") {
+          out.failed[part_id] = shape.why;
+          continue;
+        }
+        out.solids[part_id] = shape.solids;
+        const { past_mm, mesh_mm } = shape;
+        if (past_mm !== undefined && mesh_mm !== undefined) out.closeness[part_id] = { past_mm, mesh_mm };
+      }
+      return out;
+    },
+  };
+}

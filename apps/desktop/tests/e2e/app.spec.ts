@@ -297,3 +297,74 @@ test("each stage shows only its own panels, and is remembered", async ({ page })
   await expect(stages.getByRole("button", { name: "Build" })).toHaveAttribute("aria-current", "step");
   await accessible(page);
 });
+
+test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {
+  await start(page, { events: "live" });
+  await create(page);
+  await command(page, "Show Agents");
+  let sequence = 0;
+  const tell = (agent: string, kind: string, payload: object) =>
+    page.evaluate(
+      ({ agent, kind, payload, sequence }) => {
+        const w = window as unknown as {
+          fake: { tell: (batch: unknown) => void };
+          sent: { command: string; args?: { stream?: { project_id: string } } }[];
+        };
+        const project = w.sent.find((s) => s.command === "read_events")?.args?.stream?.project_id;
+        const event = { event_id: `ev-${sequence}`, sequence, timestamp: new Date().toISOString(), source: "test" };
+        const ids = {
+          schema_version: 1,
+          project_id: project,
+          session_id: "ses-1",
+          turn_id: "t1",
+          run_id: "run-1",
+          agent_id: agent,
+        };
+        const stream = { stream: "project", project_id: project };
+        w.fake.tell({ stream, events: [{ ...event, ...ids, kind, payload }], previews: [], head: sequence });
+      },
+      { agent, kind, payload, sequence: ++sequence },
+    );
+  for (const name of ["Ann", "Bo"]) {
+    await tell(name, "agent.joined", { name, discipline: "firmware", tier: "discipline", provider: "Codex" });
+  }
+  const list = page.getByRole("region", { name: "Agent list" });
+  const rows = list.locator("tbody tr");
+  await expect(rows).toContainText(["Ann", "Bo"]);
+  await list.getByRole("button", { name: /Ann/ }).hover();
+  await tell("Bo", "approval.requested", {
+    approval_id: "q",
+    asked_by: "agent",
+    title: "Run it?",
+    details: { reason: "It costs money", raw: null },
+    choices: ["refuse"],
+  });
+  await expect(list.getByRole("status")).toHaveText("1 waits for you");
+  await expect(rows).toContainText(["Ann", "Bo"]);
+  // Two who join while it is held keep their places too, when the second then waits.
+  for (const name of ["Cy", "Di"]) {
+    await tell(name, "agent.joined", { name, discipline: "firmware", tier: "discipline", provider: "Codex" });
+  }
+  await expect(rows).toContainText(["Ann", "Bo", "Cy", "Di"]);
+  await tell("Di", "approval.requested", {
+    approval_id: "r",
+    asked_by: "agent",
+    title: "Run that?",
+    details: { reason: "It costs money", raw: null },
+    choices: ["refuse"],
+  });
+  await expect(list.getByRole("status")).toHaveText("2 wait for you");
+  await expect(rows).toContainText(["Ann", "Bo", "Cy", "Di"]);
+  await page.mouse.move(0, 0);
+  await expect(rows).toContainText(["Bo", "Di", "Ann", "Cy"]);
+});
+
+test("an empty panel offers the way to Plan", async ({ page }) => {
+  await start(page, { events: "live" });
+  await create(page);
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await command(page, "Show Agents");
+  await page.locator("#panel-agents").getByRole("button", { name: "Go to Plan" }).press("Enter");
+  await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#panel-brief")).toBeFocused();
+});

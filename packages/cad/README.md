@@ -67,7 +67,7 @@ function main(cad, { width, holes }) {
 - **`main`** returns a shape, or a list of `{ shape, name, colour }`.
 - **`cad`** has the drawing and solid functions of [replicad](https://replicad.xyz), as listed at the top of `src/code.ts`. Filters are written as `(e) => e.inDirection("Z")`. Text, fonts and files are left out.
 - **The same code and sizes always give the same file**, so there is no date and no chance in it.
-- **Mistakes come back with their line**, so that an agent can mend them.
+- **Mistakes come back with their line**, so that an agent can mend them. A shape with no thickness, or with nothing left of it, is a mistake too.
 
 The code is taken for hostile. It runs in a JavaScript engine of its own, with no network, no files and no page, for 5 seconds at most and in 64 MB. [Decision 0018](../../docs/decisions/0018-parts-made-by-code.md) says why.
 

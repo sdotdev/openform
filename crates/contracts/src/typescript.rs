@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use ts_rs::{Config, TS, TypeVisitor};
 
+use crate::artifact::Solids;
 use crate::command::{Command, Reply, Request, TIME_LIMITS_MS};
 use crate::event::{EVENT_SCHEMA_VERSION, Event};
 use crate::kinds::Body;
@@ -45,6 +46,8 @@ pub fn generate() -> String {
     found.visit::<Property>();
     found.visit::<Reading>();
     found.visit::<MassReport>();
+    // What a shape file holds.
+    found.visit::<Solids>();
     // Saved with the events, and shown on the board.
     found.visit::<Attempt>();
     found.visit::<Lease>();

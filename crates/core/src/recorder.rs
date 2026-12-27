@@ -120,14 +120,7 @@ impl Recorder {
             untold: vec![],
             failure: None,
         };
-        match mode {
-            Mode::Write => recorder.changed(histories, now, vec![]),
-            // The window that may write records it.
-            Mode::Read => {
-                let opened = recorder.stream(histories).map(drop);
-                recorder.heed(opened);
-            }
-        }
+        recorder.changed(histories, now, vec![]);
         recorder
     }
 
@@ -191,6 +184,10 @@ impl Recorder {
         by_user: Vec<RecordChange>,
     ) {
         let stream = self.stream(histories);
+        if self.mode == Mode::Read {
+            // The window that may write records it.
+            return self.heed(stream.map(drop));
+        }
         if stream.is_ok() {
             self.known.take(&by_user);
             let outside = self.known.replace(now);

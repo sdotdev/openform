@@ -20,6 +20,6 @@ mod wanted;
 
 pub use agent::{Agent, Sandbox};
 pub use folder::{Folder, FolderError};
-pub use gate::{BadAnswer, Gate, History, NotAllowed, Permit, Refused};
+pub use gate::{Asking, BadAnswer, Gate, History, NotAllowed, Permit, Refused};
 pub use secret::{Keychain, KeychainError, Memory, Secret, System, hide};
 pub use wanted::Wanted;

@@ -1,0 +1,82 @@
+//! Connects openform to AI agent programs: Codex through its app-server, and
+//! others through the Agent Client Protocol (ACP).
+//!
+//! - An [`Adapter`] turns one program's messages into openform's events, and
+//!   openform's wishes into its messages. It holds no processes, files or clocks,
+//!   so a recording can stand in for a program.
+//! - A [`Connection`] starts the program, joins it to its adapter, and keeps the
+//!   deadlines. One program holds one session, so that ending a program that
+//!   ignores Stop never ends another agent's work.
+//!
+//! The rules and reasons are in `docs/decisions/0011-agent-connections.md`.
+
+mod acp;
+mod codex;
+mod connection;
+mod limits;
+mod provider;
+mod rpc;
+mod turn;
+
+use openform_contracts::kinds::{Body, Problem};
+use openform_contracts::stream::PreviewOf;
+use openform_contracts::{command::CommandError, event::ProviderKey};
+use serde_json::Value as Json;
+
+pub use connection::{Connection, Limits, Record, Start};
+pub use provider::{Asks, Provider};
+pub use turn::Turn;
+
+/// What an adapter wants done, in this order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Output {
+    /// To the program, as one line. Whatever comes before it must be saved first.
+    Send(Json),
+    Event(Body, Option<ProviderKey>),
+    /// A piece of text on its way.
+    Text {
+        of: PreviewOf,
+        block: String,
+        text: String,
+    },
+    /// The session can take prompts. `session` is the program's own name for it.
+    Ready {
+        session: String,
+        resumed: bool,
+        model: Option<String>,
+    },
+    /// The program cannot be used. It is ended.
+    Unusable(Problem),
+    /// The program did something it had to ask for. It is ended before anything
+    /// else happens, and not started again.
+    EndProgram(Problem),
+    /// The program went on after it said that it had stopped.
+    StillBusy,
+}
+
+/// How a session starts.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Open {
+    /// The folder the agent works in.
+    pub folder: String,
+    pub model: Option<String>,
+    /// The program's own name of an earlier session to go on with.
+    pub resume: Option<String>,
+}
+
+/// Translates between one kind of program and openform. It never touches a
+/// process, a clock or a file.
+pub trait Adapter: Send {
+    /// The first message, before anything else.
+    fn connect(&mut self) -> Vec<Output>;
+    /// Says no when a prompt cannot be sent now, before anything is recorded.
+    fn can_prompt(&self) -> Result<(), CommandError>;
+    fn prompt(&mut self, text: &str) -> Vec<Output>;
+    /// Stops the turn. Every open question is withdrawn first, so that nothing
+    /// can be allowed after it.
+    fn stop(&mut self) -> Vec<Output>;
+    /// Takes one line that the program wrote.
+    fn receive(&mut self, line: &[u8]) -> Vec<Output>;
+    /// The turn's bookkeeping, which works the same for every program.
+    fn turn(&mut self) -> &mut Turn;
+}

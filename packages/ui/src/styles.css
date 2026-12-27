@@ -100,6 +100,25 @@ body {
   box-shadow: none;
 }
 
+/* Progress as a measured line, in the drawing's ink and not the system's colour. */
+progress {
+  appearance: none;
+  width: 12rem;
+  height: 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: transparent;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  background: var(--ink);
+}
+progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
 /* One visible focus ring everywhere. Unlayered so component classes cannot remove it. */
 :focus-visible {
   outline: 2px solid var(--ring) !important;

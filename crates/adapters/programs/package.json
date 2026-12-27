@@ -1,0 +1,10 @@
+{
+  "name": "openform-agent-programs",
+  "private": true,
+  "description": "Pins the unmodified programs that the tests drive. They are downloaded, never committed.",
+  "dependencies": {
+    "@openai/codex": "0.180.0",
+    "@vscode/ripgrep": "1.18.0",
+    "opencode-ai": "1.19.6"
+  }
+}

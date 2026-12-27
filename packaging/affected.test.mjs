@@ -7,7 +7,7 @@ const withoutMac = ["ubuntu-24.04", "windows-latest"];
 
 test("documents and trials run nothing", () => {
   const files = ["docs/build-plan.md", "trials/0.1/x.rs", "README.md", "LICENSE", ".github/workflows/trial-0.7.yml"];
-  assert.deepEqual(affected(files), { code: false, rust: false, systems: withoutMac });
+  assert.deepEqual(affected(files), { packages: false, code: false, rust: false, systems: withoutMac });
 });
 
 test("a change to the screen alone leaves the Rust tests and the Mac out", () => {
@@ -18,7 +18,7 @@ test("a change to the screen alone leaves the Rust tests and the Mac out", () =>
     "packages/ui/button.tsx",
     "docs/README.md",
   ];
-  assert.deepEqual(affected(files), { code: true, rust: false, systems: withoutMac });
+  assert.deepEqual(affected(files), { packages: true, code: true, rust: false, systems: withoutMac });
 });
 
 test("Rust, lockfiles, fixtures and workflows run everything", () => {
@@ -32,10 +32,14 @@ test("Rust, lockfiles, fixtures and workflows run everything", () => {
     "pnpm-lock.yaml",
     ".github/workflows/check.yml",
   ]) {
-    assert.deepEqual(affected([file]), { code: true, rust: true, systems: everywhere }, file);
+    assert.deepEqual(
+      affected([file]),
+      { packages: file === "pnpm-lock.yaml", code: true, rust: true, systems: everywhere },
+      file,
+    );
   }
 });
 
 test("a path nobody listed counts as affecting everything", () => {
-  assert.deepEqual(affected(["something/new.txt"]), { code: true, rust: true, systems: everywhere });
+  assert.deepEqual(affected(["something/new.txt"]), { packages: false, code: true, rust: true, systems: everywhere });
 });

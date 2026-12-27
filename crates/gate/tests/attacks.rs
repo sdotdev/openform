@@ -12,7 +12,9 @@ use common::{Desk, Done, in_run, link_folder, part as program_part, unlink_folde
 use openform_contracts::event::Context;
 use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
-use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted};
+use openform_gate::{
+    Agent, Asking, BadAnswer, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted,
+};
 use openform_processes::Environment;
 
 /// Not a test by itself.
@@ -380,6 +382,21 @@ fn a_second_stop_does_not_wait() {
     });
 }
 
+/// Also when it is reached by another name.
+#[cfg(unix)]
+#[test]
+fn the_whole_disk_is_not_given_out() {
+    let desk = Desk::new();
+    let way = desk.path("way");
+    std::os::unix::fs::symlink("/", &way).unwrap();
+    for name in [std::path::Path::new("/"), &way] {
+        let wanted = Wanted::write("Save", &[name]);
+        let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+        let why = refused.unwrap_err().to_string();
+        assert!(why.contains("whole disk"), "{why}");
+    }
+}
+
 /// The name leads to one folder when it is asked about, and to another a moment
 /// later. What is shown has to be what is held.
 #[cfg(unix)]
@@ -407,16 +424,22 @@ fn a_folder_is_swapped_while_it_is_asked_about() {
         let begun = std::time::Instant::now();
         while begun.elapsed().as_millis() < 1500 {
             let wanted = Wanted::write("Save", &[&way]);
-            // Before the link is there for the first time.
+            // Before the link is there for the first time. Linux seems to clear a short link
+            // when it is replaced, and whoever reads it then can also end up at `/`,
+            // which is refused, or in the folder that the link is in.
             let Ok(permit) = desk.ask(&Context::default(), wanted, Decision::AllowOnce) else {
                 continue;
             };
             let access = desk.last_question().details.extra_access.unwrap();
             permit.folders()[0].write(&path("file"), b"x").unwrap();
-            let name = access[0].rsplit('/').next().unwrap().to_owned();
-            // Fails when it was written in the other one.
-            fs::remove_file(desk.path(&name).join("file")).unwrap();
-            seen.insert(name);
+            let shown = std::path::PathBuf::from(&access[0][access[0].find('/').unwrap()..]);
+            // Fails when it was written in another one than the user was shown.
+            fs::remove_file(shown.join("file")).unwrap();
+            seen.extend(
+                [&one, &two]
+                    .into_iter()
+                    .find(|f| shown.ends_with(f.file_name().unwrap())),
+            );
         }
     });
     assert_eq!(seen.len(), 2, "the link never moved: {seen:?}");
@@ -867,6 +890,64 @@ fn an_answer_is_used_again() {
     let _ = desk.ask(&context, wanted(), Decision::AllowOnce).unwrap();
     let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
     assert_eq!(refused, Refused::ByTheUser);
+}
+
+/// The session was closed, but its question was not, or its yes still works.
+#[test]
+fn a_question_that_was_taken_back() {
+    let desk = Desk::new();
+    let context = Context::default();
+    let agent = Agent {
+        name: "Example".into(),
+        program: desk.program(),
+        sandbox: Sandbox::None,
+        asks_first: false,
+    };
+    let ask = |asking: &Asking| desk.gate.ask_agent(&context, &agent, "Again", asking);
+    // While it is open.
+    let asking = Asking::default();
+    std::thread::scope(|scope| {
+        let _end = desk.until_a_panic();
+        let waiting = scope.spawn(|| ask(&asking));
+        let question = desk.next_question();
+        assert_eq!(question.details.reason.as_deref(), Some("Again"));
+        desk.gate.withdraw(&asking);
+        assert_eq!(waiting.join().unwrap().unwrap_err(), Refused::Withdrawn);
+        let late = desk
+            .gate
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap_err();
+        assert_eq!(late, BadAnswer::NotWaiting);
+    });
+    assert_eq!(desk.closed(), [(ApprovalOutcome::Withdrawn, None)]);
+    // Before it was asked.
+    assert_eq!(ask(&asking).unwrap_err(), Refused::Withdrawn);
+    assert_eq!(desk.closed().len(), 1);
+    // After the yes, and while the yes is being saved.
+    for late in [false, true] {
+        let asking = Asking::default();
+        let permit = std::thread::scope(|scope| {
+            let _end = desk.until_a_panic();
+            let waiting = scope.spawn(|| ask(&asking));
+            let question = desk.next_question();
+            if late {
+                let (gate, asking) = (desk.gate.clone(), asking.clone());
+                let back = Box::new(move || gate.withdraw(&asking));
+                *desk.log.meanwhile.lock().unwrap() = Some(back);
+            }
+            let yes = Decision::AllowOnce;
+            desk.gate.answer(&question.approval_id, yes).unwrap();
+            waiting.join().unwrap()
+        });
+        if late {
+            assert_eq!(permit.unwrap_err(), Refused::Withdrawn);
+            continue;
+        }
+        desk.gate.withdraw(&asking);
+        let started = permit.unwrap().start(&desk.launcher(), &agent.program);
+        assert!(matches!(started.err().unwrap(), NotAllowed::Over(_)));
+    }
+    assert!(!desk.ran());
 }
 
 /// It had a sandbox when the user said yes, and has none now.

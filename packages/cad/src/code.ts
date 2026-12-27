@@ -34,6 +34,9 @@ const LIMITS = {
   bodies: 1000,
 };
 
+/** In mm. The engine takes places closer than a hundredth of this for the same. */
+const THINNEST = 1e-5;
+
 const words = (text: string) => text.trim().split(/\s+/);
 
 export const FUNCTIONS = words(`
@@ -68,6 +71,8 @@ export class Bench {
   #calls = 0;
   /** How long the CAD engine has worked. */
   busy_ms = 0;
+  /** Whether the CAD engine ran into a fault from which it does not recover. */
+  broken = false;
 
   constructor(engine: Engine) {
     this.#engine = engine;
@@ -107,12 +112,29 @@ export class Bench {
     if (typeof method !== "function") throw new Refused(`There is no \`${name}\` here.`);
     const values = given.map((v) => this.#unpack(v as Packed));
     try {
-      return method.apply(target, values);
+      return this.#solid(method.apply(target, values));
     } catch (error) {
+      if (isFault(error)) this.broken = true;
       if (this.#engine.full()) throw new Refused("The CAD engine is out of memory.");
-      if (error instanceof Refused) throw error;
-      throw new Refused(`\`${name}\` did not work here: ${why(error)}`);
+      throw new Refused(`\`${name}\` did not work here: ${error instanceof Refused ? error.message : why(error)}`);
     }
+  }
+
+  /** Refuses a shape with nothing in it. The engine makes them, and then fails or never ends when it has to measure one. */
+  #solid(made: unknown): unknown {
+    if (this.#kindOf(made) !== "shape") return made;
+    let sides: number[] = [];
+    try {
+      const { width, height, depth } = (made as Shape3D).boundingBox;
+      sides = [width, height, depth];
+    } catch (error) {
+      if (isFault(error)) throw error;
+    }
+    if (!sides.length) throw new Refused("nothing solid is left of the shape.");
+    if (!sides.every((side) => side >= THINNEST)) {
+      throw new Refused("the shape has no thickness. Give each side, radius and height a size above 0.");
+    }
+    return made;
   }
 
   #kindOf(value: unknown): keyof typeof KINDS | undefined {
@@ -185,9 +207,12 @@ export class Bench {
   }
 }
 
+/** The engine stopped halfway, and not by throwing an error of its own. After that it may give wrong shapes, or none. */
+const isFault = (error: unknown): boolean => error instanceof WebAssembly.RuntimeError || error instanceof RangeError;
+
 /** The engine throws numbers and objects of its own, which say nothing to people. */
 function why(error: unknown): string {
-  const text = error instanceof Error ? error.message : "";
+  const text = error instanceof Error && !isFault(error) ? error.message : "";
   return /^[\x20-\x7e]{3,200}$/.test(text)
     ? text
     : "the CAD engine cannot make this shape. A radius may be too large, or two shapes may not meet.";
@@ -210,10 +235,30 @@ export async function build(
   runtime.setInterruptHandler(() => performance.now() - start - bench.busy_ms > LIMITS.seconds * 1000);
   // The same code has to give the same part, so it cannot know the time.
   const box = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
-  const [listed, shapes] = run(box, bench, code, sizes);
-  const step = await exportStep(engine, shapes, date);
-  return { sizes: listed, step, opened: openStep(engine, step, undefined) };
+  let made: [Size[], Shaped[]];
+  try {
+    made = run(box, bench, code, sizes);
+  } catch (error) {
+    if (engine.full()) throw error;
+    // If the box itself gave up, that is the code's doing, and the CAD engine knows nothing of it.
+    throw new Refused(error instanceof Refused ? error.message : NESTED, bench.broken);
+  }
+  // The code may have caught the error and gone on.
+  if (bench.broken) throw new Refused(FAULT, true);
+  const [listed, shapes] = made;
+  try {
+    const step = await exportStep(engine, shapes, date);
+    return { sizes: listed, step, opened: openStep(engine, step, undefined) };
+  } catch (error) {
+    if (engine.full()) throw error;
+    throw new Refused(FAULT, !(error instanceof Refused));
+  }
 }
+
+const FAULT =
+  "The CAD engine could not finish the part that this code describes. Try simpler shapes, or build it up one step at a time.";
+const NESTED =
+  "The code of this part was too much to run. It may hold lists or brackets that are nested thousands deep.";
 
 interface Shaped {
   shape: Shape3D;
@@ -249,20 +294,24 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
     }
     return {
       shape: bench.shape(ref),
-      // The engine misreads some texts with a straight quote in them, though it writes them well.
-      name:
-        (typeof name === "string" &&
-          name
-            .replace(/\p{Cc}/gu, " ")
-            .replace(/'/g, "’")
-            .trim()
-            .slice(0, 100)) ||
-        `Part ${at + 1}`,
+      name: (typeof name === "string" && plain(name).slice(0, 100)) || `Part ${at + 1}`,
       ...(colour !== undefined && { colour }),
     };
   });
   return [sizes, shapes];
 }
+
+/**
+ * A text that people will read, without what hides or turns text. The engine
+ * misreads some straight quotes, and a STEP file has codes that begin with a backslash.
+ */
+const plain = (text: string) =>
+  text
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/[\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, "")
+    .replace(/'/g, "’")
+    .replace(/\\/g, "/")
+    .trim();
 
 type Result = ReturnType<QuickJSContext["evalCode"]>;
 
@@ -274,7 +323,9 @@ function checked(box: QuickJSContext, result: Result): QuickJSHandle {
     string,
     unknown
   >;
-  const said = String(message ?? "").slice(0, 500);
+  // The code may throw anything, also things that fail when they are made into a text.
+  const read = (value: unknown) => (["string", "number"].includes(typeof value) ? String(value) : "");
+  const said = read(message).slice(0, 500);
   if (said === "interrupted") {
     throw new Refused(
       `The code of this part ran for more than ${LIMITS.seconds} seconds and was stopped. It may never end.`,
@@ -282,8 +333,8 @@ function checked(box: QuickJSContext, result: Result): QuickJSHandle {
   }
   if (said === "out of memory")
     throw new Refused(`The code of this part needs more than ${LIMITS.memory_mb} MB of memory.`);
-  const [, line] = /part\.js:(\d+)/.exec(String(stack ?? "")) ?? [];
-  const kind = name && name !== "Error" ? `${String(name).slice(0, 40)}: ` : "";
+  const [, line] = /part\.js:(\d+)/.exec(read(stack)) ?? [];
+  const kind = read(name) && name !== "Error" ? `${read(name).slice(0, 40)}: ` : "";
   throw new Refused(
     `The code of this part has an error${line ? ` in line ${line}` : ""}: ${kind}${said || "it gave no reason."}`,
   );
@@ -303,10 +354,10 @@ function readSizes(listed: unknown, given: Record<string, number>): Size[] {
     if (!real(value) || !real(min) || !real(max) || !(min <= value && value <= max)) {
       throw new Refused(`The size "${id}" needs a value, a min and a max, with the value between them.`);
     }
-    if (typeof label !== "string" || !label || label.length > 100)
+    if (typeof label !== "string" || !plain(label) || label.length > 100)
       throw new Refused(`The label of "${id}" is not possible.`);
     if (!["mm", "deg", "count"].includes(unit)) throw new Refused(`The unit of "${id}" has to be mm, deg or count.`);
-    return { id, label, value, min, max, unit };
+    return { id, label: plain(label), value, min, max, unit };
   });
   for (const [id, value] of Object.entries(given)) {
     const size = sizes.find((s) => s.id === id);
