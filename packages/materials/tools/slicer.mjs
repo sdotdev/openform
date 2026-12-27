@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import initManifold from "manifold-3d";
-import { knownShapes, printShapes, settings } from "../tests/print-shapes.mjs";
+import { knownSettings, knownShapes, printShapes, settings } from "../tests/print-shapes.mjs";
 
 const [set, only] = process.argv.slice(2);
 const wasm = await initManifold();
@@ -63,7 +63,7 @@ for (const [shape, solid] of Object.entries(shapes)) {
   const bytes = stl(solid);
   const path = join(folder, "shape.stl");
   writeFileSync(path, bytes);
-  for (const [name, chosen] of Object.entries(settings)) {
+  for (const [name, chosen] of Object.entries(set === "known" ? { ...settings, ...knownSettings } : settings)) {
     const row = { set, shape, settings: name, volume_mm3: Math.round(solid.volume()), grams: slice(path, chosen) };
     saved.rows = saved.rows.filter((r) => !(r.shape === shape && r.settings === name));
     saved.rows.push({ ...row, stl_sha256: createHash("sha256").update(bytes).digest("hex").slice(0, 16) });

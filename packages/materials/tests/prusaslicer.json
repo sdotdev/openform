@@ -1,0 +1,285 @@
+{
+ "about": "Grams of filament at 1 g/cm3, as PrusaSlicer 2.7.2 reports them, with a 0.4 mm nozzle, grid infill and its other settings left alone. A slicer's figures, not weighed prints. Made by tools/slicer.mjs.",
+ "rows": [
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "everyday",
+   "volume_mm3": 13938,
+   "grams": 4.6,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "strong",
+   "volume_mm3": 13938,
+   "grams": 8.39,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "light",
+   "volume_mm3": 13938,
+   "grams": 3.74,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "shell",
+   "volume_mm3": 13938,
+   "grams": 2.58,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "half",
+   "volume_mm3": 13938,
+   "grams": 8.52,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "full",
+   "volume_mm3": 13938,
+   "grams": 14.01,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "dome",
+   "settings": "thin",
+   "volume_mm3": 13938,
+   "grams": 4.61,
+   "stl_sha256": "6279886f4a3107a2"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "everyday",
+   "volume_mm3": 58583,
+   "grams": 42.81,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "strong",
+   "volume_mm3": 58583,
+   "grams": 54.64,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "light",
+   "volume_mm3": 58583,
+   "grams": 40.43,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "shell",
+   "volume_mm3": 58583,
+   "grams": 33.43,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "half",
+   "volume_mm3": 58583,
+   "grams": 49.93,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "full",
+   "volume_mm3": 58583,
+   "grams": 60.65,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "base",
+   "settings": "thin",
+   "volume_mm3": 58583,
+   "grams": 31.97,
+   "stl_sha256": "ffdb4be1665543fb"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "everyday",
+   "volume_mm3": 19829,
+   "grams": 14.72,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "strong",
+   "volume_mm3": 19829,
+   "grams": 16.84,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "light",
+   "volume_mm3": 19829,
+   "grams": 14.26,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "shell",
+   "volume_mm3": 19829,
+   "grams": 13.67,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "half",
+   "volume_mm3": 19829,
+   "grams": 17.03,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "full",
+   "volume_mm3": 19829,
+   "grams": 19.86,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "lid",
+   "settings": "thin",
+   "volume_mm3": 19829,
+   "grams": 10.28,
+   "stl_sha256": "1404743a240d90dd"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "everyday",
+   "volume_mm3": 21485,
+   "grams": 9.26,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "strong",
+   "volume_mm3": 21485,
+   "grams": 14.18,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "light",
+   "volume_mm3": 21485,
+   "grams": 8.1,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "shell",
+   "volume_mm3": 21485,
+   "grams": 6.73,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "half",
+   "volume_mm3": 21485,
+   "grams": 14.28,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "full",
+   "volume_mm3": 21485,
+   "grams": 21.64,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "arm",
+   "settings": "thin",
+   "volume_mm3": 21485,
+   "grams": 8.02,
+   "stl_sha256": "2e39f6dda8e1b8f8"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "everyday",
+   "volume_mm3": 12002,
+   "grams": 8.75,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "strong",
+   "volume_mm3": 12002,
+   "grams": 11.7,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "light",
+   "volume_mm3": 12002,
+   "grams": 9.06,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "shell",
+   "volume_mm3": 12002,
+   "grams": 7.14,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "half",
+   "volume_mm3": 12002,
+   "grams": 10.23,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "full",
+   "volume_mm3": 12002,
+   "grams": 12.46,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  },
+  {
+   "set": "known",
+   "shape": "funnel",
+   "settings": "thin",
+   "volume_mm3": 12002,
+   "grams": 6.09,
+   "stl_sha256": "6de9a68a85f9e3d7"
+  }
+ ]
+}

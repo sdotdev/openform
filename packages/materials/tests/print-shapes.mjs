@@ -11,6 +11,14 @@ export const settings = {
   light: { layer_mm: 0.16, line_mm: 0.42, walls: 2, top_layers: 6, bottom_layers: 5, infill: 0.08, supports: false },
 };
 
+/** More of them, for `knownShapes` only. */
+export const knownSettings = {
+  shell: { ...settings.everyday, infill: 0 },
+  half: { ...settings.everyday, infill: 0.5 },
+  full: { ...settings.everyday, infill: 1 },
+  thin: { ...settings.everyday, walls: 1, top_layers: 2, bottom_layers: 2, infill: 0.25 },
+};
+
 /** @param {import("manifold-3d").ManifoldToplevel} wasm */
 export function printShapes({ Manifold, CrossSection }) {
   const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
@@ -56,8 +64,24 @@ export function printShapes({ Manifold, CrossSection }) {
   };
 }
 
-/** Shapes to develop the estimator against. Their figures were already known from trial 0.5. */
+/**
+ * Shapes to develop the estimate against. They are not the ones that judge it.
+ * They are like the parts in trial 0.5, whose slicer figures were already known.
+ */
 export function knownShapes({ Manifold }) {
-  const ball = Manifold.sphere(15, 128).translate([0, 0, 13]);
-  return { dome: ball.subtract(Manifold.cube([40, 40, 20]).translate([-20, -20, -20])) };
+  const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
+  const rod = (h, r, at = [0, 0, 0], r2 = r) => Manifold.cylinder(h, r, r2, 96).translate(at);
+  const posts = [[8, 8], [82, 8], [8, 62], [82, 62]];
+  return {
+    dome: Manifold.sphere(15, 128).translate([0, 0, 13]).subtract(box(40, 40, 20, [-20, -20, -20])),
+    base: box(90, 70, 40)
+      .subtract(box(84, 64, 37, [3, 3, 3]))
+      .add(Manifold.union(posts.map(([x, y]) => rod(38, 3.5, [x, y, 2]))))
+      .subtract(Manifold.union(posts.map(([x, y]) => rod(10, 1.25, [x, y, 30])))),
+    lid: box(90, 70, 3)
+      .add(box(83.4, 63.4, 4, [3.3, 3.3, 3]).subtract(box(79.4, 59.4, 4, [5.3, 5.3, 3])))
+      .subtract(rod(3, 12, [45, 35, 0])),
+    arm: box(120, 20, 8).add(rod(8, 10, [0, 10, 0])).add(rod(8, 10, [120, 10, 0])).subtract(rod(8, 3, [0, 10, 0])),
+    funnel: rod(30, 12, [0, 0, 0], 25).subtract(rod(27, 9, [0, 0, 3], 22)),
+  };
 }
