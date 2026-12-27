@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { collect } from "../../packaging/notices.mjs";
 
 // The browser tests run under the app's real content policy, and put their own
 // stand-ins where the app has nothing yet.
@@ -15,10 +16,20 @@ const standIns = [
   { find: /^(\.\/connections|\.)\/core$/, replacement: testFile("connections") },
 ];
 
+// Every shipped package's licence text goes into the app. The build fails when
+// one has none.
+const licences: Plugin = {
+  name: "licences",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "licences.txt", source: collect() });
+  },
+};
+
 export default defineConfig(({ mode }) => ({
   resolve: mode === "e2e" ? { alias: standIns } : {},
   preview: { headers: { "Content-Security-Policy": csp } },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), licences],
   // Tauri waits for this address, so a different port would hang it.
   server: { port: 1420, strictPort: true },
   clearScreen: false,
