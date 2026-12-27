@@ -286,6 +286,8 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 1.5 | Test tools | Test engineer | A scripted fake agent drives the whole app the same way every time |
 | 1.6 | Installers from day one | Release and docs | Each merge produces a build for three systems |
 | 1.7 | Engine manager and size limits | Foundation, Release and docs | An engine asks once with its size and licence, downloads, is verified, starts, stops when idle and is removed, all inside the app. A build over the size or memory limit fails. |
+| 1.8 | Agent connection layer | AI connections | Codex and ACP adapters pass every fake agent script and every recording |
+| 1.9 | Safety and recovery screens | App shell | Approvals, silence, interrupted work, engine consent and removal all work by keyboard in the real app |
 | 2.1 | Five AI connections | AI connections | ChatGPT, Claude, Gemini, Grok and OpenCode pass on real accounts |
 | 2.2 | Any other ACP agent | AI connections | A user adds one from the registry without new code |
 | 2.3 | Task graph and work copies | Crew engine | Three agents work at once and a deliberate conflict is caught |
