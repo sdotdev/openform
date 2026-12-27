@@ -1,6 +1,8 @@
 // What the screen says about things the core reports, in plain words.
 import type { MassProperties, Notice, ReadOnlyReason, TaskState } from "@openform/contracts";
 
+const count = (n: number, thing: string) => `${n.toLocaleString("en")} ${thing}${n === 1 ? "" : "s"}`;
+
 export function noticeText(notice: Notice): string {
   switch (notice.notice) {
     case "save_finished":
@@ -17,6 +19,14 @@ export function noticeText(notice: Notice): string {
       return `${notice.file} changed while a save was unfinished. The save was finished, and the other version is at ${notice.kept_at}.`;
     case "copy_check_failed":
       return `openform could not tell whether this project is a copy: ${notice.why}.`;
+    case "history_repaired":
+      return `This project's history was damaged. openform saved ${count(notice.saved, "event")} from it${
+        notice.lost > 0 ? `, and at least ${count(notice.lost, "event")} could not be read` : ""
+      }. The damaged file is at ${notice.kept_at}. The project itself is not affected.`;
+    case "work_interrupted":
+      return "openform ended while agents were working. That work is marked as interrupted, and nothing was sent again.";
+    case "history_failed":
+      return `This project's history cannot be used at the moment: ${notice.why} You can still change the project, but agents cannot work until then.`;
     default:
       // A newer core than this screen.
       return "openform noted something about this project that this screen cannot describe. Update openform.";

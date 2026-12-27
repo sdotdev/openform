@@ -6,16 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { root, runAll } from "../../scripts/run.mjs";
 
-runAll(["pnpm --filter @openform/desktop exec tauri build --debug --no-bundle --features smoke"]);
 const app = join(root, "target/debug", process.platform === "win32" ? "openform.exe" : "openform");
 const data = mkdtempSync(join(tmpdir(), "openform-smoke-"));
+// The page makes a project here, changes it, and shows the live event it gets.
+const folder = { VITE_SMOKE_FOLDER: join(data, "arm") };
+runAll(["pnpm --filter @openform/desktop exec tauri build --debug --no-bundle --features smoke"], folder);
 const started = Date.now();
 const headless = process.platform === "linux" && !process.env.DISPLAY;
 const [program, ...args] = headless ? ["xvfb-run", "-a", app] : [app];
 const done = spawnSync(program, args, {
   stdio: "inherit",
   timeout: 120_000,
-  env: { ...process.env, OPENFORM_SMOKE_DATA: data },
+  env: { ...process.env, OPENFORM_SMOKE_DATA: join(data, "data") },
 });
 rmSync(data, { recursive: true, force: true });
 if (done.status !== 0) {

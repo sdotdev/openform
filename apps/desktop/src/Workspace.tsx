@@ -2,7 +2,7 @@ import { Button, Status } from "@openform/ui";
 import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useEffect, useRef } from "react";
 import { SessionContext } from "./context";
-import { CrewContext, useCrew } from "./crew";
+import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
@@ -17,16 +17,18 @@ export function Workspace({
   session,
   state,
   ask,
+  onBatch,
   onReady,
 }: {
   session: Session;
   state: SessionState;
   ask: Ask;
+  onBatch: OnBatch;
   onReady: (api: DockviewApi | undefined) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
-  const crew = useCrew(opened?.project.manifest.id, ask);
+  const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   // Tells screen-reader and keyboard users that the screen changed.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);

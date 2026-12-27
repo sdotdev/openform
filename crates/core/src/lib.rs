@@ -8,6 +8,7 @@ mod handler;
 pub mod history;
 mod journal;
 pub mod mass;
+mod recorder;
 mod registry;
 mod rules;
 mod store;
@@ -17,3 +18,10 @@ mod upgrade;
 pub use error::ProjectError;
 pub use handler::Core;
 pub use store::ProjectStore;
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// A panic in one command must not stop every later one.
+fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
