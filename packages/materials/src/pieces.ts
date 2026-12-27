@@ -1,4 +1,4 @@
-import type { Point } from "./mesh";
+import type { Point } from "./mesh.ts";
 
 type Triangle = readonly [Point, Point, Point];
 interface Piece {

@@ -1,3 +1,4 @@
+import type { ManifoldToplevel } from "manifold-3d";
 import type { OpenCascadeInstance } from "replicad-opencascadejs";
 import { Keep } from "./keep.ts";
 import { withoutEval } from "./without-eval.ts";
@@ -39,4 +40,16 @@ export async function loadEngine(most_mb: number, wasm?: Uint8Array): Promise<En
     return grow(pages);
   };
   return { oc, cad, keep, most_mb, mb: () => Math.round(memory.buffer.byteLength / MB), full: () => full };
+}
+
+let small: Promise<ManifoldToplevel> | undefined;
+
+/** Manifold, which cuts shapes into contact pieces. It is 0.6 MB, and loads when it is first needed. */
+export function loadManifold(wasm?: Uint8Array): Promise<ManifoldToplevel> {
+  small ??= import("manifold-3d").then(async ({ default: init }) => {
+    const made = await init(wasm && ({ wasmBinary: wasm } as unknown as Parameters<typeof init>[0]));
+    made.setup();
+    return made;
+  });
+  return small;
 }
