@@ -1,6 +1,7 @@
 """Installs each installer, measures it, and removes it again.
 
-    python packaging/measure.py --bundle target/release/bundle --start-app <smoke build> --out results.json
+    python packaging/measure.py --bundle target/release/bundle --start-app <smoke build>
+        --start-project <its VITE_SMOKE_FOLDER> --out results.json
 
 It checks on the way that nothing only for tests was installed, that reinstalling and uninstalling keep the user's files and
 that nothing is left behind except the paths in remaining-paths.json.
@@ -12,6 +13,7 @@ import fnmatch
 import json
 import os
 import platform
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -59,20 +61,28 @@ def idle(install):
         app.stop()
 
 
-def start_times(program):
+def start_times(program, project):
     """Seconds from starting a `smoke` build until its page shows the core's answer.
 
-    The smoke build ends itself at that moment. It is never put in an installer.
+    That build also makes a project in `project`, changes it and waits for the
+    event, and closes itself at that moment. It is never put in an installer.
     """
     times = []
     for _ in range(1 + 5):
+        shutil.rmtree(project, ignore_errors=True)  # the page makes it anew
         with tempfile.TemporaryDirectory() as data:
             args = [str(Path(program).resolve())]
             if S.SYSTEM == "linux":
                 args = ["dbus-run-session", "--", *args]
             began = time.monotonic()
-            subprocess.run(args, env={**os.environ, "OPENFORM_SMOKE_DATA": data, "OPENFORM_TEST_DATA": data}, check=True, timeout=180)
+            done = subprocess.run(
+                args, env={**os.environ, "OPENFORM_TEST_DATA": data}, timeout=180,
+                stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
+            )
             times.append(round(time.monotonic() - began, 2))
+        # The words, not the exit code: the app can end with 0 after giving up.
+        if done.returncode != 0 or "The page shows:" not in done.stdout:
+            raise SystemExit(f"the start timer never reached its first screen: {done.returncode}\n{done.stdout}")
     print(f"start times, the first one cold: {times}")
     return times
 
@@ -144,6 +154,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", required=True)
     parser.add_argument("--start-app", help="a release build with the smoke feature")
+    parser.add_argument("--start-project", help="the folder the smoke build was made to use")
     parser.add_argument("--out", required=True)
     parser.add_argument("--size-only", action="store_true", help="measure sizes and nothing else")
     args = parser.parse_args()
@@ -197,9 +208,9 @@ def main():
     if args.size_only:
         result["expected"] = ["download_mb", "installed_mb"]
     else:
-        if not args.start_app:
-            raise SystemExit("--start-app is needed to measure the start time")
-        times = start_times(args.start_app)
+        if not args.start_app or not args.start_project:
+            raise SystemExit("--start-app and --start-project are needed to measure the start time")
+        times = start_times(args.start_app, args.start_project)
         result["first_start_seconds"] = times[0]
         result["start_seconds"] = statistics.median(times[1:])
     Path(args.out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

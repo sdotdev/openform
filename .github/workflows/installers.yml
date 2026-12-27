@@ -94,7 +94,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/timer"
           cp -R target/release/bundle "$RUNNER_TEMP/bundle"
-          pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle
+          VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle
           cp target/release/openform$([ "$RUNNER_OS" = Windows ] && echo .exe) "$RUNNER_TEMP/timer/"
 
       - name: No test-only server is in the app
@@ -107,7 +107,8 @@ jobs:
           screen=""
           if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
           $screen python packaging/measure.py --bundle "$RUNNER_TEMP/bundle" \
-            --start-app "$(ls "$RUNNER_TEMP"/timer/openform*)" --out results.json
+            --start-app "$(ls "$RUNNER_TEMP"/timer/openform*)" \
+            --start-project "$RUNNER_TEMP/timer-project" --out results.json
       - name: Every limit is kept
         run: node packaging/check-limits.mjs results.json
 

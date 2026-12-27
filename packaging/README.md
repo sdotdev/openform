@@ -62,8 +62,8 @@ Idle memory is the sum over the app's processes of the figure each system
 reports: PSS on Linux, private working set on Windows, physical footprint on
 macOS. It and idle processor use are read three times after half a minute, and
 the start time five times after a first, cold one. The medians are kept. The
-start time is taken from a release build that closes itself when its first
-screen is up.
+start time is taken from a release build that closes itself once its first
+screen is up and a change to a new project has come back to it.
 
 ## Size history
 

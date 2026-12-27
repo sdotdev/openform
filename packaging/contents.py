@@ -22,7 +22,6 @@ MARKERS = [
     "tauri_plugin_webdriver",
     "tauri-plugin-wdio",
     "tauri_plugin_wdio",
-    "OPENFORM_SMOKE_DATA",
     "OPENFORM_TEST_DATA",
     "TAURI_WEBDRIVER_PORT",
     "OPENFORM_UPDATE_LOG",
