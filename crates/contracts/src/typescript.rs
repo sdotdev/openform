@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use ts_rs::{Config, TS, TypeVisitor};
 
-use crate::command::{Command, Reply, Request};
+use crate::command::{Command, Reply, Request, TIME_LIMITS_MS};
 use crate::event::{EVENT_SCHEMA_VERSION, Event};
 use crate::kinds::Body;
 use crate::material::{MassReport, Property, Reading};
@@ -56,6 +56,15 @@ pub fn generate() -> String {
     out += &format!(
         "\n/** The ids that each kind of event must carry. */\nexport const KIND_NEEDS = {{\n{}\n}} as const;\n",
         needs.join("\n")
+    );
+    // `satisfies` makes the type check fail when a command has no limit.
+    let limits: Vec<String> = TIME_LIMITS_MS
+        .iter()
+        .map(|(command, ms)| format!("  {command}: {ms},"))
+        .collect();
+    out += &format!(
+        "\n/** How long to wait for the reply to each command. */\nexport const TIME_LIMITS_MS = {{\n{}\n}} as const satisfies Record<Command['command'], number>;\n",
+        limits.join("\n")
     );
     out += UNKNOWN;
     for declaration in found.by_name.values() {

@@ -44,6 +44,11 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      # What Tauri needs, from its own prerequisites page, and a screen to draw on.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev xvfb
       # The version comes from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -52,3 +57,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm test
+      # Opens the real window and reads what the core answered from the page.
+      - run: pnpm smoke

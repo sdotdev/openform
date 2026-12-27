@@ -94,13 +94,13 @@ describe("send", () => {
   const done = (id: string): Reply => ({ ...(replies[0] as Reply), command_id: id });
 
   it("passes on the reply", async () => {
-    await expect(send(async (r) => done(r.command_id), about, 1000, "c9")).resolves.toEqual(done("c9"));
+    await expect(send(async (r) => done(r.command_id), about, "c9")).resolves.toEqual(done("c9"));
   });
 
   it("settles with an error when the reply is lost", async () => {
     vi.useFakeTimers();
     try {
-      const reply = send(() => new Promise(() => {}), about, 5000);
+      const reply = send(() => new Promise(() => {}), about);
       await vi.advanceTimersByTimeAsync(5000);
       await expect(reply).resolves.toMatchObject({ result: "failed", error: { code: "no_reply" } });
     } finally {
@@ -109,7 +109,7 @@ describe("send", () => {
   });
 
   it("settles with an error when the shell throws", async () => {
-    const reply = send(() => Promise.reject(new Error("closed")), about, 1000);
+    const reply = send(() => Promise.reject(new Error("closed")), about);
     await expect(reply).resolves.toMatchObject({ result: "failed", error: { code: "internal" } });
   });
 
@@ -119,9 +119,9 @@ describe("send", () => {
       seen.push(r.command_id);
       return done(r.command_id);
     };
-    await send(via, about, 1000);
-    await send(via, about, 1000);
-    await send(via, about, 1000, "again");
+    await send(via, about);
+    await send(via, about);
+    await send(via, about, "again");
     expect(new Set(seen).size).toBe(3);
     expect(seen[2]).toBe("again");
   });

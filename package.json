@@ -8,8 +8,10 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "pnpm --filter @openform/desktop start",
     "check": "node scripts/check.mjs",
     "test": "node scripts/test.mjs",
+    "smoke": "pnpm --filter @openform/desktop smoke",
     "contracts": "node scripts/contracts.mjs",
     "format": "cargo fmt --all && biome check --write ."
   },

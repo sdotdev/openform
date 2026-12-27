@@ -36,6 +36,24 @@ export const KIND_NEEDS = {
   "provider.unknown": [],
 } as const;
 
+/** How long to wait for the reply to each command. */
+export const TIME_LIMITS_MS = {
+  about: 5000,
+  create_project: 15000,
+  open_project: 60000,
+  change_project: 15000,
+  read_records: 15000,
+  make_independent: 15000,
+  close_project: 15000,
+  read_events: 15000,
+  connect: 60000,
+  start_session: 60000,
+  resume_session: 60000,
+  prompt: 15000,
+  answer: 15000,
+  stop: 20000,
+} as const satisfies Record<Command['command'], number>;
+
 /** A kind from a newer openform. Show it as unknown. It still counts in the stream. */
 export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown };
 

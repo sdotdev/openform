@@ -1,4 +1,4 @@
-import type { Command, CommandError, CommandId, Reply, Request } from "./generated";
+import { type Command, type CommandError, type CommandId, type Reply, type Request, TIME_LIMITS_MS } from "./generated";
 
 /** Carries one request to the core. The desktop shell supplies it. */
 export type Send = (request: Request) => Promise<Reply>;
@@ -22,8 +22,8 @@ const shellFailed = (cause: unknown): CommandError => ({
 export async function send(
   via: Send,
   command: Command,
-  limitMs: number,
   commandId: CommandId = crypto.randomUUID(),
+  limitMs: number = TIME_LIMITS_MS[command.command],
 ): Promise<Reply> {
   const failed = (error: CommandError): Reply => ({ command_id: commandId, result: "failed", error });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,3 +39,6 @@ export async function send(
     clearTimeout(timer);
   }
 }
+
+/** Binds `send` to one way of reaching the core. */
+export const sendWith = (via: Send) => (command: Command, commandId?: CommandId) => send(via, command, commandId);

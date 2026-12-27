@@ -99,22 +99,27 @@ pub enum Command {
     },
 }
 
-impl Command {
-    /// How long the screen waits for the reply. Long work, such as a turn,
-    /// replies as soon as it has begun and reports the rest as events.
-    pub fn time_limit_ms(&self) -> u32 {
-        match self {
-            Self::About => 5_000,
-            // Programs can be slow to start the first time.
-            Self::Connect { .. } | Self::StartSession { .. } | Self::ResumeSession { .. } => 60_000,
-            // An upgrade copies the project first.
-            Self::OpenProject { .. } => 60_000,
-            // openform ends a program that has not stopped after 10 seconds.
-            Self::Stop { .. } => 20_000,
-            _ => 15_000,
-        }
-    }
-}
+/// How long the screen waits for each reply, in milliseconds. Long work, such as
+/// a turn, replies as soon as it has begun and reports the rest as events.
+pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
+    ("about", 5_000),
+    ("create_project", 15_000),
+    // An upgrade copies the project first.
+    ("open_project", 60_000),
+    ("change_project", 15_000),
+    ("read_records", 15_000),
+    ("make_independent", 15_000),
+    ("close_project", 15_000),
+    ("read_events", 15_000),
+    // Programs can be slow to start the first time.
+    ("connect", 60_000),
+    ("start_session", 60_000),
+    ("resume_session", 60_000),
+    ("prompt", 15_000),
+    ("answer", 15_000),
+    // openform ends a program that has not stopped after 10 seconds.
+    ("stop", 20_000),
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Reply {

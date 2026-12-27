@@ -2,4 +2,5 @@
 // TypeScript differs from the Rust types.
 import { runAll } from "./run.mjs";
 
-runAll(["cargo test --workspace --all-features --locked", "pnpm -r run test"]);
+// The desktop crate has no tests of its own. `pnpm smoke` opens the real window.
+runAll(["cargo test --workspace --exclude openform-desktop --all-features --locked", "pnpm -r run test"]);
