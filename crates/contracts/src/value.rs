@@ -83,6 +83,10 @@ pub struct Range {
 
 /// Who gave the number is kept apart from how they got it. An agent that read a
 /// datasheet is `agent` and `datasheet`.
+///
+/// An agent never fills in `supplied_by` or `confirmed_by_user`, nor who made a
+/// `project.changed` event. The core does, from who made the call. Otherwise an
+/// agent could write "user".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct Evidence {

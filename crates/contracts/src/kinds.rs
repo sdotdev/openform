@@ -342,29 +342,85 @@ pub enum ApprovalAsker {
 }
 
 /// A standing yes, for one run only. openform allows an action by itself only
-/// when it is of this kind and inside every limit here, and asks for the rest.
+/// when [`RunLimits::cover`] says so, and asks for everything else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct RunLimits {
-    pub action: Action,
-    /// Folders it may touch, with everything in them. Empty means none.
-    pub folders: Vec<String>,
-    /// Hosts it may reach. Empty means none.
-    pub hosts: Vec<String>,
+    pub allows: Action,
     /// How many times. Absent means until the run ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
+/// Every action names exactly what it acts on. An empty list allows nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "action", rename_all = "snake_case")]
 pub enum Action {
-    RunCommand,
-    WriteFiles,
-    UseNetwork,
-    UseDevice,
-    /// Fetch a program that openform then runs.
-    Install,
+    /// These commands and no others, because a command can do anything.
+    RunCommand {
+        commands: Vec<ExactCommand>,
+    },
+    /// Anywhere inside these folders.
+    WriteFiles {
+        folders: Vec<String>,
+    },
+    UseNetwork {
+        hosts: Vec<String>,
+    },
+    /// Such as a serial port, with the board's own number.
+    UseDevice {
+        devices: Vec<String>,
+    },
+    /// Fetch programs that openform then runs.
+    Install {
+        programs: Vec<ExactProgram>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ExactCommand {
+    /// The full path of the program, so that a changed PATH cannot swap it.
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ExactProgram {
+    pub name: String,
+    pub version: String,
+    pub sha256: String,
+}
+
+impl RunLimits {
+    /// Whether this yes covers all of `wanted`, after `used` earlier times.
+    ///
+    /// Resolve links and short names in the paths first. This compares names.
+    pub fn cover(&self, wanted: &Action, used: u32) -> bool {
+        fn all<T: PartialEq>(wanted: &[T], allowed: &[T]) -> bool {
+            !wanted.is_empty() && wanted.iter().all(|w| allowed.contains(w))
+        }
+        let named = match (&self.allows, wanted) {
+            (Action::RunCommand { commands: a }, Action::RunCommand { commands: w }) => all(w, a),
+            (Action::UseNetwork { hosts: a }, Action::UseNetwork { hosts: w }) => all(w, a),
+            (Action::UseDevice { devices: a }, Action::UseDevice { devices: w }) => all(w, a),
+            (Action::Install { programs: a }, Action::Install { programs: w }) => all(w, a),
+            (Action::WriteFiles { folders: a }, Action::WriteFiles { folders: w }) => {
+                !w.is_empty() && w.iter().all(|w| a.iter().any(|a| inside(w, a)))
+            }
+            _ => false,
+        };
+        named && self.times.is_none_or(|times| used < times)
+    }
+}
+
+/// Whether `path` is `folder` or is somewhere in it.
+fn inside(path: &str, folder: &str) -> bool {
+    use std::path::{Component, Path};
+    let (path, folder) = (Path::new(path), Path::new(folder));
+    let plain = |p: &Path| !p.components().any(|c| matches!(c, Component::ParentDir));
+    // Only a full path says where it is.
+    folder.is_absolute() && plain(path) && plain(folder) && path.starts_with(folder)
 }
 
 /// What is really being allowed.

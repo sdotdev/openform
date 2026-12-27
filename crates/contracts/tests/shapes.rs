@@ -193,9 +193,9 @@ fn an_approval_needs_a_turn_only_when_an_agent_asks() {
     };
     let limits = || {
         Some(RunLimits {
-            action: Action::UseDevice,
-            folders: vec![],
-            hosts: vec![],
+            allows: Action::UseDevice {
+                devices: vec!["/dev/ttyACM0".into()],
+            },
             times: None,
         })
     };
@@ -224,6 +224,56 @@ fn an_approval_needs_a_turn_only_when_an_agent_asks() {
             Err(BadEvent::NoRunLimits)
         );
     }
+}
+
+#[test]
+fn a_yes_for_the_run_covers_only_what_it_names() {
+    let root = if cfg!(windows) { "C:\\work" } else { "/work" };
+    let at = |rest: &str| format!("{root}/{rest}");
+    let command = |arguments: &[&str]| ExactCommand {
+        program: at("bin/npm"),
+        arguments: arguments.iter().map(|a| (*a).into()).collect(),
+        folder: root.into(),
+    };
+    let run = |commands| Action::RunCommand { commands };
+    let yes = |allows, times| RunLimits { allows, times };
+
+    let install = yes(run(vec![command(&["install"])]), Some(2));
+    assert!(install.cover(&run(vec![command(&["install"])]), 0));
+    // The same program, in the same folder, doing something else.
+    assert!(!install.cover(&run(vec![command(&["run", "deploy"])]), 0));
+    assert!(!install.cover(&run(vec![command(&["install"]), command(&["publish"])]), 0));
+    assert!(install.cover(&run(vec![command(&["install"])]), 1));
+    assert!(!install.cover(&run(vec![command(&["install"])]), 2));
+    // Another kind of action, and a request that names nothing.
+    let write = |folders: &[String]| Action::WriteFiles {
+        folders: folders.to_vec(),
+    };
+    assert!(!install.cover(&write(&[root.into()]), 0));
+    assert!(!install.cover(&run(vec![]), 0));
+    assert!(!yes(run(vec![]), None).cover(&run(vec![command(&["install"])]), 0));
+
+    let parts = yes(write(&[at("parts")]), None);
+    assert!(parts.cover(&write(&[at("parts"), at("parts/lid.json")]), 99));
+    for outside in [
+        at("parts2/lid.json"),
+        at("parts/../brief.md"),
+        root.into(),
+        "parts".into(),
+    ] {
+        assert!(
+            !parts.cover(&write(std::slice::from_ref(&outside)), 0),
+            "{outside}"
+        );
+    }
+    let program = |sha256: &str| Action::Install {
+        programs: vec![ExactProgram {
+            name: "slicer".into(),
+            version: "1".into(),
+            sha256: sha256.into(),
+        }],
+    };
+    assert!(!yes(program("aa"), None).cover(&program("bb"), 0));
 }
 
 #[test]

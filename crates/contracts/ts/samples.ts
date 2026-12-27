@@ -217,11 +217,16 @@ export const events: Event[] = [
         "refuse"
       ],
       "for_run": {
-        "action": "install",
-        "folders": [],
-        "hosts": [
-          "example.com"
-        ],
+        "allows": {
+          "action": "install",
+          "programs": [
+            {
+              "name": "slicer",
+              "version": "1.2.3",
+              "sha256": "abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
         "times": 1
       }
     }

@@ -50,7 +50,10 @@ export type AccountChanged = { provider: string, status: AccountStatus, };
 
 export type AccountStatus = "signed_in" | "signed_out" | "not_needed" | "not_reported";
 
-export type Action = "run_command" | "write_files" | "use_network" | "use_device" | "install";
+/**
+ * Every action names exactly what it acts on. An empty list allows nothing.
+ */
+export type Action = { "action": "run_command", commands: Array<ExactCommand>, } | { "action": "write_files", folders: Array<string>, } | { "action": "use_network", hosts: Array<string>, } | { "action": "use_device", devices: Array<string>, } | { "action": "install", programs: Array<ExactProgram>, };
 
 export type AgentId = string;
 
@@ -277,6 +280,10 @@ export type EventId = string;
 /**
  * Who gave the number is kept apart from how they got it. An agent that read a
  * datasheet is `agent` and `datasheet`.
+ *
+ * An agent never fills in `supplied_by` or `confirmed_by_user`, nor who made a
+ * `project.changed` event. The core does, from who made the call. Otherwise an
+ * agent could write "user".
  */
 export type Evidence = { supplied_by: Supplier, obtained: Obtained, 
 /**
@@ -295,6 +302,14 @@ conditions?: string,
  * The day the user compared the figure with its source and agreed.
  */
 confirmed_by_user?: string, };
+
+export type ExactCommand = { 
+/**
+ * The full path of the program, so that a changed PATH cannot swap it.
+ */
+program: string, arguments: Array<string>, folder: string, };
+
+export type ExactProgram = { name: string, version: string, sha256: string, };
 
 export type FileChange = { path: string, diff?: string, 
 /**
@@ -529,17 +544,9 @@ export type RunId = string;
 
 /**
  * A standing yes, for one run only. openform allows an action by itself only
- * when it is of this kind and inside every limit here, and asks for the rest.
+ * when [`RunLimits::cover`] says so, and asks for everything else.
  */
-export type RunLimits = { action: Action, 
-/**
- * Folders it may touch, with everything in them. Empty means none.
- */
-folders: Array<string>, 
-/**
- * Hosts it may reach. Empty means none.
- */
-hosts: Array<string>, 
+export type RunLimits = { allows: Action, 
 /**
  * How many times. Absent means until the run ends.
  */

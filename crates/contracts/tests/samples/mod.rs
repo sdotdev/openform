@@ -127,9 +127,13 @@ pub fn bodies() -> Vec<Body> {
             },
             choices: vec![Decision::AllowOnce, Decision::AllowForRun, Decision::Refuse],
             for_run: Some(RunLimits {
-                action: Action::Install,
-                folders: vec![],
-                hosts: vec!["example.com".into()],
+                allows: Action::Install {
+                    programs: vec![ExactProgram {
+                        name: "slicer".into(),
+                        version: "1.2.3".into(),
+                        sha256: "ab".repeat(32),
+                    }],
+                },
                 times: Some(1),
             }),
         }),
