@@ -1,0 +1,19 @@
+{
+  "name": "openform-trial-0.5-cad",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Throwaway trial: import, edit and export of CAD with replicad and Manifold",
+  "type": "module",
+  "dependencies": {
+    "libcascade": "3.1.0",
+    "manifold-3d": "4.0.0",
+    "replicad": "1.2.2",
+    "replicad-opencascadejs": "1.2.1"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=3 \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
