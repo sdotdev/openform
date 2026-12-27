@@ -1,0 +1,265 @@
+@import "@xyflow/react/dist/base.css";
+
+/* Map */
+.crew-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.crew-map .react-flow {
+  background: transparent;
+}
+.crew-map .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+  min-width: 0;
+  min-height: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+}
+.crew-map .react-flow__node {
+  cursor: default;
+}
+.crew-map .react-flow__attribution {
+  background: transparent;
+  padding: 4px 12px;
+}
+.crew-map .react-flow__attribution a {
+  color: var(--muted-foreground);
+}
+.crew-node {
+  width: 188px;
+  height: 164px;
+  position: relative;
+}
+.crew-map .crew-node-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 16px;
+}
+.crew-node-face {
+  height: 98px;
+  display: grid;
+  place-items: center;
+}
+.crew-node-name,
+.crew-node-doing {
+  background: var(--crew-ground, var(--background));
+  border-radius: 6px;
+  padding-inline: 4px;
+}
+.crew-node-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.crew-node-name {
+  max-width: 100%;
+}
+.crew-node-name b {
+  font-weight: 620;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crew-node[data-tier="lead"] .crew-node-name {
+  font-size: 16px;
+}
+.crew-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.crew-node-doing {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 3px;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 17px;
+  text-align: start;
+  color: var(--muted-foreground);
+}
+.crew-node-doing > span:last-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+}
+.crew-node-doing .crew-status {
+  margin-top: 1px;
+  align-self: flex-start;
+}
+.crew-node-button[aria-pressed="true"] .crew-node-face::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.crew-node[data-status="waiting"] .crew-node-doing {
+  margin-top: 5px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--crew-attention);
+  color: var(--foreground);
+  font-weight: 550;
+}
+.crew-node-button .crew-character {
+  grid-area: 1 / 1;
+}
+
+.crew-map p.crew-bubble {
+  position: absolute;
+  left: calc(50% + 40px);
+  bottom: calc(100% - 44px);
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.crew-bubble span {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.crew-map p.crew-bubble[data-side="left"] {
+  left: auto;
+  right: calc(50% + 40px);
+  border-radius: 14px 14px 4px 14px;
+}
+.crew-bubble b {
+  font-weight: 620;
+}
+
+.crew-link path {
+  fill: none;
+}
+.crew-link .react-flow__edge-path {
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.crew-link[data-kind="task"][data-quiet="false"] .react-flow__edge-path {
+  stroke: color-mix(in oklab, var(--muted-foreground) 55%, var(--background));
+}
+.crew-link[data-kind="report"] .react-flow__edge-path,
+.crew-link[data-kind="task"][data-quiet="true"] .react-flow__edge-path {
+  stroke: color-mix(in oklab, var(--muted-foreground) 32%, var(--background));
+}
+.crew-link[data-kind="handoff"] .react-flow__edge-path {
+  stroke: var(--agent);
+  stroke-width: 2.5;
+}
+.crew-link[data-kind="handoff"][data-quiet="true"] {
+  opacity: 0.5;
+}
+.crew-link[data-kind="handoff"][data-quiet="true"] .react-flow__edge-path {
+  stroke-width: 1.75;
+}
+.crew-link .crew-link-head {
+  fill: var(--agent);
+}
+.crew-link[data-kind="wait"] .react-flow__edge-path {
+  stroke: var(--crew-attention);
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+.crew-link[data-kind="wait"] .crew-link-head {
+  fill: var(--crew-attention);
+}
+.crew-parcel {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--agent);
+  color: var(--crew-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.crew-parcel svg {
+  flex: none;
+}
+.crew-parcel span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crew-parcel[data-new="true"] {
+  animation: crew-carry 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes crew-carry {
+  from {
+    translate: var(--from-x) var(--from-y);
+    scale: 0.5;
+  }
+}
+
+.crew-zoom {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.crew-zoom button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: none;
+  border-radius: 9px;
+  color: var(--muted-foreground);
+}
+.crew-zoom button:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crew-parcel[data-new] {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .crew-parcel {
+    forced-color-adjust: none;
+  }
+}
