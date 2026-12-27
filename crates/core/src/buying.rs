@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use openform_contracts::buying::{
-    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, LineCost, Offer, Supply, Tally, TallyLine,
-    Tax, Total,
+    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Cheaper, LineCost, Offer, Supply, Tally,
+    TallyLine, Tax, Total,
 };
 use openform_contracts::project::{Part, Project};
 use openform_contracts::run::Money;
@@ -288,6 +288,26 @@ fn pick(lines: &mut [Line<'_>], wanted: Wanted<'_>) {
     }
 }
 
+fn cheaper(line: &Line<'_>, wanted: Wanted<'_>) -> Option<Cheaper> {
+    let (item, taken) = (line.item?, line.offer?);
+    if item.chosen.is_some() {
+        return None;
+    }
+    let now = order(taken, line.needed).1;
+    let (cost, offer) = open(item, wanted)
+        .into_iter()
+        .map(|o| (order(o, line.needed).1, o))
+        .min_by_key(|(cost, o)| (*cost, &o.id))?;
+    let saves = u64::try_from(now.checked_sub(cost)?).ok()?;
+    (saves > 0).then(|| Cheaper {
+        offer: offer.id.clone(),
+        saves: Money {
+            millionths: saves,
+            currency: taken.price.currency.clone(),
+        },
+    })
+}
+
 pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally {
     let units = u64::from(list.map_or(1, |l| l.units));
     let wanted = Wanted {
@@ -428,6 +448,7 @@ pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally
                 },
             };
             unpriced += u32::from(matches!(cost, LineCost::Unknown { .. }));
+            let cheaper = cheaper(&line, wanted);
             TallyLine {
                 item: line.item.map(|i| i.id.clone()),
                 part: line.part.map(|p| p.id.clone()),
@@ -438,6 +459,7 @@ pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally
                     .unwrap_or_default(),
                 needed: line.needed,
                 cost,
+                cheaper,
             }
         })
         .collect();

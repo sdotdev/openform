@@ -362,6 +362,12 @@ notices: Array<Notice>, };
 
 export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "openform" } | { "who": "outside" };
 
+/**
+ * An offer from another shop that openform would pick from, and what it saves on
+ * this line, before delivery.
+ */
+export type Cheaper = { offer: string, saves: Money, };
+
 export type Checker = { "by": "command", program: string, arguments: Array<string>, } | { "by": "reviewer" } | { "by": "user" };
 
 export type CloseReason = "closed" | "program_ended" | "ended";
@@ -1483,7 +1489,11 @@ export type TallyLine = {
 /**
  * Absent for a part that the list does not name yet.
  */
-item?: string, part?: PartId, name: string, needed: number, cost: LineCost, };
+item?: string, part?: PartId, name: string, needed: number, cost: LineCost, 
+/**
+ * Set when keeping to few shops costs more here than it has to.
+ */
+cheaper?: Cheaper, };
 
 /**
  * Something to be done. Together, `waits_for` makes the tasks a graph with no

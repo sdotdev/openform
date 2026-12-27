@@ -4,6 +4,7 @@ import type { Priority, TaskState } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
@@ -147,6 +148,14 @@ function PartsPanel() {
           ))}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+function BuyPanel() {
+  return (
+    <Panel id="buy" title="Buy">
+      <Buying />
     </Panel>
   );
 }
@@ -356,6 +365,7 @@ export const PANELS = [
   { id: "tasks", title: "Tasks", view: when(TasksPanel) },
   { id: "parts", title: "Parts", view: when(PartsPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
+  { id: "buy", title: "Buy", view: when(BuyPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
   { id: "view3d", title: "Model", view: when(ModelPanel) },

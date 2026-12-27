@@ -12,7 +12,7 @@ export interface Has {
 }
 
 /** The views of the product, as tabs, in the order of the work. */
-const ORDER = ["view3d", "brief", "requirements", "parts", "materials", "tasks", "agents"];
+const ORDER = ["view3d", "brief", "requirements", "parts", "materials", "buy", "tasks", "agents"];
 
 const has = new WeakMap<DockviewApi, Has>();
 

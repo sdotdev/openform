@@ -165,6 +165,17 @@ pub struct TallyLine {
     #[ts(type = "number")]
     pub needed: u64,
     pub cost: LineCost,
+    /// Set when keeping to few shops costs more here than it has to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cheaper: Option<Cheaper>,
+}
+
+/// An offer from another shop that openform would pick from, and what it saves on
+/// this line, before delivery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Cheaper {
+    pub offer: String,
+    pub saves: Money,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
