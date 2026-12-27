@@ -1127,14 +1127,19 @@ impl Crew {
             });
             self.say(page, self.about_run(&run.id), body, now)?;
         }
-        if let Some(reached) = used.reached(&run.budget, "this run") {
+        // A limit on prompts keeps the next one back. This one was let through.
+        let stops = |budget: &Budget| Budget {
+            prompts: budget.prompts.filter(|_| one.state != UseState::Held),
+            ..budget.clone()
+        };
+        if let Some(reached) = used.reached(&stops(&run.budget), "this run") {
             return Ok(Some(reached));
         }
         let task = page.attempt(&one.attempt)?.attempt.task_id;
         // The user may have removed the task by now.
         if let Some(budget) = self.task(project, &task).ok().and_then(|t| t.budget) {
             let used = page.used_by_task(&self.project, &task)?.reported;
-            if let Some(reached) = used.reached(&budget, "this task") {
+            if let Some(reached) = used.reached(&stops(&budget), "this task") {
                 return Ok(Some(reached));
             }
         }
@@ -1142,7 +1147,7 @@ impl Crew {
             Some(day) => page
                 .used_since(day.began)?
                 .reported
-                .reached(&day.budget, "today"),
+                .reached(&stops(&day.budget), "today"),
             None => None,
         })
     }

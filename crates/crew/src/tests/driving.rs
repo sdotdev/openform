@@ -66,6 +66,8 @@ struct Stage {
     run: RunId,
     programs: BTreeMap<AttemptId, Program>,
     checks: Vec<(AttemptId, PassCondition, String)>,
+    /// What the user allows for a day.
+    day: Option<crate::Day>,
     problems: Vec<CrewError>,
     logs: usize,
     now: i64,
@@ -98,6 +100,7 @@ impl Stage {
             run,
             programs: BTreeMap::new(),
             checks: vec![],
+            day: None,
             problems: vec![],
             logs: 0,
             now: 0,
@@ -106,7 +109,12 @@ impl Stage {
 
     fn tick(&mut self) {
         let Self { bench, drive, .. } = self;
-        let step = drive.tick(&mut bench.project, &bench.crew, None, at(self.now));
+        let step = drive.tick(
+            &mut bench.project,
+            &bench.crew,
+            self.day.as_ref(),
+            at(self.now),
+        );
         self.act(step);
     }
 
@@ -131,7 +139,7 @@ impl Stage {
             &bench.crew,
             attempt,
             news,
-            None,
+            self.day.as_ref(),
             at(self.now),
         );
         self.act(step);
@@ -688,6 +696,45 @@ fn a_limit_on_tokens_holds_the_next_prompt_back_and_says_so_once() {
         })
     });
     assert_eq!(stage.programs[&second].asked.len(), 1);
+}
+
+#[test]
+fn the_last_prompt_that_a_limit_allows_is_not_cut_short() {
+    let one = Budget {
+        prompts: Some(1),
+        ..Budget::default()
+    };
+    for whose in ["run", "task", "day"] {
+        let mut bench = Bench::new();
+        let mut run = Budget::default();
+        match whose {
+            "run" => run = one.clone(),
+            "task" => bench.set_task("a", |t| t.budget = Some(one.clone())),
+            _ => {}
+        }
+        let mut stage = Stage::with(bench, run, Limits::default());
+        if whose == "day" {
+            stage.day = Some(crate::Day {
+                began: at(0),
+                budget: one.clone(),
+            });
+        }
+        stage.tick();
+        let first = stage.open("a");
+        assert_eq!(stage.programs[&first].asked.len(), 1);
+        let tokens = Tokens {
+            input: Some(5),
+            output: Some(5),
+        };
+        stage.tell(
+            &first,
+            News::SoFar {
+                money: None,
+                tokens,
+            },
+        );
+        assert!(!stage.programs[&first].ending, "{whose}");
+    }
 }
 
 #[test]
