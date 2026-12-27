@@ -381,7 +381,13 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await page.getByLabel("Name").fill("Desk arm: 2");
   await page.getByRole("button", { name: "Choose a folder: Folder for the new project" }).click();
   await expect(folder).toHaveValue("/work/chosen/desk-arm-2");
-  await folder.fill("/elsewhere/arm");
+  // Emptied, it stays empty until the name changes, and typing starts afresh.
+  await folder.fill("");
+  await expect(folder).toHaveValue("");
+  await page.getByLabel("Name").fill("Desk arm 3");
+  await expect(folder).toHaveValue("/work/chosen/desk-arm-3");
+  await folder.fill("");
+  await folder.pressSequentially("/elsewhere/arm");
   await page.getByLabel("Name").fill("Lamp");
   await expect(folder).toHaveValue("/elsewhere/arm");
   await page.getByRole("button", { name: "Create", exact: true }).click();

@@ -582,6 +582,10 @@ fn most_words_on_limits_in_a_log_are_no_limit() {
         "ERROR id 429a",
         "ERROR the usage of the motor is over its limit",
         "ERROR 429.5 mm is too long",
+        "ERROR took 429 ms",
+        "ERROR request id 429",
+        "ERROR tool failed: assert_eq!(status, 429)",
+        "ERROR expected 429 apples, retry_after: 999999999",
         // It went on after it.
         "ERROR 429 Too Many Requests\nINFO retrying 1/5\nINFO response.created",
     ] {
@@ -589,6 +593,25 @@ fn most_words_on_limits_in_a_log_are_no_limit() {
     }
     let still = "ERROR 429 Too Many Requests\nINFO retrying 1/5\n\nERROR gave up";
     assert!(limit_in_log(still, at(0)).is_some());
+    // Where in the program it was belongs to the error.
+    for more in [
+        "stack: at x.rs",
+        "    at send (client.js:10:4)",
+        "at send",
+        "Caused by: closed",
+    ] {
+        let log = format!("ERROR 429 Too Many Requests\n{more}");
+        assert!(limit_in_log(&log, at(0)).is_some(), "{log}");
+    }
+    for real in [
+        r#"[error] {"status":429}"#,
+        "ERROR HTTP/1.1 429",
+        "ERROR HTTP 429: slow down",
+        "ERROR core: unexpected status 429",
+        "ERROR core: 429 Too Many Requests",
+    ] {
+        assert!(limit_in_log(real, at(0)).is_some(), "{real}");
+    }
 }
 
 #[test]
