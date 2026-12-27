@@ -12,6 +12,8 @@ mod smoke;
 #[cfg(any(feature = "smoke", feature = "e2e"))]
 mod test_data;
 mod transport;
+#[cfg(feature = "update-test")]
+mod update_test;
 
 use std::sync::Arc;
 
@@ -34,6 +36,8 @@ fn main() -> Result<(), tauri::Error> {
             app.manage(Arc::new(Core::new(data)));
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
+            #[cfg(feature = "update-test")]
+            update_test::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,6 +47,10 @@ fn main() -> Result<(), tauri::Error> {
             close::page_listens,
             close::close_answer
         ]);
+    #[cfg(feature = "update-test")]
+    {
+        shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     // Lets a test drive the window over WebDriver. It listens on this computer
     // only, and only when TAURI_WEBDRIVER_PORT is set.
     #[cfg(feature = "e2e")]
