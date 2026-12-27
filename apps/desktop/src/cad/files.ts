@@ -1,7 +1,7 @@
 // What the app keeps for a part with a CAD shape, as docs/part-files.md says:
 // the user's own file with what they said about it, and what was made from it.
 
-import type { Made, View } from "@openform/cad";
+import type { Made, Size, View } from "@openform/cad";
 import type { Artifact, ArtifactRef, Geometry, NewFile, Part, Project, StoredFile } from "@openform/contracts";
 
 export type Point = [number, number, number];
@@ -11,6 +11,14 @@ export interface SourceFile {
   format: 1;
   unit_mm?: number;
   bodies?: number[];
+  /** For a part made by code: the sizes that were changed. */
+  sizes?: Record<string, number>;
+}
+
+/** What only a part made by code has: the STEP file that its code gave, and its sizes with the values that were used. */
+export interface FromCode {
+  step: Uint8Array;
+  sizes: Size[];
 }
 
 export interface ShapeFile {
@@ -29,6 +37,8 @@ export interface ShapeFile {
   /** How close the shape for contact is, or why there is none. */
   contact: { past_mm: number; mesh_mm: number } | { why_none: string };
   notes: string[];
+  /** For a part made by code, in the order of the code. */
+  sizes?: Size[];
 }
 
 export interface Mesh {
@@ -42,6 +52,7 @@ export const SOURCE = "source.json";
 const SOLIDS = "part.solids.json";
 const SHAPE = "shape.json";
 const VIEW = "view.bin";
+const STEP = "part.step";
 
 const last = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const file = (artifact: Artifact, name: string) => artifact.versions.at(-1)?.files.find((f) => last(f.path) === name);
@@ -117,12 +128,19 @@ export function safeName(text: string, otherwise: string): string {
 const ENDINGS = { STEP: /\.(step|stp)$/i, STL: /\.stl$/i };
 
 /** The name of a file without its ending. */
-export const stem = (name: string) => name.replace(/\.(step|stp|stl)$/i, "");
+export const stem = (name: string) => name.replace(/\.(step|stp|stl|js)$/i, "");
 
 export function fileName(name: string, format: "STEP" | "STL"): string {
   const ending = ENDINGS[format].exec(name)?.[0] ?? `.${format.toLowerCase()}`;
   return `${safeName(stem(name), "part")}${ending}`;
 }
+
+const CODE = ".js";
+
+/** Whether a part's source is code and not a CAD file. */
+export const isCode = (path: string) => path.endsWith(CODE);
+
+export const codeName = (name: string) => `${safeName(name, "part")}${CODE}`;
 
 /** A folder that no other result has. */
 export function freeFolder(project: Project, name: string): string {
@@ -169,11 +187,12 @@ export function sourceFiles(folder: string, name: string, bytes: Uint8Array, sai
   ];
 }
 
-export function madeFiles(folder: string, made: Made): NewFile[] {
+export function madeFiles(folder: string, made: Made, code?: FromCode): NewFile[] {
   return [
     { path: `${folder}/${VIEW}`, content: { as: "base64", content: toBase64(packView(made.view)) } },
     json(`${folder}/${SOLIDS}`, made.contact),
-    json(`${folder}/${SHAPE}`, shapeFile(made)),
+    json(`${folder}/${SHAPE}`, { ...shapeFile(made), ...(code && { sizes: code.sizes }) }),
+    ...(code ? [{ path: `${folder}/${STEP}`, content: { as: "base64" as const, content: toBase64(code.step) } }] : []),
   ];
 }
 
@@ -239,6 +258,12 @@ export function unpackView(bytes: Uint8Array, { corners, triangles, normals, col
   return mesh;
 }
 
+const isSize = (size: Partial<Size> | null) =>
+  typeof size?.id === "string" &&
+  typeof size.label === "string" &&
+  [size.value, size.min, size.max].every((n) => Number.isFinite(n)) &&
+  (size.unit === "mm" || size.unit === "deg" || size.unit === "count");
+
 /** Reads `shape.json`, or says why it cannot. */
 export function readShape(text: string): ShapeFile {
   let read: Partial<ShapeFile> | null;
@@ -250,7 +275,7 @@ export function readShape(text: string): ShapeFile {
   if (read?.format !== 1) {
     throw new Error("A newer openform made its shape. Update openform, or make its shape again.");
   }
-  const { from, view, box_mm, geometry, contact, notes } = read;
+  const { from, view, box_mm, geometry, contact, notes, sizes } = read;
   const point = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x));
   const colours = view?.colours;
   const whole =
@@ -269,7 +294,8 @@ export function readShape(text: string): ShapeFile {
     typeof contact === "object" &&
     contact !== null &&
     Array.isArray(notes) &&
-    notes.every((n) => typeof n === "string");
+    notes.every((n) => typeof n === "string") &&
+    (sizes === undefined || (Array.isArray(sizes) && sizes.every(isSize)));
   if (!whole) throw new Error("The file about its shape is damaged. Make its shape again.");
   return read as ShapeFile;
 }
@@ -282,11 +308,13 @@ export function readSource(text: string): SourceFile {
   } catch {
     // Said below.
   }
-  const { format, unit_mm, bodies } = read ?? {};
+  const { format, unit_mm, bodies, sizes } = read ?? {};
   const good =
     format === 1 &&
     (unit_mm === undefined || (Number.isFinite(unit_mm) && unit_mm > 0)) &&
-    (bodies === undefined || (Array.isArray(bodies) && bodies.every((b) => Number.isInteger(b) && b >= 0)));
+    (bodies === undefined || (Array.isArray(bodies) && bodies.every((b) => Number.isInteger(b) && b >= 0))) &&
+    (sizes === undefined ||
+      (typeof sizes === "object" && sizes !== null && Object.values(sizes).every((n) => Number.isFinite(n))));
   if (!good) throw new Error("What is known about this file cannot be read. Open the file again.");
-  return { format: 1, ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }) };
+  return { format: 1, ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }), ...(sizes && { sizes }) };
 }

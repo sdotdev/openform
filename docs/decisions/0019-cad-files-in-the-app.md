@@ -15,7 +15,16 @@
 - **Files are dropped on the page, not on the shell** (`dragDropEnabled: false`). The page gets the contents and never a path, so it needs no right to read files.
 - **The 3D view and the parts list only read what was made.** They never start the CAD engine.
 
+## Parts made by code
+
+- **The part follows a size 0.4 s after the last change.** The old shape stays on screen, and in the project, until the new one is made. A size that changes meanwhile makes the result useless, so that one is not saved.
+- **A size that the code cannot make stays in its field,** with the reason below it and a way back to the old sizes. Nothing is saved.
+- **Other code keeps the sizes that the user changed,** where it still has them and allows them.
+- **Code runs only when the user asks for a shape:** a changed size, other code, or "Make its shape again". Opening a project runs none. What the code may do is in decision 0018.
+- **A new part begins with a small plate as code,** and not with an empty page.
+
 ## Not chosen
 
+- **Following each key at once.** Typing 125 would make parts of 1, 12 and 125 mm, and three versions.
 - **Opening through the core by path.** Then the page would need a right to name files anywhere on the computer.
 - **Adding every part of an assembly at once.** Without places and joints they would be a pile that looks like a product.

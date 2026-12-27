@@ -1,4 +1,5 @@
 // How sizes and shapes are written.
+import type { Size } from "@openform/cad";
 import type { Quantity } from "@openform/contracts";
 import type { Point, ShapeFile } from "./files";
 
@@ -30,4 +31,17 @@ export function contactDoubt(contact: ShapeFile["contact"]): string | undefined 
   }
   if (mesh_mm > CLOSE_MM) return `A touch can be missed until the parts are ${number(mesh_mm)} mm into each other.`;
   return undefined;
+}
+
+const unitText = { mm: " mm", deg: "°", count: "" };
+
+export const limitsText = ({ min, max, unit }: Size) => `${min} to ${max}${unitText[unit]}`;
+
+/** Why a size cannot be what was typed, or nothing when it can. */
+export function sizeProblem(size: Size, typed: string): string | undefined {
+  const value = Number(typed);
+  if (!typed.trim() || !Number.isFinite(value) || value < size.min || value > size.max) {
+    return `Give a number from ${limitsText(size)}.`;
+  }
+  return size.unit === "count" && !Number.isInteger(value) ? "Give a whole number." : undefined;
 }

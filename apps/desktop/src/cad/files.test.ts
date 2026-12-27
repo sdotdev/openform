@@ -16,7 +16,7 @@ import {
   unpackView,
   weighsThis,
 } from "./files";
-import { contactDoubt, sizeText, volumeText } from "./words";
+import { contactDoubt, sizeProblem, sizeText, volumeText } from "./words";
 
 const view = {
   positions: Float32Array.of(0, 0, 0, 1.5, 0, 0, 0, -2, 0.25),
@@ -92,7 +92,16 @@ it("reads what the user said about a file, and never guesses", () => {
     unit_mm: 25.4,
     bodies: [0, 2],
   });
-  for (const bad of ["", "null", '{"format":2}', '{"format":1,"unit_mm":0}', '{"format":1,"bodies":[-1]}']) {
+  expect(readSource('{"format":1,"sizes":{"width":60}}')).toEqual({ format: 1, sizes: { width: 60 } });
+  for (const bad of [
+    "",
+    "null",
+    '{"format":1,"sizes":{"width":"60"}}',
+    '{"format":1,"sizes":null}',
+    '{"format":2}',
+    '{"format":1,"unit_mm":0}',
+    '{"format":1,"bodies":[-1]}',
+  ]) {
     expect(() => readSource(bad)).toThrow("Open the file again.");
   }
 });
@@ -189,4 +198,16 @@ it("knows which parts something else needs", () => {
   } as unknown as Project;
   expect(isNeeded(project, "lid")).toBe(false);
   expect(isNeeded(project, "arm")).toBe(true);
+});
+
+it("takes a size only when the code can", () => {
+  const size = { id: "n", label: "Holes", value: 2, min: 1, max: 4, unit: "count" as const };
+  expect(["1", "4", " 2 "].map((t) => sizeProblem(size, t))).toEqual([undefined, undefined, undefined]);
+  expect(sizeProblem(size, "2.5")).toBe("Give a whole number.");
+  expect(sizeProblem({ ...size, unit: "deg" }, "2.5")).toBeUndefined();
+  for (const bad of ["", " ", "x", "0", "5", "Infinity"]) {
+    expect(sizeProblem(size, bad)).toBe("Give a number from 1 to 4.");
+  }
+  expect(readShape(JSON.stringify({ ...shape, sizes: [size] })).sizes).toEqual([size]);
+  expect(() => readShape(JSON.stringify({ ...shape, sizes: [{ ...size, max: null }] }))).toThrow("is damaged");
 });

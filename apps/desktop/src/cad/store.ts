@@ -1,7 +1,7 @@
 // The CAD work of the open project: it opens the user's files, makes parts of
 // them, and reads what was made before. It outlives the panels, so that a file
 // goes on opening while the user looks at something else.
-import { CadClient, CadProblem, type CadWorker, type Made, type Opened } from "@openform/cad";
+import { CadClient, CadProblem, type CadWorker, type Made, type Opened, type Size } from "@openform/cad";
 import {
   type Artifact,
   type ArtifactRef,
@@ -18,11 +18,14 @@ import {
 } from "@openform/contracts";
 import type { Session } from "../session";
 import {
+  codeName,
+  type FromCode,
   fileName,
   filesOf,
   folderOf,
   freeFolder,
   fromBase64,
+  isCode,
   type Mesh,
   madeFiles,
   type PartFiles,
@@ -37,6 +40,7 @@ import {
   stem,
   unpackView,
 } from "./files";
+import { STARTER } from "./starter";
 
 /** What only the user can say about a file. */
 export interface Question {
@@ -52,15 +56,22 @@ export interface Answer {
 }
 
 export interface Work {
+  /** Set when it changes a part that is there. */
+  partId?: string;
   file: string;
   step: "reading" | "measuring" | "asking" | "making" | "saving";
   /** When this file was begun, by `performance.now()`. */
   since: number;
-  question?: Question;
+  question?: Question | undefined;
 }
 
 /** What came of the last file. */
-export type News = { good: true; partId: string; text: string } | { good: false; text: string };
+export interface News {
+  good: boolean;
+  text: string;
+  /** The part that was there before and that this is about. */
+  about?: string;
+}
 
 /** The shape of a part, as far as it has been read. */
 export type Shape = { read: "done"; shape: ShapeFile; late: boolean } | { read: "failed"; why: string };
@@ -72,11 +83,37 @@ export interface CadState {
   news: News | undefined;
   /** By part. One that is missing is still being read. */
   shapes: Record<string, Shape>;
+  /** By part: sizes that were changed, and that its shape does not have yet. */
+  wanted: Record<string, Record<string, number>>;
+}
+
+interface Task {
+  file: string;
+  partId?: string;
+  /** Opens a file, so it counts among those that wait. */
+  opens?: boolean;
+  /** Gives nothing back when something newer takes its place. */
+  run(stop: AbortSignal): Promise<News | undefined>;
+}
+
+/** A file as it is about to be saved: the user's own, or the code of a part. */
+interface Source {
+  name: string;
+  bytes: Uint8Array;
+  said: SourceFile;
+}
+
+interface Shaped {
+  made: Made;
+  code?: FromCode;
 }
 
 /** In seconds. A large file with hundreds of bodies takes a minute or more. */
 const OPEN_S = 300;
 const MAKE_S = 900;
+const BUILD_S = 120;
+/** How long a size has to stay as it is before the part follows, in ms. */
+const SETTLE = 400;
 /** The app takes 2 GB while it opens an STL file of 50 MB, and 3.6 GB for 100 MB. That is too much for a computer with 8 GB. */
 const MOST_BYTES = 50 * 2 ** 20;
 /** Room between parts that stand side by side, in mm. */
@@ -89,14 +126,31 @@ export const today = () => new Date().toLocaleDateString("sv-SE");
 const words = (error: CommandError) => `${error.message} ${error.next_step}`.trim();
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+/** The changed sizes that another version of the code still has, and allows. */
+function stillThere(changed: Record<string, number> = {}, sizes: Size[]): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(changed).filter(([id, value]) => {
+      const size = sizes.find((s) => s.id === id);
+      return size && value >= size.min && value <= size.max && (size.unit !== "count" || Number.isInteger(value));
+    }),
+  );
+}
+
 /** The core said no, in words that are ready to show. */
 class Refusal extends Error {}
 
 export class Cad {
-  #state: CadState = { work: undefined, waiting: 0, news: undefined, shapes: {} };
+  #state: CadState = { work: undefined, waiting: 0, news: undefined, shapes: {}, wanted: {} };
   readonly #listeners = new Set<() => void>();
   readonly #client: CadClient;
-  readonly #queue: { file: File; into: string | undefined }[] = [];
+  readonly #queue: Task[] = [];
+  #running = false;
+  #settle: ReturnType<typeof setTimeout> | undefined;
+  /** Parts whose sizes were changed since their last shape was begun. */
+  readonly #due = new Set<string>();
   /** Each file of each version is read once, and kept while it is the current one. */
   readonly #read = new Map<string, Promise<unknown>>();
   #stop: AbortController | undefined;
@@ -129,6 +183,7 @@ export class Cad {
 
   close() {
     this.#closed = true;
+    clearTimeout(this.#settle);
     this.#queue.length = 0;
     this.#stop?.abort();
     this.#deafen();
@@ -144,15 +199,20 @@ export class Cad {
       this.#set({ news: { good: false, text: "This project is read only, so no part can be added to it." } });
       return;
     }
-    this.#queue.push(...files.map((file) => ({ file, into })));
-    this.#set({ waiting: this.#queue.length, ...(!this.#state.work && { news: undefined }) });
-    if (!this.#state.work) void this.#next();
+    if (!this.#state.work) this.#set({ news: undefined });
+    for (const file of files) {
+      const opens = { file: file.name, opens: true, run: (stop: AbortSignal) => this.#one(file, into, stop) };
+      this.#queue.push(into === undefined ? opens : { ...opens, partId: into });
+    }
+    void this.#go();
   }
 
-  /** Leaves the file that is being opened, and those that wait. */
+  /** Leaves what is being done, and all that waits. */
   stop() {
     this.#queue.length = 0;
-    this.#set({ waiting: 0 });
+    this.#due.clear();
+    clearTimeout(this.#settle);
+    this.#set({ waiting: 0, wanted: {} });
     this.#stop?.abort();
   }
 
@@ -167,46 +227,169 @@ export class Cad {
   /** Makes a part's shape again from the file that is kept. */
   again(partId: string) {
     const { cad, artifact } = this.files(partId).source ?? {};
-    if (!cad || !artifact || this.#state.work) return Promise.resolve();
-    return this.#do(cad.path.slice(cad.path.lastIndexOf("/") + 1), async (stop) => {
-      // Asked before the file is read: if it changes meanwhile, the shape is out of date, and says so.
-      const from = await this.#sourceAt(artifact.id);
-      const said = await this.#sourceOf(partId);
-      const bytes = await this.#bytes(refOf(artifact), cad);
-      this.#step("making");
-      const made = await this.#make(bytes, said, stop);
-      this.#step("saving");
-      await this.#saveShape(partId, from, made);
-      return { good: true, partId, text: `The shape of ${this.#part(partId).name} was made again.` };
+    if (!cad || !artifact) return;
+    this.#add({
+      file: nameOf(cad.path),
+      partId,
+      run: async (stop) => {
+        // Asked before the file is read: if it changes meanwhile, the shape is out of date, and says so.
+        const from = await this.#sourceAt(artifact.id);
+        const shaped = await this.#make(await this.#source(partId), stop);
+        this.#step("saving");
+        await this.#saveShape(partId, from, shaped);
+        return { good: true, about: partId, text: `The shape of ${this.#part(partId).name} was made again.` };
+      },
     });
   }
 
-  async #next() {
-    const next = this.#queue.shift();
-    this.#set({ waiting: this.#queue.length });
-    if (!next || this.#closed) return;
-    await this.#do(next.file.name, (stop) => this.#one(next.file, next.into, stop));
-    // What went wrong with one file must be read before the next one takes its place.
-    if (this.#state.news?.good === false && this.#queue.length) {
-      const left = this.#queue.length;
-      this.#queue.length = 0;
-      const text = `${this.#state.news.text} The other ${left === 1 ? "file was" : `${left} files were`} not opened.`;
-      this.#set({ waiting: 0, news: { good: false, text } });
-    }
-    await this.#next();
+  // Parts made by code
+
+  /** Adds a small part as code, to change from there. */
+  begin() {
+    this.#add({
+      file: "a part made by code",
+      run: async (stop) => {
+        const source = { name: codeName("Plate"), bytes: utf8(STARTER), said: { format: 1 as const } };
+        const shaped = await this.#make(source, stop);
+        this.#step("saving");
+        return this.#save(source, shaped, undefined);
+      },
+    });
   }
 
-  async #do(file: string, work: (stop: AbortSignal) => Promise<News>) {
+  /** The code of a part. */
+  async code(partId: string): Promise<string> {
+    const { source } = this.files(partId);
+    if (!source) throw new Refusal("The code of this part is not in the project.");
+    return this.#once(source.artifact, source.cad, (ref) => this.#text(ref, source.cad));
+  }
+
+  /** The part follows once the size has stayed the same for a moment. Until then, and while that goes on, the old one stays. */
+  resize(partId: string, sizes: Record<string, number>) {
+    const { wanted, news } = this.#state;
+    this.#set({
+      wanted: { ...wanted, [partId]: { ...wanted[partId], ...sizes } },
+      ...(news && { news: undefined }),
+    });
+    this.#due.add(partId);
+    clearTimeout(this.#settle);
+    this.#settle = setTimeout(() => {
+      this.#settle = undefined;
+      void this.#go();
+    }, SETTLE);
+  }
+
+  /** Leaves the changed sizes, and shows those that the part has. */
+  keepSizes(partId: string) {
+    this.#due.delete(partId);
+    this.#unwant(partId);
+    this.forget();
+  }
+
+  /** Makes the part from other code. Nothing changes when that does not work out. */
+  rewrite(partId: string, code: string) {
+    this.#add({
+      file: this.#part(partId).name,
+      partId,
+      run: async (stop) => {
+        const { name, said } = await this.#source(partId);
+        const bytes = utf8(code);
+        const plain = { name, bytes, said: { format: 1 as const } };
+        let source: Source = plain;
+        let shaped = await this.#build(plain, stop);
+        // Sizes that the user has changed go on, where the new code still has them.
+        const sizes = stillThere(said.sizes, shaped.sizes);
+        if (Object.keys(sizes).length) {
+          source = { ...plain, said: { format: 1, sizes } };
+          shaped = await this.#build(source, stop);
+        }
+        const whole = await this.#shapeOf(shaped, stop);
+        this.#step("saving");
+        const news = await this.#save(source, whole, partId);
+        this.#unwant(partId);
+        return news;
+      },
+    });
+  }
+
+  async #follow(partId: string, stop: AbortSignal): Promise<News | undefined> {
+    const wanted = this.#state.wanted[partId] ?? {};
+    const { name, bytes, said } = await this.#source(partId);
+    const source: Source = { name, bytes, said: { ...said, sizes: { ...said.sizes, ...wanted } } };
+    const shaped = await this.#make(source, stop);
+    // Changed again meanwhile, so nobody wants this one.
+    if (this.#due.has(partId)) return undefined;
+    this.#step("saving");
+    const news = await this.#save(source, shaped, partId);
+    if (!this.#due.has(partId)) this.#unwant(partId);
+    return news;
+  }
+
+  #unwant(partId: string) {
+    const { [partId]: _, ...wanted } = this.#state.wanted;
+    this.#set({ wanted });
+  }
+
+  // One thing after another
+
+  #add(task: Task) {
+    if (this.#opened().access.mode !== "read_write") return;
+    this.#queue.push(task);
+    void this.#go();
+  }
+
+  #next(): Task | undefined {
+    const next = this.#queue.shift();
+    if (next) return next;
+    // While a size is still being typed, there is no hurry.
+    const [partId] = this.#settle ? [] : this.#due;
+    if (partId === undefined) return undefined;
+    this.#due.delete(partId);
+    const name = this.#project().parts.find((p) => p.id === partId)?.name ?? "the part";
+    return { file: name, partId, run: (stop) => this.#follow(partId, stop) };
+  }
+
+  async #go() {
+    if (this.#running) return;
+    this.#running = true;
+    try {
+      for (let task = this.#closed ? undefined : this.#next(); task; task = this.#closed ? undefined : this.#next()) {
+        this.#set({ waiting: this.#files() });
+        await this.#do(task);
+        const { news } = this.#state;
+        // What went wrong with one file must be read before the next one takes its place.
+        const left = this.#files();
+        if (!task.opens || news?.good !== false || !left) continue;
+        this.#queue.splice(0, this.#queue.length, ...this.#queue.filter((t) => !t.opens));
+        const text = `${news.text} The other ${left === 1 ? "file was" : `${left} files were`} not opened.`;
+        this.#set({ waiting: 0, news: { ...news, text } });
+      }
+    } finally {
+      this.#running = false;
+    }
+  }
+
+  #files = () => this.#queue.filter((t) => t.opens).length;
+
+  async #do({ file, partId, run }: Task) {
     const stop = new AbortController();
     this.#stop = stop;
-    this.#set({ work: { file, step: "reading", since: performance.now() }, news: undefined });
+    const part = partId === undefined ? {} : { partId };
+    this.#set({ work: { file, ...part, step: "reading", since: performance.now() }, news: undefined });
     let news: News | undefined;
     try {
-      news = await work(stop.signal);
+      news = await run(stop.signal);
     } catch (error) {
       const stopped = stop.signal.aborted || (error instanceof CadProblem && error.kind === "stopped");
-      const what = this.#state.work?.step === "saving" ? "saved" : "opened";
-      news = stopped ? undefined : { good: false, text: `${file} could not be ${what}. ${said(error)}` };
+      const { step } = this.#state.work ?? {};
+      const what = step === "saving" ? "saved" : step === "making" && partId !== undefined ? "made" : "opened";
+      news = stopped
+        ? undefined
+        : {
+            good: false,
+            ...(partId !== undefined && { about: partId }),
+            text: `${file} could not be ${what}. ${said(error)}`,
+          };
     }
     this.#stop = undefined;
     this.#answer = undefined;
@@ -215,7 +398,7 @@ export class Cad {
 
   #step(step: Work["step"], question?: Question) {
     const { work } = this.#state;
-    if (work) this.#set({ work: { file: work.file, since: work.since, step, ...(question && { question }) } });
+    if (work) this.#set({ work: { ...work, step, question } });
   }
 
   async #one(file: File, into: string | undefined, stop: AbortSignal): Promise<News> {
@@ -234,33 +417,52 @@ export class Cad {
         stop.addEventListener("abort", () => failed(stop.reason), { once: true });
       });
     }
-    const source: SourceFile = { format: 1, ...answer };
-    this.#step("making");
-    const made = await this.#make(bytes, source, stop);
+    const source: Source = { name: fileName(file.name, opened.format), bytes, said: { format: 1, ...answer } };
+    const shaped = await this.#make(source, stop);
     stop.throwIfAborted();
     this.#step("saving");
-    return this.#save({ name: file.name, bytes, format: opened.format, source, made }, into);
+    return this.#save(source, shaped, into);
   }
 
-  #make(bytes: Uint8Array, { unit_mm, bodies }: SourceFile, stop: AbortSignal) {
+  /** The source of a part, as the project has it. */
+  async #source(partId: string): Promise<Source> {
+    const { source } = this.files(partId);
+    if (!source) throw new Refusal("The file that it was made from is not in the project.");
+    const ref = refOf(source.artifact);
+    const said = readSource(await this.#text(ref, source.said));
+    return { name: nameOf(source.cad.path), bytes: await this.#bytes(ref, source.cad), said };
+  }
+
+  async #make(source: Source, stop: AbortSignal): Promise<Shaped> {
+    if (isCode(source.name)) return this.#shapeOf(await this.#build(source, stop), stop);
+    this.#step("making");
+    const { unit_mm, bodies } = source.said;
     const choices = { ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }) };
-    return this.#client.run({ job: "make", bytes, date: today(), ...choices }, MAKE_S, stop);
+    const job = { job: "make", bytes: source.bytes, date: today(), ...choices } as const;
+    return { made: await this.#client.run(job, MAKE_S, stop) };
+  }
+
+  async #build({ bytes, said }: Source, stop: AbortSignal): Promise<FromCode> {
+    this.#step("making");
+    const job = { job: "build", code: new TextDecoder().decode(bytes), date: today() } as const;
+    const { step, sizes } = await this.#client.run(said.sizes ? { ...job, sizes: said.sizes } : job, BUILD_S, stop);
+    return { step, sizes };
+  }
+
+  async #shapeOf(code: FromCode, stop: AbortSignal): Promise<Shaped> {
+    return { made: await this.#client.run({ job: "make", bytes: code.step, date: today() }, MAKE_S, stop), code };
   }
 
   // Saving
 
-  async #save(
-    file: { name: string; bytes: Uint8Array; format: "STEP" | "STL"; source: SourceFile; made: Made },
-    into: string | undefined,
-  ): Promise<News> {
-    const { made } = file;
+  async #save(source: Source, shaped: Shaped, into: string | undefined): Promise<News> {
     const there = into === undefined ? undefined : this.#part(into);
     const partId = there?.id ?? newCommandId();
-    const name = there?.name ?? this.#freeName(stem(file.name).trim() || "Part");
+    const name = there?.name ?? this.#freeName(stem(source.name).trim() || "Part");
     const old = there && this.files(partId).source;
     let beside = false;
     if (!there) {
-      const place = this.#placeFor(made);
+      const place = this.#placeFor(shaped.made);
       beside = place.beside;
       const piece: Instance = {
         id: newCommandId(),
@@ -284,18 +486,18 @@ export class Cad {
       kind: "shape",
       about: { record: "part", id: partId },
       sources: [],
-      files: sourceFiles(folder, fileName(file.name, file.format), file.bytes, file.source),
+      files: sourceFiles(folder, source.name, source.bytes, source.said),
     });
     if (kept) {
       // Without its file the part is only a name, so it goes again.
       if (!there) await this.#takeAway(partId);
       throw new Refusal(words(kept));
     }
-    await this.#saveShape(partId, await this.#sourceAt(sourceId), made);
+    await this.#saveShape(partId, await this.#sourceAt(sourceId), shaped);
     const text = there
-      ? `${name} was made again from ${file.name}.`
+      ? `${name} was made again${isCode(source.name) ? "" : ` from ${source.name}`}.`
       : `${name} was added.${beside ? " It stands beside the other parts, because nobody has said yet where it belongs." : ""}`;
-    return { good: true, partId, text };
+    return { good: true, text, ...(into !== undefined && { about: into }) };
   }
 
   /** A source as it is now. */
@@ -310,7 +512,7 @@ export class Cad {
   }
 
   /** Saves what was made from the source, and puts the new figures in the part's record. */
-  async #saveShape(partId: string, sources: SourceAt[], made: Made) {
+  async #saveShape(partId: string, sources: SourceAt[], { made, code }: Shaped) {
     const part = this.#part(partId);
     const { made: old, source } = this.files(partId);
     const folder = `${source ? folderOf(source.cad.path) : freeFolder(this.#project(), part.name)}/made`;
@@ -322,7 +524,7 @@ export class Cad {
         about: { record: "part", id: partId },
         tool: made.from.tool,
         sources,
-        files: madeFiles(folder, made),
+        files: madeFiles(folder, made, code),
       }),
     );
     const now = this.#part(partId);
@@ -432,12 +634,6 @@ export class Cad {
 
   #shape({ artifact, shape }: NonNullable<PartFiles["made"]>) {
     return this.#once(artifact, shape, async (ref) => readShape(await this.#text(ref, shape)));
-  }
-
-  async #sourceOf(partId: string): Promise<SourceFile> {
-    const { source } = this.files(partId);
-    if (!source) throw new Error("The file that it was made from is not in the project.");
-    return readSource(await this.#text(refOf(source.artifact), source.said));
   }
 
   #once<T>(artifact: Artifact, file: StoredFile, read: (ref: ArtifactRef) => Promise<T>): Promise<T> {
