@@ -49,6 +49,9 @@ enum Act {
     Limit,
     /// The program ends in the middle of its work.
     Dies,
+    /// Each of its turns is over before the prompt returns, and the first one leaves
+    /// something that openform cannot take.
+    Hasty,
     /// The prompt does not leave.
     NotSent,
 }
@@ -161,6 +164,19 @@ impl Program for Agent {
         let (ending, ended) = (self.ending.clone(), self.ended.clone());
         let turn = TurnId::new();
         let begun = turn.clone();
+        if self.act == Act::Hasty {
+            let (file, kept) = (folder.join("openform.json"), folder.join("kept"));
+            if self.asked.lock().unwrap().len() == 1 {
+                std::fs::copy(&file, &kept).unwrap();
+                std::fs::write(&file, "{").unwrap();
+            } else {
+                std::fs::rename(&kept, &file).unwrap();
+                put(&folder, &format!("notes/{task}.txt"), "done");
+            }
+            self.busy.store(false, Ordering::SeqCst);
+            Self::turn_ends(&self.heard, &turn, TurnOutcome::Completed, None);
+            return Ok(begun);
+        }
         std::thread::spawn(move || {
             let says = |block: &str, text: &str| {
                 heard(
@@ -635,6 +651,14 @@ fn the_end_of_a_program_in_the_middle_of_its_work_is_seen() {
             .is_some_and(|r| r.attempt.state == AttemptState::Interrupted)
     });
     assert!(stage.reason("a").contains("Its program ended."));
+}
+
+#[test]
+fn a_turn_that_ends_before_its_prompt_returns_counts_each_time() {
+    let stage = Stage::new(&[("a", &[Act::Hasty])]);
+    stage.until("its work", |s| s.state("a") == TaskState::Accepted);
+    assert_eq!(stage.asked("a").len(), 2);
+    assert_eq!(stage.agents("a").len(), 1);
 }
 
 #[test]

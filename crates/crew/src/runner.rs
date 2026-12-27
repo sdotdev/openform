@@ -319,8 +319,8 @@ struct Hand {
     prompt: Option<(ReservationId, jiff::Timestamp)>,
     /// The turn that this prompt began, once its program said so.
     turn: Option<TurnId>,
-    /// The prompt is on its way, and nobody knows its turn yet.
-    asking: bool,
+    /// The prompt that is on its way, while nobody knows its turn yet.
+    asking: Option<ReservationId>,
     /// Turns that ended meanwhile, one of which can be this one.
     early: Vec<(TurnId, Turn)>,
     /// The last stretch of text, and its name.
@@ -331,6 +331,16 @@ struct Hand {
     /// The program is gone and why, but not yet known is which of the turns that ended
     /// was the answer to its prompt.
     gone: Option<String>,
+}
+
+impl Hand {
+    /// The call that sent this prompt is over. Gives the turns that ended meanwhile.
+    fn returned(&mut self, prompt: &ReservationId) -> Vec<(TurnId, Turn)> {
+        if self.asking.take_if(|asking| asking == prompt).is_none() {
+            return vec![];
+        }
+        std::mem::take(&mut self.early)
+    }
 }
 
 /// One command, for one condition on exactly one piece of work.
@@ -438,14 +448,23 @@ impl Work {
             Word::Sent(id, prompt, turn) => self.sent(&id, &prompt, turn),
             Word::Broke(id, why) => {
                 self.end(&id, why);
-                self.now_gone(&id);
+                let gone = self.hands.get_mut(&id).and_then(|hand| {
+                    hand.asking = None;
+                    hand.early.clear();
+                    hand.gone.take()
+                });
+                self.now_gone(&id, gone);
             }
             Word::Trouble(why) => self.problem(CrewError::NotNow(why)),
             Word::NotSent(id, prompt, why) => {
+                let gone = self.hands.get_mut(&id).and_then(|hand| {
+                    hand.returned(&prompt);
+                    hand.gone.take_if(|_| hand.asking.is_none())
+                });
                 if self.done_with(&id, Some(&prompt)).is_some() {
                     self.tell(&id, News::NotSent { prompt, why });
                 }
-                self.now_gone(&id);
+                self.now_gone(&id, gone);
             }
             Word::Log(id, prompt, log) => {
                 // What it wrote about an earlier prompt says nothing about this one.
@@ -656,7 +675,7 @@ impl Work {
             model,
             prompt: None,
             turn: None,
-            asking: false,
+            asking: None,
             early: vec![],
             said: Default::default(),
             open: false,
@@ -747,7 +766,7 @@ impl Work {
         // Its turn can end before the call returns.
         hand.prompt = Some((prompt.clone(), self.around.now()));
         hand.turn = None;
-        hand.asking = true;
+        hand.asking = Some(prompt.clone());
         hand.early.clear();
         hand.said = Default::default();
         let (to, model) = (self.words.clone(), hand.model.clone());
@@ -780,26 +799,22 @@ impl Work {
         let Some(hand) = self.hands.get_mut(id) else {
             return;
         };
-        if hand.prompt.as_ref().is_none_or(|(now, _)| now != prompt) {
-            self.now_gone(id);
-            return;
+        // What follows from the end of this turn can already be the next prompt, so all
+        // that belongs to this one goes first.
+        let early = hand.returned(prompt);
+        let gone = hand.gone.take_if(|_| hand.asking.is_none());
+        if hand.prompt.as_ref().is_some_and(|(now, _)| now == prompt) {
+            hand.turn = Some(turn.clone());
+            if let Some((_, ended)) = early.into_iter().find(|(of, _)| *of == turn) {
+                self.turn_over(id, ended);
+            }
         }
-        let early = std::mem::take(&mut hand.early);
-        hand.turn = Some(turn.clone());
-        if let Some((_, ended)) = early.into_iter().find(|(of, _)| *of == turn) {
-            self.turn_over(id, ended);
-        }
-        self.now_gone(id);
+        self.now_gone(id, gone);
     }
 
     /// The program was gone before its prompt returned, and by now that has.
-    fn now_gone(&mut self, id: &AttemptId) {
-        let Some(hand) = self.hands.get_mut(id) else {
-            return;
-        };
-        hand.asking = false;
-        hand.early.clear();
-        if let Some(why) = hand.gone.take() {
+    fn now_gone(&mut self, id: &AttemptId, gone: Option<String>) {
+        if let Some(why) = gone {
             self.hands.remove(id);
             self.tell(id, News::Ended(why));
         }
@@ -848,7 +863,7 @@ impl Work {
                 match (of, &hand.turn) {
                     // An earlier turn can end twice, and that is not the end of this one.
                     (Some(of), Some(now)) if of != *now => {}
-                    (Some(of), None) if hand.asking => hand.early.push((of, turn)),
+                    (Some(of), None) if hand.asking.is_some() => hand.early.push((of, turn)),
                     (Some(_), None) => {}
                     _ => self.turn_over(id, turn),
                 }

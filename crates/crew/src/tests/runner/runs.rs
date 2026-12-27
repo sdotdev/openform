@@ -191,6 +191,28 @@ fn a_paused_run_starts_nobody_until_it_goes_on() {
 }
 
 #[test]
+fn a_run_that_the_history_cannot_take_does_not_stand_in_the_way() {
+    let app = App::new(&[]);
+    *app.history.broken.lock().unwrap() = true;
+    let e = app.start(new(vec![plan()])).unwrap_err();
+    assert!(e.message.contains("the disk is full"), "{}", e.message);
+    assert_eq!((app.read(), app.begun()), (None, 0));
+    *app.history.broken.lock().unwrap() = false;
+    app.start(new(vec![plan()])).unwrap();
+    until("the end", || app.read().is_none());
+    assert_eq!(app.asked(), 3);
+    // The history hears of the first one as well.
+    let told = |begun| {
+        app.history.count(|_, body| match body {
+            Body::RunStarted(_) => begun,
+            Body::RunEnded(_) => !begun,
+            _ => false,
+        })
+    };
+    until("the word on both", || (told(true), told(false)) == (2, 2));
+}
+
+#[test]
 fn closing_a_project_ends_its_agents_first() {
     let app = App::new(&[("a", &[Act::Hang])]);
     app.start(new(vec![plan()])).unwrap();

@@ -561,7 +561,15 @@ impl Crew {
             });
             self.say(page, self.about_run(&run.id), body, now)
         })?;
-        self.deliver(project)?;
+        if let Err(e) = self.deliver(project) {
+            // Nobody would carry it out, and it would stand in the way of the next one.
+            // That it began and ended reaches the history later.
+            self.stop(&run.id)?;
+            return match self.end_run(project, &run.id, now) {
+                Err(other) if self.run(&run.id)?.state != RunState::Ended => Err(other),
+                _ => Err(e),
+            };
+        }
         Ok(run.id)
     }
 
