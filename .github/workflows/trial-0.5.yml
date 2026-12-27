@@ -71,3 +71,7 @@ jobs:
       - run: node bench/export.mjs > /dev/null
       - run: pip install cadquery==2.8.0 cadquery-ocp==7.9.3.1.1
       - run: python verify/verify.py out/parts --defeature
+      - name: Check every accepted edit on the NIST files
+        run: |
+          ls fixtures/nist/*.stp | OUT=out/edits xargs -n 1 -P 4 node bench/corpus.mjs > /dev/null
+          python verify/check_edits.py out/edits

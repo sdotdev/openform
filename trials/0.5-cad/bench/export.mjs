@@ -1,4 +1,4 @@
-// Writes the edited parts to out/ with the sizes we expect, for verify/check.py.
+// Writes the edited parts to out/ with the sizes we expect, for verify/verify.py.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadKernel } from "../src/kernel.mjs";
 import { baseVolume, lidVolume, makeBase, makeLid } from "../src/desk-arm.mjs";

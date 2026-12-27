@@ -1,26 +1,75 @@
 // Direct edits on a solid that has no history, such as an imported STEP file.
-// Each edit either gives the exact expected volume or throws EditRefused. It never guesses.
-import { getOC, measureArea, measureVolume, makeCylinder, basicFaceExtrusion, Vector } from "replicad";
+//
+// Matching volume does not prove the right shape: deleting a boss and boring out a hole can
+// remove the same amount. So each edit compares the part face by face. Everything except the
+// named hole, or the faces a stretch runs along, must be unchanged. Anything else is refused.
+import { cast, getOC, makeCylinder, makeVertex, basicFaceExtrusion, measureArea, measureDistanceBetween,
+  measureShapeSurfaceProperties, measureVolume, Vector } from "replicad";
 
-export class EditRefused extends Error {}
-const refuse = (m) => { throw new EditRefused(m); };
-export const EPS = 1e-6;
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const along = (p, d, k) => p.map((v, i) => v + d[i] * k);
+export class EditRefused extends Error {
+  constructor(message, details = {}) { super(message); Object.assign(this, details); }
+}
+const refuse = (message, details) => { throw new EditRefused(message, details); };
+export const MIN_WALL = 0.8; // mm of material that must remain around a resized hole
+const LEN = 1e-3, FLAT = 1e-5; // mm; largest slope counted as parallel
 const AXES = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const along = (p, d, k) => p.map((v, i) => v + d[i] * k);
+const size = (v) => Math.hypot(...v);
+const fromAxis = (p, o, d) => { const v = sub(p, o); return size(sub(v, d.map((x) => x * dot(v, d)))); };
 
 export const isValid = (shape) => new (getOC().BRepCheck_Analyzer)(shape.wrapped, true, false).IsValid();
 
-/** Accept an edit only if the solid is valid, still one body, and changed by the predicted volume. */
-function accept(before, after, predicted) {
+// ---- Comparing parts face by face
+
+const describe = (face) => ({ face, type: face.geomType, area: measureArea(face),
+  centre: measureShapeSurfaceProperties(face).centerOfMass, loops: face.wires.length });
+const sameFace = (a, b, move = [0, 0, 0]) => a.type === b.type && a.loops === b.loops
+  && Math.abs(a.area - b.area) <= 1e-3 + a.area * 1e-6 && a.centre.every((v, i) => Math.abs(v + move[i] - b.centre[i]) <= LEN);
+
+/** Pairs each expected face with one actual face and returns what is left over. */
+function unmatched(expected, actual) {
+  const rest = [...actual], missing = [];
+  for (const { d, move } of expected) {
+    const i = rest.findIndex((b) => sameFace(d, b, move));
+    if (i < 0) missing.push(d); else rest.splice(i, 1);
+  }
+  return { missing, rest };
+}
+
+/** Whole-part checks. Exported, like the two below, so tests can hand them wrong parts directly. */
+export function checkBody(before, after, predicted) {
   if (!isValid(after)) refuse("the result is not a valid solid");
   if (after.solids.length !== before.solids.length) refuse("the edit would change the number of bodies");
   const actual = measureVolume(after) - measureVolume(before);
-  // 1e-6 of the whole part allows for replicad's face clean-up, which shifts volume slightly.
-  if (Math.abs(actual - predicted) > Math.max(0.01, Math.abs(predicted) * 1e-4, measureVolume(before) * 1e-6))
+  // Fixed allowance: it must not grow with the size of the part.
+  if (Math.abs(actual - predicted) > Math.max(0.01, Math.abs(predicted) * 1e-5))
     refuse(`the edit ran into other geometry (expected ${predicted.toFixed(3)} mm³, got ${actual.toFixed(3)} mm³)`);
-  return after;
 }
+
+/** Removes only the seams an edit leaves behind. replicad's own clean-up also alters distant faces. */
+function healSeams(shape, isSeam) {
+  const tool = new (getOC().ShapeUpgrade_UnifySameDomain)(shape.wrapped, true, true, false);
+  for (const e of shape.edges) {
+    const ends = [e.startPoint.toTuple(), e.endPoint.toTuple()];
+    if (![...ends, e.pointAt(0.3).toTuple(), e.pointAt(0.7).toTuple()].every(isSeam)) tool.KeepShape(e.wrapped);
+    for (const p of ends) if (!isSeam(p)) for (const v of verticesOf(e)) if (size(sub(v.point, p)) < 1e-7) tool.KeepShape(v.wrapped);
+  }
+  tool.Build();
+  return cast(tool.Shape());
+}
+function verticesOf(edge) {
+  const oc = getOC(), out = [];
+  for (const x = new oc.TopExp_Explorer(edge.wrapped, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE); x.More(); x.Next()) {
+    const v = oc.TopoDS.Vertex(x.Current()), p = oc.BRep_Tool.Pnt(v);
+    out.push({ wrapped: v, point: [p.X(), p.Y(), p.Z()] });
+  }
+  return out;
+}
+
+// ---- Holes
 
 /** Every cylindrical wall, grouped by shared axis, radius and extent. */
 export function findCylinders(shape) {
@@ -30,77 +79,183 @@ export function findCylinders(shape) {
     const cyl = new (getOC().BRepAdaptor_Surface)(face.wrapped, true).Cylinder();
     const loc = cyl.Axis().Location(), d0 = cyl.Axis().Direction();
     let dir = [d0.X(), d0.Y(), d0.Z()];
-    const { uMin, uMax, vMin, vMax } = face.UVBounds;
-    const o = [loc.X(), loc.Y(), loc.Z()];
+    const { uMin, uMax, vMin, vMax } = face.UVBounds, o = [loc.X(), loc.Y(), loc.Z()];
     let start = along(o, dir, vMin);
     const mid = face.pointOnSurface(0.5, 0.5).toTuple();
-    const foot = along(o, dir, dot(mid.map((v, i) => v - o[i]), dir));
-    const hollow = dot(face.normalAt(mid).toTuple(), mid.map((v, i) => v - foot[i])) < 0;
+    const foot = along(o, dir, dot(sub(mid, o), dir));
+    const hollow = dot(face.normalAt(mid).toTuple(), sub(mid, foot)) < 0;
     // Same hole, whichever way its axis points.
-    const lead = dir.find((v) => Math.abs(v) > EPS);
-    if (lead < 0) { start = along(o, dir, vMax); dir = dir.map((v) => -v); }
+    if (dir.find((v) => Math.abs(v) > 1e-6) < 0) { start = along(o, dir, vMax); dir = dir.map((v) => -v); }
     const key = [...start, ...dir, cyl.Radius(), vMax - vMin, +hollow].map((v) => (Math.round(v * 1e4) / 1e4 + 0).toFixed(4)).join();
     const g = groups.get(key) ?? { start, dir, radius: cyl.Radius(), length: vMax - vMin, hollow, faces: [], area: 0, sweep: 0 };
     g.faces.push(face); g.area += measureArea(face); g.sweep += uMax - uMin;
     groups.set(key, g);
   }
-  // Complete means a full circle with flat ends and nothing crossing it.
+  // Complete is a quick filter by area. resizeHole() also checks the edges.
   return [...groups.values()].map((g) => ({
     ...g, complete: Math.abs(g.area - 2 * Math.PI * g.radius * g.length) < 1e-4 * g.area,
   }));
 }
 
-/** Changes the radius of one round, flat-ended hole. */
-export function resizeHole(shape, hole, radius) {
-  if (!hole.hollow) refuse("this cylinder is a post, not a hole");
+/** Other round walls on the same axis: the far lug of a hinge, a counterbore, a groove, a post inside the hole. */
+export const relatedHoles = (cylinders, hole) => cylinders.filter((c) => (c.hollow || c.radius < hole.radius)
+  && !(Math.abs(c.radius - hole.radius) < LEN && size(sub(c.start, hole.start)) < LEN && Math.abs(c.length - hole.length) < LEN)
+  && Math.abs(Math.abs(dot(c.dir, hole.dir)) - 1) < 1e-6 && fromAxis(c.start, hole.start, hole.dir) < 0.01);
+
+/** Checks a hole is two end circles joined by straight seams, and returns the one flat face at each end. */
+function holeEnds(shape, hole) {
   if (!hole.complete) refuse("this hole is not a plain full cylinder; another feature cuts into it");
-  if (!(radius > 0)) refuse("the radius must be above zero");
-  const mine = hole.faces.flatMap((f) => f.edges);
-  for (const f of shape.faces) {
-    if (hole.faces.some((h) => h.isSame(f)) || f.geomType === "PLANE") continue;
-    if (f.edges.some((e) => mine.some((m) => m.isSame(e)))) refuse("the hole edge is chamfered or rounded; that would need removing first");
+  const height = (p) => dot(sub(p, hole.start), hole.dir), rims = [[], []], round = [0, 0];
+  const seen = [];
+  for (const e of hole.faces.flatMap((f) => f.edges)) {
+    if (seen.some((s) => s.isSame(e))) continue;
+    seen.push(e);
+    const h = [0, 0.25, 0.5, 0.75, 1].map((t) => height(e.pointAt(t).toTuple()));
+    const end = [0, hole.length].findIndex((z) => h.every((v) => Math.abs(v - z) < LEN));
+    // Checked by position, not curve type: some exporters write plain lines and circles as splines.
+    if (end >= 0) { rims[end].push(e); round[end] += e.length; }
+    else if (Math.abs(e.length - hole.length) > LEN || Math.abs(Math.abs(h[4] - h[0]) - hole.length) > LEN) refuse("another opening cuts into the wall of this hole");
   }
-  const cyl = (r) => makeCylinder(r, hole.length, hole.start, hole.dir);
-  // simplify:false because the default clean-up also touches faces far from the edit.
-  const raw = { simplify: false };
-  const after = radius > hole.radius ? shape.cut(cyl(radius), raw) : shape.fuse(cyl(hole.radius).cut(cyl(radius)), raw);
-  return accept(shape, after, Math.PI * (hole.radius ** 2 - radius ** 2) * hole.length);
+  if (round.some((l) => Math.abs(l - 2 * Math.PI * hole.radius) > LEN)) refuse("the ends of this hole are not full circles");
+  return rims.map((rim, end) => {
+    const beside = shape.faces.filter((f) => !hole.faces.some((h) => h.isSame(f)) && f.edges.some((e) => rim.some((r) => r.isSame(e))));
+    if (beside.some((f) => f.geomType !== "PLANE")) refuse("the hole edge is chamfered or rounded; that would need removing first");
+    if (beside.length !== 1) refuse("the end of this hole crosses more than one face");
+    if (Math.abs(Math.abs(dot(beside[0].normalAt().toTuple(), hole.dir)) - 1) > 1e-9) refuse("the hole meets its end face at an angle");
+    return { face: beside[0], rim, centre: along(hole.start, hole.dir, end ? hole.length : 0) };
+  });
 }
+
+/** Other outlines on an end face must stay on the same side of the hole edge, with room to spare. */
+function checkRoom({ face, rim, centre }, old, radius, minWall) {
+  const middle = makeVertex(centre);
+  let inside = 0;
+  for (const e of face.edges) {
+    if (rim.some((r) => r.isSame(e))) continue;
+    const near = measureDistanceBetween(middle, e), far = Math.max(...Array.from({ length: 33 }, (_, i) => size(sub(e.pointAt(i / 32).toTuple(), centre))));
+    if (near >= old - LEN) { if (near < radius + minWall - LEN) refuse("the new size would reach an edge or step beside the hole"); }
+    else if (far > radius - minWall + LEN) refuse("the new size would reach a smaller hole or step inside it");
+    else inside++;
+  }
+  return inside;
+}
+
+/**
+ * Changes the radius of one round, flat-ended hole.
+ * Holes on the same axis usually belong together, so they cause a refusal that lists them in `related`.
+ * Pass allowRelated only after the user has chosen to change this one alone.
+ */
+export function resizeHole(shape, hole, radius, { minWall = MIN_WALL, allowRelated = false } = {}) {
+  if (!hole.hollow) refuse("this cylinder is a post, not a hole");
+  if (!(radius > 0)) refuse("the radius must be above zero");
+  if (Math.abs(radius - hole.radius) < LEN) return shape;
+  const ends = holeEnds(shape, hole);
+  const related = relatedHoles(findCylinders(shape), hole);
+  if (related.length && !allowRelated) refuse(`${related.length} other round wall(s) share this hole's axis and may need to change too`, { related });
+  for (const end of ends) checkRoom(end, hole.radius, radius, minWall);
+
+  const cyl = (r) => makeCylinder(r, hole.length, hole.start, hole.dir), raw = { simplify: false };
+  let after = radius > hole.radius ? shape.cut(cyl(radius), raw) : shape.fuse(cyl(hole.radius).cut(cyl(radius), raw), raw);
+  const height = (p) => dot(sub(p, hole.start), hole.dir);
+  after = healSeams(after, (p) => (Math.abs(fromAxis(p, hole.start, hole.dir) - hole.radius) < LEN
+    && Math.min(Math.abs(height(p)), Math.abs(height(p) - hole.length)) < LEN));
+  checkResized(shape, after, hole, radius, minWall);
+  return after;
+}
+
+/** Refuses unless `after` is `shape` with this one hole resized and nothing else touched. */
+export function checkResized(shape, after, hole, radius, minWall = MIN_WALL) {
+  checkBody(shape, after, Math.PI * (hole.radius ** 2 - radius ** 2) * hole.length);
+  const ends = holeEnds(shape, hole), raw = { simplify: false };
+  const cyl = (r) => makeCylinder(r, hole.length, hole.start, hole.dir), ring = cyl(radius + minWall).cut(cyl(radius), raw), wanted = measureVolume(ring);
+  if (Math.abs(measureVolume(ring.intersect(after, raw)) - wanted) > Math.max(1e-3, wanted * 1e-6))
+    refuse(`less than ${minWall} mm of material would be left around the hole`);
+
+  const result = findCylinders(after).filter((c) => c.hollow && Math.abs(c.radius - radius) < 1e-6 && Math.abs(c.length - hole.length) < LEN
+    && size(sub(c.start, hole.start)) < LEN && Math.abs(dot(c.dir, hole.dir) - 1) < 1e-9);
+  if (result.length !== 1) refuse("the result does not have exactly one hole of the requested size");
+  holeEnds(after, result[0]);
+  // Only the two faces at the hole's ends may differ. In a closed solid whose other faces are all unchanged,
+  // the hole's edge is the only part of those two that can have moved.
+  const isEnd = (f) => ends.some((e) => e.face.isSame(f));
+  const others = shape.faces.filter((f) => !hole.faces.some((h) => h.isSame(f)) && !isEnd(f)).map((f) => ({ d: describe(f) }));
+  const { missing, rest } = unmatched(others, after.faces.filter((f) => !result[0].faces.some((h) => h.isSame(f))).map(describe));
+  if (missing.length || rest.length !== 2) refuse("the edit would change faces that are not part of the hole");
+}
+
+// ---- Stretching
 
 const extent = (f, i) => { const [a, b] = f.boundingBox.bounds; return [a[i], b[i]]; };
 function parallelTo(face, dir) {
   for (const u of [0.05, 0.35, 0.65, 0.95]) for (const v of [0.05, 0.35, 0.65, 0.95])
-    if (Math.abs(dot(face.normalAt(face.pointOnSurface(u, v)).toTuple(), dir)) > 1e-5) return false;
+    if (Math.abs(dot(face.normalAt(face.pointOnSurface(u, v)).toTuple(), dir)) > FLAT) return false;
   return true;
+}
+/** Holes and slots that run along the stretch and would get deeper or shallower. Inside corners do not count. */
+const holesAlong = (cylinders, dir, lo, hi) => cylinders.filter((c) => {
+  if (!c.hollow || Math.abs(Math.abs(dot(c.dir, dir)) - 1) > 1e-6) return false;
+  const a = dot(c.start, dir), b = a + c.length * dot(c.dir, dir);
+  const sweep = cylinders.filter((o) => o.hollow && Math.abs(o.radius - c.radius) < LEN && Math.abs(Math.abs(dot(o.dir, dir)) - 1) < 1e-6
+    && fromAxis(o.start, c.start, c.dir) < LEN).reduce((s, o) => s + o.sweep, 0);
+  return sweep > Math.PI / 2 + 0.01 && Math.min(a, b) < hi + 1e-4 && Math.max(a, b) > lo - 1e-4;
+});
+
+const pad = 1e-4;
+/** Splits the faces into those that stay, those that move, and those the stretch runs along. */
+function sortFaces(shape, axis, at, amount) {
+  const dir = AXES[axis], i = "XYZ".indexOf(axis);
+  const lo = amount > 0 ? at : at + amount, hi = at, crossing = [], fixed = [];
+  for (const f of shape.faces) {
+    const [a, b] = extent(f, i);
+    if (b < lo - pad) { fixed.push({ d: describe(f) }); continue; }
+    if (a > hi + pad) { fixed.push({ d: describe(f), move: dir.map((v) => v * amount) }); continue; }
+    if (!(a < lo - pad && b > hi + pad)) refuse(`a face starts or ends where the part would be ${amount > 0 ? "cut" : "shortened"}`);
+    if (!parallelTo(f, dir)) refuse("a feature crosses the cut and would be distorted");
+    crossing.push(describe(f));
+  }
+  return { lo, hi, crossing, fixed };
 }
 
 /** Makes a part longer or shorter along one axis at a plane, keeping holes and corners at their size. */
 export function stretch(shape, axis, at, amount) {
   if (!amount) return shape;
   const dir = AXES[axis], i = "XYZ".indexOf(axis);
-  const lo = amount > 0 ? at : at + amount, hi = at;
-  const pad = 1e-4;
-  for (const f of shape.faces) {
-    const [a, b] = extent(f, i);
-    if (b < lo - pad || a > hi + pad) continue;
-    if (!(a < lo - pad && b > hi + pad)) refuse(`a face starts or ends where the part would be ${amount > 0 ? "cut" : "shortened"}`);
-    if (!parallelTo(f, dir)) refuse("a feature crosses the cut and would be distorted");
-  }
+  const { lo, hi } = sortFaces(shape, axis, at, amount);
+  const holes = holesAlong(findCylinders(shape), dir, lo, hi);
+  if (holes.length) refuse(`${holes.length} hole or slot wall(s) run along the stretch and would change depth`, { holes });
   const plane = { X: "YZ", Y: "XZ", Z: "XY" }[axis], sign = axis === "Y" ? -1 : 1; // replicad's XZ normal points along -Y
   const low = shape.cutPlane(plane, sign * lo, sign > 0 ? "negative" : "positive");
   const high = shape.cutPlane(plane, sign * hi, sign > 0 ? "positive" : "negative");
   if (!low || !high) refuse("the cut plane misses the part");
-  const section = low.faces.filter((f) => f.geomType === "PLANE" && extent(f, i).every((v) => Math.abs(v - lo) < 1e-4));
-  const area = section.reduce((s, f) => s + measureArea(f), 0);
+  const section = low.faces.filter((f) => f.geomType === "PLANE" && extent(f, i).every((v) => Math.abs(v - lo) < pad));
+  const area = section.reduce((s, f) => s + measureArea(f), 0), raw = { simplify: false };
   let after = low;
-  if (amount > 0) for (const f of section) after = after.fuse(basicFaceExtrusion(f, new Vector(dir.map((v) => v * amount))));
-  after = after.fuse(high.translate(dir.map((v) => v * amount)));
-  return accept(shape, after, area * amount);
+  if (amount > 0) for (const f of section) after = after.fuse(basicFaceExtrusion(f, new Vector(dir.map((v) => v * amount))), raw);
+  after = after.fuse(high.translate(dir.map((v) => v * amount)), raw);
+  const seams = amount > 0 ? [lo, lo + amount] : [lo];
+  after = healSeams(after, (p) => seams.some((s) => Math.abs(p[i] - s) < pad));
+  checkStretched(shape, after, axis, at, amount, area * amount);
+  return after;
 }
 
-/** First place along an axis where a stretch is safe, or null. */
+/** Refuses unless `after` is `shape` with only the faces along the stretch made longer or shorter. */
+export function checkStretched(shape, after, axis, at, amount, predicted) {
+  checkBody(shape, after, predicted);
+  const i = "XYZ".indexOf(axis), { crossing, fixed } = sortFaces(shape, axis, at, amount);
+  const { missing, rest } = unmatched(fixed, after.faces.map(describe));
+  if (missing.length || rest.length !== crossing.length) refuse("the edit would change faces away from the cut");
+  // Every face that crosses the cut keeps its kind, its outlines and where it starts and ends.
+  for (const c of crossing) {
+    const [a, b] = extent(c.face, i);
+    const k = rest.findIndex((r) => { const [x, y] = extent(r.face, i); return r.type === c.type && r.loops === c.loops && Math.abs(x - a) < LEN && Math.abs(y - b - amount) < LEN; });
+    if (k < 0) refuse("a face along the stretch did not come out as expected");
+    rest.splice(k, 1);
+  }
+}
+
+/** The widest safe place to stretch along an axis, or null. Places that would change a hole's depth are left out. */
 export function findStretchPlane(shape, axis, minGap = 1) {
-  const i = "XYZ".indexOf(axis), dir = AXES[axis];
+  const i = "XYZ".indexOf(axis), dir = AXES[axis], cylinders = findCylinders(shape);
   const ex = shape.faces.map((f) => ({ f, e: extent(f, i) }));
   const cuts = [...new Set(ex.flatMap(({ e }) => e))].sort((a, b) => a - b);
   let best = null;
@@ -108,7 +263,7 @@ export function findStretchPlane(shape, axis, minGap = 1) {
     const gap = cuts[k] - cuts[k - 1], mid = (cuts[k] + cuts[k - 1]) / 2;
     if (gap < minGap || (best && gap <= best.gap)) continue;
     const crossing = ex.filter(({ e }) => e[0] < mid && e[1] > mid);
-    if (crossing.length && crossing.every(({ f }) => parallelTo(f, dir))) best = { at: mid, gap };
+    if (crossing.length && crossing.every(({ f }) => parallelTo(f, dir)) && !holesAlong(cylinders, dir, mid, mid).length) best = { at: mid, gap };
   }
   return best;
 }
