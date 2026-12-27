@@ -1,0 +1,99 @@
+//! Names for things. Each kind of id is its own type, so a task id cannot be
+//! passed where a run id is wanted.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+pub const MAX_ID_LENGTH: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("\"{0}\" is not a usable id. Use 1 to 64 letters, digits, hyphens or underscores.")]
+pub struct BadId(pub String);
+
+/// Ids are used as file names on every system, so the allowed letters are few.
+fn check(text: &str) -> bool {
+    (1..=MAX_ID_LENGTH).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && !text.starts_with('-')
+}
+
+macro_rules! ids {
+    ($($(#[$doc:meta])* $name:ident),+ $(,)?) => {$(
+        $(#[$doc])*
+        #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+        #[serde(try_from = "String", into = "String")]
+        #[ts(type = "string")]
+        pub struct $name(String);
+
+        impl $name {
+            /// A new id. Ids made later sort later.
+            #[allow(clippy::new_without_default)]
+            pub fn new() -> Self {
+                Self(uuid::Uuid::now_v7().to_string())
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = BadId;
+            fn try_from(text: String) -> Result<Self, BadId> {
+                if check(&text) { Ok(Self(text)) } else { Err(BadId(text)) }
+            }
+        }
+
+        impl std::str::FromStr for $name {
+            type Err = BadId;
+            fn from_str(text: &str) -> Result<Self, BadId> {
+                text.to_owned().try_into()
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(id: $name) -> String {
+                id.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}({})", stringify!($name), self.0)
+            }
+        }
+    )+};
+}
+
+ids! {
+    /// One event, for good. A repeat is ignored.
+    EventId,
+    /// One request from the screen. A retry carries the same id and runs once.
+    CommandId,
+    ProjectId,
+    /// One go at a goal by a crew.
+    RunId,
+    TaskId,
+    /// One try at a task. A retry of the task is a new attempt.
+    AttemptId,
+    AgentId,
+    /// One conversation with an agent program. openform makes this id; the
+    /// provider's own name for it stays in the adapter.
+    SessionId,
+    /// One prompt and everything until its end.
+    TurnId,
+    PartId,
+    MaterialId,
+    RequirementId,
+    DrawingId,
+}
