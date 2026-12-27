@@ -125,3 +125,22 @@ test("removing everything names what goes, says projects stay, and keeps by defa
   // Unsaved text of a project is work, not a setting.
   expect(await page.evaluate(() => localStorage.getItem("openform.draft.p"))).toBe("typed and not saved");
 });
+
+test("removing everything also puts back what is on screen", async ({ page }) => {
+  await open(page, [node]);
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  const tasks = page.getByRole("tab", { name: "Tasks", exact: true });
+  await page.getByRole("tab", { name: "Materials", exact: true }).click();
+  await expect(tasks).toHaveAttribute("aria-selected", "false");
+  const dialog = await settings(page);
+  await dialog.getByRole("button", { name: "Light" }).press("Enter");
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await dialog.getByRole("button", { name: "Remove engines, caches, settings and saved secrets…" }).press("Enter");
+  await page.getByRole("button", { name: "Remove it all" }).press("Enter");
+  await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.keyboard.press("Escape");
+  await expect(tasks).toHaveAttribute("aria-selected", "true");
+});

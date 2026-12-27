@@ -56,7 +56,13 @@ export function Settings({
         </div>
         {engines.runs && (
           <Suspense fallback={<p>Loading…</p>}>
-            <Storage />
+            <Storage
+              onRemoved={() => {
+                setTheme("dark");
+                if (dock) reset(dock);
+                else forgetLayout();
+              }}
+            />
           </Suspense>
         )}
         <p className="text-muted-foreground">

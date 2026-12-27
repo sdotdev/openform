@@ -8,7 +8,7 @@ import { link } from "./manager";
 import { useCommand, useEngines } from "./use";
 import { size } from "./words";
 
-function RemoveEverything() {
+function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
   const { list, cacheBytes } = useEngines();
   const { problem, run } = useCommand();
   const [asking, setAsking] = useState(false);
@@ -58,6 +58,8 @@ function RemoveEverything() {
               variant="destructive"
               onClick={async () => {
                 if (!(await run(link.removeEverything))) return;
+                // What is on screen goes back first, or it would be stored again.
+                onRemoved();
                 // The screen's own settings are kept by the page, not by the core.
                 // Text typed for a project and not yet saved is kept with the projects.
                 for (const key of Object.keys(localStorage))
@@ -75,7 +77,7 @@ function RemoveEverything() {
   );
 }
 
-export default function Storage() {
+export default function Storage({ onRemoved }: { onRemoved: () => void }) {
   const { list, cacheBytes } = useEngines();
   const { problem, run } = useCommand();
   return (
@@ -126,7 +128,7 @@ export default function Storage() {
           {problem}
         </p>
       )}
-      <RemoveEverything />
+      <RemoveEverything onRemoved={onRemoved} />
     </section>
   );
 }
