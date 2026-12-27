@@ -103,7 +103,7 @@ jobs:
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable && rustc -V
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_PACKAGES xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_PACKAGES xvfb dbus-daemon
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: trials/0.1-tauri
@@ -139,9 +139,16 @@ jobs:
           echo "INSTALLED=/usr/bin/openform-trial" >> "$GITHUB_ENV"
       - name: Sizes
         run: node scripts/sizes.mjs "results/size-$RUNNER_OS.json" target/release/bundle "$INSTALLED" | tee -a "$GITHUB_STEP_SUMMARY"
+      # On Linux, a private message bus stands in for a desktop session. The first
+      # run used the machine's own bus and took 31 seconds to show a page.
       - name: Measure the installed Tauri app
         run: |
-          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} "$APP" --bench --out "results/tauri-$RUNNER_OS.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --' || '' }} "$APP" --bench --out "results/tauri-$RUNNER_OS.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Shows whether the message bus, not Tauri, caused the slow start.
+      - name: Start time on the machine's own bus (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1440x900x24" "$APP" --bench --quick --only start --label "tauri, own bus" --out results/own-bus-Linux.json
       - name: Measure the same page in Electron
         if: ${{ !cancelled() && env.APP != '' }}
         run: |
@@ -153,7 +160,7 @@ jobs:
           esac
           du -sk electron/node_modules/electron/dist | tee -a "$GITHUB_STEP_SUMMARY"
           # GitHub's Ubuntu blocks the user namespaces Chromium's sandbox needs.
-          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} "$APP" --bench --label electron --only start,blank,idle,active \
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --' || '' }} "$APP" --bench --label electron --only start,blank,idle,active \
             --out "results/electron-$RUNNER_OS.json" --program "$electron" electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4

@@ -15,6 +15,8 @@ function walk(path, visit) {
 
 const result = { installersMiB: {}, installedMiB: 0 };
 walk(bundles, (path, size) => {
+  // The AppImage bundler leaves its own tools beside its output.
+  if (relative(bundles, path).includes("tools")) return;
   if (kinds.test(path)) result.installersMiB[relative(bundles, path).replaceAll("\\", "/")] = +(size / MIB).toFixed(2);
 });
 let total = 0;
