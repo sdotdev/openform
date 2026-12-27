@@ -10,7 +10,7 @@ import { openOffer, send } from "../transport";
 import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
 
 function useBuying() {
-  const { opened } = useProject();
+  const { opened, session } = useProject();
   const id = opened.project.manifest.id;
   const [found, setFound] = useState<Found>();
   const [problem, setProblem] = useState("");
@@ -20,8 +20,9 @@ function useBuying() {
     if (result.result === "failed") return setProblem(result.error.message);
     if (result.answer.answer !== "buying") return;
     setFound(result.answer.value);
+    for (const notice of result.answer.value.notices ?? []) session.tell(notice);
     setProblem("");
-  }, [id]);
+  }, [id, session]);
   // The parts may have changed here, and the file in another program.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a changed part changes the sum.
   useEffect(() => {
@@ -40,6 +41,7 @@ function useBuying() {
     setSaving(false);
     if (result.result === "done" && result.answer.answer === "buying") {
       setFound(result.answer.value);
+      for (const notice of result.answer.value.notices ?? []) session.tell(notice);
       setProblem("");
       return true;
     }
@@ -262,6 +264,18 @@ function Link({ to, offer, read }: { to: string; offer: string; read: () => Prom
   );
 }
 
+function broughtBy({ brought_by }: Offer) {
+  switch (brought_by.who) {
+    case "user":
+      return "In the file as added by hand";
+    case "agent":
+      return `Proposed by ${brought_by.name}`;
+    // It may have been the user, so nobody is named.
+    case "outside":
+      return "Added in the file while an agent was working, so it counts only once you take it";
+  }
+}
+
 function costText(line: TallyLine) {
   const { cost } = line;
   switch (cost.from) {
@@ -346,12 +360,7 @@ function Line({
               )}
             </p>
             <p className="text-muted-foreground">
-              {mine.has(o.id)
-                ? "You added this"
-                : o.brought_by.who === "user"
-                  ? "In the file as added by hand"
-                  : `Proposed by ${o.brought_by.name}`}
-              . Seen {o.seen}
+              {mine.has(o.id) ? "You added this" : broughtBy(o)}. Seen {o.seen}
               {old.includes(o.id) && <strong className="text-status-warn">, may have changed</strong>}.
               {o.country && ` For ${o.country}.`}
               {o.tax === "not_included" && " Tax comes on top."}

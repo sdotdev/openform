@@ -1775,6 +1775,9 @@ pub enum Job {
     Judge,
     /// A save of the user's own at such a time.
     WatchedSave,
+    /// The same two for `buying.json`.
+    JudgeList,
+    WatchedList,
 }
 
 fn run(job: Job, root: &Path) -> Result<(), ProjectError> {
@@ -1792,6 +1795,8 @@ fn run(job: Job, root: &Path) -> Result<(), ProjectError> {
             let edits = big_change(&store);
             store.change(&edits, &ChangedBy::User).map(|_| ())
         }
+        Job::JudgeList => outside_tests::opened(root)?.last_look(),
+        Job::WatchedList => buying_tests::save_mine(&mut outside_tests::opened(root)?),
     }
 }
 
@@ -1806,7 +1811,12 @@ fn child() {
     let (step, root) = rest.split_once('|').unwrap();
     let all = [Job::Save, Job::Upgrade, Job::Create, Job::Recover];
     let job = (all.into_iter())
-        .chain([Job::Judge, Job::WatchedSave])
+        .chain([
+            Job::Judge,
+            Job::WatchedSave,
+            Job::JudgeList,
+            Job::WatchedList,
+        ])
         .find(|j| format!("{j:?}") == job)
         .unwrap();
     fault::watch(Some((step.parse().unwrap(), Then::Die)));
@@ -1907,6 +1917,7 @@ fn start(job: Job) -> TempDir {
         Job::Upgrade => old_fixture(),
         Job::Judge => outside_tests::changed_meanwhile(),
         Job::WatchedSave => outside_tests::watched(),
+        Job::JudgeList | Job::WatchedList => buying_tests::watched(),
         Job::Create => {
             let dir = TempDir::new().unwrap();
             fs::create_dir(dir.path().join("parts")).unwrap();
