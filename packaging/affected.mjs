@@ -1,0 +1,36 @@
+// Decides what a change can affect, so that checks run only what they need.
+// Anything not listed counts as code that can affect everything.
+import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+/** Changes that no check reads. Tests do read Markdown further down, in project fixtures. */
+const nothing = [/^docs\//, /^trials\//, /^[^/]+\.md$/, /^LICENSE$/, /^\.github\/workflows\/trial-[^/]*\.yml$/];
+/** Changes that only the screen's side reads, so the Rust tests cannot change. */
+const screen = [/^apps\/desktop\/src\//, /^apps\/desktop\/index\.html$/, /^packages\//];
+
+export function affected(files) {
+  const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
+  return {
+    code: code.length > 0,
+    rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
+  };
+}
+
+function main() {
+  // A pull request is checked out as a merge of it into its base, so the first
+  // parent is the base. Anything else (main, a manual run) checks everything.
+  const result =
+    process.env.GITHUB_EVENT_NAME === "pull_request"
+      ? affected(
+          execFileSync("git", ["diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"], { encoding: "utf8" })
+            .split("\n")
+            .filter(Boolean),
+        )
+      : { code: true, rust: true };
+  const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
+  console.log(lines.join("\n"));
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

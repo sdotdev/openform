@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::id::SourceId;
+
 /// The only units that are stored. Others are converted on the way in, by the
 /// units module in `openform-core`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -28,6 +30,18 @@ pub enum Unit {
     /// The same size as a megapascal.
     #[serde(rename = "N/mm2")]
     NewtonPerSquareMillimetre,
+    #[serde(rename = "mm/s")]
+    MillimetrePerSecond,
+    #[serde(rename = "deg")]
+    Degree,
+    #[serde(rename = "deg/s")]
+    DegreePerSecond,
+    #[serde(rename = "V")]
+    Volt,
+    #[serde(rename = "A")]
+    Ampere,
+    #[serde(rename = "ohm")]
+    Ohm,
     #[serde(rename = "degC")]
     Celsius,
     #[serde(rename = "1/degC")]
@@ -50,6 +64,12 @@ impl std::fmt::Display for Unit {
             Self::Newton => "N",
             Self::NewtonMillimetre => "N·mm",
             Self::NewtonPerSquareMillimetre => "N/mm²",
+            Self::MillimetrePerSecond => "mm/s",
+            Self::Degree => "°",
+            Self::DegreePerSecond => "°/s",
+            Self::Volt => "V",
+            Self::Ampere => "A",
+            Self::Ohm => "Ω",
             Self::Celsius => "°C",
             Self::PerCelsius => "1/°C",
             Self::Ratio => "(ratio)",
@@ -95,6 +115,14 @@ pub struct Evidence {
     /// The document, web address or tool. Absent only for a user's own figure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// The same source in the library's list, so that everything from it can be
+    /// found, and removed if its licence turns out to be wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<SourceId>,
+    /// The figure as the source gives it, such as "0.284 lb/in³, table 2.3.1.0",
+    /// so that it can be compared with the page after a change of units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_printed: Option<String>,
     /// When it was measured or read, as in "2026-12-27".
     #[ts(type = "string")]
     pub date: jiff::civil::Date,
@@ -116,6 +144,9 @@ pub enum Supplier {
     Manufacturer,
     PublishedReference,
     Agent,
+    /// openform worked it out itself, such as a volume from a shape. Only the core
+    /// can say so.
+    Openform,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -124,6 +155,10 @@ pub enum Obtained {
     Measured,
     Datasheet,
     Reference,
+    /// Worked out exactly from something else.
+    Calculated,
+    /// Reported by the program that prepares a print.
+    Sliced,
     Estimate,
 }
 
@@ -132,8 +167,11 @@ pub enum Obtained {
 #[serde(rename_all = "snake_case")]
 pub enum Trust {
     UserMeasured,
+    /// Exact, so it is as good as what it was worked out from.
+    Calculated,
     MakerDatasheet,
     PublishedReference,
+    Sliced,
     Estimate,
 }
 
@@ -152,7 +190,10 @@ impl Evidence {
                 Trust::PublishedReference
             }
             // An agent has no scales, so nobody can confirm that it measured.
-            (Obtained::Measured, Supplier::Agent) | (Obtained::Estimate, _) => Trust::Estimate,
+            (Obtained::Calculated, Supplier::Openform) => Trust::Calculated,
+            (Obtained::Sliced, _) => Trust::Sliced,
+            (Obtained::Measured, Supplier::Agent | Supplier::Openform)
+            | (Obtained::Calculated | Obtained::Estimate, _) => Trust::Estimate,
         }
     }
 }
@@ -171,6 +212,18 @@ pub enum BadValue {
     Negative(f64),
     #[error("the three axes must each have length 1 and be square to each other")]
     BadAxes,
+    #[error("a direction must have length 1, and this has length {0}")]
+    NotUnitLength(f64),
+    #[error("the lowest, {low}, must be below the highest, {high}")]
+    WrongOrder { low: f64, high: f64 },
+    #[error("{number} is not possible here, because it must be from {low} to {high}")]
+    Impossible { number: f64, low: f64, high: f64 },
+    #[error("a ratio of zero would move nothing")]
+    NoRatio,
+    #[error("a fixed joint cannot be driven by a motor")]
+    FixedAndDriven,
+    #[error("{0} is more than all of it")]
+    MoreThanAll(f64),
     #[error("no real object can have this moment of inertia")]
     BadInertia,
     #[error("an unknown value must say why it is unknown")]
@@ -191,6 +244,13 @@ impl Quantity {
     pub fn unknown(reason: impl Into<String>) -> Self {
         Self::Unknown {
             reason: reason.into(),
+        }
+    }
+
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Self::Known { number, .. } => Some(*number),
+            Self::Unknown { .. } => None,
         }
     }
 

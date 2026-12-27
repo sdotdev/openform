@@ -30,6 +30,8 @@ pub enum ProjectError {
     Conflict(Vec<Conflict>),
     #[error("That change cannot be saved: {0}.")]
     Invalid(String),
+    #[error("An agent may not {0}.")]
+    NotForAgents(&'static str),
     #[error("Another window kept changing this project while it was being read.")]
     Busy,
     /// The change is safe in the journal, but a file could not be replaced.
@@ -62,6 +64,7 @@ impl ProjectError {
             Self::Newer { .. } | Self::ReadOnly(_) => ErrorCode::ReadOnly,
             Self::Conflict(_) => ErrorCode::Conflict,
             Self::Invalid(_) => ErrorCode::Invalid,
+            Self::NotForAgents(_) => ErrorCode::NotAllowed,
             Self::Busy => ErrorCode::Internal,
             Self::NotInPlace { why, .. } | Self::Disk { why, .. } => match why.kind() {
                 io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ErrorCode::DiskFull,
@@ -104,6 +107,7 @@ impl ProjectError {
             }
             Self::Conflict(_) => "Compare your change with what is there now, then save it again.",
             Self::Invalid(_) => "Correct it and save again. Nothing was changed.",
+            Self::NotForAgents(_) => "Ask the user, or the lead agent, to make this change.",
             Self::Busy => "Try again.",
             Self::NotInPlace { .. } => {
                 "Close any program that is using that file. openform finishes the change the next time you save or open the project."

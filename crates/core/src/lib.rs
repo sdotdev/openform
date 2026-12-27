@@ -9,6 +9,7 @@ pub mod history;
 mod journal;
 pub mod mass;
 mod registry;
+mod rules;
 mod store;
 pub mod units;
 mod upgrade;

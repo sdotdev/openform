@@ -1,10 +1,17 @@
 //! What a product weighs, from what its parts are made of.
 
+use openform_contracts::assembly::Place;
 use openform_contracts::material::{
-    MassProperties, MassReport, Process, Property, TotalMass, UnknownMass,
+    Location, MassOnRecord, MassProperties, MassReport, Process, Property, TotalCentre,
+    TotalInertia, TotalMass, UnknownPieces, VolumeInertia,
 };
 use openform_contracts::project::{Part, Project};
+use openform_contracts::record::Revision;
 use openform_contracts::value::{Quantity, Range, Trust, Unit};
+use serde_json::json;
+
+use crate::files::fingerprint;
+use crate::rules;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mass {
@@ -16,15 +23,24 @@ pub struct Mass {
 
 /// The mass of one piece of a part, or why it is not known.
 pub fn of_part(project: &Project, part: &Part) -> Result<Mass, String> {
+    let fits = |m: &MassOnRecord| m.made_for == made_for(project, part, m.uses_density());
+    if let Some(mass) = part.mass.on_record(fits) {
+        return known(mass, Unit::Kilogram);
+    }
+    let changed_since = part.mass.on_record(|_| true).is_some();
     match &part.mass {
         MassProperties::Supplied { mass, .. } => known(mass, Unit::Kilogram),
         MassProperties::Calculated {
             material_id,
             process,
             geometry,
+            ..
         } => {
             // The outer volume says nothing about a part that is hollow inside.
-            if *process == Process::Printed {
+            if let Process::Printed { .. } = process {
+                if changed_since {
+                    return Err("It was weighed or worked out before the part changed.".into());
+                }
                 return Err("It is printed, and how full it is inside is not known.".into());
             }
             let material = project
@@ -56,6 +72,43 @@ pub fn of_part(project: &Project, part: &Part) -> Result<Mass, String> {
     }
 }
 
+/// A fingerprint of what a mass depends on. It is made from the numbers and not
+/// their evidence, so reading a source again changes nothing.
+pub fn made_for(project: &Project, part: &Part, with_density: bool) -> Revision {
+    let MassProperties::Calculated {
+        material_id,
+        process,
+        geometry,
+        ..
+    } = &part.mass
+    else {
+        return Revision(String::new());
+    };
+    let centre = match &geometry.centre {
+        Location::Known { at_mm, .. } => Some(at_mm),
+        Location::Unknown { .. } => None,
+    };
+    let inertia = match &geometry.volume_inertia {
+        VolumeInertia::Known {
+            moments, products, ..
+        } => Some([moments, products]),
+        VolumeInertia::Unknown { .. } => None,
+    };
+    let density = || {
+        let material = project.find_material(material_id)?;
+        material.value(Property::Density, None).number()
+    };
+    let whole = json!({
+        "material_id": material_id,
+        "process": process,
+        "volume": geometry.volume.number(),
+        "centre": centre,
+        "inertia": inertia,
+        "density": with_density.then(density),
+    });
+    Revision(fingerprint(rules::sorted(whole).to_string().as_bytes()))
+}
+
 /// Reads a figure, whatever it measures, checking that it is in the right unit.
 fn known(value: &Quantity, expected: Unit) -> Result<Mass, String> {
     value
@@ -83,13 +136,14 @@ pub fn of_project(project: &Project) -> MassReport {
     for part in &project.parts {
         match of_part(project, part) {
             Ok(mass) => all.push((f64::from(part.count), mass)),
-            Err(reason) => unknown_parts.push(UnknownMass {
+            Err(reason) => unknown_parts.push(UnknownPieces {
                 part_id: part.id.clone(),
+                count: part.count,
                 reason,
             }),
         }
     }
-    let known_kg = all.iter().map(|(n, m)| n * m.kg).sum();
+    let kg = all.iter().map(|(n, m)| n * m.kg).sum();
     let end = |pick: fn(Range) -> f64| {
         all.iter()
             .map(|(n, m)| n * m.range.map_or(m.kg, pick))
@@ -97,7 +151,7 @@ pub fn of_project(project: &Project) -> MassReport {
     };
     let total = match (all.iter().map(|(_, m)| m.trust).max(), unknown_parts.len()) {
         (Some(trust), 0) => TotalMass::Known {
-            kg: known_kg,
+            kg,
             range: all.iter().any(|(_, m)| m.range.is_some()).then(|| Range {
                 low: end(|r| r.low),
                 high: end(|r| r.high),
@@ -116,15 +170,45 @@ pub fn of_project(project: &Project) -> MassReport {
     };
     MassReport {
         total,
-        known_kg,
+        known_kg: end(|r| r.low),
         unknown_parts,
+        unplaced_parts: unplaced(project),
+        // Package 2.8 works these out.
+        centre: TotalCentre::Unknown {
+            reason: "This version of openform does not work it out yet.".into(),
+        },
+        inertia: TotalInertia::Unknown {
+            reason: "This version of openform does not work it out yet.".into(),
+        },
     }
+}
+
+fn unplaced(project: &Project) -> Vec<UnknownPieces> {
+    let placed = |part: &Part| {
+        let here = project.instances.iter().filter(|i| i.part_id == part.id);
+        here.filter(|i| matches!(i.place, Place::Known { .. }))
+            .count()
+    };
+    let left = |part: &Part| {
+        let placed = u32::try_from(placed(part)).unwrap_or(u32::MAX);
+        part.count.saturating_sub(placed)
+    };
+    project
+        .parts
+        .iter()
+        .filter(|part| left(part) > 0)
+        .map(|part| UnknownPieces {
+            part_id: part.id.clone(),
+            count: left(part),
+            reason: "Not placed in the product yet.".into(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::folder::tests::sample;
+    use crate::folder::tests::old_sample as sample;
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-12
@@ -152,7 +236,8 @@ mod tests {
         let TotalMass::Known { kg, range, trust } = report.total else {
             panic!("{report:?}")
         };
-        assert!(close(kg, 0.0297) && close(report.known_kg, kg), "{kg}");
+        assert!(close(kg, 0.0297), "{kg}");
+        assert!(close(report.known_kg, 0.02968), "at least the low end");
         let range = range.unwrap();
         assert!(
             close(range.low, 0.02968) && close(range.high, 0.02972),
@@ -170,7 +255,7 @@ mod tests {
         *mass = Quantity::unknown("Not weighed yet");
         let report = of_project(&p);
         assert!(matches!(report.total, TotalMass::Unknown { .. }));
-        assert!(close(report.known_kg, 0.0027));
+        assert!(close(report.known_kg, 0.00268));
         assert_eq!(report.unknown_parts[0].part_id, p.parts[1].id);
         assert_eq!(report.unknown_parts[0].reason, "Not weighed yet");
     }
@@ -181,8 +266,52 @@ mod tests {
         let MassProperties::Calculated { process, .. } = &mut p.parts[0].mass else {
             panic!()
         };
-        *process = Process::Printed;
+        *process = Process::Printed { settings: None };
         assert!(of_part(&p, &p.parts[0]).unwrap_err().contains("printed"));
+    }
+
+    #[test]
+    fn a_weighed_part_needs_no_volume_or_density() {
+        let mut p = sample();
+        p.materials[0].properties.clear();
+        let mut weighed = p.parts[1].mass.on_record(|_| true).unwrap().clone();
+        if let Quantity::Known { range, .. } = &mut weighed {
+            *range = Some(Range {
+                low: 0.008,
+                high: 0.01,
+            });
+        }
+        let MassProperties::Calculated {
+            process, masses, ..
+        } = &mut p.parts[0].mass
+        else {
+            panic!()
+        };
+        *process = Process::Printed { settings: None };
+        *masses = [Quantity::unknown("Not weighed yet"), weighed]
+            .map(|mass| MassOnRecord {
+                mass,
+                made_for: Revision(String::new()),
+            })
+            .to_vec();
+        rules::date_masses(&mut p, &sample());
+        assert!(close(of_part(&p, &p.parts[0]).unwrap().kg, 0.009));
+        // "At least" means the low end: one lid of 8 g and three servos of 9 g.
+        let report = of_project(&p);
+        assert!(close(report.known_kg, 0.035), "{}", report.known_kg);
+        assert_eq!(report.unplaced_parts[1].count, 3);
+    }
+
+    #[test]
+    fn a_placed_piece_is_not_listed_as_missing_its_place() {
+        let report = of_project(&crate::folder::tests::sample());
+        let left: Vec<_> = report
+            .unplaced_parts
+            .iter()
+            .map(|u| (u.part_id.as_str(), u.count))
+            .collect();
+        let expected = [("button", 1), ("light", 1), ("resistor", 1), ("servo", 2)];
+        assert_eq!(left, expected);
     }
 
     #[test]

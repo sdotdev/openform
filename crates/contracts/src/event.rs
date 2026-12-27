@@ -5,7 +5,7 @@ use serde_json::Value as Json;
 use ts_rs::TS;
 
 use crate::id::{AgentId, AttemptId, EventId, ProjectId, RunId, SessionId, TaskId, TurnId};
-use crate::kinds::{Body, Field};
+use crate::kinds::{Body, Field, TurnOutcome};
 
 /// Goes up when an old reader would misunderstand: a field or a kind changes its
 /// meaning, or something required is removed.
@@ -198,6 +198,10 @@ pub enum BadEvent {
     Missing { kind: &'static str, field: Field },
     #[error("{kind} belongs in the app stream, but it names a project")]
     AppEventInProject { kind: &'static str },
+    #[error("{kind} comes from openform alone, and this one names an agent or a provider")]
+    NotFromTheCore { kind: &'static str },
+    #[error("a run cannot end as `model_refused`, which is about one turn")]
+    RunRefused,
     #[error(
         "an approval offers \"allow for this run\" without a run, or without saying its limits"
     )]
@@ -263,6 +267,15 @@ fn check(context: &Context, body: &Body) -> Result<StreamId, BadEvent> {
             return Err(BadEvent::NoRunLimits);
         }
     }
+    let outside = context.provider_key.is_some()
+        || context.session_id.is_some()
+        || context.agent_id.is_some();
+    if body.is_core_only() && outside {
+        return Err(BadEvent::NotFromTheCore { kind });
+    }
+    if matches!(body, Body::RunEnded(ended) if ended.outcome == TurnOutcome::ModelRefused) {
+        return Err(BadEvent::RunRefused);
+    }
     if context.project_id.is_some() && body.is_app_only() {
         return Err(BadEvent::AppEventInProject { kind });
     }
@@ -284,6 +297,7 @@ impl Context {
             Field::ProjectId => self.project_id.is_some(),
             Field::RunId => self.run_id.is_some(),
             Field::TaskId => self.task_id.is_some(),
+            Field::AttemptId => self.attempt_id.is_some(),
             Field::AgentId => self.agent_id.is_some(),
             Field::SessionId => self.session_id.is_some(),
             Field::TurnId => self.turn_id.is_some(),
