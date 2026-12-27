@@ -1137,6 +1137,11 @@ impl Crew {
             }
             Cut::Interrupted => (AttemptState::Interrupted, TaskState::Interrupted),
         };
+        // It had not begun yet to go on from an earlier attempt, so the next one does.
+        if task == TaskState::Queued && attempt.continues.is_some() {
+            row.carry_on = row.work.is_some();
+        }
+        let attempt = &mut row.attempt;
         attempt.state = state;
         attempt.ended_at = Some(now);
         page.save_attempt(&self.project, &row)?;

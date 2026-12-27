@@ -701,6 +701,32 @@ fn work_that_is_sent_back_can_be_gone_on_with() {
     );
 }
 
+#[test]
+fn work_to_go_on_from_is_still_there_after_a_crash_before_the_first_prompt() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
+    bench.hand_in(&begun);
+    bench
+        .crew
+        .send_back(
+            &mut bench.project,
+            &begun.attempt.id,
+            "Too fast.",
+            true,
+            at(2),
+        )
+        .unwrap();
+    bench.begin(&run, "a");
+    let mut bench = bench.restart();
+    assert_eq!(bench.state("a"), TaskState::Queued);
+    let run = bench.start();
+    let again = bench.begin(&run, "a");
+    let text = fs::read_to_string(again.folder.join("code/arm.ino")).unwrap();
+    assert!(text.contains("speed = 20"));
+}
+
 /// The user settled a conflict about the task itself, and sent the work back.
 #[test]
 fn a_record_that_the_user_settled_is_no_way_around_the_rules() {
