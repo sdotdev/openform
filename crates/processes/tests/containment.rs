@@ -646,3 +646,20 @@ fn a_programs_output_arrives_whole() {
     assert!(text.contains("test part ... ok"), "{text}");
     assert_eq!(running.wait().code, Some(0));
 }
+
+/// For one run only.
+#[cfg(target_os = "macos")]
+#[test]
+fn proof_for_macos() {
+    let mut missed = 0;
+    for _ in 0..60 {
+        let dir = TempDir::new().unwrap();
+        let running = start(dir.path(), "hides a command");
+        wait_for(|| ticks(dir.path()).len() == 2);
+        running.stop();
+        let before = ticks(dir.path());
+        sleep(Duration::from_millis(300));
+        missed += usize::from(ticks(dir.path()) != before);
+    }
+    panic!("PROOF: hides a command: missed in {missed} of 60");
+}
