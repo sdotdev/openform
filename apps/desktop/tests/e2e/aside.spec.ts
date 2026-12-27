@@ -41,7 +41,8 @@ async function start(page: Page, more: object = {}) {
         fake: { tell: (batch: unknown) => void };
         sent: { command: string; args?: { stream?: { project_id: string } } }[];
       };
-      const project_id = w.sent.find((s) => s.command === "read_events")?.args?.stream?.project_id;
+      const project_id = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+        ?.project_id;
       const event = (sequence: number, kind: string, payload: object) => ({
         event_id: `ev-${sequence}`,
         sequence,
