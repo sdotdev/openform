@@ -101,7 +101,7 @@ That allows anyone to have the document. It is not a copyright licence. We found
 
 ### B. NASA
 
-NASA's record for this document says `PUBLIC_USE_PERMITTED` and `containsThirdPartyMaterial: false` ([record](https://ntrs.nasa.gov/api/citations/20240004217)). The same record says `belongsToUsGov: false`, and company staff are among its authors, so we rely on the public use permission and do not call it a government work. Use its room temperature tables, not its comparison curves, which cite a paid handbook.
+NASA's record for this document says `PUBLIC_USE_PERMITTED` and `containsThirdPartyMaterial: false` ([record](https://ntrs.nasa.gov/api/citations/20240004217)). The same record says `belongsToUsGov: false`, and company staff are among its authors, so we rely on the public use permission and do not call it a government work. **This goes on the legal check before the first public release.** Use its room temperature tables, not its comparison curves, which cite a paid handbook.
 
 ### C. US standards bureau (NIST, formerly NBS)
 

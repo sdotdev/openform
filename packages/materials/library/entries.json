@@ -11,7 +11,7 @@
           "number": "7850",
           "unit": "kg/m³",
           "at": "table 2, page 16",
-          "conditions": "At 20 °C. The source collected it from another work (its reference 22)."
+          "conditions": "Listed as steel, with no temperature. The source collected it from another work (its reference 22)."
         }
       ],
       "stiffness": [
@@ -19,8 +19,8 @@
           "source": "nist-1907",
           "number": "206",
           "unit": "GPa",
-          "at": "section 4.1, page 69",
-          "conditions": "Room temperature. Found from many tests of structural steels."
+          "at": "section 4.2.1, page 69",
+          "conditions": "At 20 °C, fitted to published tests."
         }
       ],
       "poissons_ratio": [
@@ -658,7 +658,7 @@
           "number": "16,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness."
         }
       ]
     }
@@ -684,7 +684,7 @@
           "number": "30,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness."
         }
       ]
     }
@@ -736,7 +736,7 @@
           "number": "5,900",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness."
         }
       ]
     }
@@ -762,7 +762,7 @@
           "number": "2,600",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness."
         }
       ]
     }
@@ -1764,7 +1764,7 @@
           "number": "3.59",
           "unit": "GPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "From a bending test, across the panel's thickness."
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
         }
       ],
       "bending_strength": [
@@ -1773,7 +1773,7 @@
           "number": "35.85",
           "unit": "MPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "Modulus of rupture, bent across the panel's thickness."
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
         }
       ]
     }
@@ -1800,7 +1800,7 @@
           "number": "2.76–4.14",
           "unit": "GPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "From a bending test, across the panel's thickness."
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
         }
       ],
       "bending_strength": [
@@ -1809,7 +1809,7 @@
           "number": "15.17–24.13",
           "unit": "MPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "Modulus of rupture, bent across the panel's thickness."
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
         }
       ]
     }
@@ -1836,7 +1836,7 @@
           "number": "3.10–5.52",
           "unit": "GPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "From a bending test, across the panel's thickness."
+          "conditions": "From a slow bending test. The source does not say which way the panel was bent."
         }
       ],
       "bending_strength": [
@@ -1845,7 +1845,7 @@
           "number": "31.02–56.54",
           "unit": "MPa",
           "at": "table 12–1, page 12–2",
-          "conditions": "Modulus of rupture, bent across the panel's thickness."
+          "conditions": "Modulus of rupture, from a slow bending test. The source does not say which way the panel was bent."
         }
       ]
     }
@@ -2602,7 +2602,7 @@
           "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "2.328–2.845",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five. The source prints it in MPa with a dot for thousands, such as 2.845.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five. The source prints it in MPa with a dot for thousands, such as 2.845.",
           "measured": true
         }
       ],
@@ -2614,7 +2614,7 @@
           "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "63.3–65.0",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ],
@@ -2626,7 +2626,7 @@
           "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "61.9–65.0",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ],
@@ -2638,7 +2638,7 @@
           "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "2.48–2.76",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, with ISO 527-2 as a reference. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ]
