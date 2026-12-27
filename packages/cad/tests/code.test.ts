@@ -164,6 +164,24 @@ test("a name keeps what people see of it, and nothing that turns or hides text",
   expect(sizes[0]?.label).toBe("Width");
 });
 
+test("a long name comes back whole, and is never cut inside a character", async () => {
+  const long = `${"A long name for a bracket ".repeat(3)}é`;
+  const { opened } = await build(`function main(cad) {
+    const box = (at) => cad.makeBaseBox(1, 1, 1).translateX(at * 3);
+    return [{ shape: box(0), name: "${long}" }, { shape: box(1), name: "${"é".repeat(99)}😀b" }];
+  }`);
+  expect(opened.bodies.map((b) => b.part)).toEqual([long, `${"é".repeat(99)}😀`]);
+});
+
+test("the same shape twice is refused, and not quietly left out", async () => {
+  const twice = (second: string) => `function main(cad) { const a = cad.makeBaseBox(1, 1, 1); return [a, ${second}]; }`;
+  expect(await why(twice("a"))).toMatch(/^refused: .*the same shape twice/);
+  expect((await build(twice("a.clone().translateX(3)"))).opened.bodies).toHaveLength(2);
+  // Moving a shape replaces it.
+  expect(await why(twice("a.translateX(3)"))).toMatch(/^refused: .*used up.*`shape\.clone\(\)`/);
+  expect(await why(twice("a.translateX(3).fuse(a)"))).toMatch(/^refused: .*line 1: `fuse`.*`shape\.clone\(\)`/);
+});
+
 test("a fault in the CAD engine ends it, also when the code hides the fault", async () => {
   const faulty = Object.create(engine.cad, {
     makeSphere: {
@@ -237,6 +255,29 @@ describe("hostile code", () => {
     expect(await why("function main(cad) { for (;;) { try { cad.drawCircle(1); } catch {} } }")).toMatch(/^refused: /);
     // And the next part is built as if nothing had happened.
     expect((await build(PLATE)).opened.bodies).toHaveLength(1);
+  });
+
+  test("cannot fill the computer's memory with shapes", { timeout: 60_000 }, async () => {
+    const own = new CadClient(() => thread());
+    const lines = "let p = cad.draw([0, 0]); for (let i = 1; i < 3000; i++) p = p.lineTo([i, i % 2]); p = p.close();";
+    // It also goes on after the error, as hostile code would.
+    const code = `function main(cad) { ${lines} for (;;) try { p.translate(1, 0); } catch {} }`;
+    const error = await own.run({ job: "build", code, date: "2026-12-27" }).catch((e: CadProblem) => e);
+    expect(error).toMatchObject({ kind: "crashed", message: expect.stringMatching(/makes too many lines and shapes/) });
+    // Its worker is gone, with all that it held, and the next part gets a new one.
+    expect(own.engine_mb).toBe(0);
+    expect((await own.run({ job: "build", code: PLATE, date: "2026-12-27" })).opened.bodies).toHaveLength(1);
+    own.close();
+  });
+
+  test("the limit on shapes goes with the code, also when that is refused", async () => {
+    for (const code of [PLATE, "let nothing;"]) {
+      await buildHere(engine, loadQuick, { code, date: "2026-12-27" }).catch(() => undefined);
+      expect(engine.keep.most).toBe(1_000_000);
+      // As the worker does after each job.
+      engine.keep.free();
+      expect(engine.keep.most).toBe(Number.POSITIVE_INFINITY);
+    }
   });
 
   test("a step that never ends in the CAD engine ends the worker", { timeout: 60_000 }, async () => {
