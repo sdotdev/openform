@@ -9,8 +9,20 @@ This builds the app with the `e2e` feature, which puts a WebDriver server inside
 WebdriverIO. The server listens only on this computer, only when
 `TAURI_WEBDRIVER_PORT` is set, and is not in any other build.
 
-Each spec file gets a fresh app and data folder. A failed test leaves a screenshot,
-the page and the app's own output in `results/`.
+Each spec file gets a fresh app and a profile folder of its own, so nothing touches
+the user's data. A failed test leaves a screenshot, the page and the app's own
+output in `results/`. Nothing is retried: a test that passes on a second try is a bug.
+
+`running.mjs` quits and restarts the app inside a test: `closeAndRestart` closes the
+window as a person would, `killAndRestart` ends it as a crash would. On macOS the web
+view's own storage cannot be moved, so it is shared between runs.
+
+## Screens
+
+`specs/screens.spec.mjs` compares three screens with the pictures in
+`screens/<system>/`. A pixel counts when its colour is more than 10% off, and at most
+0.02% of pixels may count. After a change that is meant, accept the new pictures with
+`OPENFORM_UPDATE_SCREENS=1` on each system.
 
 On Linux without a screen it needs `xvfb`, as well as
 [Tauri's packages](https://tauri.app/start/prerequisites/).
