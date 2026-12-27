@@ -416,14 +416,14 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                 agent
                     .answer(&question.approval_id, Decision::AllowOnce)
                     .unwrap();
-                let end = allowing(&place, &agent, &turn, |seen| seen.end.clone());
-                assert_eq!(
-                    end.outcome,
-                    TurnOutcome::Completed,
-                    "{step} {windows}: {end:?}"
-                );
+                let (end, tools, asked) = allowing(&place, &agent, &turn, |seen| {
+                    let end = seen.end.clone()?;
+                    Some((end, seen.tools.clone(), seen.asked.clone()))
+                });
+                let case = format!("{step} {windows}: {end:?} {tools:?} {asked:?}");
+                assert_eq!(end.outcome, TurnOutcome::Completed, "{case}");
                 let now = fs::read_to_string(work.join("a.txt")).unwrap_or_default();
-                assert_eq!(now.replace('\r', ""), after, "{step} {windows}");
+                assert_eq!(now.replace('\r', ""), after, "{case}");
             }
         }
     }
