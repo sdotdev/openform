@@ -1,4 +1,4 @@
-# 0005: Every other program runs under something that ends it
+# 0008: Every other program runs under something that ends it
 
 **Date:** 27 December 2026. **Status:** decided.
 
@@ -26,7 +26,7 @@ A stop first closes the program's input and asks it to end (on Windows, only the
 - **Linux:** if openform and the supervisor are both killed, a process that is less than 2 seconds old and has wiped its environment is missed.
 - **A program with more rights than openform**, such as one started through `sudo` with the user's password. The system does not let openform end it. It is named in `left` where it can be seen.
 
-This holds programs together. It does not limit what they do while they run: that is the gate and the agent's sandbox (0006 and package 1.8).
+This holds programs together. It does not limit what they do while they run: that is the gate and the agent's sandbox (0009 and package 1.8).
 
 ## For App shell
 

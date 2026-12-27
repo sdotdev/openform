@@ -7,7 +7,7 @@
 //!   the program and stays beside it. It notices when openform is gone. It has to
 //!   be a program of its own, because openform cannot tidy up after its own crash.
 //!
-//! What can still escape is listed in `docs/decisions/0005-processes.md`.
+//! What can still escape is listed in `docs/decisions/0008-processes.md`.
 
 mod environment;
 mod silence;
