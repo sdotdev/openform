@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -31,7 +32,8 @@ async function events(page: Page, list: [string, object, object?][], previews: o
         head?: number;
         sent: { command: string; args?: { stream?: { project_id: string } } }[];
       };
-      const project = w.sent.find((s) => s.command === "read_events")?.args?.stream?.project_id;
+      const project = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+        ?.project_id;
       const batch = list.map(([kind, payload, ids]) => {
         w.head = (w.head ?? 0) + 1;
         return {
@@ -94,24 +96,43 @@ test("while the core starts no agent, the chat says so and sends nothing", async
   await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
 });
 
-test("with no session it says what is needed, and offers only what openform can start", async ({ page }) => {
+test("with no session it says what is needed, and offers only what can be started", async ({ page }) => {
   await open(page);
   const panel = page.locator("#panel-session");
   await expect(panel).toContainText("openform does not include an AI.");
-  await expect(panel).toContainText("for now with OpenCode.");
-  await accessible(page);
   const all = page.getByLabel("Agent program").getByRole("option");
+  // Nobody has said who pays, so only the one that does not ask can be started.
   await expect(all).toHaveText([
-    "Codex (not yet)",
-    "Claude Code (not yet)",
+    "Codex (choose who pays)",
+    "Claude Code (choose who pays)",
     "OpenCode",
-    "Gemini (Antigravity) (not yet)",
-    "Grok Build (not yet)",
+    "Gemini (Antigravity) (off)",
+    "Grok Build (off)",
   ]);
+  await accessible(page);
   for (const option of await all.all())
     await expect(option).toBeEnabled({ enabled: (await option.textContent()) === "OpenCode" });
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
+});
+
+test("with no program set up, nothing is started and the chat opens the connections", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.filter((c) => c.provider !== "opencode"),
+  );
+  await open(page);
+  const start = page.getByRole("button", { name: "Start a session" });
+  await expect(page.locator("#panel-session")).toContainText("None is set up yet.");
+  await expect(start).toBeDisabled();
+  await page.getByRole("button", { name: "AI connections" }).press("Enter");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const codex = settings.getByRole("listitem", { name: "Codex" });
+  await codex.getByRole("radio", { name: "My plan" }).check();
+  await page.keyboard.press("Escape");
+  await expect(start).toBeEnabled();
+  await start.press("Enter");
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "codex" });
 });
 
 for (const saved of ["constructor", "codex"])
@@ -174,10 +195,14 @@ test("the newest words stay in view, unless the user has scrolled up to read", a
   await accessible(page);
 });
 
-test("beside Start it says that the agent can change the project's parts and goals", async ({ page }) => {
+test("beside Start is the core's own note on what an agent can do", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.map((c) => ({ ...c, facts: { ...c.facts, at_start: `Words of the core for ${c.title}.` } })),
+  );
   await open(page);
   const start = page.getByRole("button", { name: "Start a session" });
-  await expect(start).toHaveAccessibleDescription(/can also change the project's parts and goals\./);
+  await expect(start).toHaveAccessibleDescription("Words of the core for OpenCode.");
   await expect(page.locator("#start-note")).toBeVisible();
   await accessible(page);
 });
