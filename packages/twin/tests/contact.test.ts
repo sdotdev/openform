@@ -273,3 +273,47 @@ it("a small piece that sits far from its joint, and lies turned, does not jump o
   const meets = 90 - degrees(Math.asin(1.01 / 201));
   expect(Math.abs((touch?.first.joint?.position ?? 0) - meets)).toBeLessThan(0.02);
 });
+
+describe("a shape that is not close to the real part", () => {
+  const exact = { past_mm: 0, mesh_mm: 0 };
+  const with_ = (arm: { past_mm: number; mesh_mm: number } | undefined) =>
+    desk({ closeness: { lid: { past_mm: 0.2, mesh_mm: 0.2 }, ...(arm && { arm }) } }).frame();
+  const about = (limits: string[]) => limits.filter((text) => text.includes("arm") && text.includes("shape"));
+
+  it("is trusted up to 0.2 mm either way", () => {
+    const { contact_unsure, limits } = with_({ past_mm: 0.2, mesh_mm: 0.2 });
+    // The base has no shape at all.
+    expect(contact_unsure).toEqual(["base"]);
+    expect(about(limits)).toEqual([]);
+  });
+  it("is named when it reaches too far past the part", () => {
+    const { contact_unsure, limits } = with_({ ...exact, past_mm: 9.04 });
+    expect(contact_unsure).toEqual(["base", "arm"]);
+    expect(about(limits)).toEqual([
+      "Do not trust the contacts of arm, or that it touches nothing. The shape that openform uses for it reaches up to 9 mm past the real one, so a touch can be false or too early. Check this by hand, or give the part a simpler shape.",
+    ]);
+  });
+  it("is named when it leaves out too much of the part", () => {
+    const { contact_unsure, limits } = with_({ ...exact, mesh_mm: 0.201 });
+    expect(contact_unsure).toEqual(["base", "arm"]);
+    expect(about(limits)[0]).toContain("leaves out up to 0.2 mm of the real one, so a touch can be missed or too late");
+  });
+  it("is not trusted when nobody knows how close it is", () => {
+    const { contact_unsure, limits } = with_(undefined);
+    expect(contact_unsure).toEqual(["base", "arm"]);
+    expect(about(limits)[0]).toContain("Nobody knows how close the shape that openform uses for arm is");
+  });
+  it("refuses a figure that cannot be", () => {
+    for (const past_mm of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => with_({ ...exact, past_mm })).toThrow("How far the shape of arm is off must be 0 mm or more");
+    }
+  });
+  it("counts a piece without a place too", () => {
+    const { contact_unsure } = desk({
+      at: { base: [0, 0, 0], arm: [0, 60, 0] },
+      joints: [b.turns("shoulder", "base", "arm", [0, 60, 0])],
+      closeness: { arm: exact, lid: exact },
+    }).frame();
+    expect(contact_unsure).toEqual(["base", "lid"]);
+  });
+});

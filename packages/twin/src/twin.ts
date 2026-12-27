@@ -1,8 +1,8 @@
 // One run of the digital twin: the chip, the circuit, the parts, the joints and the contacts, step by step.
-import type { Input, InstanceId, JointId, PinAt, Project, Simulation } from "@openform/contracts";
+import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } from "@openform/contracts";
 import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
-import { Contacts, type Shapes, type Touch } from "./contact.ts";
+import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
 import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
@@ -40,6 +40,11 @@ export interface Setup {
   firmware: Record<InstanceId, string>;
   /** The solids of each part, by part id. A part without any is not checked for contact. */
   shapes?: Shapes;
+  /**
+   * How far those solids are from the real part, by part id. Where it is missing,
+   * the run says that the part's contacts are not sure.
+   */
+  closeness?: Record<PartId, Closeness>;
   /** What each part weighs, by part id. Without it, only the figures that a user supplied in the record count. */
   weights?: Weights;
 }
@@ -65,6 +70,11 @@ export interface Frame {
   serial: { text: string; dropped: number };
   problems: Problem[];
   touches: Touch[];
+  /**
+   * Pieces without a shape or a place, or with a shape that is too far from the
+   * real one. Never say of these that they touch nothing: nobody knows.
+   */
+  contact_unsure: InstanceId[];
   /** What this run leaves out or could not check, in plain words. Show it wherever a result is shown. */
   limits: string[];
   /** The figures behind this run that are only somebody's estimate, such as "The mass of arm". */
@@ -139,7 +149,7 @@ export class Twin {
   readonly #givenInputs: Simulation["inputs"] = [];
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
-  constructor({ project, simulation, firmware, shapes = {}, weights = {} }: Setup) {
+  constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {} }: Setup) {
     this.#project = project;
     this.#simulation = simulation;
     this.#ahead = [...simulation.inputs];
@@ -228,7 +238,7 @@ export class Twin {
       name: instance.name,
       part: part.id,
     }));
-    this.#contacts = new Contacts(this.#mechanism, listed, shapes, simulation.contact, this.#limits);
+    this.#contacts = new Contacts(this.#mechanism, listed, shapes, closeness, simulation.contact, this.#limits);
     for (const { id, run } of starting) {
       const drives = [...this.#mechanism.joints].flatMap((joint) =>
         joint.driven_by?.motor === id
@@ -326,6 +336,7 @@ export class Twin {
       serial: { ...this.#serial },
       problems: this.#problems.list(),
       touches: this.#contacts.touches(),
+      contact_unsure: [...this.#contacts.unsure],
       limits: [...this.#limits],
       estimates: [...this.#estimates],
     };

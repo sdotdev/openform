@@ -27,6 +27,8 @@ twin.run(1); // real time. Then pause, step, setSpeed, give, reset and save
 
 `shapes` holds simple solids for each part: boxes, or hulls around points. A part with dents must be cut into several. A piece without a shape or a place is listed as not checked.
 
+`closeness` says how far those solids are from the real part, by part id. It takes what `contactPieces` in the materials package gives. When either figure is above 0.2 mm, or missing, the run says that the part's contacts are not to be trusted. That limit is openform's own, about what a home 3D printer is off. `frame.contact_unsure` lists those pieces, and the ones without a shape or a place. Never say "no clash" for them.
+
 `weights` holds the mass, centre of gravity and inertia of each part, by part id. The package that works them out from shape and material fills it in. A part that it leaves out counts with the figures that a user supplied in its record. A mass that the record only calls calculated is unknown here.
 
 A package that imports this one needs `allowImportingTsExtensions` in its `tsconfig.json`, because it gets the TypeScript source.
