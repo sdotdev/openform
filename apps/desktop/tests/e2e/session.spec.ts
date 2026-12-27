@@ -339,3 +339,20 @@ test("a long session draws the last 50 requests and offers the earlier ones", as
   await page.getByRole("button", { name: "Show 3 earlier requests" }).press("Enter");
   await expect(list.getByText(/Request 3$/)).toHaveCount(1);
 });
+
+test("hidden characters in a tool's name, result and files are shown too", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const hidden = "a\u202Eb";
+  await events(page, [
+    ["tool.started", { call: "c1", tool: "edit", label: `Edit ${hidden}` }],
+    [
+      "tool.ended",
+      { call: "c1", outcome: "completed", interrupted: false, summary: `Wrote ${hidden}`, files: [{ path: hidden }] },
+    ],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  for (const words of ["Edit a[U+202E]b", "Wrote a[U+202E]b"]) await expect(list).toContainText(words);
+  await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
+});

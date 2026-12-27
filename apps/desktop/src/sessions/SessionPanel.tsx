@@ -8,6 +8,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore, Turn } from "./store";
+import { visible } from "./visible";
 import { providerName, providers, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
@@ -22,21 +23,23 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
     <li className="border-b py-2 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
       <p className="font-medium whitespace-pre-wrap">
         <span className="text-muted-foreground">Asked: </span>
-        {turn.prompt}
+        {visible(turn.prompt)}
       </p>
       {turn.items.map((item) =>
         item.kind === "reply" ? (
           <p key={`r-${item.block}`} className="my-1 whitespace-pre-wrap">
-            {store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
+            {visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
           </p>
         ) : (
           <div key={`t-${item.call}`} className="my-1 rounded-md border px-2 py-1">
             <p className="flex items-center justify-between gap-2">
-              <span className="break-all">{item.label}</span>
+              <span className="break-all">{visible(item.label)}</span>
               <span className="shrink-0 text-muted-foreground">{toolState(item.outcome, item.interrupted)}</span>
             </p>
-            {item.summary && <p className="text-muted-foreground">{item.summary}</p>}
-            {item.files.length > 0 && <p className="break-all text-muted-foreground">{item.files.join(", ")}</p>}
+            {item.summary && <p className="text-muted-foreground">{visible(item.summary)}</p>}
+            {item.files.length > 0 && (
+              <p className="break-all text-muted-foreground">{visible(item.files.join(", "))}</p>
+            )}
             {item.output && (
               <details>
                 <summary className="cursor-pointer text-muted-foreground">Output</summary>
@@ -45,14 +48,14 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
                   tabIndex={0}
                   className="max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap"
                 >
-                  {item.output}
+                  {visible(item.output)}
                 </pre>
               </details>
             )}
           </div>
         ),
       )}
-      {end && <p className="text-status-warn">{end}</p>}
+      {end && <p className="text-status-warn">{visible(end)}</p>}
     </li>
   );
 });
@@ -130,7 +133,7 @@ function Sessions({ store }: { store: SessionStore }) {
       <Problem error={problem} />
       {session?.trouble && (
         <p role="alert" className="text-status-warn">
-          {session.trouble}
+          {visible(session.trouble)}
         </p>
       )}
       {problem && session && !running && (
