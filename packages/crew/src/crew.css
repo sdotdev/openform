@@ -1,0 +1,313 @@
+@import "./tokens.css";
+
+.crew,
+.crew * {
+  box-sizing: border-box;
+}
+.crew {
+  font-family: var(--font-sans, system-ui, sans-serif);
+  color: var(--foreground);
+}
+.crew :where(p, h2, h3, dl, dd, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crew-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.crew-none {
+  color: var(--muted-foreground);
+}
+.crew button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.crew :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* One colour per discipline. */
+[data-discipline="lead"] {
+  --agent: var(--crew-lead);
+}
+[data-discipline="mechanical"] {
+  --agent: var(--crew-mechanical);
+}
+[data-discipline="electronics"] {
+  --agent: var(--crew-electronics);
+}
+[data-discipline="firmware"] {
+  --agent: var(--crew-firmware);
+}
+[data-discipline="software"] {
+  --agent: var(--crew-software);
+}
+[data-discipline="brand"] {
+  --agent: var(--crew-brand);
+}
+[data-discipline="packaging"] {
+  --agent: var(--crew-packaging);
+}
+[data-discipline="tester"] {
+  --agent: var(--crew-tester);
+}
+[data-you="true"] {
+  --agent: var(--foreground);
+}
+
+/* Characters */
+.crew-character {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.crew-fill {
+  fill: var(--agent);
+}
+.crew-shade {
+  fill: color-mix(in oklab, var(--agent) 62%, var(--crew-ink));
+}
+.crew-mark {
+  fill: color-mix(in oklab, var(--agent) 72%, white);
+}
+.crew-eye {
+  fill: var(--crew-ink);
+}
+.crew-glint {
+  fill: white;
+}
+.crew-eye-line {
+  fill: none;
+  stroke: var(--crew-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Status */
+.crew-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.crew-status svg {
+  flex: none;
+}
+.crew-status[data-status="working"] {
+  color: var(--foreground);
+}
+.crew-status[data-status="waiting"],
+.crew-status[data-status="returned"],
+.crew-status[data-status="interrupted"] {
+  color: var(--crew-attention);
+}
+.crew-status[data-status="blocked"],
+.crew-status[data-status="failed"] {
+  color: var(--crew-problem);
+}
+.crew-status[data-status="done"] {
+  color: var(--crew-good);
+}
+
+/* List */
+.crew-list {
+  height: 100%;
+  overflow: auto;
+}
+.crew-list table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.crew-list :is(th, td) {
+  text-align: start;
+  font-weight: 400;
+  padding: 8px 16px 8px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.crew-list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  padding-block: 12px;
+}
+.crew-list tbody th {
+  padding: 2px 8px 2px 0;
+}
+.crew-list tbody th button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  text-align: start;
+  border-radius: 10px;
+}
+.crew-list tr[data-selected="true"] {
+  background: var(--muted);
+}
+.crew-list tbody tr:hover {
+  background: color-mix(in oklab, var(--muted) 60%, transparent);
+}
+.crew-list tbody tr[data-selected="true"]:hover {
+  background: var(--muted);
+}
+.crew-list td small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.crew-list td ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crew-list q {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.crew-list-name {
+  display: grid;
+}
+.crew-list-name > span {
+  font-weight: 600;
+}
+.crew-list-name small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+/* Details */
+.crew-details {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.crew-details header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.crew-details header p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.crew-details h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 640;
+}
+.crew-details h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+.crew-details dl {
+  margin-top: 12px;
+  display: grid;
+  gap: 7px;
+}
+.crew-details dl > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+}
+.crew-details dt {
+  color: var(--muted-foreground);
+}
+.crew-details dd {
+  overflow-wrap: anywhere;
+}
+.crew-details ol {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.crew-details li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 8px;
+}
+.crew-details li.crew-none {
+  display: block;
+}
+.crew-details time {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.crew-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 18px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px dashed var(--input);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+/* What the reader must know about the crew on screen: made up, incomplete, or partly unreadable. */
+.crew-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* Not display: none, or a screen reader would miss the first words put in it. */
+.crew-notes [role="status"]:empty {
+  position: absolute;
+}
+.crew-source[data-kind="behind"] {
+  border-color: var(--crew-attention);
+  white-space: normal;
+}
+.crew-source button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--card);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .crew-character path,
+  .crew-character rect {
+    forced-color-adjust: none;
+  }
+}
+
+/* An agent can write anything, of any length. The details show it whole. */
+.crew-list :is(th, td),
+.crew-details {
+  overflow-wrap: anywhere;
+}
+.crew-list td small:has(q) {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

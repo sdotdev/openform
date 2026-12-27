@@ -1,0 +1,13 @@
+{
+  "root": false,
+  "extends": "//",
+  "linter": {
+    "domains": { "react": "recommended" },
+    "rules": {
+      "style": {
+        "noNonNullAssertion": "off",
+        "noDescendingSpecificity": "off"
+      }
+    }
+  }
+}
