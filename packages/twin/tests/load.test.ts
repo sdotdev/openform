@@ -393,6 +393,23 @@ describe("speed and current under a load", () => {
     expect(Math.abs(speed(true) * Math.E - 1200)).toBeLessThan(20);
   });
 
+  it("a voltage that is chopped slowly keeps a motor of unknown inertia turning in between", () => {
+    // On for one millisecond in two: (12 × 0.5 - 1.2) V over 0.009 × 0.5 V for each degree a second.
+    const inputs = Array.from({ length: 200 }, (_, n) => ({
+      at_seconds: n / 1000,
+      input: { input: n % 2 === 0 ? ("press" as const) : ("let_go" as const), instance_id: "on" },
+    }));
+    const twin = runFor(
+      {
+        pieces: { battery: b.battery, motor: b.motor, on: b.button },
+        wires: ["battery.plus on.a1", "on.b1 motor.a", "motor.b battery.minus"],
+        run: { inputs },
+      },
+      0.2,
+    );
+    expect(Math.abs((reading(twin, "motor", "motor").speed ?? 0) - 4.8 / 0.0045)).toBeLessThan(15);
+  });
+
   it("a plain motor behind a resistor gets what the resistor leaves", () => {
     // 0.1 A of its own friction through 12 + 10 ohm leaves 9.8 V, at 0.009 V for each degree a second.
     const twin = runFor(
