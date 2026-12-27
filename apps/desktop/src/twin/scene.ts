@@ -5,11 +5,13 @@ import {
   AmbientLight,
   Box3,
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
+  Color,
   DirectionalLight,
   EdgesGeometry,
   GridHelper,
   Group,
+  Line,
   LineBasicMaterial,
   LineSegments,
   Mesh,
@@ -32,6 +34,13 @@ export interface Piece {
 
 export type Places = Frame["places"];
 
+/** Grey that material colours are mixed towards, so that the lines carry the drawing. */
+const DIM = 0x5a616c;
+/** The most points kept of one piece's path. */
+const TRAIL = 600;
+/** How far a piece must go, in millimetres, to add a point to its path. */
+const STEP_MM = 0.5;
+
 function geometry(solid: Solid): BufferGeometry {
   if (solid.solid === "hull") return new ConvexGeometry(solid.points_mm.map((p) => new Vector3(...p)));
   const [x, y, z] = solid.half_mm;
@@ -45,8 +54,16 @@ export class View {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
-  readonly #solid = new MeshLambertMaterial({ color: 0x9aa3ad });
-  readonly #edge = new LineBasicMaterial({ color: 0x3a4048 });
+  readonly #solid = new MeshLambertMaterial({ color: DIM });
+  readonly #edge = new LineBasicMaterial();
+  /** Dimension lines, the ground and the paths pieces have taken. */
+  readonly #measure = new LineBasicMaterial();
+  readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
+  /** Where each piece has been in this run. */
+  readonly #trails = new Map<string, { points: Vector3[]; line: Line }>();
+  readonly #dimensions: { line: LineSegments; label: HTMLElement; at: Vector3 }[] = [];
+  readonly #labels: HTMLElement;
+  readonly #theme: MutationObserver;
   /** For the two pieces of a clash. */
   readonly #clash = new MeshLambertMaterial({ color: 0xe5484d, emissive: 0x4a0d10 });
   /** One for each colour of material. */
@@ -67,6 +84,7 @@ export class View {
   constructor(
     canvas: HTMLCanvasElement,
     pixel: HTMLElement,
+    labels: HTMLElement,
     up: readonly [number, number, number],
     lost: (lost: boolean) => void,
   ) {
@@ -86,12 +104,28 @@ export class View {
       canvas.removeEventListener("webglcontextrestored", back);
     };
     this.#awake = new Awake(pixel);
+    this.#labels = labels;
+    this.#ink();
+    this.#theme = new MutationObserver(() => {
+      this.#ink();
+      this.draw();
+    });
+    this.#theme.observe(document.documentElement, { attributeFilter: ["class"] });
     const axis = new Vector3(...up).normalize();
     this.#upright = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis);
     this.#camera.up.copy(axis);
     const sun = new DirectionalLight(0xffffff, 2);
     sun.position.set(1, 2, 1.5).applyQuaternion(this.#upright);
     this.#scene.add(new AmbientLight(0xffffff, 1.2), sun);
+  }
+
+  /** Takes the line colours from the theme. */
+  #ink() {
+    const style = getComputedStyle(document.documentElement);
+    const token = (name: string, otherwise: string) => style.getPropertyValue(name).trim() || otherwise;
+    this.#edge.color.set(token("--ink", "#c9ced8"));
+    this.#measure.color.set(token("--line", "#6b7280"));
+    this.#path.color.set(token("--ink", "#c9ced8"));
   }
 
   show(pieces: readonly Piece[]) {
@@ -113,7 +147,8 @@ export class View {
   }
 
   #colour(colour: number) {
-    const made = this.#colours.get(colour) ?? new MeshLambertMaterial({ color: colour });
+    const made =
+      this.#colours.get(colour) ?? new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), 0.45) });
     this.#colours.set(colour, made);
     return made;
   }
@@ -134,9 +169,14 @@ export class View {
   #lay(box: Box3) {
     this.#removeFloor();
     const size = box.getSize(new Vector3()).length();
-    const floor = new GridHelper(Math.ceil(size / 50) * 100, Math.ceil(size / 50) * 10, 0x6b737d, 0x6b737d);
+    const floor = new GridHelper(
+      Math.ceil(size / 50) * 100,
+      Math.ceil(size / 50) * 10,
+      this.#measure.color,
+      this.#measure.color,
+    );
     floor.material.transparent = true;
-    floor.material.opacity = 0.25;
+    floor.material.opacity = 0.2;
     const up = this.#camera.up;
     let lowest = Number.POSITIVE_INFINITY;
     for (const x of [box.min.x, box.max.x])
@@ -157,16 +197,87 @@ export class View {
     this.#floor = undefined;
   }
 
+  #removeDimensions() {
+    for (const { line, label } of this.#dimensions.splice(0)) {
+      this.#scene.remove(line);
+      line.geometry.dispose();
+      label.remove();
+    }
+  }
+
+  /** The overall size of what is drawn, as three measured lines. */
+  #measureUp() {
+    this.#removeDimensions();
+    const box = new Box3();
+    for (const group of this.#pieces.values()) if (group.visible) box.expandByObject(group);
+    if (box.isEmpty()) return;
+    const { min, max } = box;
+    const size = box.getSize(new Vector3());
+    const off = Math.max(size.length() * 0.08, 4);
+    const tick = off * 0.25;
+    const lines: [Vector3, Vector3, Vector3, number][] = [
+      [new Vector3(min.x, min.y, max.z + off), new Vector3(max.x, min.y, max.z + off), new Vector3(0, 0, tick), size.x],
+      [new Vector3(max.x + off, min.y, min.z), new Vector3(max.x + off, min.y, max.z), new Vector3(tick, 0, 0), size.z],
+      [new Vector3(min.x - off, min.y, max.z), new Vector3(min.x - off, max.y, max.z), new Vector3(tick, 0, 0), size.y],
+    ];
+    for (const [a, b, end, length] of lines) {
+      const points = [a, b, a.clone().sub(end), a.clone().add(end), b.clone().sub(end), b.clone().add(end)];
+      const line = new LineSegments(new BufferGeometry().setFromPoints(points), this.#measure);
+      const label = document.createElement("span");
+      label.textContent = `${Number(length.toFixed(1))} mm`;
+      this.#labels.append(label);
+      this.#scene.add(line);
+      this.#dimensions.push({ line, label, at: a.clone().add(b).multiplyScalar(0.5) });
+    }
+  }
+
+  /** Adds where a piece now is to its path, which shows once it has moved. */
+  #follow(id: string, group: Group) {
+    const middle = new Vector3();
+    const box = new Box3();
+    for (const child of group.children) {
+      if (!(child instanceof Mesh)) continue;
+      child.geometry.computeBoundingBox();
+      if (child.geometry.boundingBox) box.union(child.geometry.boundingBox);
+    }
+    box.getCenter(middle).applyQuaternion(group.quaternion).add(group.position);
+    let trail = this.#trails.get(id);
+    if (!trail) {
+      trail = { points: [], line: new Line(new BufferGeometry(), this.#path) };
+      this.#trails.set(id, trail);
+      this.#scene.add(trail.line);
+    }
+    const last = trail.points.at(-1);
+    if (last && last.distanceTo(middle) < STEP_MM) return;
+    trail.points.push(middle);
+    if (trail.points.length > TRAIL) trail.points.shift();
+    trail.line.geometry.dispose();
+    trail.line.geometry = new BufferGeometry().setFromPoints(trail.points);
+  }
+
+  #removeTrails() {
+    for (const { line } of this.#trails.values()) {
+      this.#scene.remove(line);
+      line.geometry.dispose();
+    }
+    this.#trails.clear();
+  }
+
   /** Puts each piece where it is. A piece with no place is not drawn. */
-  place(places: Places, moving: boolean) {
+  place(places: Places, moving: boolean, atStart = false) {
+    if (atStart) this.#removeTrails();
     for (const [id, group] of this.#pieces) {
       const at = places[id];
       group.visible = at !== undefined;
       if (!at) continue;
       group.position.set(...at.at_mm);
       group.quaternion.set(...at.turn);
+      this.#follow(id, group);
     }
     this.#moving = moving;
+    // Measured only while still: a size that flickers cannot be read.
+    if (moving) this.#removeDimensions();
+    else this.#measureUp();
     if (!this.#fitted && this.#pieces.size > 0) this.fit();
     else this.draw();
   }
@@ -217,6 +328,12 @@ export class View {
         .add(this.#centre);
       this.#camera.lookAt(this.#centre);
       this.#renderer.render(this.#scene, this.#camera);
+      const { clientWidth, clientHeight } = this.#renderer.domElement;
+      for (const { label, at } of this.#dimensions) {
+        const on = at.clone().project(this.#camera);
+        label.style.left = `${((on.x + 1) / 2) * clientWidth}px`;
+        label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
+      }
       this.#awake.drawn(time, this.#moving);
       // For tests and measuring: how many drawings there have been.
       const canvas = this.#renderer.domElement;
@@ -231,14 +348,19 @@ export class View {
     }
     this.#pieces.clear();
     this.#removeFloor();
+    this.#removeTrails();
+    this.#removeDimensions();
   }
 
   dispose() {
     this.#unlisten();
+    this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
     this.#clear();
     this.#solid.dispose();
     this.#edge.dispose();
+    this.#measure.dispose();
+    this.#path.dispose();
     this.#clash.dispose();
     for (const material of this.#colours.values()) material.dispose();
     this.#renderer.dispose();

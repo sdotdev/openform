@@ -8,7 +8,8 @@
 | [briefs/phase-0.md](briefs/phase-0.md) | The brief for each Phase 0 experiment. |
 | [briefs/phase-1.md](briefs/phase-1.md) | The brief for each foundation package. |
 | [briefs/phase-2.md](briefs/phase-2.md) | The brief for each package on AI accounts, the crew and the twin. |
-| [briefs/design-audit.md](briefs/design-audit.md) | The design, experience and motion audit, which can run at any time. |
+| [design.md](design.md) | How the app looks and moves. |
+| [design-audit.md](design-audit.md) | What the design audit found, and what is fixed. |
 | [decisions/](decisions/) | Lasting choices and the reasons for them. |
 | [findings/](findings/) | What each trial measured, and what was not tested. |
 | [materials/sources.md](materials/sources.md) | Where material figures may come from, with licences. |

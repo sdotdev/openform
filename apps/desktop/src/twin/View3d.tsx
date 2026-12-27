@@ -1,4 +1,5 @@
-import { Button, Status } from "@openform/ui";
+import { Button, Status, Vector } from "@openform/ui";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
@@ -16,20 +17,30 @@ const KEYS: Record<string, [number, number] | number> = {
   "-": 1.25,
 };
 
+const MOVES = [
+  ["Turn left", "ArrowLeft", ArrowLeftIcon],
+  ["Turn right", "ArrowRight", ArrowRightIcon],
+  ["Tip up", "ArrowUp", ArrowUpIcon],
+  ["Tip down", "ArrowDown", ArrowDownIcon],
+  ["Zoom in", "+", PlusIcon],
+  ["Zoom out", "-", MinusIcon],
+] as const;
+
 export function View3d() {
   const { store, state, project } = useTwin();
   const canvas = useRef<HTMLCanvasElement>(null);
   const pixel = useRef<HTMLDivElement>(null);
+  const labels = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>();
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const up = project.manifest.up;
 
   useEffect(() => {
-    if (!canvas.current || !pixel.current) return;
+    if (!canvas.current || !pixel.current || !labels.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, up ?? [0, 1, 0], setLost);
+      made = new View(canvas.current, pixel.current, labels.current, up ?? [0, 1, 0], setLost);
     } catch {
       setFailed(true);
       return;
@@ -68,7 +79,7 @@ export function View3d() {
     let touched = "";
     const place = () => {
       const { frame, pace } = store.getState();
-      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running));
+      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), frame === undefined);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");
@@ -97,9 +108,10 @@ export function View3d() {
         <Status tone="info">Simulated view</Status>
         <span className="text-muted-foreground">
           {state.frame ? `At ${state.frame.seconds.toFixed(2)} s of the run.` : "Where the records put the parts."}
+          {drawn < project.instances.length && " Sizes are of the pieces drawn."}
         </span>
       </div>
-      <div className="relative min-h-40 flex-1 rounded-md border bg-muted">
+      <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
         <canvas
           ref={canvas}
           tabIndex={0}
@@ -115,6 +127,15 @@ export function View3d() {
           }}
           onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
         />
+        <div
+          ref={labels}
+          aria-hidden="true"
+          className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
+        />
+        {/* Gravity points down the screen, as the camera is always upright. */}
+        <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
+          <Vector from={[6, 2]} to={[6, 32]} label="g" />
+        </svg>
         {/* Named in words too, so that the tint is not the only sign. */}
         <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
           {clashes.map((text) => (
@@ -136,21 +157,14 @@ export function View3d() {
         <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
       </div>
       {!failed && (
-        <fieldset className="flex flex-wrap gap-1">
+        <fieldset className="flex flex-wrap items-center gap-1">
           <legend className="sr-only">Move the 3D view</legend>
-          {[
-            ["Turn left", "ArrowLeft"],
-            ["Turn right", "ArrowRight"],
-            ["Tip up", "ArrowUp"],
-            ["Tip down", "ArrowDown"],
-            ["Zoom in", "+"],
-            ["Zoom out", "-"],
-          ].map(([name, key]) => (
-            <Button key={key} variant="outline" size="sm" onClick={() => press(key ?? "")}>
-              {name}
+          {MOVES.map(([name, key, Icon]) => (
+            <Button key={key} variant="ghost" size="icon-sm" aria-label={name} title={name} onClick={() => press(key)}>
+              <Icon aria-hidden />
             </Button>
           ))}
-          <Button variant="outline" size="sm" onClick={() => view?.fit()}>
+          <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
             Show all
           </Button>
         </fieldset>

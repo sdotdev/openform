@@ -266,10 +266,6 @@ It closes when\
 
 This is an order, not a calendar. Phase 0 will give the first real evidence of pace, and the lead will add dates after it.
 
-### Phase D: look, feel and motion, at any time
-
-A full audit of the interface, the experience and the animation, asked for by the owner. It sits outside the order above: it can run alongside any phase and repeats after one adds screens. Release needs one full pass. The look is a technical drawing that runs, in dark mode, with a matching light theme. The [brief](briefs/design-audit.md) has the direction, the rules and packages D.1 to D.5.
-
 ## Work packages
 
 Each row is one brief for one agent. Together they cover every workspace in the vision document.
@@ -323,7 +319,6 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 6.3 | Plugins | Crew engine | An outside viewer runs with only the access it was given |
 | 6.4 | Signing, updates, guide | Release and docs | A signed build installs and updates on a clean computer |
 | 6.5 | Beta | Lead | Five people outside the project finish the demo without help |
-| D | [Design and motion audit](briefs/design-audit.md) | Design reviewer, App shell, Crew visuals, Living twin | Every screen and movement passes the audit, and no blocker or major finding is open |
 
 ## How testing works
 
