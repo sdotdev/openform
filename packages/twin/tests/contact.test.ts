@@ -156,6 +156,40 @@ it("a thin sheet is not jumped over, however far one move goes", () => {
   expect(touch).toMatchObject({ now: false, times: 1 });
 });
 
+describe("boxes that overlap by 6 mm from the start", () => {
+  const overlapping = (contact: "blocks" | "is_reported") =>
+    b.twin({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [4, 0, 0] },
+      joints: [slides("rail", "base", "box")],
+      shapes: { box: b.box(10, 10, 10), wall: b.box(10, 10, 10) },
+      run: { contact },
+    });
+  it.each([0.5, 1, 6, 20])("do not go %d mm closer when contact blocks, or jump to the other side", (to) => {
+    const twin = overlapping("blocks");
+    twin.give(turn("rail", to));
+    expect(twin.frame().joints.rail?.position).toBe(0);
+    twin.give(turn("rail", -7));
+    expect(twin.frame().joints.rail?.position).toBe(-7);
+  });
+  it("can slide along each other", () => {
+    const twin = b.twin({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [0, 9, 0] },
+      joints: [slides("rail", "base", "box")],
+      shapes: { box: b.box(10, 10, 10), wall: b.box(100, 10, 10) },
+      run: { contact: "blocks" },
+    });
+    twin.give(turn("rail", 20));
+    expect(twin.frame().joints.rail?.position).toBe(20);
+  });
+  it("have the new depth reported otherwise", () => {
+    const twin = overlapping("is_reported");
+    twin.give(turn("rail", 1));
+    expect(twin.frame().touches[0]?.deepest_mm).toBeCloseTo(7, 3);
+  });
+});
+
 it("a hull is measured at its corners, and a part can have several solids", () => {
   const wedge = {
     solid: "hull" as const,

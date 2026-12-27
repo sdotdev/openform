@@ -33,6 +33,8 @@ export interface TouchStart {
 
 /** In degrees or mm. A touch is found at most this far after it begins. The brief allows 0.1. */
 const STEP = 0.01;
+/** Rapier counts in single precision, so depths this close, in mm, are the same depth. */
+const NOISE = 1e-5;
 /** Rapier is asked for distances up to this. */
 const FAR = 1e6;
 
@@ -226,17 +228,21 @@ export class Contacts {
       let step = Math.abs(to - from);
       for (const [n, { pair }] of mine.entries()) {
         const reach = reaches[n] as number;
-        if (reach > 0) step = Math.min(step, Math.max(pair.slack / reach, STEP));
+        // Pieces that must not go deeper are looked at all the time, or they could jump to the other side.
+        const free = this.#mode === "blocks" && pair.distance <= 0 ? 0 : pair.slack;
+        if (reach > 0) step = Math.min(step, Math.max(free / reach, STEP));
       }
-      const last = step >= Math.abs(to - from);
+      const last = step >= Math.abs(to - from) - 1e-9;
       const next = last ? to : from + way * step;
       mechanism.move(joint, next);
-      const close = mine.filter(({ pair }, n) => pair.slack - step * (reaches[n] as number) <= 1e-9);
+      const close = mine.filter(
+        ({ pair }, n) => pair.distance <= 0 || pair.slack - step * (reaches[n] as number) <= 1e-9,
+      );
       const found = close.map(({ pair }) => ({ pair, ...this.#measure(pair) }));
       if (this.#mode === "blocks") {
         // Pieces that overlap already may move apart, but never closer.
         const stop = found.find(
-          ({ pair, distance }) => distance <= 0 && !(pair.distance <= 0 && distance > pair.distance),
+          ({ pair, distance }) => distance <= 0 && !(pair.distance <= 0 && distance > pair.distance - NOISE),
         );
         if (stop) {
           // Both the last free place and the touch are known. The joint stays at the first.

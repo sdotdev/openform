@@ -240,7 +240,6 @@ export class Twin {
   /** Something that a person does now. It is kept, so that a saved run repeats it. */
   give(input: Input) {
     const { instance } = this.#target(input);
-    this.#givenInputs.push({ at_seconds: this.#now, input });
     if (input.input === "serial") {
       if (instance !== this.#board) throw new Error("Only a board with firmware can receive text.");
       this.#chip?.sendSerial(input.text);
@@ -249,6 +248,8 @@ export class Twin {
     } else {
       this.#parts.find((p) => p.id === instance)?.run.input?.(input);
     }
+    // Only now, because a refused input must not end up in the saved run.
+    this.#givenInputs.push({ at_seconds: this.#now, input });
     this.#settle();
   }
 

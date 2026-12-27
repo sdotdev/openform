@@ -102,6 +102,13 @@ describe("a run that cannot start says why", () => {
     expect(() => twin.give({ input: "press", instance_id: "nobody" })).toThrow(/no piece "nobody"/);
     expect(() => twin.save("a", "a")).toThrow(/Nothing has run/);
   });
+  it("a refused input does not end up in the saved run", () => {
+    const twin = b.fromExample();
+    twin.runTo(0.01);
+    const before = twin.save("a", "a").inputs;
+    expect(() => twin.give({ input: "serial", instance_id: "button", text: "x" })).toThrow(/Only a board/);
+    expect(twin.save("a", "a").inputs).toEqual(before);
+  });
 });
 
 it("keeps the end of a long serial text, and says how much it dropped", () => {
