@@ -103,6 +103,10 @@ fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
 }
 
 /// One small page, on a port of its own, for as long as the app runs.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test build's own page, on this computer only, with nobody to ask"
+)]
 fn serve() -> std::io::Result<String> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/", listener.local_addr()?);
