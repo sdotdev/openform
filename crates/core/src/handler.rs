@@ -362,7 +362,6 @@ impl Core {
     }
 }
 
-/// As text when it is text, because that is shorter and can be read.
 /// The day by the clock of the world, which is near enough to say a price is old.
 fn today() -> jiff::civil::Date {
     jiff::tz::TimeZone::UTC
@@ -370,6 +369,7 @@ fn today() -> jiff::civil::Date {
         .date()
 }
 
+/// As text when it is text, because that is shorter and can be read.
 fn content(bytes: Vec<u8>) -> Content {
     String::from_utf8(bytes)
         .map(Content::Text)

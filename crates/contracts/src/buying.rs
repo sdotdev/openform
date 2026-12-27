@@ -22,7 +22,7 @@ pub struct BuyingList {
     pub format: u32,
     /// The one the user wants to pay in, such as "GBP".
     pub currency: String,
-    /// Where it is to be delivered, as the user put it.
+    /// Where it is to be delivered, as two capital letters (ISO 3166-1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
     /// How many products are to be made.
@@ -90,7 +90,7 @@ pub struct Offer {
     #[ts(type = "number")]
     pub delivery: Option<u64>,
     pub tax: Tax,
-    /// The country that the price holds for.
+    /// The country that the price holds for, as two capital letters (ISO 3166-1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
     #[ts(type = "string")]
@@ -149,6 +149,8 @@ pub struct Tally {
     pub gone: Vec<String>,
     /// Offers seen so long ago that the price may well have changed.
     pub old: Vec<String>,
+    /// Taken offers that are known to hold for another country.
+    pub elsewhere: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -193,6 +195,8 @@ pub struct Total {
     pub money: Money,
     /// Shops with no delivery price, so it is not in the sum.
     pub delivery_unknown: Vec<String>,
-    /// Whether some price in it may not have its tax in it.
+    /// Tax comes on top of some price in it.
+    pub tax_on_top: bool,
+    /// Nobody knows whether some price in it has its tax in it.
     pub tax_unknown: bool,
 }

@@ -21,7 +21,13 @@ format that this openform does not know is not read at all, so that nothing is l
 - A missing price is never nothing: `unpriced` counts it, and the total then means "at least". A
   part of the project that the list does not name counts as unpriced. An item of a removed part is
   named and not counted.
-- With no offer taken, openform picks as few shops as it can, then the cheapest.
+- With no offer taken, openform tries to use as few shops as it can, then the cheapest. It goes
+  shop by shop, so it can miss the best set. A shop is the same however its name is typed.
+- openform picks only the user's own offers for the very thing, in the user's currency and not known
+  to hold for another country. Anything else counts only when the user takes it, and a line with
+  only such offers has no price and says why. A taken offer for another country is named.
+- Countries are two capital letters (ISO 3166-1). Tax that comes on top and tax that nobody knows
+  about are said apart.
 - An offer is old **30 days** after it was seen.
 
 ## Who brought an offer

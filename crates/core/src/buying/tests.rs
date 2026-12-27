@@ -134,17 +134,67 @@ fn a_taken_offer_wins_and_an_agents_counts_only_when_taken() {
 }
 
 #[test]
-fn currencies_are_never_added_and_unknown_tax_and_delivery_are_said() {
+fn currencies_are_never_added_and_tax_and_delivery_are_said() {
     let mut dollars = offer("d", "B", 2, 1);
     dollars.price.currency = "USD".into();
     dollars.tax = Tax::Unknown;
-    let found = sum(&list(vec![
-        item("one", 1, vec![offer("a", "A", 3, 1)]),
-        item("two", 1, vec![dollars]),
-    ]));
+    let mut bare = offer("a", "A", 3, 1);
+    bare.tax = Tax::NotIncluded;
+    let mut two = item("two", 1, vec![dollars]);
+    two.chosen = Some("d".into());
+    let found = sum(&list(vec![item("one", 1, vec![bare]), two]));
     assert_eq!(pounds(&found), [(3, "GBP"), (2, "USD")]);
-    assert_eq!(found.totals[1].delivery_unknown, ["B"]);
-    assert!(found.totals[1].tax_unknown && !found.totals[0].tax_unknown);
+    let [gbp, usd] = &found.totals[..] else {
+        panic!("{found:?}");
+    };
+    assert!(gbp.tax_on_top && !gbp.tax_unknown);
+    assert!(usd.tax_unknown && !usd.tax_on_top);
+    assert_eq!(usd.delivery_unknown, ["B"]);
+}
+
+#[test]
+fn another_currency_country_or_thing_is_never_picked_alone() {
+    let mut dollars = offer("d", "A", 9, 1);
+    dollars.price.currency = "USD".into();
+    let mut similar = offer("s", "A", 1, 1);
+    similar.differs = Some("5 mm, not 4 mm".into());
+    let mut abroad = offer("f", "A", 1, 1);
+    abroad.country = Some("US".into());
+    for (only, why) in [
+        (dollars, "It has only been seen in another currency."),
+        (similar, "Only something similar has been found."),
+        (
+            abroad,
+            "It has only been seen for another country or in another currency.",
+        ),
+    ] {
+        let id = only.id.clone();
+        let mut all = list(vec![item("one", 1, vec![only])]);
+        all.country = Some("GB".into());
+        let found = sum(&all);
+        assert_eq!((found.unpriced, found.totals.len()), (1, 0));
+        assert_eq!(
+            found.lines[0].cost,
+            LineCost::Unknown { reason: why.into() }
+        );
+        all.items[0].chosen = Some(id.clone());
+        let taken = sum(&all);
+        assert_eq!(taken.unpriced, 0);
+        assert_eq!(taken.elsewhere == [id.clone()], id == "f");
+    }
+}
+
+#[test]
+fn one_shop_pays_delivery_once_however_it_is_typed() {
+    let mut a = offer("a", "Amazon", 1, 1);
+    a.delivery = Some(3_000_000);
+    let mut b = offer("b", "amazon ", 1, 1);
+    b.delivery = Some(3_000_000);
+    let found = sum(&list(vec![
+        item("one", 1, vec![a]),
+        item("two", 1, vec![b]),
+    ]));
+    assert_eq!(pounds(&found), [(5, "GBP")]);
 }
 
 #[test]
@@ -246,13 +296,14 @@ fn a_list_that_could_mislead_is_refused() {
         bad.items[0].offers[0].link = link.into();
         assert!(check(&bad).is_err(), "{link}");
     }
-    let breaks: [fn(&mut BuyingList); 6] = [
+    let breaks: [fn(&mut BuyingList); 7] = [
         |l| l.units = 0,
         |l| l.currency = "pounds".into(),
         |l| l.items[0].offers[0].pack = 0,
         |l| l.items[0].chosen = Some("z".into()),
         |l| l.items.push(l.items[0].clone()),
         |l| l.format = 2,
+        |l| l.country = Some("Britain".into()),
     ];
     for (at, spoil) in breaks.iter().enumerate() {
         let mut bad = good();
@@ -269,16 +320,6 @@ fn delivery_counts_when_a_shop_is_picked() {
     free.delivery = Some(0);
     let found = sum(&list(vec![item("one", 1, vec![near, free])]));
     assert_eq!(pounds(&found), [(2, "GBP")]);
-}
-
-#[test]
-fn offers_in_two_other_currencies_are_not_compared() {
-    let mut dollars = offer("d", "A", 9, 1);
-    dollars.price.currency = "USD".into();
-    let mut yen = offer("y", "B", 1, 1);
-    yen.price.currency = "JPY".into();
-    let found = sum(&list(vec![item("one", 1, vec![dollars, yen])]));
-    assert_eq!(pounds(&found), [(9, "USD")]);
 }
 
 #[test]

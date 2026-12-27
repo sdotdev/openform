@@ -335,7 +335,7 @@ export type BuyingList = { format: number,
  */
 currency: string, 
 /**
- * Where it is to be delivered, as the user put it.
+ * Where it is to be delivered, as two capital letters (ISO 3166-1).
  */
 country?: string, 
 /**
@@ -940,7 +940,7 @@ price_steps: Array<PriceStep>,
  */
 delivery?: number, tax: Tax, 
 /**
- * The country that the price holds for.
+ * The country that the price holds for, as two capital letters (ISO 3166-1).
  */
 country?: string, seen: string, brought_by: BroughtBy, 
 /**
@@ -1473,7 +1473,11 @@ gone: Array<string>,
 /**
  * Offers seen so long ago that the price may well have changed.
  */
-old: Array<string>, };
+old: Array<string>, 
+/**
+ * Taken offers that are known to hold for another country.
+ */
+elsewhere: Array<string>, };
 
 export type TallyLine = { 
 /**
@@ -1571,7 +1575,11 @@ money: Money,
  */
 delivery_unknown: Array<string>, 
 /**
- * Whether some price in it may not have its tax in it.
+ * Tax comes on top of some price in it.
+ */
+tax_on_top: boolean, 
+/**
+ * Nobody knows whether some price in it has its tax in it.
  */
 tax_unknown: boolean, };
 
