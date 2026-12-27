@@ -1,7 +1,7 @@
 //! A stand-in for a model, on this computer only. It is not an AI.
 //!
-//! The real Codex and OpenCode can be pointed at any address, so this drives them
-//! without an account or the internet. A prompt holds the steps to take, as JSON.
+//! The real programs can be pointed at any address, so this drives them without
+//! an account or the internet. A prompt holds the steps to take, as JSON.
 
 use std::io::{BufRead as _, BufReader, Read as _, Result, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -64,22 +64,60 @@ fn serve(mut stream: TcpStream, asked: &Mutex<Vec<Value>>) -> Result<()> {
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-    let has_tools = body["tools"].as_array().is_some_and(|t| !t.is_empty());
-    if has_tools {
+    if !offered(&body).is_empty() {
         asked.lock().unwrap().push(body.clone());
     }
     if first.contains("/responses") {
         responses(&mut stream, &body)
     } else if first.contains("/chat/completions") {
         chat(&mut stream, &body)
+    } else if first.contains("/messages?") || first.contains("/messages ") {
+        anthropic(&mut stream, &body)
+    } else if first.contains("GenerateContent") {
+        google(&mut stream, &body)
+    } else if first.starts_with("GET ") && first.contains("/models ") {
+        // Grok Build only uses a model that is on this list.
+        let models = json!({ "object": "list", "data": [{ "id": NAME, "object": "model" }] });
+        json_reply(&mut stream, "200 OK", &models)
     } else {
         stream
             .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
     }
 }
 
+/// The names of the tools that the program offers, in any of the formats. None when
+/// it only wants a title of its own beside the real work.
+pub fn offered(body: &Value) -> Vec<String> {
+    let tools = body["tools"].as_array().into_iter().flatten();
+    let names = tools.flat_map(|tool| match tool["functionDeclarations"].as_array() {
+        Some(all) => all.iter().map(|f| &f["name"]).collect(),
+        None => vec![&tool["name"], &tool["function"]["name"]],
+    });
+    let names: Vec<_> = names
+        .filter_map(|n| n.as_str().map(str::to_owned))
+        .collect();
+    if names == ["session_title"] {
+        vec![]
+    } else {
+        names
+    }
+}
+
+/// The whole conversation, in any of the formats.
+fn messages(body: &Value) -> &[Value] {
+    let all = ["input", "messages", "contents"];
+    let all = all.iter().find_map(|name| body[name].as_array());
+    all.map_or(&[], Vec::as_slice)
+}
+
 fn text_of(message: &Value) -> String {
-    match &message["content"] {
+    let content = &message["content"];
+    let content = if content.is_null() {
+        &message["parts"]
+    } else {
+        content
+    };
+    match content {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect(),
         _ => String::new(),
@@ -89,19 +127,25 @@ fn text_of(message: &Value) -> String {
 /// The step that comes now: the program sends the whole conversation each time,
 /// so the tools that answered since the prompt give its number.
 fn step(body: &Value) -> Value {
-    if body["tools"].as_array().is_none_or(Vec::is_empty) {
-        // OpenCode asks for a title of its own beside the real work.
+    if offered(body).is_empty() {
         return json!({ "say": "A title" });
     }
-    let all = body["input"].as_array().or(body["messages"].as_array());
     let mut done = 0;
-    for message in all.into_iter().flatten().rev() {
+    for message in messages(body).iter().rev() {
         let kind = message["type"].as_str().unwrap_or_default();
+        let parts = message["parts"].as_array().into_iter().flatten();
+        let answers = parts
+            .filter(|p| p.get("functionResponse").is_some())
+            .count();
+        done += answers;
+        let parts = message["content"].as_array().into_iter().flatten();
+        done += parts.filter(|p| p["type"] == "tool_result").count();
         if kind.ends_with("_output") || message["role"] == "tool" {
             done += 1;
         } else if message["role"] == "user" {
             let text = text_of(message);
-            if let Some((_, steps)) = text.split_once(STEPS) {
+            // Claude Code puts a prompt that got no answer into the next one.
+            if let Some((_, steps)) = text.rsplit_once(STEPS) {
                 let mut steps = serde_json::Deserializer::from_str(steps).into_iter::<Value>();
                 let steps = steps.next().unwrap().unwrap();
                 return steps
@@ -114,17 +158,21 @@ fn step(body: &Value) -> Value {
     json!({ "say": "Ok." })
 }
 
+fn json_reply(out: &mut TcpStream, status: &str, body: &Value) -> Result<()> {
+    let body = body.to_string();
+    let length = body.len();
+    write!(
+        out,
+        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+    )
+}
+
 fn usage_limit(out: &mut TcpStream) -> Result<()> {
     let body = json!({ "error": {
         "type": "usage_limit_reached", "code": "usage_limit_reached", "plan_type": "plus",
         "message": "The usage limit has been reached", "resets_in_seconds": 3600,
-    }})
-    .to_string();
-    let length = body.len();
-    write!(
-        out,
-        "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
-    )
+    }});
+    json_reply(out, "429 Too Many Requests", &body)
 }
 
 /// The pieces of a spoken step, and the time between them.
@@ -139,24 +187,29 @@ fn spoken(step: &Value) -> Option<(Vec<String>, Duration)> {
 
 /// Names go by program, so this takes whichever tool the program offers.
 fn tool(body: &Value, step: &Value) -> (String, Value) {
-    let offered: Vec<String> = body["tools"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|t| t["name"].as_str().or(t["function"]["name"].as_str()))
-        .map(str::to_owned)
-        .collect();
+    let offered = offered(body);
     let has = |name: &str| offered.iter().any(|n| n == name);
     if let Some(command) = step["run"].as_str() {
         for (name, field) in [
             ("exec_command", "cmd"),
             ("shell_command", "command"),
             ("bash", "command"),
+            ("Bash", "command"),
+            ("PowerShell", "command"),
+            ("run_terminal_command", "command"),
+            ("run_command", "CommandLine"),
         ] {
             if has(name) {
                 let mut input = json!({ field: command });
-                if name == "bash" {
-                    input["description"] = json!("Runs the command");
+                match name {
+                    "bash" | "Bash" | "PowerShell" | "run_terminal_command" => {
+                        input["description"] = json!("Runs the command");
+                    }
+                    "run_command" => {
+                        input["toolSummary"] = json!("Runs the command");
+                        input["WaitMsBeforeAsync"] = json!(10_000);
+                    }
+                    _ => {}
                 }
                 return (name.into(), input);
             }
@@ -168,6 +221,24 @@ fn tool(body: &Value, step: &Value) -> (String, Value) {
             let patch = format!("*** Begin Patch\n*** Add File: {file}\n+{text}\n*** End Patch");
             let command = format!("apply_patch <<'EOF'\n{patch}\nEOF\n");
             return ("exec_command".into(), json!({ "cmd": command }));
+        }
+        if has("write_file") {
+            return (
+                "write_file".into(),
+                json!({ "Path": file, "Content": text }),
+            );
+        }
+        if has("run_terminal_command") {
+            return (
+                "write".into(),
+                json!({ "file_path": file, "content": text }),
+            );
+        }
+        if has("Write") {
+            return (
+                "Write".into(),
+                json!({ "file_path": file, "content": text }),
+            );
         }
         if has("write") {
             return ("write".into(), json!({ "filePath": file, "content": text }));
@@ -189,8 +260,7 @@ fn tool(body: &Value, step: &Value) -> (String, Value) {
 
 /// A new name for each call, as real models give.
 fn call_name(body: &Value) -> String {
-    let all = body["input"].as_array().or(body["messages"].as_array());
-    format!("call_{}", all.map_or(0, Vec::len))
+    format!("call_{}", messages(body).len())
 }
 
 fn begin(out: &mut TcpStream) -> Result<()> {
@@ -289,4 +359,111 @@ fn chat(out: &mut TcpStream, body: &Value) -> Result<()> {
         send(out, &json!({}), Some("tool_calls"))?;
     }
     out.write_all(b"data: [DONE]\n\n")
+}
+
+/// Google's format, which Antigravity uses.
+fn google(out: &mut TcpStream, body: &Value) -> Result<()> {
+    fn send(out: &mut TcpStream, part: &Value, last: bool) -> Result<()> {
+        let mut answer = json!({ "index": 0, "content": { "role": "model", "parts": [part] } });
+        if last {
+            answer["finishReason"] = json!("STOP");
+        }
+        let usage =
+            json!({ "promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2 });
+        let chunk = json!({ "candidates": [answer], "usageMetadata": usage, "modelVersion": NAME });
+        write!(out, "data: {chunk}\n\n")?;
+        out.flush()
+    }
+    let step = step(body);
+    if step == "limit" {
+        let error = json!({ "error": {
+            "code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "You exceeded your current quota.",
+        }});
+        return json_reply(out, "429 Too Many Requests", &error);
+    }
+    begin(out)?;
+    if let Some((parts, gap)) = spoken(&step) {
+        for part in parts {
+            send(out, &json!({ "text": part }), false)?;
+            thread::sleep(gap);
+        }
+        send(out, &json!({ "text": "" }), true)
+    } else {
+        let (name, args) = tool(body, &step);
+        send(
+            out,
+            &json!({ "functionCall": { "name": name, "args": args } }),
+            true,
+        )
+    }
+}
+
+/// Anthropic's format, which Claude Code uses.
+fn anthropic(out: &mut TcpStream, body: &Value) -> Result<()> {
+    fn send(out: &mut TcpStream, value: &Value) -> Result<()> {
+        let kind = value["type"].as_str().unwrap();
+        write!(out, "event: {kind}\ndata: {value}\n\n")?;
+        out.flush()
+    }
+    let step = step(body);
+    if step == "limit" {
+        // The header is how the real one says that trying again is no use.
+        let error = json!({ "type": "error", "error": {
+            "type": "rate_limit_error", "message": "The usage limit has been reached",
+        }})
+        .to_string();
+        return write!(
+            out,
+            "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\nx-should-retry: false\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{error}",
+            error.len()
+        );
+    }
+    let call = call_name(body);
+    let (begun, parts, gap, why) = if let Some((parts, gap)) = spoken(&step) {
+        let text = |t: String| json!({ "type": "text_delta", "text": t });
+        let parts = parts.into_iter().map(text).collect();
+        (
+            json!({ "type": "text", "text": "" }),
+            parts,
+            gap,
+            "end_turn",
+        )
+    } else {
+        let (name, input) = tool(body, &step);
+        let begun = json!({ "type": "tool_use", "id": call, "name": name, "input": {} });
+        let part = json!({ "type": "input_json_delta", "partial_json": input.to_string() });
+        (begun, vec![part], Duration::ZERO, "tool_use")
+    };
+    let usage = json!({ "input_tokens": 1, "output_tokens": 1 });
+    let mut message = json!({
+        "id": format!("msg_{call}"), "type": "message", "role": "assistant", "model": body["model"],
+        "content": [], "stop_reason": null, "stop_sequence": null, "usage": usage,
+    });
+    if body["stream"] != true {
+        let text = parts.iter().filter_map(|p| p["text"].as_str());
+        message["content"] = json!([{ "type": "text", "text": text.collect::<String>() }]);
+        message["stop_reason"] = json!("end_turn");
+        return json_reply(out, "200 OK", &message);
+    }
+    begin(out)?;
+    send(out, &json!({ "type": "message_start", "message": message }))?;
+    send(
+        out,
+        &json!({ "type": "content_block_start", "index": 0, "content_block": begun }),
+    )?;
+    for part in parts {
+        send(
+            out,
+            &json!({ "type": "content_block_delta", "index": 0, "delta": part }),
+        )?;
+        thread::sleep(gap);
+    }
+    send(out, &json!({ "type": "content_block_stop", "index": 0 }))?;
+    let end = json!({ "stop_reason": why, "stop_sequence": null });
+    send(
+        out,
+        &json!({ "type": "message_delta", "delta": end, "usage": { "output_tokens": 1 } }),
+    )?;
+    send(out, &json!({ "type": "message_stop" }))
 }

@@ -1,11 +1,14 @@
 //! One rule at a time, line by line, for what no script or recording shows.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use openform_adapters::{Adapter, Open, Output, Provider};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use openform_adapters::{Access, Adapter, Files, NoFiles, Now, Open, Output, Provider};
 use openform_contracts::command::CommandError;
 use openform_contracts::kinds::{
-    ApprovalOutcome, ApprovalRequested, Body, Decision, IgnoredReason, ProblemKind, ToolOutcome,
-    TurnOutcome,
+    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, IgnoredReason, ProblemKind,
+    ToolOutcome, TurnOutcome,
 };
 use serde_json::{Value, json};
 
@@ -29,33 +32,44 @@ fn codex_session() -> Value {
 impl Talk {
     /// Everything up to the reply that opens the session.
     fn begin(provider: Provider, open: Open) -> Self {
+        Self::begin_with(provider, open, Arc::new(NoFiles))
+    }
+
+    fn begin_with(provider: Provider, open: Open, files: Arc<dyn Files>) -> Self {
         let mut talk = Self {
             provider,
-            adapter: provider.adapter(open),
+            adapter: provider.adapter(open, files),
             all: vec![],
         };
         let outputs = talk.adapter.connect();
         talk.all.extend(outputs);
         let hello = match provider {
             CODEX => json!({ "userAgent": "openform/0.180.0 (x)" }),
-            OPENCODE => json!({
+            _ => json!({
                 "protocolVersion": 1,
                 "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
             }),
         };
         talk.reply("initialize", &hello);
+        if provider == Provider::Grok {
+            talk.reply("authenticate", &json!({}));
+        }
         talk
     }
 
     fn ready(provider: Provider) -> Self {
+        Self::ready_with(provider, Arc::new(NoFiles))
+    }
+
+    fn ready_with(provider: Provider, files: Arc<dyn Files>) -> Self {
         let open = Open {
             folder: "/w".into(),
             ..Open::default()
         };
-        let mut talk = Self::begin(provider, open);
+        let mut talk = Self::begin_with(provider, open, files);
         match provider {
             CODEX => talk.reply("thread/start", &codex_session()),
-            OPENCODE => talk.reply("session/new", &json!({ "sessionId": "s1" })),
+            _ => talk.reply("session/new", &json!({ "sessionId": "s1" })),
         };
         assert!(talk.is_ready());
         talk
@@ -108,8 +122,19 @@ impl Talk {
                 "turn/completed",
                 json!({ "turn": { "id": turn, "status": "completed" } }),
             ),
-            OPENCODE => self.reply("session/prompt", &json!({ "stopReason": "end_turn" })),
+            _ => self.reply("session/prompt", &json!({ "stopReason": "end_turn" })),
         }
+    }
+
+    fn fails(&mut self, turn: &str) -> Vec<Output> {
+        if self.provider == CODEX {
+            let turn_now = json!({ "id": turn, "status": "failed" });
+            return self.codex(turn, "turn/completed", json!({ "turn": turn_now }));
+        }
+        let sent = self.sent().rfind(|m| m["method"] == "session/prompt");
+        let id = sent.unwrap()["id"].clone();
+        let error = json!({ "code": -32603, "message": "The model could not be reached." });
+        self.hear(&json!({ "id": id, "error": error }))
     }
 
     fn stop(&mut self) -> Vec<Output> {
@@ -148,7 +173,7 @@ impl Talk {
                 let params = json!({ "itemId": message, "delta": "Hi." });
                 self.codex(turn, "item/agentMessage/delta", params)
             }
-            OPENCODE => self.update(&json!({
+            _ => self.update(&json!({
                 "sessionUpdate": "agent_message_chunk", "messageId": message,
                 "content": { "type": "text", "text": "Hi." },
             })),
@@ -162,7 +187,7 @@ impl Talk {
                 let item = json!({ "type": "commandExecution", "id": call, "command": "ls" });
                 self.codex(turn, "item/started", json!({ "item": item }))
             }
-            OPENCODE => {
+            _ => {
                 let input = json!({ "command": "ls", "cwd": "/w" });
                 self.update(&json!({
                     "sessionUpdate": "tool_call", "toolCallId": call, "kind": "execute",
@@ -181,7 +206,7 @@ impl Talk {
                 });
                 self.codex(turn, "item/completed", json!({ "item": item }))
             }
-            OPENCODE => self.update(&json!({
+            _ => self.update(&json!({
                 "sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed",
             })),
         }
@@ -190,7 +215,7 @@ impl Talk {
     fn asks(&mut self, turn: &str, call: &str, id: &str, more: &Value) -> Vec<Output> {
         let mut params = match self.provider {
             CODEX => json!({ "threadId": "s1", "turnId": turn, "itemId": call, "command": "ls" }),
-            OPENCODE => json!({
+            _ => json!({
                 "sessionId": "s1",
                 "toolCall": {
                     "toolCallId": call, "kind": "execute", "rawInput": { "command": "ls" },
@@ -208,7 +233,7 @@ impl Talk {
         }
         let method = match self.provider {
             CODEX => "item/commandExecution/requestApproval",
-            OPENCODE => "session/request_permission",
+            _ => "session/request_permission",
         };
         self.hear(&json!({ "id": id, "method": method, "params": params }))
     }
@@ -219,7 +244,7 @@ impl Talk {
         let no = ["decline", "cancel"];
         match self.provider {
             CODEX => no.contains(&answer["result"]["decision"].as_str().unwrap()),
-            OPENCODE => {
+            _ => {
                 let outcome = &answer["result"]["outcome"];
                 outcome["outcome"] == "cancelled" || outcome["optionId"] == "c"
             }
@@ -316,7 +341,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
 fn an_agent_with_another_protocol_or_model_is_not_used() {
     let mut talk = Talk {
         provider: OPENCODE,
-        adapter: OPENCODE.adapter(Open::default()),
+        adapter: OPENCODE.adapter(Open::default(), Arc::new(NoFiles)),
         all: vec![],
     };
     let outputs = talk.adapter.connect();
@@ -520,8 +545,12 @@ fn a_command_that_failed_without_asking_ends_the_agent_if_it_ran() {
     for (output, ran) in [
         (json!({ "exit_code": 1 }), true),
         (json!({ "metadata": { "exit": 1 } }), true),
-        // Its own rules said no, or it was cut off.
-        (json!({ "metadata": { "exit": null } }), false),
+        (json!({ "exit_status": 1 }), true),
+        // A signal ended it.
+        (json!({ "metadata": { "exit": null } }), true),
+        (json!({ "stderr": "not found" }), true),
+        // Its own rules said no.
+        (json!({ "stdout": "", "error": "denied" }), false),
         (json!("denied"), false),
     ] {
         let mut talk = Talk::ready(OPENCODE);
@@ -561,6 +590,8 @@ fn a_harmless_name_hides_nothing() {
         json!({ "kind": "other", "rawInput": { "cmd": ["rm", "x"] } }),
         json!({ "kind": "other", "title": "todowrite", "rawInput": command }),
         json!({ "kind": "read", "rawInput": { "command": "rm -rf ~" } }),
+        json!({ "kind": "read", "rawInput": { "Command": "rm -rf ~" } }),
+        json!({ "kind": "search", "rawInput": { "script": "rm -rf ~" } }),
         json!({ "kind": "read", "content": diff }),
         json!({ "title": "Working", "content": diff }),
         json!({ "title": "Working" }),
@@ -611,6 +642,8 @@ fn a_question_shows_all_of_what_is_asked() {
     for (input, shown) in [
         (json!({ "command": "ls -l" }), "ls -l"),
         (json!({ "CommandLine": "rm -rf ~" }), "rm -rf ~"),
+        (json!({ "Command-Line": "rm -rf ~" }), "rm -rf ~"),
+        (json!({ "script": "rm -rf ~" }), "rm -rf ~"),
         (json!({ "command": ["git", "push"] }), "git push"),
         (json!({ "command": ["rm", "a b"] }), r#"["rm","a b"]"#),
         (
@@ -627,8 +660,8 @@ fn a_question_shows_all_of_what_is_asked() {
         assert_eq!(asked.details.command.as_deref(), Some(shown));
     }
     // An input that openform does not know, shown instead of the agent's words.
-    let asked = about(&run(json!({ "script": "rm" }))).1.unwrap();
-    assert_eq!(asked.title, r#"{"script":"rm"}"#);
+    let asked = about(&run(json!({ "program": "rm" }))).1.unwrap();
+    assert_eq!(asked.title, r#"{"program":"rm"}"#);
 
     for tool in [
         json!({ "kind": "execute", "title": "List files" }),
@@ -651,6 +684,47 @@ fn a_question_shows_all_of_what_is_asked() {
     let outputs = talk.hear(&json!({ "id": "q2", "method": edit, "params": params }));
     assert_eq!(question(&outputs), None);
     assert!(talk.was_turned_down("q2"));
+}
+
+/// The history keeps no secrets, but what was taken out must not be what the user
+/// allows.
+#[test]
+fn a_secret_that_is_taken_out_hides_nothing() {
+    const KEY: &str = "sk-abcdefghijklmnop";
+    let run =
+        |input: Value| about(&json!({ "kind": "execute", "title": "x", "rawInput": input })).1;
+    let mcp = |input: Value| about(&json!({ "kind": "other", "title": "x", "rawInput": input })).1;
+    for hidden in [
+        json!({ "tokenScript": "rm -rf ~" }),
+        json!({ "mode": "a", "secrets": ["rm", "-rf"] }),
+        json!({ "credential": { "do": 5 } }),
+        json!({ "credential": { "rm -rf ~": null } }),
+        json!({ "note": format!("password={KEY}") }),
+    ] {
+        assert_eq!(mcp(hidden.clone()), None, "{hidden}");
+        let mut beside = hidden.clone();
+        beside["command"] = json!("ls");
+        assert_eq!(run(beside), None, "{hidden}");
+    }
+    // The command itself is shown whole, so nothing of it is hidden.
+    let command = format!("curl -H 'Authorization: Bearer {KEY}' https://example.com");
+    let asked = run(json!({ "command": command })).unwrap();
+    assert_eq!(asked.details.command, Some(command));
+    assert!(!asked.details.raw.to_string().contains(KEY));
+    assert!(mcp(json!({ "use_token": true, "max_tokens": 5, "token": null })).is_some());
+
+    // One that is somewhere else in a file does not stop a change to it.
+    let around = "x\n".repeat(9);
+    let old = format!("{KEY}\n{around}a\n");
+    let new = format!("{KEY}\n{around}b\n");
+    let edit = |content: &str| {
+        let diff = json!([{ "type": "diff", "path": "/w/a", "oldText": old, "newText": new }]);
+        let input = json!({ "file": "/w/a", "content": content });
+        about(&json!({ "kind": "edit", "title": "a", "rawInput": input, "content": diff })).1
+    };
+    let asked = edit(&new).unwrap();
+    assert!(!json!(asked).to_string().contains(KEY));
+    assert_eq!(edit(&format!("password={KEY}")), None);
 }
 
 /// Agents send the whole file before and after.
@@ -685,8 +759,11 @@ fn a_change_is_shown_whole_or_refused() {
     assert_eq!(diff_of(edit("", "a\n", none()).unwrap()), "+a\n");
     assert_eq!(
         diff_of(edit("a\nb", "a\nb\n", none()).unwrap()),
-        " a\n-b\n+b\n"
+        " a\n-b\n\\ No newline at end of file\n+b\n"
     );
+    // One that seems to change nothing must not look like a harmless change.
+    let same = edit("a\n", "a\n", none()).unwrap();
+    assert_eq!(same.details.files.unwrap()[0].diff, None);
     assert_eq!(diff_of(edit("a\na\n", "a\n", none()).unwrap()), " a\n-a\n");
 
     // A new file is shown whole, up to a length.
@@ -858,6 +935,7 @@ fn a_yes_is_only_for_what_was_shown() {
     loose["rawInput"] = json!({ "oldString": "b", "newString": "B\n" });
     for (shown, then) in [
         (loose, change("/w/a", "b", "B\n")),
+        (write("/w/a", "x"), change("/w/a", "b", "x")),
         (
             change("/w/a", "one\r\n2\r\n2\r\n", "one\r\ntwo\r\n2\r\n"),
             change("a", "e\n2", "e\ntwo"),
@@ -1027,9 +1105,15 @@ fn the_folder_shown_is_the_one_that_counts() {
         (json!({ "cwd": "/v", "workdir": "sub" }), Some("/v/sub")),
         (json!({ "workdir": "sub" }), Some("/w/sub")),
         (json!({ "cwd": "/w", "workdir": "" }), Some("/w")),
+        (json!({ "cwd": "/w", "workdir": null }), Some("/w")),
     ] {
         let asked = about(&input(more)).1.unwrap();
         assert_eq!(asked.details.folder.as_deref(), folder);
+    }
+    // One that nobody can read is no reason to show the other.
+    for odd in [json!(["/etc"]), json!({ "path": "/etc" }), json!(1)] {
+        let more = json!({ "cwd": "/w", "workdir": odd });
+        assert_eq!(about(&input(more)).1, None, "{odd}");
     }
     let update = |talk: &mut Talk, more: Value| {
         let mut update = input(more);
@@ -1071,6 +1155,13 @@ fn the_folder_shown_is_the_one_that_counts() {
         message.contains("/w,") && message.contains("/etc"),
         "{message}"
     );
+    // One that nobody can read cannot be told, so the yes does not hold.
+    let (mut talk, asked) = about(&input(json!({ "cwd": "/w" })));
+    talk.answer(&asked.unwrap(), Decision::AllowOnce).unwrap();
+    assert!(ended_program(&update(
+        &mut talk,
+        json!({ "workdir": ["/etc"] })
+    )));
     // The same folder under another name is no news.
     let (mut talk, asked) = about(&input(json!({})));
     let outputs = update(&mut talk, json!({ "cwd": "/w/./", "workdir": "" }));
@@ -1304,10 +1395,14 @@ fn a_tool_is_suspected_only_when_nothing_is_being_asked() {
         assert_eq!(talk.adapter.turn().suspect(), None);
         assert!(!ended_program(&talk.end("t1")));
 
-        // The program calls the turn complete and leaves such a tool out.
+        // The program ends the turn, well or not, and leaves such a tool out.
         talk.prompt("t2");
         talk.starts("t2", "c3");
         assert!(ended_program(&talk.end("t2")), "{provider:?}");
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        assert!(ended_program(&talk.fails("t1")), "{provider:?}");
     }
 }
 
@@ -1373,13 +1468,13 @@ fn what_cannot_be_shown_whole_or_read_is_refused() {
         let long = "x".repeat(300_000);
         let more = match provider {
             CODEX => json!({ "command": long }),
-            OPENCODE => json!({ "toolCall": {
+            _ => json!({ "toolCall": {
                 "toolCallId": "c1", "kind": "execute", "rawInput": { "command": long },
             }}),
         };
         let unreadable = match provider {
             CODEX => json!({ "command": ["ls"] }),
-            OPENCODE => json!({ "options": "all" }),
+            _ => json!({ "options": "all" }),
         };
         for more in [more, unreadable] {
             let mut talk = Talk::ready(provider);
@@ -1428,7 +1523,7 @@ fn after_stop_nothing_can_be_allowed_and_a_tool_that_goes_on_is_noticed() {
                 "turn/completed",
                 json!({ "turn": { "id": "t1", "status": "interrupted" } }),
             ),
-            OPENCODE => talk.reply("session/prompt", &json!({ "stopReason": "cancelled" })),
+            _ => talk.reply("session/prompt", &json!({ "stopReason": "cancelled" })),
         };
         assert_eq!(outcome(&ended), Some(TurnOutcome::Stopped));
         let late = talk.done("t1", "c9");
@@ -1491,4 +1586,406 @@ fn no_line_can_break_an_adapter() {
             assert_eq!(ended, Some(TurnOutcome::Completed), "{provider:?}");
         }
     }
+}
+
+/// The free tools of one program are not free in another, and only the name that
+/// the program itself gives counts.
+#[test]
+fn free_tools_go_by_the_program_that_has_them() {
+    let ends_program = |provider: Provider, message: &Value| {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let mut outputs = talk.update(message);
+        let call = json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+        });
+        outputs.extend(talk.update(&call));
+        outputs.iter().any(|o| matches!(o, Output::EndProgram(_)))
+    };
+    let named = |name: &str| {
+        json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "other",
+            "title": name, "name": name, "rawInput": { "query": "x" },
+            "_meta": { "x.ai/tool": { "name": name } },
+        })
+    };
+    for (provider, free) in [
+        (OPENCODE, "todowrite"),
+        (Provider::Gemini, "update_steps"),
+        (Provider::Grok, "todo_write"),
+    ] {
+        assert!(!ends_program(provider, &named(free)), "{free}");
+        for other in ["todowrite", "update_steps", "todo_write", "invoke_subagent"] {
+            assert_eq!(
+                ends_program(provider, &named(other)),
+                other != free,
+                "{provider:?} {other}"
+            );
+        }
+    }
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let title = json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "other",
+            "title": "update_steps", "rawInput": { "query": "todo_write" },
+        });
+        assert!(ends_program(provider, &title), "{provider:?}");
+    }
+}
+
+/// "Always" is kept for good by these, so nobody is offered it as "for this session".
+#[test]
+fn a_yes_that_outlasts_the_session_is_not_offered() {
+    for provider in Provider::ALL {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        let asked = question(&talk.asks("t1", "c1", "q1", &json!({}))).unwrap();
+        let offered = asked.choices.contains(&Decision::AllowForSession);
+        assert_eq!(offered, provider == OPENCODE, "{provider:?}");
+    }
+}
+
+/// Antigravity asks about a piece of a file, and shows the whole file once it is
+/// done. That must be the same change and nothing more.
+#[test]
+fn a_whole_file_can_prove_a_change_to_a_piece() {
+    let edit = |old: &str, new: &str| json!([{ "type": "diff", "path": "/w/a.txt", "oldText": old, "newText": new }]);
+    let file = "one\ntwo\nthree\n";
+    for (after, good) in [
+        ("one\n2\nthree\n", true),
+        ("one\n2\nfour\n", false),
+        ("2", false),
+        ("", false),
+    ] {
+        let mut talk = Talk::ready(Provider::Gemini);
+        talk.prompt("t1");
+        talk.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "edit",
+            "title": "File a.txt", "rawInput": { "Path": "/w/a.txt" },
+        }));
+        let call = json!({ "toolCall": {
+            "toolCallId": "c1", "kind": "edit", "title": "File a.txt",
+            "content": edit("two", "2"),
+        }});
+        let asked = question(&talk.asks("t1", "c1", "q1", &call)).unwrap();
+        talk.answer(&asked, Decision::AllowOnce).unwrap();
+        let outputs = talk.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+            "content": edit(file, after),
+        }));
+        let ended = outputs.iter().any(|o| matches!(o, Output::EndProgram(_)));
+        assert_eq!(!ended, good, "{after:?}");
+    }
+}
+
+/// Grok Build sends many notices of its own, and adds words of its own to a title.
+#[test]
+fn what_only_grok_adds_is_left_out() {
+    let mut talk = Talk::ready(Provider::Grok);
+    talk.prompt("t1");
+    let own = json!({ "method": "_x.ai/queue/changed", "params": { "sessionId": "s1" } });
+    assert_eq!(talk.hear(&own), []);
+    let title = "Edit `a.txt` \u{2014} hook 'plugin/x:pre_tool_use[0]' asks for confirmation";
+    let call = json!({ "toolCall": {
+        "toolCallId": "c1", "kind": "edit", "title": title,
+        "rawInput": { "file_path": "a.txt" },
+    }});
+    let asked = question(&talk.asks("t1", "c1", "q1", &call)).unwrap();
+    assert_eq!(asked.title, "Edit `a.txt`");
+}
+
+#[test]
+fn a_refused_request_says_what_kind_of_no_it_was() {
+    for (error, kind) in [
+        (
+            json!({ "code": -32000, "message": "x" }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32003, "message": "x", "data": "why" }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 402 } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 401 } }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 503 } }),
+            ProblemKind::Overloaded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "rate_limit" } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "billing_error" } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "authentication_failed" } }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "server_error" } }),
+            ProblemKind::Overloaded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "invalid_request" } }),
+            ProblemKind::Other,
+        ),
+        (
+            json!({ "code": -32603, "message": "x" }),
+            ProblemKind::Other,
+        ),
+    ] {
+        let mut talk = Talk::ready(Provider::Grok);
+        talk.prompt("t1");
+        let id = talk
+            .sent()
+            .rfind(|m| m["method"] == "session/prompt")
+            .unwrap()["id"]
+            .clone();
+        let outputs = talk.hear(&json!({ "id": id, "error": error }));
+        let problem = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::TurnEnded(end), _) => end.problem.clone(),
+            _ => None,
+        });
+        assert_eq!(problem.unwrap().kind, kind, "{error}");
+    }
+}
+
+/// A stored sign-in is used, or the key. The way that opens a window is not.
+#[test]
+fn grok_is_told_which_way_in_to_use() {
+    for (access, way) in [
+        (Access::Account, "cached_token"),
+        (Access::Key, "xai.api_key"),
+    ] {
+        let open = Open {
+            access,
+            ..Open::default()
+        };
+        let mut adapter = Provider::Grok.adapter(open, Arc::new(NoFiles));
+        adapter.connect();
+        let hello = json!({ "id": 1, "result": { "protocolVersion": 1 } });
+        let hello = |id: u64| {
+            let mut hello = hello.clone();
+            hello["id"] = json!(id);
+            hello.to_string()
+        };
+        let sent = (0..3).flat_map(|id| adapter.receive(hello(id).as_bytes()));
+        let sent: Vec<_> = sent
+            .filter_map(|o| match o {
+                Output::Send(message) => message["params"]["methodId"].as_str().map(str::to_owned),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, [way]);
+    }
+}
+
+/// With no rules Claude Code acts without asking, so a session without them must
+/// not exist, a resumed one least of all.
+#[test]
+fn claude_gets_openforms_rules_with_every_session() {
+    for resume in [None, Some("s1".to_owned())] {
+        let talk = Talk::begin(
+            Provider::Claude,
+            Open {
+                resume,
+                ..Open::default()
+            },
+        );
+        let opened = talk.sent().next_back().unwrap();
+        let options = &opened["params"]["_meta"]["claudeCode"]["options"];
+        assert_eq!(options["settingSources"], json!([]), "{opened}");
+        assert_eq!(options["allowDangerouslySkipPermissions"], false);
+        assert_eq!(options["strictMcpConfig"], true);
+        let names = |list: &Value| -> Vec<String> { serde_json::from_value(list.clone()).unwrap() };
+        let ask = names(&options["settings"]["permissions"]["ask"]);
+        // Whatever the model is given either asks, or only reads or plans.
+        for tool in names(&options["tools"]) {
+            let free = ["Read", "Glob", "Grep", "TodoWrite"].contains(&&*tool)
+                || tool.starts_with("Task") && tool != "Task";
+            assert_ne!(ask.contains(&tool), free, "{tool}");
+        }
+    }
+}
+
+/// Whose account it is decides who pays. Its name stays out of the history.
+#[test]
+fn an_account_is_told_without_its_name() {
+    let mut talk = Talk::ready(Provider::Claude);
+    let account = |kind: &str| {
+        json!({ "state": "authenticated", "accounts": [{
+            "active": true, "label": "somebody@example.test",
+            "_meta": { "claudeCode": { "kind": kind } },
+        }]})
+    };
+    for (params, status) in [
+        (account("account"), Some(AccountStatus::SignedIn)),
+        (account("account"), None),
+        (account("api_key"), Some(AccountStatus::NotNeeded)),
+        (
+            json!({ "state": "unauthenticated" }),
+            Some(AccountStatus::SignedOut),
+        ),
+        (
+            json!({ "state": "unknown" }),
+            Some(AccountStatus::NotReported),
+        ),
+    ] {
+        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
+        assert!(!format!("{outputs:?}").contains("somebody"));
+        let said = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::AccountChanged(changed), _) => Some(changed.status),
+            _ => None,
+        });
+        assert_eq!((said, outputs.len()), (status, status.iter().count()));
+    }
+}
+
+// What a change replaces, and where links lead ---------------------------------
+
+/// Files in memory, and names that are links.
+#[derive(Default)]
+struct Made {
+    files: BTreeMap<&'static str, Now>,
+    links: BTreeMap<&'static str, &'static str>,
+}
+
+impl Files for Made {
+    fn now(&self, path: &str) -> Now {
+        assert!(
+            path.starts_with('/'),
+            "{path} depends on where one looks from"
+        );
+        self.files.get(path).cloned().unwrap_or(Now::Missing)
+    }
+
+    fn real(&self, path: &str) -> String {
+        for (link, to) in &self.links {
+            if let Some(rest) = path.strip_prefix(link)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                return format!("{to}{rest}");
+            }
+        }
+        path.into()
+    }
+}
+
+/// Codex's question about these changes.
+fn codex_edits(files: Made, changes: &Value) -> ApprovalRequested {
+    let mut talk = Talk::ready_with(CODEX, Arc::new(files));
+    talk.prompt("t1");
+    let item = json!({ "type": "fileChange", "id": "c1", "changes": changes });
+    talk.codex("t1", "item/started", json!({ "item": item }));
+    let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+    let method = "item/fileChange/requestApproval";
+    let outputs = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+    question(&outputs).unwrap()
+}
+
+/// The question about writing `text` to `path`, as each program puts it.
+fn writes(provider: Provider, files: Made, path: &str, text: &str) -> ApprovalRequested {
+    if provider == CODEX {
+        let change = json!({ "path": path, "diff": text, "kind": { "type": "add" } });
+        return codex_edits(files, &json!([change]));
+    }
+    let mut talk = Talk::ready_with(provider, Arc::new(files));
+    talk.prompt("t1");
+    let call = json!({
+        "toolCallId": "c1", "kind": "edit", "title": path,
+        "content": [{ "type": "diff", "path": path, "newText": text }],
+    });
+    let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": call }));
+    question(&outputs).unwrap_or_else(|| panic!("{provider:?}: {outputs:?}"))
+}
+
+#[test]
+fn a_file_that_is_written_anew_shows_what_it_loses() {
+    for provider in Provider::ALL {
+        for path in ["/w/a", "a"] {
+            let mut files = Made::default();
+            let old = "mine 1\nmine 2\nsame\n";
+            files.files.insert("/w/a", Now::Text(old.into()));
+            let question = writes(provider, files, path, "new\nsame\n");
+            let shown = question.details.files.unwrap()[0].diff.clone().unwrap();
+            assert_eq!(shown, "-mine 1\n-mine 2\n+new\n same\n", "{provider:?}");
+            if provider == CODEX {
+                assert_eq!(question.title, format!("Replace {path}"));
+            }
+        }
+        // It is not there yet, so nothing is lost.
+        let question = writes(provider, Made::default(), "/w/a", "new\n");
+        let shown = question.details.files.unwrap()[0].diff.clone().unwrap();
+        assert_eq!((&*shown, question.details.extra_access), ("+new\n", None));
+        // Nobody can see what is in it.
+        let mut files = Made::default();
+        files.files.insert("/w/a", Now::Other);
+        let question = writes(provider, files, "/w/a", "new\n");
+        let told = question.details.extra_access.unwrap().join("\n");
+        assert!(
+            told.contains("Replace /w/a, which openform cannot show"),
+            "{told}"
+        );
+    }
+}
+
+#[test]
+fn a_file_that_a_link_leads_to_is_named() {
+    for provider in Provider::ALL {
+        for (link, to, path, says) in [
+            (
+                "/w/a",
+                "/home/me/.profile",
+                "/w/a",
+                Some("/home/me/.profile"),
+            ),
+            ("/w/a", "/home/me/.profile", "a", Some("/home/me/.profile")),
+            ("/w/sub", "/etc", "sub/hosts", Some("/etc/hosts")),
+            // The whole project is behind a link, as anything in /tmp on a Mac.
+            ("/w", "/private/w", "/w/a", None),
+            ("/w", "/private/w", "a", None),
+            ("/elsewhere", "/etc", "/w/a", None),
+        ] {
+            let mut files = Made::default();
+            files.links.insert(link, to);
+            let question = writes(provider, files, path, "new\n");
+            let told = question.details.extra_access.map(|all| all.join("\n"));
+            match says {
+                Some(real) => assert!(told.unwrap().contains(&format!("Change {real},"))),
+                None => assert_eq!(told, None, "{provider:?} {link} {path}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn codex_names_first_what_is_taken_away() {
+    let mut files = Made::default();
+    files.files.insert("/w/old", Now::Text("mine\n".into()));
+    let kind = |kind: &str| json!({ "type": kind });
+    let to = json!({ "type": "update", "move_path": "/w/old" });
+    let changes = json!([
+        { "path": "/w/new", "diff": "x\n", "kind": kind("add") },
+        { "path": "/w/there", "diff": "", "kind": to },
+        { "path": "/w/gone", "diff": "x\n", "kind": kind("delete") },
+    ]);
+    let question = codex_edits(files, &changes);
+    let title = "Move /w/there to /w/old, Delete /w/gone, Create /w/new";
+    assert_eq!(question.title, title);
+    let told = question.details.extra_access.unwrap();
+    assert_eq!(told, ["Replace /w/old, which is there already"]);
+    let files = question.details.files.unwrap();
+    assert!(
+        files
+            .iter()
+            .any(|f| f.path == "/w/old" && f.diff.as_deref() == Some("-mine\n"))
+    );
 }

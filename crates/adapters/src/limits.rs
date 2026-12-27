@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::LazyLock;
 
 use openform_contracts::kinds::{ApprovalDetails, FileChange};
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde_json::Value as Json;
 
 /// A label is only a label. The exact command is in the approval's details.
@@ -87,8 +87,35 @@ pub fn details(mut details: ApprovalDetails) -> Option<ApprovalDetails> {
         return None;
     }
     details.reason = details.reason.map(|r| words(&r));
-    clean_all(&mut details.raw);
+    // What is taken out must be shown in another place. A name such as
+    // "tokenScript" could else hide what the user allows.
+    let removed = clean_all(&mut details.raw);
+    let shown = shown(&details);
+    let hidden = |piece: &String| piece.lines().any(|line| !shown.contains(line));
+    if removed.iter().any(hidden) {
+        return None;
+    }
     (size(&details) <= DETAILS_BYTES).then_some(details)
+}
+
+/// Everything that the user sees word for word.
+fn shown(details: &ApprovalDetails) -> String {
+    let files = details.files.iter().flatten();
+    let files = files.flat_map(|file| [Some(&file.path), file.diff.as_ref()]);
+    let lists = [&details.hosts, &details.extra_access];
+    [&details.command, &details.folder, &details.reason]
+        .into_iter()
+        .map(Option::as_ref)
+        .chain(files)
+        .chain(lists.into_iter().flatten().flatten().map(Some))
+        .flatten()
+        .map(|text| format!("{text}\n"))
+        .collect()
+}
+
+/// Whether something would be taken out of it.
+pub fn has_secrets(raw: &Json) -> bool {
+    !clean_all(&mut raw.clone()).is_empty()
 }
 
 /// What came with a message that we do not know, to look into later.
@@ -134,29 +161,70 @@ static SECRETS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
 /// Takes out what looks like a key, a password or an email address. It cannot
 /// know them all.
 pub fn clean(text: &str) -> String {
+    clean_text(text, &mut vec![])
+}
+
+/// Adds each piece that it takes out to `removed`.
+fn clean_text(text: &str, removed: &mut Vec<String>) -> String {
     let mut text = text.to_owned();
     for (find, instead) in SECRETS.iter() {
-        text = find.replace_all(&text, *instead).into_owned();
+        let cleaned = find.replace_all(&text, |found: &Captures| {
+            let mut new = String::new();
+            found.expand(instead, &mut new);
+            // The first group is the name in front, which stays.
+            let piece = &found[0][found.get(1).map_or(0, |name| name.len())..];
+            if !piece.contains(REMOVED) {
+                removed.push(piece.to_owned());
+            }
+            new
+        });
+        text = cleaned.into_owned();
     }
     text
 }
 
-fn clean_all(value: &mut Json) {
+/// Everything in it, down to the last text and number.
+fn pieces(value: &Json, all: &mut Vec<String>) {
+    match value {
+        Json::Object(fields) => {
+            for (name, value) in fields {
+                all.push(name.clone());
+                pieces(value, all);
+            }
+        }
+        Json::Array(values) => values.iter().for_each(|value| pieces(value, all)),
+        Json::String(text) => all.push(text.clone()),
+        Json::Null => {}
+        other => all.push(other.to_string()),
+    }
+}
+
+/// Gives the pieces that it took out.
+fn clean_all(value: &mut Json) -> Vec<String> {
+    let mut removed = vec![];
+    clean_into(value, &mut removed);
+    removed
+}
+
+fn clean_into(value: &mut Json, removed: &mut Vec<String>) {
     match value {
         Json::Object(fields) => {
             for (name, value) in fields {
                 let secret = SECRET_NAME.as_ref().is_none_or(|s| s.is_match(name));
                 // "inputTokens": 5 is a count.
                 let count = value.is_number() && name.to_lowercase().ends_with("tokens");
-                if secret && !count && !value.is_null() {
+                // Yes or no is not a secret.
+                let told = count || value.is_null() || value.is_boolean();
+                if secret && !told {
+                    pieces(value, removed);
                     *value = REMOVED.into();
                 } else {
-                    clean_all(value);
+                    clean_into(value, removed);
                 }
             }
         }
-        Json::Array(all) => all.iter_mut().for_each(clean_all),
-        Json::String(text) => *text = clean(text),
+        Json::Array(all) => all.iter_mut().for_each(|value| clean_into(value, removed)),
+        Json::String(text) => *text = clean_text(text, removed),
         _ => {}
     }
 }

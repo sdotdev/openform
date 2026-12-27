@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use openform_adapters::{Connection, Limits, Open, Provider, Record, Start};
+use openform_adapters::{Access, Connection, Disk, Limits, Open, Provider, Record, Start};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{ProjectId, SessionId, TurnId};
@@ -183,7 +183,7 @@ impl Seen {
 }
 
 pub struct Wanted {
-    pub protocol: Protocol,
+    pub provider: Provider,
     pub args: Vec<&'static str>,
     pub resume: Option<String>,
     pub program: Option<PathBuf>,
@@ -193,7 +193,7 @@ pub struct Wanted {
 }
 
 impl Wanted {
-    pub fn new(protocol: Protocol) -> Self {
+    pub fn new(provider: Provider) -> Self {
         let limits = Limits {
             start: Duration::from_secs(5),
             stop: Duration::from_secs(3),
@@ -201,7 +201,7 @@ impl Wanted {
             ..Limits::default()
         };
         Self {
-            protocol,
+            provider,
             args: vec![],
             resume: None,
             program: None,
@@ -218,10 +218,10 @@ pub struct Real {
     pub model: Option<String>,
 }
 
-pub fn provider(protocol: Protocol) -> Provider {
-    match protocol {
-        Protocol::Codex => Provider::Codex,
-        Protocol::Acp => Provider::OpenCode,
+pub fn protocol(provider: Provider) -> Protocol {
+    match provider {
+        Provider::Codex => Protocol::Codex,
+        _ => Protocol::Acp,
     }
 }
 
@@ -319,6 +319,11 @@ impl Desk {
         self.dir.path().join("home")
     }
 
+    /// openform's own folder for the program.
+    pub fn own(&self) -> PathBuf {
+        self.dir.path().join("own")
+    }
+
     /// Where the agent works. On a Mac, the folder for temporary files is itself
     /// behind a link.
     pub fn work(&self) -> PathBuf {
@@ -350,7 +355,7 @@ impl Desk {
 
     pub fn open(&self, wanted: Wanted) -> Agent {
         self.try_open(wanted)
-            .unwrap_or_else(|e| panic!("{e:?}: {}", self.log()))
+            .unwrap_or_else(|e| panic!("{e:?}: {:?} {}", self.bodies(), self.log()))
     }
 
     pub fn try_open(&self, wanted: Wanted) -> Result<Agent, CommandError> {
@@ -361,16 +366,32 @@ impl Desk {
 
     /// Without waiting until it is open.
     pub fn begin(&self, wanted: Wanted) -> Agent {
-        let provider = provider(wanted.protocol);
+        Agent(Connection::open(self.start(wanted)).unwrap())
+    }
+
+    pub fn start(&self, wanted: Wanted) -> Start {
+        let provider = wanted.provider;
+        let own = self.own();
         let mut model = None;
         let program = if let Some(real) = wanted.real {
             model = real.model;
-            provider.program(real.path, real.before, self.folder(), real.environment)
+            provider.program(
+                real.path,
+                real.before,
+                self.folder(),
+                &own,
+                real.environment,
+            )
         } else {
             let path = wanted
                 .program
                 .unwrap_or_else(|| openform_fake_agent::build().unwrap());
-            let mut program = provider.program(path, vec![], self.folder(), Environment::clean());
+            let mut program =
+                provider.program(path, vec![], self.folder(), &own, Environment::clean());
+            if protocol(provider) == Protocol::Acp {
+                // The fake has no more to go by than the protocol.
+                program.args = vec!["acp".into()];
+            }
             let options = [
                 OsString::from("--state"),
                 self.dir.path().join("state").into(),
@@ -383,12 +404,14 @@ impl Desk {
                 .extend(wanted.args.into_iter().map(OsString::from));
             program
         };
-        let start = Start {
+        Start {
             provider,
             gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
             program,
+            own,
             open: Open {
+                access: Access::Key,
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
@@ -396,9 +419,9 @@ impl Desk {
             context: self.context.clone(),
             source: Source::Test,
             record: self.memory.clone(),
+            files: Arc::new(Disk),
             limits: wanted.limits,
-        };
-        Agent(Connection::open(start).unwrap())
+        }
     }
 
     pub fn break_record(&self, broken: bool) {

@@ -5,6 +5,7 @@
 //! turn would never end.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::kinds::{
@@ -14,6 +15,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
 use crate::{Adapter, Open, Output, limits};
@@ -30,6 +32,7 @@ enum Pending {
 }
 
 pub struct Codex {
+    files: Arc<dyn Files>,
     rpc: Rpc<Pending>,
     turn: Turn,
     open: Open,
@@ -140,8 +143,9 @@ fn protocol(message: String) -> Problem {
 }
 
 impl Codex {
-    pub fn new(open: Open) -> Self {
+    pub fn new(open: Open, files: Arc<dyn Files>) -> Self {
         Self {
+            files,
             rpc: Rpc::new(false),
             turn: Turn::new(NAME),
             open,
@@ -396,8 +400,8 @@ impl Codex {
         let (tool, label, must_ask) = match kind {
             "commandExecution" => (ToolKind::Command, text(item, "command").to_owned(), true),
             "fileChange" => {
-                let (title, _) =
-                    changes(&item["changes"]).unwrap_or_else(|| ("Change files".into(), vec![]));
+                let (title, _) = changes(&item["changes"], &|_| false)
+                    .unwrap_or_else(|| ("Change files".into(), vec![]));
                 (ToolKind::Edit, title, true)
             }
             "mcpToolCall" => {
@@ -460,7 +464,7 @@ impl Codex {
             },
         };
         let changed = (said == Said::Completed && tool == ToolKind::Edit)
-            .then(|| changes(&item["changes"]))
+            .then(|| changes(&item["changes"], &|_| false))
             .flatten()
             .map(|(_, files)| files);
         let summary = exit
@@ -567,9 +571,47 @@ impl Codex {
         });
     }
 
+    /// Codex says "create" also of a file that is there already. This shows what the
+    /// user would lose, and where links lead.
+    fn replaced(&self, edit: &Json, shown: &mut [FileChange]) -> Vec<String> {
+        let folder = &self.open.folder;
+        let mut said = vec![];
+        let changes = edit.as_array().into_iter().flatten();
+        let created = changes.filter_map(|change| Some((text(change, "path"), created(change)?)));
+        let created: BTreeMap<_, _> = created.collect();
+        for file in shown.iter_mut() {
+            // Without a change it is where another file is moved to.
+            let new = match &file.diff {
+                Some(_) => created.get(&*file.path).copied(),
+                None => Some(""),
+            };
+            let Some(new) = new else {
+                continue;
+            };
+            match self.files.now(&whole(&file.path, folder)) {
+                Now::Missing => {}
+                Now::Text(old) => {
+                    said.push(format!("Replace {}, which is there already", file.path));
+                    file.diff = diff(&old, new);
+                }
+                Now::Other => said.push(cannot_show(&file.path)),
+            }
+        }
+        let paths = shown.iter().map(|file| &*file.path);
+        said.extend(links(&*self.files, folder, paths));
+        said
+    }
+
     fn edit(&self, call: &str, params: &Json) -> Option<(String, ApprovalDetails)> {
+        let mut extra = vec![];
         let (mut title, files) = match self.edits.get(call) {
-            Some(edit) => changes(edit).map(|(title, files)| (title, Some(files)))?,
+            Some(edit) => {
+                let there =
+                    |path: &str| self.files.now(&whole(path, &self.open.folder)) != Now::Missing;
+                let (title, mut files) = changes(edit, &there)?;
+                extra = self.replaced(edit, &mut files);
+                (title, Some(files))
+            }
             None => (String::new(), None),
         };
         let root = owned(&params["grantRoot"]);
@@ -579,12 +621,11 @@ impl Codex {
         if title.is_empty() {
             return None;
         }
-        let extra =
-            root.map(|r| vec![format!("Write anywhere in {r} for the rest of the session")]);
+        extra.extend(root.map(|r| format!("Write anywhere in {r} for the rest of the session")));
         let details = ApprovalDetails {
             reason: owned(&params["reason"]),
             files,
-            extra_access: extra,
+            extra_access: (!extra.is_empty()).then_some(extra),
             raw: params.clone(),
             ..ApprovalDetails::default()
         };
@@ -592,9 +633,16 @@ impl Codex {
     }
 }
 
+/// The text of a file that Codex would create, line by line.
+fn created(change: &Json) -> Option<&str> {
+    (change["kind"]["type"] == "add").then(|| text(change, "diff"))
+}
+
 /// What an edit does, in words and file by file. Nothing when openform cannot tell,
 /// because to delete a file is not the same as to write one with the same text.
-fn changes(all: &Json) -> Option<(String, Vec<FileChange>)> {
+/// `there` tells whether a file to create is there already. What takes something
+/// away comes first, where nobody can miss it.
+fn changes(all: &Json, there: &dyn Fn(&str) -> bool) -> Option<(String, Vec<FileChange>)> {
     let (mut said, mut files) = (vec![], vec![]);
     for change in all.as_array()? {
         let path = text(change, "path");
@@ -604,6 +652,7 @@ fn changes(all: &Json) -> Option<(String, Vec<FileChange>)> {
         };
         let to = change["kind"]["move_path"].as_str();
         let (what, diff): (_, String) = match text(&change["kind"], "type") {
+            "add" if there(path) => (format!("Replace {path}"), signed('+')?),
             "add" => (format!("Create {path}"), signed('+')?),
             "delete" => (format!("Delete {path}"), signed('-')?),
             "update" => {
@@ -627,6 +676,10 @@ fn changes(all: &Json) -> Option<(String, Vec<FileChange>)> {
         files.push(file(path, Some(diff)));
         files.extend(to.map(|to| file(to, None)));
     }
+    said.sort_by_key(|what| {
+        let first = ["Delete ", "Move ", "Replace "];
+        !first.iter().any(|word| what.starts_with(word))
+    });
     (!said.is_empty()).then(|| (said.join(", "), files))
 }
 

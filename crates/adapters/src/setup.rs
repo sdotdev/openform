@@ -1,0 +1,428 @@
+//! What a setup screen needs to know about a connection: whether its program is
+//! there, whether somebody is signed in, and whether it answers.
+//!
+//! Nothing here goes into the history, because no session of the user is in it.
+
+use std::ffi::{OsStr, OsString};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+use std::{fs, io};
+
+use openform_contracts::command::CommandError;
+use openform_contracts::event::{Context, Draft, Source};
+use openform_contracts::kinds::{
+    AccountStatus, ApprovalRequested, Asker, Body, Decision, Problem, ProblemKind, TurnEnded,
+    TurnOutcome,
+};
+use openform_contracts::stream::PreviewOf;
+use openform_gate::{Gate, Wanted};
+use openform_processes::{Launcher, Program};
+
+use crate::connection::{Connection, Record, Start};
+use crate::provider::Provider;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    NotInstalled,
+    SignedOut,
+    /// It opened a session. Only [`try_out`] shows that its AI also answers.
+    Ready,
+    /// The provider says that the plan or the key has no more use left for now.
+    Limited,
+    Broken,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub state: State,
+    /// What the program calls its version, when it says.
+    pub version: Option<String>,
+    /// Whether that is the version that openform was tested with.
+    pub tested: bool,
+    pub account: AccountStatus,
+    /// What went wrong, in the program's words or in openform's.
+    pub says: Option<String>,
+    /// What its AI replied, after [`try_out`].
+    pub reply: Option<String>,
+}
+
+/// Sent by the test button. It costs the user as little as a prompt can.
+const PROMPT: &str = "Reply with the one word \"ready\". Do not use any tools.";
+
+/// Opens a session and closes it again. No prompt is sent, so it costs nothing.
+///
+/// `needs` are the files without which it is not installed. The history in `start`
+/// is not used.
+pub fn look(start: Start, needs: &[PathBuf]) -> Found {
+    check(start, needs, None)
+}
+
+/// The same, with one short prompt to its AI. It waits at most `patience` for the
+/// answer, because some programs say nothing when a limit is reached.
+pub fn try_out(start: Start, needs: &[PathBuf], patience: Duration) -> Found {
+    check(start, needs, Some(patience))
+}
+
+fn check(mut start: Start, needs: &[PathBuf], patience: Option<Duration>) -> Found {
+    let provider = start.provider;
+    let mut found = Found {
+        state: State::NotInstalled,
+        version: None,
+        tested: false,
+        account: AccountStatus::NotReported,
+        says: None,
+        reply: None,
+    };
+    if !needs.iter().all(|file| file.is_file()) {
+        return found;
+    }
+    let seen = Arc::new(Seen::default());
+    start.record = seen.clone();
+    let opened = Connection::open(start).and_then(|agent| {
+        // As long as the user takes to allow it.
+        agent.session()?;
+        Ok(agent)
+    });
+    let problem = match opened {
+        Ok(agent) => patience.and_then(|patience| ask(&agent, &seen, patience, &mut found)),
+        // The connection's own end says more, when it came that far.
+        Err(why) => seen.closed_by().or(Some(Problem {
+            kind: ProblemKind::Other,
+            message: format!("{} {}", why.message, why.next_step),
+        })),
+    };
+    for body in &seen.hold().bodies {
+        match body {
+            Body::ConnectionOpened(opened) => found.version.clone_from(&opened.version),
+            Body::AccountChanged(changed) => found.account = changed.status,
+            _ => {}
+        }
+    }
+    found.tested = found.version.as_deref() == Some(provider.tested());
+    found.state = match problem.as_ref().map(|p| p.kind) {
+        Some(ProblemKind::SignInNeeded) => State::SignedOut,
+        _ if found.account == AccountStatus::SignedOut => State::SignedOut,
+        Some(ProblemKind::UsageLimit) => State::Limited,
+        Some(_) => State::Broken,
+        None => State::Ready,
+    };
+    found.says = problem.map(|p| p.message);
+    found
+}
+
+/// Sends the prompt, and gives what went wrong.
+fn ask(agent: &Connection, seen: &Seen, patience: Duration, found: &mut Found) -> Option<Problem> {
+    let other = |message: String| {
+        let kind = ProblemKind::Other;
+        Some(Problem { kind, message })
+    };
+    if let Err(why) = agent.prompt(PROMPT, Asker::User) {
+        return other(format!("{} {}", why.message, why.next_step));
+    }
+    let until = Instant::now() + patience;
+    let mut refused = 0;
+    let end = loop {
+        if let Some(end) = seen.end() {
+            break end;
+        }
+        // Nothing is asked for that this prompt could need.
+        for question in seen.asked().iter().skip(refused) {
+            let _ = agent.answer(&question.approval_id, Decision::Refuse);
+            refused += 1;
+        }
+        if Instant::now() >= until {
+            let _ = agent.stop();
+            let seconds = patience.as_secs();
+            return other(format!(
+                "It gave no answer in {seconds} seconds and did not say why. Its usage limit may be reached, or its AI cannot be reached. Try again later, or look at your use on the provider's own page."
+            ));
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    let reply = seen.hold().reply.trim().to_owned();
+    found.reply = Some(reply).filter(|r| !r.is_empty());
+    match end.outcome {
+        TurnOutcome::Completed if found.reply.is_some() => None,
+        TurnOutcome::Completed => other("It ended its turn without an answer.".into()),
+        outcome => end
+            .problem
+            .or_else(|| other(format!("The turn did not end well: {outcome:?}."))),
+    }
+}
+
+#[derive(Default)]
+struct Kept {
+    bodies: Vec<Body>,
+    reply: String,
+}
+
+/// Keeps what happens in memory, for as long as the check takes.
+#[derive(Default)]
+struct Seen(Mutex<Kept>);
+
+impl Seen {
+    fn hold(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn end(&self) -> Option<TurnEnded> {
+        self.hold().bodies.iter().find_map(|body| match body {
+            Body::TurnEnded(end) => Some(end.clone()),
+            _ => None,
+        })
+    }
+
+    fn asked(&self) -> Vec<ApprovalRequested> {
+        let kept = self.hold();
+        let asked = kept.bodies.iter().filter_map(|body| match body {
+            Body::ApprovalRequested(asked) => Some(asked.clone()),
+            _ => None,
+        });
+        asked.collect()
+    }
+
+    fn closed_by(&self) -> Option<Problem> {
+        self.hold().bodies.iter().find_map(|body| match body {
+            Body::ConnectionClosed(closed) => closed.problem.clone(),
+            _ => None,
+        })
+    }
+}
+
+impl Record for Seen {
+    fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
+        let bodies = events.into_iter().map(|draft| draft.body);
+        self.hold().bodies.extend(bodies);
+        Ok(())
+    }
+
+    fn text(
+        &self,
+        _: Source,
+        _: &Context,
+        of: PreviewOf,
+        _: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        if of == PreviewOf::Reply {
+            self.hold().reply.push_str(text);
+        }
+        Ok(())
+    }
+}
+
+/// Asks a program for its version, as in `claude --version`. The adapter for Claude
+/// Code only tells its own. The user is asked before it runs.
+pub fn version_of(
+    gate: &Gate,
+    context: &Context,
+    launcher: &Launcher,
+    program: &Program,
+) -> Option<String> {
+    let wanted = Wanted::run("Ask a program for its version", program)
+        .because("To compare it with the version that openform was tested with.");
+    let mut permit = gate.ask(context, wanted).ok()?;
+    let mut running = permit.start(launcher, program).ok()?;
+    let (stdout, stderr) = (running.stdout.take()?, running.stderr.take()?);
+    thread::spawn(move || io::copy(&mut { stderr }, &mut io::sink()));
+    let read = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.take(1000).read_to_string(&mut text);
+        text
+    });
+    running.close_input();
+    let until = Instant::now() + Duration::from_secs(20);
+    while running.ended().is_none() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+    }
+    running.stop();
+    let text = read.join().ok()?;
+    // "2.1.355 (Claude Code)"
+    let first = text.split_whitespace().next()?;
+    first
+        .starts_with(|c: char| c.is_ascii_digit())
+        .then(|| first.to_owned())
+}
+
+/// Where the user's own Claude Code is. openform brings none. An app that was not
+/// started from a terminal gets a short PATH, so this also looks where its
+/// installers put it.
+pub fn installed_claude(path: &OsStr, home: &Path) -> Option<PathBuf> {
+    // On Windows npm puts a script on the PATH, which cannot be started like a
+    // program. The program is beside it.
+    let names: &[&str] = if cfg!(windows) {
+        &[
+            "claude.exe",
+            "node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+        ]
+    } else {
+        &["claude"]
+    };
+    let usual = [
+        home.join(".local/bin"),
+        home.join(".claude/local"),
+        home.join("AppData/Roaming/npm"),
+        "/opt/homebrew/bin".into(),
+        "/usr/local/bin".into(),
+    ];
+    std::env::split_paths(path)
+        .chain(usual)
+        // A relative one would lead into whatever folder openform is in.
+        .filter(|folder| folder.is_absolute())
+        .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
+        .find(|file| file.is_file())
+}
+
+/// Whether a crew may run on this connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Crew {
+    Yes,
+    /// With a key. With the user's plan only after they turned that on, on a screen
+    /// that says this.
+    KeyUnlessAgreed(&'static str),
+}
+
+/// What the user should know before they connect. For the setup screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Facts {
+    pub needs: &'static str,
+    pub costs: &'static str,
+    /// Who can see what the user sends.
+    pub data: &'static str,
+    pub links: &'static [&'static str],
+    /// When a person or openform's makers last read the terms. None: never.
+    pub terms_read: Option<&'static str>,
+    pub on_by_default: bool,
+    pub crew: Crew,
+    /// What signing out in openform leaves, and where the user ends that.
+    pub sign_out: &'static str,
+}
+
+/// The day on which the pages in [`Facts::links`] were read.
+const READ: Option<&str> = Some("2026-12-27");
+
+impl Provider {
+    pub fn facts(self) -> Facts {
+        match self {
+            Self::Codex => Facts {
+                needs: "A ChatGPT account whose plan includes Codex, or an OpenAI API key.",
+                costs: "With a plan, it counts towards the limits of the plan. With a key, OpenAI charges for each use.",
+                data: "OpenAI gets your prompts and what the agent reads in the project. With a key, OpenAI does not train on it unless you allow that. With a plan, your ChatGPT data settings decide.",
+                links: &[
+                    "https://developers.openai.com/siwc/token-sharing-open-source",
+                    "https://developers.openai.com/api/docs/guides/your-data",
+                ],
+                terms_read: READ,
+                on_by_default: true,
+                crew: Crew::Yes,
+                sign_out: "openform uses the sign-in of your own Codex and keeps none. To sign out, run `codex logout`.",
+            },
+            Self::Claude => Facts {
+                needs: "Claude Code, installed and set up by you, or an Anthropic API key with it.",
+                costs: "With your own Claude plan, it counts towards the limits of the plan. With a key, Anthropic charges for each use.",
+                data: "Anthropic gets your prompts and what the agent reads in the project. With a key, Anthropic does not train on it by default. With a personal plan, your Claude privacy settings decide.",
+                links: &[
+                    "https://code.claude.com/docs/en/legal-and-compliance",
+                    "https://code.claude.com/docs/en/data-usage",
+                ],
+                terms_read: READ,
+                on_by_default: true,
+                crew: Crew::Yes,
+                sign_out: "openform uses your own Claude Code and keeps no sign-in. To sign out, open Claude Code and use `/logout`.",
+            },
+            Self::OpenCode => Facts {
+                needs: "Nothing for its free models. For others, an account or a key of the model's maker, set up in OpenCode.",
+                costs: "Its free models are free for a limited time. For others, their maker charges you.",
+                data: "The maker of the model you choose, and OpenCode for its own models, get your prompts and what the agent reads in the project. Some of the free models may use it for training.",
+                links: &["https://opencode.ai/docs/zen/"],
+                terms_read: READ,
+                on_by_default: true,
+                crew: Crew::Yes,
+                sign_out: "openform uses the sign-ins of your own OpenCode and keeps none. To sign out, run `opencode auth logout`.",
+            },
+            Self::Gemini => Facts {
+                needs: "A Gemini API key, or a Google account for Antigravity. In the European Economic Area, Switzerland and the United Kingdom, Google's terms ask for a paid key in apps like this one.",
+                costs: "With a key, Google charges for each use beyond the free amount. With an account, it counts towards the limits of your plan.",
+                data: "Google gets your prompts and what the agent reads in the project. With a free key, Google may use it to improve its products, and people may read it. With a paid key it does not use it for that. With an account it may, unless you turn that off in Antigravity's settings.",
+                links: &[
+                    "https://antigravity.google/terms",
+                    "https://ai.google.dev/gemini-api/terms",
+                    // The report of a ban.
+                    "https://discuss.ai.google.dev/t/tos-clarification-is-human-supervised-codex-to-antigravity-acp-delegation-permitted/200697/13",
+                ],
+                terms_read: READ,
+                on_by_default: true,
+                crew: Crew::KeyUnlessAgreed(
+                    "Google's terms allow running Antigravity from another app, as read on 27 December 2026. Even so, a user has reported that Google banned them. The risk is to your Google account, although Google says that a ban only ends your use of Antigravity. An API key does not carry this risk.",
+                ),
+                sign_out: "This removes openform's own folder for Antigravity. Antigravity may also keep the sign-in in your computer's key store, where openform does not touch it. To end it for sure, sign out in Antigravity, or remove its access in your Google account.",
+            },
+            Self::Grok => Facts {
+                needs: "An xAI API key, or an account that includes Grok Build.",
+                costs: "With a key, xAI charges for each use. With an account, it counts towards the limits of your plan.",
+                data: "xAI gets your prompts and what the agent reads in the project. openform's makers have not read what xAI may do with it.",
+                links: &["https://x.ai/legal"],
+                terms_read: None,
+                on_by_default: false,
+                crew: Crew::Yes,
+                sign_out: "This removes openform's own folder for Grok Build, with its sign-in. That of your own Grok Build stays.",
+            },
+        }
+    }
+
+    /// The version that openform was tested with, as the program gives it. For
+    /// Claude it is that of the adapter. See [`TESTED_CLAUDE_CODE`].
+    pub fn tested(self) -> &'static str {
+        match self {
+            Self::Codex => "0.180.0",
+            Self::Claude => "0.120.1",
+            Self::OpenCode => "1.19.6",
+            Self::Gemini => "1.6.2",
+            Self::Grok => "1.0.121",
+        }
+    }
+
+    /// What signs in: the program itself, in a terminal window that the user sees.
+    /// openform never gets the password or the token. Nothing for Claude, because
+    /// openform may not offer that: the user does it in their own Claude Code.
+    pub fn sign_in(self, mut program: Program, own: &Path) -> Option<Program> {
+        let more: Vec<OsString> = match self {
+            Self::Codex => vec!["login".into()],
+            Self::Claude => return None,
+            Self::OpenCode => vec!["auth".into(), "login".into()],
+            // Its `login` command always uses the user's own folder.
+            Self::Gemini => vec![
+                "acp".into(),
+                "--gemini-dir".into(),
+                own.into(),
+                "--login".into(),
+            ],
+            Self::Grok => {
+                program.environment = crate::grok::environment(program.environment, own);
+                vec!["login".into()]
+            }
+        };
+        program.args.extend(more);
+        Some(program)
+    }
+
+    /// Removes what openform keeps for this provider, a sign-in as well, and
+    /// nothing of the user's own. Gives false when there was nothing of openform's.
+    /// [`Facts::sign_out`] says what is left.
+    pub fn sign_out(self, own: &Path) -> io::Result<bool> {
+        if !self.has_own_folder() {
+            return Ok(false);
+        }
+        match fs::remove_dir_all(own) {
+            Ok(()) => Ok(true),
+            Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(why) => Err(why),
+        }
+    }
+}
+
+/// The Claude Code that openform was tested with. The user's own can be another.
+pub const TESTED_CLAUDE_CODE: &str = "2.1.355";

@@ -33,7 +33,8 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
             "authMethods": [],
         })),
-        "session/new" | "session/resume" if signed_out => {
+        "authenticate" if !signed_out => reply(json!({})),
+        "authenticate" | "session/new" | "session/resume" if signed_out => {
             error_reply(host, id, -32000, "Authentication required");
         }
         "session/new" | "session/resume" => {

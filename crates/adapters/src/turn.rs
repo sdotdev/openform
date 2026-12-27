@@ -705,11 +705,16 @@ impl Turn {
         if !self.running {
             return vec![];
         }
-        // It may say that all is well and leave out that a tool ran unasked.
-        if outcome == TurnOutcome::Completed
-            && let Some(call) = self.suspect().map(str::to_owned)
-        {
+        // However it ends, it may leave out that a tool ran unasked.
+        if let Some(call) = self.suspect().map(str::to_owned) {
             self.unasked(&call);
+            return vec![];
+        }
+        self.finish(outcome, problem)
+    }
+
+    fn finish(&mut self, outcome: TurnOutcome, problem: Option<Problem>) -> Vec<Json> {
+        if !self.running {
             return vec![];
         }
         // Whatever the program calls it, the user pressed Stop.
@@ -747,7 +752,7 @@ impl Turn {
     /// The program is gone, so nothing in the turn can go on.
     pub fn gone(&mut self, problem: Option<Problem>) -> Vec<Output> {
         // There is nobody left to tell.
-        let _ = self.end(TurnOutcome::Failed, problem);
+        let _ = self.finish(TurnOutcome::Failed, problem);
         self.stopped = false;
         self.take()
     }
@@ -804,7 +809,7 @@ impl Turn {
         self.push(Output::EndProgram(problem.clone()));
         self.close_questions(None);
         self.end_tool(call, ToolOutcome::Failed, None, None);
-        let _ = self.end(TurnOutcome::Failed, Some(problem));
+        let _ = self.finish(TurnOutcome::Failed, Some(problem));
     }
 }
 

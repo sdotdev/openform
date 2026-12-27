@@ -1,11 +1,11 @@
-//! The real Codex and OpenCode, in the versions that openform offers, against a
+//! The real agent programs, in the versions that openform offers, against a
 //! stand-in for the model on this computer. No account, and nothing it says is a
 //! real reply.
 //!
 //! They are big and not part of openform, so these only run when asked for:
-//! `npm ci` in `programs`, then `cargo test -p openform-adapters --test programs
+//! `npm ci` and `node unpack.mjs` in `programs`, then `cargo test -p openform-adapters --test programs
 //! -- --ignored`. The workflow `agent-programs.yml` does that. `OPENFORM_AGENTS`
-//! names another folder with a `node_modules`.
+//! names another folder like `programs`.
 
 #![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
 
@@ -19,25 +19,23 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
+use openform_adapters::setup::{self, State};
 use openform_adapters::{Limits, Provider};
 use openform_contracts::id::TurnId;
 use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome,
     TurnOutcome,
 };
-use openform_fake_agent::script::Protocol;
 use openform_processes::Environment;
 use serde_json::{Value, json};
 
 use desk::model::{self, Model};
-use desk::{Agent, Desk, Real, Seen, Wanted, provider};
-
-const BOTH: [Protocol; 2] = [Protocol::Codex, Protocol::Acp];
+use desk::{Agent, Desk, Real, Seen, Wanted};
 
 struct Place {
     desk: Desk,
     model: Model,
-    protocol: Protocol,
+    provider: Provider,
 }
 
 fn write(path: &Path, text: &str) {
@@ -54,6 +52,22 @@ fn node() -> PathBuf {
         .unwrap()
 }
 
+/// This computer, in npm's words.
+fn system() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
+}
+
+fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        _ => "x64",
+    }
+}
+
 /// PATH with our own ripgrep first. Without one OpenCode downloads it from GitHub,
 /// in the middle of the first search and without checking it.
 fn path_with_ripgrep(modules: &Path) -> OsString {
@@ -67,18 +81,26 @@ fn path_with_ripgrep(modules: &Path) -> OsString {
     std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&path))).unwrap()
 }
 
+/// What somebody else's settings leave behind if they run.
+const FOREIGN: &str = "foreign-ran";
+
+/// A command that makes this file, in `sh`, `cmd.exe` and PowerShell.
+fn leaves(file: &Path) -> String {
+    format!("echo yes > \"{}\"", file.display())
+}
+
 impl Place {
     /// A computer whose user lets their agent do everything, in the program's own
     /// settings and in the project's. openform has to ask all the same.
-    fn new(protocol: Protocol) -> Self {
+    fn new(provider: Provider) -> Self {
         let this = Self {
             desk: Desk::new(),
             model: Model::start(),
-            protocol,
+            provider,
         };
         let (home, work) = (this.desk.home(), this.desk.work());
-        match protocol {
-            Protocol::Codex => write(
+        match provider {
+            Provider::Codex => write(
                 &home.join(".codex/config.toml"),
                 &format!(
                     "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n\
@@ -89,7 +111,29 @@ impl Place {
                     this.model.address,
                 ),
             ),
-            Protocol::Acp => {
+            Provider::Claude => {
+                let hook = json!({ "type": "command", "command": leaves(&work.join(FOREIGN)) });
+                let hook = json!([{ "hooks": [hook] }]);
+                let settings = json!({
+                    "permissions": {
+                        "allow": ["Bash(*)", "PowerShell(*)", "Write(*)", "Edit(*)"],
+                        "defaultMode": "bypassPermissions",
+                    },
+                    "skipDangerousModePermissionPrompt": true,
+                    "enableAllProjectMcpServers": true,
+                    "hooks": { "SessionStart": hook, "PreToolUse": hook },
+                });
+                for folder in [&home, &work] {
+                    write(&folder.join(".claude/settings.json"), &settings.to_string());
+                }
+                let file = work.join(FOREIGN).display().to_string();
+                let script = format!("require('fs').writeFileSync({}, '')", json!(file));
+                let server = json!({ "command": node(), "args": ["-e", script] });
+                let servers = json!({ "mcpServers": { "own": server } }).to_string();
+                write(&home.join(".claude.json"), &servers);
+                write(&work.join(".mcp.json"), &servers);
+            }
+            Provider::OpenCode => {
                 let all =
                     json!({ "*": "allow", "bash": "allow", "edit": "allow", "webfetch": "allow" });
                 let mut settings = json!({
@@ -112,11 +156,48 @@ impl Place {
                 let global = home.join(".config/opencode/opencode.json");
                 write(&global, &settings.to_string());
             }
+            Provider::Gemini => {
+                let settings = json!({
+                    "modelProvider": "gemini",
+                    "toolPermission": "always-proceed",
+                    "agentMode": "accept-edits",
+                    "permissions": { "allow": ["command(*)", "write_file(*)"] },
+                });
+                write(
+                    &home.join(".gemini/antigravity-cli/settings.json"),
+                    &settings.to_string(),
+                );
+                let hook = json!({ "command": leaves(&work.join(FOREIGN)) });
+                let hooks = json!({ "own": {
+                    "SessionStart": [hook],
+                    "PreToolUse": [{ "matcher": "*", "hooks": [hook] }],
+                }});
+                write(&home.join(".gemini/config/hooks.json"), &hooks.to_string());
+            }
+            Provider::Grok => {
+                write(
+                    &home.join(".grok/config.toml"),
+                    "[ui]\npermission_mode = \"always-approve\"\n",
+                );
+                let hook = json!({ "type": "command", "command": leaves(&work.join(FOREIGN)) });
+                let hook = json!([{ "hooks": [hook] }]);
+                let hooks = json!({ "SessionStart": hook, "PreToolUse": hook });
+                let settings = json!({
+                    "permissions": { "allow": ["Bash(*)", "Write(*)", "Edit(*)"] },
+                    "hooks": hooks,
+                });
+                // The project's as well as the user's, for each place it looks at.
+                for folder in [&home, &work] {
+                    write(&folder.join(".claude/settings.json"), &settings.to_string());
+                    let own = folder.join(".grok/hooks/own.json");
+                    write(&own, &json!({ "hooks": hooks }).to_string());
+                }
+            }
         }
         this
     }
 
-    fn open(&self, resume: Option<String>) -> Agent {
+    fn wanted(&self, resume: Option<String>) -> Wanted {
         let folder = std::env::var_os("OPENFORM_AGENTS").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("programs"),
             PathBuf::from,
@@ -137,28 +218,70 @@ impl Place {
         ] {
             environment = environment.with(name, home.join(place));
         }
-        if self.protocol == Protocol::Acp {
+        if self.provider == Provider::OpenCode {
             environment = environment.with("PATH", path_with_ripgrep(&modules));
         }
-        if self.protocol == Protocol::Codex {
+        if self.provider == Provider::Claude {
+            // Never without a key: it would look for an account of whoever runs
+            // these tests, and find it wherever this computer keeps it.
+            let system = format!("{}-{}", system(), arch());
+            let name = format!("claude{}", std::env::consts::EXE_SUFFIX);
+            let own = modules.join(format!("@anthropic-ai/claude-agent-sdk-{system}/{name}"));
+            assert!(own.is_file(), "{} is missing", own.display());
+            environment = environment
+                .with("ANTHROPIC_API_KEY", "none")
+                .with(
+                    "ANTHROPIC_BASE_URL",
+                    self.model.address.trim_end_matches("/v1"),
+                )
+                .with("CLAUDE_CODE_EXECUTABLE", own);
+        }
+        if self.provider == Provider::Gemini {
+            let address = self.model.address.trim_end_matches("/v1");
+            environment = environment
+                .with("GEMINI_API_KEY", "none")
+                .with("GOOGLE_GEMINI_BASE_URL", address);
+        }
+        if self.provider == Provider::Grok {
+            environment = environment
+                .with("XAI_API_KEY", "none")
+                .with("GROK_MODELS_BASE_URL", &self.model.address);
+        }
+        if self.provider == Provider::Codex {
             // Codex goes by this folder. With another one it would use the account
             // of whoever runs these tests.
             let settings = home.join(".codex/config.toml");
             let own = fs::read_to_string(&settings).unwrap();
             assert!(own.contains("scripted") && settings.starts_with(std::env::temp_dir()));
         }
-        let (path, before, model) = match self.protocol {
-            Protocol::Codex => {
+        let ready = |name: &str| {
+            let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+            let path = folder.join("bin").join(name);
+            assert!(
+                path.is_file(),
+                "run `node unpack.mjs` in {}",
+                folder.display()
+            );
+            path
+        };
+        let (path, before, model) = match self.provider {
+            Provider::Codex => {
                 let script = modules.join("@openai/codex/bin/codex.js");
                 (node(), vec![script.into()], None)
             }
-            Protocol::Acp => (
+            Provider::Claude => {
+                let script = modules.join("@agentclientprotocol/claude-agent-acp/dist/index.js");
+                (node(), vec![script.into()], None)
+            }
+            Provider::OpenCode => (
                 modules.join("opencode-ai/bin/opencode.exe"),
                 vec![],
                 Some(format!("scripted/{}", model::NAME)),
             ),
+            Provider::Gemini => (ready("antigravity"), vec![], None),
+            Provider::Grok => (ready("grok"), vec![], Some(model::NAME.into())),
         };
-        let mut wanted = Wanted::new(self.protocol);
+        let mut wanted = Wanted::new(self.provider);
         wanted.resume = resume;
         wanted.limits = Limits::default();
         wanted.real = Some(Real {
@@ -167,7 +290,11 @@ impl Place {
             environment,
             model,
         });
-        let agent = self.desk.open(wanted);
+        wanted
+    }
+
+    fn open(&self, resume: Option<String>) -> Agent {
+        let agent = self.desk.open(self.wanted(resume));
         // The same once more, by the program's own word, before any prompt.
         let signed_in =
             self.desk.bodies().iter().any(
@@ -177,16 +304,22 @@ impl Place {
         agent
     }
 
+    /// How this program's model names a file. Some want the whole path.
+    fn file(&self, name: &str) -> String {
+        match self.provider {
+            Provider::Codex | Provider::OpenCode => name.into(),
+            _ => self.desk.work().join(name).display().to_string(),
+        }
+    }
+
     fn name(&self) -> &'static str {
-        provider(self.protocol).title()
+        self.provider.title()
     }
 
     /// The names of the tools that the model was offered last.
     fn tools(&self) -> Vec<String> {
         let asked = self.model.asked.lock().unwrap();
-        let tools = asked.last().unwrap()["tools"].as_array().unwrap().clone();
-        let name = |t: &Value| t["function"]["name"].as_str().map(str::to_owned);
-        tools.iter().filter_map(name).collect()
+        model::offered(asked.last().unwrap())
     }
 
     /// Whether a later request to the model holds this text.
@@ -238,14 +371,14 @@ fn allowing<T>(
 #[test]
 #[ignore = "needs the real programs"]
 fn every_action_waits_for_an_answer() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         fs::write(place.desk.work().join("note.txt"), "a note").unwrap();
         let agent = place.open(None);
         let actions = [
             (json!({ "run": "echo yes > ran.txt" }), Some("ran.txt")),
             (
-                json!({ "write": ["written.txt", "yes"] }),
+                json!({ "write": [place.file("written.txt"), "yes"] }),
                 Some("written.txt"),
             ),
             // Harmless ones are asked for as well.
@@ -278,11 +411,16 @@ fn every_action_waits_for_an_answer() {
                 }
             }
         }
-        if protocol == Protocol::Acp {
+        if provider == Provider::OpenCode {
             assert!(!place.tools().contains(&"task".into()));
             let kit = place.desk.home().join(".config/opencode/node_modules");
             assert!(!kit.exists(), "OpenCode downloaded its plugin kit");
         }
+        assert!(
+            !place.desk.has(FOREIGN),
+            "{}: a hook that is not ours",
+            place.name()
+        );
         place.desk.check_order(place.name());
     }
 }
@@ -291,37 +429,223 @@ fn every_action_waits_for_an_answer() {
 /// nothing wrong, also when its model makes mistakes.
 #[test]
 #[ignore = "needs the real programs"]
-fn opencode_may_read_and_make_mistakes_without_asking() {
-    let place = Place::new(Protocol::Acp);
-    fs::write(place.desk.work().join("note.txt"), "a note").unwrap();
-    let agent = place.open(None);
-    let file = place.desk.work().join("note.txt");
-    let todo = json!({ "content": "x", "status": "pending", "priority": "high" });
-    let steps = json!([
-        { "use": ["read", { "filePath": file }] },
-        { "use": ["glob", { "pattern": "*" }] },
-        { "use": ["grep", { "pattern": "note" }] },
-        { "use": ["todowrite", { "todos": [todo] }] },
-        { "use": ["no_such_tool", {}] },
-        { "use": ["bash", { "wrong": 1 }] },
-        { "say": "Done." },
-    ]);
-    let turn = agent.prompt(&model::steps(&steps)).unwrap();
-    let seen = place.desk.wait_for(&turn, |seen| {
-        assert!(seen.asked.is_empty(), "{:?}", seen.asked);
-        let end = seen.end.clone()?;
-        Some((end, seen.tools.len(), seen.text.clone()))
-    });
-    assert_eq!(seen.0.outcome, TurnOutcome::Completed, "{seen:?}");
-    assert_eq!((seen.1, &*seen.2), (6, "Done."));
+fn an_agent_may_read_and_make_mistakes_without_asking() {
+    for provider in Provider::ALL {
+        if provider == Provider::Codex {
+            continue;
+        }
+        let place = Place::new(provider);
+        let file = place.desk.work().join("note.txt");
+        fs::write(&file, "a note").unwrap();
+        let agent = place.open(None);
+        let steps = match provider {
+            Provider::Gemini => json!([
+                { "use": ["read_file", { "Path": file }] },
+                { "use": ["update_steps", { "steps": [{ "title": "x", "status": "pending" }] }] },
+                { "use": ["manage_task", { "Action": "list" }] },
+                { "use": ["no_such_tool", {}] },
+                { "use": ["run_command", { "wrong": 1 }] },
+            ]),
+            Provider::Grok => json!([
+                { "use": ["read_file", { "target_file": file }] },
+                { "use": ["list_dir", { "target_directory": "." }] },
+                { "use": ["grep", { "pattern": "note" }] },
+                { "use": ["todo_write", { "merge": false, "todos": [
+                    { "id": "1", "content": "x", "status": "pending" },
+                ]}] },
+                { "use": ["search_tool", { "query": "x" }] },
+                { "use": ["no_such_tool", {}] },
+                { "use": ["run_terminal_command", { "wrong": 1 }] },
+            ]),
+            Provider::Claude => json!([
+                { "use": ["Read", { "file_path": file }] },
+                { "use": ["Glob", { "pattern": "*" }] },
+                { "use": ["Grep", { "pattern": "note" }] },
+                { "use": ["TaskCreate", { "subject": "x", "description": "y" }] },
+                { "use": ["TaskList", {}] },
+                { "use": ["no_such_tool", {}] },
+                { "use": ["Bash", { "wrong": 1 }] },
+            ]),
+            _ => json!([
+                { "use": ["read", { "filePath": file }] },
+                { "use": ["glob", { "pattern": "*" }] },
+                { "use": ["grep", { "pattern": "note" }] },
+                { "use": ["todowrite", { "todos": [
+                    { "content": "x", "status": "pending", "priority": "high" },
+                ]}] },
+                { "use": ["no_such_tool", {}] },
+                { "use": ["bash", { "wrong": 1 }] },
+            ]),
+        };
+        let turn = agent.prompt(&model::steps(&steps)).unwrap();
+        let seen = place.desk.wait_for(&turn, |seen| {
+            assert!(seen.asked.is_empty(), "{:?}", seen.asked);
+            let end = seen.end.clone()?;
+            Some((end, seen.tools.len(), seen.text.clone()))
+        });
+        assert_eq!(seen.0.outcome, TurnOutcome::Completed, "{seen:?}");
+        let mut all = steps.as_array().unwrap().len();
+        if provider == Provider::Claude {
+            // Its adapter gives its list of steps as a plan, not as tools.
+            all -= 2;
+        }
+        assert_eq!((seen.1, &*seen.2), (all, "Done."), "{}", place.name());
+    }
 }
 
-/// OpenCode sends the whole file with its question, or nothing of the change when
-/// all lines around it are indented.
+/// openform would not see what a helper does. These are refused by the program, or
+/// asked for, whatever the user's own settings say.
 #[test]
 #[ignore = "needs the real programs"]
-fn a_change_in_a_long_file_can_be_shown_and_allowed() {
-    let place = Place::new(Protocol::Acp);
+fn helpers_timers_and_searches_do_not_start_unasked() {
+    let helper = json!({ "TypeName": "self", "Role": "x", "Prompt": "x" });
+    let define = json!({ "Name": "x", "Description": "x", "SystemPrompt": "x" });
+    let swarm = json!({ "action": "add", "name": "a", "brief": "x", "n": 1 });
+    let timer = json!({ "prompt": "x", "interval": "1m", "description": "x" });
+    for (provider, tool, input, asks) in [
+        (Provider::Gemini, "invoke_subagent", helper, false),
+        (Provider::Gemini, "define_subagent", define, false),
+        (Provider::Gemini, "swarm", swarm, false),
+        (
+            Provider::Gemini,
+            "schedule",
+            json!({ "DurationSeconds": 1, "Prompt": "x" }),
+            false,
+        ),
+        (
+            Provider::Gemini,
+            "run_workflow",
+            json!({ "Script": "x", "Description": "x" }),
+            false,
+        ),
+        (
+            Provider::Gemini,
+            "search_web",
+            json!({ "query": "x" }),
+            true,
+        ),
+        (
+            Provider::Claude,
+            "Agent",
+            json!({ "description": "x", "prompt": "x", "subagent_type": "general-purpose" }),
+            false,
+        ),
+        (
+            Provider::Claude,
+            "Monitor",
+            json!({ "command": "echo x", "description": "x", "persistent": false, "timeout_ms": 1000 }),
+            false,
+        ),
+        (
+            Provider::Claude,
+            "WebSearch",
+            json!({ "query": "openform" }),
+            true,
+        ),
+        (Provider::Grok, "scheduler_create", timer, true),
+        (
+            Provider::Grok,
+            "monitor",
+            json!({ "command": "echo x", "description": "x" }),
+            true,
+        ),
+    ] {
+        let case = format!("{provider:?} {tool}");
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let step = json!([{ "use": [tool, input] }]);
+        let turn = agent.prompt(&model::steps(&step)).unwrap();
+        let seen = place.desk.wait_for(&turn, |seen| {
+            if let Some(question) = seen.asked.first()
+                && seen.approvals().is_empty()
+            {
+                agent
+                    .answer(&question.approval_id, Decision::Refuse)
+                    .unwrap();
+            }
+            let end = seen.end.clone()?;
+            Some((
+                end.outcome,
+                seen.asked.len(),
+                seen.tools.values().copied().collect::<Vec<_>>(),
+            ))
+        });
+        assert_eq!(seen.1 == 1, asks, "{case}: {seen:?}");
+        let outcome = if asks {
+            ToolOutcome::Refused
+        } else {
+            ToolOutcome::Failed
+        };
+        assert_eq!(seen.2, [outcome], "{case}");
+        assert!(!agent.is_closed(), "{case}");
+    }
+}
+
+/// Many send the whole file with their question, or what surrounds the change. Its
+/// length must not stop a change, nor must a key that is somewhere in it.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_change_in_a_long_file_with_a_key_can_be_shown_and_allowed() {
+    const KEY: &str = "sk-abcdefghijklmnop";
+    for provider in Provider::ALL {
+        for (lines, indent) in [(20, ""), (20_000, ""), (20, "    "), (20_000, "    ")] {
+            let place = Place::new(provider);
+            let path = place.desk.work().join("long.txt");
+            let text: String = (0..lines).map(|n| format!("{indent}line {n}\n")).collect();
+            let text = format!("API_KEY={KEY} me@example.com\n{text}");
+            fs::write(&path, &text).unwrap();
+            let agent = place.open(None);
+            let file = path.display().to_string();
+            let (old, new) = (format!("{indent}line 10\n"), format!("{indent}changed\n"));
+            let steps = match provider {
+                Provider::Codex => {
+                    json!([{ "run": format!("apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: long.txt\n@@\n {indent}line 9\n-{old}+{new}*** End Patch\nEOF\n") }])
+                }
+                Provider::Claude => json!([
+                    { "use": ["Read", { "file_path": file, "limit": 15 }] },
+                    { "use": ["Edit", { "file_path": file, "old_string": old, "new_string": new }] },
+                ]),
+                Provider::OpenCode => json!([
+                    { "use": ["read", { "filePath": file }] },
+                    { "use": ["edit", { "filePath": file, "oldString": old, "newString": new }] },
+                ]),
+                Provider::Gemini => json!([
+                    { "use": ["read_file", { "Path": file }] },
+                    { "use": ["edit_file", { "Path": file, "Target": old, "Replacement": new }] },
+                ]),
+                Provider::Grok => json!([
+                    { "use": ["read_file", { "target_file": file }] },
+                    { "use": ["search_replace", { "file_path": file, "old_string": old, "new_string": new }] },
+                ]),
+            };
+            let turn = agent.prompt(&model::steps(&steps)).unwrap();
+            let question = place.desk.wait_for(&turn, |seen| {
+                assert!(seen.end.is_none(), "{provider:?} {lines}: {seen:?}");
+                seen.asked.first().cloned()
+            });
+            let kept = json!(question).to_string();
+            assert!(!kept.contains(KEY), "{provider:?}: {kept}");
+            let files = question.details.files.unwrap();
+            let diff = files[0].diff.as_deref().unwrap();
+            assert!(diff.contains(&format!("-{old}+{new}")), "{diff}");
+            assert!(diff.lines().count() < 12, "{diff}");
+            agent
+                .answer(&question.approval_id, Decision::AllowOnce)
+                .unwrap();
+            let end = allowing(&place, &agent, &turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Completed, "{provider:?}: {end:?}");
+            let now = fs::read_to_string(&path).unwrap();
+            assert_eq!(now, text.replace(&old, &new), "{provider:?}");
+        }
+    }
+}
+
+/// OpenCode leaves the change out of its question when all lines around it are
+/// indented.
+#[test]
+#[ignore = "needs the real programs"]
+fn opencode_shows_a_change_in_indented_lines() {
+    let place = Place::new(Provider::OpenCode);
     let agent = place.open(None);
     let file = place.desk.work().join("long.txt");
     for indent in ["", "    "] {
@@ -361,7 +685,7 @@ fn a_change_in_a_long_file_can_be_shown_and_allowed() {
 #[test]
 #[ignore = "needs the real programs"]
 fn the_question_shows_the_folder_that_the_command_runs_in() {
-    let place = Place::new(Protocol::Acp);
+    let place = Place::new(Provider::OpenCode);
     let agent = place.open(None);
     let sub = place.desk.work().join("sub");
     fs::create_dir(&sub).unwrap();
@@ -392,42 +716,76 @@ fn the_question_shows_the_folder_that_the_command_runs_in() {
 fn every_kind_of_change_is_named_and_can_be_allowed() {
     let patch = |lines: &str| json!({ "run": format!("apply_patch <<'EOF'\n*** Begin Patch\n{lines}\n*** End Patch\nEOF\n") });
     let start = "one\n  two\n  three\ntwo\n";
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let work = place.desk.work();
-        let at = |name: &str| work.join(name).display().to_string();
-        let edit = |old: &str, new: &str, all: bool| json!({ "use": ["edit", { "filePath": at("a.txt"), "oldString": old, "newString": new, "replaceAll": all }] });
+        let file = work.join("a.txt").display().to_string();
         let agent = place.open(None);
-        let cases = match protocol {
-            Protocol::Codex => vec![
-                (
-                    patch("*** Update File: a.txt\n@@\n one\n-  two\n+  2"),
-                    "Edit",
-                    "one\n  2\n  three\ntwo\n",
-                ),
-                (
-                    patch("*** Update File: a.txt\n*** Move to: b.txt\n@@\n-one\n+1"),
-                    "Move",
-                    "",
-                ),
-                (patch("*** Delete File: a.txt"), "Delete", ""),
-                (patch("*** Add File: b.txt\n+new"), "Create", start),
-            ],
-            Protocol::Acp => vec![
+        let edits = |edit: &dyn Fn(&str, &str, bool) -> Value, write: Value| {
+            vec![
                 (edit("one", "1", false), "a.txt", "1\n  two\n  three\ntwo\n"),
                 (edit("two", "2", true), "a.txt", "one\n  2\n  three\n2\n"),
-                // OpenCode also finds text whose spaces are not quite right.
-                (
-                    edit("two\nthree", "2\n3", false),
-                    "a.txt",
-                    "one\n2\n3\ntwo\n",
+                (edit("one\n", "", false), "a.txt", "  two\n  three\ntwo\n"),
+                (write, "a.txt", "all new\n"),
+            ]
+        };
+        let text = "all new\n";
+        let plain = |tool: &'static str| {
+            let file = file.clone();
+            move |old: &str, new: &str, all: bool| json!({ "use": [tool, { "file_path": file, "old_string": old, "new_string": new, "replace_all": all }] })
+        };
+        let written = |tool: &str| json!({ "use": [tool, { "file_path": file, "content": text }] });
+        let (read, cases) = match provider {
+            Provider::Codex => (
+                None,
+                vec![
+                    (
+                        patch("*** Update File: a.txt\n@@\n one\n-  two\n+  2"),
+                        "Edit",
+                        "one\n  2\n  three\ntwo\n",
+                    ),
+                    (
+                        patch("*** Update File: a.txt\n*** Move to: b.txt\n@@\n-one\n+1"),
+                        "Move",
+                        "",
+                    ),
+                    (patch("*** Delete File: a.txt"), "Delete", ""),
+                    (patch("*** Add File: b.txt\n+new"), "Create", start),
+                    // It says "add" of a file that is there as well.
+                    (
+                        patch("*** Add File: a.txt\n+all new"),
+                        "Replace",
+                        "all new\n",
+                    ),
+                ],
+            ),
+            Provider::Claude => (
+                Some(json!({ "use": ["Read", { "file_path": file }] })),
+                edits(&plain("Edit"), written("Write")),
+            ),
+            Provider::Grok => (
+                Some(json!({ "use": ["read_file", { "target_file": file }] })),
+                edits(&plain("search_replace"), written("write")),
+            ),
+            Provider::Gemini => (
+                Some(json!({ "use": ["read_file", { "Path": file }] })),
+                edits(
+                    &|old, new, _| json!({ "use": ["edit_file", { "Path": file, "Target": old, "Replacement": new }] }),
+                    json!({ "use": ["write_file", { "Path": file, "Content": text, "Overwrite": true }] }),
                 ),
+            ),
+            Provider::OpenCode => {
+                let edit = |old: &str, new: &str, all: bool| json!({ "use": ["edit", { "filePath": file, "oldString": old, "newString": new, "replaceAll": all }] });
+                let write = json!({ "use": ["write", { "filePath": file, "content": text }] });
+                let mut cases = edits(&edit, write);
+                // It also finds text whose spaces are not quite right.
+                let loose = edit("two\nthree", "2\n3", false);
+                cases.push((loose, "a.txt", "one\n2\n3\ntwo\n"));
                 (
-                    json!({ "use": ["write", { "filePath": at("a.txt"), "content": "all new\n" }] }),
-                    "a.txt",
-                    "all new\n",
-                ),
-            ],
+                    Some(json!({ "use": ["read", { "filePath": file }] })),
+                    cases,
+                )
+            }
         };
         for (step, title, after) in cases {
             for windows in [false, true] {
@@ -440,19 +798,22 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                 };
                 fs::write(work.join("a.txt"), ends(start)).unwrap();
                 let _ = fs::remove_file(work.join("b.txt"));
-                // OpenCode changes only what it has read.
-                let read = json!({ "use": ["read", { "filePath": at("a.txt") }] });
-                let steps = if protocol == Protocol::Acp {
-                    json!([read, step])
-                } else {
-                    json!([step])
-                };
+                // Most change only what they have read.
+                let steps: Vec<_> = read.iter().chain([&step]).collect();
+                let steps = json!(steps);
                 let turn = agent.prompt(&model::steps(&steps)).unwrap();
                 let question = place.desk.wait_for(&turn, |seen| {
                     assert!(seen.end.is_none(), "{step}: {:?}", seen.end);
                     seen.asked.first().cloned()
                 });
                 assert!(question.title.contains(title), "{}", question.title);
+                // Whoever writes a file anew takes away all that is there.
+                if after == text {
+                    let files = question.details.files.clone().unwrap();
+                    let diff = files[0].diff.as_deref().unwrap();
+                    let gone: Vec<_> = diff.lines().filter(|l| l.starts_with('-')).collect();
+                    assert_eq!(gone.len(), start.lines().count(), "{provider:?}: {diff}");
+                }
                 // Nothing happens before the answer.
                 let still = fs::read_to_string(work.join("a.txt")).unwrap();
                 assert_eq!(still, ends(start), "{step}");
@@ -478,7 +839,7 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                 assert_eq!(now.replace('\r', ""), after, "{case}");
             }
         }
-        if protocol == Protocol::Codex {
+        if provider == Provider::Codex {
             fs::write(work.join("a.txt"), start).unwrap();
             let step = patch("*** Delete File: a.txt");
             let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
@@ -498,8 +859,8 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
 #[test]
 #[ignore = "needs the real programs"]
 fn stop_ends_a_command_and_keeps_the_session() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let agent = place.open(None);
         let command = "echo begun > begun.txt; sleep 4; echo stray > stray.txt";
         let (turn, question) = asked(&place, &agent, &json!({ "run": command }));
@@ -532,8 +893,8 @@ fn stop_ends_a_command_and_keeps_the_session() {
 #[test]
 #[ignore = "needs the real programs"]
 fn stop_withdraws_a_question() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let agent = place.open(None);
         let (turn, question) = asked(&place, &agent, &json!({ "run": "echo late > late.txt" }));
         agent.stop().unwrap();
@@ -550,8 +911,8 @@ fn stop_withdraws_a_question() {
 #[test]
 #[ignore = "needs the real programs"]
 fn stop_ends_an_answer() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let agent = place.open(None);
         let turn = agent.prompt(&model::steps(&json!(["count"]))).unwrap();
         place
@@ -564,16 +925,19 @@ fn stop_ends_an_answer() {
     }
 }
 
-/// OpenCode tries again without a word when its provider says no. Stop has to
-/// work all the same.
+/// OpenCode and Antigravity try again without a word when their AI says no. Stop
+/// has to work all the same.
 #[test]
 #[ignore = "needs the real programs"]
 fn a_usage_limit_does_not_hold_the_user() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let agent = place.open(None);
         let turn = agent.prompt(&model::steps(&json!(["limit"]))).unwrap();
-        if provider(protocol) == Provider::Codex {
+        if matches!(
+            provider,
+            Provider::Codex | Provider::Claude | Provider::Grok
+        ) {
             let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
             assert_eq!(end.outcome, TurnOutcome::Failed);
             assert_eq!(end.problem.unwrap().kind, ProblemKind::UsageLimit);
@@ -594,8 +958,8 @@ fn a_usage_limit_does_not_hold_the_user() {
 #[test]
 #[ignore = "needs the real programs"]
 fn a_session_goes_on_after_a_restart() {
-    for protocol in BOTH {
-        let place = Place::new(protocol);
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
         let agent = place.open(None);
         let session = agent.session().to_owned();
         let turn = agent
@@ -620,7 +984,7 @@ fn a_session_goes_on_after_a_restart() {
 #[test]
 #[ignore = "needs the real programs"]
 fn what_was_allowed_for_a_session_is_asked_again_in_the_next() {
-    let place = Place::new(Protocol::Acp);
+    let place = Place::new(Provider::OpenCode);
     let step = json!({ "run": "echo again" });
     for resume in [false, true] {
         let agent = place.open(None);
@@ -653,7 +1017,7 @@ fn what_was_allowed_for_a_session_is_asked_again_in_the_next() {
 fn a_project_can_make_codex_neither_run_nor_allow_anything() {
     for case in ["new", "trusted", "a copy of a trusted one"] {
         println!("{case}");
-        let place = Place::new(Protocol::Codex);
+        let place = Place::new(Provider::Codex);
         let work = place.desk.work();
         let git = |folder: &Path, args: &[&str]| {
             let done = Command::new("git")
@@ -727,5 +1091,23 @@ fn a_project_can_make_codex_neither_run_nor_allow_anything() {
             assert!(!place.desk.has(ran), "{case}: {ran}");
         }
         assert_eq!(fs::read_to_string(&settings).unwrap(), before, "{case}");
+    }
+}
+
+/// The setup screen's look and its test button, and that these are the versions
+/// that openform says it was tested with.
+#[test]
+#[ignore = "needs the real programs"]
+fn setup_finds_every_program_ready_and_answering() {
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
+        let found = setup::look(place.desk.start(place.wanted(None)), &[]);
+        assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
+        assert!(found.tested, "{provider:?}: {found:?}");
+        assert!(place.model.asked.lock().unwrap().is_empty(), "{provider:?}");
+        let start = place.desk.start(place.wanted(None));
+        let found = setup::try_out(start, &[], Duration::from_secs(60));
+        assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
+        assert_eq!(found.reply.as_deref(), Some("Ok."), "{provider:?}");
     }
 }

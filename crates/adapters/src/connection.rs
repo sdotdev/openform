@@ -27,7 +27,7 @@ use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
 use crate::provider::{Asks, Provider};
 use crate::turn::error;
-use crate::{Adapter, Open, Output, limits};
+use crate::{Access, Adapter, Files, Open, Output, limits};
 
 /// Where events go. The history does this in openform.
 pub trait Record: Send + Sync + 'static {
@@ -78,11 +78,16 @@ pub struct Start {
     pub gate: Arc<Gate>,
     pub launcher: Launcher,
     pub program: Program,
+    /// openform's own settings folder for this provider, the same one that the
+    /// program was made with.
+    pub own: PathBuf,
     pub open: Open,
     /// The project, the session, and whose session it is.
     pub context: Context,
     pub source: Source,
     pub record: Arc<dyn Record>,
+    /// How a question learns what a change replaces. It only reads.
+    pub files: Arc<dyn Files>,
     pub limits: Limits,
 }
 
@@ -336,6 +341,8 @@ struct Launch {
     launcher: Launcher,
     context: Context,
     agent: Agent,
+    own: PathBuf,
+    access: Access,
     why: String,
     asking: Asking,
 }
@@ -350,6 +357,13 @@ impl Launch {
             .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
         let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
         self.check_folder()?;
+        self.provider.prepare(&self.own, self.access).map_err(|why| {
+            self.not_started(
+                ErrorCode::Internal,
+                &format!("because openform could not write its rules for it: {why}"),
+                "Check that the disk has room and that openform may write to its own folder, then try again.",
+            )
+        })?;
         let started = permit.start(&self.launcher, &self.agent.program);
         started.map_err(|why| match why {
             NotAllowed::Refused(why) => self.not_allowed(&why),
@@ -522,7 +536,9 @@ impl Worker {
             let _ = quiet.try_send((0, Input::Quiet(time)));
         });
         Self {
-            adapter: start.provider.adapter(start.open.clone()),
+            adapter: start
+                .provider
+                .adapter(start.open.clone(), start.files.clone()),
             start,
             calls,
             input,
@@ -586,6 +602,8 @@ impl Worker {
             gate: self.start.gate.clone(),
             launcher: self.start.launcher.clone(),
             context: self.start.context.clone(),
+            own: self.start.own.clone(),
+            access: self.start.open.access,
             agent: Agent {
                 name: provider.title().into(),
                 program: self.start.program.clone(),
@@ -603,7 +621,7 @@ impl Worker {
         };
         self.starting = Some(Starting { asking, result });
         if let Err(why) = spawn("agent-starts", work) {
-            self.not_opened(&why);
+            self.not_opened(&why, ProblemKind::Other);
         }
     }
 
@@ -619,7 +637,7 @@ impl Worker {
                 let outputs = self.adapter.connect();
                 let _ = self.perform(outputs);
             }
-            Err(why) => self.not_opened(&why),
+            Err(why) => self.not_opened(&why, ProblemKind::Other),
         }
     }
 
@@ -643,7 +661,10 @@ impl Worker {
             let message = format!("{name} did not open its session in time.");
             let next =
                 "Try again. If it happens again, start the program by itself to see what it says.";
-            self.not_opened(&error(ErrorCode::NoReply, &message, next));
+            self.not_opened(
+                &error(ErrorCode::NoReply, &message, next),
+                ProblemKind::Other,
+            );
         }
         if self.stopping.as_ref().is_some_and(|s| now >= s.until) {
             self.cut_off();
@@ -835,7 +856,7 @@ impl Worker {
                     model,
                 } => self.ready(session, resumed, model)?,
                 Output::Unusable(problem) => {
-                    self.not_opened(&unusable(&problem));
+                    self.not_opened(&unusable(&problem), problem.kind);
                     return Ok(());
                 }
                 Output::EndProgram(problem) => {
@@ -924,8 +945,7 @@ impl Worker {
         Ok(())
     }
 
-    fn not_opened(&mut self, why: &CommandError) {
-        let kind = ProblemKind::Other;
+    fn not_opened(&mut self, why: &CommandError, kind: ProblemKind) {
         let message = why.message.clone();
         let problem = Problem { kind, message };
         if let Some(tell) = self.tell.take() {
@@ -983,7 +1003,8 @@ impl Worker {
         });
         if self.save(vec![(closed, None)]).is_ok() {
             self.connected = false;
-            self.adapter = self.start.provider.adapter(self.start.open.clone());
+            let Start { open, files, .. } = &self.start;
+            self.adapter = self.start.provider.adapter(open.clone(), files.clone());
             let name = self.start.provider.title();
             self.launch(format!(
                 "openform ended {name}'s program, so that nothing from the last turn goes on running. It has to start again to go on with this session. No prompt is sent to it."
@@ -1003,7 +1024,7 @@ impl Worker {
         };
         if matches!(self.state, State::Opening(_)) {
             let next = "Start the program by itself to see what it says, then try again.";
-            return self.not_opened(&error(ErrorCode::Internal, &how, next));
+            return self.not_opened(&error(ErrorCode::Internal, &how, next), ProblemKind::Other);
         }
         let problem = Problem {
             kind: ProblemKind::Other,
@@ -1139,7 +1160,13 @@ mod tests {
     #[test]
     fn a_prompt_that_waits_is_not_sent_after_a_stop() {
         let provider = Provider::OpenCode;
-        let program = provider.program("x".into(), vec![], "x".into(), Environment::default());
+        let program = provider.program(
+            "x".into(),
+            vec![],
+            "x".into(),
+            "x".as_ref(),
+            Environment::default(),
+        );
         let start = Start {
             provider,
             gate: Arc::new(Gate::new(Arc::new(Nothing))),
@@ -1148,10 +1175,12 @@ mod tests {
                 notes: "x".into(),
             },
             program,
+            own: "x".into(),
             open: Open::default(),
             context: Context::default(),
             source: Source::Test,
             record: Arc::new(Nothing),
+            files: Arc::new(crate::NoFiles),
             limits: Limits::default(),
         };
         let (calls, input) = sync_channel(1);

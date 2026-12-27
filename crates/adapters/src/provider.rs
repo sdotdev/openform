@@ -4,18 +4,22 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::{fs, io};
 
 use openform_gate::Sandbox;
 use openform_processes::{Environment, Program};
 use serde_json::json;
 
-use crate::{Adapter, Open, acp, codex};
+use crate::{Adapter, Files, Open, acp, claude, codex, gemini, grok};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     Codex,
+    Claude,
     OpenCode,
+    Gemini,
+    Grok,
 }
 
 /// What openform knows about whether an agent asks before it acts.
@@ -29,14 +33,32 @@ pub enum Asks {
     Unproven,
 }
 
+/// How a program gets at its AI. The key itself is in its environment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Access {
+    /// The user signed in with an account, in the program's own window.
+    #[default]
+    Account,
+    Key,
+}
+
 impl Provider {
-    pub const ALL: [Self; 2] = [Self::Codex, Self::OpenCode];
+    pub const ALL: [Self; 5] = [
+        Self::Codex,
+        Self::Claude,
+        Self::OpenCode,
+        Self::Gemini,
+        Self::Grok,
+    ];
 
     /// The short name, as in events and commands.
     pub fn name(self) -> &'static str {
         match self {
             Self::Codex => codex::NAME,
-            Self::OpenCode => "opencode",
+            Self::Claude => claude::HABITS.provider,
+            Self::OpenCode => OPENCODE.provider,
+            Self::Gemini => gemini::HABITS.provider,
+            Self::Grok => grok::HABITS.provider,
         }
     }
 
@@ -48,15 +70,24 @@ impl Provider {
     pub fn title(self) -> &'static str {
         match self {
             Self::Codex => "Codex",
+            Self::Claude => "Claude Code",
             Self::OpenCode => "OpenCode",
+            Self::Gemini => "Antigravity",
+            Self::Grok => "Grok Build",
         }
     }
 
     pub fn asks(self) -> Asks {
         match self {
             Self::Codex => Asks::Confirmed,
-            Self::OpenCode => Asks::Unproven,
+            Self::Claude | Self::OpenCode | Self::Gemini | Self::Grok => Asks::Unproven,
         }
+    }
+
+    /// Whether it uses a settings folder of openform's own. The user signs in once
+    /// more there, and signing out removes nothing of theirs.
+    pub fn has_own_folder(self) -> bool {
+        matches!(self, Self::Gemini | Self::Grok)
     }
 
     /// What keeps its commands in check on this computer, as far as openform can
@@ -64,17 +95,18 @@ impl Provider {
     pub fn sandbox(self) -> Sandbox {
         match self {
             Self::Codex if codex_sandbox_works() => Sandbox::Maker,
-            Self::Codex | Self::OpenCode => Sandbox::None,
+            _ => Sandbox::None,
         }
     }
 
     /// How to start it. `path` is the program itself, and `before` whatever has to
-    /// come first on its command line.
+    /// come first on its command line. `own` is openform's folder for it.
     pub fn program(
         self,
         path: PathBuf,
         before: Vec<OsString>,
         folder: PathBuf,
+        own: &Path,
         environment: Environment,
     ) -> Program {
         let mut args = before;
@@ -85,6 +117,8 @@ impl Provider {
                 args.push(codex_trust(&folder).into());
                 environment
             }
+            // Its rules are sent with each session as well.
+            Self::Claude => claude::environment(environment),
             Self::OpenCode => {
                 args.push("acp".into());
                 environment
@@ -97,6 +131,14 @@ impl Provider {
                     // not one, so only packages under this name cannot be found.
                     .with("npm_config_@opencode-ai:registry", "off://openform/")
             }
+            Self::Gemini => {
+                args.extend(gemini::args(own));
+                environment
+            }
+            Self::Grok => {
+                args.extend(grok::args(own));
+                grok::environment(environment, own)
+            }
         };
         Program {
             path,
@@ -106,39 +148,73 @@ impl Provider {
         }
     }
 
+    /// Writes openform's rules where the program reads them. This comes before every
+    /// start, so that nothing that ran in between can loosen them.
+    pub(crate) fn prepare(self, own: &Path, access: Access) -> io::Result<()> {
+        match self {
+            Self::Codex | Self::Claude | Self::OpenCode => Ok(()),
+            Self::Gemini => gemini::prepare(own, access),
+            Self::Grok => grok::prepare(own),
+        }
+    }
+
     /// Whatever in the folder the program would run as soon as it starts, before it
     /// can ask for anything. A project can come from anyone.
     ///
     /// Codex runs nothing in a folder that is not trusted, and openform tells it
-    /// that none is. OpenCode 1.19.6 always runs its plugins, and no setting stops
-    /// it. Fails when the folder cannot be followed to where it really is.
+    /// that none is. Claude Code is told to pass over the project's settings. Grok
+    /// Build does so only once the user trusts the folder, and it looks for that in
+    /// openform's folder. OpenCode 1.19.6 and Antigravity 1.6.2 always run it, and no
+    /// setting stops them. Fails when the folder cannot be followed to where it is.
     pub fn runs_at_start(self, folder: &Path) -> io::Result<Option<PathBuf>> {
-        match self {
-            Self::Codex => Ok(None),
-            Self::OpenCode => {
-                // A link leads to a folder with others above it, and the program
-                // can go by either way.
-                let ways = [std::path::absolute(folder)?, fs::canonicalize(folder)?];
-                // The user's own folder is where their own plugins are.
-                let home = std::env::home_dir();
-                let real = home.as_ref().and_then(|home| fs::canonicalize(home).ok());
-                let homes: Vec<_> = [home, real].into_iter().flatten().collect();
-                Ok(ways.iter().find_map(|way| {
-                    way.ancestors()
-                        .take_while(|above| !homes.iter().any(|home| home == above))
-                        .find_map(plugin_in)
-                }))
-            }
-        }
+        let runs = match self {
+            Self::Codex | Self::Claude | Self::Grok => return Ok(None),
+            Self::OpenCode => plugin_in,
+            Self::Gemini => gemini::runs,
+        };
+        // A link leads to a folder with others above it, and the program can go by
+        // either way.
+        let ways = [std::path::absolute(folder)?, fs::canonicalize(folder)?];
+        // The user's own folder is where their own plugins are.
+        let home = std::env::home_dir();
+        let real = home.as_ref().and_then(|home| fs::canonicalize(home).ok());
+        let homes: Vec<_> = [home, real].into_iter().flatten().collect();
+        Ok(ways.iter().find_map(|way| {
+            way.ancestors()
+                .take_while(|above| !homes.iter().any(|home| home == above))
+                .find_map(runs)
+        }))
     }
 
-    pub fn adapter(self, open: Open) -> Box<dyn Adapter> {
+    /// `files` is how it learns what a change replaces and where a link leads.
+    pub fn adapter(self, open: Open, files: Arc<dyn Files>) -> Box<dyn Adapter> {
         match self {
-            Self::Codex => Box::new(codex::Codex::new(open)),
-            // Its list of steps, and its answer to a model that names no real tool.
-            Self::OpenCode => Box::new(acp::Acp::new(self.name(), &["todowrite", "invalid"], open)),
+            Self::Codex => Box::new(codex::Codex::new(open, files)),
+            Self::Claude => Box::new(acp::Acp::new(claude::HABITS, open, files)),
+            Self::OpenCode => Box::new(acp::Acp::new(OPENCODE, open, files)),
+            Self::Gemini => Box::new(acp::Acp::new(gemini::HABITS, open, files)),
+            Self::Grok => Box::new(acp::Acp::new(grok::HABITS, open, files)),
         }
     }
+}
+
+const OPENCODE: acp::Habits = acp::Habits {
+    provider: "opencode",
+    tool_name: acp::TITLE,
+    // Its list of steps, and its answer to a model that names no real tool.
+    harmless: &["todowrite", "invalid"],
+    always_is_for_session: true,
+    signs_in: None,
+    own_notices: None,
+    title_ends_at: None,
+    session: None,
+};
+
+pub(crate) fn write(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(path, text)
 }
 
 /// On macOS, Codex uses the system's own sandbox, which is always there. On Linux
