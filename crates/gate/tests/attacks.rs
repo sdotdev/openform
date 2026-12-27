@@ -797,6 +797,7 @@ fn an_agent_starts_around_the_gate() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: true,
+        notes: vec![],
     };
     let start = || {
         let context = Context::default();
@@ -902,6 +903,7 @@ fn a_question_that_was_taken_back() {
         program: desk.program(),
         sandbox: Sandbox::None,
         asks_first: false,
+        notes: vec![],
     };
     let ask = |asking: &Asking| desk.gate.ask_agent(&context, &agent, "Again", asking);
     // While it is open.
@@ -960,6 +962,7 @@ fn an_agent_loses_its_sandbox_during_a_run() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: false,
+        notes: vec![],
     };
     for (sandbox, answer) in [
         (Sandbox::Maker, Decision::AllowForRun),

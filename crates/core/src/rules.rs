@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use openform_contracts::artifact::{Artifact, ArtifactVersion, Tool};
+use openform_contracts::id::PartId;
 use openform_contracts::kinds::ChangedBy;
-use openform_contracts::material::MassProperties;
+use openform_contracts::material::{Geometry, MassProperties};
 use openform_contracts::project::{Part, Project, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordField, RecordRef, Revision};
 use openform_contracts::value::Quantity;
@@ -124,6 +125,11 @@ pub fn add_versions(
     Ok((signed, old.len()))
 }
 
+/// Whether a tool goes by the name of openform's own.
+pub fn is_ours(tool: &Tool) -> bool {
+    tool.name.trim().to_lowercase().starts_with("openform")
+}
+
 /// Marks figures with who really brought them.
 ///
 /// A figure keeps its evidence only when it was there before, in the same place
@@ -145,6 +151,25 @@ pub fn sign(
 fn looks_like_ours(tool: &Tool) -> bool {
     let plain = |c: char| c == ' ' || c.is_ascii_graphic();
     !tool.name.chars().all(plain) || tool.name.to_lowercase().contains("openform")
+}
+
+/// Lets the figures of a part's shape stay openform's, when `is_measured` says that
+/// its own tool worked out exactly those from the shape.
+pub fn keep_measured(
+    signed: &mut ProjectRecord,
+    asked: &ProjectRecord,
+    is_measured: impl FnOnce(&PartId, &Geometry) -> bool,
+) {
+    if let (ProjectRecord::Part(signed), ProjectRecord::Part(asked)) = (signed, asked)
+        && let MassProperties::Calculated { geometry, .. } = &mut signed.mass
+        && let MassProperties::Calculated {
+            geometry: asked, ..
+        } = &asked.mass
+        && geometry != asked
+        && is_measured(&signed.id, asked)
+    {
+        geometry.clone_from(asked);
+    }
 }
 
 /// `moved` says that the figures here now describe something else.

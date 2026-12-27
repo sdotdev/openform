@@ -1,6 +1,7 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
+import { useMeshes } from "../cad/use-meshes";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
 import { Cursors } from "./Cursors";
@@ -40,8 +41,8 @@ export function View3d() {
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
-  // Its figures, because every reading of the project gives a new list. A view made
-  // again on the same canvas cannot draw.
+  // Its figures, because every reading of the project gives a new list. A canvas
+  // whose view was taken down cannot draw again, so another way up gets a new one.
   const up = (project.manifest.up ?? [0, 1, 0]).join(" ");
 
   useEffect(() => {
@@ -73,6 +74,8 @@ export function View3d() {
   }, [up]);
 
   const { shapes } = state;
+  const meshes = useMeshes();
+  const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
   // A change that somebody looks at before saying yes to it.
   const { preview } = useFixes(store).state;
   useEffect(() => {
@@ -83,8 +86,8 @@ export function View3d() {
     };
     view.show(
       project.instances.flatMap((i) => {
-        const solids = shapes[i.part_id];
-        return solids ? [{ id: i.id, solids, colour: colour(i.part_id) }] : [];
+        const [solids, mesh] = [shapes[i.part_id], meshes[i.part_id]];
+        return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, colour: colour(i.part_id) }] : [];
       }),
     );
     // Before a run, each piece sits where its record says.
@@ -93,7 +96,8 @@ export function View3d() {
         i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
       ),
     );
-    let touched = "";
+    // Not known at first: the same pieces can still have the tint of before.
+    let touched: string | undefined;
     let last = 0;
     const place = () => {
       const { frame, pace } = store.getState();
@@ -115,7 +119,7 @@ export function View3d() {
     };
     place();
     return store.onFrame(place);
-  }, [view, store, project, shapes, preview]);
+  }, [view, store, project, shapes, meshes, preview]);
 
   const [chosen] = useChosen(store);
   // A reset ends the run, and what was picked from it.
@@ -123,7 +127,7 @@ export function View3d() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () => view?.light(new Set(preview ? Object.keys(preview.places) : run ? chosen : [])),
-    [view, chosen, run, shapes, preview],
+    [view, chosen, run, shapes, meshes, preview],
   );
 
   const press = (key: string) => {
@@ -140,7 +144,7 @@ export function View3d() {
     .map((t) => t.pieces.map(name).join(" touches "));
 
   const unsure = new Set(state.frame?.contact_unsure);
-  const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
+  const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -158,8 +162,14 @@ export function View3d() {
       <p className="min-h-lh shrink-0 text-muted-foreground">
         {sizes && `${drawn < project.instances.length ? "The pieces drawn are" : "The product is"} ${sizes}.`}
       </p>
-      <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
+      {/* With nothing to draw, the box is only as tall as its words, so that the
+          pieces and the run below stay in sight. */}
+      <div
+        data-empty={drawn === 0 || undefined}
+        className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "min-h-40 flex-1"}`}
+      >
         <canvas
+          key={up}
           ref={canvas}
           tabIndex={0}
           role="img"
@@ -180,9 +190,11 @@ export function View3d() {
           className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
         />
         {/* Gravity points down the screen, as the camera is always upright. */}
-        <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
-          <Vector from={[6, 2]} to={[6, 32]} label="g" />
-        </svg>
+        {drawn > 0 && (
+          <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
+            <Vector from={[6, 2]} to={[6, 32]} label="g" />
+          </svg>
+        )}
         {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
         {/* Named in words too, so that the tint is not the only sign. */}
         <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
@@ -204,7 +216,7 @@ export function View3d() {
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
         <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
       </div>
-      {!failed && (
+      {!failed && drawn > 0 && (
         <fieldset className="flex flex-wrap items-center gap-1">
           <legend className="sr-only">Move the 3D view</legend>
           {MOVES.map(([name, key, Icon]) => (
@@ -223,7 +235,7 @@ export function View3d() {
           <li key={i.id} className="flex justify-between gap-3">
             <span>{i.name}</span>
             <span className="text-muted-foreground">
-              {!shapes[i.part_id]
+              {!shaped(i.part_id)
                 ? (state.unread[i.part_id] ?? "no 3D shape yet")
                 : i.place.state !== "known"
                   ? "not placed yet"

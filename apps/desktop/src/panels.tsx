@@ -11,7 +11,7 @@ import { CrewContext } from "./crew";
 import { DockContext, ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
-import { massText, taskStateText } from "./words";
+import { taskStateText } from "./words";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -123,32 +123,15 @@ function BriefPanel() {
   );
 }
 
+// Weights come from the materials package, so it loads when first shown.
+const Parts = lazy(async () => ({ default: (await import("./cad/PartsPanel")).Parts }));
+
 function PartsPanel() {
-  const { opened } = useProject();
-  const { parts, materials } = opened.project;
-  const material = (id: string) => materials.find((m) => m.id === id)?.name;
   return (
     <Panel id="parts" title="Parts">
-      {parts.length === 0 ? (
-        <>
-          <Empty>
-            No parts yet. They appear once there is a design, and openform cannot make one yet. Until then, say what the
-            product must be.
-          </Empty>
-          <ToBrief />
-        </>
-      ) : (
-        <ul className="divide-y">
-          {parts.map((part) => (
-            <li key={part.id} className="py-2">
-              <p className="font-medium">
-                {part.name} <span className="text-muted-foreground">× {part.count}</span>
-              </p>
-              <p className="text-muted-foreground">{massText(part.mass, material)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Suspense fallback={<Empty>Loading the parts…</Empty>}>
+        <Parts />
+      </Suspense>
     </Panel>
   );
 }
@@ -344,7 +327,7 @@ function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
       <div className="flex h-full min-h-0 flex-col gap-3">
-        <div className="min-h-[28rem] flex-1">
+        <div className="min-h-[28rem] flex-1 peer has-data-empty:min-h-0 has-data-empty:flex-none">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
           </Suspense>
@@ -354,7 +337,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:min-h-0 peer-has-data-empty:flex-1 peer-has-data-empty:shrink"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />

@@ -735,6 +735,21 @@ impl Crew {
         })
     }
 
+    /// Says why a task that could start has to wait. It stays in the queue.
+    pub(crate) fn waits(
+        &self,
+        project: &mut ProjectStore,
+        run: &RunId,
+        task: &TaskId,
+        why: &str,
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        let state = (TaskState::Queued, Some(why.to_owned()));
+        self.book
+            .change(|page| self.set_task(page, run, task, state, now))?;
+        self.deliver(project)
+    }
+
     /// Finds tasks that say that somebody has them when nobody does. A task file can be
     /// gone for a moment, as when git changes the branch, and then come back as it was.
     fn let_go(

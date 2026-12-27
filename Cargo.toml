@@ -39,6 +39,10 @@ todo = "warn"
 # would make every use of them harder to read.
 large_enum_variant = "allow"
 
+# It compares whole programs, and is ten times slower without this.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

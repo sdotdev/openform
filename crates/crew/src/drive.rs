@@ -19,6 +19,7 @@ use openform_core::{ProjectError, ProjectStore};
 use crate::budget::Day;
 use crate::crew::{Crew, Cut};
 use crate::error::CrewError;
+use crate::room::{self, in_mb};
 use crate::{Doing, Model, Most, Outcome, Prepared, Refusal, RunState};
 
 /// How often an agent may put right what it handed in, before the user is asked.
@@ -97,6 +98,17 @@ pub enum News {
         passed: bool,
         evidence: String,
     },
+    /// This command could not be run at all, and why, which says nothing about the
+    /// work. The user is told, and it is looked at again after [`News::Settled`].
+    NotChecked {
+        condition: PassCondition,
+        seen: String,
+        why: String,
+    },
+    /// This agent may not begin, and why: the user said no to its program, or it is not
+    /// certain that it is paid for in the way that they chose. It is not tried again by
+    /// itself.
+    MayNot(String),
     /// The user settled something about this work: a conflict, a condition that only a
     /// person can judge, a file that other programs obey, or one that was left out.
     Settled,
@@ -178,6 +190,10 @@ struct Hand {
     held: bool,
     /// The user knows that its end could not be written down.
     told: bool,
+    /// When its program began to grow, as far as anybody can tell.
+    began: jiff::Timestamp,
+    /// The memory that its program takes.
+    takes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -196,6 +212,10 @@ struct Merging {
     look: Look,
     /// These commands run, each on exactly this.
     checks: Vec<(PassCondition, String)>,
+    /// These could not run, each on exactly this. As long as one of them counts, the
+    /// user has the next word, however the others come out. Other work, or the same in
+    /// a project that changed, begins a new round.
+    not_run: Vec<(PassCondition, String)>,
 }
 
 impl Merging {
@@ -203,6 +223,7 @@ impl Merging {
         Self {
             look: Look::Now,
             checks: vec![],
+            not_run: vec![],
         }
     }
 }
@@ -221,6 +242,12 @@ pub struct Drive {
     hands: BTreeMap<AttemptId, Hand>,
     merging: BTreeMap<AttemptId, Merging>,
     failed_starts: BTreeMap<TaskId, u32>,
+    /// The memory that the computer has left, in bytes.
+    free: Option<u64>,
+    /// Tasks that wait for memory, which the user knows.
+    short: BTreeSet<TaskId>,
+    /// openform closes, so nothing begins any more.
+    closing: bool,
 }
 
 impl Drive {
@@ -240,7 +267,16 @@ impl Drive {
             hands: BTreeMap::new(),
             merging,
             failed_starts: BTreeMap::new(),
+            free: None,
+            short: BTreeSet::new(),
+            closing: false,
         })
+    }
+
+    /// Say this before each step: how much memory programs can still take without any
+    /// other having to give some back. When nobody can tell, nothing waits for it.
+    pub const fn memory_free(&mut self, bytes: Option<u64>) {
+        self.free = bytes;
     }
 
     /// Whether an agent's program may still run. Until this is empty, openform must
@@ -297,6 +333,34 @@ impl Drive {
         step
     }
 
+    /// Ends every agent because openform or the project closes. What they did so far is
+    /// kept, and from now on nothing begins, is sent or is merged. The run itself is
+    /// not over.
+    pub fn close(&mut self) -> Step {
+        self.closing = true;
+        let mut step = Step::default();
+        let all: Vec<AttemptId> = self.hands.keys().cloned().collect();
+        for id in all {
+            let why = "openform closed.".to_owned();
+            self.end(
+                &id,
+                After::Cut(Cut::Interrupted, why.clone()),
+                why,
+                &mut step,
+            );
+        }
+        step
+    }
+
+    /// Whether the outcome of this command still matters. If not, end it.
+    pub fn awaits(&self, attempt: &AttemptId, condition: &PassCondition, seen: &str) -> bool {
+        !self.closing
+            && self.merging.get(attempt).is_some_and(|merging| {
+                let mut all = merging.checks.iter();
+                all.any(|(c, of)| c == condition && of == seen)
+            })
+    }
+
     // What happened ----------------------------------------------------------
 
     #[allow(clippy::too_many_arguments)]
@@ -320,12 +384,35 @@ impl Drive {
                 let result = (passed, evidence.as_str());
                 return self.checked(project, crew, id, &condition, &seen, result, now);
             }
+            News::NotChecked {
+                condition,
+                seen,
+                why,
+            } => {
+                let Some(merging) = self.merging.get_mut(id) else {
+                    return Ok(());
+                };
+                let before = merging.checks.len();
+                merging
+                    .checks
+                    .retain(|(c, of)| *c != condition || *of != seen);
+                if merging.checks.len() == before {
+                    return Ok(());
+                }
+                if !self.closing {
+                    let why = format!("\"{}\" was not checked. {why}", condition.text);
+                    step.problems.push(CrewError::NotNow(why));
+                }
+                merging.not_run.push((condition, seen));
+                return Ok(());
+            }
             News::Settled => {
-                // Checks that still run have their say first.
-                if let Some(merging) = self.merging.get_mut(id)
-                    && merging.checks.is_empty()
-                {
-                    merging.look = Look::Now;
+                if let Some(merging) = self.merging.get_mut(id) {
+                    merging.not_run.clear();
+                    // Checks that still run have their say first.
+                    if merging.checks.is_empty() {
+                        merging.look = Look::Now;
+                    }
                 }
                 return Ok(());
             }
@@ -344,6 +431,8 @@ impl Drive {
                 if hand.phase == Phase::Opening {
                     self.failed_starts.remove(&hand.task);
                     hand.phase = Phase::Ready(hand.first.clone());
+                    // Until now it waited for the user's yes, or for its program.
+                    hand.began = now;
                 }
             }
             News::NotSent { prompt, why } => {
@@ -356,6 +445,9 @@ impl Drive {
                 }
                 let after = After::Cut(Cut::Interrupted, why.clone());
                 self.end(id, after, why, step);
+            }
+            News::MayNot(why) => {
+                self.end(id, After::Cut(Cut::Failed, why.clone()), why, step);
             }
             News::Heard(doing) => crew.heard(id, doing, now),
             News::Uses { provider, name } => {
@@ -383,7 +475,7 @@ impl Drive {
                 }
             }
             News::Ended(why) => self.ended(project, crew, id, why, now)?,
-            News::Turn { .. } | News::Checked { .. } | News::Settled => {}
+            News::Turn { .. } | News::Checked { .. } | News::NotChecked { .. } | News::Settled => {}
         }
         Ok(())
     }
@@ -608,7 +700,7 @@ impl Drive {
         if merging.checks.len() == before {
             return Ok(());
         }
-        let all = merging.checks.is_empty();
+        let all = merging.checks.is_empty() && merging.not_run.is_empty();
         let by = ChangedBy::Openform;
         if let Err(e) = crew.checked(project, id, condition, seen, passed, &by, evidence, now) {
             // Something was put right meanwhile, or this could not be written down. So
@@ -735,6 +827,9 @@ impl Drive {
             step.problems.push(e);
         }
         self.take_in(project, crew, now, step);
+        if self.closing {
+            return;
+        }
         for result in [
             self.ask(project, crew, day, now, step),
             self.merge(project, crew, now, step),
@@ -891,7 +986,9 @@ impl Drive {
                         .into_iter()
                         .filter(|c| matches!(c.checked_by, Checker::Command { .. }))
                         .map(|c| (c, fits.seen.clone()))
+                        .filter(|check| !merging.not_run.contains(check))
                         .collect();
+                    merging.not_run.retain(|(_, of)| *of == fits.seen);
                     for check in &commands {
                         if merging.checks.contains(check) {
                             continue;
@@ -935,16 +1032,93 @@ impl Drive {
         let run = crew.run(&self.run)?;
         // A program that is still ending still takes up memory.
         let programs = (run.limits.at_once as usize).saturating_sub(self.hands.len());
-        let free = (ready.free as usize).min(programs);
-        for task in ready.tasks.into_iter().take(free) {
+        let mut free = (ready.free as usize).min(programs);
+        self.short.retain(|task| ready.tasks.contains(task));
+        for task in ready.tasks {
+            if free == 0 {
+                break;
+            }
+            match self.has_room(project, crew, &task, now) {
+                Ok(true) => {}
+                // A smaller one behind it may still fit.
+                Ok(false) => continue,
+                Err(e) => {
+                    step.problems.push(e);
+                    continue;
+                }
+            }
             match self.give(project, crew, &task, now) {
-                Ok(open) => step.todo.push(open),
+                Ok(open) => {
+                    free -= 1;
+                    self.short.remove(&task);
+                    step.todo.push(open);
+                }
                 // Something changed since it was looked at. The next step sees it.
                 Err(CrewError::NotNow(_) | CrewError::ModelWaits(_)) => {}
                 Err(e) => step.problems.push(e),
             }
         }
         Ok(())
+    }
+
+    /// Whether the computer has the memory for one more agent, for this task. If not,
+    /// the user is told once.
+    fn has_room(
+        &mut self,
+        project: &mut ProjectStore,
+        crew: &Crew,
+        task: &TaskId,
+        now: jiff::Timestamp,
+    ) -> Result<bool, CrewError> {
+        let Some(free) = self.free else {
+            return Ok(true);
+        };
+        let Ok(model) = crew.pick(project, task, now) else {
+            // Whoever gives it out says what is wrong.
+            return Ok(true);
+        };
+        // What has just started still grows, and one that waits for the user's yes has
+        // not even begun to.
+        let growing: u64 = self
+            .hands
+            .values()
+            .filter(|h| {
+                h.phase == Phase::Opening || now.as_second() - h.began.as_second() < room::GROWS
+            })
+            .map(|h| h.takes)
+            .sum();
+        // The first one starts also where little is left, or a small computer could do
+        // nothing at all.
+        let kept = if self.hands.is_empty() { 0 } else { room::KEPT };
+        let takes = room::takes(&model.provider);
+        let left = free.saturating_sub(growing);
+        if left >= takes + kept {
+            return Ok(true);
+        }
+        if !self.short.contains(task) {
+            let others = if growing == 0 {
+                String::new()
+            } else {
+                format!(
+                    ", of which agents that have just started will take about {}",
+                    in_mb(growing)
+                )
+            };
+            let own = if kept == 0 {
+                String::new()
+            } else {
+                format!(" openform keeps {} for its own work.", in_mb(kept))
+            };
+            let why = format!(
+                "It waits for memory. An agent of {} takes about {}, and this computer has {} free{others}.{own} It starts by itself when there is enough. Closing other programs helps.",
+                model.provider,
+                in_mb(takes),
+                in_mb(free),
+            );
+            crew.waits(project, &self.run, task, &why, now)?;
+            self.short.insert(task.clone());
+        }
+        Ok(false)
     }
 
     /// Whether the time of the run is up.
@@ -979,6 +1153,8 @@ impl Drive {
             refused: 0,
             held: false,
             told: false,
+            began: now,
+            takes: room::takes(&model.provider),
         };
         self.hands.insert(begun.attempt.id.clone(), hand);
         Ok(Do::Open {

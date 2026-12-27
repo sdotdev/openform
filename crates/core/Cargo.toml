@@ -10,7 +10,10 @@ publish.workspace = true
 [dependencies]
 base64 = "0.23"
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+openform-adapters = { path = "../adapters" }
 openform-contracts.workspace = true
+openform-gate = { path = "../gate" }
+openform-processes.workspace = true
 rusqlite.workspace = true
 same-file.workspace = true
 serde.workspace = true
@@ -19,6 +22,7 @@ sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+openform-fake-agent = { path = "../../tests/fake-agent" }
 tempfile.workspace = true
 
 [lints]

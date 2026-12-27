@@ -19,6 +19,7 @@ use openform_contracts::artifact::{
 use openform_contracts::command::SavedResult;
 use openform_contracts::id::{ArtifactId, PartId};
 use openform_contracts::kinds::ChangedBy;
+use openform_contracts::material::Geometry;
 use openform_contracts::obeyed;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Notice, Project};
@@ -33,6 +34,9 @@ use crate::folder::{self, locate};
 use crate::rules;
 
 const FILES: &str = "artifacts/files";
+/// The file of a shape that holds its volume, centre and inertia, among other
+/// things. See `docs/part-files.md`.
+const MEASURED: &str = "shape.json";
 /// Says which readable copies are still to be made, and which are in place.
 const COPIES: &str = ".openform/copies.json";
 /// Names the files that were moved out of the way of a copy, until the user knows.
@@ -51,6 +55,25 @@ const MOST_SOLIDS: u64 = if cfg!(test) { MB / 2 } else { 16 * MB };
 const MB: u64 = 1024 * 1024;
 /// A file that was changed this recently can change again with the same date.
 const SETTLED: Duration = Duration::from_secs(3);
+
+/// What a copy of a project that has the records alone must know to tell which
+/// figures are openform's. See [`ProjectStore::figures`].
+#[derive(Debug, Clone, Default)]
+pub struct Figures {
+    /// What openform's tools worked out, by the SHA-256 of the file that says it.
+    worked_out: BTreeMap<String, Geometry>,
+    /// The SHA-256 of the files that results were made from. Absent when it is not
+    /// there.
+    files: BTreeMap<ProjectPath, Option<String>>,
+    copies: Copies,
+}
+
+impl Figures {
+    /// Counts with a file as it will be. `sha256` is absent when it will be gone.
+    pub fn with_file(&mut self, path: ProjectPath, sha256: Option<String>) {
+        self.files.insert(path, sha256);
+    }
+}
 
 /// The fingerprints of files in the folder, and what they looked like then.
 #[derive(Default)]
@@ -94,6 +117,9 @@ impl Looks {
     }
 }
 
+/// The SHA-256 of all that openform has put at each path.
+type Ours<'a> = HashMap<String, BTreeSet<&'a str>>;
+
 /// What is known about the readable copies.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -111,6 +137,13 @@ impl Copies {
         let version = artifact.versions.len() as u32;
         let since = self.waiting.entry(artifact.id.clone()).or_insert(version);
         *since = version.min(*since);
+    }
+
+    /// Forgets the results that are gone. One that comes back, as when the user goes
+    /// to another branch and back again, is new.
+    fn keep_only(&mut self, project: &Project) {
+        let there: BTreeSet<_> = project.artifacts.iter().map(|a| &a.id).collect();
+        self.placed.retain(|id, _| there.contains(id));
     }
 
     /// Whether the current version of a result waits. A note can also be left over
@@ -160,6 +193,20 @@ fn revision_of(version: &ArtifactVersion) -> Revision {
 
 fn kept(sha256: &str) -> String {
     format!("{FILES}/{sha256}")
+}
+
+/// The part that a shape of openform's is about, with the files that hold its figures.
+fn measured_in(artifact: &Artifact) -> Vec<(&ArtifactId, &PartId, &StoredFile)> {
+    let (ArtifactKind::Shape, Some(RecordRef::Part(about))) = (artifact.kind, &artifact.about)
+    else {
+        return Vec::new();
+    };
+    let is_ours = |v: &&ArtifactVersion| v.tool.as_ref().is_some_and(rules::is_ours);
+    let files = artifact.current().filter(is_ours).map(|v| &v.files);
+    let is_it = |f: &&StoredFile| f.path.as_str().rsplit('/').next() == Some(MEASURED);
+    let files = files.into_iter().flatten().filter(is_it);
+    let files = files.filter(|f| f.bytes <= MB);
+    files.map(|file| (&artifact.id, about, file)).collect()
 }
 
 fn find<'a>(project: &'a Project, id: &ArtifactId) -> Result<&'a Artifact, ProjectError> {
@@ -257,7 +304,14 @@ impl ProjectStore {
                 .ok()
                 .and_then(Artifact::current)
                 .map(revision_of)),
-            SourceRef::File { path } => Ok(self.known_files.look(&self.root, path)?.map(Revision)),
+            SourceRef::File { path } => {
+                let told = self.signs_like.as_ref().and_then(|f| f.files.get(path));
+                let sha256 = match told {
+                    Some(sha256) => sha256.clone(),
+                    None => self.known_files.look(&self.root, path)?,
+                };
+                Ok(sha256.map(Revision))
+            }
         }
     }
 
@@ -453,6 +507,76 @@ impl ProjectStore {
                 Err(why) => ShapeRead::Failed { why },
             },
         })
+    }
+
+    /// What tells openform's figures from others in this project, for a copy of it
+    /// that has the records alone.
+    pub fn figures(&mut self) -> Result<Figures, ProjectError> {
+        self.catch_up(false)?;
+        let project = self.project.clone();
+        let mut figures = Figures {
+            copies: self.copies().unwrap_or_default(),
+            ..Figures::default()
+        };
+        let mut any = false;
+        for (_, _, file) in project.artifacts.iter().flat_map(measured_in) {
+            any = true;
+            if let Some(geometry) = self.worked_out(file) {
+                figures.worked_out.insert(file.sha256.clone(), geometry);
+            }
+        }
+        if !any {
+            return Ok(figures);
+        }
+        let current = project.artifacts.iter().filter_map(Artifact::current);
+        for used in current.flat_map(|v| &v.sources) {
+            if let SourceRef::File { path } = &used.source
+                && !figures.files.contains_key(path)
+            {
+                // One that cannot be read makes its results out of date, like one
+                // that is gone.
+                let sha256 = self.known_files.look(&self.root, path).ok().flatten();
+                figures.files.insert(path.clone(), sha256);
+            }
+        }
+        Ok(figures)
+    }
+
+    /// Signs figures as the project that these come from would. A copy without the
+    /// contents of results cannot tell by itself which ones are openform's.
+    pub fn sign_like(&mut self, figures: Figures) {
+        self.signs_like = Some(figures);
+    }
+
+    /// Whether openform's own tools worked these figures out from the shape of a part.
+    /// The current results say so, unless they are out of date. An agent cannot save
+    /// one in openform's name. One that cannot be read proves nothing.
+    pub(super) fn is_measured(&mut self, part_id: &PartId, geometry: &Geometry) -> bool {
+        let shapes = self.project.artifacts.iter().flat_map(measured_in);
+        let mut found = shapes.filter(|(_, about, file)| {
+            *about == part_id && self.worked_out(file).as_ref() == Some(geometry)
+        });
+        let Some((first, ..)) = found.next() else {
+            return false;
+        };
+        let mut ids: Vec<ArtifactId> = found.map(|(id, ..)| id.clone()).collect();
+        ids.push(first.clone());
+        let late = self.late();
+        ids.iter()
+            .any(|id| late.iter().all(|l| l.artifact_id != *id))
+    }
+
+    fn worked_out(&self, file: &StoredFile) -> Option<Geometry> {
+        #[derive(Deserialize)]
+        struct Measured {
+            geometry: Geometry,
+        }
+        if let Some(figures) = &self.signs_like {
+            return figures.worked_out.get(&file.sha256).cloned();
+        }
+        let bytes = self.read_kept(file).ok()?;
+        let read: Measured = folder::parse(&bytes).ok()?;
+        Some(read.geometry)
     }
 
     /// Fails with a sentence for the user.
@@ -666,6 +790,7 @@ impl ProjectStore {
     ) -> Result<(), ProjectError> {
         let old = self.copies()?;
         let mut all = old.clone();
+        let makers = self.project.makers();
         for artifact in &self.project.artifacts {
             let Some(current) = artifact.current() else {
                 continue;
@@ -675,14 +800,11 @@ impl ProjectStore {
             }
             let now = revision_of(current);
             let last = old.placed.get(&artifact.id);
-            let is_new = match changed {
-                Some(_) => Some(true),
-                None => last.map(|last| *last != now),
-            };
-            if current
-                .files
-                .iter()
-                .any(|f| self.is_behind(artifact, f, is_new))
+            // A record can also change without a new version, as when it is renamed.
+            let is_new = last.map(|last| *last != now).or(changed.map(|_| true));
+            let mut files = current.files.iter();
+            if files.any(|f| self.is_behind(artifact, f, is_new))
+                || (is_new == Some(true) && self.leaves_a_file(artifact, &makers))
             {
                 all.wait_for(artifact);
             } else {
@@ -690,10 +812,7 @@ impl ProjectStore {
                 all.placed.insert(artifact.id.clone(), now);
             }
         }
-        if changed.is_none() {
-            let there: BTreeSet<_> = self.project.artifacts.iter().map(|a| &a.id).collect();
-            all.placed.retain(|id, _| there.contains(id));
-        }
+        all.keep_only(&self.project);
         self.put_copies(&old, &all)
     }
 
@@ -717,7 +836,33 @@ impl ProjectStore {
             .filter(|o| o.path.folded() == file.path.folded())
             .map(|o| &*o.sha256)
             .collect();
-        !older.is_empty() && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
+        if older.is_empty() && is_new.is_some() {
+            return false;
+        }
+        let Ok(Some(there)) = look(&self.root, path) else {
+            return false;
+        };
+        // Or it is what another result had here.
+        let is_kept = || matches!(look(&self.root, &kept(&there)), Ok(Some(t)) if t == there);
+        older.contains(&*there) || (is_new.is_none() && !is_current(&there) && is_kept())
+    }
+
+    /// Whether a file of an older version is still there, at a place that no current
+    /// version uses.
+    fn leaves_a_file<T>(&self, artifact: &Artifact, makers: &BTreeMap<String, T>) -> bool {
+        let mut older: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for file in artifact.versions.iter().flat_map(|v| &v.files) {
+            let path = file.path.as_str();
+            // By size first, so that few are read, and each only once.
+            if fs::symlink_metadata(locate(&self.root, path)).is_ok_and(|m| m.len() == file.bytes)
+                && !makers.contains_key(&file.path.folded())
+            {
+                older.entry(path).or_default().insert(&file.sha256);
+            }
+        }
+        older.iter().any(|(path, ours)| {
+            matches!(look(&self.root, path), Ok(Some(there)) if ours.contains(&*there))
+        })
     }
 
     /// Makes the copies that were noted, also those from before a crash. Doing it
@@ -730,24 +875,35 @@ impl ProjectStore {
         let noted = self.copies().unwrap_or_default();
         let mut after = noted.clone();
         after.waiting.clear();
+        let project = self.project.clone();
+        // What openform itself has put at each path, so what no user wrote. Of every
+        // result, because two can change places.
+        let mut ours = Ours::new();
+        if !noted.waiting.is_empty() {
+            let versions = project.artifacts.iter().flat_map(|a| &a.versions);
+            for file in versions.flat_map(|v| &v.files) {
+                let there = ours.entry(file.path.folded()).or_default();
+                there.insert(&file.sha256);
+            }
+        }
+        after.keep_only(&project);
         for (id, since) in &noted.waiting {
-            let Ok(artifact) = find(&self.project, id).cloned() else {
-                after.placed.remove(id);
+            let Ok(artifact) = find(&project, id) else {
                 continue;
             };
-            if !noted.waits(&artifact) {
+            if !noted.waits(artifact) {
                 continue;
             }
             // Looked at again, because a project can come with a note from elsewhere,
             // and a place can become a git repository while a copy waits.
-            let safe = self.may_copy_out(&self.project, std::slice::from_ref(id));
+            let safe = self.may_copy_out(&project, std::slice::from_ref(id));
             let first = || {
                 let first = artifact.current().and_then(|v| v.files.first());
                 first.map(|f| f.path.to_string()).unwrap_or_default()
             };
             let made = safe
                 .map_err(|e| (first(), e))
-                .and_then(|()| self.copy_out(&artifact, &mut spent));
+                .and_then(|()| self.copy_out(artifact, &ours, &mut spent));
             if let Err((file, error)) = made {
                 if tell(id) {
                     let why = error.while_copying();
@@ -776,6 +932,7 @@ impl ProjectStore {
     fn copy_out(
         &mut self,
         artifact: &Artifact,
+        ours: &Ours,
         spent: &mut Vec<String>,
     ) -> Result<(), (String, ProjectError)> {
         let Some(current) = artifact.current() else {
@@ -784,17 +941,13 @@ impl ProjectStore {
         fn at(file: &ProjectPath) -> impl Fn(ProjectError) -> (String, ProjectError) {
             move |error| (file.to_string(), error)
         }
-        // What openform itself has put at each path, so what no user wrote.
-        let mut ours: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         // The places that the current versions no longer use.
         let mut former: BTreeSet<&ProjectPath> = BTreeSet::new();
         let makers = self.project.makers();
         for file in artifact.versions.iter().flat_map(|v| &v.files) {
-            let folded = file.path.folded();
-            if !makers.contains_key(&folded) {
+            if !makers.contains_key(&file.path.folded()) {
                 former.insert(&file.path);
             }
-            ours.entry(folded).or_default().insert(&file.sha256);
         }
         let mut in_the_way = Vec::new();
         for path in former {
@@ -1033,6 +1186,10 @@ impl ProjectStore {
     /// Every result whose sources have changed, and which change did it.
     pub fn out_of_date(&mut self) -> Result<Vec<OutOfDate>, ProjectError> {
         self.catch_up(false)?;
+        Ok(self.late())
+    }
+
+    fn late(&mut self) -> Vec<OutOfDate> {
         let project = self.project.clone();
         let mut now: HashMap<&SourceRef, Result<Option<Revision>, String>> = HashMap::new();
         for artifact in &project.artifacts {
@@ -1058,7 +1215,10 @@ impl ProjectStore {
                 .and_then(|a| by_id.get(&a.id).copied()),
             SourceRef::Record { .. } => None,
         };
-        let copies = self.copies().unwrap_or_default();
+        let copies = match &self.signs_like {
+            Some(figures) => figures.copies.clone(),
+            None => self.copies().unwrap_or_default(),
+        };
         // Whether a file is the one that was used, and its maker has a newer one that
         // is not there yet. One that the user edited by hand counts as it is.
         let overtaken = |at: usize, used: &SourceAt| {
@@ -1125,15 +1285,14 @@ impl ProjectStore {
             }
         }
         let all = project.artifacts.iter().zip(causes);
-        Ok(all
-            .filter_map(|(artifact, because)| {
-                let because = because.filter(|b| !b.is_empty())?;
-                Some(OutOfDate {
-                    artifact_id: artifact.id.clone(),
-                    because,
-                })
+        all.filter_map(|(artifact, because)| {
+            let because = because.filter(|b| !b.is_empty())?;
+            Some(OutOfDate {
+                artifact_id: artifact.id.clone(),
+                because,
             })
-            .collect())
+        })
+        .collect()
     }
 
     /// What differs between two versions of a result.

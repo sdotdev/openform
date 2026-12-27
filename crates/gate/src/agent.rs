@@ -1,5 +1,7 @@
 //! Starting an outside agent, whose own actions openform cannot stop.
 
+use std::path::Path;
+
 use openform_contracts::event::Context;
 use openform_processes::{Launcher, Program, Running};
 
@@ -25,6 +27,8 @@ pub struct Agent {
     pub sandbox: Sandbox,
     /// It is known to ask openform before it acts.
     pub asks_first: bool,
+    /// What else the user should know when they are asked.
+    pub notes: Vec<String>,
 }
 
 impl Agent {
@@ -42,6 +46,16 @@ impl Agent {
         if !self.asks_first {
             all.push(format!(
                 "openform cannot confirm that {name} asks before it acts"
+            ));
+        }
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let (program, folder) = (real(&self.program.path), real(&self.program.folder));
+        if let (Some(program), Some(folder)) = (program, folder)
+            && program.starts_with(folder)
+        {
+            all.push(format!(
+                "The program itself lies in this folder, so it may have come with the project \
+                 and not from the maker of {name}"
             ));
         }
         all
@@ -65,11 +79,13 @@ impl Gate {
         let warnings = agent.warnings();
         let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program)
             .because(why)
-            .while_wanted(asking);
+            .while_wanted(asking)
+            .with_these_contents();
         if warnings.is_empty() {
             self.by_hand(context, wanted)
         } else {
-            self.ask(context, wanted.on_terms(warnings))
+            let terms = [warnings, agent.notes.clone()].concat();
+            self.ask(context, wanted.on_terms(terms))
         }
     }
 

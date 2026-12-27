@@ -182,9 +182,14 @@ def main():
             install = S.Install(kind, installer, workspace)
             install.install()
             result["installed_mb"][kind] = round(install.installed_bytes() / MB, 2)
-            found_inside = scan(install.contents())
+            inside = install.contents()
+            found_inside = scan(inside)
             if found_inside:
                 raise SystemExit(f"{kind}: test code was installed: {found_inside}")
+            # Without it, no agent starts there. The oversized build of the check is made without.
+            brought = any(p.name == "openform-supervisor" and os.access(p, os.X_OK) for p in inside)
+            if kind != "nsis" and not brought and not args.size_only:
+                raise SystemExit(f"{kind}: openform-supervisor is missing beside the app")
             if args.size_only:
                 install.uninstall()
                 continue

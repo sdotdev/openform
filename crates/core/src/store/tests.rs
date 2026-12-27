@@ -1,5 +1,6 @@
 use std::fs;
 use std::process;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
@@ -1900,13 +1901,18 @@ fn start(job: Job) -> TempDir {
         }
         Job::Recover => {
             // The moment the save counts, with nothing in place yet.
-            let step = (1..200).find(|n| {
-                let dir = start(Job::Save);
-                assert!(crash(Job::Save, *n, dir.path()));
-                dir.path().join(".openform/journal/plan.json").exists()
+            static STEP: OnceLock<usize> = OnceLock::new();
+            let step = STEP.get_or_init(|| {
+                let counts = |n: &usize| {
+                    let dir = start(Job::Save);
+                    assert!(crash(Job::Save, *n, dir.path()));
+                    dir.path().join(".openform/journal/plan.json").exists()
+                };
+                (1..200).find(counts).unwrap()
             });
             let dir = start(Job::Save);
-            crash(Job::Save, step.unwrap(), dir.path());
+            crash(Job::Save, *step, dir.path());
+            assert!(dir.path().join(".openform/journal/plan.json").exists());
             dir
         }
     }

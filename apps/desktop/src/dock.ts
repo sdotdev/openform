@@ -60,6 +60,19 @@ export function focusWhenDrawn(element: string, frames = 30) {
   });
 }
 
+/** Opens a folded tool inside a tab, and moves the keyboard to it. */
+export function unfold(api: DockviewApi, id: string, heading: string, frames = 120) {
+  api.getPanel(id)?.api.setActive();
+  requestAnimationFrame(() => {
+    // The tab's content may still be loading.
+    const fold = document.getElementById(heading)?.closest("details");
+    if (fold) {
+      fold.open = true;
+      fold.querySelector("summary")?.focus();
+    } else if (frames > 0) unfold(api, id, heading, frames - 1);
+  });
+}
+
 /** Moves the panel in use next to, or in with, the group beside it. */
 export function move(api: DockviewApi, side: Side) {
   const panel = api.activePanel;

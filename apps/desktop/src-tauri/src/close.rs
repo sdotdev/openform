@@ -1,9 +1,11 @@
 //! Closing the window. The page may hold text that is not saved yet, so the
 //! window waits while the page saves it, or keeps the window open.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
+use openform_core::Core;
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
 
@@ -81,12 +83,13 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-/// An exit asked for while a window is open goes through that window's close.
+/// An exit asked for while a window is open goes through that window's close. At
+/// the end the core ends every agent, so that none is cut off without a word.
 pub fn on_run_event(app: &AppHandle, event: RunEvent) {
-    if let RunEvent::ExitRequested { api, .. } = event
-        && close_every_window(app)
-    {
-        api.prevent_exit();
+    match event {
+        RunEvent::ExitRequested { api, .. } if close_every_window(app) => api.prevent_exit(),
+        RunEvent::Exit => app.state::<Arc<Core>>().close(),
+        _ => {}
     }
 }
 

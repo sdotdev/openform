@@ -82,7 +82,7 @@ impl Store {
         disk::step();
         let mut to = File::create(&draft).at(&draft)?;
         let (bytes, sha256) = disk::pour(&mut file, &mut to).at(from)?;
-        to.sync_all().at(&draft)?;
+        disk::flush(&to).at(&draft)?;
         drop(to);
         let entry = Entry {
             sha256,
@@ -151,7 +151,7 @@ impl Store {
             return Err(CrewError::Damaged(entry.sha256.clone()));
         }
         if lasting {
-            out.sync_all().at(to)?;
+            disk::flush(&out).at(to)?;
         }
         drop(out);
         disk::set_program(to, entry.program).at(to)

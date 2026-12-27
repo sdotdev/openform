@@ -1,6 +1,6 @@
 //! What went wrong in the lead's review of the driver, each as a test.
 
-use openform_contracts::kinds::{ChangedBy, MessagePublic};
+use openform_contracts::kinds::{ChangedBy, Discipline, MessagePublic};
 use openform_contracts::run::Money;
 
 use super::super::bench::{usd, with_key};
@@ -315,7 +315,8 @@ fn a_task_that_is_refused_again_and_again_rests() {
         stage.end(&attempt);
         let ended = stage.now;
         while stage.programs.is_empty() {
-            stage.now += 1;
+            // Fine enough to tell the minutes apart.
+            stage.now += 10;
             stage.tick();
             assert!(stage.now - ended <= 3700, "it never went on");
         }
@@ -913,4 +914,79 @@ fn what_is_set_aside_never_passes_the_limit() {
             }
         }
     }
+}
+
+const MB: u64 = 1024 * 1024;
+
+#[test]
+fn a_new_agent_waits_while_the_computer_is_short_of_memory() {
+    let bench = Bench::new();
+    bench.approve(vec![on_plan("opencode")]);
+    let mut stage = Stage::new(bench);
+    // Little is left, and yet one can work.
+    stage.drive.memory_free(Some(700 * MB));
+    stage.tick();
+    assert_eq!(stage.working(), ["a"]);
+    let why = stage
+        .bench
+        .history
+        .events()
+        .iter()
+        .rev()
+        .find_map(|e| match e.known() {
+            Some(Body::TaskChanged(t)) => t.reason.clone(),
+            _ => None,
+        })
+        .unwrap();
+    assert!(why.contains("opencode takes about 600 MB"), "{why}");
+    assert!(why.contains("has 700 MB free"), "{why}");
+    let told = |stage: &Stage| {
+        let waits = |b: &Body| matches!(b, Body::TaskChanged(t) if t.reason.as_ref().is_some_and(|r| r.contains("waits for memory")));
+        stage.bench.history.count(|_, body| waits(body))
+    };
+    assert_eq!(told(&stage), 2);
+
+    // The first one has not grown yet, so what it will take is not free.
+    stage.open("a");
+    stage.drive.memory_free(Some(2_000 * MB));
+    pass(&mut stage, 1);
+    assert_eq!(stage.working(), ["a"]);
+    // By now it has, and there is room for one more, but not for two.
+    stage.now += 60;
+    stage.tick();
+    assert_eq!(stage.working(), ["a", "b"]);
+    assert_eq!(stage.bench.state("c"), TaskState::Queued);
+    // They are told once, and not in every step.
+    pass(&mut stage, 3);
+    assert_eq!(told(&stage), 2);
+
+    stage.now += 60;
+    stage.drive.memory_free(Some(9_000 * MB));
+    stage.tick();
+    assert_eq!(stage.working(), ["a", "b", "c"]);
+    stage.quiet();
+}
+
+#[test]
+fn an_agent_that_takes_less_passes_one_that_does_not_fit() {
+    let mut bench = Bench::new();
+    let (large, small) = (on_plan("opencode"), on_plan("codex"));
+    let rule = |work, model| crate::Rule {
+        work,
+        models: vec![model],
+    };
+    let rules = vec![rule(None, large), rule(Some(Discipline::Firmware), small)];
+    let Bench { crew, project, .. } = &bench;
+    crew.approve(project, &crate::Approved(rules), &ChangedBy::User)
+        .unwrap();
+    bench.set_task("c", |t| t.discipline = Some(Discipline::Firmware));
+    let mut stage = Stage::new(bench);
+    stage.drive.memory_free(Some(1_900 * MB));
+    stage.tick();
+    assert_eq!(stage.working(), ["a", "c"]);
+    // When nobody can tell how much is free, nobody waits.
+    stage.drive.memory_free(None);
+    stage.tick();
+    assert_eq!(stage.working(), ["a", "b", "c"]);
+    stage.quiet();
 }
