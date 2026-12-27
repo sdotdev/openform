@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::id::PartId;
+use crate::project::Notice;
 use crate::record::Revision;
 use crate::run::Money;
 
@@ -117,12 +118,17 @@ pub enum Tax {
     Unknown,
 }
 
-/// An agent's offer is a proposal: it counts only once the user takes it.
+/// Any but the user's own is a proposal: it counts only once the user takes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "who", rename_all = "snake_case")]
 pub enum BroughtBy {
     User,
-    Agent { name: String },
+    Agent {
+        name: String,
+    },
+    /// It was written into the file while an agent worked in the project. Nobody can
+    /// tell whether the agent wrote it or the user.
+    Outside,
 }
 
 /// The list and what openform makes of it.
@@ -136,6 +142,10 @@ pub struct Buying {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<Revision>,
     pub tally: Tally,
+    /// What the user should be told. Each thing is given once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Notice>>", optional)]
+    pub notices: Vec<Notice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

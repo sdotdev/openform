@@ -18,7 +18,7 @@ use crate::folder::tests::copy;
 // Helpers --------------------------------------------------------------------
 
 /// openform's own folder. Nothing in the project is called that.
-fn own(root: &Path) -> PathBuf {
+pub fn own(root: &Path) -> PathBuf {
     root.join("own")
 }
 
@@ -27,7 +27,7 @@ pub fn opened(root: &Path) -> Result<ProjectStore, ProjectError> {
 }
 
 /// The copy from before the agent began.
-fn log(root: &Path) -> PathBuf {
+pub fn log(root: &Path) -> PathBuf {
     let all = fs::read_dir(own(root).join("watched")).unwrap();
     let mut paths = all.map(|entry| entry.unwrap().path());
     let is_it = |path: &PathBuf| path.extension().is_some_and(|e| e == "log");
@@ -43,7 +43,7 @@ fn session() -> SessionId {
     id("claude")
 }
 
-fn begun() -> (TempDir, ProjectStore) {
+pub fn begun() -> (TempDir, ProjectStore) {
     let dir = fixture();
     let mut store = opened(dir.path()).unwrap();
     store.watch().unwrap();
@@ -861,6 +861,67 @@ fn another_window_goes_on_watching_while_agents_of_the_first_work() {
     first.no_agents_left();
     second.last_look().unwrap();
     assert!(!second.is_watched());
+}
+
+/// The lock was removed, another window had the project for a while, and closed.
+#[test]
+fn what_the_user_saved_in_another_window_is_not_judged() {
+    for opens_again in [false, true] {
+        let (dir, mut first) = begun();
+        save_brief(&mut first, "First").unwrap();
+        fs::remove_file(dir.path().join(".openform/lock")).unwrap();
+        let mut second = opened(dir.path()).unwrap();
+        save_brief(&mut second, "Second").unwrap();
+        drop(second);
+        if opens_again {
+            // As openform does before it opens the folder afresh.
+            first.watch_anew().unwrap();
+            first.let_go();
+            let again = opened(dir.path()).unwrap();
+            assert_eq!(again.project().brief, "Second");
+            drop(again);
+            first.hold_again();
+        }
+        let outside = first.catch_up(true).unwrap();
+        assert_eq!(outside.len(), 1, "{outside:?}");
+        assert_eq!(first.project().brief, "Second", "{opens_again}");
+        assert_eq!(aside(&first), []);
+        // It still watches, and its notes fit behind those of the other one.
+        fs::write(dir.path().join("brief.md"), "Easier").unwrap();
+        first.read(&[]).unwrap();
+        save_brief(&mut first, "Third").unwrap();
+        fs::write(dir.path().join("brief.md"), "Easier still").unwrap();
+        drop(first);
+        let mut last = opened(dir.path()).unwrap();
+        assert_eq!(last.project().brief, "Third");
+        assert_eq!(aside(&last).len(), 2);
+        last.last_look().unwrap();
+        assert!(!last.is_watched());
+    }
+}
+
+#[test]
+fn a_window_that_has_the_project_again_still_has_its_agents() {
+    let (dir, mut first) = begun();
+    let lock = dir.path().join(".openform/lock");
+    fs::remove_file(&lock).unwrap();
+    first.read(&[]).unwrap();
+    fs::remove_file(&lock).unwrap();
+    let mut second = opened(dir.path()).unwrap();
+    second.last_look().unwrap();
+    assert!(second.is_watched());
+}
+
+#[test]
+fn a_removal_is_not_dropped_when_the_record_is_there_again() {
+    let (dir, mut store) = begun();
+    let goal = dir.path().join("requirements/r1.json");
+    fs::remove_file(&goal).unwrap();
+    store.read(&[]).unwrap();
+    let id = one(&store).id;
+    let taken = store.take_set_aside(&id, None, &ChangedBy::User);
+    assert!(matches!(&taken, Err(ProjectError::Conflict(all)) if all[0].now.is_some()));
+    assert_eq!(aside(&store).len(), 1);
 }
 
 /// The folder was moved, and a link was left in its place.
