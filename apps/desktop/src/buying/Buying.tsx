@@ -220,7 +220,7 @@ function host(link: string) {
   }
 }
 
-function Link({ to, offer }: { to: string; offer: string }) {
+function Link({ to, offer, read }: { to: string; offer: string; read: () => Promise<void> }) {
   const [said, setSaid] = useState("");
   const id = useProject().opened.project.manifest.id;
   const shop = host(to);
@@ -233,7 +233,11 @@ function Link({ to, offer }: { to: string; offer: string }) {
           size="sm"
           onClick={() => {
             setSaid("");
-            openOffer(id, offer).catch((why) => setSaid(String(why)));
+            openOffer(id, offer, to).catch(async (why) => {
+              // The list may have changed under the screen, so show what it holds now.
+              await read();
+              setSaid(String(why));
+            });
           }}
         >
           Open {shop}
@@ -282,6 +286,7 @@ function Line({
   added,
   save,
   locked,
+  read,
 }: {
   line: TallyLine;
   item: BuyingItem | undefined;
@@ -293,6 +298,7 @@ function Line({
   added: (id: string) => void;
   save: Save;
   locked: boolean;
+  read: () => Promise<void>;
 }) {
   const key = line.part ?? line.item ?? "";
   const [filament, setFilament] = useKept(`buy:filament:${key}`, "");
@@ -353,7 +359,7 @@ function Line({
             </p>
             {o.differs && <p>Only similar: {o.differs}</p>}
             {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
-            <Link to={o.link} offer={o.id} />
+            <Link to={o.link} offer={o.id} read={read} />
             <div className="flex flex-wrap gap-2">
               {item.chosen === o.id ? (
                 <Button
@@ -527,6 +533,7 @@ export function Buying() {
               <ul className="divide-y">
                 {found.tally.lines.map((line) => (
                   <Line
+                    read={read}
                     key={line.item ?? line.part}
                     line={line}
                     item={list.items.find((i) => i.id === line.item)}
