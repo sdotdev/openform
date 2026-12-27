@@ -15,6 +15,10 @@
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@openform/contracts": "workspace:*",
+    "@openform/materials": "workspace:*",
+    "manifold-3d": "4.0.0",
     "replicad": "1.2.2",
     "replicad-opencascadejs": "1.2.1"
   },

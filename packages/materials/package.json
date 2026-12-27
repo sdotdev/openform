@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./contact": "./src/contact.ts",
-    "./print": "./src/print.ts"
+    "./print": "./src/print.ts",
+    "./solid": "./src/solid.ts"
   },
   "scripts": {
     "slicer": "node tools/slicer.mjs",

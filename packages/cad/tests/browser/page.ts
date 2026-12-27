@@ -17,5 +17,13 @@ Object.assign(window, {
       engine_mb: client.engine_mb,
     };
   },
+  async make(address: string) {
+    const bytes = new Uint8Array(await (await fetch(address)).arrayBuffer());
+    const { contact, view } = await client.run({ job: "make", bytes, date: "2026-12-31" });
+    return {
+      pieces: contact.state === "known" ? contact.pieces.length : contact.reason,
+      corners: view.positions.length,
+    };
+  },
   held: () => client.engine_mb,
 });
