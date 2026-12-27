@@ -15,7 +15,8 @@ output in `results/`. Nothing is retried: a test that passes on a second try is 
 
 `running.mjs` quits and restarts the app inside a test: `closeAndRestart` closes the
 window as a person would, `killAndRestart` ends it as a crash would. On macOS the web
-view's own storage cannot be moved, so it is shared between runs.
+view's storage cannot be moved into the profile. The test build has a store of its
+own, apart from the installed app's, shared between runs. That needs macOS 14.
 
 ## Screens
 

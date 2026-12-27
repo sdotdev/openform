@@ -36,7 +36,7 @@ function environment(profile, port) {
     XDG_DATA_HOME: web,
     XDG_CONFIG_HOME: web,
     XDG_CACHE_HOME: web,
-    // macOS keeps this by app, and has no switch for it.
+    // macOS has no switch for this; run.mjs gives the test build its own store.
     WEBVIEW2_USER_DATA_FOLDER: web,
   };
 }
