@@ -113,6 +113,7 @@ export function View3d() {
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const clashes = (state.frame?.touches ?? []).filter((t) => t.now).map((t) => t.pieces.map(name).join(" touches "));
 
+  const unsure = new Set(state.frame?.contact_unsure);
   const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
 
   return (
@@ -194,12 +195,13 @@ export function View3d() {
             <span>{i.name}</span>
             <span className="text-muted-foreground">
               {!shapes[i.part_id]
-                ? "no 3D shape yet"
+                ? (state.unread[i.part_id] ?? "no 3D shape yet")
                 : i.place.state !== "known"
                   ? "not placed yet"
                   : failed || lost
                     ? "placed"
                     : "drawn"}
+              {unsure.has(i.id) && ", contact not checked"}
             </span>
           </li>
         ))}
