@@ -1,0 +1,87 @@
+{
+  "id": "arm",
+  "name": "Arm",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla-spool",
+    "process": {
+      "process": "printed",
+      "settings": {
+        "layer_mm": 0.2,
+        "line_mm": 0.4,
+        "walls": 3,
+        "top_layers": 4,
+        "bottom_layers": 4,
+        "infill": 0.15,
+        "supports": false
+      }
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 5760.0,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-24"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          0.0,
+          3.0,
+          0.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-24"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          86400.0,
+          3141120.0,
+          3089280.0
+        ],
+        "products": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-24"
+        }
+      }
+    },
+    "masses": [
+      {
+        "mass": {
+          "state": "known",
+          "number": 0.0046,
+          "unit": "kg",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "sliced",
+            "source": "Example slicer",
+            "date": "2026-12-24"
+          }
+        },
+        "made_for": "4434eee74964793ae5aeb6c07d4f8327"
+      }
+    ]
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

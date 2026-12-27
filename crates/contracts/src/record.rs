@@ -5,11 +5,19 @@
 //! with the revision it started from.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
 use ts_rs::TS;
 
-use crate::id::{MaterialId, PartId, RequirementId, TaskId};
-use crate::material::Material;
+use crate::artifact::Artifact;
+use crate::assembly::{Instance, Joint, Wire};
+use crate::id::{
+    ArtifactId, FrictionId, InstanceId, JointId, MaterialId, PartId, RequirementId, SimulationId,
+    TaskId, WireId,
+};
+use crate::kinds::Point;
+use crate::material::{FrictionPair, Material};
 use crate::project::{Part, Requirement, Task};
+use crate::simulation::Simulation;
 
 /// The contents of a record, as a short fingerprint. Two records with the same
 /// contents have the same revision, whoever wrote them.
@@ -26,10 +34,18 @@ pub enum ProjectRecord {
     Name(String),
     /// Markdown.
     Brief(String),
+    /// See `Manifest::up`.
+    Up(Point),
     Part(Part),
     Material(Material),
     Requirement(Requirement),
     Task(Task),
+    Instance(Instance),
+    Joint(Joint),
+    Wire(Wire),
+    Friction(FrictionPair),
+    Simulation(Simulation),
+    Artifact(Artifact),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -37,10 +53,17 @@ pub enum ProjectRecord {
 pub enum RecordRef {
     Name,
     Brief,
+    Up,
     Part(PartId),
     Material(MaterialId),
     Requirement(RequirementId),
     Task(TaskId),
+    Instance(InstanceId),
+    Joint(JointId),
+    Wire(WireId),
+    Friction(FrictionId),
+    Simulation(SimulationId),
+    Artifact(ArtifactId),
 }
 
 impl ProjectRecord {
@@ -48,10 +71,17 @@ impl ProjectRecord {
         match self {
             Self::Name(_) => RecordRef::Name,
             Self::Brief(_) => RecordRef::Brief,
+            Self::Up(_) => RecordRef::Up,
             Self::Part(x) => RecordRef::Part(x.id.clone()),
             Self::Material(x) => RecordRef::Material(x.id.clone()),
             Self::Requirement(x) => RecordRef::Requirement(x.id.clone()),
             Self::Task(x) => RecordRef::Task(x.id.clone()),
+            Self::Instance(x) => RecordRef::Instance(x.id.clone()),
+            Self::Joint(x) => RecordRef::Joint(x.id.clone()),
+            Self::Wire(x) => RecordRef::Wire(x.id.clone()),
+            Self::Friction(x) => RecordRef::Friction(x.id.clone()),
+            Self::Simulation(x) => RecordRef::Simulation(x.id.clone()),
+            Self::Artifact(x) => RecordRef::Artifact(x.id.clone()),
         }
     }
 }
@@ -114,4 +144,73 @@ pub struct Conflict {
     /// What is there now. Absent when it was removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<Box<CurrentRecord>>,
+}
+
+/// A field that a result can be made from. The name is the one in the file.
+///
+/// Only fields that say something about the product are here. A name is not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordField {
+    Count,
+    Mass,
+    Pins,
+    JoinedPins,
+    Actuator,
+    SharedLimits,
+    Settings,
+    Surface,
+    TwinModel,
+    PartId,
+    Place,
+    Held,
+    Parent,
+    Child,
+    Moves,
+    DrivenBy,
+    From,
+    To,
+    Properties,
+}
+
+impl RecordField {
+    /// As it is written in the file.
+    pub fn name(self) -> String {
+        match serde_json::to_value(self) {
+            Ok(Json::String(name)) => name,
+            _ => String::new(),
+        }
+    }
+}
+
+impl RecordRef {
+    /// The fields of this record that a result can name as its source.
+    pub fn fields(&self) -> &'static [RecordField] {
+        use RecordField as F;
+        match self {
+            Self::Part(_) => &[
+                F::Count,
+                F::Mass,
+                F::Pins,
+                F::JoinedPins,
+                F::Actuator,
+                F::SharedLimits,
+                F::Settings,
+                F::Surface,
+                F::TwinModel,
+            ],
+            Self::Instance(_) => &[F::PartId, F::Place, F::Held],
+            Self::Joint(_) => &[F::Parent, F::Child, F::Moves, F::DrivenBy],
+            Self::Wire(_) => &[F::From, F::To],
+            Self::Material(_) => &[F::Properties],
+            Self::Name
+            | Self::Brief
+            | Self::Requirement(_)
+            | Self::Task(_)
+            | Self::Friction(_)
+            | Self::Simulation(_)
+            | Self::Up
+            | Self::Artifact(_) => &[],
+        }
+    }
 }

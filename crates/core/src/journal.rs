@@ -180,6 +180,15 @@ fn incoming(root: &Path, n: usize, write: &Write) -> Result<Option<Vec<u8>>, Pro
     }
 }
 
+fn lost(n: usize, file: &str) -> ProjectError {
+    ProjectError::damaged(
+        staged(n),
+        format!(
+            "it held the new {file}, and is gone. To go on with the files as they are, delete {FOLDER}"
+        ),
+    )
+}
+
 /// Whether the plan's new file is neither beside the plan nor in place. `now` is
 /// what the file holds.
 ///
@@ -221,12 +230,7 @@ pub fn finish(root: &Path, plan: &Plan, kept: &mut Vec<KeptAside>) -> Result<(),
         if incoming(root, n, write)?.is_none() {
             // Moved already, by the save that was cut short or by this one.
             if is_lost(write, read_file(root, file)?.as_ref()) {
-                return Err(ProjectError::damaged(
-                    staged(n),
-                    format!(
-                        "it held the new {file}, and is gone. To go on with the files as they are, delete {FOLDER}"
-                    ),
-                ));
+                return Err(lost(n, file));
             }
             continue;
         }
@@ -299,10 +303,7 @@ pub fn overlay(root: &Path, plan: &Plan, files: &mut Files) -> Result<(), Projec
             }
             // It was moved into place after the old one was read. Read again.
             None if is_lost(write, files.get(&write.file)) => {
-                return Err(ProjectError::damaged(
-                    staged(n),
-                    format!("it held the new {}, and is gone", write.file),
-                ));
+                return Err(lost(n, &write.file));
             }
             None => {}
         }
