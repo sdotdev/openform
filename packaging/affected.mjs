@@ -20,6 +20,9 @@ const browser = [
   /^apps\/desktop\/(index\.html|package\.json|playwright\.config\.ts|vite\.config\.ts|tsconfig\.json)$/,
   /^packages\//,
   /^crates\/contracts\//,
+  // Read from outside: the content policy the tests are served with, and the firmware they run.
+  /^apps\/desktop\/src-tauri\/tauri\.conf\.json$/,
+  /^tests\/fixtures\/projects\/v2\/firmware\//,
   /^(pnpm-lock\.yaml|tsconfig\.base\.json)$/,
   /^\.github\/workflows\/check\.yml$/,
 ];

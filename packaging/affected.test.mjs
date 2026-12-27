@@ -37,3 +37,9 @@ test("Rust, lockfiles, fixtures and workflows run everything", () => {
 test("a path nobody listed counts as affecting everything", () => {
   assert.deepEqual(affected(["something/new.txt"]), { packages: false, screen: false, code: true, rust: true });
 });
+
+test("the browser tests also run for what they read from outside the screen", () => {
+  for (const file of ["apps/desktop/src-tauri/tauri.conf.json", "tests/fixtures/projects/v2/firmware/arm.hex"]) {
+    assert.equal(affected([file]).screen, true, file);
+  }
+});
