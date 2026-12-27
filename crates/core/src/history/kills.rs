@@ -252,6 +252,10 @@ fn random(below: u64) -> u64 {
     u64::from_str_radix(&mark[..15], 16).unwrap() % below
 }
 
+fn up_to(wait: Duration) -> Duration {
+    Duration::from_micros(random(1 + wait.as_micros() as u64))
+}
+
 fn fixture(to: &Path) {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v1");
     for list in ["", "parts", "materials", "requirements", "tasks"] {
@@ -281,8 +285,9 @@ fn old_project(root: &Path) -> PathBuf {
 enum When {
     /// This long after it was started.
     Starting(Duration),
-    /// This long after it began to work. Some machines need seconds to get there.
-    Working(Duration),
+    /// Once this many events are confirmed, and a moment later. Counting suits a
+    /// slow disk as well as a fast one.
+    Working(u64),
 }
 
 /// Starts the process, ends it after a while, and takes in what it said. Gives
@@ -306,7 +311,8 @@ fn kill(when: When, root: &Path, confirmed: &mut Confirmed, tally: &mut Tally) -
             let mut said = String::new();
             let mut line = 0;
             while out.read_line(&mut said).unwrap() > 0 {
-                if said[line..].contains("~interrupted ") {
+                let line_said = &said[line..];
+                if line_said.contains("~interrupted ") || line_said.contains("~event ") {
                     let _ = tell_ready.send(begun.elapsed());
                 }
                 line = said.len();
@@ -318,9 +324,18 @@ fn kill(when: When, root: &Path, confirmed: &mut Confirmed, tally: &mut Tally) -
                 thread::sleep(wait);
                 None
             }
-            When::Working(wait) => {
-                let took = ready.recv_timeout(Duration::from_secs(60)).ok();
-                thread::sleep(wait);
+            When::Working(events) => {
+                let next = || ready.recv_timeout(Duration::from_secs(60)).ok();
+                let took = next();
+                let mut last = took;
+                for _ in 0..events {
+                    last = next();
+                }
+                // Somewhere on the way to the one after.
+                if let (Some(took), Some(last)) = (took, last) {
+                    let each = (last - took) / u32::try_from(events.max(1)).unwrap();
+                    thread::sleep(up_to(each.max(Duration::from_millis(1))));
+                }
                 took
             }
         };
@@ -526,12 +541,10 @@ fn nothing_confirmed_is_lost_when_the_process_is_killed() {
                     });
                     old_project(dir.path());
                     // Most end in the middle of the work, and some while it starts.
-                    let up_to =
-                        |wait: Duration| Duration::from_micros(random(wait.as_micros() as u64));
                     let when = if random(3) == 0 {
                         When::Starting(up_to(to_start))
                     } else {
-                        When::Working(up_to(Duration::from_millis(400)))
+                        When::Working(random(80))
                     };
                     if let Some(took) = kill(when, dir.path(), confirmed, &mut tally) {
                         to_start = took;

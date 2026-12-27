@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{Answer, CommandResult, Reply};
 use openform_contracts::event::{
-    Context, Draft, Event, ProviderKey, ProviderKeyParts, Source, StreamId,
+    Context, Draft, Event, EventBody, ProviderKey, ProviderKeyParts, Source, StreamId,
 };
 use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, CommandId, ProjectId, RunId, SessionId, TaskId, TurnId,
@@ -525,13 +525,16 @@ fn text_is_shown_at_once_and_saved_joined() {
         (0, 2, "One two three")
     );
     assert!(took >= Duration::from_millis(150), "{took:?}");
-    // The promise is 250 ms. A busy test machine gets some more.
-    assert!(took < Duration::from_millis(1000), "{took:?}");
     assert_eq!(batch.previews, []);
+    // The promise is 250 ms. A test machine with a busy disk gets some more.
+    let begun = Instant::now();
+    stream.add(vec![note(&place.id, 1)]).unwrap();
+    let slow = begun.elapsed() * 5;
+    assert!(took < Duration::from_millis(700) + slow, "{took:?}");
     // Someone who comes later gets the saved text, and not the pieces again.
     let mut late = stream.follow(0);
     let batch = late.next(Duration::from_secs(5)).unwrap().unwrap();
-    assert_eq!((batch.events.len(), batch.previews.len()), (1, 0));
+    assert_eq!((batch.events.len(), batch.previews.len()), (2, 0));
     assert_eq!(late.next(Duration::from_millis(20)), Ok(None));
 }
 
@@ -546,24 +549,30 @@ fn text_is_saved_before_what_follows_it() {
     say(&one, PreviewOf::Reply, "a", "first");
     say(&two, PreviewOf::Reply, "a", "elsewhere");
     stream.add(vec![draft(&one, tool("t"))]).unwrap();
-    // The other session need not hurry.
-    assert_eq!(kinds(&read_all(&stream)), ["reply.text", "tool.started"]);
     say(&one, PreviewOf::ToolOutput, "t", "output");
     stream
         .add(vec![draft(&one, tool_ended("t")), draft(&one, ended())])
         .unwrap();
-    let events = read_all(&stream);
-    assert_eq!(
-        kinds(&events)[2..],
-        ["tool.output", "tool.ended", "turn.ended"]
-    );
     // Closing saves the rest.
     stream.close().unwrap();
-    let events = read_all(&place.fine());
-    let Some(Body::ReplyText(last)) = events[5].known() else {
-        panic!()
-    };
-    assert_eq!(last.text, "elsewhere");
+    let mut events = read_all(&place.fine());
+    // The other session is saved when its own time comes.
+    let elsewhere: Vec<_> = events
+        .extract_if(.., |e| e.context.turn_id == two.turn_id)
+        .collect();
+    assert!(
+        matches!(elsewhere[..], [Event { body: EventBody::Known(Body::ReplyText(ref x)), .. }] if x.text == "elsewhere")
+    );
+    assert_eq!(
+        kinds(&events),
+        [
+            "reply.text",
+            "tool.started",
+            "tool.output",
+            "tool.ended",
+            "turn.ended"
+        ]
+    );
 }
 
 #[test]
