@@ -77,9 +77,14 @@ export function View3d() {
       ),
     );
     let touched = "";
+    let last = 0;
     const place = () => {
       const { frame, pace } = store.getState();
-      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), frame === undefined);
+      // Time going back is a reset, so the paths of the run before are dropped.
+      const seconds = frame?.seconds ?? 0;
+      const again = !frame || seconds < last;
+      last = seconds;
+      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");

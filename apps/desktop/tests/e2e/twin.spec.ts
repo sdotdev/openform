@@ -150,6 +150,30 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.locator("#panel-view3d").getByText(/ touches /)).toHaveCount(0);
 });
 
+test("Reset clears the paths the pieces took", async ({ page }) => {
+  await open(page, { firmware: true, shapes: true });
+  await tab(page, "Run");
+  await tab(page, "3D");
+  const points = () => page.locator("canvas").getAttribute("data-path").then(Number);
+  await page.getByLabel("Speed").selectOption("4");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s");
+  expect(await points()).toBeGreaterThan(2);
+  // Paused mid-run or finished, the reset frame is at time zero: one point for each piece.
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect.poll(points).toBe(2);
+  // Part way through, the worker is still there and answers with time zero.
+  await page.getByLabel("Step length").selectOption("1");
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.getByTestId("time")).toContainText("Simulated time 1.00");
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.getByTestId("time")).toContainText("Simulated time 2.00");
+  expect(await points()).toBeGreaterThan(2);
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByTestId("time")).toContainText("Simulated time 0.00");
+  await expect.poll(points).toBe(2);
+});
+
 test("a run starts, pauses, steps, resets and changes speed by keyboard", async ({ page }) => {
   const problems = await open(page, { firmware: true, shapes: true });
   await tab(page, "Run");

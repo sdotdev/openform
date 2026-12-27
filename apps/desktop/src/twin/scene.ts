@@ -337,6 +337,7 @@ export class View {
       this.#awake.drawn(time, this.#moving);
       // For tests and measuring: how many drawings there have been.
       const canvas = this.#renderer.domElement;
+      canvas.dataset.path = String([...this.#trails.values()].reduce((n, t) => n + t.points.length, 0));
       canvas.dataset.drawn = String(Number(canvas.dataset.drawn ?? 0) + 1);
     });
   }
