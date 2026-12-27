@@ -366,12 +366,24 @@ describe("another size of a part", () => {
   });
 
   it("sees a part grow into one that it is joined to, and not one that was in it before", () => {
-    // The base's top is at y 10, and the lid's place at y 60.
-    const legs = (down: number): Shapes[string] => [...LID(140), ...b.box(4, 100 + down, 4, [0, 0, 0])];
+    // The base's top is at y 10, and the lid's place at y 60. The arm is 8 mm to each side, so it passes the leg.
+    const legs = (down: number): Shapes[string] => [...LID(140), ...b.box(4, 100 + down, 4, [0, 0, 15])];
     expect(lookAtSize(from, sized(legs(0))).inside).toBe(false);
     expect(lookAtSize(from, sized(legs(4))).inside).toBe(true);
     const joined = search(desk(legs(4)), ["arm", "lid"]);
     expect(lookAtSize(joined, sized(legs(4))).inside).toBe(false);
     expect(lookAtSize(joined, sized(legs(8))).inside).toBe(true);
+  });
+
+  it("sees it also when they only meet while the joint between them moves", () => {
+    // The servo's top is 20 mm under the line that the arm turns about. What sticks out
+    // behind that line lies flat at first, and points down once the arm is up.
+    const shapes = { ...ARM, lid: LID(20), servo: b.box(20, 8, 20) };
+    const above = search(desk(LID(20), { shapes, closeness: exact(shapes) }), ["arm", "lid"]);
+    const tail = (mm: number) => sized(b.box(20 + mm, 12, 16, [-30 - mm / 2, 0, 0]), "arm");
+    expect(lookAtSize(above, tail(15))).toEqual({ enough: true, inside: false });
+    expect(lookAtSize(above, tail(30))).toEqual({ enough: true, inside: true });
+    // No run sees that, because it does not look at pieces that meet at a joint.
+    expect(trySize(above, tail(30)).tried.clashes.map((c) => c.pieces)).not.toContainEqual(["arm", "shoulder"]);
   });
 });

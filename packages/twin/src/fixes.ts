@@ -59,7 +59,7 @@ export interface Resized {
 export interface Fit {
   /** The two stay far enough apart wherever they were in the run. */
   enough: boolean;
-  /** The part would sit further in another piece than it does now. */
+  /** The part would sit further in another piece than it does now. Only looked at when the size is enough. */
   inside: boolean;
 }
 
@@ -101,6 +101,8 @@ export interface Search {
   /** Nothing when the two do not touch. */
   clash: Clash | undefined;
   moments: Moment[];
+  /** Every position that each joint had. */
+  reached: Map<JointId, Set<number>>;
 }
 
 const partOf = (project: Project, id: InstanceId) => project.instances.find((i) => i.id === id)?.part_id ?? "";
@@ -118,8 +120,10 @@ export function search(setup: Setup, pieces: readonly [InstanceId, InstanceId]):
   const clash = before.clashes.find((c) => samePieces(c.pieces, pieces));
   // Pieces that block each other never get to where the fix has to work.
   const free: Setup = { ...setup, simulation: { ...simulation, contact: "is_reported" } };
-  const moments = !clash ? [] : (seen ?? path(free, new Twin(free), pieces));
-  return { setup, pieces, before, clash, moments };
+  const { moments, reached } = !clash
+    ? { moments: [], reached: new Map() }
+    : (seen ?? path(free, new Twin(free), pieces));
+  return { setup, pieces, before, clash, moments, reached };
 }
 
 /** Tries a change in a run of its own. */
@@ -212,7 +216,8 @@ const withSize = (setup: Setup, { part, solids, closeness }: Resized): Setup => 
 };
 
 /** Looks at another size without a run, which is quick. Only `trySize` says whether it is a fix. */
-export function lookAtSize({ setup, pieces, moments }: Search, resized: Resized): Fit {
+export function lookAtSize(from: Search, resized: Resized): Fit {
+  const { setup, pieces, moments } = from;
   const now = withSize(setup, resized);
   const [a, b] = pieces.map((id) => partOf(now.project, id)).map((part) => outlineOf(part, now.shapes?.[part])) as [
     Outline,
@@ -225,20 +230,31 @@ export function lookAtSize({ setup, pieces, moments }: Search, resized: Resized)
     if (quick.distance > 0 && quick.free >= room) return true;
     return measure(a, moment.a, b, moment.b, last, true).distance >= room - NOISE;
   });
-  return { enough, inside: growsInto(setup, now, resized.part.id) };
+  return { enough, inside: enough && growsInto(from, now, resized.part.id) };
 }
 
-/** Whether a part with another shape sits further in a piece than before. A run does not look at pieces that are joined. */
-function growsInto(setup: Setup, now: Setup, part: PartId): boolean {
-  const { instances } = setup.project;
+/**
+ * Whether a part with another shape sits further in a piece than before. A run
+ * does not look at pieces that are joined, so those are looked at in every
+ * position that their joint had in it. All others are looked at as they start.
+ */
+function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
+  const { instances, joints } = setup.project;
   const mechanism = new Mechanism(setup.project, setup.simulation.start, new Set());
-  const gap = (from: Setup, a: InstanceId, b: InstanceId) => {
-    const [one, two] = [a, b].map((id) => ({
-      at: mechanism.pose(id),
-      is: outlineOf(partOf(from.project, id), from.shapes?.[partOf(from.project, id)]),
-    }));
-    if (!one?.at || !two?.at || !one.is.bodies.length || !two.is.bodies.length) return undefined;
-    return measure(one.is, one.at, two.is, two.at, undefined, true).distance;
+  const outlines = (from: Setup) =>
+    new Map(instances.map((i) => [i.id, outlineOf(i.part_id, from.shapes?.[i.part_id])]));
+  const [old, made] = [outlines(setup), outlines(now)];
+  const deeper = (a: InstanceId, b: InstanceId) => {
+    const at = [mechanism.pose(a), mechanism.pose(b)] as const;
+    const gap = (from: Map<InstanceId, Outline>, exact: boolean) => {
+      const [one, two] = [from.get(a), from.get(b)];
+      if (!at[0] || !at[1] || !one?.bodies.length || !two?.bodies.length) return undefined;
+      return measure(one, at[0], two, at[1], undefined, exact).distance;
+    };
+    // The quick look is enough where they are apart.
+    if ((gap(made, false) ?? 1) > 0) return false;
+    const after = gap(made, true) ?? 0;
+    return after < -PRESSED && after < (gap(old, true) ?? 0) - PRESSED;
   };
   return instances.some(
     (mine, n) =>
@@ -246,9 +262,19 @@ function growsInto(setup: Setup, now: Setup, part: PartId): boolean {
       instances.some((other, m) => {
         // Two of the same part are looked at once.
         if (n === m || (other.part_id === part && m < n)) return false;
-        const after = gap(now, mine.id, other.id);
-        if (after === undefined || after >= -PRESSED) return false;
-        return after < (gap(setup, mine.id, other.id) ?? 0) - PRESSED;
+        const joint = joints.find(
+          ({ parent, child }) =>
+            (parent === mine.id && child === other.id) || (parent === other.id && child === mine.id),
+        );
+        const places = joint && reached.get(joint.id);
+        if (!places) return deeper(mine.id, other.id);
+        const start = mechanism.position(joint.id);
+        const found = [...places].some((position) => {
+          mechanism.move(joint.id, position);
+          return deeper(mine.id, other.id);
+        });
+        mechanism.move(joint.id, start);
+        return found;
       }),
   );
 }
@@ -294,12 +320,14 @@ function found(setup: Setup, twin: Twin) {
   return { clashes: clashes(setup.project, frame), problems: frame.problems, unsure: frame.contact_unsure };
 }
 
-/** Runs a twin to its end, and gives every place where the two pieces stood to each other. */
-function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [InstanceId, InstanceId]): Moment[] {
+/** Runs a twin to its end, and gives every place where the two pieces stood to each other, and every position of each joint. */
+function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [InstanceId, InstanceId]) {
   const mechanism = new Mechanism(project, simulation.start, new Set());
   const joints = [...mechanism.joints].map(({ id }) => id);
   const moments = new Map<string, Moment>();
+  const reached = new Map(joints.map((id) => [id, new Set<number>()]));
   const note = () => {
+    for (const id of joints) reached.get(id)?.add(Number(mechanism.position(id).toFixed(4)));
     const [one, two] = [mechanism.pose(a), mechanism.pose(b)];
     if (!one || !two) return;
     const key = [...one.at, ...one.turn, ...two.at, ...two.turn].map((n) => n.toFixed(4)).join();
@@ -322,7 +350,7 @@ function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [Inst
       note();
     }
   }
-  return [...moments.values()];
+  return { moments: [...moments.values()], reached };
 }
 
 /** Nothing moves it, so it can be put somewhere else without changing how the product moves. */
