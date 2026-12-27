@@ -1,5 +1,5 @@
 import { Button, Label, Status } from "@openform/ui";
-import { useState } from "react";
+import { useKept } from "../kept";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -11,7 +11,7 @@ const select = "h-8 rounded-lg border border-input bg-background px-2";
 export function Run() {
   const { store, state, project } = useTwin();
   const { simulation, frame, pace } = state;
-  const [step, setStep] = useState(0.1);
+  const [step, setStep] = useKept("run.step", 0.1);
   if (!simulation) {
     return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
   }

@@ -124,9 +124,20 @@ export function setStage(api: DockviewApi, stage: Stage) {
 
 export const remember = (api: DockviewApi) => api.onDidLayoutChange(() => writeLayout(stageOf(api), api.toJSON()));
 
+/** Puts every stage's panels back, and shows the one on screen in its first places. */
 export function reset(api: DockviewApi) {
-  forgetLayout(stageOf(api));
+  forgetLayout();
   arrange(api, hasOf(api), stageOf(api));
+}
+
+/** As on a first start: every layout forgotten, and the first stage shown. */
+export function startAgain(api: DockviewApi) {
+  const now = staged.get(api);
+  if (!now) return;
+  forgetLayout();
+  now.stage = "plan";
+  arrange(api, now.has, "plan");
+  for (const listener of now.listeners) listener();
 }
 
 export function show(api: DockviewApi, id: string) {

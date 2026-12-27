@@ -158,6 +158,11 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await page.getByRole("button", { name: "Review" }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
+  // The stage key says so too, and leads to the card.
+  await away();
+  await page.getByRole("button", { name: "Agents, 1 question" }).press("Enter");
+  await expect(deny(page)).toBeFocused();
+
   await away();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Session");

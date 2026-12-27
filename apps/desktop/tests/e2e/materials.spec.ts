@@ -207,3 +207,18 @@ for (const scheme of ["dark", "light"] as const) {
     await page.screenshot({ path: `test-results/materials-${scheme}.png` });
   });
 }
+
+test("what was typed is still there after going to another stage and back", async ({ page }) => {
+  await open(page);
+  await show(page);
+  await page.getByLabel("Grams shown").fill("12.5");
+  const sheet = page.getByLabel("Text copied from the datasheet");
+  await sheet.fill("Density 1.24 g/cm3");
+  await page.getByRole("button", { name: "Find figures" }).click();
+  await page.locator("#panel-materials").getByRole("checkbox").first().check();
+  for (const name of ["Brief", "Tasks"]) await tab(page, name);
+  await tab(page, "Materials");
+  await expect(page.getByLabel("Grams shown")).toHaveValue("12.5");
+  await expect(sheet).toHaveValue("Density 1.24 g/cm3");
+  await expect(page.locator("#panel-materials").getByRole("checkbox").first()).toBeChecked();
+});

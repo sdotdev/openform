@@ -13,7 +13,11 @@ const STAGE: Record<string, string> = {
 };
 
 export const stage = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Stages" }).getByRole("button", { name, exact: true }).click();
+  // The Agents key also says when a question waits.
+  page
+    .getByRole("navigation", { name: "Stages" })
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click();
 
 /** Shows a panel the way a person would: its stage first, if its tab is not there. */
 export async function tab(page: Page, name: string) {

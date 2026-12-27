@@ -28,6 +28,7 @@ export const writeLayout = (stage: string, layout: SerializedDockview) =>
 export const forgetLayout = (stage?: string) =>
   quietly(() => {
     for (const each of stage ? [stage] : ["plan", "build", "test", "agents"]) localStorage.removeItem(`${KEY}.${each}`);
+    if (!stage) localStorage.removeItem(STAGE);
   });
 
 export function readStage(): string | undefined {

@@ -1,7 +1,7 @@
 import type { Material, Property } from "@openform/contracts";
 import { credits, figureOf, find, materials } from "@openform/materials";
 import { Button, Input, Label } from "@openform/ui";
-import { useState } from "react";
+import { useKept } from "../kept";
 import { Where } from "./Where";
 import { figureText, PROPERTY } from "./words";
 
@@ -17,8 +17,8 @@ export function Library({
   readOnly: boolean;
   add: (material: Material) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const [compared, setCompared] = useState<Material[]>([]);
+  const [search, setSearch] = useKept("library.search", "");
+  const [compared, setCompared] = useKept<Material[]>("library.compared", []);
   const found = search.trim() ? find(search) : materials;
   const toggle = (material: Material) =>
     setCompared((now) => (now.includes(material) ? now.filter((m) => m !== material) : [...now, material].slice(-3)));

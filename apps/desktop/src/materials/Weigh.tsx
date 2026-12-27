@@ -2,6 +2,7 @@ import type { Part, Project, ProjectRecord } from "@openform/contracts";
 import { measuredCopy, onTheScales } from "@openform/materials";
 import { Button, Input, Label } from "@openform/ui";
 import { useState } from "react";
+import { useKept } from "../kept";
 import { today } from "./words";
 
 const select = "h-8 rounded-lg border border-input bg-background px-2";
@@ -16,12 +17,12 @@ export function Weigh({
   materials: readonly { id: string; name: string; family: string }[];
   write: (records: (now: Project) => ProjectRecord[]) => Promise<boolean>;
 }) {
-  const [partId, setPartId] = useState(parts[0]?.id ?? "");
-  const [grams, setGrams] = useState("");
-  const [step, setStep] = useState("1");
-  const [pieces, setPieces] = useState("1");
-  const [copy, setCopy] = useState(false);
-  const [moisture, setMoisture] = useState("");
+  const [partId, setPartId] = useKept("weigh.partId", parts[0]?.id ?? "");
+  const [grams, setGrams] = useKept("weigh.grams", "");
+  const [step, setStep] = useKept("weigh.step", "1");
+  const [pieces, setPieces] = useKept("weigh.pieces", "1");
+  const [copy, setCopy] = useKept("weigh.copy", false);
+  const [moisture, setMoisture] = useKept("weigh.moisture", "");
   const [problem, setProblem] = useState<string>();
   const part = parts.find((p) => p.id === partId) ?? parts[0];
   if (!part) return null;
