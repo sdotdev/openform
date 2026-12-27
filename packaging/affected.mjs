@@ -7,7 +7,12 @@ import { pathToFileURL } from "node:url";
 /** Changes that no check reads. Tests do read Markdown further down, in project fixtures. */
 const nothing = [/^docs\//, /^trials\//, /^[^/]+\.md$/, /^LICENSE$/, /^\.github\/workflows\/trial-[^/]*\.yml$/];
 /** Changes that only the screen's side reads, so the Rust tests cannot change. */
-const screen = [/^apps\/desktop\/src\//, /^apps\/desktop\/index\.html$/, /^packages\//];
+const screen = [
+  /^apps\/desktop\/(src|tests)\//,
+  /^apps\/desktop\/(index\.html|playwright\.config\.ts|vite\.config\.ts)$/,
+  /^packages\//,
+  /^\.github\/workflows\/cad-browser\.yml$/,
+];
 
 const everywhere = ["ubuntu-24.04", "windows-latest", "macos-latest"];
 /** GitHub often has no Mac for half an hour, and Rust is what differs there. Main always runs on all three. */
