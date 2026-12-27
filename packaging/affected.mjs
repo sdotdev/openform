@@ -14,11 +14,22 @@ const screen = [
   /^\.github\/workflows\/cad-browser\.yml$/,
 ];
 
+/** What the desktop's browser tests load: the screen, the packages and the contracts. */
+const browser = [
+  /^apps\/desktop\/(src|tests)\//,
+  /^apps\/desktop\/(index\.html|package\.json|playwright\.config\.ts|vite\.config\.ts|tsconfig\.json)$/,
+  /^packages\//,
+  /^crates\/contracts\//,
+  /^(pnpm-lock\.yaml|tsconfig\.base\.json)$/,
+  /^\.github\/workflows\/check\.yml$/,
+];
+
 export function affected(files) {
   const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
   return {
     // The crew package has browser tests, which are only worth their minutes here.
     packages: files.some((file) => file.startsWith("packages/") || file === "pnpm-lock.yaml"),
+    screen: files.some((file) => browser.some((pattern) => pattern.test(file))),
     code: code.length > 0,
     rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
   };
@@ -34,7 +45,7 @@ function main() {
             .split("\n")
             .filter(Boolean),
         )
-      : { packages: true, code: true, rust: true };
+      : { packages: true, screen: true, code: true, rust: true };
   const lines = Object.entries(result).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
