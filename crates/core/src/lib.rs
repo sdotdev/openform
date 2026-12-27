@@ -5,6 +5,7 @@ mod error;
 mod files;
 mod folder;
 mod handler;
+pub mod history;
 mod journal;
 pub mod mass;
 mod registry;
