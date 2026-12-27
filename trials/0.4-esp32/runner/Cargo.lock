@@ -35,6 +35,7 @@ dependencies = [
 name = "s3-twin"
 version = "0.0.0"
 dependencies = [
+ "emu-core",
  "esp-periph",
  "esp-soc",
  "esp32s3",

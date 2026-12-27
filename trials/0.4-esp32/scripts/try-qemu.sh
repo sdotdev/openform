@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compares Espressif's QEMU: which ESP32-S3 hardware it models, and what it boots.
-# Needs the system package libslirp0.
+# Needs the system packages libslirp0 and libsdl2-2.0-0.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 QEMU=.cache/qemu/bin/qemu-system-xtensa

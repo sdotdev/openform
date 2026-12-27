@@ -1,4 +1,5 @@
 //! Runs each sketch once, prints what it did and how fast, and saves both screens as PNG files.
+use emu_core::Core;
 use s3_twin::{trial_folder, Twin, CPU_HZ};
 use std::time::Instant;
 
@@ -34,6 +35,15 @@ fn main() {
             }
             _ => {}
         }
+    }
+    // The same busy sketch with generated machine code switched off, to see what that code contributes.
+    if cfg!(target_arch = "aarch64") {
+        let mut twin = Twin::boot("serial", "");
+        for core in &mut twin.machine.cores { core.set_jit(false); }
+        twin.run_to(1.0);
+        let start = Instant::now();
+        twin.run_to(3.0);
+        println!("== serial, native code off: {:.2} times real time after start-up", 2.0 / start.elapsed().as_secs_f64());
     }
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
         println!("{}", status.lines().find(|l| l.starts_with("VmHWM")).unwrap_or("").replace("VmHWM:", "peak memory:"));
