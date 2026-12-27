@@ -49,6 +49,7 @@ fn main() -> Result<(), tauri::Error> {
             transport::listen,
             transport::pick_folder,
             transport::projects_folder,
+            transport::open_offer,
             close::page_listens,
             close::close_answer
         ]);

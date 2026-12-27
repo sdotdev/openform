@@ -107,6 +107,18 @@ test("the total says what it lacks, and a price is added by hand", async ({ page
   expect(found.violations).toEqual([]);
 });
 
+test("a link is opened by a click, and the page names the offer and not the address", async ({ page }) => {
+  await open(page, { buying });
+  const button = page.getByRole("button", { name: "Open shop.example" });
+  await expect(button).toBeAttached();
+  expect(await sent(page, "open_offer")).toEqual([]);
+  await page.getByText("Test screw", { exact: false }).first().click();
+  await button.click();
+  await expect
+    .poll(async () => (await sent(page, "open_offer")).map((s) => s.args))
+    .toEqual([{ projectId: expect.any(String), offer: "o" }]);
+});
+
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
   await page.getByLabel("Currency", { exact: true }).fill("EUR");

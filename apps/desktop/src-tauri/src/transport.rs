@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use openform_contracts::command::{Reply, Request};
+use openform_contracts::id::ProjectId;
 use openform_contracts::stream::Batch;
 use openform_core::Core;
 use tauri::ipc::Channel;
@@ -49,4 +50,24 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
 pub fn projects_folder(app: AppHandle) -> Result<String, String> {
     let base = app.path().home_dir().map_err(|error| error.to_string())?;
     Ok(base.join("openform").display().to_string())
+}
+
+/// Opens the link of an offer in the user's own browser. The page says which
+/// offer, and the core reads the address from the list.
+#[tauri::command]
+pub async fn open_offer(
+    core: State<'_, Arc<Core>>,
+    project_id: ProjectId,
+    offer: String,
+) -> Result<(), String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        let link = core
+            .offer_link(&project_id, &offer)
+            .map_err(|error| format!("{} {}", error.message, error.next_step))?;
+        tauri_plugin_opener::open_url(link, None::<&str>)
+            .map_err(|error| format!("The browser did not open: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

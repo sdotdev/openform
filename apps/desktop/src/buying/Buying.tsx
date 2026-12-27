@@ -6,7 +6,7 @@ import { Button, Input, Label } from "@openform/ui";
 import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
-import { send } from "../transport";
+import { openOffer, send } from "../transport";
 import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
 
 function useBuying() {
@@ -211,11 +211,34 @@ function AddOffer({
   );
 }
 
-function Link({ to }: { to: string }) {
+/** The host as the browser will see it, so that a name made to look like another shows as what it is. */
+function host(link: string) {
+  try {
+    return new URL(link).host;
+  } catch {
+    return undefined;
+  }
+}
+
+function Link({ to, offer }: { to: string; offer: string }) {
   const [said, setSaid] = useState("");
+  const id = useProject().opened.project.manifest.id;
+  const shop = host(to);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="font-mono text-xs break-all select-text">{to}</p>
+      {shop && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setSaid("");
+            openOffer(id, offer).catch((why) => setSaid(String(why)));
+          }}
+        >
+          Open {shop}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -330,7 +353,7 @@ function Line({
             </p>
             {o.differs && <p>Only similar: {o.differs}</p>}
             {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
-            <Link to={o.link} />
+            <Link to={o.link} offer={o.id} />
             <div className="flex flex-wrap gap-2">
               {item.chosen === o.id ? (
                 <Button
