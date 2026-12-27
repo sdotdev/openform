@@ -159,6 +159,18 @@ pub fn bodies() -> Vec<Body> {
             problem: Some(problem()),
             interrupted: false,
         }),
+        Body::RunStarted(RunStarted {
+            name: "Build the desk arm".into(),
+            started_by: Asker::User,
+        }),
+        Body::RunEnded(RunEnded {
+            outcome: TurnOutcome::Failed,
+            problem: Some(Problem {
+                kind: ProblemKind::Other,
+                message: "openform was closed during this run.".into(),
+            }),
+            interrupted: true,
+        }),
         Body::AgentJoined(AgentJoined {
             name: "Mara".into(),
             discipline: Discipline::Mechanical,

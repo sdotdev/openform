@@ -5,7 +5,9 @@
 //! 1. A tool that started ends, and an approval that opened closes, before
 //!    their turn ends.
 //! 2. Each prompt has exactly one `turn.started` and one `turn.ended`.
-//! 3. Model thinking is never an event. It exists only as a
+//! 3. Each run has exactly one `run.started` and one `run.ended`, and everything it
+//!    began has ended before it does. Only the core sends these two.
+//! 4. Model thinking is never an event. It exists only as a
 //!    [`Preview`](crate::stream::Preview), which is never saved.
 
 use serde::{Deserialize, Serialize};
@@ -34,6 +36,7 @@ const APP: &[Field] = &[];
 const PROJECT: &[Field] = &[Field::ProjectId];
 const SESSION: &[Field] = &[Field::ProjectId, Field::SessionId];
 const TURN: &[Field] = &[Field::ProjectId, Field::SessionId, Field::TurnId];
+const RUN: &[Field] = &[Field::ProjectId, Field::RunId];
 const CREW: &[Field] = &[Field::ProjectId, Field::RunId, Field::AgentId];
 /// A task can wait without an agent, so its own state does not name one.
 const TASK: &[Field] = &[Field::ProjectId, Field::RunId, Field::TaskId];
@@ -72,6 +75,11 @@ macro_rules! kinds {
                 }
             }
 
+            /// True for kinds that no agent or provider can cause by itself.
+            pub fn is_core_only(&self) -> bool {
+                matches!(self, Self::RunStarted(_) | Self::RunEnded(_))
+            }
+
             /// True for kinds that never belong to one project.
             pub fn is_app_only(&self) -> bool {
                 match self { $(Self::$variant(_) => kinds!(@app $($app)?),)+ }
@@ -108,6 +116,8 @@ kinds! {
     "project.changed" ProjectChanged(ProjectChanged) needs PROJECT;
 
     // The crew.
+    "run.started" RunStarted(RunStarted) needs RUN;
+    "run.ended" RunEnded(RunEnded) needs RUN;
     "agent.joined" AgentJoined(AgentJoined) needs CREW;
     /// An agent holds the task from here until `attempt.ended`.
     "attempt.started" AttemptStarted(AttemptStarted) needs ATTEMPT;
@@ -525,6 +535,25 @@ pub enum Tier {
     /// Leads one discipline.
     Discipline,
     Helper,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct RunStarted {
+    /// A few words for a list of runs, such as "Build the desk arm".
+    pub name: String,
+    pub started_by: Asker,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct RunEnded {
+    /// Never `model_refused`, which is about one turn.
+    pub outcome: TurnOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
+    /// Added by openform on the next start, because it closed in the middle.
+    #[serde(default)]
+    pub interrupted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

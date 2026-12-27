@@ -213,6 +213,62 @@ fn an_account_event_cannot_enter_a_project() {
     );
 }
 
+/// An agent that could send these could close a run, or name one as it liked.
+#[test]
+fn only_the_core_starts_and_ends_a_run() {
+    let ended = |outcome| {
+        Body::RunEnded(RunEnded {
+            outcome,
+            problem: None,
+            interrupted: false,
+        })
+    };
+    let check = |context, body: &Body| {
+        Draft::new(
+            Source::Live,
+            jiff::Timestamp::UNIX_EPOCH,
+            context,
+            body.clone(),
+        )
+        .check()
+    };
+    let started = Body::RunStarted(RunStarted {
+        name: "Build the desk arm".into(),
+        started_by: Asker::User,
+    });
+    let changes: [fn(&mut Context); 3] = [
+        |c| c.agent_id = Some(id("mara")),
+        |c| c.session_id = Some(id("s1")),
+        |c| {
+            c.provider_key = ProviderKey::new(ProviderKeyParts {
+                provider: "codex",
+                session: "s1",
+                turn: Some("t1"),
+                kind: "run.ended",
+                item: Some("i1"),
+                position: 0,
+            });
+        },
+    ];
+    for body in [started, ended(TurnOutcome::Completed)] {
+        check(context(&body), &body).unwrap();
+        for change in changes {
+            let mut context = context(&body);
+            change(&mut context);
+            let kind = body.kind();
+            assert_eq!(
+                check(context, &body),
+                Err(BadEvent::NotFromTheCore { kind })
+            );
+        }
+    }
+    let refused = ended(TurnOutcome::ModelRefused);
+    assert_eq!(
+        check(context(&refused), &refused),
+        Err(BadEvent::RunRefused)
+    );
+}
+
 /// A new kind, a new choice in a known kind, and a newer version, in one batch.
 #[test]
 fn what_cannot_be_read_is_kept_and_counted() {
