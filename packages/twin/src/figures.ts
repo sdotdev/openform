@@ -13,13 +13,14 @@ export function checkFigures(project: Project, weights: Weights = {}): string[] 
   const note = (evidence: Evidence, what: string) => {
     if (evidence.obtained === "estimate") estimates.push(what);
   };
-  const check = (figure: Quantity | undefined, unit: Unit, what: string, least = 0) => {
+  const check = (figure: Quantity | undefined, unit: Unit, what: string, least = 0, zero = true) => {
     if (figure?.state !== "known") return;
     if (figure.unit !== unit) {
       throw new Error(`${what} is given in ${figure.unit}, and it must be in ${unit}. Correct it in the record.`);
     }
     const lowest = Math.min(figure.number, figure.range?.low ?? figure.number);
-    if (!(lowest >= least)) throw new Error(`${what} is ${lowest} ${unit}, which cannot be. Correct it in the record.`);
+    if (!(lowest >= least && (zero || lowest > 0)))
+      throw new Error(`${what} is ${lowest} ${unit}, which cannot be. Correct it in the record.`);
     note(figure.evidence, what);
   };
   const anything = Number.NEGATIVE_INFINITY;
@@ -56,8 +57,8 @@ export function checkFigures(project: Project, weights: Weights = {}): string[] 
     }
     for (const rating of actuator.ratings) {
       check(rating.volts, "V", of("rated voltage"));
-      check(rating.free_speed, `${way}/s`, of("free speed"));
-      check(rating.stall_strength, actuator.moves === "turns" ? "N*mm" : "N", of("stall strength"));
+      check(rating.free_speed, `${way}/s`, of("free speed"), 0, false);
+      check(rating.stall_strength, actuator.moves === "turns" ? "N*mm" : "N", of("stall strength"), 0, false);
       check(rating.stall_amps, "A", of("stall current"));
       check(rating.free_amps, "A", of("free current"));
       check(rating.idle_amps, "A", of("idle current"));

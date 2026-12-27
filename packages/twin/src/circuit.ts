@@ -55,7 +55,7 @@ export interface Solution {
   pulled(net: Net): number | undefined;
   /** Through each element from a to b. Infinity when nothing limits it, undefined when it is not known. */
   amps(element: Element): number | undefined;
-  /** Whether current can flow through it, because something sets the voltage on both its sides. */
+  /** Whether current can flow through it, because something joins its two sides or sets the voltage on both. */
   closed(element: Element): boolean;
   /** What each group of sources on one wire gives together. Negative when it takes current in. */
   given: { sources: Source[]; amps: number | undefined }[];
@@ -161,12 +161,17 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
   }
   const branches: Branch[] = [];
   const pulls: { net: Net; siemens: number; volts: number }[] = [];
+  /** Motors with both ends joined. What they make themselves flows round, and brakes them. */
+  const shorted = new Map<Element, number>();
   let missing = false;
   for (const element of elements) {
     if (element.kind === "switch") continue;
     const a = groups.find(element.a);
     const b = groups.find(element.b);
-    if (a === b) continue;
+    if (a === b) {
+      if (element.kind === "winding") shorted.set(element, -element.back / element.ohms);
+      continue;
+    }
     if (element.kind === "resistor") {
       if (element.ohms === undefined) missing = true;
       else branches.push({ a, b, siemens: 1 / element.ohms, drop: 0, element });
@@ -246,7 +251,7 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
   for (const branch of branches) if (branch.lit !== false) tied.join(branch.a, branch.b);
   const live = new Set([...fixed.keys(), ...pulls.map((p) => p.net)].map((net) => tied.find(net)));
 
-  const through = new Map<Element, number | undefined>();
+  const through = new Map<Element, number | undefined>(shorted);
   const sensible = (amps: number) => {
     if (Number.isNaN(amps)) return undefined;
     return Math.abs(amps) > NO_LIMIT_AMPS ? Math.sign(amps) * Number.POSITIVE_INFINITY : amps;
@@ -285,12 +290,14 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
       return through.has(element) ? through.get(element) : 0;
     },
     closed(element) {
+      if (shorted.has(element)) return true;
       const rest = new Groups();
       for (const branch of branches) {
         if (branch.element !== element && branch.lit !== false) rest.join(branch.a, branch.b);
       }
       const set = new Set([...fixed.keys(), ...pulls.map((p) => p.net)].map((net) => rest.find(net)));
-      return [element.a, element.b].every((net) => set.has(rest.find(groups.find(net))));
+      const [a, b] = [element.a, element.b].map((net) => rest.find(groups.find(net))) as [Net, Net];
+      return a === b || (set.has(a) && set.has(b));
     },
     pulled(net) {
       const best = new Map<Net, number>();

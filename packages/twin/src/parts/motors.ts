@@ -1,6 +1,6 @@
 // Things that move a joint, and the driver that a plain motor needs.
 import type { Actuator, Rating } from "@openform/contracts";
-import { NO_LOAD, nextSpeed, PER_DEGREE } from "../load.ts";
+import { type Load, NO_LOAD, nextSpeed, PER_DEGREE, towards } from "../load.ts";
 import { inVolts, known, range } from "../values.ts";
 import type { Effort, PartModel, Surroundings } from "./model.ts";
 
@@ -55,6 +55,21 @@ export function windingOhms(actuator: Actuator | undefined): number | undefined 
   return volts && stuck ? volts / stuck : undefined;
 }
 
+/** From this share of its strength on, a motor that hardly moves is stalled. It only creeps to where its load balances it. */
+const FULL = 0.995;
+/** Below this share of its free speed, it hardly moves. */
+const CREEPS = 0.005;
+
+/** What a motor needs to go on this way, or to hold its load when it wants to go nowhere. In the unit of a load. */
+function needsFor(load: Load, way: number) {
+  const pulls = -Math.sign(load.hold);
+  // To hold, friction helps. To go on, it does not.
+  const needs =
+    way === 0 ? Math.abs(load.hold) - towards(pulls, load.toStart) : load.hold * way + towards(way, load.toStart);
+  const more = way === 0 ? towards(load.hold, load.heavier.holding) : towards(way, load.heavier.moving);
+  return { needs: Math.max(0, needs), most: more > 0 ? Math.max(0, needs + more) : undefined };
+}
+
 /** At and above which voltage an input counts as high: the lowest that its record accepts. */
 const highFrom = (around: Surroundings, pin: string) => range(around.part.pins.find((p) => p.id === pin)?.volts)?.low;
 
@@ -85,7 +100,7 @@ export const servo: PartModel = {
     "From its maker's figures: its free current while it moves, its idle current while it rests, and from there up to its stall current in proportion to its strength in use.",
   leavesOut: [
     "Overshoot, and play in its gears. It stops exactly where its pulse tells it to.",
-    "A load that pushes it backwards. A servo that is too weak stays where it is here, also when it lets go.",
+    "A load that pushes it backwards. A servo that is too weak stays where it came to a stop, also when it lets go.",
     "The short peaks of current when it starts and stops.",
   ],
   start(around) {
@@ -130,6 +145,7 @@ export const servo: PartModel = {
     let amps: number | undefined;
     let aimed = 0;
     let stuckAmps: number | undefined;
+    let sureLoad = true;
     const own = ownParts(around);
     const ratings = around.part.actuator?.ratings ?? [];
     if (ratings.every((r) => known(r.stall_strength) === undefined)) {
@@ -144,6 +160,7 @@ export const servo: PartModel = {
     }
     const rest = () => {
       speed = 0;
+      sureLoad = true;
       const supply = around.volts("power").volts;
       amps = around.powered === true && supply !== undefined ? figureAt(ratings, "idle_amps", supply) : undefined;
       if (around.powered === false) amps = 0;
@@ -206,6 +223,7 @@ export const servo: PartModel = {
             );
           }
           let share: number | undefined;
+          sureLoad = load !== undefined && (strength !== undefined || load === NO_LOAD);
           if (strength === undefined || strength === 0 || free === 0 || !load) {
             speed = Math.min(free, Math.max(-free, wanted));
           } else {
@@ -214,7 +232,7 @@ export const servo: PartModel = {
             const next = (by: number) => nextSpeed({ speed, seconds, push: by, drag: push / free, load: all });
             const [least, most] = [next(-push), next(push)];
             // It brakes in time, with what strength the load leaves it.
-            const brake = push + load.friction + load.hold * way;
+            const brake = push + towards(way, load.friction) + load.hold * way;
             const step = all.inertia > 0 ? (Math.max(0, brake) * seconds) / all.inertia : Number.POSITIVE_INFINITY;
             const distance = Math.abs(left);
             const inTime =
@@ -224,19 +242,22 @@ export const servo: PartModel = {
             const before = speed;
             speed = Math.min(most, Math.max(least, way * Math.min(Math.abs(wanted), inTime)));
             // Never backwards from a standstill, however heavy the load.
-            if (before === 0 && speed * way <= 0) speed = 0;
-            // At its target it only has to hold, and friction helps.
-            const needs = Math.max(0, way === 0 ? Math.abs(load.hold) - load.toStart : load.hold * way + load.toStart);
-            const rubs = speed === 0 ? 0 : Math.sign(speed) * load.friction;
+            if (before * way >= 0 && speed * way <= 0) speed = 0;
+            const { needs, most: needsMost } = needsFor(load, way);
+            const rubs = speed === 0 ? 0 : Math.sign(speed) * towards(speed, load.friction);
             const used = (all.inertia * (speed - before)) / seconds + load.hold + rubs;
-            const stalled = speed === 0 && needs > push;
-            share = stalled
-              ? 1
-              : Math.min(
-                  1,
-                  speed === 0 ? Math.max(0, Math.abs(load.hold) - load.friction) / push : Math.abs(used) / push,
-                );
-            effort = { needs: needs / own.perUnit, gives: strength, sure: load.sure, stalled };
+            const creeps = way !== 0 && speed * way <= CREEPS * free;
+            const stalled = way === 0 ? needs > push : creeps && needs >= FULL * push;
+            const gearsHold = way === 0 && !stalled && load.gears > 0 && needs + load.gears > push;
+            share = stalled ? 1 : Math.min(1, speed === 0 ? needsFor(load, 0).needs / push : Math.abs(used) / push);
+            effort = {
+              needs: needs / own.perUnit,
+              gives: strength,
+              sure: load.sure && !gearsHold,
+              stalled,
+              ...(needsMost !== undefined && { needs_most: needsMost / own.perUnit }),
+              ...(gearsHold && { gears_hold: true as const }),
+            };
           }
           const [none, stuck, idle] = (["free_amps", "stall_amps", "idle_amps"] as const).map((name) =>
             figureAt(ratings, name, supply),
@@ -270,7 +291,7 @@ export const servo: PartModel = {
           kind: "servo",
           position,
           signal,
-          speed,
+          ...(sureLoad && { speed }),
           ...(amps !== undefined && { amps }),
           ...(effort && { effort }),
           ...(target !== undefined && { target }),
@@ -342,6 +363,7 @@ export const motor: PartModel = {
     /** Since the last step: volts × seconds, amperes × seconds, and the seconds in which current could flow. */
     let sum = { volts: 0, amps: 0, flowed: 0 };
     let closed = false;
+    let sureLoad = true;
     let recent: { seconds: number; volts: number; amps: number; moved: number }[] = [];
     let pushes: { seconds: number; push: number; drag: number }[] = [];
     let unknown = false;
@@ -374,6 +396,7 @@ export const motor: PartModel = {
         closed = winding !== undefined && around.closed(winding);
         // With one side loose, only the voltage that it makes itself is left.
         if (winding && !closed && volts !== undefined) volts = 0;
+        else if (winding && !sure && amps !== undefined) volts = amps * winding.ohms + winding.back;
         if (volts === undefined) {
           across = around.problem(
             "unknown_value",
@@ -408,6 +431,7 @@ export const motor: PartModel = {
         aim(seconds, known_) {
           settle();
           const load = strength ? (known_ ?? NO_LOAD) : NO_LOAD;
+          sureLoad = known_ !== undefined && ((strength !== undefined && winding !== undefined) || known_ === NO_LOAD);
           effort = undefined;
           if (unknown || !first) {
             speed = 0;
@@ -435,18 +459,25 @@ export const motor: PartModel = {
               seconds,
               push: now.push / now.seconds,
               drag: now.drag / now.seconds,
-              load: { ...load, inertia, friction: load.friction + rubs, toStart: load.toStart + rubs },
+              load: {
+                ...load,
+                inertia,
+                friction: [load.friction[0] + rubs, load.friction[1] + rubs],
+                toStart: [load.toStart[0] + rubs, load.toStart[1] + rubs],
+              },
             });
             const push = lately.push / lately.seconds;
             if (strength && known_ && Math.abs(push) > 1e-9) {
-              const needs = Math.max(0, load.hold * Math.sign(push) + load.toStart);
+              const way = Math.sign(push);
+              const { needs, most: needsMost } = needsFor(load, way);
               const gives = Math.max(0, Math.abs(push) - rubs);
               const moved = recent.reduce((sum_, r) => sum_ + r.moved, 0) + speed * seconds;
               effort = {
                 needs: needs / own.perUnit,
                 gives: gives / own.perUnit,
                 sure: load.sure,
-                stalled: needs >= gives && moved * push <= 0,
+                stalled: needs >= FULL * gives && (moved * way) / lately.seconds <= CREEPS * first.speed,
+                ...(needsMost !== undefined && { needs_most: needsMost / own.perUnit }),
               };
             }
           }
@@ -481,8 +512,8 @@ export const motor: PartModel = {
           kind: "motor",
           position,
           ...(!Number.isNaN(v) && { volts: v }),
-          ...(!Number.isNaN(v) && first && { speed: average((r) => r.moved) }),
-          ...(winding && !Number.isNaN(a) && { amps: a }),
+          ...(!Number.isNaN(v) && first && sureLoad && { speed: average((r) => r.moved) }),
+          ...(winding && sureLoad && !Number.isNaN(a) && { amps: a }),
           ...(effort && { effort }),
         };
       },

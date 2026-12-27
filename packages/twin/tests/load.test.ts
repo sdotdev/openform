@@ -106,6 +106,92 @@ describe("the load at which a servo stalls", () => {
     expect(moves(151.5)).toBe(0);
   });
 
+  // The arm hangs down, so it weighs most at 90 degrees. At 1.2 times what the servo holds, it can get to 56.4.
+  const hangs = (times: number) => armOf(times * HOLDS, [0, -100, 0]);
+  it("a servo that only gets part of the way is stalled, and stays there", () => {
+    const joints = [
+      turning(drives("servo")),
+      turning(drives("servo"), { friction: b.nobodyKnows }),
+      turning(drives("servo", 1, b.nobodyKnows)),
+    ];
+    for (const joint of joints) {
+      const twin = runFor(withServo(hangs(1.2), joint), 3);
+      const { position, amps } = reading(twin, "servo", "servo");
+      // Its own speed can carry it past the balance, and then it does not slide back.
+      expect(position).toBeGreaterThan(56);
+      expect(position).toBeLessThan(90);
+      expect(amps).toBeCloseTo(0.3, 9);
+      expect(stalls(twin)).toMatchObject([{ now: true, times: 1 }]);
+      twin.runTo(5);
+      expect(reading(twin, "servo", "servo").position).toBeCloseTo(position, 6);
+      expect(stalls(twin)).toMatchObject([{ now: true, times: 1 }]);
+    }
+  });
+
+  it("creeping to the balance counts too, when nobody knows the inertia", () => {
+    const arm = b.weighs(b.plain("arm"), 1.2 * HOLDS, [0, -100, 0]);
+    const twin = runFor(withServo(arm, turning(drives("servo"))), 6);
+    expect(Math.abs(reading(twin, "servo", "servo").position - (Math.asin(1 / 1.2) * 180) / Math.PI)).toBeLessThan(0.5);
+    expect(stalls(twin)).toMatchObject([{ now: true, times: 1, text: expect.stringContaining("all that it gives") }]);
+  });
+
+  it("a servo that lowers too much, and must lift it again, is stalled where it ends", () => {
+    // From level it goes down through 90 degrees, and at 120 the other side weighs as much as it holds.
+    const arm = b.weighs(b.plain("arm"), 2 * HOLDS, [-100, 0, 0]);
+    const twin = runFor(withServo(arm, turning(drives("servo"))), 6);
+    expect(reading(twin, "servo", "servo").position).toBeLessThan(121);
+    expect(stalls(twin)[0]).toMatchObject({ now: true });
+  });
+
+  it("a load that is exactly its strength stalls it", () => {
+    const rubs = { friction: b.is(150, "N*mm"), to_start: b.is(150, "N*mm") };
+    const twin = runFor(withServo(armOf(0), turning(drives("servo"), rubs)), 1);
+    expect(reading(twin, "servo", "servo").position).toBe(0);
+    expect(stalls(twin)).toMatchObject([{ now: true, times: 1 }]);
+  });
+
+  describe("held at its target through gears that lose some", () => {
+    // It stands at 0 degrees from the start, with the arm level.
+    const held = (times: number, efficiency: number) =>
+      runFor(withServo(armOf(times * HOLDS), turning(drives("servo", 1, b.is(efficiency, "1")))), 0.45);
+    const effort = (twin: Twin) => reading(twin, "servo", "servo").effort;
+    it("a load far above its strength stalls it at any efficiency", () => {
+      for (const efficiency of [1, 0.8, 0.5, 0.3]) {
+        const twin = held(10, efficiency);
+        expect(stalls(twin)).toMatchObject([{ now: true }]);
+        expect(effort(twin)).toMatchObject({ needs: expect.closeTo(1500 * efficiency, 6), stalled: true });
+      }
+    });
+    it("a load that only the gears hold is said to be so", () => {
+      const twin = held(1.2, 0.8);
+      expect(effort(twin)).toMatchObject({
+        needs: expect.closeTo(0.96 * 150, 6),
+        stalled: false,
+        sure: false,
+        gears_hold: true,
+      });
+      expect(stalls(twin)[0]?.text).toContain("holds its load only because of the friction in its gears");
+      const light = held(0.99, 0.8);
+      expect(effort(light)).toMatchObject({ needs: expect.closeTo(0.99 * 0.8 * 150, 6), sure: true, stalled: false });
+      expect(stalls(light)).toEqual([]);
+    });
+  });
+
+  it("a mass that may be too heavy is said to be so", () => {
+    const ranged = (low: number, high: number) => {
+      const arm = armOf(0.9 * HOLDS);
+      if (arm.mass.from !== "supplied") throw new Error("No mass.");
+      const mass = b.is(0.9 * HOLDS, "kg", low * HOLDS, high * HOLDS);
+      return runFor(withServo({ ...arm, mass: { ...arm.mass, mass } }, turning(drives("servo"))), 3);
+    };
+    const heavy = ranged(0.7, 1.1);
+    expect(Math.abs(reading(heavy, "servo", "servo").position - 135)).toBeLessThan(0.5);
+    expect(stalls(heavy)[0]?.text).toContain(
+      "servo may stall. When its load is as heavy as the records allow, it needs 165 N·mm",
+    );
+    expect(stalls(ranged(0.7, 0.98))).toEqual([]);
+  });
+
   it("uses the figure for the voltage that it gets", () => {
     const [rating] = b.servoActuator().ratings;
     if (!rating) throw new Error("The servo of the tests has no figures.");
@@ -275,6 +361,38 @@ describe("speed and current under a load", () => {
     }
   });
 
+  it("a plain motor brakes when a button joins its two sides", () => {
+    // 1000 kg·mm² again, so its speed changes with a time constant of 0.20944 s, also while it brakes.
+    const heavy = { ...b.motor, actuator: b.motorActuator({ free_amps: b.is(0, "A") }, b.is(1000, "kg*mm2")) };
+    const press = (at_seconds: number, instance_id: string, input: "press" | "let_go") => ({
+      at_seconds,
+      input: { input, instance_id },
+    });
+    const speed = (brakes: boolean) => {
+      const twin = b.twin({
+        pieces: { battery: b.battery, motor: heavy, on: b.button, brake: b.button },
+        wires: [
+          ...["battery.plus on.a1", "on.b1 motor.a", "motor.b battery.minus"],
+          ...["motor.a brake.a1", "brake.b1 motor.b"],
+        ],
+        run: {
+          inputs: [
+            press(0, "on", "press"),
+            press(2, "on", "let_go"),
+            ...(brakes ? [press(2.1, "brake", "press" as const)] : []),
+          ],
+        },
+      });
+      twin.runTo(2.1 + 0.20944);
+      const from = reading(twin, "motor", "motor").position;
+      twin.runTo(twin.seconds + 0.002);
+      return (reading(twin, "motor", "motor").position - from) / 0.002;
+    };
+    expect(speed(false)).toBeCloseTo(1200, 0);
+    // One time constant later, 1/e of it is left.
+    expect(Math.abs(speed(true) * Math.E - 1200)).toBeLessThan(20);
+  });
+
   it("a plain motor behind a resistor gets what the resistor leaves", () => {
     // 0.1 A of its own friction through 12 + 10 ohm leaves 9.8 V, at 0.009 V for each degree a second.
     const twin = runFor(
@@ -359,6 +477,29 @@ describe("what nobody knows", () => {
     }
   });
 
+  it("a plain motor whose load is not known gives no speed or current", () => {
+    const arm: Part = { ...heavy, mass: { from: "calculated" } as Part["mass"] };
+    const run = (motor: Part, of: Part) =>
+      reading(
+        runFor(
+          {
+            pieces: { battery: b.battery, motor, base: b.plain("base"), arm: of },
+            wires: ["battery.plus motor.a", "motor.b battery.minus"],
+            joints: [turning(drives("motor"))],
+            at: { base: [0, 0, 0], arm: [0, 0, 0] },
+          },
+          0.5,
+        ),
+        "motor",
+        "motor",
+      );
+    const vague = { ...b.motor, actuator: b.motorActuator({ stall_strength: b.nobodyKnows }) };
+    for (const now of [run(b.motor, arm), run(vague, heavy)]) {
+      expect(now.speed).toBeUndefined();
+      expect(now.amps).toBeUndefined();
+    }
+  });
+
   it("weights from another package count in place of the record", () => {
     const { mass } = heavy;
     if (mass.from !== "supplied") throw new Error("No mass.");
@@ -394,6 +535,16 @@ describe("what nobody knows", () => {
     const arm: Part = { ...heavy, mass: { ...mass, mass: guessed } };
     expect(runFor(withServo(arm, turning(drives("servo"))), 0.01).frame().estimates).toEqual(["The mass of arm"]);
     expect(runFor(withServo(heavy, turning(drives("servo"))), 0.01).frame().estimates).toEqual([]);
+  });
+
+  it("refuses a strength or a speed of zero", () => {
+    for (const [figure, unit] of [
+      ["stall_strength", "N*mm"],
+      ["free_speed", "deg/s"],
+    ] as const) {
+      const servo = { ...b.servo, actuator: b.servoActuator({ [figure]: b.is(0, unit) }) };
+      expect(() => b.twin(withServo(heavy, turning({}), [0, 1, 0], {}, servo))).toThrow(/is 0 .*which cannot be/);
+    }
   });
 
   it("refuses a free current that is not below the stall current", () => {

@@ -39,8 +39,15 @@ export interface Surroundings {
 export interface Effort {
   needs: number;
   gives: number;
-  /** False when a friction or an efficiency is not known, and then it needs at least this much. */
+  /**
+   * False when a friction or an efficiency is not known, and then it needs at
+   * least this much. Also when only the gears' own friction holds the load.
+   */
   sure: boolean;
+  /** What it needs when each piece is as heavy as its record allows. Absent when that is no more. */
+  needs_most?: number;
+  /** It holds a load that would push it back if its gears had no friction. */
+  gears_hold?: true;
   /** It wants to move and cannot. */
   stalled: boolean;
 }
@@ -78,8 +85,8 @@ export type Reading =
       pulse_seconds?: number;
       /** Unknown when the record does not say how long it waits for a pulse. */
       signal: "none" | "present" | "lost" | "unknown";
-      /** In degrees or mm a second. */
-      speed: number;
+      /** In degrees or mm a second. Absent when its load is not known. */
+      speed?: number;
       amps?: number;
       effort?: Effort;
     }

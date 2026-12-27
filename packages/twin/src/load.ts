@@ -12,12 +12,13 @@ import type {
 } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
 import { add, cross, dot, minus, scale, turnBy, type Vector } from "./space.ts";
-import { known } from "./values.ts";
+import { known, range } from "./values.ts";
 
 /**
  * What the twin needs to know about the weight of one piece of a part, in the
  * part's own space. The materials package fills it in, and the twin works out
- * none of it. A figure with a range counts with its middle value.
+ * none of it. A figure with a range counts with its middle value, and the
+ * heaviest that a mass can be is only used to say that a motor may stall.
  */
 export interface Weight {
   mass: Quantity;
@@ -36,12 +37,24 @@ export const PER_DEGREE = Math.PI / 180;
 const MM_PER_M = 1000;
 const GRAVITY_MM = 9.80665 * MM_PER_M;
 
+/** One figure for a motor that turns forwards, and one for backwards. */
+export type Both = [forwards: number, backwards: number];
+export const towards = (way: number, of: Both) => of[way < 0 ? 1 : 0];
+
 export interface Load {
   /** What holds it still, positive when the motor must push forwards. */
   hold: number;
-  /** What rubs while it moves, and what must be overcome to start. Always positive. */
-  friction: number;
-  toStart: number;
+  /**
+   * What rubs while it moves, and what must be overcome to start. Never below
+   * zero. It holds what the gears lose: a motor that lifts needs more, by one
+   * over their efficiency, and a load that drives it back arrives as less.
+   */
+  friction: Both;
+  toStart: Both;
+  /** How much of the hold the gears take on themselves when the load drives them back. */
+  gears: number;
+  /** What the heaviest pieces add to the load against each way: while it moves them, and while it holds them. */
+  heavier: { moving: Both; holding: Both };
   /**
    * What the motor feels while it speeds up, so with the losses on the way.
    * Zero when `inertiaKnown` is false, and then it reaches its speed at once.
@@ -56,8 +69,10 @@ export interface Load {
 
 export const NO_LOAD: Load = {
   hold: 0,
-  friction: 0,
-  toStart: 0,
+  friction: [0, 0],
+  toStart: [0, 0],
+  gears: 0,
+  heavier: { moving: [0, 0], holding: [0, 0] },
   inertia: 0,
   inertiaKnown: true,
   sure: true,
@@ -145,7 +160,13 @@ export class Loads {
     if (this.#unknown.has(motor)) return undefined;
     const all = this.#driven.get(motor);
     if (!all) return NO_LOAD;
-    const load: Load = { ...NO_LOAD, from: [] };
+    const load: Load = {
+      ...NO_LOAD,
+      friction: [0, 0],
+      toStart: [0, 0],
+      heavier: { moving: [0, 0], holding: [0, 0] },
+      from: [],
+    };
     // One motor can turn several joints, and what sits behind two of them moves with both.
     const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector; loss: number }>();
     for (const { joint, drive, carried } of all) {
@@ -161,6 +182,7 @@ export class Loads {
       // What gets lost on the way must be pushed too.
       const loss = 1 / (efficiency ?? 1);
       let hold = 0;
+      const heavier: Both = [0, 0];
       for (const piece of carried) {
         const kg = known(piece.weight?.mass) ?? 0;
         const pose = this.#mechanism.pose(piece.id);
@@ -171,6 +193,8 @@ export class Loads {
         const push = line.turns ? cross(spin, minus(at, line.point)) : scale(line.axis, drive.ratio);
         const pull = -(kg * dot(push, this.#down)) / MM_PER_M;
         hold += pull;
+        const high = range(piece.weight.mass)?.high ?? kg;
+        heavier[pull < 0 ? 1 : 0] += Math.abs(pull) * Math.max(0, high / kg - 1);
         const old = moved.get(piece.id);
         moved.set(piece.id, {
           carried: piece,
@@ -180,8 +204,16 @@ export class Loads {
         });
       }
       load.hold += hold;
-      load.friction += (Math.abs(hold) + (friction ?? 0) * ratio) * loss - Math.abs(hold);
-      load.toStart += (Math.abs(hold) + toStart * ratio) * loss - Math.abs(hold);
+      const kept = Math.abs(hold) * (1 - 1 / loss);
+      load.gears += kept;
+      for (const n of [0, 1] as const) {
+        const against = n === 0 ? hold > 0 : hold < 0;
+        const lost = against ? Math.abs(hold) * (loss - 1) : kept;
+        load.friction[n] += lost + (friction ?? 0) * ratio * loss;
+        load.toStart[n] += lost + toStart * ratio * loss;
+        load.heavier.moving[n] += heavier[n] * loss;
+        load.heavier.holding[n] += heavier[n];
+      }
     }
     for (const { carried, push, spin, loss } of moved.values()) {
       const kg = known(carried.weight?.mass) ?? 0;
@@ -226,12 +258,13 @@ export function nextSpeed(now: {
 }): number {
   const { speed, seconds, push, drag, load } = now;
   const net = push - load.hold;
-  if (speed === 0 && Math.abs(net) <= load.toStart) return 0;
+  const stays = Math.abs(net) <= towards(net, load.toStart);
+  if (speed === 0 && stays) return 0;
   const mass = load.inertia / seconds + drag;
   if (mass === 0) return 0;
   const free = ((load.inertia / seconds) * speed + net) / mass;
-  const slowed = Math.max(0, Math.abs(free) - load.friction / mass);
+  const slowed = Math.max(0, Math.abs(free) - towards(free, load.friction) / mass);
   const next = Math.sign(free) * slowed;
   // Friction can stop it, but cannot turn it round.
-  return speed !== 0 && Math.sign(next) === -Math.sign(speed) && Math.abs(net) <= load.toStart ? 0 : next;
+  return speed !== 0 && Math.sign(next) === -Math.sign(speed) && stays ? 0 : next;
 }

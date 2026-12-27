@@ -59,7 +59,9 @@ Each motor feels what hangs on it, through its joints:
 - **Friction:** what it takes to start a joint and to keep it moving, and what the gears lose (`efficiency`).
 - **Inertia:** of those pieces about the joint, and of the motor's own moving parts.
 
-A motor's strength falls in a straight line from its stall strength, when it stands still, to nothing at its free speed. A load above what it gives stalls it. The `stalled` problem then says what it needs, what it gives, and which piece weighs most. `effort` in the reading of a motor holds the same two figures while it runs. A motor that pushes against a stop or another piece is stalled too.
+A motor's strength falls in a straight line from its stall strength, when it stands still, to nothing at its free speed. A load above what it gives stalls it. The `stalled` problem then says what it needs, what it gives, and which piece weighs most. `effort` in the reading of a motor holds the same two figures while it runs. A motor that pushes against a stop or another piece is stalled too, and so is one that only creeps to the place where its load balances it.
+
+What gears lose makes a lift harder: the motor needs the load divided by their `efficiency`. When the load drives them back, it arrives as the load times their `efficiency`. A motor that could not hold its load without that help gets a `stalled` problem that says so, and `effort.gears_hold`. A mass with a range counts with its middle. When the heavy end would stall the motor, the problem says that it may stall, and `effort.needs_most` holds the figure.
 
 A plain motor is part of the circuit: a resistance behind the voltage that it makes itself. Both come from its first rating that has a voltage, a free speed and a stall current.
 
@@ -72,7 +74,7 @@ A figure that is not known is never filled in. The run goes on, and `problems` o
 ## What it leaves out
 
 - **Pushes between joints:** what a moving joint does to the next one, and what pieces do to each other when they touch. Each motor counts what it carries as one stiff body.
-- **Servos that give way:** one that is too weak stays where it is, also when it lets go. It does not overshoot either.
+- **Servos that give way:** one that is too weak stays where it came to a stop, also when it lets go. It does not overshoot either.
 - **The winding's inductance, and heat:** a chopped enable pin turns a plain motor a little faster than a real one.
 - **Joints without a motor:** they stay where a hand puts them.
 - **Inside chips and supplies:** pins and supplies have no resistance, so currents come out slightly high and warnings slightly early.

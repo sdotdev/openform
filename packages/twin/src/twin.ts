@@ -7,7 +7,7 @@ import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
 import { MODELS } from "./parts/index.ts";
-import type { I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
+import type { Effort, I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
@@ -80,6 +80,9 @@ const ALWAYS_LEFT_OUT = [
   "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];
 
+/** What is wrong with a motor. The last two do not stop it here, and could stop a real one. */
+type Stuck = "blocked" | "weak" | "gears_hold" | "may_stall";
+
 interface Running {
   id: InstanceId;
   run: PartRun;
@@ -100,7 +103,7 @@ export class Twin {
   readonly #loads: Loads;
   readonly #estimates: string[];
   /** Motors that want to move and cannot. */
-  readonly #stuck = new Map<InstanceId, { since: number; seen: number; problem?: string }>();
+  readonly #stuck = new Map<InstanceId, { why: Stuck; since: number; seen: number; problem?: string }>();
   readonly #parts: Running[] = [];
   readonly #devices: { device: I2cDevice; id: InstanceId; name: string }[] = [];
 
@@ -768,41 +771,70 @@ export class Twin {
   #checkStall(id: InstanceId, motor: Motor, blocked: JointId | undefined, load: Load | undefined) {
     const { effort } = motor;
     const old = this.#stuck.get(id);
-    if (blocked === undefined && !effort?.stalled) {
-      // With analogWrite it pushes and lets go many times a second.
-      if (!old || this.#now - old.seen < LASTING_SECONDS) return;
+    let why: Stuck | undefined;
+    if (effort?.stalled) why = "weak";
+    else if (blocked !== undefined) why = "blocked";
+    else if (effort?.gears_hold) why = "gears_hold";
+    else if (effort?.needs_most !== undefined && effort.needs_most >= effort.gives) why = "may_stall";
+    if (old && why !== old.why && (why || this.#now - old.seen >= LASTING_SECONDS)) {
+      // With analogWrite it pushes and lets go many times a second, so one step without it does not end it.
       if (old.problem !== undefined) this.#problems.end(this.#now, old.problem);
       this.#stuck.delete(id);
-      return;
     }
-    const now = old ?? { since: this.#now, seen: this.#now };
+    if (!why) return;
+    const now = this.#stuck.get(id) ?? { why, since: this.#now, seen: this.#now };
     now.seen = this.#now;
     this.#stuck.set(id, now);
-    if (now.problem !== undefined || this.#now - now.since < LASTING_SECONDS) return;
     const piece = this.#wiring.pieces.get(id);
-    const name = piece?.instance.name ?? id;
-    const say = (n: number) => inStrength(n, piece?.part.actuator?.moves !== "slides");
-    let text = "";
-    if (effort?.stalled && effort.gives === 0) {
-      text = `${name} stalls. It does not get enough current to turn itself, even with nothing attached. Give it more voltage, or take out what holds the current back.`;
-    } else if (effort?.stalled) {
-      const most = load?.from[0];
-      const share = effort.needs * (piece?.part.actuator?.moves === "slides" ? 1 : PER_DEGREE);
-      const weight =
-        most && Math.abs(most.hold) > share / 2
-          ? ` Most of that is the weight of ${most.name}, ${Number(most.kg.toPrecision(3))} kg.`
-          : "";
-      text = `${name} stalls. It needs ${effort.sure ? "" : "at least "}${say(effort.needs)} here, and it gives ${say(effort.gives)} at most.${weight} Use a stronger motor, gears, or a lighter load.`;
-    } else {
+    // A servo can pass its heaviest place quickly. The push of a plain motor takes a few steps to be measured.
+    const wait = why === "may_stall" && piece?.part.actuator?.control.control === "pulse" ? 0 : LASTING_SECONDS;
+    if (now.problem !== undefined || this.#now - now.since < wait) return;
+    const pins = (piece?.part.pins ?? []).map((p) => ({ instance_id: id, pin_id: p.id }));
+    now.problem = this.#problems.begin(this.#now, "stalled", this.#stallText(id, why, effort, blocked, load), pins);
+  }
+
+  #stallText(
+    id: InstanceId,
+    why: Stuck,
+    effort: Effort | undefined,
+    blocked: JointId | undefined,
+    load: Load | undefined,
+  ): string {
+    const { pieces } = this.#wiring;
+    const actuator = pieces.get(id)?.part.actuator;
+    const nameOf = (piece: string) => pieces.get(piece)?.instance.name ?? piece;
+    const name = nameOf(id);
+    const say = (n: number) => inStrength(n, actuator?.moves !== "slides");
+    if (why === "blocked" || !effort) {
       const joint = [...this.#mechanism.joints].find((j) => j.id === blocked)?.name;
       const by = blocked === undefined ? undefined : this.#held.get(blocked);
-      const other = (piece_: string) => this.#wiring.pieces.get(piece_)?.instance.name ?? piece_;
       const what =
-        by?.by === "contact" ? `${other(by.with[0])} touches ${other(by.with[1])}` : `${joint} is at its stop`;
-      text = `${name} stalls. It keeps pushing, and ${what}. A real motor gets hot this way. Change where the sketch sends it.`;
+        by?.by === "contact" ? `${nameOf(by.with[0])} touches ${nameOf(by.with[1])}` : `${joint} is at its stop`;
+      return `${name} stalls. It keeps pushing, and ${what}. A real motor gets hot this way. Change where the sketch sends it.`;
     }
-    const pins = (piece?.part.pins ?? []).map((p) => ({ instance_id: id, pin_id: p.id }));
-    now.problem = this.#problems.begin(this.#now, "stalled", text, pins);
+    const { needs, gives, sure, needs_most: needsMost = 0 } = effort;
+    const help = "Use a stronger motor, gears, or a lighter load.";
+    if (why === "gears_hold") {
+      return `${name} holds its load only because of the friction in its gears. By itself it gives ${say(gives)} at most, which is too little. Worn or oiled gears can let go. ${help}`;
+    }
+    if (why === "may_stall") {
+      return `${name} may stall. When its load is as heavy as the records allow, it needs ${say(needsMost)} here, and it gives ${say(gives)} at most. ${help}`;
+    }
+    if (gives === 0) {
+      return `${name} stalls. It does not get enough current to turn itself, even with nothing attached. Give it more voltage, or take out what holds the current back.`;
+    }
+    const most = load?.from[0];
+    const share = needs * (actuator?.moves === "slides" ? 1 : PER_DEGREE);
+    const weight =
+      most && Math.abs(most.hold) > share / 2
+        ? ` Most of that is the weight of ${most.name}, ${Number(most.kg.toPrecision(3))} kg.`
+        : "";
+    const least = sure ? "" : "at least ";
+    const figures =
+      needs > gives
+        ? `It needs ${least}${say(needs)} here, and it gives ${say(gives)} at most.`
+        : `It needs ${least}${say(needs)} here, which is all that it gives.`;
+    return `${name} stalls. ${figures}${weight} ${help}`;
   }
 
   /** Moves a joint as far as its stops and other pieces allow, and returns where it is. */
