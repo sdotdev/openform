@@ -421,7 +421,8 @@ test("a part made by code follows its sizes, and the old one stays until the new
 
   // Changed while it is being made: the newest one counts.
   await it.getByLabel("Height").fill("10");
-  await expect(it.getByRole("button", { name: "Stop" })).toBeVisible();
+  // `expect` looks only a few times a second, and the part can be done sooner.
+  await it.getByRole("button", { name: "Stop" }).waitFor();
   await it.getByLabel("Height").fill("12");
   await expect(it).toContainText("125 × 40 × 12 mm");
   expect(await page.evaluate(() => (window as unknown as { seen: { late: boolean } }).seen.late)).toBe(false);

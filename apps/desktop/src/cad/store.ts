@@ -74,7 +74,9 @@ export interface News {
 }
 
 /** The shape of a part, as far as it has been read. */
-export type Shape = { read: "done"; shape: ShapeFile; late: boolean } | { read: "failed"; why: string };
+export type Shape =
+  /** `late` is about that `version` of the shape alone. */
+  { read: "done"; shape: ShapeFile; version: number; late: boolean } | { read: "failed"; why: string };
 
 export interface CadState {
   work: Work | undefined;
@@ -700,6 +702,16 @@ export class Cad {
       if (Object.keys(this.#state.shapes).length) this.#set({ shapes: {} });
       return;
     }
+    // That an older shape was out of date says nothing about the one that has taken its place.
+    const { shapes } = this.#state;
+    const replaced = all.filter(({ id, made }) => {
+      const shape = shapes[id];
+      return shape?.read === "done" && shape.late && shape.version !== refOf(made.artifact).version;
+    });
+    if (replaced.length) {
+      const fresh = replaced.map(({ id }) => [id, { ...shapes[id], late: false }]);
+      this.#set({ shapes: { ...shapes, ...Object.fromEntries(fresh) } });
+    }
     const late = await this.#ask({ command: "list_out_of_date", args: { project_id: project.manifest.id } }).then(
       (answer) => new Set(answer.answer === "out_of_date" ? answer.value.map((l) => l.artifact_id) : []),
       () => new Set<string>(),
@@ -707,7 +719,8 @@ export class Cad {
     const read = await Promise.all(
       all.map(async ({ id, made }): Promise<[string, Shape]> => {
         try {
-          return [id, { read: "done", shape: await this.#shape(made), late: late.has(made.artifact.id) }];
+          const { version } = refOf(made.artifact);
+          return [id, { read: "done", shape: await this.#shape(made), version, late: late.has(made.artifact.id) }];
         } catch (error) {
           return [id, { read: "failed", why: said(error) }];
         }
