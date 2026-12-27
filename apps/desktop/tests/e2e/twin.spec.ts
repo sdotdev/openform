@@ -73,15 +73,15 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await tab(page, "3D");
   const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
-  await expect(pieces.filter({ hasText: "Uno" })).toContainText("no shape yet");
+  await expect(pieces.filter({ hasText: "Uno" })).toContainText("no 3D shape yet");
   await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 2 of 8 pieces/);
 });
 
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
   await tab(page, "3D");
-  await expect(page.getByText("Nothing to draw: no placed piece has a shape yet.")).toBeVisible();
-  await expect(page.getByText("no shape yet", { exact: true })).toHaveCount(8);
+  await expect(page.getByText("Nothing to draw: no placed piece has a 3D shape yet.")).toBeVisible();
+  await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 
 test("a core that cannot supply firmware has no Run panel", async ({ page }) => {

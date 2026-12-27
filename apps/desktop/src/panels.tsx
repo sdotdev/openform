@@ -353,5 +353,5 @@ export const PANELS = [
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
   { id: "view3d", title: "3D", view: when(View3dPanel) },
   { id: "run", title: "Run", view: when(RunPanel) },
-  { id: "session", title: "Session", view: when(SessionPanelView) },
+  { id: "session", title: "Ask an agent", view: when(SessionPanelView) },
 ] as const;

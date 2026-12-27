@@ -71,7 +71,7 @@ const approval = (id: string, title: string) =>
   ] as [string, object];
 
 async function begin(page: Page) {
-  await tab(page, "Session");
+  await tab(page, "Ask an agent");
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
@@ -90,7 +90,7 @@ const deny = (page: Page) => page.getByRole("button", { name: "Deny" }).first();
 
 test("there is no Session panel while the core starts no agent", async ({ page }) => {
   await open(page, {}, false);
-  await expect(page.getByRole("tab", { name: "Session" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Ask an agent" })).toHaveCount(0);
 });
 
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
@@ -150,7 +150,7 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await begin(page);
   const away = async () => {
     await tab(page, "Requirements");
-    await expect(page.getByRole("tab", { name: "Session", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Ask an agent", exact: true })).toHaveCount(0);
   };
   await away();
   await events(page, [approval("ap-1", "Run a command")]);
@@ -165,13 +165,13 @@ test("from another panel, the notice and the palette both land on Deny", async (
 
   await away();
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox", { name: "Search commands" }).fill("Session");
-  await page.getByRole("option", { name: "Show Session", exact: true }).press("Enter");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Ask an agent");
+  await page.getByRole("option", { name: "Show Ask an agent", exact: true }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
   await away();
   await tab(page, "Tasks");
-  await tab(page, "Session");
+  await tab(page, "Ask an agent");
   await expect(deny(page)).toBeFocused();
 });
 
@@ -221,7 +221,7 @@ test("cut-off work and trouble are said in words, and a failed send keeps the te
 
 test("a read-only project asks no agent for anything", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
-  await tab(page, "Session");
+  await tab(page, "Ask an agent");
   await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
 });
 
@@ -291,7 +291,7 @@ test("hidden characters are shown, and long text says it is long", async ({ page
 
 test("each session keeps its own typed text", async ({ page }) => {
   await open(page);
-  await tab(page, "Session");
+  await tab(page, "Ask an agent");
   const box = page.getByRole("textbox", { name: "Request" });
   const ready = (id: string) =>
     events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
@@ -329,7 +329,7 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
 
 test("a long session draws the last 50 requests and offers the earlier ones", async ({ page }) => {
   await open(page);
-  await tab(page, "Session");
+  await tab(page, "Ask an agent");
   await events(
     page,
     Array.from({ length: 53 }, (_, i) => [

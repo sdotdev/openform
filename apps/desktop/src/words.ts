@@ -64,6 +64,6 @@ export const taskStateText: Record<TaskState, string> = {
 
 /** How a part's weight is known, without working it out here. */
 export function massText(mass: MassProperties, materialName: (id: string) => string | undefined): string {
-  if (mass.from === "supplied") return "Given";
-  return `Worked out from ${materialName(mass.material_id) ?? "a missing material"}`;
+  if (mass.from === "supplied") return "Weight from a scale or a datasheet";
+  return `Weight worked out from its shape and material: ${materialName(mass.material_id) ?? "a missing material"}`;
 }

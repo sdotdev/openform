@@ -8,7 +8,7 @@ const STAGE: Record<string, string> = {
   Materials: "Build",
   "3D": "Build",
   Run: "Test",
-  Session: "Agents",
+  "Ask an agent": "Agents",
   Agents: "Agents",
 };
 
