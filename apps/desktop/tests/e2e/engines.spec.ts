@@ -1,0 +1,127 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { fakeCore } from "./fake-core";
+
+const node = {
+  id: "node",
+  name: "Node",
+  version: "24.0.0",
+  licence: "MIT",
+  source: "https://nodejs.org",
+  downloadBytes: 30_000_000,
+  installedBytes: 120_000_000,
+  state: "absent",
+  receivedBytes: 0,
+};
+
+async function open(page: Page, list?: object[]) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await fakeCore(page, {});
+  if (list)
+    await page.addInitScript(
+      (list) => Object.assign(window, { openformEngines: { list, cacheBytes: 5_000_000, done: [] } }),
+      list,
+    );
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  return problems;
+}
+
+const done = (page: Page) => page.evaluate(() => window.openformEngines?.done);
+const change = (page: Page, value: object) =>
+  page.evaluate((value) => window.openformEngines?.change?.("node", value), value);
+const settings = async (page: Page) => {
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  return page.getByRole("dialog", { name: "Settings" });
+};
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+test("without an engine manager nothing about engines is shown", async ({ page }) => {
+  await open(page);
+  const dialog = await settings(page);
+  // The section would load by itself, so give it the time to.
+  await page.waitForLoadState("networkidle");
+  await expect(dialog.getByText("Loading…")).toHaveCount(0);
+  await expect(dialog.getByText("Engines and storage")).toHaveCount(0);
+});
+
+test("an engine asks once, with its size and licence, and Not now has the focus", async ({ page }) => {
+  const problems = await open(page, [{ ...node, state: "wanted" }]);
+  const ask = page.getByRole("dialog", { name: "Download Node?" });
+  for (const words of ["30 MB", "120 MB", "MIT", "https://nodejs.org"]) await expect(ask).toContainText(words);
+  await expect(ask.getByRole("button", { name: "Not now" })).toBeFocused();
+  await accessible(page);
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  expect(await done(page)).toEqual(["decline node"]);
+  expect(problems).toEqual([]);
+});
+
+test("a download shows how far it is, can be stopped, and says why it failed", async ({ page }) => {
+  await open(page, [{ ...node, state: "wanted" }]);
+  await page.getByRole("button", { name: "Download", exact: true }).press("Enter");
+  await change(page, { receivedBytes: 12_000_000 });
+  await expect(page.getByRole("progressbar", { name: "Downloading Node" })).toHaveAttribute("value", "12000000");
+  await expect(page.getByText("12 MB of 30 MB")).toBeVisible();
+  await accessible(page);
+  await page.getByRole("button", { name: "Stop downloading" }).press("Enter");
+  expect(await done(page)).toEqual(["install node", "cancel node"]);
+  await change(page, { state: "failed", problem: "The file did not match, so it was not used." });
+  await expect(page.getByText("Node was not downloaded. The file did not match")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  expect(await done(page)).toContain("install node");
+});
+
+test("storage says what each engine takes, and removes it", async ({ page }) => {
+  await open(page, [{ ...node, state: "installed" }]);
+  const dialog = await settings(page);
+  await expect(dialog).toContainText("120 MB on disk, MIT");
+  await expect(dialog).toContainText("Caches: 5 MB");
+  await accessible(page);
+  await dialog.getByRole("button", { name: "Remove Node" }).press("Enter");
+  expect(await done(page)).toEqual(["remove node"]);
+  await expect(dialog).toContainText("Not installed");
+});
+
+test("removing everything names what goes, says projects stay, and keeps by default", async ({ page }) => {
+  await open(page, [{ ...node, state: "installed" }]);
+  await page.evaluate(() => {
+    localStorage.setItem("kept", "yes");
+    localStorage.setItem("openform.draft.p", "typed and not saved");
+  });
+  await settings(page);
+  const start = page.getByRole("button", { name: "Remove engines, caches, settings and saved secrets…" });
+  await start.press("Enter");
+  const ask = page.getByRole("dialog", { name: "Remove all of this from this computer?" });
+  for (const words of ["Node (120 MB)", "Caches (5 MB)", "settings", "Secrets", "Your projects stay where they are"])
+    await expect(ask).toContainText(words);
+  const keep = ask.getByRole("button", { name: "Keep everything" });
+  await expect(keep).toBeFocused();
+  await accessible(page);
+  await keep.press("Enter");
+  expect(await done(page)).toEqual([]);
+
+  await start.press("Enter");
+  await page.evaluate(() => Object.assign(window.openformEngines ?? {}, { refuse: "everything" }));
+  await ask.getByRole("button", { name: "Remove it all" }).press("Enter");
+  // A failure is told, and nothing of the screen's own is thrown away.
+  await expect(ask.getByRole("alert")).toContainText("The disk is full.");
+  expect(await page.evaluate(() => localStorage.getItem("kept"))).toBe("yes");
+
+  await page.evaluate(() => Object.assign(window.openformEngines ?? {}, { refuse: undefined }));
+  await ask.getByRole("button", { name: "Remove it all" }).press("Enter");
+  await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("kept"))).toBeNull();
+  // Unsaved text of a project is work, not a setting.
+  expect(await page.evaluate(() => localStorage.getItem("openform.draft.p"))).toBe("typed and not saved");
+});
