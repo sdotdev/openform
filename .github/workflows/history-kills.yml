@@ -1,0 +1,53 @@
+name: History kills
+
+# The long run. Start it by hand, or put the label "long-tests" on a pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      kills:
+        description: How often to end the process on each system
+        default: "400"
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: history-kills-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  kills:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'long-tests'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENFORM_KILLS: ${{ inputs.kills || '400' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p openform-core --locked --no-run
+      - name: End the process again and again
+        run: cargo test -p openform-core --locked history::kills -- --nocapture
+      - name: A long history, in a release build
+        run: cargo test -p openform-core --locked --release a_long_history -- --nocapture
+      - name: A disk that is really full
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir /mnt/small
+          sudo mount -t tmpfs -o size=3m,mode=1777 tmpfs /mnt/small
+          OPENFORM_SMALL_DISK=/mnt/small cargo test -p openform-core --locked really_full -- --nocapture

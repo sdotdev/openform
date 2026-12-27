@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/*"]
+members = ["apps/desktop/src-tauri", "crates/*", "tests/fake-agent", "tests/damaged-projects"]
 exclude = ["trials"]
 resolver = "3"
 
@@ -16,6 +16,7 @@ openform-core = { path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, a number can come back one step different.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 same-file = "1.0.6"
 sha2 = "0.11"
 tempfile = "3"

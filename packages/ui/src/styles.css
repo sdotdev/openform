@@ -90,3 +90,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Set for two frames while the theme changes. */
+.no-transitions *,
+.no-transitions *::before,
+.no-transitions *::after {
+  transition: none !important;
+}

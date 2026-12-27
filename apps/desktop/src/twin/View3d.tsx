@@ -1,0 +1,177 @@
+import { Button, Status } from "@openform/ui";
+import { useEffect, useRef, useState } from "react";
+import { colourOf } from "./colours";
+import { type Places, View } from "./scene";
+import { useTwin } from "./use-twin";
+
+/** Radians for one press of a key or button. */
+const TURN = 0.2;
+const KEYS: Record<string, [number, number] | number> = {
+  ArrowLeft: [-TURN, 0],
+  ArrowRight: [TURN, 0],
+  ArrowUp: [0, TURN],
+  ArrowDown: [0, -TURN],
+  "+": 0.8,
+  "=": 0.8,
+  "-": 1.25,
+};
+
+export function View3d() {
+  const { store, state, project } = useTwin();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pixel = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>();
+  const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState(false);
+  const up = project.manifest.up;
+
+  useEffect(() => {
+    if (!canvas.current || !pixel.current) return;
+    let made: View;
+    try {
+      made = new View(canvas.current, pixel.current, up ?? [0, 1, 0], setLost);
+    } catch {
+      setFailed(true);
+      return;
+    }
+    const size = new ResizeObserver(([entry]) => {
+      if (entry) made.resize(entry.contentRect.width, entry.contentRect.height);
+    });
+    size.observe(canvas.current);
+    setView(made);
+    return () => {
+      size.disconnect();
+      made.dispose();
+      setView(undefined);
+    };
+  }, [up]);
+
+  const { shapes } = state;
+  useEffect(() => {
+    if (!view) return;
+    const colour = (partId: string) => {
+      const part = project.parts.find((p) => p.id === partId);
+      return part && colourOf(project, part);
+    };
+    view.show(
+      project.instances.flatMap((i) => {
+        const solids = shapes[i.part_id];
+        return solids ? [{ id: i.id, solids, colour: colour(i.part_id) }] : [];
+      }),
+    );
+    // Before a run, each piece sits where its record says.
+    const recorded: Places = Object.fromEntries(
+      project.instances.flatMap((i) =>
+        i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
+      ),
+    );
+    let touched = "";
+    const place = () => {
+      const { frame, pace } = store.getState();
+      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running));
+      const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
+      if (ids.join(" ") === touched) return;
+      touched = ids.join(" ");
+      view.touching(new Set(ids));
+    };
+    place();
+    return store.onFrame(place);
+  }, [view, store, project, shapes]);
+
+  const press = (key: string) => {
+    const by = KEYS[key];
+    if (by === undefined || !view) return false;
+    if (typeof by === "number") view.zoom(by);
+    else view.turn(...by);
+    return true;
+  };
+
+  const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+  const clashes = (state.frame?.touches ?? []).filter((t) => t.now).map((t) => t.pieces.map(name).join(" touches "));
+
+  const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Status tone="info">Simulated view</Status>
+        <span className="text-muted-foreground">
+          {state.frame ? `At ${state.frame.seconds.toFixed(2)} s of the run.` : "Where the records put the parts."}
+        </span>
+      </div>
+      <div className="relative min-h-40 flex-1 rounded-md border bg-muted">
+        <canvas
+          ref={canvas}
+          tabIndex={0}
+          role="img"
+          aria-label={`3D view of ${drawn} of ${project.instances.length} pieces. Arrow keys turn it, plus and minus zoom.`}
+          className="absolute inset-0 size-full touch-none"
+          onKeyDown={(e) => {
+            if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
+          }}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
+          }}
+          onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
+        />
+        {/* Named in words too, so that the tint is not the only sign. */}
+        <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
+          {clashes.map((text) => (
+            <Status key={text} tone="clash">
+              {text}
+            </Status>
+          ))}
+        </div>
+        {(failed || lost || drawn === 0) && (
+          <p className="pointer-events-none relative p-3 text-muted-foreground">
+            {failed
+              ? "This computer cannot draw the 3D view. The pieces are listed below."
+              : lost
+                ? "The computer took the graphics away. The view is drawn again when they are back."
+                : "Nothing to draw: no placed piece has a shape yet."}
+          </p>
+        )}
+        {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
+        <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
+      </div>
+      {!failed && (
+        <fieldset className="flex flex-wrap gap-1">
+          <legend className="sr-only">Move the 3D view</legend>
+          {[
+            ["Turn left", "ArrowLeft"],
+            ["Turn right", "ArrowRight"],
+            ["Tip up", "ArrowUp"],
+            ["Tip down", "ArrowDown"],
+            ["Zoom in", "+"],
+            ["Zoom out", "-"],
+          ].map(([name, key]) => (
+            <Button key={key} variant="outline" size="sm" onClick={() => press(key ?? "")}>
+              {name}
+            </Button>
+          ))}
+          <Button variant="outline" size="sm" onClick={() => view?.fit()}>
+            Show all
+          </Button>
+        </fieldset>
+      )}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
+      <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
+        {project.instances.map((i) => (
+          <li key={i.id} className="flex justify-between gap-3">
+            <span>{i.name}</span>
+            <span className="text-muted-foreground">
+              {!shapes[i.part_id]
+                ? "no shape yet"
+                : i.place.state !== "known"
+                  ? "not placed yet"
+                  : failed || lost
+                    ? "placed"
+                    : "drawn"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

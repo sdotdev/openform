@@ -1,0 +1,34 @@
+{
+  "about": "Offers no standing answer: once, or refuse.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo once > once.txt",
+      "ask": true,
+      "choices": ["once", "refuse"],
+      "writes": "once.txt"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "refuse": {
+      "turn": "completed",
+      "tools": {
+        "run": "refused"
+      },
+      "approvals": ["refused"]
+    }
+  }
+}

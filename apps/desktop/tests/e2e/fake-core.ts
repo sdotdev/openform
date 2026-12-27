@@ -1,6 +1,7 @@
 // Stands in for the desktop shell in a browser: the same requests and replies,
 // built from the contracts' samples. The real core is checked by `pnpm smoke`.
 import type { Page } from "@playwright/test";
+import { example } from "../../../../crates/contracts/ts/example";
 import type { Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -15,6 +16,8 @@ export interface Core {
   diskFull?: boolean;
   /** Whether this core keeps events, as 1.2 will. */
   events?: boolean;
+  /** Opens the example project, which has parts, joints and a saved run. */
+  example?: boolean;
   readOnly?: ReadOnlyReason;
 }
 
@@ -31,6 +34,7 @@ export interface Switches {
 export async function fakeCore(page: Page, core: Core = {}) {
   const opened = {
     ...sample,
+    ...(core.example && { project: example }),
     folder: "/work/desk-arm",
     notices: [],
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
@@ -94,6 +98,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 });
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
+            }
+            const lists: Record<string, "materials" | "parts"> = { material: "materials", part: "parts" };
+            if (lists[edit.record.record]) {
+              for (const { record } of request.args.edits) {
+                // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+                const list = opened.project[lists[record.record] as "parts"] as any[];
+                const at = list.findIndex((r) => r.id === record.value.id);
+                if (at < 0) list.push(record.value);
+                else list[at] = record.value;
+              }
             }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)

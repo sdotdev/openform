@@ -1,0 +1,30 @@
+import type { WorkerLike } from "@openform/twin";
+import { useContext, useEffect, useSyncExternalStore } from "react";
+import { useProject } from "../context";
+import { TwinContext } from "./context";
+import { TwinStore } from "./store";
+import { supply } from "./supply";
+
+const worker = () =>
+  // The twin's WorkerLike is narrower than the DOM's type, though a Worker fits it.
+  new Worker(new URL("@openform/twin/worker", import.meta.url), { type: "module" }) as unknown as WorkerLike;
+
+export function useTwin() {
+  const holder = useContext(TwinContext);
+  const { opened } = useProject();
+  if (!holder) throw new Error("a twin panel was shown outside a project");
+  let store = holder.store as TwinStore | undefined;
+  if (!store) {
+    const made = new TwinStore(supply, worker);
+    store = made;
+    holder.store = made;
+    holder.dispose = () => {
+      made.dispose();
+      holder.store = undefined;
+    };
+  }
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  useEffect(() => store.use(opened.project), [store, opened.project]);
+  useEffect(() => store.watch(), [store]);
+  return { store, state, project: opened.project };
+}

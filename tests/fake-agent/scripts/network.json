@@ -1,0 +1,41 @@
+{
+  "about": "Asks to reach a host on the network.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "fetch",
+      "kind": "network",
+      "target": "example.com",
+      "reason": "To read the datasheet.",
+      "ask": true,
+      "writes": "fetched.txt"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "fetch": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "refuse": {
+      "turn": "completed",
+      "tools": {
+        "fetch": "refused"
+      },
+      "approvals": ["refused"]
+    },
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "fetch": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}

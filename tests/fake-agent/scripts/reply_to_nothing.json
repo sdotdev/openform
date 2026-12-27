@@ -1,0 +1,19 @@
+{
+  "about": "A reply to a request nobody made.",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "reply_to_nothing"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed",
+      "problem": "protocol"
+    }
+  }
+}

@@ -267,22 +267,15 @@ function TasksPanel() {
   );
 }
 
+// The library of figures is large, so it loads when first shown.
+const Materials = lazy(async () => ({ default: (await import("./materials/MaterialsPanel")).Materials }));
+
 function MaterialsPanel() {
-  const { opened } = useProject();
-  const { materials } = opened.project;
   return (
     <Panel id="materials" title="Materials">
-      {materials.length === 0 ? (
-        <Empty>No materials yet. They are listed here when a part is given one.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {materials.map((m) => (
-            <li key={m.id} className="py-2">
-              <p className="font-medium">{m.name}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Suspense fallback={<Empty>Loading the materials…</Empty>}>
+        <Materials />
+      </Suspense>
     </Panel>
   );
 }
@@ -300,6 +293,30 @@ function AgentsPanel() {
 }
 
 /** Takes a hidden panel off the page, so that it does no work. */
+// Three.js and the simulator are large, so they load when first shown.
+const View3d = lazy(async () => ({ default: (await import("./twin/View3d")).View3d }));
+const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }));
+
+function View3dPanel() {
+  return (
+    <Panel id="view3d" title="3D">
+      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+        <View3d />
+      </Suspense>
+    </Panel>
+  );
+}
+
+function RunPanel() {
+  return (
+    <Panel id="run" title="Run">
+      <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+        <Run />
+      </Suspense>
+    </Panel>
+  );
+}
+
 export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
   const [visible, setVisible] = useState(api.isVisible);
   useEffect(() => {
@@ -323,4 +340,6 @@ export const PANELS = [
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
+  { id: "view3d", title: "3D", view: when(View3dPanel) },
+  { id: "run", title: "Run", view: when(RunPanel) },
 ] as const;

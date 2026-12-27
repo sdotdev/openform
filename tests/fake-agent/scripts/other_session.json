@@ -1,0 +1,22 @@
+{
+  "about": "A reply and a question that belong to another session.",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "other_session"
+    },
+    {
+      "do": "bad",
+      "what": "other_session_approval"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}
