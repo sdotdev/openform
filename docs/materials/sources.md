@@ -13,7 +13,7 @@ This is the list for package 2.8, for the lead to approve. It holds no values. E
 | `nbs-447` | [NBS Circular 447](https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular447.pdf), 1943, table 67 | Density of pure metals, and stiffness of some | [C](#c-us-standards-bureau-nist-formerly-nbs) |
 | `nist-1681`, `nist-1907` | NIST Technical Notes [1681](https://nvlpubs.nist.gov/nistpubs/technicalnotes/nist.tn.1681.pdf) and [1907](https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1907.pdf) | Structural steel and concrete | C |
 | `nbsir-3223` | [NBSIR 85-3223](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir85-3223.pdf), 1985 | Density of brick, plasterboard, plaster, glass and some plastics | C |
-| `nbs-132` | [NBS Monograph 132](https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph132.pdf), 1974 | Density and other properties of six kinds of plastic | C |
+| `nbs-132` | [NBS Monograph 132](https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph132.pdf), 1973 | Density and other properties of six kinds of plastic | C |
 | `srm-1826b`, `srm-1827b` | NIST certificates for [soda-lime](https://tsapps.nist.gov/srmext/certificates/archives/1826b.pdf) and [lead silica](https://tsapps.nist.gov/srmext/certificates/archives/1827b.pdf) glass | Very accurate density of one batch of each | C |
 | `fpl-190` | [Wood Handbook, 2010](https://research.fs.usda.gov/treesearch/37427), FPL-GTR-190, chapters 5 and 12 | Specific gravity, stiffness and strength of woods and wood panels | [D](#d-wood-handbook) |
 | `ofd` | [Open Filament Database](https://openfilamentdatabase.org), version 2026.12.26 | Density of over 2,300 filaments | [E](#e-open-filament-database) |

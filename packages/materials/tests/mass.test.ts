@@ -1,7 +1,7 @@
 import type { Material, Part, Project, Quantity } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { describe, expect, test } from "vitest";
-import { massOf, type Point, weigh } from "../src";
+import { figureOf, massOf, type Point, weigh } from "../src";
 import { madeFor, rustFloat } from "../src/mass";
 import { evidence, known, solidPart } from "./helpers";
 
@@ -72,6 +72,30 @@ describe("the example project", () => {
       reason: expect.stringContaining("before the part changed"),
     });
   });
+});
+
+test("the scales beat the datasheet, and an agent's own reading is only an estimate until the user agrees", () => {
+  const with_ = (...all: Quantity[]): Material => ({
+    ...metal,
+    properties: { density: all.map((value) => ({ value })) },
+  });
+  const agent = known(3e-6, "kg/mm3", { supplied_by: "agent", obtained: "datasheet" });
+  const book = known(2e-6, "kg/mm3", { supplied_by: "published_reference", obtained: "reference" });
+  const scales = known(4e-6, "kg/mm3", { supplied_by: "user", obtained: "measured", date: "2020-01-01" });
+  expect(figureOf(with_(agent, book), "density")).toBe(book);
+  const agreed = known(3e-6, "kg/mm3", {
+    supplied_by: "agent",
+    obtained: "datasheet",
+    confirmed_by_user: "2026-12-27",
+  });
+  expect(figureOf(with_(agreed, book), "density")).toBe(agreed);
+  expect(figureOf(with_(agreed, scales, book), "density")).toBe(scales);
+  const newer = known(5e-6, "kg/mm3", {
+    supplied_by: "published_reference",
+    obtained: "reference",
+    date: "2027-01-01",
+  });
+  expect(figureOf(with_(book, newer), "density")).toBe(newer);
 });
 
 test("numbers are written as the core writes them", () => {
