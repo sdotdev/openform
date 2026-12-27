@@ -389,7 +389,8 @@ impl Gate {
     pub fn close(&self) {
         let mut state = self.state();
         state.closed = true;
-        let mut live: Vec<_> = state.runs.drain().map(|(_, of)| of.live).collect();
+        // They stay, so that ending one of them again also waits for what it does.
+        let mut live: Vec<_> = state.runs.values().map(|of| of.live.clone()).collect();
         live.push(state.live.clone());
         for waiting in state.waiting.values_mut() {
             waiting.withdrawn = true;

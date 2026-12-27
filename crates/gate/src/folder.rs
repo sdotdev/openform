@@ -63,22 +63,8 @@ impl Folder {
         if elsewhere(&path) {
             return Err(FolderError::Elsewhere(path));
         }
-        if let Some(why) = obeyed::why(&path.to_string_lossy()) {
+        if let Some(why) = forbidden(&path) {
             return Err(FolderError::Obeyed(path, why));
-        }
-        let mut parts = path.components();
-        if parts.any(|p| is_openforms(&p.as_os_str().to_string_lossy())) {
-            return Err(FolderError::Obeyed(
-                path,
-                "Openform keeps its own files there.",
-            ));
-        }
-        let repository = path.ancestors().any(|above| {
-            let mut all = obeyed::REPOSITORY.iter();
-            all.all(|name| std::fs::symlink_metadata(above.join(name)).is_ok())
-        });
-        if repository {
-            return Err(FolderError::Obeyed(path, obeyed::GIT));
         }
         let live = Live::default();
         Ok(Self { dir, path, live })
@@ -194,13 +180,21 @@ impl Folder {
         };
         // From the top, because a place can be two names, such as a folder of
         // workflows, and this folder can be the first of them.
-        let whole = self.path.join(&real).join(name);
+        // Someone may also have given it another name since the yes.
+        let now = place(&self.dir.try_clone()?.into_std_file())?;
+        if let Some(why) = forbidden(&now) {
+            return refused(why);
+        }
+        let whole = now.join(&real).join(name);
         if let Some(why) = obeyed::why(&whole.to_string_lossy()) {
             return refused(why);
         }
         let parts = real.iter().map(|part| part.to_string_lossy());
         let inside: Vec<_> = parts.chain([name.into()]).collect();
-        let there = |path: &str| self.dir.symlink_metadata(path).is_ok();
+        let there = |path: &str| {
+            let found = self.dir.symlink_metadata(path);
+            found.is_ok_and(|m| !m.is_dir() || !path.ends_with("HEAD"))
+        };
         if obeyed::in_a_repository(&inside.join("/"), there) {
             return refused(obeyed::GIT);
         }
@@ -236,6 +230,23 @@ impl Folder {
             why,
         }
     }
+}
+
+/// Why nobody may write in this folder, wherever in it.
+fn forbidden(path: &Path) -> Option<&'static str> {
+    if let Some(why) = obeyed::why(&path.to_string_lossy()) {
+        return Some(why);
+    }
+    let mut parts = path.components();
+    if parts.any(|p| is_openforms(&p.as_os_str().to_string_lossy())) {
+        return Some("Openform keeps its own files there.");
+    }
+    let repository = path.ancestors().any(|above| {
+        let has = |name: &str| std::fs::symlink_metadata(above.join(name));
+        let head = has("HEAD").is_ok_and(|m| !m.is_dir());
+        head && (has("commondir").is_ok() || (has("objects").is_ok() && has("refs").is_ok()))
+    });
+    repository.then_some(obeyed::GIT)
 }
 
 /// Where an open folder is, as the system itself says.

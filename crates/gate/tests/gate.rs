@@ -301,17 +301,18 @@ fn a_secret_never_shows() {
         Secret::new("k/9+\"\u{E9}".into()),
         Secret::new("long-key-1".into()),
         Secret::new("long-key-12345".into()),
+        Secret::new("two words".into()),
         Secret::new(String::new()),
     ];
     assert!(!format!("{secrets:?}").contains("key"));
     let json = serde_json::to_string(secrets[0].reveal()).unwrap();
     let text = format!(
-        "{} {json} k%2F9%2B%22%C3%A9 k%2f9%2b%22%c3%a9 long-key-12345 long-key-1",
+        "{} {json} k%2F9%2B%22%C3%A9 k%2f9%2b%22%c3%a9 long-key-12345 long-key-1 two+words",
         secrets[0].reveal()
     );
     assert_eq!(
         hide(&text, &secrets),
-        "[hidden] \"[hidden]\" [hidden] [hidden] [hidden] [hidden]"
+        "[hidden] \"[hidden]\" [hidden] [hidden] [hidden] [hidden] [hidden]"
     );
     assert_eq!(hide("nothing", &[]), "nothing");
 }

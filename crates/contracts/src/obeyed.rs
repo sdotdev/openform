@@ -12,13 +12,19 @@ use unicode_normalization::UnicodeNormalization;
 ///
 /// Files that projects need are left out, though they can run code too:
 /// `package.json`, build files, and `AGENTS.md` and the like. Record 0010 says why.
-const OBEYED: [(&str, &str); 45] = [
+const OBEYED: &[(&str, &str)] = &[
     // Git and what works with it.
     (".git", GIT),
     (".gitconfig", GIT),
     (".gitmodules", GIT),
     (".config/git", GIT),
+    // A folder with a HEAD and this one borrows its settings from another.
+    ("commondir", GIT),
     (".husky", "Husky keeps programs there that git runs."),
+    ("lefthook.yml", LEFTHOOK),
+    ("lefthook.yaml", LEFTHOOK),
+    (".lefthook.yml", LEFTHOOK),
+    (".lefthook.yaml", LEFTHOOK),
     (
         ".pre-commit-config.yaml",
         "It names programs that git runs before each commit.",
@@ -50,7 +56,13 @@ const OBEYED: [(&str, &str); 45] = [
     (".zed", "Zed reads there what to run."),
     // Package managers.
     (".npmrc", PACKAGES),
+    (".yarnrc", PACKAGES),
     (".yarnrc.yml", PACKAGES),
+    (".yarn/releases", PACKAGES),
+    (".yarn/plugins", PACKAGES),
+    (".pnp.cjs", PACKAGES),
+    ("bunfig.toml", PACKAGES),
+    (".mvn", "Maven reads there what to run."),
     (".pnpmfile.cjs", PACKAGES),
     (".cargo", "Cargo reads there which programs to build with."),
     // Terminals.
@@ -59,13 +71,20 @@ const OBEYED: [(&str, &str); 45] = [
     (".bashrc", TERMINAL),
     (".bash_profile", TERMINAL),
     (".bash_login", TERMINAL),
+    (".bash_aliases", TERMINAL),
+    (".bash_logout", TERMINAL),
     (".profile", TERMINAL),
     (".zshrc", TERMINAL),
     (".zshenv", TERMINAL),
     (".zprofile", TERMINAL),
     (".zlogin", TERMINAL),
+    (".zlogout", TERMINAL),
     (".config/fish", TERMINAL),
     (".config/powershell", TERMINAL),
+    // The system's own start.
+    (".config/autostart", START),
+    (".config/systemd", START),
+    ("Library/LaunchAgents", START),
 ];
 
 pub const GIT: &str = "Git reads its settings and hooks there.";
@@ -75,6 +94,8 @@ const OPENCODE: &str = "OpenCode reads its settings and plugins there.";
 const ANTIGRAVITY: &str = "Antigravity and other agents read there what to run.";
 const VS_CODE: &str = "VS Code and editors like it read there what to run.";
 const PACKAGES: &str = "A package manager reads there what to run and where to fetch from.";
+const LEFTHOOK: &str = "Lefthook reads there what git runs.";
+const START: &str = "The system starts what is named there by itself.";
 const TERMINAL: &str = "A terminal runs it when it opens.";
 
 /// Why nobody may write to this path, in words, or `None` if one may.
@@ -93,7 +114,11 @@ pub fn why(path: &str) -> Option<&'static str> {
         let place: Vec<&str> = place.split('/').collect();
         parts
             .windows(place.len())
-            .any(|here| here.iter().zip(&place).all(|(a, b)| is_name(a, b)))
+            .any(|here| {
+                here.iter()
+                    .zip(&place)
+                    .all(|(a, b)| is_name(a, &b.to_lowercase()))
+            })
             .then_some(*why)
     })
 }
@@ -105,19 +130,24 @@ pub const REPOSITORY: [&str; 3] = ["HEAD", "objects", "refs"];
 /// a `.git` in its path. Git obeys the settings of any folder that holds all of
 /// [`REPOSITORY`].
 ///
-/// `there` says whether the project has something at a path. The project's own
-/// folder counts, and so do all the folders on the way to the file.
+/// `there` says whether the project has something at a path. At a `HEAD` only a file
+/// counts, because robots have heads. The project's own folder counts, and so do all
+/// the folders on the way to the file.
 pub fn in_a_repository(path: &str, there: impl Fn(&str) -> bool) -> bool {
     let mut folder = String::new();
-    path.split('/').any(|next| {
-        let next_is = |name: &str| plain(next) == name.to_lowercase();
-        let whole = REPOSITORY
-            .iter()
-            .all(|name| next_is(name) || there(&format!("{folder}{name}")));
-        folder.push_str(next);
-        folder.push('/');
-        whole
-    })
+    let mut parts = path.split('/').peekable();
+    std::iter::from_fn(|| parts.next().map(|next| (next, parts.peek().is_none()))).any(
+        |(next, last)| {
+            let next_is =
+                |name: &str| plain(next) == name.to_lowercase() && (last || name != "HEAD");
+            let whole = REPOSITORY
+                .iter()
+                .all(|name| next_is(name) || there(&format!("{folder}{name}")));
+            folder.push_str(next);
+            folder.push('/');
+            whole
+        },
+    )
 }
 
 /// The name that a system would really use.
@@ -192,7 +222,7 @@ mod tests {
 
     #[test]
     fn every_place_is_found_in_every_spelling() {
-        for (place, reason) in OBEYED {
+        for &(place, reason) in OBEYED {
             let place = &place.replace('*', "a robot");
             let upper = place.to_uppercase();
             for path in [
@@ -245,6 +275,8 @@ mod tests {
             "agents/arm.md",
             ".config/arm.json",
             "code-workspace",
+            ".yarn/cache/x.zip",
+            "Library/arm.json",
             "robot~1.code",
             "claude/notes.md",
             "git~",
@@ -269,6 +301,7 @@ mod tests {
             ("a/hooks/x", &has(&["a/HEAD", "a/objects", "a/refs"]), true),
             ("config", &has(&["HEAD", "objects", "refs"]), true),
             ("HEAD", &has(&["objects", "refs"]), true),
+            ("head/arm.stl", &has(&["objects", "refs"]), false),
             ("b/config", &has(&["a/HEAD", "a/objects", "a/refs"]), false),
         ] {
             assert_eq!(in_a_repository(path, there), found, "{path}");

@@ -222,16 +222,28 @@ fn a_place_of_two_names_that_starts_above_the_folder() {
 #[test]
 fn a_link_that_appears_while_openform_writes() {
     use std::os::unix::fs::symlink;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     let desk = Desk::new();
     let permit = writer(&desk);
     let folder = &permit.folders()[0];
     let real = desk.folder("mine/.claude");
     let way = desk.path("mine/way");
     let done = AtomicBool::new(false);
+    let tries = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            while !done.load(Ordering::Relaxed) {
+            for round in 1.. {
+                if done.load(Ordering::Relaxed) {
+                    break;
+                }
+                // Now and then a whole write must fit in, or nothing is shown.
+                let now = tries.load(Ordering::Relaxed);
+                while round % 8 == 0
+                    && tries.load(Ordering::Relaxed) < now + 2
+                    && !done.load(Ordering::Relaxed)
+                {
+                    std::thread::yield_now();
+                }
                 // Whoever writes may be making the folder at the same moment.
                 let _ = fs::remove_dir_all(&way);
                 let _ = symlink(".claude", &way);
@@ -243,6 +255,7 @@ fn a_link_that_appears_while_openform_writes() {
         let mut written = 0;
         while begun.elapsed().as_millis() < 1500 {
             written += usize::from(folder.write(&path("way/new"), b"x").is_ok());
+            tries.fetch_add(1, Ordering::Relaxed);
         }
         done.store(true, Ordering::Relaxed);
         assert!(written > 0);
@@ -294,6 +307,77 @@ fn a_git_repository_under_another_name() {
         assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
     }
     folder.write(&path("beside/config"), b"x").unwrap();
+
+    // One that borrows its settings has only these two.
+    folder.write(&path("tree/HEAD"), b"x").unwrap();
+    folder.write(&path("tree/commondir"), b"x").unwrap_err();
+    fs::write(desk.path("mine/tree/commondir"), "../sub").unwrap();
+    let wanted = Wanted::write("Save", &[&desk.path("mine/tree")]);
+    let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+    assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
+
+    // A robot has a head, and that is a folder.
+    desk.folder("mine/robot/objects");
+    desk.folder("mine/robot/refs");
+    folder.write(&path("robot/head/arm.stl"), b"x").unwrap();
+    folder.write(&path("robot/head/eye.stl"), b"x").unwrap();
+    folder.write(&path("robot/HEAD"), b"x").unwrap_err();
+    for name in ["objects", "refs", "HEAD"] {
+        desk.folder(&format!("mine/loud/{name}"));
+    }
+    folder.write(&path("loud/HEAD/arm.stl"), b"x").unwrap();
+    let wanted = Wanted::write("Save", &[&desk.path("mine/loud")]);
+    let _ = desk
+        .ask(&Context::default(), wanted, Decision::AllowOnce)
+        .unwrap();
+}
+
+/// The yes was for a harmless folder, which is then given another name.
+#[test]
+fn a_folder_becomes_one_that_is_obeyed() {
+    for name in [".claude", ".openform"] {
+        let desk = Desk::new();
+        let permit = writer(&desk);
+        let folder = &permit.folders()[0];
+        folder.write(&path("old"), b"x").unwrap();
+        // Windows does not let anyone move a folder that is held open.
+        if fs::rename(desk.path("mine"), desk.path(name)).is_ok() {
+            folder.write(&path("settings.json"), b"x").unwrap_err();
+            folder.remove(&path("old")).unwrap_err();
+            assert_eq!(fs::read_dir(desk.path(name)).unwrap().count(), 1);
+        }
+    }
+}
+
+/// Stop is pressed twice. Neither may return while a write still goes on.
+#[test]
+fn a_second_stop_does_not_wait() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let wanted = Wanted::write("Save", &[&desk.folder("mine")]);
+    let permit = desk.ask(&context, wanted, Decision::AllowOnce).unwrap();
+    let bytes = vec![0; 20_000_000];
+    std::thread::scope(|scope| {
+        let writes = scope.spawn(|| {
+            let folder = &permit.folders()[0];
+            while folder.write(&path("big"), &bytes).is_ok() {}
+        });
+        while !desk.path("mine/big").exists() && !writes.is_finished() {
+            std::thread::yield_now();
+        }
+        let stops: Vec<_> = (0..2)
+            .map(|_| {
+                scope.spawn(|| {
+                    desk.gate.close();
+                    let count = || fs::read_dir(desk.path("mine")).unwrap().count();
+                    assert_eq!(count(), 1, "it was still writing");
+                })
+            })
+            .collect();
+        for stop in stops {
+            stop.join().unwrap();
+        }
+    });
 }
 
 /// The name leads to one folder when it is asked about, and to another a moment
@@ -560,7 +644,7 @@ fn a_program_is_swapped_after_the_yes() {
     let desk = Desk::new();
     let context = in_run("arm", "run-1");
     let link = desk.path("tool");
-    symlink("/bin/true", &link).unwrap();
+    symlink("/bin/sh", &link).unwrap();
     let mut program = desk.program();
     let ours = std::mem::replace(&mut program.path, link.clone());
     let wanted = || Wanted::run("Check", &program);
@@ -883,7 +967,7 @@ fn a_key_reaches_the_history() {
         program.args.push(format!("--skip={key}").into());
         program
     };
-    let key = "sk-\"1\u{E9}";
+    let key = "sk-\"1\u{E9}\nsk-two\t\u{200B}";
     let program = with(key);
     let ask = |program: &openform_processes::Program, key: &str| {
         Wanted::run(&format!("Check {key}"), program)
@@ -899,6 +983,25 @@ fn a_key_reaches_the_history() {
     let mut gone = program.clone();
     gone.path = desk.path(key).join("gone");
     desk.gate.ask(&context, ask(&gone, key)).unwrap_err();
+
+    let host = Wanted::install(
+        "Fetch",
+        &[ExactProgram {
+            name: "Engine".into(),
+            version: "1".into(),
+            sha256: "0a".repeat(32),
+        }],
+        &[("sk-host.example", 443)],
+    );
+    let host = host.hiding(&[Secret::new("sk-host".into())]);
+    let _ = desk.ask(&context, host, Decision::AllowOnce).unwrap();
+    // Its unseen letters are quoted twice in the reason.
+    let device = Wanted::device("Flash", &[key]).hiding(&[Secret::new(key.into())]);
+    desk.gate.ask(&context, device).unwrap_err();
+    // Taking this one out would show where it was, or leave half of the text.
+    let short = ask(&with("abc"), "abc");
+    let refused = desk.gate.ask(&context, short).unwrap_err();
+    assert!(matches!(refused, Refused::Unclear(_)), "{refused}");
 
     let events = desk.log.events.lock().unwrap();
     let all: Vec<_> = events.iter().map(|(_, body)| body).collect();

@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use keyring_core::{CredentialStore, Entry, Error};
 use zeroize::Zeroizing;
 
+use crate::wanted::plain as visible;
+
 /// The name that the user sees in the system's keychain.
 const SERVICE: &str = "openform";
 /// Windows takes no more, so nor does any other system.
@@ -54,7 +56,16 @@ pub fn hide(text: &str, secrets: &[Secret]) -> String {
         };
         forms.push(Zeroizing::new(plain.to_owned()));
         forms.push(Zeroizing::new(json.trim_matches('"').to_owned()));
-        forms.extend([web(true), web(false)]);
+        for web in [web(true), web(false)] {
+            // A form on a web page writes a space as a plus.
+            forms.push(Zeroizing::new(web.replace("%20", "+")));
+            forms.push(web);
+        }
+        // As the gate writes letters that cannot be seen, and as an error quotes that.
+        let written = Zeroizing::new(visible(plain));
+        let quoted = Zeroizing::new(format!("{:?}", *written));
+        forms.push(Zeroizing::new(quoted.trim_matches('"').to_owned()));
+        forms.push(written);
     }
     // The longest first, or one secret inside another would leave the rest.
     forms.sort_by_key(|form| std::cmp::Reverse(form.len()));

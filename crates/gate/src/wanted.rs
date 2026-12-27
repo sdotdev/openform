@@ -1,7 +1,7 @@
 //! One thing that openform wants to do, and how the user is shown it.
 
 use std::fmt::Write as _;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 
 use openform_contracts::kinds::{Action, ApprovalDetails, ExactCommand, ExactProgram};
@@ -181,7 +181,12 @@ impl Wanted {
             allows: None,
             what: Err(String::new()),
         };
+        let short = |s: &Secret| (1..4).contains(&s.reveal().chars().count());
         let shown = self.what.and_then(|what| {
+            if self.secrets.iter().any(short) {
+                // Taking it out would take out half of the text, or show where it was.
+                return Err("a secret in it is too short to be hidden".into());
+            }
             let shown = without(&what.action, &self.secrets)
                 .ok_or("a secret in it is a part of every such question")?;
             Ok((what, shown))
@@ -209,7 +214,7 @@ impl Wanted {
                 access.extend(devices.iter().map(|d| format!("Use the device {d}")));
             }
             Action::Install { programs } => {
-                details.hosts = Some(what.hosts.clone());
+                details.hosts = Some(what.hosts.iter().map(|h| hidden(h)).collect());
                 access.extend(programs.iter().map(|p| {
                     format!(
                         "Fetch and run {} {}, with SHA-256 {}",
@@ -354,24 +359,38 @@ fn nearby(host: &str) -> Option<&'static str> {
     let v4 = |ip: Ipv4Addr| match ip.octets() {
         [0 | 127, ..] => THIS,
         // 100.64 to 100.127 is what some providers and private networks use.
-        [100, 64..=127, ..] => NEAR,
-        _ if ip.is_private() || ip.is_link_local() || ip.is_broadcast() || ip.is_multicast() => {
-            NEAR
-        }
+        [100, 64..=127, ..] | [198, 18 | 19, ..] | [240..=255, ..] => NEAR,
+        _ if ip.is_private() || ip.is_link_local() || ip.is_multicast() => NEAR,
         _ => None,
     };
     match host.parse() {
         Ok(IpAddr::V4(ip)) => v4(ip),
         Ok(IpAddr::V6(ip)) if ip.is_loopback() || ip.is_unspecified() => THIS,
-        Ok(IpAddr::V6(ip)) => match ip.to_ipv4() {
+        Ok(IpAddr::V6(ip)) => match inner(ip) {
             Some(ip) => v4(ip),
+            // The old kind of private address.
+            None if ip.segments()[0] & 0xffc0 == 0xfec0 => NEAR,
             None if ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_multicast() => NEAR,
             None => None,
         },
-        Err(_) if host == "localhost" || host.ends_with(".localhost") => THIS,
+        Err(_) if host == "localhost.localdomain" => THIS,
         // A name without a dot is only known in the network one is in.
-        Err(_) if !host.contains('.') || host.ends_with(".local") => NEAR,
-        Err(_) => None,
+        Err(_) => match host.rsplit('.').next() {
+            Some("localhost") => THIS,
+            Some("local" | "lan" | "internal") => NEAR,
+            _ if !host.contains('.') || host.ends_with(".home.arpa") => NEAR,
+            _ => None,
+        },
+    }
+}
+
+/// The older address that a newer one stands for, if it does.
+fn inner(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let bits = ip.to_bits();
+    match ip.segments() {
+        [0x64, 0xff9b, 0, 0, 0, 0, ..] => Some(Ipv4Addr::from_bits(bits as u32)),
+        [0x2002, ..] => Some(Ipv4Addr::from_bits((bits >> 80) as u32)),
+        _ => ip.to_ipv4(),
     }
 }
 
@@ -394,7 +413,7 @@ fn visible(name: &str) -> Result<String, String> {
 }
 
 /// Writes out what cannot be seen, so that no text can hide a part of itself.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if hidden(c) {
@@ -517,12 +536,28 @@ mod tests {
             ("100.100.0.1", "in your own network"),
             ("fd00::1", "in your own network"),
             ("fe80::1", "in your own network"),
+            ("64:ff9b::7f00:1", "this computer"),
+            ("2002:7f00:1::", "this computer"),
+            ("2002:a00:1::", "in your own network"),
+            ("localhost.localdomain", "this computer"),
+            ("198.18.0.1", "in your own network"),
+            ("240.0.0.1", "in your own network"),
+            ("fec0::1", "in your own network"),
+            ("nas.lan", "in your own network"),
+            ("vault.internal", "in your own network"),
+            ("nas.home.arpa", "in your own network"),
             ("printer", "in your own network"),
             ("printer.local", "in your own network"),
         ] {
             assert_eq!(nearby(host), Some(place), "{host}");
         }
-        for host in ["example.com", "8.8.8.8", "100.1.1.1", "2606:4700::1111"] {
+        for host in [
+            "example.com",
+            "8.8.8.8",
+            "100.1.1.1",
+            "2002:808:808::",
+            "2606:4700::1111",
+        ] {
             assert_eq!(nearby(host), None, "{host}");
         }
         assert_eq!(address("::1", 80).unwrap(), "[::1]:80");
