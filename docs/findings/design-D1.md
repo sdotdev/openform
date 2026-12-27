@@ -11,7 +11,7 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | 3 | All | Filled fields look disabled | minor | Fixed |
 | 4 | All | The open tab is told apart by shade alone | minor | Fixed: underlined |
 | 5 | 3D | No sizes and no sense of up | major | Fixed: overall sizes and gravity |
-| 6 | 3D, Run | Where a part moved cannot be seen after it moves | major | Fixed: its path stays until Reset |
+| 6 | 3D, Run | Where a part moved cannot be seen after it moves | major | Fixed: its path stays until Reset or a change to the records, which ends the run |
 | 7 | 3D | Seven text buttons compete with the view | minor | Fixed: icons with names |
 | 8 | 3D | A long path can leave the picture | minor | Open |
 | 9 | 3D | "no shape yet" on most pieces gives no next step | major | Open, with the CAD import |

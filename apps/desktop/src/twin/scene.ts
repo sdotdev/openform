@@ -24,6 +24,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
+import { extent } from "./extent";
 
 export interface Piece {
   id: string;
@@ -54,7 +55,8 @@ export class View {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
-  readonly #solid = new MeshLambertMaterial({ color: DIM });
+  /** Bought parts and parts of nothing known: seen through, as no material is. */
+  readonly #solid = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.3, depthWrite: false });
   readonly #edge = new LineBasicMaterial();
   /** Dimension lines, the ground and the paths pieces have taken. */
   readonly #measure = new LineBasicMaterial();
@@ -64,6 +66,9 @@ export class View {
   readonly #dimensions: { line: LineSegments; label: HTMLElement; at: Vector3 }[] = [];
   readonly #labels: HTMLElement;
   readonly #theme: MutationObserver;
+  readonly #sized: (words: string) => void;
+  /** What the floor was last laid under. */
+  #under: Box3 | undefined;
   /** For the two pieces of a clash. */
   readonly #clash = new MeshLambertMaterial({ color: 0xe5484d, emissive: 0x4a0d10 });
   /** One for each colour of material. */
@@ -87,7 +92,9 @@ export class View {
     labels: HTMLElement,
     up: readonly [number, number, number],
     lost: (lost: boolean) => void,
+    sized: (words: string) => void,
   ) {
+    this.#sized = sized;
     this.#renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     // The graphics can be taken away and given back, after a driver restart or
@@ -108,6 +115,8 @@ export class View {
     this.#ink();
     this.#theme = new MutationObserver(() => {
       this.#ink();
+      // A grid keeps the colour it was made with, so it is laid again.
+      if (this.#under) this.#lay(this.#under);
       this.draw();
     });
     this.#theme.observe(document.documentElement, { attributeFilter: ["class"] });
@@ -168,6 +177,7 @@ export class View {
   /** A faint grid under everything, so that the product stands on something. */
   #lay(box: Box3) {
     this.#removeFloor();
+    this.#under = box.clone();
     const size = box.getSize(new Vector3()).length();
     const floor = new GridHelper(
       Math.ceil(size / 50) * 100,
@@ -205,30 +215,40 @@ export class View {
     }
   }
 
-  /** The overall size of what is drawn, as three measured lines. */
+  /** The overall size of what is drawn, as three measured lines and in words. */
   #measureUp() {
     this.#removeDimensions();
-    const box = new Box3();
-    for (const group of this.#pieces.values()) if (group.visible) box.expandByObject(group);
-    if (box.isEmpty()) return;
+    const box = extent(this.#pieces.values(), this.#upright);
+    if (box.isEmpty()) {
+      this.#sized("");
+      return;
+    }
     const { min, max } = box;
     const size = box.getSize(new Vector3());
     const off = Math.max(size.length() * 0.08, 4);
     const tick = off * 0.25;
+    const across = new Vector3(0, 0, tick);
+    const along = new Vector3(tick, 0, 0);
+    // Width, depth and height, laid out with y up and then turned with the product.
     const lines: [Vector3, Vector3, Vector3, number][] = [
-      [new Vector3(min.x, min.y, max.z + off), new Vector3(max.x, min.y, max.z + off), new Vector3(0, 0, tick), size.x],
-      [new Vector3(max.x + off, min.y, min.z), new Vector3(max.x + off, min.y, max.z), new Vector3(tick, 0, 0), size.z],
-      [new Vector3(min.x - off, min.y, max.z), new Vector3(min.x - off, max.y, max.z), new Vector3(tick, 0, 0), size.y],
+      [new Vector3(min.x, min.y, max.z + off), new Vector3(max.x, min.y, max.z + off), across, size.x],
+      [new Vector3(max.x + off, min.y, min.z), new Vector3(max.x + off, min.y, max.z), along, size.z],
+      [new Vector3(min.x - off, min.y, max.z), new Vector3(min.x - off, max.y, max.z), along, size.y],
     ];
+    const mm = (length: number) => `${Number(length.toFixed(1))} mm`;
     for (const [a, b, end, length] of lines) {
-      const points = [a, b, a.clone().sub(end), a.clone().add(end), b.clone().sub(end), b.clone().add(end)];
+      const points = [a, b, a.clone().sub(end), a.clone().add(end), b.clone().sub(end), b.clone().add(end)].map((p) =>
+        p.clone().applyQuaternion(this.#upright),
+      );
       const line = new LineSegments(new BufferGeometry().setFromPoints(points), this.#measure);
       const label = document.createElement("span");
-      label.textContent = `${Number(length.toFixed(1))} mm`;
+      label.textContent = mm(length);
       this.#labels.append(label);
       this.#scene.add(line);
-      this.#dimensions.push({ line, label, at: a.clone().add(b).multiplyScalar(0.5) });
+      const at = a.clone().add(b).multiplyScalar(0.5).applyQuaternion(this.#upright);
+      this.#dimensions.push({ line, label, at });
     }
+    this.#sized(`${mm(size.x)} wide, ${mm(size.z)} deep and ${mm(size.y)} high`);
   }
 
   /** Adds where a piece now is to its path, which shows once it has moved. */
@@ -276,8 +296,10 @@ export class View {
     }
     this.#moving = moving;
     // Measured only while still: a size that flickers cannot be read.
-    if (moving) this.#removeDimensions();
-    else this.#measureUp();
+    if (moving) {
+      this.#removeDimensions();
+      this.#sized("");
+    } else this.#measureUp();
     if (!this.#fitted && this.#pieces.size > 0) this.fit();
     else this.draw();
   }
@@ -351,6 +373,8 @@ export class View {
     this.#removeFloor();
     this.#removeTrails();
     this.#removeDimensions();
+    this.#under = undefined;
+    this.#sized("");
   }
 
   dispose() {

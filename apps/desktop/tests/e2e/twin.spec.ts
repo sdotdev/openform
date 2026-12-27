@@ -150,6 +150,14 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.locator("#panel-view3d").getByText(/ touches /)).toHaveCount(0);
 });
 
+test("the sizes of what is drawn are said in words", async ({ page }) => {
+  await open(page, { shapes: true });
+  await tab(page, "3D");
+  await expect(
+    page.getByText(/^The pieces drawn are [\d.]+ mm wide, [\d.]+ mm deep and [\d.]+ mm high\.$/),
+  ).toBeVisible();
+});
+
 test("Reset clears the paths the pieces took", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Run");

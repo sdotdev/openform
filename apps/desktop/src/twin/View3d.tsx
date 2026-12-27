@@ -34,13 +34,14 @@ export function View3d() {
   const [view, setView] = useState<View>();
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
+  const [sizes, setSizes] = useState("");
   const up = project.manifest.up;
 
   useEffect(() => {
     if (!canvas.current || !pixel.current || !labels.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, labels.current, up ?? [0, 1, 0], setLost);
+      made = new View(canvas.current, pixel.current, labels.current, up ?? [0, 1, 0], setLost, setSizes);
     } catch {
       setFailed(true);
       return;
@@ -113,9 +114,13 @@ export function View3d() {
         <Status tone="info">Simulated view</Status>
         <span className="text-muted-foreground">
           {state.frame ? `At ${state.frame.seconds.toFixed(2)} s of the run.` : "Where the records put the parts."}
-          {drawn < project.instances.length && " Sizes are of the pieces drawn."}
         </span>
       </div>
+      {sizes && (
+        <p className="text-muted-foreground">
+          {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
+        </p>
+      )}
       <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
         <canvas
           ref={canvas}
