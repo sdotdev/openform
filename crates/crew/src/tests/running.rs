@@ -1,4 +1,4 @@
-use std::sync::{Barrier, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use openform_contracts::event::Source;
@@ -6,7 +6,7 @@ use openform_contracts::id::{AgentId, AttemptId, ReservationId};
 use openform_contracts::kinds::{Asker, Body, ChangedBy, TaskState, TurnOutcome};
 use openform_contracts::run::{AttemptState, Budget, Cost, Money, Tokens};
 
-use super::bench::{Bench, SKETCH, at, edit, id, lay_out, put, usd};
+use super::bench::{Bench, History, SKETCH, at, edit, id, lay_out, put, usd};
 use crate::{Choice, Crew, CrewError, Cut, Day, Limits, Outcome, Plan, Price};
 
 fn some_money(limit: f64) -> Budget {
@@ -464,11 +464,12 @@ fn a_task_and_a_day_have_limits_of_their_own() {
     let base = other.path().to_owned();
     lay_out(&base);
     let (mut project, _) = openform_core::ProjectStore::open(&base.join("desk arm")).unwrap();
+    let history = Arc::new(History::open(&bench.base, &project.project().manifest.id));
     let (crew, _) = Crew::open(
         &bench.base.join("data"),
         &mut project,
         Source::Test,
-        bench.history.clone(),
+        history,
         at(0),
     )
     .unwrap();

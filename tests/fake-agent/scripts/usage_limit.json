@@ -1,0 +1,16 @@
+{
+  "about": "The usage limit is reached, and the program says so.",
+  "only": "codex",
+  "steps": [
+    {
+      "do": "usage_limit",
+      "resets_in_s": 3600
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "failed",
+      "problem": "usage_limit"
+    }
+  }
+}

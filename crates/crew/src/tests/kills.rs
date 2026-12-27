@@ -270,7 +270,7 @@ fn check(n: u64, base: &Path) {
         assert_eq!(merges, 1, "at {n}: {task}");
     }
     // Everything that began has ended, before its run did, and once.
-    let events = bench.history.events.lock().unwrap();
+    let events = bench.history.events();
     let mut open = BTreeSet::new();
     let mut conflicts = BTreeSet::new();
     let mut ended = BTreeMap::new();

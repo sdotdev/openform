@@ -1,102 +1,63 @@
-//! What the tests share: a project, a stand-in for the history, and agents that
+//! What the tests share: a project, its history, and agents that
 //! are only a few lines each.
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use openform_contracts::event::{Draft, Event, Source};
 use openform_contracts::id::{AttemptId, ProjectId, TaskId};
-use openform_contracts::kinds::{
-    Asker, AttemptEnded, Body, ChangedBy, RunEnded, TaskState, TurnOutcome,
-};
+use openform_contracts::kinds::{Asker, Body, ChangedBy, TaskState};
 use openform_contracts::project::{PassCondition, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
-use openform_contracts::run::{AttemptState, Budget, Cost, Money, Tokens};
+use openform_contracts::run::{Budget, Money};
 use openform_core::ProjectStore;
+use openform_core::history::{Mode, Stream};
 
 use crate::crew::{Begun, Crew, Events, Plan, Recovered};
 use crate::{Limits, Outcome, Prepared};
 
-/// Does what `docs/decisions/0007-event-history.md` promises: a repeat is passed
-/// over, and what a crash left open is ended at the next start.
+/// The project's real history, which a test can break.
 pub struct History {
-    file: PathBuf,
-    pub events: Mutex<Vec<Event>>,
+    stream: Stream,
     pub broken: Mutex<bool>,
 }
 
 impl History {
-    pub fn open(file: PathBuf) -> Self {
-        let text = fs::read_to_string(&file).unwrap_or_default();
-        let mut events: Vec<Event> = Vec::new();
-        for line in text.lines() {
-            // The last one can be half written.
-            if let Ok(event) = serde_json::from_str(line) {
-                events.push(event);
-            }
-        }
-        let whole: String = events.iter().map(line).collect();
-        fs::write(&file, whole).unwrap();
-        let history = Self {
-            file,
-            events: Mutex::new(events),
+    pub fn open(base: &Path, project: &ProjectId) -> Self {
+        let all = openform_core::history::History::new(&base.join("data"));
+        let opened = all.project(project, Mode::Write).unwrap();
+        assert!(opened.damage.is_none());
+        Self {
+            stream: opened.stream,
             broken: Mutex::new(false),
-        };
-        history.end_what_is_open();
-        history
+        }
     }
 
-    fn end_what_is_open(&self) {
-        let mut endings = Vec::new();
-        let mut open: Vec<Event> = Vec::new();
-        for event in self.events.lock().unwrap().iter() {
-            match event.known().unwrap() {
-                Body::AttemptStarted(_) | Body::RunStarted(_) => open.push(event.clone()),
-                Body::AttemptEnded(_) => {
-                    open.retain(|e| e.context.attempt_id != event.context.attempt_id);
-                }
-                Body::RunEnded(_) => open.clear(),
-                _ => {}
+    pub fn events(&self) -> Vec<Event> {
+        let mut events: Vec<Event> = Vec::new();
+        loop {
+            let after = events.last().map_or(0, |e| e.sequence);
+            let batch = self.stream.read(after).unwrap();
+            if batch.events.is_empty() {
+                return events;
             }
+            events.extend(batch.events);
         }
-        for event in open.into_iter().rev() {
-            let body = match event.known().unwrap() {
-                Body::AttemptStarted(_) => Body::AttemptEnded(AttemptEnded {
-                    state: AttemptState::Interrupted,
-                    reason: None,
-                    cost: Cost::Unknown { reason: "".into() },
-                    tokens: Tokens::default(),
-                }),
-                _ => Body::RunEnded(RunEnded {
-                    outcome: TurnOutcome::Failed,
-                    problem: None,
-                    interrupted: true,
-                }),
-            };
-            endings.push(Draft::new(Source::Test, at(0), event.context, body));
-        }
-        self.add(endings).unwrap();
     }
 
     pub fn kinds(&self) -> Vec<&'static str> {
-        let events = self.events.lock().unwrap();
+        let events = self.events();
         events.iter().map(|e| e.known().unwrap().kind()).collect()
     }
 
     pub fn count(&self, wanted: impl Fn(&Event, &Body) -> bool) -> usize {
-        let events = self.events.lock().unwrap();
-        events
+        self.events()
             .iter()
             .filter(|e| wanted(e, e.known().unwrap()))
             .count()
     }
-}
-
-fn line(event: &Event) -> String {
-    format!("{}\n", serde_json::to_string(event).unwrap())
 }
 
 impl Events for History {
@@ -104,25 +65,8 @@ impl Events for History {
         if *self.broken.lock().unwrap() {
             return Err("the disk is full".into());
         }
-        let mut events = self.events.lock().unwrap();
-        let mut file = fs::File::options()
-            .create(true)
-            .append(true)
-            .open(&self.file)
-            .unwrap();
-        for draft in drafts {
-            draft.check().unwrap();
-            if events.iter().any(|e| e.event_id == draft.event_id) {
-                continue;
-            }
-            let event = draft.commit(events.len() as u64 + 1);
-            let text = line(&event);
-            assert!(text.len() < openform_contracts::stream::EVENT_LIMIT_BYTES);
-            crate::disk::step();
-            file.write_all(text.as_bytes()).unwrap();
-            events.push(event);
-        }
-        Ok(())
+        crate::disk::step();
+        Events::add(&self.stream, drafts)
     }
 }
 
@@ -165,7 +109,8 @@ impl Bench {
 
     pub fn open(base: &Path) -> Self {
         let (mut project, _) = ProjectStore::open(&base.join("desk arm")).unwrap();
-        let history = Arc::new(History::open(base.join("history.jsonl")));
+        let id = project.project().manifest.id.clone();
+        let history = Arc::new(History::open(base, &id));
         let (crew, recovered) = Crew::open(
             &base.join("data"),
             &mut project,
@@ -195,10 +140,11 @@ impl Bench {
             base,
             project,
             crew,
+            history,
             ..
         } = self;
         // The project is free again only after this.
-        drop((project, crew));
+        drop((project, crew, history));
         act();
         let mut bench = Self::open(&base);
         bench._temp = _temp;

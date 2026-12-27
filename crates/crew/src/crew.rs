@@ -19,6 +19,7 @@ use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use openform_contracts::run::{
     Attempt, AttemptState, Budget, Cost, Lease, Reservation, ReservationState, Tokens,
 };
+use openform_core::history::Stream;
 use openform_core::{ProjectError, ProjectStore};
 
 use crate::book::{AttemptRow, Book, Limits, Page, RunRow, RunState, Step, Use, UseState, event};
@@ -37,6 +38,16 @@ use crate::tree::Store;
 ///   just before the crash is ended once more, with what is true.
 pub trait Events: Send + Sync {
     fn add(&self, events: Vec<Draft>) -> Result<(), String>;
+}
+
+/// Only the crew hands these in. An agent's words are wrapped by [`Crew::report`],
+/// which lets three kinds through.
+impl Events for Stream {
+    fn add(&self, events: Vec<Draft>) -> Result<(), String> {
+        self.add_as_core(events)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// Everything about one project's crew. Share it by reference. Methods that reach

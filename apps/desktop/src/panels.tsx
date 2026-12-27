@@ -300,6 +300,30 @@ function AgentsPanel() {
 }
 
 /** Takes a hidden panel off the page, so that it does no work. */
+// Three.js and the simulator are large, so they load when first shown.
+const View3d = lazy(async () => ({ default: (await import("./twin/View3d")).View3d }));
+const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }));
+
+function View3dPanel() {
+  return (
+    <Panel id="view3d" title="3D">
+      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+        <View3d />
+      </Suspense>
+    </Panel>
+  );
+}
+
+function RunPanel() {
+  return (
+    <Panel id="run" title="Run">
+      <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+        <Run />
+      </Suspense>
+    </Panel>
+  );
+}
+
 export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
   const [visible, setVisible] = useState(api.isVisible);
   useEffect(() => {
@@ -323,4 +347,6 @@ export const PANELS = [
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
+  { id: "view3d", title: "3D", view: when(View3dPanel) },
+  { id: "run", title: "Run", view: when(RunPanel) },
 ] as const;

@@ -1,0 +1,19 @@
+{
+  "about": "A long slow reply, for Stop to interrupt.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["tick\n"],
+      "times": 600,
+      "gap_ms": 50
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    },
+    "stop": {
+      "turn": "stopped"
+    }
+  }
+}

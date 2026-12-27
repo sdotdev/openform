@@ -5,10 +5,17 @@ import { PANELS } from "./panels";
 
 export type Side = "left" | "right" | "above" | "below" | "within";
 
-/** The panels this project can show. The agents need a core that keeps events. */
-const panelsFor = (agents: boolean) => PANELS.filter((p) => agents || p.id !== "agents");
+/** What the core can do, which decides the panels that there are. */
+export interface Has {
+  /** It keeps events. */
+  agents: boolean;
+  /** It can supply firmware. */
+  run: boolean;
+}
 
-export function arrange(api: DockviewApi, agents: boolean) {
+const panelsFor = (has: Has) => PANELS.filter((p) => (has.agents || p.id !== "agents") && (has.run || p.id !== "run"));
+
+export function arrange(api: DockviewApi, has: Has) {
   api.clear();
   const add = (id: string, position?: { referencePanel: string; direction: Side }) => {
     const panel = PANELS.find((p) => p.id === id);
@@ -19,32 +26,35 @@ export function arrange(api: DockviewApi, agents: boolean) {
   add("parts", { referencePanel: "tasks", direction: "within" });
   add("materials", { referencePanel: "tasks", direction: "within" });
   add("requirements", { referencePanel: "brief", direction: "below" });
-  if (agents) add("agents", { referencePanel: "tasks", direction: "within" });
+  if (has.agents) add("agents", { referencePanel: "tasks", direction: "within" });
+  add("view3d", { referencePanel: "tasks", direction: "within" });
+  if (has.run) add("run", { referencePanel: "requirements", direction: "within" });
+  api.getPanel("requirements")?.api.setActive();
   api.getPanel("tasks")?.api.setActive();
 }
 
 /** Puts the panels where they were, or in their first places. */
-export function restore(api: DockviewApi, agents: boolean) {
+export function restore(api: DockviewApi, has: Has) {
   const saved = readLayout();
   if (saved) {
     try {
       api.fromJSON(saved);
       // A layout from an older openform may hold other panels.
-      const wanted = panelsFor(agents);
+      const wanted = panelsFor(has);
       if (wanted.every((p) => api.getPanel(p.id)) && api.panels.length === wanted.length) return;
     } catch {
       // Fall through to the first places.
     }
   }
-  arrange(api, agents);
+  arrange(api, has);
 }
 
 export const remember = (api: DockviewApi) => api.onDidLayoutChange(() => writeLayout(api.toJSON()));
 
 export function reset(api: DockviewApi) {
-  const agents = api.getPanel("agents") !== undefined;
+  const has = { agents: api.getPanel("agents") !== undefined, run: api.getPanel("run") !== undefined };
   forgetLayout();
-  arrange(api, agents);
+  arrange(api, has);
 }
 
 export function show(api: DockviewApi, id: string) {
