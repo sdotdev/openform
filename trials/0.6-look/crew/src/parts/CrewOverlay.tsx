@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type SVGProps } from "react";
 import { AgentCharacter } from "../AgentCharacter.tsx";
 import { activityOf, type Agent, type Crew, type Drawing, type PlacedDrawing, type Vec3 } from "../events.ts";
-import { useReducedMotion } from "../motion.ts";
+import { useReducedMotion, useShownBefore } from "../motion.ts";
 import { centreOf, circleOutline, markerLoop, placeAround, smooth, type Placed, type Pt, type ToPlace } from "./geometry.ts";
 import type { PartsSurface } from "./surface.ts";
 
@@ -23,6 +23,7 @@ export interface CrewOverlayProps {
 const RING = 24;
 
 export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", onDraw, inset }: CrewOverlayProps) {
+  const shownBefore = useShownBefore(crew.sequence);
   const slots = useRef(new Map<string, number>());
   const nameOf = (id: string) => crew.agents.get(id)?.name ?? id;
   const partOf = (id: string) => surface.parts.find((p) => p.id === id);
@@ -49,10 +50,10 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
         {marks.map((m) => {
           const label = placed.get(`label-${m.id}`);
           return (
-            <g key={m.id} className="crew-ink" data-tone={m.drawing.tone ?? "agent"} data-discipline={crew.agents.get(m.agentId)?.discipline} data-you={m.agentId === YOU}>
+            <Ink key={m.id} fresh={m.agentId !== YOU && m.sequence > shownBefore} data-tone={m.drawing.tone ?? "agent"} data-discipline={crew.agents.get(m.agentId)?.discipline} data-you={m.agentId === YOU}>
               {label && <Line className="crew-leader" d={leader(m.target, label)} />}
               {m.paths.map((d, i) => <Line key={i} d={d} />)}
-            </g>
+            </Ink>
           );
         })}
       </svg>
@@ -64,7 +65,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
           </span>
         );
       })}
-      {pointing.map((a) => <Cursor key={a.id} agent={a} doing={activityOf(a, nameOf)} place={placed.get(`agent-${a.id}`)!} area={area} />)}
+      {pointing.map((a) => <Cursor key={a.id} agent={a} doing={activityOf(a, nameOf)} place={placed.get(`agent-${a.id}`)!} fresh={(a.pointedSequence ?? -1) > shownBefore} area={area} />)}
       {tool !== "look" && onDraw && <Pen surface={surface} tool={tool} onDraw={onDraw} />}
       <ul className="crew-sr" aria-label="On the parts now">
         {pointing.map((a) => <li key={a.id}>{a.name} points at {partOf(a.pointingAt!)!.label}. {activityOf(a, nameOf)}</li>)}
@@ -72,6 +73,12 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
       </ul>
     </div>
   );
+}
+
+/** Draws itself once if its event came while the view was open. */
+function Ink({ fresh, ...rest }: { fresh: boolean } & SVGProps<SVGGElement>) {
+  const [draws] = useState(fresh);
+  return <g className="crew-ink" data-new={draws} {...rest} />;
 }
 
 /** A coloured line over a wider one in the page colour, so it shows on any part. */
@@ -124,21 +131,21 @@ const TRAVEL = 620;
 const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
 /**
- * An agent beside the part it is working on. It travels only when its events
- * name a different part. The pointer leads and the character trails behind.
+ * An agent beside the part it is working on. It travels only when a new event
+ * names a different part. Opening the view or turning it puts it there at once. The pointer leads and the character trails behind.
  */
-function Cursor({ agent, doing, place, area }: { agent: Agent; doing: string; place: Placed; area: { x: number; y: number; w: number; h: number } }) {
+function Cursor({ agent, doing, place, area, fresh }: { fresh: boolean; agent: Agent; doing: string; place: Placed; area: { x: number; y: number; w: number; h: number } }) {
   const still = useReducedMotion();
   const body = { x: place.box.x + place.box.w / 2, y: place.box.y + 26 };
   const shown = useRef<{ tip: Pt; body: Pt } | null>(null);
   const [trip, setTrip] = useState<{ from: { tip: Pt; body: Pt }; t: number } | null>(null);
-  const goal = `${agent.pointingAt}:${place.slot}`;
 
-  useEffect(() => {
-    if (still) { setTrip(null); return; }
+  useLayoutEffect(() => {
+    if (still || !fresh) { setTrip(null); return; }
     // The first time, it comes in from just outside.
     const cx = area.x + area.w / 2;
     const from = shown.current ?? { tip: { x: place.tip.x + Math.sign(place.tip.x - cx || 1) * 70, y: place.tip.y - 40 }, body: { x: body.x + Math.sign(body.x - cx || 1) * 70, y: body.y - 40 } };
+    setTrip({ from, t: 0 });
     let frame = 0;
     let start = 0;
     const tick = (now: number) => {
@@ -150,12 +157,12 @@ function Cursor({ agent, doing, place, area }: { agent: Agent; doing: string; pl
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
     // Only a new target starts a trip. The view turning does not.
-  }, [goal, still]);
+  }, [agent.pointingAt, still]);
 
   const mix = (a: Pt, b: Pt, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
   const tip = trip ? mix(trip.from.tip, place.tip, ease(trip.t)) : place.tip;
   const at = trip ? mix(trip.from.body, body, ease(trip.t - 0.3)) : body;
-  useEffect(() => { shown.current = { tip, body: at }; });
+  useLayoutEffect(() => { shown.current = { tip, body: at }; });
 
   const [dx, dy] = [tip.x - at.x, tip.y - at.y];
   const len = Math.hypot(dx, dy) || 1;
@@ -166,7 +173,7 @@ function Cursor({ agent, doing, place, area }: { agent: Agent; doing: string; pl
   const look = useMemo(() => ({ x: Math.round((dx / len) * 20) / 20, y: Math.round((dy / len) * 20) / 20 }), [dx, dy, len]);
 
   return (
-    <div className="crew-cursor" data-discipline={agent.discipline} data-status={agent.status}>
+    <div className="crew-cursor" data-cursor={agent.id} data-discipline={agent.discipline} data-status={agent.status}>
       <svg className="crew-cursor-arrow" aria-hidden>
         {len > out + 24 && <path className="crew-cursor-tail" d={`M${start.x} ${start.y}L${tip.x - (dx / len) * 16} ${tip.y - (dy / len) * 16}`} />}
         <path className="crew-cursor-head" d="M0 0L-21 -9.5Q-17.5 0 -21 9.5Z" transform={`translate(${tip.x} ${tip.y}) rotate(${angle})`} />

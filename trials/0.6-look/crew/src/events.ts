@@ -71,7 +71,9 @@ export type EventKind = keyof Payloads;
 
 export type CrewEvent = {
   [K in EventKind]: {
+    /** One per event, for good. A repeat is ignored. */
     event_id: string;
+    /** Counts 0, 1, 2 with no gaps, across every agent in the run. The core must supply this. */
     sequence: number;
     /** ISO 8601, UTC. */
     timestamp: string;
@@ -97,10 +99,14 @@ export interface Agent {
   model?: string;
   status: AgentStatus;
   task?: { id: string; title: string; from: string; state: TaskState; startedAt: string; reason?: string; waitsFor: readonly string[] };
-  /** The action running right now. A character only looks busy while this is set. */
+  /** Every action running right now, oldest first. */
+  tools: readonly { callId: string; label: string }[];
+  /** The newest of them. */
   tool?: { callId: string; label: string };
   lastTool?: { label: string; ok: boolean; summary?: string };
   pointingAt?: string;
+  /** Sequence of the event that made it point there. */
+  pointedSequence?: number;
   approval?: { id: string; action: string; reason: string };
   files: readonly string[];
   artifacts: readonly string[];
@@ -127,6 +133,17 @@ export interface Crew {
   now?: string;
   /** "sample" or "replay" as soon as any event is, because one sample event is enough to mislead. */
   source: EventSource;
+  runId?: string;
+  /** Set when the crew on screen cannot be trusted to be complete. The app should fetch the run again and use `replay`. */
+  resync?: Resync;
+}
+
+export interface Resync {
+  /** missing: a sequence was skipped. conflict: two events share a sequence. other_run: an event from another run arrived and was left out. */
+  reason: "missing" | "conflict" | "other_run";
+  expected: number;
+  got: number;
+  eventId: string;
 }
 
 /** The screen keeps recent events only. The core holds the full history. */
@@ -138,8 +155,9 @@ function statusOf(a: Agent): AgentStatus {
   if (a.approval) return "waiting";
   switch (a.task?.state) {
     case undefined:
-    case "cancelled":
       return a.tool ? "working" : "ready";
+    case "cancelled":
+      return "ready";
     case "queued":
       return a.tool ? "working" : "queued";
     case "running":
@@ -158,11 +176,28 @@ function statusOf(a: Agent): AgentStatus {
 
 const union = (list: readonly string[], add: readonly string[]) => [...new Set([...list, ...add])];
 
-/** Adds one event. Events that are repeated, older than what is shown, or from an unknown agent change nothing. */
+const ended: readonly TaskState[] = ["submitted", "accepted", "failed", "cancelled"];
+
+/**
+ * Adds one event. Events must arrive in order. A repeat changes nothing. When
+ * one is missing, `resync` is set and stays set, so nothing is lost quietly:
+ * a late event is never slotted in, the app rebuilds the crew with `replay`.
+ * A repeat that comes back under a new sequence is caught among recent events.
+ */
 export function applyEvent(crew: Crew, e: CrewEvent): Crew {
-  if (e.sequence <= crew.sequence) return crew;
+  const flag = (reason: Resync["reason"]): Resync => crew.resync ?? { reason, expected: crew.sequence + 1, got: e.sequence, eventId: e.event_id };
+  if (crew.runId !== undefined && e.run_id !== crew.runId) return crew.resync ? crew : { ...crew, resync: flag("other_run") };
+  if (e.sequence <= crew.sequence) {
+    const known = crew.log.find((k) => k.sequence === e.sequence);
+    // Without an earlier gap, everything up to here has been seen, so this is a repeat.
+    return !crew.resync && known && known.event_id !== e.event_id ? { ...crew, resync: flag("conflict") } : crew;
+  }
+  const resync = e.sequence === crew.sequence + 1 ? crew.resync : flag("missing");
+  if (crew.log.some((k) => k.event_id === e.event_id)) return { ...crew, sequence: e.sequence, resync };
   const base: Crew = {
     ...crew,
+    runId: e.run_id,
+    resync,
     log: [...crew.log.slice(1 - LOG_LIMIT), e],
     sequence: e.sequence,
     now: e.timestamp,
@@ -184,6 +219,7 @@ export function applyEvent(crew: Crew, e: CrewEvent): Crew {
       provider: p.provider,
       model: p.model,
       status: old?.status ?? "ready",
+      tools: old?.tools ?? [],
       files: old?.files ?? [],
       artifacts: old?.artifacts ?? [],
       lastSequence: e.sequence,
@@ -210,20 +246,26 @@ export function applyEvent(crew: Crew, e: CrewEvent): Crew {
     case "task.state":
       if (a.task && (!e.task_id || e.task_id === a.task.id))
         a.task = { ...a.task, state: e.payload.state, reason: e.payload.reason, waitsFor: e.payload.waits_for ?? [] };
+      else break;
+      // Nothing can still be running, or waiting for an answer, on work that has ended.
+      if (ended.includes(e.payload.state)) { a.tools = []; a.approval = undefined; }
       break;
     case "tool.started":
-      a.tool = { callId: e.payload.call_id, label: e.payload.label };
-      if (e.payload.target) a.pointingAt = e.payload.target.part_id;
+      a.tools = [...a.tools.filter((t) => t.callId !== e.payload.call_id), { callId: e.payload.call_id, label: e.payload.label }];
+      if (e.payload.target) { a.pointingAt = e.payload.target.part_id; a.pointedSequence = e.sequence; }
       break;
-    case "tool.ended":
-      if (a.tool?.callId === e.payload.call_id) {
-        a.lastTool = { label: a.tool.label, ok: e.payload.ok, summary: e.payload.summary };
-        a.tool = undefined;
+    case "tool.ended": {
+      const tool = a.tools.find((t) => t.callId === e.payload.call_id);
+      if (tool) {
+        a.lastTool = { label: tool.label, ok: e.payload.ok, summary: e.payload.summary };
+        a.tools = a.tools.filter((t) => t !== tool);
       }
       a.files = union(a.files, e.payload.files ?? []);
       break;
+    }
     case "cursor.pointed":
       a.pointingAt = e.payload.part_id;
+      a.pointedSequence = e.sequence;
       break;
     case "cursor.left":
       a.pointingAt = undefined;
@@ -253,6 +295,7 @@ export function applyEvent(crew: Crew, e: CrewEvent): Crew {
       a.artifacts = union(a.artifacts, [`${e.payload.artifact} r${e.payload.revision}`]);
       break;
   }
+  a.tool = a.tools.at(-1);
   a.status = statusOf(a);
   return withAgent(next, a);
 }
@@ -278,17 +321,20 @@ export const statusLabel: Record<AgentStatus, string> = {
   failed: "Failed",
 };
 
+/** The newest thing handed over between each two agents. The map and the list both show exactly these. */
+export const latestHandoffs = (crew: Crew): Handoff[] => [...new Map(crew.handoffs.map((h) => [`${h.from}>${h.to}`, h])).values()];
+
 /** One plain line on what an agent is doing, from its own events. */
 export function activityOf(a: Agent, nameOf: (id: string) => string): string {
   if (a.approval) return a.approval.action;
-  if (a.tool) return a.tool.label;
+  if (a.task?.state === "cancelled") return "Task cancelled";
+  if (a.tool && a.status === "working") return a.tool.label;
   if (a.status === "blocked" || a.status === "queued") {
     const who = a.task?.waitsFor.map(nameOf) ?? [];
     return who.length ? `Waiting for ${list(who)}` : (a.task?.reason ?? a.task?.title ?? "");
   }
   if (a.status === "done" || a.status === "failed") return a.lastTool?.summary ?? a.task?.title ?? "";
-  if (a.status === "working") return a.task?.title ?? "";
-  return "No task yet";
+  return a.task?.title ?? "No task yet";
 }
 
 export const list = (words: readonly string[]) =>

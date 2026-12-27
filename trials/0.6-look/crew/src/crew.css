@@ -74,7 +74,8 @@
 .crew-link .crew-link-head { fill: var(--agent); }
 .crew-link[data-kind="wait"] .react-flow__edge-path { stroke: var(--crew-attention); stroke-dasharray: 2 6; stroke-linecap: round; stroke-width: 2; }
 .crew-link[data-kind="wait"] .crew-link-head { fill: var(--crew-attention); }
-.crew-parcel { position: absolute; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; background: var(--agent); color: var(--crew-ink); font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; animation: crew-carry .7s cubic-bezier(.2, .7, .2, 1); }
+.crew-parcel { position: absolute; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; background: var(--agent); color: var(--crew-ink); font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.crew-parcel[data-new="true"] { animation: crew-carry .7s cubic-bezier(.2, .7, .2, 1); }
 @keyframes crew-carry { from { translate: var(--from-x) var(--from-y); scale: .5; } }
 
 .crew-zoom { position: absolute; z-index: 5; right: 12px; bottom: 12px; display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
@@ -91,6 +92,9 @@
 .crew-list tr[data-selected="true"] { background: var(--muted); }
 .crew-list tbody tr:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 .crew-list tbody tr[data-selected="true"]:hover { background: var(--muted); }
+.crew-list td small { display: block; font-size: 13px; color: var(--muted-foreground); }
+.crew-list td ul { margin: 0; padding: 0; list-style: none; }
+.crew-list q { color: var(--foreground); }
 .crew-list-name { display: grid; }
 .crew-list-name > span { font-weight: 600; }
 .crew-list-name small { font-size: 13px; color: var(--muted-foreground); }
@@ -113,7 +117,8 @@
 /* On the parts */
 .crew-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .crew-overlay > svg { position: absolute; inset: 0; overflow: visible; }
-.crew-ink path, .crew-pen path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: crew-draw .55s ease-out; }
+.crew-ink path, .crew-pen path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.crew-ink[data-new="true"] path { animation: crew-draw .55s ease-out; }
 .crew-ink-under { stroke: var(--background); stroke-width: 7; }
 .crew-ink-line { stroke: var(--agent); stroke-width: 3.25; }
 .crew-ink .crew-leader { stroke-width: 1.75; }
@@ -137,7 +142,7 @@
 .crew-source { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; line-height: 18px; padding: 4px 10px; border-radius: 99px; border: 1px dashed var(--input); color: var(--foreground); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
-  .crew-ink path, .crew-parcel { animation: none; }
+  .crew-ink[data-new] path, .crew-parcel[data-new] { animation: none; }
 }
 @media (forced-colors: active) {
   .crew-character path, .crew-character rect, .crew-tag, .crew-parcel { forced-color-adjust: none; }

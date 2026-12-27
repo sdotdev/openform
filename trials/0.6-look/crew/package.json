@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
+    "fakes": "node tests/fakes.mjs",
     "bench": "BENCH=1 vitest run --disable-console-intercept tests/bench.test.ts",
     "shots": "SHOTS=1 playwright test --trace off tests/e2e/shots.spec.ts",
     "check": "npm run build && npm test && npm run e2e"

@@ -1,10 +1,10 @@
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { Maximize, Minus, Package, Plus } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { AgentCharacter } from "./AgentCharacter.tsx";
-import { activityOf, type Agent, type Crew } from "./events.ts";
+import { activityOf, latestHandoffs, type Agent, type Crew } from "./events.ts";
 import { layoutCrew, neighbour, NODE, type Place } from "./map-layout.ts";
-import { useReducedMotion } from "./motion.ts";
+import { useReducedMotion, useShownBefore } from "./motion.ts";
 import { StatusMark } from "./StatusMark.tsx";
 
 export interface CrewMapProps {
@@ -18,6 +18,7 @@ interface Shared {
   nameOf(id: string): string;
   selectedId?: string;
   tabStop: string;
+  shownBefore: number;
   onSelect(id: string): void;
   onKey(e: KeyboardEvent, id: string): void;
   placeOf(id: string): Place;
@@ -27,7 +28,7 @@ const MapContext = createContext<Shared | null>(null);
 const useShared = () => useContext(MapContext)!;
 
 type AgentNode = Node<{ agentId: string }, "agent">;
-type LinkEdge = Edge<{ from: Place; to: Place; via: Place; kind: "report" | "task" | "handoff" | "wait"; path?: string; fresh: boolean; quiet: boolean; label?: string; agent: string }, "link">;
+type LinkEdge = Edge<{ from: Place; to: Place; via: Place; kind: "report" | "task" | "handoff" | "wait"; path?: string; fresh: boolean; quiet: boolean; label?: string; sequence?: number; agent: string }, "link">;
 
 /** How far the drawn body reaches from its centre, so lines stop at its edge. */
 const BODY_Y = -34;
@@ -44,6 +45,7 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
 
   const lead = agents.find((a) => a.tier === "lead");
   const tabStop = selectedId && places.has(selectedId) ? selectedId : (lead?.id ?? agents[0]?.id ?? "");
+  const shownBefore = useShownBefore(crew.sequence);
   const latestHandoff = crew.handoffs.at(-1);
 
   const lookOf = (id: string) => {
@@ -99,10 +101,9 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
         for (const w of a.task?.waitsFor ?? []) add(`wait-${a.id}-${w}`, w, a.id, { kind: "wait", fresh: false, quiet: false, agent: w });
     }
     // One line per pair, showing the newest thing that was handed over.
-    const newest = new Map(crew.handoffs.map((h) => [`${h.from}>${h.to}`, h]));
-    for (const [pair, h] of newest) {
+    for (const h of latestHandoffs(crew)) {
       const fresh = h === latestHandoff;
-      add(`handoff-${pair}`, h.from, h.to, { kind: "handoff", fresh, quiet: !fresh, label: h.artifact, agent: h.from });
+      add(`handoff-${h.from}>${h.to}`, h.from, h.to, { kind: "handoff", fresh, quiet: !fresh, label: h.artifact, sequence: h.sequence, agent: h.from });
     }
     return out;
   }, [crew.agents, crew.handoffs, places]);
@@ -113,11 +114,11 @@ export function CrewMap({ crew, selectedId, onSelect }: CrewMapProps) {
     e.preventDefault();
     e.stopPropagation();
     onSelect(to);
-    root.current?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(to)}"]`)?.focus();
+    root.current?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(to)}"]`)?.focus({ preventScroll: true });
   };
 
   return (
-    <MapContext.Provider value={{ crew, nameOf, selectedId, tabStop, onSelect, onKey, lookOf, placeOf: (id) => places.get(id) ?? { x: 0, y: 0 } }}>
+    <MapContext.Provider value={{ crew, nameOf, selectedId, tabStop, shownBefore, onSelect, onKey, lookOf, placeOf: (id) => places.get(id) ?? { x: 0, y: 0 } }}>
       <div ref={root} className="crew crew-map" role="group" aria-label="Agent map. Use the arrow keys to move between agents. The list view holds the same information.">
         <ReactFlow
           nodes={nodes}
@@ -159,6 +160,21 @@ function Camera({ roster }: { roster: string }) {
     ro.observe(pane);
     return () => ro.disconnect();
   }, [flow, roster]);
+  // Focus must never land out of sight, however it got there.
+  useEffect(() => {
+    const pane = ref.current?.closest<HTMLElement>(".react-flow");
+    const show = (e: FocusEvent) => {
+      if (!pane || !(e.target instanceof HTMLElement) || !e.target.dataset.agent) return;
+      const [p, n] = [pane.getBoundingClientRect(), e.target.getBoundingClientRect()];
+      const shift = (lo: number, hi: number, min: number, max: number) => (hi - lo > max - min ? min - lo : lo < min ? min - lo : hi > max ? max - hi : 0);
+      const dx = shift(n.left, n.right, p.left + 12, p.right - 12);
+      const dy = shift(n.top, n.bottom, p.top + 12, p.bottom - 12);
+      const v = flow.getViewport();
+      if (dx || dy) void flow.setViewport({ x: v.x + dx, y: v.y + dy, zoom: v.zoom }, { duration });
+    };
+    pane?.addEventListener("focusin", show);
+    return () => pane?.removeEventListener("focusin", show);
+  }, [flow, duration]);
   return (
     <div ref={ref} className="crew-zoom" role="group" aria-label="Map zoom">
       <button type="button" aria-label="Zoom in" onClick={() => void flow.zoomIn({ duration })}><Plus size={16} aria-hidden /></button>
@@ -240,6 +256,12 @@ function control(a: Place, b: Place, open: Place, pull: number): Place {
   return { x: 2 * on.x - m.x, y: 2 * on.y - m.y };
 }
 
+/** Travels along once if its event came while the map was open. */
+function Parcel({ fresh, discipline, style, children }: { fresh: boolean; discipline?: string; style: CSSProperties; children: ReactNode }) {
+  const [travels] = useState(fresh);
+  return <span className="crew-parcel" data-new={travels} data-discipline={discipline} style={style}>{children}</span>;
+}
+
 function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
   const s = useShared();
   if (!data) return null;
@@ -254,14 +276,14 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
       {(kind === "handoff" || kind === "wait") && <path className="crew-link-head" d="M0 0L-10 -5.5L-7.5 0L-10 5.5Z" transform={`translate(${to.x} ${to.y}) rotate(${angle})`} />}
       {label && fresh && (
         <EdgeLabelRenderer>
-          <span
-            className="crew-parcel"
-            data-discipline={discipline}
-            key={s.crew.handoffs.length}
+          <Parcel
+            fresh={data.sequence! > s.shownBefore}
+            discipline={discipline}
+            key={data.sequence}
             style={{ transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, ["--from-x" as string]: `${from.x - at.x}px`, ["--from-y" as string]: `${from.y - at.y}px` }}
           >
             <Package size={13} aria-hidden /> {label}
-          </span>
+          </Parcel>
         </EdgeLabelRenderer>
       )}
     </g>

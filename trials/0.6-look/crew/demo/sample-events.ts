@@ -72,7 +72,8 @@ export const moments = { working: events.length - 1 } as Record<"working" | "han
 add(0.6, "elec", "handoff.sent", { to: "fw", artifact: "wiring.json", summary: "Servo signal is on pin 9. The button pulls pin 2 low." });
 add(0.3, "elec", "cursor.left", {});
 add(0.2, "elec", "task.state", { state: "submitted" });
-begin(0.8, "fw", "Building arm-sweep.ino");
+end(0.4, "fw", "Button is on pin 2");
+begin(0.4, "fw", "Building arm-sweep.ino");
 end(1.4, "mech", `Lid is ${arm.before} mm long`, ["lid.step", "arm.step"]);
 add(0.4, "mech", "drawing.removed", { drawing_ids: ["lid-size"] });
 add(0.4, "mech", "artifact.published", { artifact: "lid.step", revision: 1 });

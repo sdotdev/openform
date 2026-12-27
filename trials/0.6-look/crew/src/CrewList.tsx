@@ -1,5 +1,5 @@
 import { AgentCharacter } from "./AgentCharacter.tsx";
-import { activityOf, type Agent, type Crew } from "./events.ts";
+import { activityOf, latestHandoffs, type Agent, type Crew } from "./events.ts";
 import { StatusMark } from "./StatusMark.tsx";
 
 /** Lead first, then each discipline with its helpers underneath. */
@@ -25,13 +25,14 @@ export function CrewList({ crew, selectedId, onSelect }: { crew: Crew; selectedI
     <div className="crew crew-list" tabIndex={0} role="region" aria-label="Agent list">
       <table>
         <thead>
-          <tr><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Doing now</th><th scope="col">Task</th><th scope="col">Last handoff</th></tr>
+          <tr><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Doing now</th><th scope="col">Task</th><th scope="col">Handed over</th></tr>
         </thead>
         <tbody>
           {inOrder(crew).map(({ agent: a, depth }) => {
-            const sent = crew.handoffs.findLast((h) => h.from === a.id);
+            const sent = latestHandoffs(crew).filter((h) => h.from === a.id);
+            const said = crew.message?.agentId === a.id ? crew.message : undefined;
             return (
-              <tr key={a.id} data-selected={a.id === selectedId}>
+              <tr key={a.id} data-row={a.id} data-selected={a.id === selectedId}>
                 <th scope="row">
                   <button type="button" aria-pressed={a.id === selectedId} onClick={() => onSelect(a.id)} style={{ paddingInlineStart: 8 + depth * 26 }}>
                     <AgentCharacter discipline={a.discipline} tier={a.tier} status={a.status} size={a.tier === "helper" ? 28 : 36} />
@@ -42,9 +43,9 @@ export function CrewList({ crew, selectedId, onSelect }: { crew: Crew; selectedI
                   </button>
                 </th>
                 <td><StatusMark status={a.status} /></td>
-                <td>{activityOf(a, nameOf)}</td>
-                <td>{a.task?.title ?? <span className="crew-none">None</span>}</td>
-                <td>{sent ? `${sent.artifact} to ${nameOf(sent.to)}` : <span className="crew-none">None</span>}</td>
+                <td>{activityOf(a, nameOf)}{said && <small>Says{said.to && ` to ${nameOf(said.to)}`}: <q>{said.text}</q></small>}</td>
+                <td>{a.task ? <>{a.task.title}<small>From {a.task.from === "you" ? "you" : nameOf(a.task.from)}</small></> : <span className="crew-none">None</span>}</td>
+                <td>{sent.length ? <ul>{sent.map((h) => <li key={h.id}>{h.artifact} to {nameOf(h.to)}</li>)}</ul> : <span className="crew-none">None</span>}</td>
               </tr>
             );
           })}

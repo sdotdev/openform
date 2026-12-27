@@ -60,8 +60,10 @@ describe("the sample is honest and adds up", () => {
     for (const e of sampleEvents)
       if (e.kind === "handoff.sent") expect(agents.has(e.payload.to)).toBe(true);
   });
-  it("ends every action it starts, apart from none left open", () => {
-    for (const a of replay(sampleEvents).agents.values()) expect(a.tool, a.name).toBeUndefined();
+  it("ends every action it starts, and has no gap", () => {
+    const ids = (kind: string) => sampleEvents.filter((e) => e.kind === kind).map((e) => (e.payload as { call_id: string }).call_id);
+    expect(ids("tool.ended").sort()).toEqual(ids("tool.started").sort());
+    expect(replay(sampleEvents).resync).toBeUndefined();
   });
   it("quotes numbers that match the arm's real sizes", () => {
     expect(Math.floor(clashAngle(arm.before)!)).toBe(29);

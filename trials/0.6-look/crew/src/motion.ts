@@ -9,6 +9,17 @@ const subscribe = (cb: () => void) => {
 export const useReducedMotion = () => useSyncExternalStore(subscribe, () => matchMedia(query).matches, () => true);
 
 /**
+ * Tells what is new. Gives the sequence shown just before this one, so only
+ * things from later events may animate. When a view opens, nothing is new.
+ */
+export function useShownBefore(sequence: number): number {
+  const [shown, setShown] = useState({ now: sequence, before: sequence });
+  if (shown.now === sequence) return shown.before;
+  setShown({ now: sequence, before: shown.now });
+  return shown.now;
+}
+
+/**
  * Follows a target with a critically damped spring and then stops completely.
  * No frames are requested once it has arrived, so a still crew costs nothing.
  */

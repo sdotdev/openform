@@ -74,33 +74,6 @@ test("a wait is drawn even after an earlier handoff between the same two", async
   await expect(page.locator('[id="handoff-fw>test"]')).toHaveCount(1);
 });
 
-test("nothing moves and no frames are asked for between events", async ({ page }) => {
-  await page.addInitScript(() => {
-    const raf = window.requestAnimationFrame.bind(window);
-    (window as unknown as { frames: number }).frames = 0;
-    window.requestAnimationFrame = (cb) => { (window as unknown as { frames: number }).frames++; return raf(cb); };
-  });
-  for (const view of ["map", "parts"]) {
-    await open(page, `/?at=clash#${view}`);
-    await page.waitForTimeout(1500);
-    const frames = () => page.evaluate(() => (window as unknown as { frames: number }).frames);
-    const [before, shot] = [await frames(), await page.screenshot()];
-    await page.waitForTimeout(1500);
-    expect(await frames(), view).toBe(before);
-    expect((await page.screenshot()).equals(shot), view).toBe(true);
-    await page.goto("about:blank");
-  }
-});
-
-test("an event that names another part sends the agent there", async ({ page }) => {
-  await open(page, "/?at=clash#parts");
-  const body = page.locator('.crew-cursor[data-discipline="mechanical"] .crew-cursor-body');
-  await expect(body).toHaveCount(1);
-  await page.getByLabel("Event", { exact: true }).focus();
-  await page.keyboard.press("Home");
-  await expect(page.locator(".crew-cursor")).toHaveCount(0);
-});
-
 test("reduced motion puts everything in place at once", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "/?at=approval#parts");

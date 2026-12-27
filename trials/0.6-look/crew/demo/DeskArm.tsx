@@ -82,6 +82,8 @@ export function DeskArm({ angle, lid, children }: { angle: number; lid: number; 
   const [view, setView] = useState(home);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pose, setPose] = useState({ angle, lid });
+  const shown = useRef(pose);
+  useEffect(() => { shown.current = pose; });
   const [surface, setSurface] = useState<PartsSurface>();
   const gl = useRef<{ renderer: WebGLRenderer; camera: PerspectiveCamera } | null>(null);
 
@@ -101,6 +103,7 @@ export function DeskArm({ angle, lid, children }: { angle: number; lid: number; 
   // Moves to a new pose over a moment, then stops asking for frames.
   useEffect(() => {
     if (still) return setPose({ angle, lid });
+    if (shown.current.angle === angle && shown.current.lid === lid) return;
     let frame = 0;
     let begun = 0;
     let from: typeof pose | undefined;

@@ -7,6 +7,7 @@ npm ci
 npm run dev        # http://localhost:5186
 npm run check      # types, build, unit tests, browser tests
 npm run shots      # rewrites screenshots/
+npm run fakes      # proves the tests catch invented activity, about a minute
 npm run bench      # timings
 ```
 
@@ -23,6 +24,7 @@ const crew = replay(events);            // or applyEvent(crew, event) as they ar
 ```
 
 - `CrewMap` fills its parent, so give the parent a height.
+- Check `crew.resync` after every event. When it is set, something is missing or out of order: fetch the run again and rebuild with `replay`. Start a new run from `emptyCrew`. Sequences count from 0 with no gaps.
 - Always show `<SourceNote source={crew.source} />`. It stays empty for live events and says so for sample data and replays.
 - The page needs the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.
 - Agent colours are in `src/crew-tokens.css`. Override them there or later in your own CSS.
