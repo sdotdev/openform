@@ -47,7 +47,10 @@ export async function matchesScreen(name) {
   } catch {
     mkdirSync(results, { recursive: true });
     writeFileSync(join(results, `${name}.now.png`), PNG.sync.write(now));
-    throw new Error(`The screen "${name}" changed: ${problem}. See results/${name}.now.png.`);
+    throw new Error(
+      `The screen "${name}" changed: ${problem}. See results/${name}.now.png. ` +
+        "If the look was changed on purpose, only the accepted picture is out of date: see tests/app/README.md.",
+    );
   }
   if (process.env.OPENFORM_UPDATE_SCREENS) {
     mkdirSync(accepted, { recursive: true });
