@@ -1,0 +1,34 @@
+import { button, createProject, ready } from "../page.mjs";
+import { matchesScreen } from "../screen.mjs";
+
+describe("the screens", () => {
+  before(async () => {
+    await ready();
+    // macOS keeps this between runs (in the test build's own store, see main.rs),
+    // and it lists the projects opened lately.
+    await browser.execute(() => localStorage.clear());
+    await browser.refresh();
+    await ready();
+    await browser.setWindowSize(1100, 800);
+  });
+
+  it("first screen", async () => {
+    await matchesScreen("first");
+  });
+
+  it("first screen, light", async () => {
+    await $('button[aria-label="Switch to light theme"]').click();
+    try {
+      await matchesScreen("first-light");
+    } finally {
+      // So that one changed screen does not fail the next.
+      await $('button[aria-label="Switch to dark theme"]').click();
+    }
+  });
+
+  it("new project", async () => {
+    await createProject("Flag arm");
+    await expect(button("Close project")).toBeDisplayed();
+    await matchesScreen("new-project");
+  });
+});

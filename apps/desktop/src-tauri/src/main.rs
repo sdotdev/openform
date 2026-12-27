@@ -53,8 +53,14 @@ fn main() -> Result<(), tauri::Error> {
     if cfg!(target_os = "macos") {
         shell = shell.menu(close::menu).on_menu_event(close::on_menu_event);
     }
-    shell
-        .build(tauri::generate_context!())?
-        .run(close::on_run_event);
+    #[cfg_attr(not(feature = "e2e"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    // WKWebView ignores a test's own folders, and the tests clear web storage,
+    // where unsaved text is kept. So a test build on macOS has a store of its own.
+    #[cfg(feature = "e2e")]
+    for window in &mut context.config_mut().app.windows {
+        window.profile_identifier = Some(*b"openform-e2e-web");
+    }
+    shell.build(context)?.run(close::on_run_event);
     Ok(())
 }
