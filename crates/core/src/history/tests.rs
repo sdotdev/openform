@@ -246,6 +246,25 @@ fn many_writers_leave_no_gap() {
 }
 
 #[test]
+fn a_reader_misses_nothing_that_another_window_added_in_between() {
+    let place = Place::new();
+    let one = place.history().app().unwrap().stream;
+    let two = place.history().app().unwrap().stream;
+    let mut feed = one.follow(0);
+    for stream in [&one, &two, &one, &two, &two, &one] {
+        stream
+            .add(vec![draft(&Context::default(), connected())])
+            .unwrap();
+    }
+    let mut seen: Vec<u64> = Vec::new();
+    while seen.last() != Some(&6) {
+        let batch = feed.next(Duration::from_secs(10)).unwrap().unwrap();
+        seen.extend(batch.events.iter().map(|e| e.sequence));
+    }
+    assert_eq!(seen, [1, 2, 3, 4, 5, 6]);
+}
+
+#[test]
 fn a_repeat_is_left_out() {
     let place = Place::new();
     let stream = place.fine();
