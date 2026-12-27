@@ -1,0 +1,60 @@
+{
+  "name": "@openform/crew",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Agent colours, characters, the agent map and its list, and pointing and drawing on parts.",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./map": "./src/CrewMap.tsx",
+    "./parts": "./src/parts/index.ts",
+    "./three": "./src/parts/three.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./crew.css": "./src/crew.css",
+    "./map.css": "./src/map.css",
+    "./parts.css": "./src/parts.css"
+  },
+  "scripts": {
+    "demo": "vite",
+    "demo:build": "vite build",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:browser": "vite build && playwright test --trace off",
+    "fakes": "node tests/fakes.mjs",
+    "bench": "BENCH=1 vitest run --disable-console-intercept tests/bench.test.ts",
+    "shots": "vite build && SHOTS=1 playwright test --trace off tests/e2e/shots.spec.ts"
+  },
+  "dependencies": {
+    "@openform/contracts": "workspace:*",
+    "@xyflow/react": "13.1.0",
+    "lucide-react": "1.96.0"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/geist": "6.0.0",
+    "@playwright/test": "1.63.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0",
+    "vite": "8.4.6"
+  }
+}
