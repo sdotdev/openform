@@ -12,6 +12,8 @@ const screen = [/^apps\/desktop\/src\//, /^apps\/desktop\/index\.html$/, /^packa
 export function affected(files) {
   const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
   return {
+    // The crew package has browser tests, which are only worth their minutes here.
+    packages: files.some((file) => file.startsWith("packages/") || file === "pnpm-lock.yaml"),
     code: code.length > 0,
     rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
   };
@@ -27,7 +29,7 @@ function main() {
             .split("\n")
             .filter(Boolean),
         )
-      : { code: true, rust: true };
+      : { packages: true, code: true, rust: true };
   const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

@@ -1,0 +1,148 @@
+name: Installers
+
+# Builds the installers, installs them, measures them against the limits in the
+# build plan, updates them and removes them again. Everything is unsigned, kept
+# for a few days, and never released. See packaging/README.md.
+on:
+  pull_request:
+    paths:
+      - apps/**
+      - crates/**
+      - packages/**
+      - packaging/**
+      - Cargo.toml
+      - Cargo.lock
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - rust-toolchain.toml
+      - .github/workflows/installers.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/**
+      - crates/**
+      - packages/**
+      - packaging/**
+      - Cargo.toml
+      - Cargo.lock
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - rust-toolchain.toml
+      - .github/workflows/installers.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: never
+  NO_COLOR: "1"
+
+jobs:
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64 }
+          - { os: macos-latest, name: macos-apple-silicon }
+          - { os: macos-15-intel, name: macos-intel }
+          - { os: ubuntu-24.04, name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      # What Tauri needs, what an AppImage needs to run, and a screen to draw on.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf libfuse2t64 xvfb
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          python -m pip install --require-hashes --only-binary=:all: -r packaging/requirements.txt
+
+      - name: Build the installers
+        run: pnpm --filter @openform/desktop exec tauri build --config "$PWD/packaging/tauri.dev.json"
+
+      # A copy that closes itself once its first screen is up, to time the start.
+      - name: Build the start timer
+        run: |
+          mkdir -p "$RUNNER_TEMP/timer"
+          cp -R target/release/bundle "$RUNNER_TEMP/bundle"
+          pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle
+          cp target/release/openform$([ "$RUNNER_OS" = Windows ] && echo .exe) "$RUNNER_TEMP/timer/"
+
+      - name: No test-only server is in the app
+        run: |
+          python packaging/contents.py
+          python packaging/contents.py --must-find "$(ls "$RUNNER_TEMP"/timer/openform*)"
+
+      - name: Install, measure, reinstall and uninstall
+        run: |
+          screen=""
+          if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
+          $screen python packaging/measure.py --bundle "$RUNNER_TEMP/bundle" \
+            --start-app "$(ls "$RUNNER_TEMP"/timer/openform*)" --out results.json
+      - name: Every limit is kept
+        run: node packaging/check-limits.mjs results.json
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: measurements-${{ matrix.name }}
+          path: results.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: openform-unsigned-development-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/bundle/nsis/*.exe
+            ${{ runner.temp }}/bundle/dmg/*.dmg
+            ${{ runner.temp }}/bundle/deb/*.deb
+            ${{ runner.temp }}/bundle/appimage/*.AppImage
+          retention-days: 5
+
+      - name: Update with keys made for this run
+        run: |
+          screen=""
+          if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
+          $screen python packaging/update_test.py
+
+      # The limit check is only worth something if a build that is too big fails it.
+      - name: An oversized build is refused
+        if: runner.os == 'Linux'
+        run: |
+          head -c 450000000 /dev/urandom > "$RUNNER_TEMP/ballast"
+          echo "{\"bundle\":{\"resources\":[\"$RUNNER_TEMP/ballast\"]}}" > "$RUNNER_TEMP/oversized.json"
+          rm -rf target/release/bundle
+          pnpm --filter @openform/desktop exec tauri build --bundles deb,appimage --config "$RUNNER_TEMP/oversized.json"
+          python packaging/measure.py --bundle target/release/bundle --size-only --out oversized.json
+          if node packaging/check-limits.mjs oversized.json 2>&1 | tee oversized.log; then
+            echo "an oversized build passed the limit check"
+            exit 1
+          fi
+          grep "installed_mb.*over the limit" oversized.log
+          grep "download_mb.*over the limit" oversized.log

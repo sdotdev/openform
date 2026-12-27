@@ -18,10 +18,16 @@ tauri-build = { version = "2.8", features = [] }
 openform-contracts.workspace = true
 openform-core.workspace = true
 tauri = { version = "2.13", features = [] }
+# Only in the builds the update test makes. openform has no updates of its own yet.
+tauri-plugin-updater = { version = "2.14", optional = true }
+# Tauri needs it to read the test configuration that names the update server.
+serde_json = { version = "1", optional = true }
 
 [features]
 # Reads its own first screen, then closes. Test builds only.
 smoke = []
+# Installs an update from a local test server. Test builds only.
+update-test = ["dep:tauri-plugin-updater", "dep:serde_json"]
 
 [lints]
 workspace = true
