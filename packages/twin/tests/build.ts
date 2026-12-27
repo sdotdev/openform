@@ -234,6 +234,7 @@ export interface Plan {
   run?: Partial<Simulation>;
   hex?: string;
   shapes?: Shapes;
+  closeness?: Setup["closeness"];
   weights?: Weights;
 }
 
@@ -246,6 +247,7 @@ export function plan({
   run = {},
   hex,
   shapes,
+  closeness,
   weights,
 }: Plan): Setup {
   const parts = [...new Map(Object.values(pieces).map((p) => [p.id, p])).values()];
@@ -289,6 +291,7 @@ export function plan({
     simulation,
     firmware: board !== undefined && hex !== undefined ? { [board]: hex } : {},
     ...(shapes && { shapes }),
+    ...(closeness && { closeness }),
     ...(weights && { weights }),
   };
 }
