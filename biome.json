@@ -15,5 +15,16 @@
       "!**/gen"
     ]
   },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "overrides": [
+    {
+      "includes": ["packages/ui/src/styles.css"],
+      "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
+    },
+    {
+      "includes": ["packages/ui/src/components/**"],
+      "linter": { "rules": { "a11y": "off" } }
+    }
+  ],
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 }
 }

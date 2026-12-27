@@ -1,0 +1,16 @@
+{
+  "about": "Four megabytes of reply on a single line.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"],
+      "times": 65536,
+      "join": true
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

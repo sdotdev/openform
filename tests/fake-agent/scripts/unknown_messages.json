@@ -1,0 +1,22 @@
+{
+  "about": "A notification and a question nobody knows.",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "unknown_notification"
+    },
+    {
+      "do": "bad",
+      "what": "unknown_request"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

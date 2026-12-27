@@ -18,10 +18,14 @@ tauri-build = { version = "2.8", features = [] }
 openform-contracts.workspace = true
 openform-core.workspace = true
 tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 
 [features]
 # Reads its own first screen, then closes. Test builds only.
 smoke = []
+# A WebDriver server inside the app, for the whole-app tests. Test builds only.
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
 
 [lints]
 workspace = true

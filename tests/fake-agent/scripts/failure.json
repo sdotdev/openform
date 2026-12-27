@@ -1,0 +1,19 @@
+{
+  "about": "The turn fails with an error.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Working"]
+    },
+    {
+      "do": "fail",
+      "message": "The model could not be reached."
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "failed",
+      "problem": "other"
+    }
+  }
+}

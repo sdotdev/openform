@@ -1,18 +1,12 @@
 //! Test builds only: reads the first screen as the user would see it.
 #![allow(clippy::print_stdout)]
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
 /// A cold machine without a message bus can take half a minute to open a window.
 const LIMIT: Duration = Duration::from_secs(90);
-
-/// Never the real one, so that a test cannot touch the user's list of projects.
-pub fn data_folder() -> Result<PathBuf, std::env::VarError> {
-    std::env::var("OPENFORM_SMOKE_DATA").map(PathBuf::from)
-}
 
 /// Ends the app with 0 once the page shows the core's answer, or with 1 when it
 /// has not after a while.

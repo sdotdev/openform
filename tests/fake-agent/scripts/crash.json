@@ -1,0 +1,26 @@
+{
+  "about": "The program dies after its command has run.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo crash > crash.txt",
+      "ask": true,
+      "writes": "crash.txt"
+    },
+    {
+      "do": "die",
+      "code": 3
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "failed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    }
+  }
+}

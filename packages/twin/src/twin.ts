@@ -1,0 +1,796 @@
+// One run of the digital twin: the chip, the circuit, the parts, the joints and the contacts, step by step.
+import type { Input, InstanceId, JointId, PinAt, Project, Simulation } from "@openform/contracts";
+import type { Chip } from "./chip.ts";
+import { type Island, islands, type Source } from "./circuit.ts";
+import { Contacts, type Shapes, type Touch } from "./contact.ts";
+import { checkFigures } from "./figures.ts";
+import { Mechanism } from "./motion.ts";
+import { MODELS } from "./parts/index.ts";
+import type { I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
+import { type Problem, Problems } from "./problems.ts";
+import type { Turn, Vector } from "./space.ts";
+import { Uno } from "./uno.ts";
+import { inAmps, inVolts, known, pinKey, range } from "./values.ts";
+import {
+  checkWiring,
+  type Eaters,
+  LOWEST_VOLTS,
+  list,
+  readWiring,
+  tooLow,
+  unknownGive,
+  unknownMost,
+  type Wiring,
+} from "./wiring.ts";
+
+/** The parts and joints move this many times a simulated second. The chip runs every instruction in between. */
+const TICKS_PER_SECOND = 1000;
+/** Less than this into a supply is not worth a warning. */
+const LEAST_BACK_AMPS = 1e-3;
+/** How long something odd must last before it is a problem. Every pin floats while a board starts. */
+const LASTING_SECONDS = 0.05;
+const MOST_SERIAL = 64 * 1024;
+
+export interface Setup {
+  project: Project;
+  /** What to run. Its inputs are given at their times. */
+  simulation: Simulation;
+  /** The built firmware of each board, as the text of its `.hex` file. */
+  firmware: Record<InstanceId, string>;
+  /** The solids of each part, by part id. A part without any is not checked for contact. */
+  shapes?: Shapes;
+}
+
+export interface JointNow {
+  /** In degrees or mm. */
+  position: number;
+  /** Why it is not where its motor would put it. */
+  held_by?: { by: "its_stop" } | { by: "contact"; with: [string, string] };
+}
+
+/** Everything a screen needs to draw one moment. It is always a simulation, never a real board. */
+export interface Frame {
+  simulated: true;
+  seconds: number;
+  /** Whether anything moved in the last twentieth of a simulated second. */
+  moving: boolean;
+  /** Every placed piece, in the product's space. */
+  places: Record<InstanceId, { at_mm: Vector; turn: Turn }>;
+  joints: Record<JointId, JointNow>;
+  readings: Record<InstanceId, Reading>;
+  /** What the board printed. Only the end is kept, and `dropped` counts the letters before it. */
+  serial: { text: string; dropped: number };
+  problems: Problem[];
+  touches: Touch[];
+  /** What this run leaves out or could not check, in plain words. Show it wherever a result is shown. */
+  limits: string[];
+}
+
+const ALWAYS_LEFT_OUT = [
+  "Weight, friction and load are not simulated yet. Motors move as if nothing were attached.",
+  "Loose pieces do not fall, and nothing bends or breaks.",
+  "The board gets its power over USB.",
+  "What the pins of a board give is not added to what its 5 V pin gives.",
+  "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
+  "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
+];
+
+interface Running {
+  id: InstanceId;
+  run: PartRun;
+  /** The joints it drives, with how. */
+  drives: { joint: JointId; ratio: number; offset: number }[];
+}
+
+export class Twin {
+  readonly #project: Project;
+  readonly #simulation: Simulation;
+  readonly #chip: Chip | undefined;
+  readonly #board: InstanceId | undefined;
+  readonly #wiring: Wiring;
+  readonly #problems = new Problems();
+  readonly #limits = new Set(ALWAYS_LEFT_OUT);
+  readonly #mechanism: Mechanism;
+  readonly #contacts: Contacts;
+  readonly #parts: Running[] = [];
+  readonly #devices: { device: I2cDevice; id: InstanceId; name: string }[] = [];
+
+  readonly #sources = new Map<string, Source & { at: PinAt }>();
+  readonly #islands: Island[];
+  readonly #islandsOf = new Map<number, Island[]>();
+  readonly #listeners = new Map<Island, Set<PartRun>>();
+  readonly #dirty = new Set<Island>();
+  #settling = false;
+  /** Problems that a circuit has now, to end them when they go. */
+  readonly #active = new Map<Island, Set<string>>();
+  /** The current that each supply or pin gives into each part of the circuit. */
+  readonly #given = new Map<Island, Map<string, number | undefined>>();
+  /** What each supply feeds at worst, besides its circuit. */
+  readonly #eaters: Map<number, Eaters>;
+  /** Pins that a voltage can break, on wires that no supply holds. */
+  readonly #delicate = new Map<Island, { at: PinAt; net: number }[]>();
+  /** Problems that the wiring has before anything runs. They stay. */
+  readonly #lasting: Set<string>;
+  /** Pins that the sketch measured while nothing set their voltage, with the problem. */
+  readonly #measured = new Map<string, string>();
+  readonly #limitProblems = new Map<string, string>();
+  readonly #odd = new Map<string, { since: number; problem?: string }>();
+
+  readonly #serial: { text: string; dropped: number } = { text: "", dropped: 0 };
+  readonly #decoder = new TextDecoder();
+  readonly #held = new Map<JointId, NonNullable<JointNow["held_by"]>>();
+  #ticks = 0;
+  #now = 0;
+  #lastMove = Number.NEGATIVE_INFINITY;
+  /** The inputs of the simulation that have not come yet. */
+  readonly #ahead: Simulation["inputs"];
+  readonly #givenInputs: Simulation["inputs"] = [];
+
+  /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
+  constructor({ project, simulation, firmware, shapes = {} }: Setup) {
+    this.#project = project;
+    this.#simulation = simulation;
+    this.#ahead = [...simulation.inputs];
+    if (simulation.boards.length > 1) {
+      throw new Error("This run has more than one board, and the twin can run only one at a time for now.");
+    }
+    this.#board = simulation.boards[0]?.instance_id;
+    checkFigures(project);
+    const wiring = readWiring(project, this.#board);
+    this.#wiring = wiring;
+    if (this.#board !== undefined) {
+      const board = wiring.pieces.get(this.#board);
+      if (!board) throw new Error(`This run names a board "${this.#board}", and the project has no such piece.`);
+      if (board.part.twin_model !== "uno-r3") {
+        throw new Error(
+          `The twin can only run an Arduino Uno for now, and ${board.instance.name} is not marked as one.`,
+        );
+      }
+      const hex = firmware[this.#board];
+      if (hex === undefined)
+        throw new Error(`There is no built firmware for ${board.instance.name}. Build the sketch first.`);
+      this.#chip = new Uno(hex);
+    }
+    const chip = this.#chip;
+    const checked = chip &&
+      this.#board !== undefined && { id: this.#board, pins: chip.pins, mostVolts: chip.levels.mostVolts };
+    this.#eaters = checkWiring(project, wiring, checked || undefined, this.#problems, this.#limits);
+    this.#lasting = this.#problems.keys();
+
+    for (const [net, rail] of wiring.rails) {
+      const key = `rail ${net}`;
+      this.#sources.set(key, { key, net, volts: rail.volts, ohms: 0, on: true, strong: true, at: rail.at });
+    }
+    if (chip && this.#board !== undefined) {
+      const listed = new Set(wiring.pieces.get(this.#board)?.part.pins.map((p) => p.id));
+      for (const pin of chip.pins) {
+        if (!listed.has(pin)) continue;
+        this.#addSource({ instance_id: this.#board, pin_id: pin });
+      }
+    }
+
+    // The parts add their elements while they start, so the circuit is cut up after that.
+    const elements: Parameters<typeof islands>[0][number][] = [];
+    const starting: { id: InstanceId; run: PartRun }[] = [];
+    for (const { instance, part } of wiring.pieces.values()) {
+      const model = instance.id === this.#board ? undefined : MODELS.get(part.twin_model ?? "");
+      if (!model?.pins.every((id) => part.pins.some((p) => p.id === id))) continue;
+      const run = model.start(this.#surroundings(instance.id, elements));
+      starting.push({ id: instance.id, run });
+      for (const text of model.leavesOut) this.#limits.add(`${part.name}: ${text}`);
+    }
+    this.#islands = islands(elements, [...this.#sources.values()]);
+    for (const island of this.#islands) {
+      for (const net of island.nets) {
+        // A supply's wire is in every island that touches it, and never changes. Its home comes first.
+        const mine = this.#islandsOf.get(net) ?? [];
+        mine.push(island);
+        this.#islandsOf.set(net, mine);
+      }
+      this.#dirty.add(island);
+    }
+    for (const { instance, part } of wiring.pieces.values()) {
+      for (const p of part.pins) {
+        if (p.role !== "input" && p.role !== "input_or_output" && p.role !== "supply") continue;
+        const at = { instance_id: instance.id, pin_id: p.id };
+        const net = wiring.net(at);
+        const home = wiring.rails.has(net) ? undefined : this.#islandsOf.get(net)?.[0];
+        if (home) this.#delicate.set(home, [...(this.#delicate.get(home) ?? []), { at, net }]);
+      }
+    }
+    for (const { id, run } of starting) {
+      for (const pin of wiring.pieces.get(id)?.part.pins ?? []) {
+        for (const island of this.#islandsOf.get(wiring.net({ instance_id: id, pin_id: pin.id })) ?? []) {
+          const mine = this.#listeners.get(island) ?? new Set();
+          mine.add(run);
+          this.#listeners.set(island, mine);
+        }
+      }
+    }
+
+    this.#mechanism = new Mechanism(project, simulation.start, this.#limits);
+    const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
+      id: instance.id,
+      name: instance.name,
+      part: part.id,
+    }));
+    this.#contacts = new Contacts(this.#mechanism, listed, shapes, simulation.contact, this.#limits);
+    for (const { id, run } of starting) {
+      const drives = [...this.#mechanism.joints].flatMap((joint) =>
+        joint.driven_by?.motor === id
+          ? [{ joint: joint.id, ratio: joint.driven_by.ratio, offset: joint.driven_by.offset }]
+          : [],
+      );
+      const [first] = drives;
+      if (first && run.motor) run.motor.put((this.#mechanism.position(first.joint) - first.offset) / first.ratio);
+      this.#parts.push({ id, run, drives });
+      if (run.i2c) this.#devices.push({ device: run.i2c, id, name: wiring.pieces.get(id)?.instance.name ?? id });
+    }
+    for (const joint of this.#mechanism.joints) {
+      const motor = joint.driven_by?.motor;
+      if (motor !== undefined && !starting.some((s) => s.id === motor && s.run.motor)) {
+        this.#limits.add(
+          `${wiring.pieces.get(motor)?.instance.name ?? motor} is not simulated, so ${joint.name} does not move by itself.`,
+        );
+      }
+    }
+    this.#checkAddresses();
+
+    if (chip) {
+      chip.onDrive = (pin) => this.#onDrive(pin);
+      chip.onSerial = (byte) => this.#print(byte);
+      chip.onAnalogRead = (pin) => this.#onAnalogRead(pin);
+      chip.bus = this.#bus(chip);
+    }
+    this.#settle();
+  }
+
+  get seconds() {
+    return this.#now;
+  }
+
+  /** Runs until this moment of simulated time. It gives the same result however the way there is cut up. */
+  runTo(seconds: number) {
+    while (this.#now < seconds) {
+      const tick = (this.#ticks + 1) / TICKS_PER_SECOND;
+      const input = this.#ahead[0]?.at_seconds ?? Number.POSITIVE_INFINITY;
+      const next = Math.min(seconds, tick, Math.max(input, this.#now));
+      this.#chip?.runTo(next);
+      this.#now = next;
+      if (next === tick) this.#tick();
+      this.#giveDue();
+    }
+    this.#giveDue();
+  }
+
+  /** Something that a person does now. It is kept, so that a saved run repeats it. */
+  give(input: Input) {
+    const { instance } = this.#target(input);
+    if (input.input === "serial") {
+      if (instance !== this.#board) throw new Error("Only a board with firmware can receive text.");
+      this.#chip?.sendSerial(input.text);
+    } else if (input.input === "move_joint") {
+      this.#moveByHand(input.joint.joint_id, input.joint.position);
+    } else {
+      this.#parts.find((p) => p.id === instance)?.run.input?.(input);
+    }
+    // Only now, because a refused input must not end up in the saved run.
+    this.#givenInputs.push({ at_seconds: this.#now, input });
+    this.#settle();
+  }
+
+  /** This run up to now, as a record that gives the same result again. */
+  save(id: string, name: string): Simulation {
+    if (this.#now <= 0) throw new Error("Nothing has run yet, so there is nothing to save.");
+    return {
+      ...structuredClone(this.#simulation),
+      id,
+      name,
+      inputs: structuredClone(this.#givenInputs),
+      seconds: this.#now,
+    };
+  }
+
+  frame(): Frame {
+    const places: Frame["places"] = {};
+    for (const id of this.#mechanism.placed()) {
+      const pose = this.#mechanism.pose(id);
+      if (pose) places[id] = { at_mm: pose.at, turn: pose.turn };
+    }
+    const joints: Frame["joints"] = {};
+    for (const joint of this.#mechanism.joints) {
+      const held = this.#held.get(joint.id);
+      joints[joint.id] = { position: this.#mechanism.position(joint.id), ...(held && { held_by: held }) };
+    }
+    return {
+      simulated: true,
+      seconds: this.#now,
+      moving: this.#now - this.#lastMove < LASTING_SECONDS,
+      places,
+      joints,
+      readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
+      serial: { ...this.#serial },
+      problems: this.#problems.list(),
+      touches: this.#contacts.touches(),
+      limits: [...this.#limits],
+    };
+  }
+
+  // The circuit --------------------------------------------------------------
+
+  #addSource(at: PinAt) {
+    const key = pinKey(at);
+    const source = { key, net: this.#wiring.net(at), volts: 0, ohms: 0, on: false, strong: false, at };
+    this.#sources.set(key, source);
+    return source;
+  }
+
+  #surroundings(id: InstanceId, elements: Parameters<typeof islands>[0][number][]): Surroundings {
+    const piece = this.#wiring.pieces.get(id);
+    if (!piece) throw new Error(`There is no piece "${id}".`);
+    const wiring = this.#wiring;
+    const at = (pin: string) => ({ instance_id: id, pin_id: pin });
+    const net = (pin: string) => wiring.net(at(pin));
+    const home = new Map<object, Island | undefined>();
+    const islandOf = (element: Parameters<typeof islands>[0][number]) => {
+      if (!home.has(element))
+        home.set(
+          element,
+          this.#islands.find((i) => i.elements.includes(element)),
+        );
+      return home.get(element);
+    };
+    const powered = wiring.powered(id);
+    // An output of a part may be set from inside, so each one is a source that starts switched off.
+    for (const pin of piece.part.pins) if (pin.role === "output") this.#addSource(at(pin.id));
+    const now = () => this.#clock();
+    return {
+      part: piece.part,
+      name: piece.instance.name,
+      pinName: (pin) => wiring.name(at(pin)),
+      get seconds() {
+        return now();
+      },
+      powered,
+      net,
+      volts: (pin) => this.#volts(net(pin)),
+      held: (pin) =>
+        wiring.rails.has(net(pin)) || (this.#islandsOf.get(net(pin))?.[0]?.solution.holds(net(pin)) ?? false),
+      add: (element) => {
+        elements.push(element);
+        return element;
+      },
+      hold: (pin, volts) => {
+        const source = this.#sources.get(pinKey(at(pin)));
+        if (!source) throw new Error(`${wiring.name(at(pin))} is not marked as an output, so its part cannot set it.`);
+        source.on = volts !== undefined;
+        source.volts = volts ?? 0;
+        this.#touch(source.net);
+      },
+      change: (what) => {
+        what();
+        for (const element of elements) {
+          if (element.kind !== "light" && piece.part.pins.some((p) => net(p.id) === element.a)) this.#touch(element.a);
+          if (element.kind !== "light" && piece.part.pins.some((p) => net(p.id) === element.b)) this.#touch(element.b);
+        }
+        this.#settle();
+      },
+      amps: (element) => islandOf(element)?.solution.amps(element),
+      problem: (kind, text, pins = []) => this.#problems.begin(now(), kind, text, pins.map(at)),
+      solved: (problem) => {
+        if (problem !== undefined) this.#problems.end(now(), problem);
+      },
+      unsure: (text) => this.#limits.add(text),
+    };
+  }
+
+  /** Inside a step, the chip's own clock is the time. */
+  #clock() {
+    return Math.max(this.#now, this.#chip?.seconds ?? 0);
+  }
+
+  #volts(net: number): ReturnType<Island["solution"]["net"]> {
+    const rail = this.#wiring.rails.get(net);
+    if (rail) return Number.isNaN(rail.volts) ? { state: "unknown" } : { state: "known", volts: rail.volts };
+    return this.#islandsOf.get(net)?.[0]?.solution.net(net) ?? { state: "floating" };
+  }
+
+  #touch(net: number) {
+    for (const island of this.#islandsOf.get(net) ?? []) this.#dirty.add(island);
+  }
+
+  #onDrive(pin: string) {
+    const chip = this.#chip;
+    if (!chip || this.#board === undefined) return;
+    const source = this.#sources.get(pinKey({ instance_id: this.#board, pin_id: pin }));
+    const drive = chip.drive(pin);
+    if (!source) {
+      if (drive === "high") {
+        const board = this.#wiring.pieces.get(this.#board)?.instance.name;
+        this.#limits.add(
+          `The firmware uses pin "${pin}", which the record of ${board} does not list, so nothing can be joined to it.`,
+        );
+      }
+      return;
+    }
+    source.on = drive !== "off";
+    source.volts = drive === "low" ? 0 : chip.levels.supply;
+    source.ohms = drive === "pulled_up" ? chip.levels.pullUpOhms : 0;
+    this.#touch(source.net);
+    this.#settle();
+  }
+
+  /** The converter always gives a number, also when the pin has no voltage of its own. */
+  #onAnalogRead(pin: string) {
+    if (this.#board === undefined) return;
+    const at = { instance_id: this.#board, pin_id: pin };
+    const { state } = this.#volts(this.#wiring.net(at));
+    const old = this.#measured.get(pin);
+    if (state === "known") {
+      if (old !== undefined) this.#problems.end(this.#clock(), old);
+      this.#measured.delete(pin);
+      return;
+    }
+    const name = this.#wiring.name(at);
+    const [kind, text] =
+      state === "floating"
+        ? ([
+            "floating",
+            `The sketch measures ${name}, and nothing sets its voltage. A real board reads chance there.`,
+          ] as const)
+        : ([
+            "unknown_value",
+            `The sketch measures ${name}, and its voltage is not known. What it reads here means nothing.`,
+          ] as const);
+    this.#measured.set(pin, this.#problems.begin(this.#clock(), kind, text, [at]));
+  }
+
+  /** Works the circuit out again wherever something changed, until nothing changes any more. */
+  #settle() {
+    if (this.#settling) return;
+    this.#settling = true;
+    let rounds = 0;
+    for (const island of this.#dirty) {
+      this.#dirty.delete(island);
+      if (++rounds > 1000) {
+        this.#problems.begin(
+          this.#clock(),
+          "not_simulated",
+          "Two parts keep switching each other without end, and the twin cannot follow that.",
+        );
+        this.#dirty.clear();
+        break;
+      }
+      if (!island.update()) continue;
+      this.#tellChip(island);
+      this.#checkIsland(island);
+      for (const run of this.#listeners.get(island) ?? []) run.changed?.();
+    }
+    this.#settling = false;
+  }
+
+  #tellChip(island: Island) {
+    const chip = this.#chip;
+    if (!chip) return;
+    for (const source of island.sources) {
+      const { at } = source as Source & { at: PinAt };
+      if (source.strong || at.instance_id !== this.#board) continue;
+      const { volts } = this.#volts(source.net);
+      chip.setVolts(at.pin_id, volts);
+    }
+  }
+
+  #checkIsland(island: Island) {
+    const { name, pin, pieces } = this.#wiring;
+    const seconds = this.#clock();
+    const before = this.#active.get(island) ?? new Set<string>();
+    const after = new Set<string>();
+    const pinOf = (source: Source) => (source as Source & { at: PinAt }).at;
+    for (const [one, two] of island.solution.fights) {
+      const [a, b] = [pinOf(one), pinOf(two)];
+      const says = (s: Source) => (Number.isNaN(s.volts) ? "an unknown voltage" : inVolts(s.volts));
+      const text =
+        one.strong && two.strong
+          ? `${name(a)} and ${name(b)} are joined now, and one gives ${says(one)} and the other ${says(two)}. This is a short circuit.`
+          : `${name(a)} and ${name(b)} are joined, and one gives ${says(one)} while the other gives ${says(two)}. This can break them.`;
+      after.add(this.#problems.begin(seconds, one.strong && two.strong ? "short" : "outputs_fight", text, [a, b]));
+    }
+
+    for (const { at, net } of this.#delicate.get(island) ?? []) {
+      const found = island.solution.net(net);
+      const volts = found.state === "floating" ? Math.max(0, island.solution.pulled(net) ?? 0) : found.volts;
+      if (!volts) continue;
+      if (volts < LOWEST_VOLTS) {
+        const key = this.#problems.begin(seconds, "wrong_voltage", tooLow(name(at), volts), [at]);
+        if (!this.#lasting.has(key)) after.add(key);
+        continue;
+      }
+      const isChip = at.instance_id === this.#board && this.#chip?.pins.includes(at.pin_id);
+      const most = isChip ? this.#chip?.levels.mostVolts : range(pin(at)?.volts)?.high;
+      if (most === undefined) {
+        this.#limits.add(unknownMost(pieces.get(at.instance_id)?.instance.name ?? "", pin(at)?.label ?? at.pin_id));
+        continue;
+      }
+      if (volts <= most + 1e-6) continue;
+      const from = island.sources
+        .filter((s) => s.on && !Number.isNaN(s.volts))
+        .reduce((a, b) => (b.volts > a.volts ? b : a));
+      const what =
+        from.volts - volts < 0.01
+          ? `${name(pinOf(from))} gives ${inVolts(volts)}, which reaches ${name(at)}`
+          : `${name(pinOf(from))} gives ${inVolts(from.volts)}, and ${inVolts(volts)} of it reaches ${name(at)}`;
+      const text = `${what}. That takes ${inVolts(most)} at most, and this can break it.`;
+      const key = this.#problems.begin(seconds, "wrong_voltage", text, [pinOf(from), at]);
+      if (!this.#lasting.has(key)) after.add(key);
+    }
+
+    const given = new Map<string, number | undefined>();
+    for (const { sources, amps } of island.solution.given) {
+      const strong = sources.filter((s) => s.strong);
+      // A supply is stiffer than a pin, so it gives the current when both hold one wire.
+      const givers = strong.length > 0 ? strong : sources;
+      for (const giver of givers) given.set(giver.key, amps === undefined ? undefined : amps / givers.length);
+      if (amps === undefined) {
+        for (const giver of givers) {
+          this.#limits.add(`How much current goes through ${name(pinOf(giver))} is not known, so it is not checked.`);
+        }
+      }
+      if (strong.length > 0 || amps === undefined) continue;
+      const each = Math.abs(amps) / givers.length;
+      for (const giver of givers) {
+        const at = pinOf(giver);
+        if (each === 0) continue;
+        const most = known(pin(at)?.max_amps);
+        if (most === undefined) this.#limits.add(unknownGive(name(at)));
+        if (each > (most ?? 1e9)) {
+          const what =
+            each === Number.POSITIVE_INFINITY
+              ? `Nothing limits the current through ${name(at)}, and it can take ${most === undefined ? "only so much" : inAmps(most)}. Add a resistor.`
+              : `${name(at)} carries ${inAmps(each)}, and it can take ${inAmps(most ?? 0)}.`;
+          after.add(this.#problems.begin(seconds, "too_much_current", what, [at]));
+        }
+      }
+    }
+    this.#given.set(island, given);
+    for (const key of before) if (!after.has(key)) this.#problems.end(seconds, key);
+    this.#active.set(island, after);
+
+    const total = (key: string) => {
+      let sum = 0;
+      for (const part of this.#given.values()) sum += part.get(key) ?? 0;
+      return sum;
+    };
+    const together = (key: string, tooMuch: boolean, text: () => string, pins: PinAt[]) => {
+      const old = this.#limitProblems.get(key);
+      if (tooMuch) {
+        this.#limitProblems.set(key, this.#problems.begin(seconds, "too_much_current", text(), pins));
+      } else if (old !== undefined) {
+        this.#problems.end(seconds, old);
+        this.#limitProblems.delete(key);
+      }
+    };
+    for (const source of island.sources) {
+      const rail = source.strong ? this.#wiring.rails.get(source.net) : undefined;
+      const at = rail?.from[0];
+      if (!rail || !at) continue;
+      const amps = total(source.key);
+      const back = amps === Number.NEGATIVE_INFINITY ? "without any limit" : `of ${inAmps(-amps)}`;
+      together(
+        `${source.key} back`,
+        amps < -LEAST_BACK_AMPS,
+        () => `A current ${back} is pushed back into ${name(at)}, which can only give current. This can break it.`,
+        [at],
+      );
+      const most = this.#wiring.strength(rail);
+      const how = amps === Number.POSITIVE_INFINITY ? "without any limit" : `with ${inAmps(amps)}`;
+      if (most === undefined && amps > 0) this.#limits.add(unknownGive(name(at)));
+      const gives = most === undefined ? "only so much" : inAmps(most);
+      const alone = amps > (most ?? 1e9);
+      together(source.key, alone, () => `${name(at)} feeds its circuit ${how}, and it can give ${gives}.`, [at]);
+      // The motors and screens on it too. When those are too much by themselves, the wiring check says so.
+      const eaters = this.#eaters.get(source.net);
+      if (!eaters || most === undefined) continue;
+      together(
+        `${source.key} with eaters`,
+        !alone && eaters.amps <= most && amps + eaters.amps > most,
+        () =>
+          `${name(at)} feeds its circuit ${how}, and ${list(eaters.names)} can take ${inAmps(eaters.amps)} more at worst. It can give ${gives}. Use a separate supply, and join the grounds.`,
+        [at, ...eaters.pins],
+      );
+    }
+    if (this.#board === undefined) return;
+    const board = this.#board;
+    for (const limit of pieces.get(board)?.part.shared_limits ?? []) {
+      let amps = 0;
+      for (const id of limit.pins) amps += Math.abs(total(pinKey({ instance_id: board, pin_id: id })));
+      const most = known(limit.max_amps);
+      const pins = limit.pins.map((id) => ({ instance_id: board, pin_id: id }));
+      if (most === undefined && amps > 0) {
+        this.#limits.add(
+          `${limit.name}: how much these pins of ${pieces.get(board)?.instance.name} can carry together is not known.`,
+        );
+      }
+      const text = () => `${limit.name}: together they carry ${inAmps(amps)}, and the most is ${inAmps(most ?? 0)}.`;
+      together(`shared ${limit.name}`, most !== undefined && amps > most, text, pins);
+    }
+  }
+
+  /** Looks for input pins with a voltage that says nothing. */
+  #checkInputs() {
+    const chip = this.#chip;
+    if (!chip || this.#board === undefined) return;
+    const { name, pinsOn, pin } = this.#wiring;
+    for (const id of chip.pins) {
+      const at = { instance_id: this.#board, pin_id: id };
+      const source = this.#sources.get(pinKey(at));
+      if (!source) continue;
+      const others = pinsOn(source.net).filter((o) => o.pin_id !== id || o.instance_id !== at.instance_id);
+      if (others.length === 0) continue;
+      const drive = chip.drive(id);
+      const { state, volts } = this.#volts(source.net);
+      const reads = drive === "off" || drive === "pulled_up";
+      const between =
+        volts !== undefined &&
+        volts > chip.levels.lowBelow &&
+        volts < chip.levels.highAbove &&
+        !pin(at)?.can.includes("analog_in");
+      // A voltage that is too high comes through a light, and then a pull-up is no help.
+      const pulled =
+        state === "floating" ? this.#islandsOf.get(source.net)?.[0]?.solution.pulled(source.net) : undefined;
+      const tooHigh = pulled !== undefined && pulled > chip.levels.mostVolts;
+      const odd = reads && ((state === "floating" && !tooHigh) || between);
+      const seen = this.#odd.get(id);
+      if (!odd) {
+        if (seen?.problem !== undefined) this.#problems.end(this.#now, seen.problem);
+        this.#odd.delete(id);
+        continue;
+      }
+      if (!seen) this.#odd.set(id, { since: this.#now });
+      else if (seen.problem === undefined && this.#now - seen.since >= LASTING_SECONDS) {
+        const [other] = others;
+        const wire = `the wire between ${name(at)} and ${other && name(other)}`;
+        seen.problem = between
+          ? this.#problems.begin(
+              this.#now,
+              "unclear_level",
+              `There are ${inVolts(volts)} on ${wire}. That is neither high nor low to the chip, so what it reads is chance.`,
+              [at],
+            )
+          : this.#problems.begin(
+              this.#now,
+              "floating",
+              `Nothing sets the voltage on ${wire}, so what it reads is chance. In the sketch, make the pin an output or use INPUT_PULLUP, or add a resistor.`,
+              [at],
+            );
+      }
+    }
+  }
+
+  // The I2C bus --------------------------------------------------------------
+
+  #checkAddresses() {
+    for (const [index, one] of this.#devices.entries()) {
+      for (const two of this.#devices.slice(index + 1)) {
+        const { address } = one.device;
+        if (address === undefined || address !== two.device.address) continue;
+        this.#problems.begin(
+          0,
+          "same_address",
+          `${one.name} and ${two.name} both have the I2C address 0x${address.toString(16)}, so they answer at the same time. Change one of them.`,
+          [one, two].map(({ id, device }) => ({ instance_id: id, pin_id: device.pins.data })),
+        );
+      }
+    }
+  }
+
+  #bus(chip: Chip): Chip["bus"] {
+    let talking: I2cDevice[] = [];
+    const { net } = this.#wiring;
+    const board = this.#board as InstanceId;
+    const data = net({ instance_id: board, pin_id: chip.i2c.data });
+    const clock = net({ instance_id: board, pin_id: chip.i2c.clock });
+    const joined = this.#devices.filter(
+      ({ id, device }) =>
+        this.#wiring.powered(id) === true &&
+        net({ instance_id: id, pin_id: device.pins.data }) === data &&
+        net({ instance_id: id, pin_id: device.pins.clock }) === clock,
+    );
+    return {
+      connect: (address, write) => {
+        // Both wires rest high, through the chip's own pull-ups or through resistors.
+        const rests = [data, clock].every((n) => (this.#volts(n).volts ?? 0) >= chip.levels.highAbove);
+        talking = rests ? joined.filter((d) => d.device.address === address).map((d) => d.device) : [];
+        for (const device of talking) device.start(write);
+        return talking.length > 0;
+      },
+      write: (byte) => talking.map((device) => device.write(byte)).some(Boolean),
+      // Two that answer at once pull each other's ones down.
+      read: () => talking.reduce((byte, device) => byte & device.read(), 0xff),
+      stop: () => {
+        talking = [];
+      },
+    };
+  }
+
+  // Time and motion ----------------------------------------------------------
+
+  #tick() {
+    this.#ticks++;
+    this.#chip?.tick();
+    const length = 1 / TICKS_PER_SECOND;
+    for (const { run, drives } of this.#parts) {
+      run.tick?.(length);
+      if (run.motor) this.#moveMotor(run.motor, drives, length);
+    }
+    this.#settle();
+    if (this.#ticks % 10 === 0) this.#checkInputs();
+  }
+
+  #moveMotor(motor: Motor, drives: Running["drives"], length: number) {
+    const from = motor.position;
+    let to = motor.aim(length);
+    // Joints on one motor turn together, so the first that stops it stops them all.
+    for (const { joint, ratio, offset } of drives) {
+      const wanted = ratio * to + offset;
+      const reached = this.#moveJoint(joint, wanted);
+      if (reached !== wanted) to = (reached - offset) / ratio;
+    }
+    if (drives.length > 1) for (const { joint, ratio, offset } of drives) this.#moveJoint(joint, ratio * to + offset);
+    if (to !== from) this.#lastMove = this.#now;
+    motor.put(to);
+  }
+
+  /** Moves a joint as far as its stops and other pieces allow, and returns where it is. */
+  #moveJoint(joint: JointId, wanted: number): number {
+    const mechanism = this.#mechanism;
+    const before = mechanism.position(joint);
+    const allowed = mechanism.within(joint, wanted);
+    const blockers = this.#contacts.move(joint, allowed, this.#now);
+    const reached = mechanism.position(joint);
+    if (reached !== before) this.#lastMove = this.#now;
+    if (blockers) this.#held.set(joint, { by: "contact", with: blockers });
+    else if (allowed !== wanted) this.#held.set(joint, { by: "its_stop" });
+    else this.#held.delete(joint);
+    return reached;
+  }
+
+  #moveByHand(id: JointId, position: number) {
+    const joint = this.#project.joints.find((j) => j.id === id);
+    if (joint?.driven_by) {
+      this.#limits.add(
+        `${joint.name} has a motor. Turning it by hand against its motor is not simulated yet, so nothing happened.`,
+      );
+      return;
+    }
+    this.#moveJoint(id, position);
+  }
+
+  #target(input: Input) {
+    if (input.input === "move_joint") {
+      const { joint_id } = input.joint;
+      const found = [...this.#mechanism.joints].some((j) => j.id === joint_id);
+      if (!found || !Number.isFinite(input.joint.position)) throw new Error(`"${joint_id}" cannot be moved there.`);
+      return {};
+    }
+    if (input.input === "dial" && !(input.share >= 0 && input.share <= 1)) throw new Error("A dial goes from 0 to 1.");
+    if (!this.#wiring.pieces.has(input.instance_id)) throw new Error(`There is no piece "${input.instance_id}".`);
+    return { instance: input.instance_id };
+  }
+
+  #giveDue() {
+    for (let next = this.#ahead[0]; next && next.at_seconds <= this.#now; next = this.#ahead[0]) {
+      this.#ahead.shift();
+      this.give(next.input);
+      const last = this.#givenInputs.at(-1);
+      if (last) last.at_seconds = next.at_seconds;
+    }
+  }
+
+  #print(byte: number) {
+    const serial = this.#serial;
+    serial.text += this.#decoder.decode(Uint8Array.of(byte), { stream: true });
+    if (serial.text.length <= 2 * MOST_SERIAL) return;
+    serial.dropped += serial.text.length - MOST_SERIAL;
+    serial.text = serial.text.slice(-MOST_SERIAL);
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "about": "Asks to change a file.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "edit",
+      "kind": "edit",
+      "target": "notes.txt",
+      "reason": "To record the change.",
+      "ask": true,
+      "writes": "notes.txt"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "edit": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "refuse": {
+      "turn": "completed",
+      "tools": {
+        "edit": "refused"
+      },
+      "approvals": ["refused"]
+    },
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "edit": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}

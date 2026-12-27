@@ -1,0 +1,24 @@
+{
+  "name": "@openform/twin",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run --testTimeout 60000",
+    "hour": "node --expose-gc tests/hour.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@openform/contracts": "workspace:*",
+    "avr8js": "0.21.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5"
+  }
+}

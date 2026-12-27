@@ -1,0 +1,79 @@
+@import "@openform/ui/styles.css";
+@import "dockview-react/dist/styles/dockview.css";
+
+/* So that Tailwind finds the classes used by the app. */
+@source "./";
+
+.dockview-theme-openform {
+  --dv-background-color: var(--background);
+  --dv-group-view-background-color: var(--background);
+  --dv-tabs-and-actions-container-background-color: var(--surface);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface);
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--ring) 18%, transparent);
+  --dv-drag-over-border-color: var(--ring);
+  --dv-tab-divider-color: var(--border);
+  --dv-active-sash-color: var(--ring);
+  --dv-tabs-and-actions-container-height: 34px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+}
+
+/* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
+[id^="panel-"]:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The crew's table wants 760px. In a narrower panel each agent becomes a block,
+   so that nothing is cut off at the side. */
+#panel-agents {
+  container-type: inline-size;
+}
+@container (max-width: 783px) {
+  #panel-agents .crew-list table {
+    display: block;
+    min-width: 0;
+  }
+  #panel-agents .crew-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #panel-agents .crew-list tbody {
+    display: block;
+  }
+  #panel-agents .crew-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid var(--border);
+  }
+  #panel-agents .crew-list tbody :is(th, td) {
+    grid-column: 1 / -1;
+    border: 0;
+    padding-block: 4px;
+  }
+  #panel-agents .crew-list tbody th {
+    grid-column: 1;
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(1) {
+    grid-column: 2;
+    align-self: center;
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(3)::before {
+    content: "Task: ";
+    color: var(--muted-foreground);
+  }
+  #panel-agents .crew-list tbody td:nth-of-type(4)::before {
+    content: "Handed over: ";
+    color: var(--muted-foreground);
+  }
+}
