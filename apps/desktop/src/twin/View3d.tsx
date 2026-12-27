@@ -169,7 +169,7 @@ export function View3d() {
               ? "This computer cannot draw the 3D view. The pieces are listed below."
               : lost
                 ? "The computer took the graphics away. The view is drawn again when they are back."
-                : "Nothing to draw: no placed piece has a 3D shape yet."}
+                : "Nothing to draw: no placed piece has a 3D shape yet. They are listed below."}
           </p>
         )}
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
