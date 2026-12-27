@@ -102,6 +102,8 @@ export function Welcome({
   }, []);
   // Where the new project goes: a folder named after it, until the user types a path.
   const [parent, setParent] = useState("");
+  // An emptied field stays empty, so that a new path is not typed behind the old
+  // one. The next change of the name fills it in again.
   const [typed, setTyped] = useState<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once.
   useEffect(() => {
@@ -143,13 +145,22 @@ export function Welcome({
           </h2>
           <div className="grid gap-1.5">
             <Label htmlFor="name">Name</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required />
+            <Input
+              id="name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (typed === "") setTyped(undefined);
+              }}
+              autoComplete="off"
+              required
+            />
           </div>
           <FolderField
             id="new-folder"
             label="Folder for the new project"
             value={newFolder}
-            onChange={(folder) => setTyped(folder || undefined)}
+            onChange={setTyped}
             pickFolder={async () => {
               // The chosen folder is where the project's own folder goes.
               const chosen = await pickFolder();
