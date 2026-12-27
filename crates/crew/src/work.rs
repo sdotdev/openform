@@ -1361,6 +1361,12 @@ impl Crew {
             if row.attempt.id == merged.attempt.id || (row.plan.is_none() && row.placed.is_none()) {
                 continue;
             }
+            // Work on something else goes on as planned.
+            if row.attempt.task_id != merged.attempt.task_id
+                && self.touches(&row, merged).is_ok_and(|touches| !touches)
+            {
+                continue;
+            }
             let mut narrow = || {
                 let known = self.look_back(project, &mut row);
                 // One that cannot be read offers nothing to put back.
@@ -1389,6 +1395,25 @@ impl Crew {
             changed.push(row);
         }
         Ok((changed, trouble))
+    }
+
+    /// Whether what a stopped merge has put in place, or would, is also in this work.
+    fn touches(&self, stopped: &AttemptRow, merged: &AttemptRow) -> Result<bool, CrewError> {
+        let placed = self.placed_by(stopped)?;
+        let plan: Option<Plan> = match &stopped.plan {
+            Some(sha) => Some(self.store.read_json(sha)?),
+            None => None,
+        };
+        let planned = plan.iter().flat_map(|p| &p.files);
+        let mut files = placed.files.iter().chain(planned).map(|f| &f.path);
+        let edits = plan.iter().flat_map(|p| &p.batches).flat_map(|b| &b.edits);
+        let mut records = placed
+            .records
+            .iter()
+            .map(|r| r.target.clone())
+            .chain(edits.map(|e| e.target()));
+        Ok(files.any(|f| merged.made.contains(f))
+            || records.any(|r| merged.made_records.contains(&r)))
     }
 
     /// Puts files in place, each in one step. Gives those that hold neither what

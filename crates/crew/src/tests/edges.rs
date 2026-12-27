@@ -209,7 +209,7 @@ fn a_part_of_a_merge_is_known_even_after_another_try() {
 #[test]
 fn one_bad_plan_does_not_keep_the_crew_from_opening() {
     type Break = fn(&Path);
-    let breaks: [(&str, Break); 3] = [
+    let breaks: [(&str, Break); 4] = [
         ("a folder where the file goes", |root| {
             fs::create_dir_all(root.join("extra/new.h/deep")).unwrap();
         }),
@@ -221,6 +221,7 @@ fn one_bad_plan_does_not_keep_the_crew_from_opening() {
             std::os::unix::fs::symlink(root.join("code"), root.join("extra")).unwrap();
         }),
         #[cfg(not(unix))]
+        ("nothing", |_| {}),
         ("nothing", |_| {}),
     ];
     for (what, damage) in breaks {
@@ -248,7 +249,11 @@ fn one_bad_plan_does_not_keep_the_crew_from_opening() {
         // What is in the way is the user's, and no fault.
         assert_eq!(bench.recovered.problems, Vec::<String>::new(), "{what}");
         let state = bench.crew.attempt(&one.attempt.id).unwrap().attempt.state;
-        if what != "nothing" {
+        if what == "nothing" {
+            // Both had a plan, and neither is in the way of the other.
+            assert_eq!(state, AttemptState::Merged);
+            assert_eq!(bench.read("extra/new.h"), "new");
+        } else {
             assert_eq!(state, AttemptState::Submitted, "{what}");
             let merged = bench.crew.merge(&mut bench.project, &one.attempt.id, at(3));
             assert!(!matches!(merged, Ok(Outcome::Merged)), "{what}");
@@ -913,15 +918,50 @@ fn work_that_was_accepted_later_is_not_put_back() {
     }
 }
 
+/// The part has what both wanted, so turning the first down must not take it back.
+#[test]
+fn a_part_that_later_work_changed_the_same_way_is_not_put_back() {
+    let changed = |begun: &Begun| {
+        let part = begun.folder.join("parts/arm.json");
+        let text = fs::read_to_string(&part).unwrap();
+        fs::write(&part, text.replace("\"count\": 1", "\"count\": 4")).unwrap();
+    };
+    let stopped = |room| {
+        let mut bench = Bench::new();
+        let run = bench.start();
+        let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
+        changed(&one);
+        changed(&two);
+        bench.hand_in(&one);
+        bench.hand_in(&two);
+        fault::room_for(Some(room));
+        let merged = bench.crew.merge(&mut bench.project, &one.attempt.id, at(2));
+        fault::room_for(None);
+        assert!(merged.is_err(), "it never stopped there");
+        let there = bench.read("parts/arm.json").contains("\"count\": 4");
+        there.then_some((bench, one, two))
+    };
+    let (mut bench, one, two) = (0..).find_map(stopped).unwrap();
+    assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    let placed = crew
+        .send_back(store, &one.attempt.id, "No.", false, at(3))
+        .unwrap();
+    assert_eq!(placed, Vec::<String>::new());
+}
+
 #[test]
 fn one_damaged_attempt_does_not_hold_up_the_work_of_others() {
     // One has changed a part when it stops, and what it started from is gone.
-    let stopped = |room| {
+    let stopped = |room, same_file| {
         let mut bench = Bench::new();
         let run = bench.start();
         let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
         work(&one);
         put(&two.folder, "code/two.h", "two");
+        if same_file {
+            put(&two.folder, "code/new.h", "#define NEW\n");
+        }
         bench.hand_in(&one);
         bench.hand_in(&two);
         // So that the two do not start from the same.
@@ -934,19 +974,22 @@ fn one_damaged_attempt_does_not_hold_up_the_work_of_others() {
         let there = bench.read("parts/arm.json").contains("\"count\": 4");
         there.then_some((bench, one, two))
     };
-    let (mut bench, one, two) = (0..).find_map(stopped).unwrap();
-    let first = &one.attempt.id;
-    let row = bench.crew.attempt(first).unwrap();
-    assert!(row.plan.is_some());
-    fs::remove_file(bench.crew.store.path(&row.base.unwrap())).unwrap();
+    for same_file in [false, true] {
+        let (mut bench, one, two) = (0..).find_map(|room| stopped(room, same_file)).unwrap();
+        let first = &one.attempt.id;
+        let row = bench.crew.attempt(first).unwrap();
+        assert!(row.plan.is_some());
+        fs::remove_file(bench.crew.store.path(&row.base.unwrap())).unwrap();
 
-    assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
-    assert_eq!(bench.read("code/two.h"), "two");
-    assert_eq!(bench.state("b"), TaskState::Accepted);
-    let told = bench.history.count(
+        assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
+        assert_eq!(bench.read("code/two.h"), "two");
+        assert_eq!(bench.state("b"), TaskState::Accepted);
+        let told = bench.history.count(
         |_, b| matches!(b, Body::ProblemReported(p) if p.problem.message.contains("\"Task a\"")),
     );
-    assert_eq!(told, 1);
+        // Only where it matters what the other has placed.
+        assert_eq!(told, usize::from(same_file));
+    }
 }
 
 /// The first agent changed the settings, and the user chose its version over theirs,
