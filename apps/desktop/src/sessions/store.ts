@@ -1,0 +1,448 @@
+// The agent sessions of one open project, built from its events. The core holds
+// the truth: this holds what the events said, and the text not sent yet.
+
+import {
+  type ApprovalAsker,
+  type ApprovalDetails,
+  type ApprovalId,
+  type Batch,
+  type Command,
+  type CommandError,
+  type Decision,
+  type Event,
+  isKnown,
+  type Preview,
+  type ProjectId,
+  type ReceivedEvent,
+  type Reply,
+  type RunLimits,
+  type SessionId,
+  StreamReader,
+  type ToolOutcome,
+  type TurnEnded,
+  type TurnId,
+} from "@openform/contracts";
+import type { Ask } from "../session";
+
+/** How much of a tool's output is kept for the screen. The history holds all of it. */
+export const OUTPUT_KEPT = 4000;
+
+export type Item =
+  | { kind: "reply"; block: string; text: string; lastPiece: number }
+  | {
+      kind: "tool";
+      call: string;
+      label: string;
+      /** Undefined while it runs. */
+      outcome: ToolOutcome | undefined;
+      interrupted: boolean;
+      output: string;
+      summary: string | undefined;
+      files: string[];
+    };
+
+export interface Turn {
+  id: TurnId;
+  prompt: string;
+  items: Item[];
+  /** Undefined while it runs. */
+  ended: TurnEnded | undefined;
+}
+
+export interface AgentSession {
+  id: SessionId;
+  provider: string;
+  model: string | undefined;
+  turns: Turn[];
+  /** The last trouble told of, until the next turn starts. */
+  trouble: string | undefined;
+  /** When anything was last heard from it, in ms since 1970. */
+  heard: number;
+  /** When each running tool started, by its call. */
+  since: Record<string, number>;
+}
+
+export interface Approval {
+  id: ApprovalId;
+  sessionId: SessionId | undefined;
+  turnId: TurnId | undefined;
+  askedBy: ApprovalAsker;
+  title: string;
+  details: ApprovalDetails;
+  choices: Decision[];
+  forRun: RunLimits | undefined;
+}
+
+export interface SessionsState {
+  sessions: AgentSession[];
+  /** Questions that wait for an answer, oldest first. */
+  approvals: Approval[];
+  /** The session on screen. */
+  chosen: SessionId | undefined;
+  /** Text typed and not yet sent, for each session. */
+  drafts: Record<string, string>;
+  /** Questions whose answer is on its way. */
+  answering: ReadonlySet<ApprovalId>;
+  /** Sessions that were asked to stop, and have not ended their turn. */
+  stopping: ReadonlySet<SessionId>;
+  /** A session is being started, resumed or given a request. */
+  busy: boolean;
+  /** Why the last command or reading failed. */
+  problem: CommandError | undefined;
+}
+
+const strange: CommandError = {
+  code: "internal",
+  message: "openform gave an answer that this screen does not understand.",
+  next_step: "Restart openform. Saved work is safe.",
+};
+
+const empty: SessionsState = {
+  sessions: [],
+  approvals: [],
+  chosen: undefined,
+  drafts: {},
+  answering: new Set(),
+  stopping: new Set(),
+  busy: false,
+  problem: undefined,
+};
+
+export class SessionStore {
+  #state = empty;
+  #listeners = new Set<() => void>();
+  #reader: StreamReader;
+  /** Text streamed and not saved yet, by turn and block, then by piece. */
+  #previews = new Map<string, Map<number, string>>();
+  #closed = false;
+  /** Above zero while many changes are made at once, so that listeners hear once. */
+  #holding = 0;
+  #changed = false;
+  /** A `read_events` is on its way. Its reply tells what is still missing. */
+  #reading = false;
+  readonly #stop: () => void;
+
+  constructor(
+    readonly projectId: ProjectId,
+    readonly ask: Ask,
+    batches: (take: (batch: Batch) => void) => () => void,
+  ) {
+    this.#reader = new StreamReader({ stream: "project", project_id: projectId });
+    this.#stop = batches((batch) => this.take(batch));
+    void this.#read(0);
+  }
+
+  getState = () => this.#state;
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  close() {
+    this.#closed = true;
+    this.#stop();
+  }
+
+  take(batch: Batch) {
+    if (this.#closed) return;
+    const taken = this.#reader.take(batch);
+    this.#together(() => {
+      this.#apply(taken.events);
+      this.#preview(taken.previews);
+    });
+    if (taken.askAfter !== undefined && !this.#reading) void this.#read(taken.askAfter);
+  }
+
+  async #read(after: number) {
+    const stream = { stream: "project", project_id: this.projectId } as const;
+    this.#reading = true;
+    const reply = await this.#send({ command: "read_events", args: { stream, after } });
+    this.#reading = false;
+    if (this.#closed) return;
+    if (reply.result === "failed") {
+      this.#reader.answer();
+      return this.#set({ problem: reply.error });
+    }
+    if (reply.answer.answer !== "events") {
+      this.#reader.answer();
+      return this.#set({ problem: strange });
+    }
+    const taken = this.#reader.answer(reply.answer.value);
+    this.#together(() => this.#apply(taken.events));
+    // Still behind, perhaps of a newer event that a batch told of meanwhile.
+    if (taken.askAfter === undefined) return;
+    // Stop if nothing new came, or it would go round for ever. The next batch asks again.
+    if (this.#reader.last > after) await this.#read(taken.askAfter);
+    else this.#reader.answer();
+  }
+
+  async #send(command: Command): Promise<Reply> {
+    try {
+      return await this.ask(command);
+    } catch {
+      return { command_id: "", result: "failed", error: strange } as unknown as Reply;
+    }
+  }
+
+  async #command(command: Command) {
+    this.#set({ busy: true, problem: undefined });
+    const reply = await this.#send(command);
+    this.#set({ busy: false, problem: reply.result === "failed" ? reply.error : undefined });
+    return reply.result === "done" ? reply.answer : undefined;
+  }
+
+  choose = (chosen: SessionId) => this.#set({ chosen, problem: undefined });
+
+  /** The session on screen: the chosen one, or the newest. */
+  current() {
+    const { sessions, chosen } = this.#state;
+    return sessions.find((s) => s.id === chosen) ?? sessions.at(-1);
+  }
+
+  type(draft: string) {
+    const id = this.current()?.id;
+    if (id) this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
+  }
+
+  async start(provider: string) {
+    const answer = await this.#command({
+      command: "start_session",
+      args: { project_id: this.projectId, provider },
+    });
+    if (answer?.answer !== "session") return;
+    const id = answer.value;
+    this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
+  }
+
+  async prompt() {
+    const id = this.current()?.id;
+    const text = id && this.#state.drafts[id];
+    if (!id || this.#state.busy || !text?.trim()) return;
+    const answer = await this.#command({
+      command: "prompt",
+      args: { project_id: this.projectId, session_id: id, text },
+    });
+    // Text typed while it was being sent stays.
+    if (answer && this.#state.drafts[id] === text) this.#set({ drafts: { ...this.#state.drafts, [id]: "" } });
+  }
+
+  async resume() {
+    const id = this.current()?.id;
+    if (id) await this.#command({ command: "resume_session", args: { project_id: this.projectId, session_id: id } });
+  }
+
+  async stop(sessionId: SessionId) {
+    // At once, so that nothing can be allowed after Stop was pressed.
+    this.#set({ stopping: new Set(this.#state.stopping).add(sessionId), problem: undefined });
+    const reply = await this.#send({ command: "stop", args: { project_id: this.projectId, session_id: sessionId } });
+    if (reply.result !== "failed") return;
+    this.#set({ problem: reply.error });
+    this.#stopped(sessionId);
+  }
+
+  /** Deny is always sent, at once. A second Allow waits for the first answer. */
+  async answer(approvalId: ApprovalId, decision: Decision) {
+    if (decision !== "refuse" && this.#state.answering.has(approvalId)) return;
+    this.#set({ answering: new Set(this.#state.answering).add(approvalId), problem: undefined });
+    const reply = await this.#send({ command: "answer", args: { approval_id: approvalId, decision } });
+    const answering = new Set(this.#state.answering);
+    answering.delete(approvalId);
+    this.#set({ answering, ...(reply.result === "failed" && { problem: reply.error }) });
+  }
+
+  #stopped(sessionId: SessionId) {
+    const stopping = new Set(this.#state.stopping);
+    if (stopping.delete(sessionId)) this.#set({ stopping });
+  }
+
+  /** The sessions, with one changed, or added when it is new. */
+  #with(id: SessionId, change: (session: AgentSession) => AgentSession) {
+    const have = this.#state.sessions;
+    const found = have.find((s) => s.id === id);
+    const next = change(
+      found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined, heard: 0, since: {} },
+    );
+    return found ? have.map((s) => (s === found ? next : s)) : [...have, next];
+  }
+
+  #turn(sessionId: SessionId, turnId: TurnId, change: (turn: Turn) => Turn) {
+    return this.#with(sessionId, (s) => {
+      const found = s.turns.find((t) => t.id === turnId);
+      const next = change(found ?? { id: turnId, prompt: "", items: [], ended: undefined });
+      return { ...s, turns: found ? s.turns.map((t) => (t === found ? next : t)) : [...s.turns, next] };
+    });
+  }
+
+  #preview(previews: readonly Preview[]) {
+    for (const p of previews) {
+      const key = `${p.turn_id}/${p.of}/${p.block}`;
+      const pieces = this.#previews.get(key) ?? new Map<number, string>();
+      this.#previews.set(key, pieces);
+      pieces.set(p.piece, p.text);
+      this.#set({ sessions: this.#with(p.session_id, (s) => ({ ...s, heard: Date.now() })) });
+      // A block seen first as a preview still needs its place in the turn.
+      this.#set({
+        sessions: this.#turn(p.session_id, p.turn_id, (t) =>
+          p.of !== "reply" || t.ended || t.items.some((i) => i.kind === "reply" && i.block === p.block)
+            ? { ...t }
+            : { ...t, items: [...t.items, { kind: "reply", block: p.block, text: "", lastPiece: -1 }] },
+        ),
+      });
+    }
+  }
+
+  /** What to show for a block: what is saved, then the pieces streamed after it. */
+  shown(turnId: TurnId, of: "reply" | "tool_output", block: string, saved: string, lastPiece: number) {
+    const pieces = this.#previews.get(`${turnId}/${of}/${block}`);
+    let text = saved;
+    for (let at = lastPiece + 1; pieces?.has(at); at++) text += pieces.get(at);
+    return text;
+  }
+
+  #apply(events: readonly ReceivedEvent[]) {
+    for (const e of events) {
+      if (isKnown(e)) this.#event(e);
+    }
+  }
+
+  #event(e: Event) {
+    const { session_id: sid, turn_id: tid } = e;
+    // The time it happened, so that history read later is not taken for news.
+    const at = Date.parse(e.timestamp);
+    if (sid && e.kind !== "connection.closed")
+      this.#set({ sessions: this.#with(sid, (s) => ({ ...s, heard: Math.max(s.heard, at) })) });
+    const item = (call: string, change: (tool: Extract<Item, { kind: "tool" }>) => Item) => {
+      if (!sid || !tid) return;
+      this.#set({
+        sessions: this.#turn(sid, tid, (t) => ({
+          ...t,
+          items: t.items.map((i) => (i.kind === "tool" && i.call === call ? change(i) : i)),
+        })),
+      });
+    };
+    switch (e.kind) {
+      case "session.ready":
+        if (!sid) return;
+        this.#set({
+          sessions: this.#with(sid, (s) => ({ ...s, provider: e.payload.provider, model: e.payload.model })),
+          chosen: this.#state.chosen ?? sid,
+        });
+        return;
+      case "turn.started":
+        if (!sid || !tid) return;
+        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: undefined })) });
+        return;
+      case "reply.text": {
+        if (!sid || !tid) return;
+        const { block, text, last_piece: lastPiece } = e.payload;
+        this.#set({
+          sessions: this.#turn(sid, tid, (t) => {
+            const old = t.items.find((i) => i.kind === "reply" && i.block === block);
+            if (!old) return { ...t, items: [...t.items, { kind: "reply", block, text, lastPiece }] };
+            return {
+              ...t,
+              items: t.items.map((i) =>
+                i === old && i.kind === "reply" ? { ...i, text: i.text + text, lastPiece } : i,
+              ),
+            };
+          }),
+        });
+        return;
+      }
+      case "tool.started": {
+        if (!sid || !tid) return;
+        const { call, label } = e.payload;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, since: { ...s.since, [call]: at } })) });
+        this.#set({
+          sessions: this.#turn(sid, tid, (t) => ({
+            ...t,
+            items: [
+              ...t.items.filter((i) => i.kind !== "tool" || i.call !== call),
+              {
+                kind: "tool",
+                call,
+                label,
+                outcome: undefined,
+                interrupted: false,
+                output: "",
+                summary: undefined,
+                files: [],
+              },
+            ],
+          })),
+        });
+        return;
+      }
+      case "tool.renamed":
+        return item(e.payload.call, (tool) => ({ ...tool, label: e.payload.label }));
+      case "tool.output":
+        return item(e.payload.call, (tool) => ({
+          ...tool,
+          output: (tool.output + e.payload.text).slice(-OUTPUT_KEPT),
+        }));
+      case "tool.ended": {
+        const { outcome, summary, interrupted, files } = e.payload;
+        return item(e.payload.call, (tool) => ({
+          ...tool,
+          outcome,
+          summary,
+          interrupted,
+          files: files?.map((f) => f.path) ?? [],
+        }));
+      }
+      case "turn.ended":
+        if (!sid || !tid) return;
+        for (const key of this.#previews.keys()) if (key.startsWith(`${tid}/`)) this.#previews.delete(key);
+        this.#set({
+          sessions: this.#turn(sid, tid, (t) => ({ ...t, ended: e.payload })),
+          approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),
+        });
+        this.#stopped(sid);
+        return;
+      case "approval.requested": {
+        const { approval_id: id, asked_by: askedBy, title, details, choices, for_run: forRun } = e.payload;
+        const approval = { id, askedBy, title, details, choices, forRun, sessionId: sid, turnId: tid };
+        this.#set({ approvals: [...this.#state.approvals.filter((a) => a.id !== id), approval] });
+        return;
+      }
+      case "approval.closed":
+        this.#set({ approvals: this.#state.approvals.filter((a) => a.id !== e.payload.approval_id) });
+        return;
+      case "problem.reported":
+        if (sid) this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
+        return;
+      case "connection.closed": {
+        const { provider, problem } = e.payload;
+        if (!problem) return;
+        this.#set({
+          sessions: this.#state.sessions.map((s) => (s.provider === provider ? { ...s, trouble: problem.message } : s)),
+        });
+      }
+    }
+  }
+
+  #together(change: () => void) {
+    this.#holding++;
+    try {
+      change();
+    } finally {
+      this.#holding--;
+      if (!this.#holding && this.#changed) this.#tell();
+    }
+  }
+
+  #set(change: Partial<SessionsState>) {
+    this.#state = { ...this.#state, ...change };
+    if (this.#holding) this.#changed = true;
+    else this.#tell();
+  }
+
+  #tell() {
+    this.#changed = false;
+    for (const listener of this.#listeners) listener();
+  }
+}

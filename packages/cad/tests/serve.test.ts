@@ -1,0 +1,60 @@
+import { expect, test, vi } from "vitest";
+import type { Engine } from "../src/engine.ts";
+import { Keep } from "../src/keep.ts";
+import { serve } from "../src/serve.ts";
+import type { FromCad } from "../src/wire.ts";
+
+test("an answer is not trusted once the engine ran out of memory, even if it looks fine", async () => {
+  let full = false;
+  // The engine can swallow such an error and carry on without some of the part.
+  const nothing = { delete() {} };
+  const solid = {
+    wrapped: { Located: () => nothing },
+    boundingBox: {
+      bounds: [
+        [0, 0, 0],
+        [1, 1, 1],
+      ],
+    },
+  };
+  class Reader {
+    delete() {}
+    ReadFile = () => "IFSelect_RetDone";
+    TransferRoots = () => {
+      full = true;
+    };
+    OneShape = () => ({ ...nothing, IsNull: () => false });
+    StepModel = () => ({ ...nothing, NbEntities: () => 0 });
+    More = () => false;
+  }
+  const engine = {
+    oc: {
+      FS: { writeFile() {}, unlink() {} },
+      STEPControl_Reader: Reader,
+      Message_ProgressRange: Reader,
+      TopLoc_Location: Reader,
+      TopExp_Explorer: Reader,
+      ReplicadShapeHasher: { HashCode: () => 1 },
+    },
+    cad: { cast: () => ({ solids: [solid] }), measureVolume: () => 1 },
+    keep: new Keep(),
+    most_mb: 7,
+    mb: () => 7,
+    full: () => full,
+  } as unknown as Engine;
+  const said = await new Promise<FromCad>((done) => {
+    const take = serve({ load: async () => engine, send: (message) => "engine_mb" in message && done(message) });
+    take({ job: "open", bytes: new TextEncoder().encode("ISO-10303-21;"), id: 1 });
+  });
+  expect(said).toMatchObject({ say: "failed", broken: true, message: expect.stringContaining("more than 7 MB") });
+});
+
+test("an engine that cannot load says so, and is tried again with the next job", async () => {
+  const said: FromCad[] = [];
+  const load = () => Promise.reject(new Error("the file is gone"));
+  const take = serve({ load, send: (message) => said.push(message) });
+  for (const id of [1, 2]) take({ job: "open", bytes: new TextEncoder().encode("ISO-10303-21;"), id });
+  await vi.waitFor(() => expect(said).toHaveLength(6));
+  expect(said.map((s) => s.say)).toEqual(["started", "loading", "failed", "started", "loading", "failed"]);
+  expect(said[2]).toMatchObject({ broken: true, message: "The CAD engine could not be loaded: the file is gone" });
+});

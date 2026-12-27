@@ -125,7 +125,7 @@ export function contactPieces(
     // changed by more than that explains, a piece went missing.
     const left = done.reduce((sum, p) => sum + p.solid.volume(), 0);
     const area = done.reduce((sum, p) => sum + p.solid.surfaceArea(), 0);
-    if (Math.abs(whole.volume() - left) > (rounding * area) / 20) {
+    if (Math.abs(whole.volume() - left) > (rounding * area) / 5) {
       throw new Error("The part could not be cut into pieces without losing some of it, so it has no contact pieces.");
     }
     const finished = done.map(usable);

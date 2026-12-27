@@ -1,6 +1,6 @@
 import type { Joint } from "@openform/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadContact } from "../src/index.ts";
+import { loadContact, Twin } from "../src/index.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -235,4 +235,41 @@ it("says which pieces were not checked", () => {
   expect(limits).toContain("base has no shape, so whether anything touches it is not checked.");
   const twin = desk({ shapes: { arm: b.box(10, 10, 10), base: b.box(10, 10, 10) } });
   expect(twin.frame().limits).toContain("base and arm meet at a joint, so touching each other is not reported.");
+});
+
+it("still measures two boxes that Rapier gives no distance for", () => {
+  // The arm meets the lid at 1.533 s, in a place where it once ended the run.
+  const touch = (nearer: number) => {
+    const twin = b.fromExample({
+      shapes: {
+        arm: [{ solid: "box", half_mm: [60, 6, 8], at_mm: [60, 0, 0] }],
+        lid: [{ solid: "box", half_mm: [50, 2, 35], at_mm: [-50, 2 - nearer, 0] }],
+      },
+    });
+    twin.runTo(3);
+    const [first, second] = twin.frame().touches;
+    expect(second).toBeUndefined();
+    return first?.first.joint?.position ?? Number.NaN;
+  };
+  expect(Math.abs(touch(0) - touch(0.01))).toBeLessThan(0.05);
+});
+
+it("a small piece that sits far from its joint, and lies turned, does not jump over a thin wall", () => {
+  const setup = b.plan({
+    pieces: { base: b.plain("base"), arm: b.plain("arm"), wall: b.plain("wall") },
+    at: { base: [0, 0, 0], arm: [0, 0, 0], wall: [0, 0, 0] },
+    joints: [b.turns("shoulder", "base", "arm", [0, 0, 0])],
+    // The wall stands at 90 degrees, 0.02 mm thick. The arm's own z axis points along the product's x axis.
+    shapes: { arm: b.box(2, 2, 2, [0, 0, 100]), wall: b.box(0.02, 10, 10, [0, 200, 0]) },
+  });
+  const arm = setup.project.instances.find((i) => i.id === "arm");
+  if (!arm) throw new Error("There is no arm.");
+  arm.place = { state: "known", at_mm: [100, 0, 0], turn: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
+  const twin = new Twin(setup);
+  twin.give(turn("shoulder", 170));
+  const [touch] = twin.frame().touches;
+  expect(touch).toMatchObject({ now: false, times: 1 });
+  // Its front is 1.01 mm before the wall, 199 to 201 mm from the axis.
+  const meets = 90 - degrees(Math.asin(1.01 / 201));
+  expect(Math.abs((touch?.first.joint?.position ?? 0) - meets)).toBeLessThan(0.02);
 });

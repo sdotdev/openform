@@ -1,5 +1,6 @@
 import type { Input, Part, Unit } from "@openform/contracts";
 import type { Element, NetState } from "../circuit.ts";
+import type { Load } from "../load.ts";
 import type { ProblemKind } from "../problems.ts";
 
 /** What a part model may know: its own record, its own pins, and the time. Never the firmware. */
@@ -25,6 +26,8 @@ export interface Surroundings {
   hold(pin: string, volts: number | undefined): void;
   change(what: () => void): void;
   amps(element: Element): number | undefined;
+  /** Whether current can flow through it now, also when none does. */
+  closed(element: Element): boolean;
   /** Starts a problem, or keeps it going. Returns what `solved` needs. */
   problem(kind: ProblemKind, text: string, pins?: string[]): string;
   solved(problem: string | undefined): void;
@@ -32,11 +35,32 @@ export interface Surroundings {
   unsure(text: string): void;
 }
 
+/** What a motor needs to go on, against what it has. In N·mm when it turns, and in N when it slides. */
+export interface Effort {
+  needs: number;
+  gives: number;
+  /**
+   * False when a friction or an efficiency is not known, and then it needs at
+   * least this much. Also when only the gears' own friction holds the load.
+   */
+  sure: boolean;
+  /** What it needs when each piece is as heavy as its record allows. Absent when that is no more. */
+  needs_most?: number;
+  /** It holds a load, or lets it down, that would push it back if its gears had no friction. */
+  gears_hold?: true;
+  /** It lets a load down that is too heavy for it to hold back. `needs` is then what would hold it back. */
+  runs_away?: true;
+  /** It wants to move and cannot. */
+  stalled: boolean;
+}
+
 /** Something that moves a joint. Positions are its own, in degrees, or in mm when it slides. */
 export interface Motor {
   readonly position: number;
-  /** Where it would be after `seconds` with nothing in its way. */
-  aim(seconds: number): number;
+  /** Where it would be after `seconds` with nothing in its way. The load is undefined when nobody knows it. */
+  aim(seconds: number, load: Load | undefined): number;
+  /** How it copes, once it is known. */
+  readonly effort?: Effort | undefined;
   /** Where it got to. */
   put(position: number): void;
 }
@@ -63,8 +87,12 @@ export type Reading =
       pulse_seconds?: number;
       /** Unknown when the record does not say how long it waits for a pulse. */
       signal: "none" | "present" | "lost" | "unknown";
+      /** In degrees or mm a second. Absent when its load is not known. */
+      speed?: number;
+      amps?: number;
+      effort?: Effort;
     }
-  | { kind: "motor"; position: number; speed?: number; volts?: number }
+  | { kind: "motor"; position: number; speed?: number; volts?: number; amps?: number; effort?: Effort }
   | { kind: "driver"; output: "forward" | "backward" | "stopped" | "off" | "unknown" }
   | {
       kind: "characters";
@@ -99,6 +127,8 @@ export interface PartModel {
   readonly name: string;
   /** The ids that the part's pins must have. */
   readonly pins: readonly string[];
+  /** Those of them that it sets. The record must mark them as outputs. */
+  readonly outputs?: readonly string[];
   /** The names it reads from the part's `settings`, with what each one means. */
   readonly settings: Readonly<Record<string, string>>;
   /** The unit of each setting that is measured. */

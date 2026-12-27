@@ -1,8 +1,9 @@
 export { Awake } from "./awake.ts";
 export { type Listener, TwinClient, type WorkerLike } from "./client.ts";
 export { loadContact, type Shapes, type Solid, type Touch, type TouchStart } from "./contact.ts";
+export type { Weight, Weights } from "./load.ts";
 export { MODELS } from "./parts/index.ts";
-export type { PartModel, Reading } from "./parts/model.ts";
+export type { Effort, PartModel, Reading } from "./parts/model.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
 export type { Pace } from "./wire.ts";

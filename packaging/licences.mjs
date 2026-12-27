@@ -79,10 +79,19 @@ export function allowed(expression) {
 const testOnly = JSON.parse(readFileSync(join(import.meta.dirname, "test-only-licences.json"), "utf8")).packages;
 
 /**
+ * Shipped packages approved one by one, each with the only licence it may have.
+ * The CAD engine is Open CASCADE, built as a separate WebAssembly file that a
+ * user can replace. A release has to carry its licence text and say where its
+ * source is, which is still to do and is the owner's to publish.
+ */
+const shipped = { "replicad-opencascadejs": "LGPL-2.1-only" };
+
+/**
  * Also approved: a font under the Open Font License, which lets an app carry it,
  * and the named test tools, which are never shipped (contents.py checks that).
  */
 export function approvedFor({ from, name, licence }) {
+  if (from === "npm" && Object.hasOwn(shipped, name)) return shipped[name] === licence;
   if (from === "npm" && Object.hasOwn(testOnly, name)) return true;
   return allowed(licence) || (licence === "OFL-1.1" && from === "npm" && name.startsWith("@fontsource"));
 }

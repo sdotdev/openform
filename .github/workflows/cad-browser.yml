@@ -1,0 +1,39 @@
+name: CAD in browsers
+
+# Runs the CAD engine in Chromium and in WebKit, which the macOS and Linux apps
+# use, under the app's own content policy. No other check waits for it.
+on:
+  pull_request:
+    paths: &paths
+      - "packages/cad/**"
+      - "apps/desktop/src-tauri/tauri.conf.json"
+      - ".github/workflows/cad-browser.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cad-browser-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # The version comes from package.json, and npm checks its signature.
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @openform/cad exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @openform/cad test:browser chromium webkit

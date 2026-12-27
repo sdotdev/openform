@@ -1,8 +1,12 @@
 import type { About } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
+import { lazy, Suspense } from "react";
 import { reset } from "./dock";
+import { link as engines } from "./engines/manager";
 import { forgetLayout } from "./layout";
+
+const Storage = lazy(() => import("./engines/Storage"));
 
 const THEMES = [
   ["dark", "Dark"],
@@ -50,6 +54,17 @@ export function Settings({
             Reset the layout
           </Button>
         </div>
+        {engines.runs && (
+          <Suspense fallback={<p>Loading…</p>}>
+            <Storage
+              onRemoved={() => {
+                setTheme("dark");
+                if (dock) reset(dock);
+                else forgetLayout();
+              }}
+            />
+          </Suspense>
+        )}
         <p className="text-muted-foreground">
           {about
             ? `openform ${about.version}. Project format ${about.project_schema}, history format ${about.event_schema}.`

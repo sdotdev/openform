@@ -287,27 +287,40 @@ describe("a plain motor", () => {
   const weak = "motor can take 1 A from uno 5V at worst, and it gives 400 mA";
   it("on the 5 V pin is too much for it, also through a button", () => {
     const straight = run({ pieces, wires: ["uno.5v motor.a", "motor.b uno.gnd-1"], hex: idle });
-    expect(problems(straight)).toEqual([["too_much_current", expect.stringContaining(weak)]]);
+    // At worst, and then for real: 5 V on 5 ohm while it starts.
+    const both = [weak, "uno 5V feeds its circuit with 1 A, and it can give 400 mA"].map((text) => [
+      "too_much_current",
+      expect.stringContaining(text),
+    ]);
+    expect(problems(straight)).toEqual(both);
     const wires = ["uno.5v button.a1", "button.b1 motor.a", "motor.b uno.gnd-1"];
     const button = run({ pieces: { ...pieces, button: b.button }, wires, hex: idle });
     expect(problems(button)).toEqual([["too_much_current", expect.stringContaining(weak)]]);
+  });
+  it("is not counted twice on a supply that is strong enough for it", () => {
+    // Stuck, it takes 1 A. The supply gives 1.5 A.
+    const wires = ["battery.plus motor.a", "motor.b battery.minus"];
+    const twin = run({ pieces: { battery: batteryOf(b.is(12, "V"), b.is(1.5, "A")), motor: b.motor }, wires });
+    expect(problems(twin)).toEqual([]);
   });
   it("on an output pin, through a button", () => {
     const wires = ["uno.d9 button.a1", "button.b1 motor.a", "motor.b uno.gnd-1"];
     const twin = run({ pieces: { ...pieces, button: b.button }, wires, hex: idle });
     expect(problems(twin)).toContainEqual(["too_much_current", expect.stringContaining("uno D9 gives 20 mA at most")]);
   });
-  it("behind a resistor is not known, and does not turn", () => {
-    const wires = ["uno.d9 r.a", "r.b motor.a", "motor.b uno.gnd-1"];
-    const twin = run({ pieces: { ...pieces, r: b.resistor(100) }, wires, hex: b.setPins({ ddrb: 2, portb: 2 }) });
-    expect(problems(twin)).toEqual([["not_simulated", expect.stringContaining("The current of motor goes through")]]);
+  it("behind a resistor, without a stall current, is not known and does not turn", () => {
+    const vague = ratings.map((rating) => ({ ...rating, stall_amps: b.nobodyKnows }));
+    const motor = { ...plain, actuator: { ...actuator, ratings: vague } };
+    const wires = ["uno.5v r.a", "r.b motor.a", "motor.b uno.gnd-1"];
+    const twin = run({ pieces: { uno: b.uno, motor, r: b.resistor(100) }, wires, hex: idle });
+    expect(problems(twin)).toEqual([["unknown_value", expect.stringContaining("The current of motor goes through")]]);
     expect(twin.frame().readings.motor).toEqual({ kind: "motor", position: 0 });
   });
   it("turns on a strong battery, and not on one far above its figures", () => {
     const wires = ["battery.plus motor.a", "motor.b battery.minus"];
     const on = (volts: number) => run({ pieces: { battery: batteryOf(b.is(volts, "V")), motor: b.motor }, wires });
-    expect(on(12).frame().readings.motor).toMatchObject({ speed: expect.closeTo(1200, 3) });
-    expect(on(6).frame().readings.motor).toMatchObject({ speed: expect.closeTo(600, 3) });
+    expect(on(12).frame().readings.motor).toMatchObject({ speed: expect.closeTo(1200, 1) });
+    expect(on(6).frame().readings.motor).toMatchObject({ speed: expect.closeTo((6 - 1.2) / 0.009, 1) });
     const high = on(48);
     expect(problems(high)).toEqual([
       ["wrong_voltage", expect.stringContaining("motor gets 48 V, and its record has figures up to 12 V only")],

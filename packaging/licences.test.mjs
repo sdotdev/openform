@@ -45,3 +45,10 @@ test("a named test tool passes, from npm only", () => {
   assert.equal(approvedFor({ ...tool, from: "cargo" }), false);
   assert.equal(approvedFor({ ...tool, name: "css-values" }), false);
 });
+
+test("the CAD engine is approved under its own licence and no other", () => {
+  const cad = { from: "npm", name: "replicad-opencascadejs", licence: "LGPL-2.1-only" };
+  assert.equal(approvedFor(cad), true);
+  assert.equal(approvedFor({ ...cad, licence: "GPL-3.0-only" }), false);
+  assert.equal(approvedFor({ ...cad, name: "another" }), false);
+});

@@ -2,11 +2,14 @@ import type { Input, Simulation } from "@openform/contracts";
 import type { Frame, Setup } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
+/** Written as a method, so that a real worker fits, whose own type for this takes a whole event. */
+type Hears<Event> = { hears(event: Event): void }["hears"];
+
 /** The part of a `Worker` that this uses. */
 export interface WorkerLike {
   postMessage(message: ToTwin): void;
-  onmessage: ((event: { data: FromTwin }) => void) | null;
-  onerror: ((event: { message?: string }) => void) | null;
+  onmessage: Hears<{ data: FromTwin }> | null;
+  onerror: Hears<{ message?: string }> | null;
   terminate(): void;
 }
 
