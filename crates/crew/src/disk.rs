@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -170,6 +171,45 @@ pub fn pour(from: &mut impl Read, to: &mut impl Write) -> io::Result<(u64, Strin
         to.write_all(&buffer[..n])?;
         size += n as u64;
     }
+}
+
+/// Does the same for many files, several at a time, and gives the results in order. Most of the time goes into
+/// waiting for the disk, above all on Windows, and a disk takes many at once.
+pub fn each<T: Sync, R: Send>(
+    all: &[T],
+    act: impl Fn(&T) -> Result<R, CrewError> + Sync,
+) -> Result<Vec<R>, CrewError> {
+    const AT_ONCE: usize = 16;
+    // A few are done sooner than threads are started.
+    if all.len() < 4 * AT_ONCE {
+        return all.iter().map(act).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let one_thread = || {
+        let mut done = Vec::new();
+        loop {
+            let n = next.fetch_add(1, Ordering::Relaxed);
+            let Some(one) = all.get(n) else { return done };
+            let result = act(one);
+            if result.is_err() {
+                // The others stop as well.
+                next.store(all.len(), Ordering::Relaxed);
+            }
+            done.push((n, result));
+        }
+    };
+    let mut done: Vec<(usize, Result<R, CrewError>)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..AT_ONCE).map(|_| scope.spawn(one_thread)).collect();
+        threads
+            .into_iter()
+            .flat_map(|thread| match thread.join() {
+                Ok(done) => done,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+            .collect()
+    });
+    done.sort_by_key(|(n, _)| *n);
+    done.into_iter().map(|(_, result)| result).collect()
 }
 
 #[cfg(unix)]

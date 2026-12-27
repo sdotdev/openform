@@ -1,8 +1,8 @@
 //! The files of a project at one moment, and where their contents are kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::Gitignore;
@@ -48,6 +48,9 @@ pub struct Store {
     folder: PathBuf,
 }
 
+/// Up to this many bytes, a file is read in one piece.
+const SMALL: u64 = 1 << 20;
+
 impl Store {
     pub fn new(folder: PathBuf) -> Result<Self, CrewError> {
         disk::make_folder(&folder).at(&folder)?;
@@ -66,7 +69,15 @@ impl Store {
     /// its name once it is whole.
     pub fn take(&self, from: &Path) -> Result<Entry, CrewError> {
         let mut file = File::open(from).at(from)?;
-        let program = disk::is_program(&file.metadata().at(from)?);
+        let found = file.metadata().at(from)?;
+        let program = disk::is_program(&found);
+        if found.len() <= SMALL {
+            let mut contents = Vec::new();
+            file.read_to_end(&mut contents).at(from)?;
+            // Nothing is written when it is kept already.
+            let entry = self.put(&contents)?;
+            return Ok(Entry { program, ..entry });
+        }
         let draft = self.draft();
         disk::step();
         let mut to = File::create(&draft).at(&draft)?;
@@ -203,27 +214,38 @@ pub fn look(root: &Path, how: &Look) -> Result<(Tree, Vec<LeftOut>), CrewError> 
         root,
         how,
         inner: vec![],
-        tree: Tree::new(),
+        wanted: BTreeSet::new(),
         left_out: vec![],
     };
     walk.folder("", false)?;
     // The rules can hide a file that the agent was given.
     if let Some(known) = how.known {
         for path in known.keys() {
-            if !walk.tree.contains_key(path) && !walk.named(path.as_str()) {
+            if !walk.wanted.contains(path) && !walk.named(path.as_str()) {
                 walk.known(path)?;
             }
         }
     }
     walk.left_out.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok((walk.tree, walk.left_out))
+    let wanted: Vec<ProjectPath> = walk.wanted.into_iter().collect();
+    let read = disk::each(&wanted, |path| {
+        let at = disk::locate(root, path.as_str());
+        read_one(&at, path.as_str(), path, how)
+    })?;
+    let tree = wanted
+        .into_iter()
+        .zip(read)
+        .filter_map(|(path, entry)| Some((path, entry?)))
+        .collect();
+    Ok((tree, walk.left_out))
 }
 
 struct Walk<'a> {
     root: &'a Path,
     how: &'a Look<'a>,
     inner: Vec<Gitignore>,
-    tree: Tree,
+    /// The files to read, once all are found.
+    wanted: BTreeSet<ProjectPath>,
     left_out: Vec<LeftOut>,
 }
 
@@ -298,7 +320,9 @@ impl Walk<'_> {
         } else {
             match path.parse::<ProjectPath>() {
                 Err(_) => self.leave(path.into(), Why::BadName),
-                Ok(name) if is_record_file(path) => self.read(name)?,
+                Ok(name) if is_record_file(path) => {
+                    self.wanted.insert(name);
+                }
                 Ok(_) if ignored() => self.leave(path.into(), Why::Ignored),
                 Ok(name) => {
                     let known = self.how.known.is_some_and(|k| k.contains_key(&name))
@@ -306,18 +330,10 @@ impl Walk<'_> {
                     if !known && (secret_name(path) || secret_inside(&at)?) {
                         self.leave(path.into(), Why::LooksSecret);
                     } else {
-                        self.read(name)?;
+                        self.wanted.insert(name);
                     }
                 }
             }
-        }
-        Ok(())
-    }
-
-    fn read(&mut self, path: ProjectPath) -> Result<(), CrewError> {
-        let at = disk::locate(self.root, path.as_str());
-        if let Some(entry) = read_one(&at, path.as_str(), &path, self.how)? {
-            self.tree.insert(path, entry);
         }
         Ok(())
     }
@@ -327,7 +343,10 @@ impl Walk<'_> {
         let at = disk::locate(self.root, path.as_str());
         match disk::no_link(self.root, path.as_str()) {
             Ok(false) => Ok(()),
-            Ok(true) if at.is_file() => self.read(path.clone()),
+            Ok(true) if at.is_file() => {
+                self.wanted.insert(path.clone());
+                Ok(())
+            }
             Ok(true) if at.is_dir() => Ok(()),
             Ok(true) => {
                 self.leave(path.to_string(), Why::NotAFile);

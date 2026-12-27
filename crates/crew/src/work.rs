@@ -205,9 +205,10 @@ impl Crew {
         let folder = self.copy_folder(&row.attempt.id);
         disk::remove_folder(&folder).at(&folder)?;
         disk::make_folder(&folder).at(&folder)?;
-        for (path, entry) in &files {
-            self.put_in_copy(&folder, path, entry)?;
-        }
+        let files: Vec<_> = files.iter().collect();
+        disk::each(&files, |(path, entry)| {
+            self.put_in_copy(&folder, path, entry)
+        })?;
         git::make(&folder, &base, &self.store, now.as_second())?;
         row.has_copy = true;
         Ok(())
