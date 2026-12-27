@@ -495,6 +495,23 @@ test("code is edited, says its mistakes by line, and keeps the changed sizes tha
   await accessible(page);
 });
 
+test("a size that is changed while new code is made is not lost", async ({ page }) => {
+  await open(page);
+  const it = await plate(page);
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const first = await code.inputValue();
+  // The new code allows less height, so one of the two changes cannot go on.
+  await code.fill(first.replace("min: 1, max: 100", "min: 1, max: 7"));
+  await it.getByLabel("Width").fill("90");
+  await it.getByLabel("Height").fill("8");
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it).toContainText("1 to 7 mm");
+  await expect(it).toContainText("90 × 40 × 5 mm");
+  await expect(it.getByLabel("Width")).toHaveValue("90");
+  await expect(it.getByLabel("Height")).toHaveValue("5");
+});
+
 test("code that never ends is stopped, and the part stays", async ({ page }) => {
   await open(page);
   const it = await plate(page);

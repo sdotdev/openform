@@ -306,7 +306,13 @@ export class Cad {
         const whole = await this.#shapeOf(shaped, stop);
         this.#step("saving");
         const news = await this.#save(source, whole, partId);
-        this.#unwant(partId);
+        // Sizes changed meanwhile come next. Those that the new code does not have, or does not allow, go.
+        const next = this.#due.has(partId) ? stillThere(this.#state.wanted[partId], shaped.sizes) : {};
+        if (Object.keys(next).length) this.#set({ wanted: { ...this.#state.wanted, [partId]: next } });
+        else {
+          this.#due.delete(partId);
+          this.#unwant(partId);
+        }
         return news;
       },
     });
