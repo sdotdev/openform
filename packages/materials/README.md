@@ -11,6 +11,7 @@ What things are made of, and what they weigh. The library has 112 materials: 88 
 | Measure a CAD shape | `geometryOf(mesh, tolerance_mm, date)`, for the part's record |
 | Weigh the product | `weigh(project)`. It gives the mass, what is unknown, the centre and the inertia, and `notes` to show beside them |
 | Give the twin its weights | `weighParts(project)`, by part id: `mass`, `centre_of_gravity` and `inertia` as contract records, in the part's own space. The inertia is about the centre of gravity |
+| Find contact | `contactPieces(wasm, mesh, { within_mm, mesh_mm, most })` from `@openform/materials/contact`. See below |
 | Estimate a print | `printMass(wasm, mesh, settings, material, date)` from `@openform/materials/print`. Pass Manifold after `setup()` |
 | Correct by weighing | `onTheScales(grams, step_g, date, pieces)`, then `measuredCopy(...)` for a solid piece, or put it on a print's record |
 | Use the slicer's figure | `fromTheSlicer(grams, program, date)` |
@@ -22,6 +23,22 @@ Show the range with every number, and `evidence.source`, `as_printed`, `date`, `
 Run `printMass` in a worker. It took up to 11 seconds for the slowest print tested, a low dome in 0.07 mm layers. The mesh must stand the way it will be printed, with Z up.
 
 `readDatasheet` takes text, not a PDF.
+
+## Contact pieces
+
+`contactPieces` cuts a part into pieces without dents, because the twin's contact finder needs them. It works on the CAD triangles, in the part's own space.
+
+- `past_mm` is the furthest any piece reaches past those triangles. It is proven, not sampled, so it may be larger than the truth, up to twice for a round hole. It makes contact seem early.
+- `mesh_mm` is how far the triangles may be from the true surface, as the CAD engine was asked. On an outer curve it makes contact seem late. Do not add the two.
+- `within_mm` is what to aim for. When `most` pieces are not enough, `past_mm` says what was reached. Always read it: on a part with many curves it can be many millimetres.
+
+The work is capped too, so any part of up to 20,000 triangles takes about 4 seconds and 0.2 GB at most. A part with more than 50,000 is refused.
+
+A piece with almost no thickness is made 0.0005 mm thicker on both sides, and a piece as thin as a wire is made 0.15% as wide as it is long, because Rapier 0.21 refuses it otherwise. `past_mm` counts both. Rapier itself measures sheets of 0.01 mm or less wrong by about their own thickness.
+
+At 40 mm from a hinge, 0.1° is 0.07 mm, so ask for about 0.02 mm. A lid with one hole then takes 28 pieces, a bearing with 48 sides takes 48, a plate with four round holes takes 94 and a coarse hollow ball 128. Fewer sides on small holes save the most.
+
+Measuring every pair of pieces is slow: 36 ms for two bearings and 97 ms for two such plates, in Rapier 0.21. Sorting the pairs by the distance between their bounding balls, and stopping once none can be nearer, took 2 ms and 3.4 ms. The twin does not do this yet.
 
 ## Adding a figure
 
