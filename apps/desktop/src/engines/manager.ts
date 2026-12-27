@@ -39,7 +39,7 @@ export interface EnginesManager {
   /** Stops a download and keeps what has arrived. */
   cancel(id: string): Promise<void>;
   remove(id: string): Promise<void>;
-  /** Engines, caches, settings and saved secrets. Projects stay. */
+  /** Engines, caches and screen settings. Projects and AI choices stay. */
   removeEverything(): Promise<void>;
 }
 
@@ -55,26 +55,37 @@ async function ask(command: Command) {
 
 let asked = 0;
 
-/** Reads the engines, and goes on reading while one downloads. */
+/**
+ * Reads the engines, and goes on reading while one downloads, or while the last
+ * read failed and what is shown may be old.
+ */
 async function refresh() {
   clearTimeout(again);
   const mine = ++asked;
-  const answer = await ask({ command: "read_engines" });
-  // An answer that comes after a later question is out of date.
-  if (mine !== asked || answer.answer !== "engines") return;
-  engines = {
-    cacheBytes: answer.value.cache_bytes,
-    list: answer.value.list.map(({ download_bytes, installed_bytes, received_bytes, problem, ...engine }) => ({
-      ...engine,
-      downloadBytes: download_bytes,
-      installedBytes: installed_bytes,
-      receivedBytes: received_bytes,
-      problem,
-    })),
-  };
-  for (const changed of listeners) changed();
-  clearTimeout(again);
-  if (engines.list.some((e) => e.state === "downloading")) again = setTimeout(() => void refresh(), 500);
+  let read = false;
+  try {
+    const answer = await ask({ command: "read_engines" });
+    read = true;
+    // An answer that comes after a later question is out of date.
+    if (mine !== asked || answer.answer !== "engines") return;
+    engines = {
+      cacheBytes: answer.value.cache_bytes,
+      list: answer.value.list.map(({ download_bytes, installed_bytes, received_bytes, problem, ...engine }) => ({
+        ...engine,
+        downloadBytes: download_bytes,
+        installedBytes: installed_bytes,
+        receivedBytes: received_bytes,
+        problem,
+      })),
+    };
+    for (const changed of listeners) changed();
+  } finally {
+    if (mine === asked && (!read || engines.list.some((e) => e.state === "downloading"))) {
+      clearTimeout(again);
+      // A failure of these is not reported again every time.
+      again = setTimeout(() => void refresh().catch(() => {}), read ? 500 : 2000);
+    }
+  }
 }
 
 /** Does one thing, and then shows what became of it, also when it failed. */

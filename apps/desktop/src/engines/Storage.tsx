@@ -25,7 +25,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
           setAsking(true);
         }}
       >
-        Remove engines, caches, settings and saved secrets…
+        Remove engines, caches and screen settings…
       </Button>
       <p role="status">{done && "Removed. Your projects are as they were."}</p>
       <Dialog open={asking} onOpenChange={setAsking}>
@@ -33,7 +33,8 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
           <DialogHeader>
             <DialogTitle>Remove all of this from this computer?</DialogTitle>
             <DialogDescription>
-              This cannot be undone. Your projects stay where they are, with any text in them that is not saved yet.
+              This cannot be undone. Your projects stay where they are, with any text in them that is not saved yet. So
+              do your choices for the AI connections.
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc pl-5">
@@ -43,8 +44,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
               unfinished downloads
             </li>
             <li>Caches ({size(cacheBytes)})</li>
-            <li>openform's settings, such as the theme, the panel layout and recent projects</li>
-            <li>Secrets that openform saved on this computer</li>
+            <li>Screen settings, such as the theme, the panel layout and recent projects</li>
           </ul>
           {problem && (
             <p role="alert" className="text-status-warn">
