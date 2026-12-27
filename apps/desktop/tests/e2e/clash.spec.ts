@@ -110,8 +110,10 @@ test("a search can be stopped, and a change that cannot be saved is not called a
   await clash(page, {}, ["lid"]);
   await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
   await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+  await expect(run(page)).toContainText("Trying in a run: Move Lid");
+  await expect(run(page)).toContainText(/[1-9]\d* s so far\./);
   await page.getByRole("button", { name: "Stop looking" }).click();
-  await expect(run(page)).not.toContainText("Trying changes");
+  await expect(run(page)).not.toContainText("s so far");
   await look(page);
   await set(page, { locked: true });
   await changes(page)

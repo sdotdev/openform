@@ -31,5 +31,7 @@ export type FromTwin =
   | { say: "ready" }
   | { say: "frame"; frame: Frame; pace: Pace }
   | { say: "saved"; simulation: Simulation; answer: number }
+  /** What the search is doing now, in words. It comes between the runs that a search takes. */
+  | { say: "trying"; text: string; answer: number }
   | { say: "fixes"; fixes: Fixes; answer: number }
   | { say: "failed"; message: string; answer?: number };
