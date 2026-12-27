@@ -126,6 +126,19 @@
   height: 100%;
   overflow: auto;
 }
+.crew-waiting {
+  min-height: 1lh;
+  margin: 0;
+  padding-inline: 8px;
+  color: var(--status-warn, currentColor);
+  font-size: 13px;
+  font-weight: 600;
+}
+.crew-list-lead {
+  font-size: 13px;
+  font-style: normal;
+  color: var(--muted-foreground);
+}
 .crew-list table {
   width: 100%;
   min-width: 760px;

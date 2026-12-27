@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import type { Engine } from "../src/engine.ts";
 import { Keep } from "../src/keep.ts";
+import { Refused } from "../src/refused.ts";
 import { serve } from "../src/serve.ts";
 import type { FromCad } from "../src/wire.ts";
 
@@ -64,4 +65,18 @@ test("an engine that cannot load says so, and is tried again with the next job",
   await vi.waitFor(() => expect(said).toHaveLength(6));
   expect(said.map((s) => s.say)).toEqual(["started", "loading", "failed", "started", "loading", "failed"]);
   expect(said[2]).toMatchObject({ broken: true, message: "The CAD engine could not be loaded: the file is gone" });
+});
+
+test("an engine that ran into a fault is not used again, and what went wrong is still said", async () => {
+  const quick = () => Promise.reject(new Refused("Line 2 did not work.", true));
+  const said: FromCad[] = [];
+  const take = serve({
+    load: async () => ({ keep: new Keep(), mb: () => 7, full: () => false }) as unknown as Engine,
+    manifold: never,
+    quick,
+    send: (message) => said.push(message),
+  });
+  take({ job: "build", code: "", date: "2026-12-27", id: 1 });
+  await vi.waitFor(() => expect(said.at(-1)?.say).toBe("failed"));
+  expect(said.at(-1)).toMatchObject({ broken: true, message: "Line 2 did not work." });
 });

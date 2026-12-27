@@ -75,7 +75,7 @@
   #panel-agents .crew-list-name {
     min-width: 0;
   }
-  #panel-agents .crew-list-name > span {
+  #panel-agents .crew-list-name > :is(span, em) {
     overflow: hidden;
     text-overflow: ellipsis;
   }

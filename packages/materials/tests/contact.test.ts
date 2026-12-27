@@ -167,6 +167,57 @@ describe("contact pieces", () => {
     }
   });
 
+  test("a bearing with round rims is cut close enough to trust", { timeout: 60_000 }, () => {
+    // The outline of the ring, 4 to 11 mm from the axis and 7 mm wide, with corners that are 0.3 mm round.
+    const outline = [
+      [10.7, 6.7, 0],
+      [4.3, 6.7, 1],
+      [4.3, 0.3, 2],
+      [10.7, 0.3, 3],
+    ].flatMap(([r = 0, z = 0, turn = 0]) =>
+      [0, 1, 2, 3, 4].map((n) => {
+        const angle = ((turn + n / 4) * Math.PI) / 2;
+        return [r + 0.3 * Math.cos(angle), z + 0.3 * Math.sin(angle)] as const;
+      }),
+    );
+    // As from a CAD engine, the corners along the rims are not in line.
+    const sides = 48;
+    const count = outline.length;
+    const positions = outline.flatMap(([r, z], i) =>
+      Array.from({ length: sides }, (_, n) => {
+        const angle = ((n + (i % 2) / 2) * 2 * Math.PI) / sides;
+        return [r * Math.cos(angle), r * Math.sin(angle), z];
+      }).flat(),
+    );
+    const triangles = outline.flatMap((_, i) =>
+      Array.from({ length: sides }, (_, n) => {
+        const [a, b] = [i * sides, ((i + 1) % count) * sides];
+        const next = (n + 1) % sides;
+        return i % 2
+          ? [a + n, b + next, b + n, a + n, a + next, b + next]
+          : [a + n, a + next, b + n, a + next, b + next, b + n];
+      }).flat(),
+    );
+    const ring = new Manifold(
+      new wasm.Mesh({
+        numProp: 3,
+        vertProperties: Float32Array.from(positions),
+        triVerts: Uint32Array.from(triangles),
+      }),
+    );
+    for (const at of [
+      [0, 0, 0],
+      [300, -200, 100],
+    ] as Point[]) {
+      const placed = ring.rotate([at[0] / 10, at[1] / 7, 0]).translate(at);
+      const found = cut(placed, 0.05);
+      expect(found.past_mm).toBeLessThan(0.1);
+      const { missed, furthest } = judge(placed, found);
+      expect(missed).toBe(0);
+      expect(furthest).toBeLessThanOrEqual(found.past_mm + 1e-3);
+    }
+  });
+
   test("a hinge pin stays free in its hole", () => {
     // The pin has 0.1 mm of room all round.
     const { pieces } = cut((shapes["a hinge knuckle"] as [Solid, number])[0]);
