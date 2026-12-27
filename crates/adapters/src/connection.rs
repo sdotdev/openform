@@ -823,7 +823,11 @@ impl Worker {
             return stopping.done.push(done);
         }
         if !self.adapter.turn().is_running() {
-            // It ended just before, which is as good.
+            // The turn ended just before, which is as good, unless something that it
+            // began goes on.
+            if self.adapter.turn().has_left() {
+                self.reopen();
+            }
             let _ = done.send(Ok(()));
             return;
         }

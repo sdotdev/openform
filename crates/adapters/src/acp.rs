@@ -929,6 +929,8 @@ impl Acp {
                     && update["prompt_id"].as_str() == self.woken.as_deref() =>
             {
                 self.turn.unwanted(false);
+                // The user's next turn may use the same names.
+                self.woken_tools.clear();
             }
             _ => {}
         }

@@ -1812,8 +1812,10 @@ fn a_command_that_was_left_running_does_not_end_grok() {
     assert!(talk.adapter.turn().is_unwanted());
     talk.hear(&over("task-completed-k1"));
     assert!(!talk.adapter.turn().is_unwanted());
-    // Then all is as before. What still comes of that turn is late.
+    // Then all is as before, also for a tool with a name that was used there. What
+    // still comes of that turn is late.
     talk.prompt("t2");
+    assert!(question(&talk.asks("t2", "c3", "q5", &none())).is_some());
     assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
     assert!(shows_text(&talk.hear(&said("t2"))));
     assert!(question(&talk.asks("t2", "c4", "q4", &none())).is_some());

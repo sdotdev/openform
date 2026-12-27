@@ -231,6 +231,27 @@ fn an_agent_that_goes_on_by_itself_is_started_again() {
     assert_eq!(agent.session(), session);
 }
 
+/// Nothing is asked of it now, but a command from before goes on.
+#[test]
+fn stop_between_turns_ends_what_was_left_running() {
+    let desk = Desk::new();
+    let agent = desk.open(Wanted::new(Provider::Grok));
+    let turn = agent.prompt("fake:reply").unwrap();
+    desk.wait_for(&turn, |t| t.end.clone());
+    agent.stop().unwrap();
+    assert_eq!((desk.greetings(), desk.closed()), (1, vec![]));
+    let turn = agent.prompt("fake:still_running").unwrap();
+    desk.wait_for(&turn, |t| t.end.clone());
+    agent.stop().unwrap();
+    assert_eq!(desk.closed(), [CloseReason::Ended]);
+    let next = agent.prompt("fake:reply").unwrap();
+    let end = desk.wait_for(&next, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    // Once is enough.
+    agent.stop().unwrap();
+    assert_eq!((desk.greetings(), desk.closed().len()), (2, 1));
+}
+
 #[test]
 fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
     for provider in Provider::ALL {

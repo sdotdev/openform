@@ -364,8 +364,8 @@ impl Wire for Acp {
                     host.send(message);
                 }
             }
-            Bad::LeftRunning => {
-                self.left_running = true;
+            Bad::LeftRunning | Bad::StillRunning => {
+                self.left_running = what == Bad::LeftRunning;
                 host.send(&json!({ "jsonrpc": "2.0", "method": "_x.ai/task_backgrounded",
                     "params": { "sessionId": self.session, "update": {
                         "tool_call_id": "left", "task_id": "left", "command": "npm test" } } }));

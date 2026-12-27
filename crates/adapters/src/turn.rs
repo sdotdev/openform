@@ -197,6 +197,11 @@ impl Turn {
         self.left.remove(call);
     }
 
+    /// Whether something of an earlier turn may still run.
+    pub fn has_left(&self) -> bool {
+        !self.left.is_empty()
+    }
+
     /// Whether the program still has to stop a turn that it began by itself.
     pub fn is_unwanted(&self) -> bool {
         self.unwanted
@@ -736,7 +741,7 @@ impl Turn {
     pub(crate) fn stop(&mut self) -> Vec<Json> {
         self.stopping = true;
         let works = self.tools.iter().any(|t| t.begun || t.asked == Asked::No);
-        self.busy = works || !self.left.is_empty();
+        self.busy = works || self.has_left();
         self.close_questions(None)
     }
 

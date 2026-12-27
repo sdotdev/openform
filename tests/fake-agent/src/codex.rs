@@ -384,7 +384,7 @@ impl Wire for Codex {
             // The turn's end says it.
             Bad::UnknownTurnEnd => {}
             // No Codex script has it.
-            Bad::LeftRunning => {}
+            Bad::LeftRunning | Bad::StillRunning => {}
         }
     }
 }

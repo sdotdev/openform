@@ -783,9 +783,11 @@ fn stop_also_ends_what_an_earlier_turn_left() {
     let command = "sleep 20; echo late > late.txt";
     let grok = json!({ "command": command, "description": "x", "block_until_ms": 500 });
     let codex = json!({ "cmd": command, "yield_time_ms": 500 });
-    for (provider, tool, run) in [
-        (Provider::Grok, "run_terminal_command", grok),
-        (Provider::Codex, "exec_command", codex),
+    for (provider, tool, run, in_a_turn) in [
+        (Provider::Grok, "run_terminal_command", &grok, true),
+        (Provider::Codex, "exec_command", &codex, true),
+        (Provider::Grok, "run_terminal_command", &grok, false),
+        (Provider::Codex, "exec_command", &codex, false),
     ] {
         let place = Place::new(provider);
         let agent = place.open(None);
@@ -797,10 +799,12 @@ fn stop_also_ends_what_an_earlier_turn_left() {
             // It waited for the command, so its turn left nothing.
             continue;
         }
-        let turn = agent.prompt(&model::steps(&json!(["count"]))).unwrap();
-        place
-            .desk
-            .wait_for(&turn, |seen| (!seen.text.is_empty()).then_some(()));
+        if in_a_turn {
+            let turn = agent.prompt(&model::steps(&json!(["count"]))).unwrap();
+            place
+                .desk
+                .wait_for(&turn, |seen| (!seen.text.is_empty()).then_some(()));
+        }
         let took = begun.elapsed();
         assert!(!place.desk.has("late.txt"), "{}: {took:?}", place.name());
         agent.stop().unwrap();
