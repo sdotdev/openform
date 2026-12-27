@@ -1,6 +1,15 @@
 // The one open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
-import type { Command, CommandError, Notice, OpenedProject, RecordChange, Reply, Revision } from "@openform/contracts";
+import type {
+  Command,
+  CommandError,
+  Notice,
+  OpenedProject,
+  ProjectRecord,
+  RecordChange,
+  Reply,
+  Revision,
+} from "@openform/contracts";
 import { type BriefDraft, type DraftStore, localDrafts, type NewRequirement } from "./drafts";
 
 export interface Brief {
@@ -70,6 +79,12 @@ const revisionOf = (changes: RecordChange[], record: "brief") =>
 const withNew = (have: Notice[], more: Notice[]) => {
   const known = new Set(have.map((n) => JSON.stringify(n)));
   return [...have, ...more.filter((n) => !known.has(JSON.stringify(n)))];
+};
+
+const notWritable: CommandError = {
+  code: "read_only",
+  message: "The project cannot be changed now.",
+  next_step: "Reload it once it can be.",
 };
 
 const notClosed: CommandError = {
@@ -288,6 +303,40 @@ export class Session {
     this.#set({ requirement: now.text.trim() === text ? noRequirement : { ...now, id: undefined, adding: false } });
     await this.reload();
     return true;
+  }
+
+  /**
+   * Writes records, each on top of the revision that was read, and reads the
+   * project again. Gives back why it did not happen, in words for the screen.
+   */
+  async write(records: ProjectRecord[]): Promise<CommandError | undefined> {
+    const { opened, busy } = this.#state;
+    const project_id = this.#projectId;
+    if (!opened || !project_id || busy === CLOSING || opened.access.mode !== "read_write") return notWritable;
+    const edits = records.map((record) => {
+      const based_on = opened.revisions.find(
+        (r) =>
+          r.target.record === record.record &&
+          "id" in r.target &&
+          typeof record.value === "object" &&
+          "id" in record.value &&
+          r.target.id === record.value.id,
+      )?.revision;
+      return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) } as const;
+    });
+    const reply = await this.ask({ command: "change_project", args: { project_id, edits } });
+    if (this.#projectId !== project_id) return undefined;
+    if (reply.result === "failed") {
+      // What was on screen is old. Read it again, so that the next try is on top of it.
+      if (reply.error.conflicts?.length) await this.reload();
+      return reply.error;
+    }
+    this.#writes += 1;
+    if (reply.answer.answer === "changed") {
+      this.#set({ notices: withNew(this.#state.notices, reply.answer.value.notices) });
+    }
+    await this.reload();
+    return undefined;
   }
 
   /** Puts an earlier draft into the editor. Where the disk has moved on, both are shown. */

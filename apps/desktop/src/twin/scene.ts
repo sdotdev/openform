@@ -8,6 +8,7 @@ import {
   type BufferGeometry,
   DirectionalLight,
   EdgesGeometry,
+  GridHelper,
   Group,
   LineBasicMaterial,
   LineSegments,
@@ -25,6 +26,8 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 export interface Piece {
   id: string;
   solids: Solid[];
+  /** By what it is made of. Bought parts, and parts of nothing known, are grey. */
+  colour?: number | undefined;
 }
 
 export type Places = Frame["places"];
@@ -44,6 +47,11 @@ export class View {
   readonly #pieces = new Map<string, Group>();
   readonly #solid = new MeshLambertMaterial({ color: 0x9aa3ad });
   readonly #edge = new LineBasicMaterial({ color: 0x3a4048 });
+  /** For the two pieces of a clash. */
+  readonly #clash = new MeshLambertMaterial({ color: 0xe5484d, emissive: 0x4a0d10 });
+  /** One for each colour of material. */
+  readonly #colours = new Map<number, MeshLambertMaterial>();
+  #floor: GridHelper | undefined;
   readonly #awake: Awake;
   /** Turns the y axis, which the camera circles, onto the product's up. */
   readonly #upright: Quaternion;
@@ -88,11 +96,13 @@ export class View {
 
   show(pieces: readonly Piece[]) {
     this.#clear();
-    for (const { id, solids } of pieces) {
+    for (const { id, solids, colour } of pieces) {
       const group = new Group();
+      const material = colour === undefined ? this.#solid : this.#colour(colour);
+      group.userData.material = material;
       for (const solid of solids) {
         const shape = geometry(solid);
-        group.add(new Mesh(shape, this.#solid), new LineSegments(new EdgesGeometry(shape, 20), this.#edge));
+        group.add(new Mesh(shape, material), new LineSegments(new EdgesGeometry(shape, 20), this.#edge));
       }
       group.visible = false;
       this.#pieces.set(id, group);
@@ -100,6 +110,51 @@ export class View {
     }
     this.#fitted = false;
     this.draw();
+  }
+
+  #colour(colour: number) {
+    const made = this.#colours.get(colour) ?? new MeshLambertMaterial({ color: colour });
+    this.#colours.set(colour, made);
+    return made;
+  }
+
+  /** Tints the pieces that touch another, and gives the rest their own colour. */
+  touching(ids: ReadonlySet<string>) {
+    for (const [id, group] of this.#pieces) {
+      for (const child of group.children) {
+        if (child instanceof Mesh) child.material = ids.has(id) ? this.#clash : group.userData.material;
+      }
+    }
+    // For tests: which pieces are tinted.
+    this.#renderer.domElement.dataset.tinted = [...ids].filter((id) => this.#pieces.has(id)).join(" ");
+    this.draw();
+  }
+
+  /** A faint grid under everything, so that the product stands on something. */
+  #lay(box: Box3) {
+    this.#removeFloor();
+    const size = box.getSize(new Vector3()).length();
+    const floor = new GridHelper(Math.ceil(size / 50) * 100, Math.ceil(size / 50) * 10, 0x6b737d, 0x6b737d);
+    floor.material.transparent = true;
+    floor.material.opacity = 0.25;
+    const up = this.#camera.up;
+    let lowest = Number.POSITIVE_INFINITY;
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z]) lowest = Math.min(lowest, x * up.x + y * up.y + z * up.z);
+    const centre = box.getCenter(new Vector3());
+    floor.position.copy(centre).addScaledVector(up, lowest - centre.dot(up));
+    floor.quaternion.copy(this.#upright);
+    this.#floor = floor;
+    this.#scene.add(floor);
+  }
+
+  #removeFloor() {
+    if (!this.#floor) return;
+    this.#scene.remove(this.#floor);
+    this.#floor.geometry.dispose();
+    this.#floor.material.dispose();
+    this.#floor = undefined;
   }
 
   /** Puts each piece where it is. A piece with no place is not drawn. */
@@ -125,6 +180,7 @@ export class View {
       this.#centre.copy(center);
       this.#far = Math.max(radius, 5) * 3.2;
       this.#fitted = true;
+      this.#lay(box);
     }
     this.draw();
   }
@@ -174,6 +230,7 @@ export class View {
       for (const child of group.children) (child as Mesh).geometry.dispose();
     }
     this.#pieces.clear();
+    this.#removeFloor();
   }
 
   dispose() {
@@ -182,6 +239,8 @@ export class View {
     this.#clear();
     this.#solid.dispose();
     this.#edge.dispose();
+    this.#clash.dispose();
+    for (const material of this.#colours.values()) material.dispose();
     this.#renderer.dispose();
     this.#renderer.forceContextLoss();
   }

@@ -267,22 +267,15 @@ function TasksPanel() {
   );
 }
 
+// The library of figures is large, so it loads when first shown.
+const Materials = lazy(async () => ({ default: (await import("./materials/MaterialsPanel")).Materials }));
+
 function MaterialsPanel() {
-  const { opened } = useProject();
-  const { materials } = opened.project;
   return (
     <Panel id="materials" title="Materials">
-      {materials.length === 0 ? (
-        <Empty>No materials yet. They are listed here when a part is given one.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {materials.map((m) => (
-            <li key={m.id} className="py-2">
-              <p className="font-medium">{m.name}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Suspense fallback={<Empty>Loading the materials…</Empty>}>
+        <Materials />
+      </Suspense>
     </Panel>
   );
 }

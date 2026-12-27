@@ -2,7 +2,7 @@
 
 27 December 2026. The living copy is the project's Claude Doc; this is the version agents work from.
 
-One lead and 16 specialist agents build openform in seven phases. Each phase ends in something you can run, and no phase closes on an agent’s word alone. The repository holds only the vision documents today, so everything below is still to build.
+One lead and 17 specialist agents build openform in seven phases, with a design phase running beside them. Each phase ends in something you can run, and no phase closes on an agent’s word alone. Phase 0 is finished, and phases 1 and 2 are being built.
 
 ## What is decided and what needs you
 
@@ -59,7 +59,7 @@ Use **shadcn/ui on Base UI**. The code is copied into our repository, so we can 
 | Icons | Lucide | ISC |
 | Agent characters and cursors | Our own | Ours |
 
-**Look:** calm and dark by default like T3 Code, with a matching light theme. Colour belongs to the agents and to status, so the crew stands out and the workspace stays quiet. Characters move only when an agent really does something.
+**Look:** calm and dark by default like T3 Code, with a matching light theme. Colour belongs to the agents and to status, so the crew stands out and the workspace stays quiet. Characters move only when an agent really does something. The product views look like a technical drawing that runs ([Phase D](briefs/design-audit.md)).
 
 ### References to work from
 
@@ -163,12 +163,12 @@ Material data comes only from sources whose licence allows reuse, and each sourc
 
 ## The agent team
 
-*Diagram: Builders never approve their own work (build team · 1 lead, 11 builders, 5 checkers)*
+*Diagram: Builders never approve their own work (build team · 1 lead, 12 builders, 5 checkers)*
 
 Lead · Writes the briefs, owns shared contracts, · sets merge order, reports to you\
 Engine · Foundation · AI connections · Crew engine\
 Physical product · Living twin · CAD · Electronics and firmware\
-Experience · App shell · Crew visuals · Software studio · Product and brand studio · Onboarding and demos\
+Experience · Design lead · App shell · Crew visuals · Software studio · Product and brand studio · Onboarding and demos\
 Independent checks before anything merges · Code review · Design review · Testing · Security · Release and docs
 
 Opus 5.6 takes work where a mistake spreads: contracts, simulation, permissions and reviews. Sonnet 5.6 takes work with a clear brief and a clear test. If Sonnet fails the same check twice, the job moves to Opus.
@@ -187,6 +187,7 @@ Opus 5.6 takes work where a mistake spreads: contracts, simulation, permissions 
 | Software studio | Sonnet | Live preview, editor, terminal, click-to-change | A real app built, run and tested inside openform |
 | Product and brand studio | Sonnet | Requirements, research, brand, packaging, sourcing, launch files | Editable sources, all optional |
 | Onboarding and demos | Sonnet | First launch, automatic setup, demo products, learning mode | A demo that runs before any account is connected |
+| Design lead | Opus | The design phase: audit, drawing language, movement and plain words on every screen | An audit with pictures, shared design rules, and screens that follow them |
 | Code reviewer | Opus | Reads each change fresh, against the brief | Pass, or a list of defects with proof |
 | Design reviewer | Opus | Compares real screenshots with the references and accessibility rules | Pass, or marked-up screenshots |
 | Test engineer | Sonnet | Test tools, sample projects, whole-app tests, repeat failures | A test report for each build |
@@ -264,7 +265,11 @@ It closes when\
 5\. Two whole products · Mac controller and a habit app · Both go from idea to export, and the · real board is compared with its twin\
 6\. Release · Security, speed, signing, beta · Signed installers update themselves, · with no open release blockers
 
-This is an order, not a calendar. Phase 0 will give the first real evidence of pace, and the lead will add dates after it.
+Phases 0 to 6 are an order, not a calendar. Phase 0 will give the first real evidence of pace, and the lead will add dates after it.
+
+### Phase D: look, feel and motion, at any time
+
+A full audit of the interface, the experience and the animation, asked for by the owner. It sits outside the order above: it can run alongside any phase and repeats after one adds screens. Release needs one full pass. The look is a technical drawing that runs, in dark mode, with a matching light theme. The [brief](briefs/design-audit.md) has the direction, the rules and packages D.1 to D.5.
 
 ## Work packages
 
@@ -319,6 +324,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 6.3 | Plugins | Crew engine | An outside viewer runs with only the access it was given |
 | 6.4 | Signing, updates, guide | Release and docs | A signed build installs and updates on a clean computer |
 | 6.5 | Beta | Lead | Five people outside the project finish the demo without help |
+| D | [Design and motion audit](briefs/design-audit.md) | Design lead, App shell, Design reviewer | Every screen and movement passes the audit, and no blocker or major finding is open |
 
 ## How testing works
 

@@ -135,7 +135,7 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
 
     let mut number = newest(folder)?;
     if number == 0
-        && mark::read(&path(folder, 1), &stream)
+        && mark::read(&path(folder, 1), &stream)?
             .0
             .is_some_and(|m| m.saves > 0)
     {
@@ -228,7 +228,7 @@ fn ready(path: &Path, stream: &StreamId, alone: bool) -> Result<Connection, Hist
         }
     }
     // Read before the history, because another window may be adding to both.
-    let (Some(confirmed), Some(_)) = mark::read(path, stream) else {
+    let (Some(confirmed), Some(_)) = mark::read(path, stream)? else {
         return damaged("nothing says how much of it was confirmed");
     };
     let db = db::connect(path)?;

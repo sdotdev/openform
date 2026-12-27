@@ -1,5 +1,6 @@
 import { Button, Status } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
+import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
@@ -48,8 +49,15 @@ export function View3d() {
   const { shapes } = state;
   useEffect(() => {
     if (!view) return;
+    const colour = (partId: string) => {
+      const part = project.parts.find((p) => p.id === partId);
+      return part && colourOf(project, part);
+    };
     view.show(
-      project.instances.flatMap((i) => (shapes[i.part_id] ? [{ id: i.id, solids: shapes[i.part_id] ?? [] }] : [])),
+      project.instances.flatMap((i) => {
+        const solids = shapes[i.part_id];
+        return solids ? [{ id: i.id, solids, colour: colour(i.part_id) }] : [];
+      }),
     );
     // Before a run, each piece sits where its record says.
     const recorded: Places = Object.fromEntries(
@@ -57,9 +65,14 @@ export function View3d() {
         i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
       ),
     );
+    let touched = "";
     const place = () => {
       const { frame, pace } = store.getState();
       view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running));
+      const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
+      if (ids.join(" ") === touched) return;
+      touched = ids.join(" ");
+      view.touching(new Set(ids));
     };
     place();
     return store.onFrame(place);
@@ -72,6 +85,9 @@ export function View3d() {
     else view.turn(...by);
     return true;
   };
+
+  const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+  const clashes = (state.frame?.touches ?? []).filter((t) => t.now).map((t) => t.pieces.map(name).join(" touches "));
 
   const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
 
@@ -99,6 +115,14 @@ export function View3d() {
           }}
           onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
         />
+        {/* Named in words too, so that the tint is not the only sign. */}
+        <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
+          {clashes.map((text) => (
+            <Status key={text} tone="clash">
+              {text}
+            </Status>
+          ))}
+        </div>
         {(failed || lost || drawn === 0) && (
           <p className="pointer-events-none relative p-3 text-muted-foreground">
             {failed
@@ -132,7 +156,7 @@ export function View3d() {
         </fieldset>
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
-      <ul aria-label="Pieces" className="max-h-28 shrink-0 overflow-auto" tabIndex={0}>
+      <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
         {project.instances.map((i) => (
           <li key={i.id} className="flex justify-between gap-3">
             <span>{i.name}</span>
