@@ -8,6 +8,7 @@ use base64::prelude::*;
 use openform_contracts::artifact::Content;
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
+    SavedResult,
 };
 use openform_contracts::event::{EVENT_SCHEMA_VERSION, StreamId};
 use openform_contracts::id::{CommandId, ProjectId};
@@ -21,6 +22,7 @@ use crate::hold;
 use crate::recorder::{Histories, Recorder};
 use crate::registry::Registry;
 use crate::store::ProjectStore;
+use crate::units;
 
 /// How many replies are kept for a retry. A retry follows within seconds.
 const REMEMBERED: usize = 64;
@@ -138,6 +140,22 @@ impl Core {
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
+            Command::LookUpSources {
+                project_id,
+                sources,
+            } => self.with(&project_id, |store| {
+                store.look_up_sources(&sources).map(Answer::Sources)
+            }),
+            Command::SaveResult { project_id, result } => self.with(&project_id, |store| {
+                store
+                    .save_result(*result, &ChangedBy::User, jiff::Timestamp::now())
+                    .map(Answer::Saved)
+            }),
+            Command::RestoreResult { project_id, result } => self.with(&project_id, |store| {
+                store
+                    .restore_result(&result, &ChangedBy::User, jiff::Timestamp::now())
+                    .map(Answer::Saved)
+            }),
             Command::ReadResult {
                 project_id,
                 result,
@@ -146,6 +164,28 @@ impl Core {
                 let bytes = store.read_result(&result, &path)?;
                 Ok(Answer::File(content(bytes)))
             }),
+            Command::CompareResults {
+                project_id,
+                artifact_id,
+                one,
+                two,
+            } => self.with(&project_id, |store| {
+                store
+                    .compare_results(&artifact_id, one, two)
+                    .map(Answer::Comparison)
+            }),
+            Command::ReadLinks { project_id, result } => self.with(&project_id, |store| {
+                store.links_of_result(&result).map(Answer::Links)
+            }),
+            Command::ListOutOfDate { project_id } => self.with(&project_id, |store| {
+                store.out_of_date().map(Answer::OutOfDate)
+            }),
+            Command::WeighProject { project_id } => self.with(&project_id, |store| {
+                store.weigh().map(|report| Answer::Weight(Box::new(report)))
+            }),
+            Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
+                .map(Answer::Number)
+                .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
@@ -268,7 +308,9 @@ impl Core {
         let mut result = act(store);
         // Also when it was refused, because it may have noticed someone else's work.
         let by_user = match &result {
-            Ok(Answer::Changed(changed)) => changed.changes.clone(),
+            Ok(Answer::Changed(changed) | Answer::Saved(SavedResult { changed, .. })) => {
+                changed.changes.clone()
+            }
             _ => vec![],
         };
         // Another window may have taken over, and then it does the recording.
@@ -276,7 +318,12 @@ impl Core {
             recorder.changed(&self.histories, store.revisions(), by_user);
         }
         if let Ok(
-            Answer::Changed(Changed { notices, .. }) | Answer::Records(Read { notices, .. }),
+            Answer::Changed(Changed { notices, .. })
+            | Answer::Saved(SavedResult {
+                changed: Changed { notices, .. },
+                ..
+            })
+            | Answer::Records(Read { notices, .. }),
         ) = &mut result
         {
             notices.extend(recorder.untold());
@@ -420,6 +467,75 @@ mod tests {
             targets: vec![RecordRef::Brief],
         };
         ask(&core, read).unwrap();
+    }
+
+    /// What the twin does: it saves a report, and reads the hex of a firmware.
+    #[test]
+    fn results_and_figures_can_be_asked_for() {
+        use openform_contracts::artifact::{ArtifactKind, ArtifactRef, NewFile, NewResult};
+        use openform_contracts::value::Unit;
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let project = opened(&core, create(&dir.path().join("arm"))).project;
+        let project_id = project.manifest.id;
+        let file = |name: &str, content| NewFile {
+            path: name.parse().unwrap(),
+            content,
+        };
+        let (text, bytes) = (
+            Content::Text(":00000001FF\n".into()),
+            Content::Base64("/w==".into()),
+        );
+        let result = NewResult {
+            id: "hex".parse().unwrap(),
+            name: "Firmware".into(),
+            kind: ArtifactKind::Firmware,
+            about: None,
+            tool: None,
+            sources: vec![],
+            files: vec![
+                file("out/a.hex", text.clone()),
+                file("out/b", bytes.clone()),
+            ],
+        };
+        let save = Command::SaveResult {
+            project_id: project_id.clone(),
+            result: Box::new(result),
+        };
+        let Answer::Saved(saved) = ask(&core, save).unwrap() else {
+            panic!("it was not saved");
+        };
+        let at = ArtifactRef {
+            artifact_id: "hex".parse().unwrap(),
+            version: 1,
+        };
+        assert_eq!(saved.result, at);
+        for (path, content) in [("out/a.hex", text), ("out/b", bytes)] {
+            let read = Command::ReadResult {
+                project_id: project_id.clone(),
+                result: at.clone(),
+                path: path.parse().unwrap(),
+            };
+            assert_eq!(ask(&core, read).unwrap(), Answer::File(content));
+        }
+        let list = Command::ListOutOfDate {
+            project_id: project_id.clone(),
+        };
+        assert_eq!(ask(&core, list).unwrap(), Answer::OutOfDate(vec![]));
+        let weigh = Command::WeighProject { project_id };
+        assert!(matches!(ask(&core, weigh).unwrap(), Answer::Weight(_)));
+        let convert = |unit: &str| {
+            ask(
+                &core,
+                Command::Convert {
+                    number: 2.0,
+                    unit: unit.into(),
+                    to: Unit::Millimetre,
+                },
+            )
+        };
+        assert_eq!(convert("in").unwrap(), Answer::Number(50.8));
+        assert_eq!(convert("kg").unwrap_err().code, ErrorCode::Invalid);
     }
 
     #[test]

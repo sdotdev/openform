@@ -3363,6 +3363,11 @@ export const replies: Reply[] = [
             "kept_at": ".openform/kept/1/brief.md"
           },
           {
+            "notice": "copy_late",
+            "file": "out/parts.csv",
+            "why": "Another program is using it."
+          },
+          {
             "notice": "copy_check_failed",
             "why": "The list of projects could not be read."
           },

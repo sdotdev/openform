@@ -5,7 +5,7 @@ export const providers: Record<string, string> = {
   codex: "Codex",
   claude: "Claude Code",
   opencode: "OpenCode",
-  gemini: "Antigravity",
+  gemini: "Gemini (Antigravity)",
   grok: "Grok Build",
 };
 export const providerName = (key: string) => providers[key] ?? key;
