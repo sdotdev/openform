@@ -62,9 +62,23 @@ export default function Downloads() {
   const { list } = useEngines();
   const { problem, run } = useCommand();
   const wanted = list.find((e) => e.state === "wanted");
+  // A screen reader hears the start, the end and a failure, not every figure.
+  const started = useRef(new Set<string>()).current;
+  for (const e of list) if (e.state === "downloading") started.add(e.id);
+  const news = list
+    .map((e) => {
+      if (e.state === "downloading") return `Downloading ${e.name}.`;
+      if (e.state === "failed") return `${e.name} was not downloaded. ${e.problem ?? ""}`;
+      return e.state === "installed" && started.has(e.id) ? `${e.name} is downloaded.` : "";
+    })
+    .join(" ")
+    .trim();
   return (
     <>
-      <div aria-live="polite">
+      <p role="status" aria-label="Downloads" className="sr-only">
+        {news}
+      </p>
+      <div>
         {list.map(
           (e) =>
             e.state === "downloading" && (
