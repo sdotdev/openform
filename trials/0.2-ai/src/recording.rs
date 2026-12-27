@@ -9,15 +9,26 @@ use serde_json::Value;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Entry {
     Header(Header),
-    Command { command: Command },
-    Sent { message: Value },
-    Received { message: Value },
+    Command {
+        command: Command,
+    },
+    Sent {
+        message: Value,
+    },
+    Received {
+        message: Value,
+    },
     /// What the adapter reported. Kept so a changed adapter shows up as a difference.
-    Event { event: Event },
+    Event {
+        event: Event,
+    },
     /// The program was closed and started again.
     Restarted,
     /// Something checked outside the protocol, such as whether a file exists.
-    Check { what: String, passed: bool },
+    Check {
+        what: String,
+        passed: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -33,8 +44,8 @@ pub struct Header {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    /// A real program talking to a real model.
-    LiveModel,
+    /// A real program talking to its provider's real service.
+    Live,
     /// A real program talking to our scripted stand-in on this computer. Not a real reply.
     ScriptedModel,
     /// Messages written by hand.
@@ -48,13 +59,28 @@ pub struct Cleaner {
 }
 
 const PRIVATE_KEYS: &[&str] = &[
-    "email", "userid", "accountid", "accesstoken", "refreshtoken", "idtoken", "apikey", "token",
-    "authorization", "installationid", "servername", "workspacename", "branch", "originurl", "sha",
+    "email",
+    "userid",
+    "accountid",
+    "accesstoken",
+    "refreshtoken",
+    "idtoken",
+    "apikey",
+    "token",
+    "authorization",
+    "installationid",
+    "servername",
+    "workspacename",
+    "branch",
+    "originurl",
+    "sha",
     "remotes",
 ];
 
 impl Cleaner {
     pub fn text(&self, s: &str) -> String {
+        // Provider errors end with request numbers that could be traced back to a person.
+        let s = s.split(", cf-ray:").next().unwrap_or(s);
         self.replace.iter().fold(s.to_string(), |s, (from, to)| s.replace(from, to))
     }
 

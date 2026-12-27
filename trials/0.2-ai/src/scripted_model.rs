@@ -72,7 +72,9 @@ fn texts(body: &Value) -> Vec<(String, String)> {
         let role = if kind.ends_with("_output") { "tool" } else { m["role"].as_str().unwrap_or("") };
         let text = match m.get("content").or(m.get("output")) {
             Some(Value::String(s)) => s.clone(),
-            Some(Value::Array(a)) => a.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
+            Some(Value::Array(a)) => {
+                a.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n")
+            }
             _ => String::new(),
         };
         out.push((role.to_string(), text));
@@ -153,13 +155,17 @@ fn responses(out: &mut TcpStream, body: &Value) -> std::io::Result<()> {
         Reply::Text(parts, gap) => {
             begin(out)?;
             send(out, json!({ "type": "response.created", "response": { "id": "resp_scripted" } }))?;
-            let shell = json!({ "type": "message", "role": "assistant", "id": "msg_scripted", "content": [] });
+            let shell =
+                json!({ "type": "message", "role": "assistant", "id": "msg_scripted", "content": [] });
             send(out, json!({ "type": "response.output_item.added", "output_index": 0, "item": shell }))?;
             for p in &parts {
-                send(out, json!({
-                    "type": "response.output_text.delta", "item_id": "msg_scripted",
-                    "output_index": 0, "content_index": 0, "delta": p,
-                }))?;
+                send(
+                    out,
+                    json!({
+                        "type": "response.output_text.delta", "item_id": "msg_scripted",
+                        "output_index": 0, "content_index": 0, "delta": p,
+                    }),
+                )?;
                 std::thread::sleep(gap);
             }
             json!({ "type": "message", "role": "assistant", "id": "msg_scripted",

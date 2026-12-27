@@ -17,7 +17,7 @@ Options for run:
   --record <dir>   Save cleaned recordings. Read them before you share them.
   --verbose        Print every event.
 Scenarios: reply approve refuse stop stop_waiting stop_command resume kill_command (default: all of these)
-           no_account usage_limit";
+           no_account usage_limit default_permissions (OpenCode only)";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -67,11 +67,12 @@ fn run(args: &[String]) -> Result<(), String> {
     let mut failed = 0;
     for name in &names {
         let place = Place::new(name)?;
-        let program = program(provider, &place, address.as_deref(), own)?;
+        let ask = name != "default_permissions";
+        let program = program(provider, &place, address.as_deref(), own, ask)?;
         let mut session = Session::open(program, place.cleaner())?;
         session.verbose = verbose;
         let result = scenario::run(name, &mut session, &place.work, model.as_deref());
-        let how = if scripted { "scripted model" } else { "live model" };
+        let how = if scripted { "scripted model" } else { "live" };
         match &result {
             Ok(()) => println!("passed    {} {name} ({how})", provider.name()),
             Err(e) => {
@@ -104,7 +105,7 @@ fn save(dir: &Path, provider: Provider, name: &str, scripted: bool, log: &[Entry
         provider,
         scenario: name.into(),
         program,
-        source: if scripted { Source::ScriptedModel } else { Source::LiveModel },
+        source: if scripted { Source::ScriptedModel } else { Source::Live },
         system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
     });
     let mut text = String::new();
@@ -161,7 +162,13 @@ impl Drop for Place {
     }
 }
 
-fn program(provider: Provider, place: &Place, scripted: Option<&str>, own: bool) -> Result<Program, String> {
+fn program(
+    provider: Provider,
+    place: &Place,
+    scripted: Option<&str>,
+    own: bool,
+    ask: bool,
+) -> Result<Program, String> {
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("node_modules");
     let (path, mut args): (PathBuf, Vec<String>) = match (own, provider) {
         (true, p) => (find(p.name())?, vec![]),
@@ -172,16 +179,39 @@ fn program(provider: Provider, place: &Place, scripted: Option<&str>, own: bool)
     };
     // Only what a program needs to run. No keys or tokens from this shell are passed on.
     let mut env: Vec<(String, String)> = [
-        "PATH", "LANG", "TERM", "TMPDIR", "TEMP", "TMP", "SystemRoot", "SYSTEMDRIVE", "WINDIR", "ComSpec",
-        "PATHEXT", "ProgramFiles", "ProgramData", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
-        "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+        "PATH",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "SystemRoot",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "ComSpec",
+        "PATHEXT",
+        "ProgramFiles",
+        "ProgramData",
+        "NUMBER_OF_PROCESSORS",
+        "PROCESSOR_ARCHITECTURE",
+        "HTTPS_PROXY",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE",
     ]
     .iter()
     .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v)))
     .collect();
     let mut set = |k: &str, v: String| env.push((k.into(), v));
     if own {
-        for k in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "CODEX_HOME"] {
+        for k in [
+            "HOME",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "CODEX_HOME",
+        ] {
             if let Ok(v) = std::env::var(k) {
                 set(k, v);
             }
@@ -211,10 +241,10 @@ fn program(provider: Provider, place: &Place, scripted: Option<&str>, own: bool)
         Provider::OpenCode => {
             args.push("acp".into());
             // OpenCode runs commands without asking unless it is told to ask.
-            let mut config = serde_json::json!({
-                "permission": { "bash": "ask", "edit": "ask", "webfetch": "ask" },
-                "autoupdate": false, "share": "disabled",
-            });
+            let mut config = serde_json::json!({ "autoupdate": false, "share": "disabled" });
+            if ask {
+                config["permission"] = serde_json::json!({ "bash": "ask", "edit": "ask", "webfetch": "ask" });
+            }
             if let Some(address) = scripted {
                 config["enabled_providers"] = serde_json::json!(["scripted"]);
                 config["provider"] = serde_json::json!({ "scripted": {

@@ -16,23 +16,19 @@ enum Pending {
     Interrupt,
 }
 
-struct Approval {
-    /// The JSON-RPC id, kept exactly as Codex sent it.
-    id: Value,
-    tool: String,
-}
-
 #[derive(Default)]
 pub struct Codex {
     next_id: i64,
     pending: BTreeMap<i64, Pending>,
-    approvals: BTreeMap<String, Approval>,
+    /// Our name for a request, and the JSON-RPC id exactly as Codex sent it.
+    approvals: BTreeMap<String, Value>,
     open_tools: BTreeSet<String>,
     thread: Option<String>,
     turn: Option<String>,
     in_turn: bool,
     /// Stop was asked for before Codex told us the turn's id.
     stop_when_known: bool,
+    stopping: bool,
 }
 
 /// Notifications we know about and have no use for yet.
@@ -43,6 +39,7 @@ const SKIPPED: &[&str] = &[
     "thread/tokenUsage/updated",
     "thread/name/updated",
     "thread/closed",
+    "thread/goal/cleared",
     "account/updated",
     "account/rateLimits/updated",
     "configWarning",
@@ -89,7 +86,9 @@ fn problem(error: &t::TurnError) -> Problem {
         _ if http == Some(429) => ProblemKind::UsageLimit,
         "serverOverloaded" | "flexUnavailable" | "policyCapacityUnavailable" => ProblemKind::Overloaded,
         "contextWindowExceeded" => ProblemKind::ContextFull,
-        "httpConnectionFailed" | "responseStreamConnectionFailed" | "responseStreamDisconnected"
+        "httpConnectionFailed"
+        | "responseStreamConnectionFailed"
+        | "responseStreamDisconnected"
         | "responseTooManyFailedAttempts" => ProblemKind::Network,
         _ => ProblemKind::Other,
     };
@@ -172,6 +171,7 @@ impl Codex {
         }
         self.turn = None;
         self.in_turn = false;
+        self.stopping = false;
         self.stop_when_known = false;
         out.push(Output::Event(Event::TurnEnded { outcome, problem }));
     }
@@ -183,7 +183,9 @@ impl Codex {
                 let files: Vec<_> = changes.iter().map(|c| c.path.as_str()).collect();
                 (id, ToolKind::Edit, format!("Edit {}", files.join(", ")))
             }
-            t::ThreadItem::McpToolCall { id, server, tool, .. } => (id, ToolKind::Other, format!("{server}: {tool}")),
+            t::ThreadItem::McpToolCall { id, server, tool, .. } => {
+                (id, ToolKind::Other, format!("{server}: {tool}"))
+            }
             t::ThreadItem::WebSearch { id, query, .. } => (id, ToolKind::Search, query),
             _ => return,
         };
@@ -194,23 +196,35 @@ impl Codex {
     fn item_completed(&mut self, item: t::ThreadItem, out: &mut Vec<Output>) {
         use t::{CommandExecutionStatus as C, McpToolCallStatus as M, PatchApplyStatus as P};
         let (tool, status) = match item {
-            t::ThreadItem::CommandExecution { id, status, .. } => (id, match status {
-                C::Completed => ToolStatus::Done,
-                C::Declined => ToolStatus::Refused,
-                C::Failed | C::InProgress => ToolStatus::Failed,
-            }),
-            t::ThreadItem::FileChange { id, status, .. } => (id, match status {
-                P::Completed => ToolStatus::Done,
-                P::Declined => ToolStatus::Refused,
-                P::Failed | P::InProgress => ToolStatus::Failed,
-            }),
-            t::ThreadItem::McpToolCall { id, status, .. } => (id, match status {
-                M::Completed => ToolStatus::Done,
-                M::Failed | M::InProgress => ToolStatus::Failed,
-            }),
+            t::ThreadItem::CommandExecution { id, status, .. } => (
+                id,
+                match status {
+                    C::Completed => ToolStatus::Done,
+                    C::Declined => ToolStatus::Refused,
+                    C::Failed | C::InProgress => ToolStatus::Failed,
+                },
+            ),
+            t::ThreadItem::FileChange { id, status, .. } => (
+                id,
+                match status {
+                    P::Completed => ToolStatus::Done,
+                    P::Declined => ToolStatus::Refused,
+                    P::Failed | P::InProgress => ToolStatus::Failed,
+                },
+            ),
+            t::ThreadItem::McpToolCall { id, status, .. } => (
+                id,
+                match status {
+                    M::Completed => ToolStatus::Done,
+                    M::Failed | M::InProgress => ToolStatus::Failed,
+                },
+            ),
             t::ThreadItem::WebSearch { id, .. } => (id, ToolStatus::Done),
             _ => return,
         };
+        // After a stop Codex says "failed" for a cut-off command and "declined" for one that
+        // was still waiting. Neither is what happened: nobody refused and nothing broke.
+        let status = if self.stopping { ToolStatus::Stopped } else { status };
         self.open_tools.remove(&tool);
         out.push(Output::Event(Event::ToolEnded { tool, status }));
     }
@@ -235,7 +249,9 @@ impl Codex {
                 self.end_turn(outcome, n.turn.error.as_ref().map(problem), &mut out);
             }
             "item/started" => self.item_started(parse::<t::ItemStartedNotification>(params)?.item, &mut out),
-            "item/completed" => self.item_completed(parse::<t::ItemCompletedNotification>(params)?.item, &mut out),
+            "item/completed" => {
+                self.item_completed(parse::<t::ItemCompletedNotification>(params)?.item, &mut out)
+            }
             "item/agentMessage/delta" => {
                 let n: t::AgentMessageDeltaNotification = parse(params)?;
                 out.push(Output::Event(Event::Text { delta: n.delta }));
@@ -274,15 +290,20 @@ impl Codex {
             // Never leave a request hanging, and never guess an answer.
             m => return Err(format!("openform does not support {m}")),
         };
+        // Codex lists the answers it will take here. The field is missing from its stable schema,
+        // so it is read by hand. "decline" is never listed but is documented, and works.
+        let session_ok = match params["availableDecisions"].as_array() {
+            Some(list) => list.iter().any(|d| d == "acceptForSession"),
+            None => true,
+        };
+        let mut choices = vec![Decision::Allow, Decision::Refuse];
+        if session_ok {
+            choices.insert(1, Decision::AllowForSession);
+        }
         // One item can ask more than once, so the JSON-RPC id is the key.
         let request = id.to_string();
-        self.approvals.insert(request.clone(), Approval { id: id.clone(), tool: tool.clone() });
-        Ok(vec![Output::Event(Event::ApprovalRequested {
-            request,
-            tool,
-            title,
-            choices: vec![Decision::Allow, Decision::AllowForSession, Decision::Refuse],
-        })])
+        self.approvals.insert(request.clone(), id.clone());
+        Ok(vec![Output::Event(Event::ApprovalRequested { request, tool, title, choices })])
     }
 }
 
@@ -332,15 +353,14 @@ impl Adapter for Codex {
                 vec![self.request("turn/start", params, Pending::TurnStart)]
             }
             Command::Answer { request, decision } => {
-                let approval = self.approvals.remove(request).ok_or("that request is no longer open")?;
+                let id = self.approvals.remove(request).ok_or("that request is no longer open")?;
                 let (answer, outcome) = match decision {
                     Decision::Allow => ("accept", ApprovalOutcome::Allowed),
                     Decision::AllowForSession => ("acceptForSession", ApprovalOutcome::Allowed),
                     Decision::Refuse => ("decline", ApprovalOutcome::Refused),
                 };
-                debug_assert!(self.open_tools.contains(&approval.tool));
                 vec![
-                    Output::Send(json!({ "id": approval.id, "result": { "decision": answer } })),
+                    Output::Send(json!({ "id": id, "result": { "decision": answer } })),
                     Output::Event(Event::ApprovalClosed { request: request.clone(), outcome }),
                 ]
             }
@@ -348,6 +368,7 @@ impl Adapter for Codex {
                 if !self.in_turn {
                     return Err("nothing is running".into());
                 }
+                self.stopping = true;
                 match self.turn.clone() {
                     Some(turn) => vec![self.interrupt(turn)],
                     None => {
@@ -370,7 +391,9 @@ impl Adapter for Codex {
                         Output::Event(Event::Unknown { method: method.into() }),
                     ]
                 }),
-                None => self.notification(method, params).unwrap_or_else(|e| vec![protocol_problem(method, e)]),
+                None => {
+                    self.notification(method, params).unwrap_or_else(|e| vec![protocol_problem(method, e)])
+                }
             };
         }
         let Some(pending) = id.and_then(Value::as_i64).and_then(|id| self.pending.remove(&id)) else {
@@ -386,7 +409,6 @@ impl Adapter for Codex {
             }
             return vec![Output::Event(Event::Problem { problem: found, retrying: false })];
         }
-        self.response(pending, &message["result"])
-            .unwrap_or_else(|e| vec![protocol_problem("reply", e)])
+        self.response(pending, &message["result"]).unwrap_or_else(|e| vec![protocol_problem("reply", e)])
     }
 }

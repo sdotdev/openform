@@ -46,8 +46,6 @@ fn launch(p: &Program) -> Result<Running, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|e| format!("could not start {}: {e}", p.path.display()))?;
     let stdin = child.stdin.take().unwrap();
     let stdout = child.stdout.take().unwrap();
@@ -77,17 +75,48 @@ fn launch(p: &Program) -> Result<Running, String> {
     Ok((child, stdin, rx, stderr))
 }
 
+/// Everything started by `root`, directly or not.
+#[cfg(unix)]
+fn descendants(root: u32) -> Vec<u32> {
+    let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output() else {
+        return vec![];
+    };
+    let list: Vec<(u32, u32)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut n = l.split_whitespace().map(|n| n.parse().ok());
+            Some((n.next()??, n.next()??))
+        })
+        .collect();
+    let mut found = vec![root];
+    let mut at = 0;
+    while at < found.len() {
+        let now = found[at];
+        found.extend(list.iter().filter(|(_, parent)| *parent == now).map(|(pid, _)| *pid));
+        at += 1;
+    }
+    found.split_off(1)
+}
+
 /// Ends the program and the programs it started, as far as the system lets us.
+///
+/// Ending its process group is not enough: OpenCode puts each command in a group of its
+/// own, and those commands outlive it. So the family tree is read first, then ended.
 fn kill_tree(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        // Already gone, and its number may belong to another program by now.
+        return;
+    }
     #[cfg(unix)]
-    // SAFETY: the child was started as leader of its own group, so this reaches only that group.
-    unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    for pid in descendants(child.id()) {
+        // SAFETY: plain system call. The number was read a moment ago from our child's own tree.
+        unsafe {
+            libc::kill(pid as i32, libc::SIGKILL);
+        }
     }
     #[cfg(windows)]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .output();
+    let _ =
+        std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).output();
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -193,7 +222,7 @@ impl Session {
         kill_tree(&mut self.child);
     }
 
-    /// Ends the program at once, as if openform itself had been forced to quit.
+    /// Ends the program at once, while openform itself keeps running.
     pub fn kill(&mut self) {
         kill_tree(&mut self.child);
     }

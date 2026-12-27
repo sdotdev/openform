@@ -47,15 +47,7 @@ impl ::std::str::FromStr for AbsolutePathBuf {
 }
 #[doc = "`Account`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum Account {
@@ -69,10 +61,7 @@ pub enum Account {
         email: ::std::option::Option<::std::string::String>,
         #[serde(rename = "planType")]
         plan_type: PlanType,
-        #[serde(
-            rename = "workspaceName",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "workspaceName", skip_serializing_if = "::std::option::Option::is_none")]
         workspace_name: ::std::option::Option<::std::string::String>,
     },
     #[doc = "AmazonBedrockAccount"]
@@ -87,16 +76,7 @@ pub enum Account {
 }
 #[doc = "`ActiveTurnNotSteerableCodexErrorInfoActiveTurnNotSteerable`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct ActiveTurnNotSteerableCodexErrorInfoActiveTurnNotSteerable {
     #[serde(rename = "turnKind")]
@@ -104,16 +84,7 @@ pub struct ActiveTurnNotSteerableCodexErrorInfoActiveTurnNotSteerable {
 }
 #[doc = "`AgentMessageDelivery`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum AgentMessageDelivery {
     #[serde(rename = "async")]
@@ -127,9 +98,7 @@ impl ::std::convert::TryFrom<&str> for AgentMessageDelivery {
 }
 impl ::std::convert::TryFrom<::std::string::String> for AgentMessageDelivery {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -151,15 +120,7 @@ impl ::std::str::FromStr for AgentMessageDelivery {
 }
 #[doc = "`AgentMessageDeltaNotification`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct AgentMessageDeltaNotification {
     pub delta: ::std::string::String,
@@ -172,15 +133,7 @@ pub struct AgentMessageDeltaNotification {
 }
 #[doc = "`AgentMessageDisplay`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "mode")]
 pub enum AgentMessageDisplay {
@@ -193,15 +146,9 @@ pub enum AgentMessageDisplay {
         version: AgentMessageDisplayVersion,
     },
     #[serde(rename = "hide")]
-    Hide {
-        replacement: AnswerReplacement,
-        version: AgentMessageDisplayVersion,
-    },
+    Hide { replacement: AnswerReplacement, version: AgentMessageDisplayVersion },
     #[serde(rename = "block")]
-    Block {
-        reason: BlockReason,
-        version: AgentMessageDisplayVersion,
-    },
+    Block { reason: BlockReason, version: AgentMessageDisplayVersion },
 }
 #[doc = "`AgentMessageDisplayVersion`"]
 #[derive(:: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -221,11 +168,7 @@ impl ::std::convert::From<AgentMessageDisplayVersion> for u8 {
 impl ::std::convert::TryFrom<u8> for AgentMessageDisplayVersion {
     type Error = self::error::ConversionError;
     fn try_from(value: u8) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if ![1_u8].contains(&value) {
-            Err("invalid value".into())
-        } else {
-            Ok(Self(value))
-        }
+        if ![1_u8].contains(&value) { Err("invalid value".into()) } else { Ok(Self(value)) }
     }
 }
 impl ::std::fmt::Display for AgentMessageDisplayVersion {
@@ -257,10 +200,7 @@ pub struct AgentMessageModeration {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub display: ::std::option::Option<AgentMessageDisplay>,
     pub moderated: bool,
-    #[serde(
-        rename = "promptWellbeingResults",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "promptWellbeingResults", skip_serializing_if = "::std::option::Option::is_none")]
     pub prompt_wellbeing_results: ::std::option::Option<::std::vec::Vec<PromptWellbeingResult>>,
 }
 #[doc = "`AgentPath`"]
@@ -307,16 +247,7 @@ impl ::std::str::FromStr for AgentPath {
 }
 #[doc = "`AnswerAnnotation`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "kind", content = "subject")]
 pub enum AnswerAnnotation {
@@ -330,16 +261,7 @@ impl ::std::convert::From<HelplineSubject> for AnswerAnnotation {
 }
 #[doc = "`AnswerReplacement`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum AnswerReplacement {
     #[serde(rename = "kind")]
@@ -352,16 +274,7 @@ impl ::std::convert::From<AnswerReplacementKind> for AnswerReplacement {
 }
 #[doc = "`AnswerReplacementKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum AnswerReplacementKind {
     #[serde(rename = "wellbeingPromptHelpline")]
@@ -375,9 +288,7 @@ impl ::std::convert::TryFrom<&str> for AnswerReplacementKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for AnswerReplacementKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -399,16 +310,7 @@ impl ::std::str::FromStr for AnswerReplacementKind {
 }
 #[doc = "`ApprovalsReviewer`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ApprovalsReviewer {
     #[serde(rename = "user")]
@@ -426,9 +328,7 @@ impl ::std::convert::TryFrom<&str> for ApprovalsReviewer {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ApprovalsReviewer {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -454,16 +354,7 @@ impl ::std::str::FromStr for ApprovalsReviewer {
 }
 #[doc = "`AskForApproval`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum AskForApproval {
     #[serde(rename = "untrusted")]
@@ -485,15 +376,7 @@ pub enum AskForApproval {
 }
 #[doc = "`AsyncUserInputQuestion`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(deny_unknown_fields)]
 pub struct AsyncUserInputQuestion {
@@ -503,15 +386,7 @@ pub struct AsyncUserInputQuestion {
 }
 #[doc = "`BlockReason`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "kind")]
 pub enum BlockReason {
@@ -523,25 +398,13 @@ pub enum BlockReason {
     #[doc = "KindBlockReason"]
     #[serde(rename = "cyber")]
     Cyber {
-        #[serde(
-            rename = "trustedAccess",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "trustedAccess", skip_serializing_if = "::std::option::Option::is_none")]
         trusted_access: ::std::option::Option<bool>,
     },
 }
 #[doc = "`ByteRange`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct ByteRange {
     pub end: u32,
@@ -549,15 +412,7 @@ pub struct ByteRange {
 }
 #[doc = "`ClientInfo`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct ClientInfo {
     pub name: ::std::string::String,
@@ -582,8 +437,7 @@ pub enum CodexErrorInfo {
     },
     Variant4 {
         #[serde(rename = "responseStreamDisconnected")]
-        response_stream_disconnected:
-            ResponseStreamDisconnectedCodexErrorInfoResponseStreamDisconnected,
+        response_stream_disconnected: ResponseStreamDisconnectedCodexErrorInfoResponseStreamDisconnected,
     },
     Variant5 {
         #[serde(rename = "responseTooManyFailedAttempts")]
@@ -613,16 +467,7 @@ impl ::std::convert::From<CodexErrorInfoVariant7> for CodexErrorInfo {
 }
 #[doc = "`CodexErrorInfoVariant0`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CodexErrorInfoVariant0 {
     #[serde(rename = "contextWindowExceeded")]
@@ -678,9 +523,7 @@ impl ::std::convert::TryFrom<&str> for CodexErrorInfoVariant0 {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CodexErrorInfoVariant0 {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -744,16 +587,7 @@ impl ::std::str::FromStr for CodexErrorInfoVariant0 {
 }
 #[doc = "`CodexErrorInfoVariant1`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CodexErrorInfoVariant1 {
     #[serde(rename = "inferenceHookDenied")]
@@ -767,9 +601,7 @@ impl ::std::convert::TryFrom<&str> for CodexErrorInfoVariant1 {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CodexErrorInfoVariant1 {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -805,15 +637,7 @@ impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json:
 }
 #[doc = "`CollabAgentState`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct CollabAgentState {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -822,16 +646,7 @@ pub struct CollabAgentState {
 }
 #[doc = "`CollabAgentStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CollabAgentStatus {
     #[serde(rename = "pendingInit")]
@@ -857,9 +672,7 @@ impl ::std::convert::TryFrom<&str> for CollabAgentStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CollabAgentStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -893,16 +706,7 @@ impl ::std::str::FromStr for CollabAgentStatus {
 }
 #[doc = "`CollabAgentTool`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CollabAgentTool {
     #[serde(rename = "spawnAgent")]
@@ -932,9 +736,7 @@ impl ::std::convert::TryFrom<&str> for CollabAgentTool {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CollabAgentTool {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -972,16 +774,7 @@ impl ::std::str::FromStr for CollabAgentTool {
 }
 #[doc = "`CollabAgentToolCallStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CollabAgentToolCallStatus {
     #[serde(rename = "inProgress")]
@@ -1001,9 +794,7 @@ impl ::std::convert::TryFrom<&str> for CollabAgentToolCallStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CollabAgentToolCallStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1031,15 +822,7 @@ impl ::std::str::FromStr for CollabAgentToolCallStatus {
 }
 #[doc = "`CollaborationMode`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct CollaborationMode {
     pub mode: ModeKind,
@@ -1047,25 +830,13 @@ pub struct CollaborationMode {
 }
 #[doc = "`CommandAction`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum CommandAction {
     #[doc = "ReadCommandAction"]
     #[serde(rename = "read")]
-    Read {
-        command: ::std::string::String,
-        name: ::std::string::String,
-        path: LegacyAppPathString,
-    },
+    Read { command: ::std::string::String, name: ::std::string::String, path: LegacyAppPathString },
     #[doc = "ListFilesCommandAction"]
     #[serde(rename = "listFiles")]
     ListFiles {
@@ -1088,15 +859,7 @@ pub enum CommandAction {
 }
 #[doc = "`CommandExecutionApprovalDecision`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CommandExecutionApprovalDecision {
     #[serde(rename = "accept")]
@@ -1104,13 +867,9 @@ pub enum CommandExecutionApprovalDecision {
     #[serde(rename = "acceptForSession")]
     AcceptForSession,
     #[serde(rename = "acceptWithExecpolicyAmendment")]
-    AcceptWithExecpolicyAmendment {
-        execpolicy_amendment: ::std::vec::Vec<::std::string::String>,
-    },
+    AcceptWithExecpolicyAmendment { execpolicy_amendment: ::std::vec::Vec<::std::string::String> },
     #[serde(rename = "applyNetworkPolicyAmendment")]
-    ApplyNetworkPolicyAmendment {
-        network_policy_amendment: NetworkPolicyAmendment,
-    },
+    ApplyNetworkPolicyAmendment { network_policy_amendment: NetworkPolicyAmendment },
     #[serde(rename = "decline")]
     Decline,
     #[serde(rename = "cancel")]
@@ -1118,16 +877,7 @@ pub enum CommandExecutionApprovalDecision {
 }
 #[doc = "`CommandExecutionApprovalKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CommandExecutionApprovalKind {
     #[serde(rename = "command")]
@@ -1145,9 +895,7 @@ impl ::std::convert::TryFrom<&str> for CommandExecutionApprovalKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CommandExecutionApprovalKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1173,15 +921,7 @@ impl ::std::str::FromStr for CommandExecutionApprovalKind {
 }
 #[doc = "`CommandExecutionOutputDeltaNotification`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct CommandExecutionOutputDeltaNotification {
     pub delta: ::std::string::String,
@@ -1194,57 +934,32 @@ pub struct CommandExecutionOutputDeltaNotification {
 }
 #[doc = "`CommandExecutionRequestApprovalParams`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct CommandExecutionRequestApprovalParams {
-    #[serde(
-        rename = "approvalId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalId", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub command: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "commandActions",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "commandActions", skip_serializing_if = "::std::option::Option::is_none")]
     pub command_actions: ::std::option::Option<::std::vec::Vec<CommandAction>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cwd: ::std::option::Option<LegacyAppPathString>,
-    #[serde(
-        rename = "environmentId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
     pub environment_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "itemId")]
     pub item_id: ::std::string::String,
     #[serde(default = "defaults::command_execution_request_approval_params_kind")]
     pub kind: CommandExecutionApprovalKind,
-    #[serde(
-        rename = "networkApprovalContext",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "networkApprovalContext", skip_serializing_if = "::std::option::Option::is_none")]
     pub network_approval_context: ::std::option::Option<NetworkApprovalContext>,
-    #[serde(
-        rename = "proposedExecpolicyAmendment",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub proposed_execpolicy_amendment:
-        ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "proposedExecpolicyAmendment", skip_serializing_if = "::std::option::Option::is_none")]
+    pub proposed_execpolicy_amendment: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(
         rename = "proposedNetworkPolicyAmendments",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
-    pub proposed_network_policy_amendments:
-        ::std::option::Option<::std::vec::Vec<NetworkPolicyAmendment>>,
+    pub proposed_network_policy_amendments: ::std::option::Option<::std::vec::Vec<NetworkPolicyAmendment>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "startedAtMs")]
@@ -1256,31 +971,14 @@ pub struct CommandExecutionRequestApprovalParams {
 }
 #[doc = "`CommandExecutionRequestApprovalResponse`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct CommandExecutionRequestApprovalResponse {
     pub decision: CommandExecutionApprovalDecision,
 }
 #[doc = "`CommandExecutionSource`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CommandExecutionSource {
     #[serde(rename = "agent")]
@@ -1300,9 +998,7 @@ impl ::std::convert::TryFrom<&str> for CommandExecutionSource {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CommandExecutionSource {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1330,16 +1026,7 @@ impl ::std::str::FromStr for CommandExecutionSource {
 }
 #[doc = "`CommandExecutionStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum CommandExecutionStatus {
     #[serde(rename = "inProgress")]
@@ -1359,9 +1046,7 @@ impl ::std::convert::TryFrom<&str> for CommandExecutionStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for CommandExecutionStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1389,15 +1074,7 @@ impl ::std::str::FromStr for CommandExecutionStatus {
 }
 #[doc = "`DynamicToolCallOutputContentItem`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum DynamicToolCallOutputContentItem {
@@ -1419,16 +1096,7 @@ pub enum DynamicToolCallOutputContentItem {
 }
 #[doc = "`DynamicToolCallStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum DynamicToolCallStatus {
     #[serde(rename = "inProgress")]
@@ -1446,9 +1114,7 @@ impl ::std::convert::TryFrom<&str> for DynamicToolCallStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for DynamicToolCallStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1485,16 +1151,7 @@ pub struct ErrorNotification {
 }
 #[doc = "`FileChangeApprovalDecision`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum FileChangeApprovalDecision {
     #[serde(rename = "accept")]
@@ -1514,9 +1171,7 @@ impl ::std::convert::TryFrom<&str> for FileChangeApprovalDecision {
 }
 impl ::std::convert::TryFrom<::std::string::String> for FileChangeApprovalDecision {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1544,21 +1199,10 @@ impl ::std::str::FromStr for FileChangeApprovalDecision {
 }
 #[doc = "`FileChangeRequestApprovalParams`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct FileChangeRequestApprovalParams {
-    #[serde(
-        rename = "grantRoot",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "grantRoot", skip_serializing_if = "::std::option::Option::is_none")]
     pub grant_root: ::std::option::Option<::std::string::String>,
     #[serde(rename = "itemId")]
     pub item_id: ::std::string::String,
@@ -1573,31 +1217,14 @@ pub struct FileChangeRequestApprovalParams {
 }
 #[doc = "`FileChangeRequestApprovalResponse`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct FileChangeRequestApprovalResponse {
     pub decision: FileChangeApprovalDecision,
 }
 #[doc = "`FileUpdateChange`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct FileUpdateChange {
     pub diff: ::std::string::String,
@@ -1606,39 +1233,21 @@ pub struct FileUpdateChange {
 }
 #[doc = "`FunctionCallOutputBody`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(untagged)]
 pub enum FunctionCallOutputBody {
     String(::std::string::String),
     Array(::std::vec::Vec<FunctionCallOutputContentItem>),
 }
-impl ::std::convert::From<::std::vec::Vec<FunctionCallOutputContentItem>>
-    for FunctionCallOutputBody
-{
+impl ::std::convert::From<::std::vec::Vec<FunctionCallOutputContentItem>> for FunctionCallOutputBody {
     fn from(value: ::std::vec::Vec<FunctionCallOutputContentItem>) -> Self {
         Self::Array(value)
     }
 }
 #[doc = "`FunctionCallOutputContentItem`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum FunctionCallOutputContentItem {
@@ -1656,22 +1265,11 @@ pub enum FunctionCallOutputContentItem {
     InputAudio,
     #[doc = "EncryptedContentFunctionCallOutputContentItem"]
     #[serde(rename = "encrypted_content")]
-    EncryptedContent {
-        encrypted_content: ::std::string::String,
-    },
+    EncryptedContent { encrypted_content: ::std::string::String },
 }
 #[doc = "`FunctionCallOutputKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum FunctionCallOutputKind {
     #[serde(rename = "toolResult")]
@@ -1689,9 +1287,7 @@ impl ::std::convert::TryFrom<&str> for FunctionCallOutputKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for FunctionCallOutputKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1717,25 +1313,14 @@ impl ::std::str::FromStr for FunctionCallOutputKind {
 }
 #[doc = "`GetAccountResponse`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct GetAccountResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub account: ::std::option::Option<Account>,
     #[serde(rename = "requiresOpenaiAuth")]
     pub requires_openai_auth: bool,
-    #[serde(
-        rename = "userId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
     pub user_id: ::std::option::Option<::std::string::String>,
 }
 #[doc = "`GitInfo`"]
@@ -1754,26 +1339,14 @@ pub struct GetAccountResponse {
 pub struct GitInfo {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub branch: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "originUrl",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "originUrl", skip_serializing_if = "::std::option::Option::is_none")]
     pub origin_url: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub sha: ::std::option::Option<::std::string::String>,
 }
 #[doc = "`HelplineSubject`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum HelplineSubject {
     #[serde(rename = "answer")]
@@ -1789,9 +1362,7 @@ impl ::std::convert::TryFrom<&str> for HelplineSubject {
 }
 impl ::std::convert::TryFrom<::std::string::String> for HelplineSubject {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1815,15 +1386,7 @@ impl ::std::str::FromStr for HelplineSubject {
 }
 #[doc = "`HookPromptFragment`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct HookPromptFragment {
     #[serde(rename = "hookRunId")]
@@ -1845,24 +1408,12 @@ pub struct HookPromptFragment {
     PartialOrd,
 )]
 pub struct HttpConnectionFailedCodexErrorInfoHttpConnectionFailed {
-    #[serde(
-        rename = "httpStatusCode",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "httpStatusCode", skip_serializing_if = "::std::option::Option::is_none")]
     pub http_status_code: ::std::option::Option<u16>,
 }
 #[doc = "`ImageDetail`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ImageDetail {
     #[serde(rename = "auto")]
@@ -1882,9 +1433,7 @@ impl ::std::convert::TryFrom<&str> for ImageDetail {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ImageDetail {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -1912,15 +1461,7 @@ impl ::std::str::FromStr for ImageDetail {
 }
 #[doc = "`ImageGenerationFailure`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum ImageGenerationFailure {
@@ -1929,24 +1470,13 @@ pub enum ImageGenerationFailure {
     UsageLimitExceeded {
         #[serde(rename = "limitId")]
         limit_id: ::std::string::String,
-        #[serde(
-            rename = "resetsAt",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "resetsAt", skip_serializing_if = "::std::option::Option::is_none")]
         resets_at: ::std::option::Option<i64>,
     },
 }
 #[doc = "`ImageGenerationInputImage`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct ImageGenerationInputImage {
     pub path: LegacyAppPathString,
@@ -1965,8 +1495,7 @@ pub struct InitializeCapabilities {
     )]
     pub explicit_gateway_oauth: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub extensions:
-        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub extensions: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(
         rename = "mcpServerOpenaiFormElicitation",
         default,
@@ -1974,10 +1503,7 @@ pub struct InitializeCapabilities {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_server_openai_form_elicitation: ::std::option::Option<bool>,
-    #[serde(
-        rename = "optOutNotificationMethods",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "optOutNotificationMethods", skip_serializing_if = "::std::option::Option::is_none")]
     pub opt_out_notification_methods: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "requestAttestation", default)]
     pub request_attestation: bool,
@@ -1999,15 +1525,7 @@ pub struct InitializeParams {
 }
 #[doc = "`InitializeResponse`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct InitializeResponse {
     #[serde(rename = "codexHome")]
@@ -2024,10 +1542,7 @@ pub struct InitializeResponse {
 pub struct ItemCompletedNotification {
     #[serde(rename = "completedAtMs")]
     pub completed_at_ms: i64,
-    #[serde(
-        rename = "contentTokenCount",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "contentTokenCount", skip_serializing_if = "::std::option::Option::is_none")]
     pub content_token_count: ::std::option::Option<u64>,
     pub item: ThreadItem,
     #[serde(rename = "threadId")]
@@ -2090,16 +1605,7 @@ impl ::std::str::FromStr for LegacyAppPathString {
 }
 #[doc = "`McpAppDisplayMode`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum McpAppDisplayMode {
     #[serde(rename = "inline")]
@@ -2115,9 +1621,7 @@ impl ::std::convert::TryFrom<&str> for McpAppDisplayMode {
 }
 impl ::std::convert::TryFrom<::std::string::String> for McpAppDisplayMode {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2141,15 +1645,7 @@ impl ::std::str::FromStr for McpAppDisplayMode {
 }
 #[doc = "`McpAppUi`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct McpAppUi {
     #[serde(rename = "preferredModelDisplayMode")]
@@ -2159,51 +1655,23 @@ pub struct McpAppUi {
 }
 #[doc = "`McpToolCallAppContext`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct McpToolCallAppContext {
-    #[serde(
-        rename = "actionName",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "actionName", skip_serializing_if = "::std::option::Option::is_none")]
     pub action_name: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "appName",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "appName", skip_serializing_if = "::std::option::Option::is_none")]
     pub app_name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "connectorId")]
     pub connector_id: ::std::string::String,
-    #[serde(
-        rename = "linkId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "linkId", skip_serializing_if = "::std::option::Option::is_none")]
     pub link_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "resourceUri",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "resourceUri", skip_serializing_if = "::std::option::Option::is_none")]
     pub resource_uri: ::std::option::Option<::std::string::String>,
 }
 #[doc = "`McpToolCallError`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct McpToolCallError {
     pub message: ::std::string::String,
@@ -2229,16 +1697,7 @@ pub struct McpToolCallResult {
 }
 #[doc = "`McpToolCallStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum McpToolCallStatus {
     #[serde(rename = "inProgress")]
@@ -2256,9 +1715,7 @@ impl ::std::convert::TryFrom<&str> for McpToolCallStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for McpToolCallStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2284,15 +1741,7 @@ impl ::std::str::FromStr for McpToolCallStatus {
 }
 #[doc = "`MemoryCitation`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct MemoryCitation {
     pub entries: ::std::vec::Vec<MemoryCitationEntry>,
@@ -2301,15 +1750,7 @@ pub struct MemoryCitation {
 }
 #[doc = "`MemoryCitationEntry`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct MemoryCitationEntry {
     #[serde(rename = "lineEnd")]
@@ -2321,15 +1762,7 @@ pub struct MemoryCitationEntry {
 }
 #[doc = "`MessageFileEnvironment`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct MessageFileEnvironment {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -2341,16 +1774,7 @@ pub struct MessageFileEnvironment {
 }
 #[doc = "`MessagePhase`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum MessagePhase {
     #[serde(rename = "commentary")]
@@ -2368,9 +1792,7 @@ impl ::std::convert::TryFrom<&str> for MessagePhase {
 }
 impl ::std::convert::TryFrom<::std::string::String> for MessagePhase {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2408,51 +1830,25 @@ impl ::std::str::FromStr for MessagePhase {
     PartialOrd,
 )]
 pub struct MisalignmentErrorDetails {
-    #[serde(
-        rename = "detailedExplanation",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "detailedExplanation", skip_serializing_if = "::std::option::Option::is_none")]
     pub detailed_explanation: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "errorType",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "errorType", skip_serializing_if = "::std::option::Option::is_none")]
     pub error_type: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "reviewTarget",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "reviewTarget", skip_serializing_if = "::std::option::Option::is_none")]
     pub review_target: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub steer: ::std::option::Option<MisalignmentSteer>,
 }
 #[doc = "`MisalignmentSteer`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct MisalignmentSteer {
     pub message: ::std::string::String,
 }
 #[doc = "`ModeKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ModeKind {
     #[serde(rename = "plan")]
@@ -2468,9 +1864,7 @@ impl ::std::convert::TryFrom<&str> for ModeKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ModeKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2494,16 +1888,7 @@ impl ::std::str::FromStr for ModeKind {
 }
 #[doc = "`NetworkAccess`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum NetworkAccess {
     #[serde(rename = "restricted")]
@@ -2519,9 +1904,7 @@ impl ::std::convert::TryFrom<&str> for NetworkAccess {
 }
 impl ::std::convert::TryFrom<::std::string::String> for NetworkAccess {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2545,15 +1928,7 @@ impl ::std::str::FromStr for NetworkAccess {
 }
 #[doc = "`NetworkApprovalContext`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct NetworkApprovalContext {
     pub host: ::std::string::String,
@@ -2561,16 +1936,7 @@ pub struct NetworkApprovalContext {
 }
 #[doc = "`NetworkApprovalProtocol`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum NetworkApprovalProtocol {
     #[serde(rename = "http")]
@@ -2590,9 +1956,7 @@ impl ::std::convert::TryFrom<&str> for NetworkApprovalProtocol {
 }
 impl ::std::convert::TryFrom<::std::string::String> for NetworkApprovalProtocol {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2620,15 +1984,7 @@ impl ::std::str::FromStr for NetworkApprovalProtocol {
 }
 #[doc = "`NetworkPolicyAmendment`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct NetworkPolicyAmendment {
     pub action: NetworkPolicyRuleAction,
@@ -2636,16 +1992,7 @@ pub struct NetworkPolicyAmendment {
 }
 #[doc = "`NetworkPolicyRuleAction`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum NetworkPolicyRuleAction {
     #[serde(rename = "allow")]
@@ -2661,9 +2008,7 @@ impl ::std::convert::TryFrom<&str> for NetworkPolicyRuleAction {
 }
 impl ::std::convert::TryFrom<::std::string::String> for NetworkPolicyRuleAction {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2687,16 +2032,7 @@ impl ::std::str::FromStr for NetworkPolicyRuleAction {
 }
 #[doc = "`NonSteerableTurnKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum NonSteerableTurnKind {
     #[serde(rename = "review")]
@@ -2712,9 +2048,7 @@ impl ::std::convert::TryFrom<&str> for NonSteerableTurnKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for NonSteerableTurnKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2738,16 +2072,7 @@ impl ::std::str::FromStr for NonSteerableTurnKind {
 }
 #[doc = "`PatchApplyStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum PatchApplyStatus {
     #[serde(rename = "inProgress")]
@@ -2767,9 +2092,7 @@ impl ::std::convert::TryFrom<&str> for PatchApplyStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for PatchApplyStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2797,15 +2120,7 @@ impl ::std::str::FromStr for PatchApplyStatus {
 }
 #[doc = "`PatchChangeKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum PatchChangeKind {
@@ -2824,16 +2139,7 @@ pub enum PatchChangeKind {
 }
 #[doc = "`Personality`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum Personality {
     #[serde(rename = "none")]
@@ -2851,9 +2157,7 @@ impl ::std::convert::TryFrom<&str> for Personality {
 }
 impl ::std::convert::TryFrom<::std::string::String> for Personality {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -2879,16 +2183,7 @@ impl ::std::str::FromStr for Personality {
 }
 #[doc = "`PlanType`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum PlanType {
     #[serde(rename = "free")]
@@ -2946,9 +2241,7 @@ impl ::std::convert::TryFrom<&str> for PlanType {
 }
 impl ::std::convert::TryFrom<::std::string::String> for PlanType {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3046,9 +2339,7 @@ impl ::std::convert::TryFrom<&str> for ReasoningEffort {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ReasoningEffort {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
@@ -3068,24 +2359,14 @@ impl<'de> ::serde::Deserialize<'de> for ReasoningEffort {
     where
         D: ::serde::Deserializer<'de>,
     {
-        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-            .map_err(|e: self::error::ConversionError| {
-                <D::Error as ::serde::de::Error>::custom(e.to_string())
-            })
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?).map_err(
+            |e: self::error::ConversionError| <D::Error as ::serde::de::Error>::custom(e.to_string()),
+        )
     }
 }
 #[doc = "`ReasoningSummary`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ReasoningSummary {
     #[serde(rename = "auto")]
@@ -3105,9 +2386,7 @@ impl ::std::convert::TryFrom<&str> for ReasoningSummary {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ReasoningSummary {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3148,10 +2427,7 @@ impl ::std::str::FromStr for ReasoningSummary {
     PartialOrd,
 )]
 pub struct ResponseStreamConnectionFailedCodexErrorInfoResponseStreamConnectionFailed {
-    #[serde(
-        rename = "httpStatusCode",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "httpStatusCode", skip_serializing_if = "::std::option::Option::is_none")]
     pub http_status_code: ::std::option::Option<u16>,
 }
 #[doc = "`ResponseStreamDisconnectedCodexErrorInfoResponseStreamDisconnected`"]
@@ -3169,10 +2445,7 @@ pub struct ResponseStreamConnectionFailedCodexErrorInfoResponseStreamConnectionF
     PartialOrd,
 )]
 pub struct ResponseStreamDisconnectedCodexErrorInfoResponseStreamDisconnected {
-    #[serde(
-        rename = "httpStatusCode",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "httpStatusCode", skip_serializing_if = "::std::option::Option::is_none")]
     pub http_status_code: ::std::option::Option<u16>,
 }
 #[doc = "`ResponseTooManyFailedAttemptsCodexErrorInfoResponseTooManyFailedAttempts`"]
@@ -3190,24 +2463,12 @@ pub struct ResponseStreamDisconnectedCodexErrorInfoResponseStreamDisconnected {
     PartialOrd,
 )]
 pub struct ResponseTooManyFailedAttemptsCodexErrorInfoResponseTooManyFailedAttempts {
-    #[serde(
-        rename = "httpStatusCode",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "httpStatusCode", skip_serializing_if = "::std::option::Option::is_none")]
     pub http_status_code: ::std::option::Option<u16>,
 }
 #[doc = "`SandboxMode`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum SandboxMode {
     #[serde(rename = "read-only")]
@@ -3225,9 +2486,7 @@ impl ::std::convert::TryFrom<&str> for SandboxMode {
 }
 impl ::std::convert::TryFrom<::std::string::String> for SandboxMode {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3253,15 +2512,7 @@ impl ::std::str::FromStr for SandboxMode {
 }
 #[doc = "`SandboxPolicy`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum SandboxPolicy {
@@ -3292,25 +2543,13 @@ pub enum SandboxPolicy {
         exclude_tmpdir_env_var: bool,
         #[serde(rename = "networkAccess", default)]
         network_access: bool,
-        #[serde(
-            rename = "writableRoots",
-            default,
-            skip_serializing_if = "::std::vec::Vec::is_empty"
-        )]
+        #[serde(rename = "writableRoots", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         writable_roots: ::std::vec::Vec<AbsolutePathBuf>,
     },
 }
 #[doc = "`SessionSource`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum SessionSource {
     #[serde(rename = "cli")]
@@ -3335,15 +2574,7 @@ impl ::std::convert::From<SubAgentSource> for SessionSource {
 }
 #[doc = "`Settings`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct Settings {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -3354,16 +2585,7 @@ pub struct Settings {
 }
 #[doc = "`SubAgentActivityKind`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum SubAgentActivityKind {
     #[serde(rename = "started")]
@@ -3383,9 +2605,7 @@ impl ::std::convert::TryFrom<&str> for SubAgentActivityKind {
 }
 impl ::std::convert::TryFrom<::std::string::String> for SubAgentActivityKind {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3413,15 +2633,7 @@ impl ::std::str::FromStr for SubAgentActivityKind {
 }
 #[doc = "`SubAgentSource`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum SubAgentSource {
     #[serde(rename = "review")]
@@ -3446,15 +2658,7 @@ pub enum SubAgentSource {
 }
 #[doc = "`TextElement`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct TextElement {
     #[serde(rename = "byteRange")]
@@ -3465,15 +2669,9 @@ pub struct TextElement {
 #[doc = "`Thread`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct Thread {
-    #[serde(
-        rename = "agentNickname",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "agentNickname", skip_serializing_if = "::std::option::Option::is_none")]
     pub agent_nickname: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "agentRole",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "agentRole", skip_serializing_if = "::std::option::Option::is_none")]
     pub agent_role: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cliVersion")]
     pub cli_version: ::std::string::String,
@@ -3481,15 +2679,9 @@ pub struct Thread {
     pub created_at: i64,
     pub cwd: AbsolutePathBuf,
     pub ephemeral: bool,
-    #[serde(
-        rename = "forkedFromId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "forkedFromId", skip_serializing_if = "::std::option::Option::is_none")]
     pub forked_from_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "gitInfo",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "gitInfo", skip_serializing_if = "::std::option::Option::is_none")]
     pub git_info: ::std::option::Option<GitInfo>,
     #[serde(rename = "historyMode", default = "defaults::thread_history_mode")]
     pub history_mode: ThreadHistoryMode,
@@ -3502,44 +2694,26 @@ pub struct Thread {
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub originator: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "parentThreadId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "parentThreadId", skip_serializing_if = "::std::option::Option::is_none")]
     pub parent_thread_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,
     pub preview: ::std::string::String,
-    #[serde(
-        rename = "projectId",
-        deserialize_with = "::std::option::Option::deserialize"
-    )]
+    #[serde(rename = "projectId", deserialize_with = "::std::option::Option::deserialize")]
     pub project_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "reasoningEffort",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "reasoningEffort", skip_serializing_if = "::std::option::Option::is_none")]
     pub reasoning_effort: ::std::option::Option<ReasoningEffort>,
-    #[serde(
-        rename = "recencyAt",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "recencyAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub recency_at: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub section: ::std::option::Option<ThreadSection>,
-    #[serde(
-        rename = "sectionEnteredAt",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "sectionEnteredAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub section_entered_at: ::std::option::Option<i64>,
     #[serde(rename = "sessionId")]
     pub session_id: ::std::string::String,
     pub source: SessionSource,
     pub status: ThreadStatus,
-    #[serde(
-        rename = "threadSource",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "threadSource", skip_serializing_if = "::std::option::Option::is_none")]
     pub thread_source: ::std::option::Option<ThreadSource>,
     pub turns: ::std::vec::Vec<Turn>,
     #[serde(rename = "updatedAt")]
@@ -3547,16 +2721,7 @@ pub struct Thread {
 }
 #[doc = "`ThreadActiveFlag`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ThreadActiveFlag {
     #[serde(rename = "waitingOnApproval")]
@@ -3572,9 +2737,7 @@ impl ::std::convert::TryFrom<&str> for ThreadActiveFlag {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ThreadActiveFlag {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3598,16 +2761,7 @@ impl ::std::str::FromStr for ThreadActiveFlag {
 }
 #[doc = "`ThreadHistoryMode`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ThreadHistoryMode {
     #[serde(rename = "legacy")]
@@ -3623,9 +2777,7 @@ impl ::std::convert::TryFrom<&str> for ThreadHistoryMode {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ThreadHistoryMode {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -3696,35 +2848,23 @@ pub enum ThreadItem {
     #[doc = "UserMessageThreadItem"]
     #[serde(rename = "userMessage")]
     UserMessage {
-        #[serde(
-            rename = "clientId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "clientId", skip_serializing_if = "::std::option::Option::is_none")]
         client_id: ::std::option::Option<::std::string::String>,
         content: ::std::vec::Vec<UserInput>,
         id: ::std::string::String,
     },
     #[doc = "HookPromptThreadItem"]
     #[serde(rename = "hookPrompt")]
-    HookPrompt {
-        fragments: ::std::vec::Vec<HookPromptFragment>,
-        id: ::std::string::String,
-    },
+    HookPrompt { fragments: ::std::vec::Vec<HookPromptFragment>, id: ::std::string::String },
     #[doc = "AgentMessageThreadItem"]
     #[serde(rename = "agentMessage")]
     AgentMessage {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         delivery: ::std::option::Option<AgentMessageDelivery>,
-        #[serde(
-            rename = "fileEnvironment",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "fileEnvironment", skip_serializing_if = "::std::option::Option::is_none")]
         file_environment: ::std::option::Option<MessageFileEnvironment>,
         id: ::std::string::String,
-        #[serde(
-            rename = "memoryCitation",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "memoryCitation", skip_serializing_if = "::std::option::Option::is_none")]
         memory_citation: ::std::option::Option<MemoryCitation>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         moderation: ::std::option::Option<AgentMessageModeration>,
@@ -3754,10 +2894,7 @@ pub enum ThreadItem {
     },
     #[doc = "PlanThreadItem"]
     #[serde(rename = "plan")]
-    Plan {
-        id: ::std::string::String,
-        text: ::std::string::String,
-    },
+    Plan { id: ::std::string::String, text: ::std::string::String },
     #[doc = "ReasoningThreadItem"]
     #[serde(rename = "reasoning")]
     Reasoning {
@@ -3770,40 +2907,22 @@ pub enum ThreadItem {
     #[doc = "CommandExecutionThreadItem"]
     #[serde(rename = "commandExecution")]
     CommandExecution {
-        #[serde(
-            rename = "aggregatedOutput",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "aggregatedOutput", skip_serializing_if = "::std::option::Option::is_none")]
         aggregated_output: ::std::option::Option<::std::string::String>,
         command: ::std::string::String,
         #[serde(rename = "commandActions")]
         command_actions: ::std::vec::Vec<CommandAction>,
         cwd: LegacyAppPathString,
-        #[serde(
-            rename = "durationMs",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "durationMs", skip_serializing_if = "::std::option::Option::is_none")]
         duration_ms: ::std::option::Option<i64>,
-        #[serde(
-            rename = "exitCode",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "exitCode", skip_serializing_if = "::std::option::Option::is_none")]
         exit_code: ::std::option::Option<i32>,
         id: ::std::string::String,
-        #[serde(
-            rename = "pluginId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "pluginId", skip_serializing_if = "::std::option::Option::is_none")]
         plugin_id: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "processId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "processId", skip_serializing_if = "::std::option::Option::is_none")]
         process_id: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "scriptPath",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "scriptPath", skip_serializing_if = "::std::option::Option::is_none")]
         script_path: ::std::option::Option<::std::string::String>,
         #[serde(default = "defaults::thread_item_command_execution_source")]
         source: CommandExecutionSource,
@@ -3819,44 +2938,23 @@ pub enum ThreadItem {
     #[doc = "McpToolCallThreadItem"]
     #[serde(rename = "mcpToolCall")]
     McpToolCall {
-        #[serde(
-            rename = "appContext",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "appContext", skip_serializing_if = "::std::option::Option::is_none")]
         app_context: ::std::option::Option<McpToolCallAppContext>,
         arguments: ::serde_json::Value,
-        #[serde(
-            rename = "durationMs",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "durationMs", skip_serializing_if = "::std::option::Option::is_none")]
         duration_ms: ::std::option::Option<i64>,
-        #[serde(
-            rename = "environmentId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
         environment_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         error: ::std::option::Option<McpToolCallError>,
         id: ::std::string::String,
-        #[serde(
-            rename = "mcpAppResourceUri",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "mcpAppResourceUri", skip_serializing_if = "::std::option::Option::is_none")]
         mcp_app_resource_uri: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "mcpAppUi",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "mcpAppUi", skip_serializing_if = "::std::option::Option::is_none")]
         mcp_app_ui: ::std::option::Option<McpAppUi>,
-        #[serde(
-            rename = "pluginId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "pluginId", skip_serializing_if = "::std::option::Option::is_none")]
         plugin_id: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "readOnlyHint",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "readOnlyHint", skip_serializing_if = "::std::option::Option::is_none")]
         read_only_hint: ::std::option::Option<bool>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         result: ::std::option::Option<McpToolCallResult>,
@@ -3868,15 +2966,9 @@ pub enum ThreadItem {
     #[serde(rename = "dynamicToolCall")]
     DynamicToolCall {
         arguments: ::serde_json::Value,
-        #[serde(
-            rename = "contentItems",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "contentItems", skip_serializing_if = "::std::option::Option::is_none")]
         content_items: ::std::option::Option<::std::vec::Vec<DynamicToolCallOutputContentItem>>,
-        #[serde(
-            rename = "durationMs",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "durationMs", skip_serializing_if = "::std::option::Option::is_none")]
         duration_ms: ::std::option::Option<i64>,
         id: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -3896,10 +2988,7 @@ pub enum ThreadItem {
         model: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         prompt: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "reasoningEffort",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "reasoningEffort", skip_serializing_if = "::std::option::Option::is_none")]
         reasoning_effort: ::std::option::Option<ReasoningEffort>,
         #[serde(rename = "receiverThreadIds")]
         receiver_thread_ids: ::std::vec::Vec<::std::string::String>,
@@ -3919,10 +3008,7 @@ pub enum ThreadItem {
         kind: SubAgentActivityKind,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         model: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "reasoningEffort",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "reasoningEffort", skip_serializing_if = "::std::option::Option::is_none")]
         reasoning_effort: ::std::option::Option<ReasoningEffort>,
     },
     #[doc = "WebSearchThreadItem"]
@@ -3937,10 +3023,7 @@ pub enum ThreadItem {
     },
     #[doc = "ImageViewThreadItem"]
     #[serde(rename = "imageView")]
-    ImageView {
-        id: ::std::string::String,
-        path: LegacyAppPathString,
-    },
+    ImageView { id: ::std::string::String, path: LegacyAppPathString },
     #[doc = "SleepThreadItem"]
     #[serde(rename = "sleep")]
     Sleep {
@@ -3953,53 +3036,27 @@ pub enum ThreadItem {
     ImageGeneration {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         failure: ::std::option::Option<ImageGenerationFailure>,
-        #[serde(
-            rename = "generationId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "generationId", skip_serializing_if = "::std::option::Option::is_none")]
         generation_id: ::std::option::Option<::std::string::String>,
         id: ::std::string::String,
-        #[serde(
-            rename = "imageMetadata",
-            default,
-            skip_serializing_if = "::serde_json::Map::is_empty"
-        )]
+        #[serde(rename = "imageMetadata", default, skip_serializing_if = "::serde_json::Map::is_empty")]
         image_metadata: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
-        #[serde(
-            rename = "inputImages",
-            default,
-            skip_serializing_if = "::std::vec::Vec::is_empty"
-        )]
+        #[serde(rename = "inputImages", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         input_images: ::std::vec::Vec<ImageGenerationInputImage>,
-        #[serde(
-            rename = "revisedPrompt",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "revisedPrompt", skip_serializing_if = "::std::option::Option::is_none")]
         revised_prompt: ::std::option::Option<::std::string::String>,
-        #[serde(
-            rename = "savedPath",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "savedPath", skip_serializing_if = "::std::option::Option::is_none")]
         saved_path: ::std::option::Option<AbsolutePathBuf>,
         status: ::std::string::String,
-        #[serde(
-            rename = "transparentBackground",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
+        #[serde(rename = "transparentBackground", skip_serializing_if = "::std::option::Option::is_none")]
         transparent_background: ::std::option::Option<bool>,
     },
     #[doc = "EnteredReviewModeThreadItem"]
     #[serde(rename = "enteredReviewMode")]
-    EnteredReviewMode {
-        id: ::std::string::String,
-        review: ::std::string::String,
-    },
+    EnteredReviewMode { id: ::std::string::String, review: ::std::string::String },
     #[doc = "ExitedReviewModeThreadItem"]
     #[serde(rename = "exitedReviewMode")]
-    ExitedReviewMode {
-        id: ::std::string::String,
-        review: ::std::string::String,
-    },
+    ExitedReviewMode { id: ::std::string::String, review: ::std::string::String },
     #[doc = "ContextCompactionThreadItem"]
     #[serde(rename = "contextCompaction")]
     ContextCompaction { id: ::std::string::String },
@@ -4007,30 +3064,17 @@ pub enum ThreadItem {
 #[doc = "`ThreadResumeParams`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, PartialEq)]
 pub struct ThreadResumeParams {
-    #[serde(
-        rename = "approvalPolicy",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalPolicy", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_policy: ::std::option::Option<AskForApproval>,
-    #[serde(
-        rename = "approvalsReviewer",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalsReviewer", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvals_reviewer: ::std::option::Option<ApprovalsReviewer>,
-    #[serde(
-        rename = "baseInstructions",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "baseInstructions", skip_serializing_if = "::std::option::Option::is_none")]
     pub base_instructions: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub config:
-        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub config: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cwd: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "developerInstructions",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "developerInstructions", skip_serializing_if = "::std::option::Option::is_none")]
     pub developer_instructions: ::std::option::Option<::std::string::String>,
     #[serde(
         rename = "excludeTurns",
@@ -4041,19 +3085,13 @@ pub struct ThreadResumeParams {
     pub exclude_turns: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "modelProvider",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "modelProvider", skip_serializing_if = "::std::option::Option::is_none")]
     pub model_provider: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub personality: ::std::option::Option<Personality>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub sandbox: ::std::option::Option<SandboxMode>,
-    #[serde(
-        rename = "serviceTier",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTier", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier: ::std::option::Option<::std::string::String>,
     #[serde(rename = "threadId")]
     pub thread_id: ::std::string::String,
@@ -4065,66 +3103,32 @@ pub struct ThreadResumeResponse {
     pub approval_policy: AskForApproval,
     #[serde(rename = "approvalsReviewer")]
     pub approvals_reviewer: ApprovalsReviewer,
-    #[serde(
-        rename = "collaborationMode",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "collaborationMode", skip_serializing_if = "::std::option::Option::is_none")]
     pub collaboration_mode: ::std::option::Option<CollaborationMode>,
     pub cwd: AbsolutePathBuf,
-    #[serde(
-        rename = "disabledPluginIds",
-        default,
-        skip_serializing_if = "::std::vec::Vec::is_empty"
-    )]
+    #[serde(rename = "disabledPluginIds", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub disabled_plugin_ids: ::std::vec::Vec<::std::string::String>,
-    #[serde(
-        rename = "instructionSources",
-        default,
-        skip_serializing_if = "::std::vec::Vec::is_empty"
-    )]
+    #[serde(rename = "instructionSources", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub instruction_sources: ::std::vec::Vec<LegacyAppPathString>,
-    #[serde(
-        rename = "itemsBackwardsCursor",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "itemsBackwardsCursor", skip_serializing_if = "::std::option::Option::is_none")]
     pub items_backwards_cursor: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "itemsRevision",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "itemsRevision", skip_serializing_if = "::std::option::Option::is_none")]
     pub items_revision: ::std::option::Option<::std::string::String>,
     pub model: ::std::string::String,
     #[serde(rename = "modelProvider")]
     pub model_provider: ::std::string::String,
-    #[serde(
-        rename = "reasoningEffort",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "reasoningEffort", skip_serializing_if = "::std::option::Option::is_none")]
     pub reasoning_effort: ::std::option::Option<ReasoningEffort>,
     pub sandbox: SandboxPolicy,
-    #[serde(
-        rename = "serviceTier",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTier", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier: ::std::option::Option<::std::string::String>,
     pub thread: Thread,
-    #[serde(
-        rename = "turnsBackwardsCursor",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "turnsBackwardsCursor", skip_serializing_if = "::std::option::Option::is_none")]
     pub turns_backwards_cursor: ::std::option::Option<::std::string::String>,
 }
 #[doc = "`ThreadSection`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct ThreadSection {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4196,63 +3200,35 @@ impl ::std::str::FromStr for ThreadSource {
 #[doc = "`ThreadStartParams`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default, Eq, PartialEq)]
 pub struct ThreadStartParams {
-    #[serde(
-        rename = "approvalPolicy",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalPolicy", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_policy: ::std::option::Option<AskForApproval>,
-    #[serde(
-        rename = "approvalsReviewer",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalsReviewer", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvals_reviewer: ::std::option::Option<ApprovalsReviewer>,
-    #[serde(
-        rename = "baseInstructions",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "baseInstructions", skip_serializing_if = "::std::option::Option::is_none")]
     pub base_instructions: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub config:
-        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub config: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cwd: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "developerInstructions",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "developerInstructions", skip_serializing_if = "::std::option::Option::is_none")]
     pub developer_instructions: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ephemeral: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "modelProvider",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "modelProvider", skip_serializing_if = "::std::option::Option::is_none")]
     pub model_provider: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub personality: ::std::option::Option<Personality>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub sandbox: ::std::option::Option<SandboxMode>,
-    #[serde(
-        rename = "serviceName",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceName", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_name: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "serviceTier",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTier", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "sessionStartSource",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "sessionStartSource", skip_serializing_if = "::std::option::Option::is_none")]
     pub session_start_source: ::std::option::Option<ThreadStartSource>,
-    #[serde(
-        rename = "threadSource",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "threadSource", skip_serializing_if = "::std::option::Option::is_none")]
     pub thread_source: ::std::option::Option<ThreadSource>,
 }
 #[doc = "`ThreadStartResponse`"]
@@ -4263,46 +3239,23 @@ pub struct ThreadStartResponse {
     #[serde(rename = "approvalsReviewer")]
     pub approvals_reviewer: ApprovalsReviewer,
     pub cwd: AbsolutePathBuf,
-    #[serde(
-        rename = "disabledPluginIds",
-        default,
-        skip_serializing_if = "::std::vec::Vec::is_empty"
-    )]
+    #[serde(rename = "disabledPluginIds", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub disabled_plugin_ids: ::std::vec::Vec<::std::string::String>,
-    #[serde(
-        rename = "instructionSources",
-        default,
-        skip_serializing_if = "::std::vec::Vec::is_empty"
-    )]
+    #[serde(rename = "instructionSources", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub instruction_sources: ::std::vec::Vec<LegacyAppPathString>,
     pub model: ::std::string::String,
     #[serde(rename = "modelProvider")]
     pub model_provider: ::std::string::String,
-    #[serde(
-        rename = "reasoningEffort",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "reasoningEffort", skip_serializing_if = "::std::option::Option::is_none")]
     pub reasoning_effort: ::std::option::Option<ReasoningEffort>,
     pub sandbox: SandboxPolicy,
-    #[serde(
-        rename = "serviceTier",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTier", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier: ::std::option::Option<::std::string::String>,
     pub thread: Thread,
 }
 #[doc = "`ThreadStartSource`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum ThreadStartSource {
     #[serde(rename = "startup")]
@@ -4318,9 +3271,7 @@ impl ::std::convert::TryFrom<&str> for ThreadStartSource {
 }
 impl ::std::convert::TryFrom<::std::string::String> for ThreadStartSource {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -4344,15 +3295,7 @@ impl ::std::str::FromStr for ThreadStartSource {
 }
 #[doc = "`ThreadStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type", content = "activeFlags")]
 pub enum ThreadStatus {
@@ -4376,16 +3319,7 @@ impl ::std::convert::From<::std::vec::Vec<ThreadActiveFlag>> for ThreadStatus {
 }
 #[doc = "`TrustedContacts`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum TrustedContacts {
     #[serde(rename = "check")]
@@ -4401,9 +3335,7 @@ impl ::std::convert::TryFrom<&str> for TrustedContacts {
 }
 impl ::std::convert::TryFrom<::std::string::String> for TrustedContacts {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -4428,20 +3360,11 @@ impl ::std::str::FromStr for TrustedContacts {
 #[doc = "`Turn`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct Turn {
-    #[serde(
-        rename = "clientTurnId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "clientTurnId", skip_serializing_if = "::std::option::Option::is_none")]
     pub client_turn_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "completedAt",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "completedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub completed_at: ::std::option::Option<i64>,
-    #[serde(
-        rename = "durationMs",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "durationMs", skip_serializing_if = "::std::option::Option::is_none")]
     pub duration_ms: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<TurnError>,
@@ -4449,15 +3372,9 @@ pub struct Turn {
     pub items: ::std::vec::Vec<ThreadItem>,
     #[serde(rename = "itemsView", default = "defaults::turn_items_view")]
     pub items_view: TurnItemsView,
-    #[serde(
-        rename = "rootTurnId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "rootTurnId", skip_serializing_if = "::std::option::Option::is_none")]
     pub root_turn_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "startedAt",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub started_at: ::std::option::Option<i64>,
     pub status: TurnStatus,
 }
@@ -4471,15 +3388,9 @@ pub struct TurnCompletedNotification {
 #[doc = "`TurnError`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, PartialEq)]
 pub struct TurnError {
-    #[serde(
-        rename = "additionalDetails",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "additionalDetails", skip_serializing_if = "::std::option::Option::is_none")]
     pub additional_details: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "codexErrorInfo",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "codexErrorInfo", skip_serializing_if = "::std::option::Option::is_none")]
     pub codex_error_info: ::std::option::Option<CodexErrorInfo>,
     pub message: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4487,15 +3398,7 @@ pub struct TurnError {
 }
 #[doc = "`TurnInterruptParams`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct TurnInterruptParams {
     #[serde(rename = "threadId")]
@@ -4505,16 +3408,7 @@ pub struct TurnInterruptParams {
 }
 #[doc = "`TurnItemsView`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum TurnItemsView {
     #[serde(rename = "notLoaded")]
@@ -4532,9 +3426,7 @@ impl ::std::convert::TryFrom<&str> for TurnItemsView {
 }
 impl ::std::convert::TryFrom<::std::string::String> for TurnItemsView {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -4561,27 +3453,15 @@ impl ::std::str::FromStr for TurnItemsView {
 #[doc = "`TurnStartParams`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, PartialEq)]
 pub struct TurnStartParams {
-    #[serde(
-        rename = "approvalPolicy",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalPolicy", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_policy: ::std::option::Option<AskForApproval>,
-    #[serde(
-        rename = "approvalsReviewer",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "approvalsReviewer", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvals_reviewer: ::std::option::Option<ApprovalsReviewer>,
-    #[serde(
-        rename = "clientUserMessageId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "clientUserMessageId", skip_serializing_if = "::std::option::Option::is_none")]
     pub client_user_message_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cwd: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "disabledPluginIds",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "disabledPluginIds", skip_serializing_if = "::std::option::Option::is_none")]
     pub disabled_plugin_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub effort: ::std::option::Option<ReasoningEffort>,
@@ -4595,46 +3475,25 @@ pub struct TurnStartParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub output_schema: ::std::option::Option<::serde_json::Value>,
-    #[serde(
-        rename = "parentTurnId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "parentTurnId", skip_serializing_if = "::std::option::Option::is_none")]
     pub parent_turn_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub personality: ::std::option::Option<Personality>,
-    #[serde(
-        rename = "rootTurnId",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "rootTurnId", skip_serializing_if = "::std::option::Option::is_none")]
     pub root_turn_id: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "sandboxPolicy",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "sandboxPolicy", skip_serializing_if = "::std::option::Option::is_none")]
     pub sandbox_policy: ::std::option::Option<SandboxPolicy>,
-    #[serde(
-        rename = "serviceTier",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTier", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier: ::std::option::Option<::std::string::String>,
-    #[serde(
-        rename = "serviceTierForTurn",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "serviceTierForTurn", skip_serializing_if = "::std::option::Option::is_none")]
     pub service_tier_for_turn: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub summary: ::std::option::Option<ReasoningSummary>,
     #[serde(rename = "threadId")]
     pub thread_id: ::std::string::String,
-    #[serde(
-        rename = "toolOutput",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "toolOutput", skip_serializing_if = "::std::option::Option::is_none")]
     pub tool_output: ::std::option::Option<TurnToolOutput>,
-    #[serde(
-        rename = "turnTrigger",
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
+    #[serde(rename = "turnTrigger", skip_serializing_if = "::std::option::Option::is_none")]
     pub turn_trigger: ::std::option::Option<::std::string::String>,
 }
 #[doc = "`TurnStartResponse`"]
@@ -4651,16 +3510,7 @@ pub struct TurnStartedNotification {
 }
 #[doc = "`TurnStatus`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub enum TurnStatus {
     #[serde(rename = "completed")]
@@ -4680,9 +3530,7 @@ impl ::std::convert::TryFrom<&str> for TurnStatus {
 }
 impl ::std::convert::TryFrom<::std::string::String> for TurnStatus {
     type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+    fn try_from(value: ::std::string::String) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
@@ -4710,15 +3558,7 @@ impl ::std::str::FromStr for TurnStatus {
 }
 #[doc = "`TurnToolOutput`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 pub struct TurnToolOutput {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4736,15 +3576,7 @@ pub struct TurnToolOutput {
 }
 #[doc = "`UserInput`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum UserInput {
@@ -4776,28 +3608,14 @@ pub enum UserInput {
     LocalAudio { path: ::std::string::String },
     #[doc = "SkillUserInput"]
     #[serde(rename = "skill")]
-    Skill {
-        name: ::std::string::String,
-        path: ::std::string::String,
-    },
+    Skill { name: ::std::string::String, path: ::std::string::String },
     #[doc = "MentionUserInput"]
     #[serde(rename = "mention")]
-    Mention {
-        name: ::std::string::String,
-        path: ::std::string::String,
-    },
+    Mention { name: ::std::string::String, path: ::std::string::String },
 }
 #[doc = "`WebSearchAction`"]
 #[derive(
-    :: serde :: Deserialize,
-    :: serde :: Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
+    :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
 #[serde(tag = "type")]
 pub enum WebSearchAction {
@@ -4829,8 +3647,7 @@ pub enum WebSearchAction {
 }
 #[doc = " Generation of default values for serde."]
 pub mod defaults {
-    pub(super) fn command_execution_request_approval_params_kind(
-    ) -> super::CommandExecutionApprovalKind {
+    pub(super) fn command_execution_request_approval_params_kind() -> super::CommandExecutionApprovalKind {
         super::CommandExecutionApprovalKind::Command
     }
     pub(super) fn sandbox_policy_external_sandbox_network_access() -> super::NetworkAccess {

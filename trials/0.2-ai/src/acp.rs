@@ -10,8 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone)]
 enum Pending {
     Initialize,
-    New { model: Option<String> },
-    SetModel { model: String },
+    New {
+        model: Option<String>,
+    },
+    SetModel {
+        model: String,
+    },
     Resume,
     /// Its reply is what ends the turn.
     Prompt,
@@ -141,10 +145,13 @@ impl Acp {
                     t::StopReason::EndTurn => (TurnOutcome::Completed, None),
                     t::StopReason::Cancelled => (TurnOutcome::Stopped, None),
                     t::StopReason::Refusal => (TurnOutcome::ModelRefused, None),
-                    other => (TurnOutcome::Failed, Some(Problem {
-                        kind: ProblemKind::Other,
-                        message: format!("the agent stopped early: {other:?}"),
-                    })),
+                    other => (
+                        TurnOutcome::Failed,
+                        Some(Problem {
+                            kind: ProblemKind::Other,
+                            message: format!("the agent stopped early: {other:?}"),
+                        }),
+                    ),
                 };
                 self.end_turn(outcome, problem)
             }
@@ -189,10 +196,13 @@ impl Acp {
 
     fn tool_status(&mut self, id: &str, status: Option<t::ToolCallStatus>, out: &mut Vec<Output>) {
         let status = match status {
-            Some(t::ToolCallStatus::Completed) => ToolStatus::Done,
             // ACP has one word for "it broke", "the person said no" and "it was stopped".
             Some(t::ToolCallStatus::Failed) if self.refused.contains(id) => ToolStatus::Refused,
-            Some(t::ToolCallStatus::Failed) if self.stopping => ToolStatus::Stopped,
+            // OpenCode calls a command it cut off "completed", so after a stop we trust neither word.
+            Some(t::ToolCallStatus::Completed | t::ToolCallStatus::Failed) if self.stopping => {
+                ToolStatus::Stopped
+            }
+            Some(t::ToolCallStatus::Completed) => ToolStatus::Done,
             Some(t::ToolCallStatus::Failed) => ToolStatus::Failed,
             _ => return,
         };
@@ -232,8 +242,13 @@ impl Acp {
             _ => {
                 let name = params["update"]["sessionUpdate"].as_str().unwrap_or("?");
                 const SKIPPED: &[&str] = &[
-                    "user_message_chunk", "available_commands_update", "usage_update", "plan",
-                    "current_mode_update", "config_option_update", "session_info_update",
+                    "user_message_chunk",
+                    "available_commands_update",
+                    "usage_update",
+                    "plan",
+                    "current_mode_update",
+                    "config_option_update",
+                    "session_info_update",
                 ];
                 if !SKIPPED.contains(&name) {
                     out.push(Output::Event(Event::Unknown { method: format!("session/update {name}") }));
@@ -257,7 +272,8 @@ impl Acp {
             .filter(|d| p.options.iter().any(|o| option_kinds(*d).contains(&o.kind)))
             .collect();
         let request = id.to_string();
-        self.approvals.insert(request.clone(), Approval { id: id.clone(), tool: tool.clone(), options: p.options });
+        self.approvals
+            .insert(request.clone(), Approval { id: id.clone(), tool: tool.clone(), options: p.options });
         out.push(Output::Event(Event::ApprovalRequested { request, tool, title, choices }));
         Ok(out)
     }
@@ -293,7 +309,10 @@ impl Adapter for Acp {
                 let params = t::PromptRequest::new(session, vec![text.as_str().into()]);
                 self.in_turn = true;
                 // ACP has no "turn started" message. Sending the prompt is the start.
-                vec![self.request("session/prompt", params, Pending::Prompt), Output::Event(Event::TurnStarted)]
+                vec![
+                    self.request("session/prompt", params, Pending::Prompt),
+                    Output::Event(Event::TurnStarted),
+                ]
             }
             Command::Answer { request, decision } => {
                 let approval = self.approvals.remove(request).ok_or("that request is no longer open")?;
@@ -323,8 +342,9 @@ impl Adapter for Acp {
                 }
                 self.stopping = true;
                 let params = json!({ "sessionId": self.session });
-                let mut out =
-                    vec![Output::Send(json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": params }))];
+                let mut out = vec![Output::Send(
+                    json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": params }),
+                )];
                 // The protocol requires us to answer every open request after a cancel.
                 for (request, a) in std::mem::take(&mut self.approvals) {
                     out.push(cancelled(&a.id));

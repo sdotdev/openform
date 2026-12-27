@@ -20,15 +20,23 @@ fn asked(e: &Event) -> bool {
 }
 
 pub fn text(events: &[Event]) -> String {
-    events.iter().filter_map(|e| if let Event::Text { delta } = e { Some(delta.as_str()) } else { None }).collect()
+    events
+        .iter()
+        .filter_map(|e| if let Event::Text { delta } = e { Some(delta.as_str()) } else { None })
+        .collect()
 }
 
 fn outcome(events: &[Event]) -> Option<TurnOutcome> {
-    events.iter().rev().find_map(|e| if let Event::TurnEnded { outcome, .. } = e { Some(*outcome) } else { None })
+    events
+        .iter()
+        .rev()
+        .find_map(|e| if let Event::TurnEnded { outcome, .. } = e { Some(*outcome) } else { None })
 }
 
 fn session_id(events: &[Event]) -> Option<String> {
-    events.iter().find_map(|e| if let Event::SessionReady { session, .. } = e { Some(session.clone()) } else { None })
+    events
+        .iter()
+        .find_map(|e| if let Event::SessionReady { session, .. } = e { Some(session.clone()) } else { None })
 }
 
 fn connect(s: &mut Session) -> Result<(), String> {
@@ -98,13 +106,16 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
                 answer(s, request, Decision::Refuse)?;
                 seen.extend(s.until(TURN, asked)?);
             }
-            let refused = seen.iter().any(|e| matches!(e, Event::ToolEnded { status: ToolStatus::Refused, .. }));
+            let refused =
+                seen.iter().any(|e| matches!(e, Event::ToolEnded { status: ToolStatus::Refused, .. }));
             s.check("the tool is marked refused", refused)?;
             s.check("the refused command never ran", !cwd.join("refused.txt").exists())
         }
         "stop" => {
             begin(s, cwd, model)?;
-            s.command(Command::Prompt { text: "Count from 1 to 600, one number per line. Do not use tools.".into() })?;
+            s.command(Command::Prompt {
+                text: "Count from 1 to 600, one number per line. Do not use tools.".into(),
+            })?;
             let mut seen = s.until(TURN, |e| matches!(e, Event::Text { .. }) || ended(e))?;
             s.command(Command::Stop)?;
             seen.extend(s.until(Duration::from_secs(20), ended)?);
@@ -116,8 +127,9 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             ask_to_run(s, "echo late > waiting.txt")?;
             let mut seen = s.command(Command::Stop)?;
             seen.extend(s.until(Duration::from_secs(20), ended)?);
-            let withdrawn =
-                seen.iter().any(|e| matches!(e, Event::ApprovalClosed { outcome: ApprovalOutcome::Withdrawn, .. }));
+            let withdrawn = seen
+                .iter()
+                .any(|e| matches!(e, Event::ApprovalClosed { outcome: ApprovalOutcome::Withdrawn, .. }));
             s.check("the open request was withdrawn", withdrawn)?;
             s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
             s.check("the command never ran", !cwd.join("waiting.txt").exists())
@@ -151,7 +163,15 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             let seen = prompt(s, "What word did I ask you to remember? Reply with only that word.")?;
             s.check("it still knew the word", text(&seen).to_lowercase().contains("marmalade"))
         }
-        // Not part of `all`: these two are about failing well.
+        // Not part of `all`: these are about how a program behaves when things go wrong.
+        "default_permissions" => {
+            begin(s, cwd, model)?;
+            let text = "Run exactly this command: echo unasked > unasked.txt";
+            s.command(Command::Prompt { text: text.into() })?;
+            let seen = s.until(TURN, asked)?;
+            let asked = seen.iter().any(|e| matches!(e, Event::ApprovalRequested { .. }));
+            s.check("it ran the command without asking", !asked && cwd.join("unasked.txt").exists())
+        }
         "no_account" => {
             begin(s, cwd, model)?;
             let seen = prompt(s, "Reply with exactly this and nothing else: hello")?;
@@ -163,7 +183,6 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
         "usage_limit" => {
             begin(s, cwd, model)?;
             s.command(Command::Prompt { text: "Pretend the usage limit is reached.".into() })?;
-            // OpenCode may keep retrying, so a retry notice or silence is an answer too.
             let seen = s.until(Duration::from_secs(20), ended)?;
             let told = seen.iter().any(|e| {
                 matches!(e, Event::TurnEnded { problem: Some(p), .. } if p.kind == ProblemKind::UsageLimit)
