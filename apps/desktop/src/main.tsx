@@ -7,7 +7,7 @@ import "./app.css";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
 import { Session } from "./session";
-import { listen, onBatch, onWindowClosing, pickFolder, send } from "./transport";
+import { listen, onBatch, onWindowClosing, pickFolder, projectsFolder, send } from "./transport";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has lost its root element");
@@ -21,7 +21,7 @@ createRoot(root).render(
   <StrictMode>
     <ThemeProvider>
       <Boundary session={session}>
-        <App session={session} ask={send} onBatch={onBatch} pickFolder={pickFolder} />
+        <App session={session} ask={send} onBatch={onBatch} pickFolder={pickFolder} projectsFolder={projectsFolder} />
       </Boundary>
     </ThemeProvider>
   </StrictMode>,

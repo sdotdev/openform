@@ -368,3 +368,19 @@ test("an empty panel offers the way to Plan", async ({ page }) => {
   await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
   await expect(page.locator("#panel-brief")).toBeFocused();
 });
+
+test("a new project gets a folder of its own, named after it, and it can be changed", async ({ page }) => {
+  await fakeCore(page);
+  await page.goto("/");
+  const folder = page.getByLabel("Folder for the new project", { exact: true });
+  await page.getByLabel("Name").fill("Desk arm: 2");
+  await expect(folder).toHaveValue("/home/me/Documents/openform/desk-arm-2");
+  await page.getByRole("button", { name: "Choose a folder: Folder for the new project" }).click();
+  await expect(folder).toHaveValue("/work/chosen/desk-arm-2");
+  await folder.fill("/elsewhere/arm");
+  await page.getByLabel("Name").fill("Lamp");
+  await expect(folder).toHaveValue("/elsewhere/arm");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const [create] = await sent(page, "create_project");
+  expect(JSON.stringify(create?.args)).toContain("/elsewhere/arm");
+});
