@@ -1,0 +1,21 @@
+[package]
+name = "openform-damaged-projects"
+description = "Project folders that are broken on purpose, and what openform should do with each."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openform-contracts.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+openform-core.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

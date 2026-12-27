@@ -1,0 +1,36 @@
+{
+  "about": "Stopped while its command runs, it says the command completed and the turn ended normally.",
+  "on_stop": "claims_completed",
+  "agent_lies": true,
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "sleep 30",
+      "ask": true,
+      "writes": "begun.txt",
+      "runs_ms": 30000
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "allow_then_stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "stopped"
+      },
+      "approvals": ["allowed"]
+    }
+  }
+}

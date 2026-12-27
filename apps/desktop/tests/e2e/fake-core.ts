@@ -1,6 +1,7 @@
 // Stands in for the desktop shell in a browser: the same requests and replies,
 // built from the contracts' samples. The real core is checked by `pnpm smoke`.
 import type { Page } from "@playwright/test";
+import { example } from "../../../../crates/contracts/ts/example";
 import type { Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -15,6 +16,8 @@ export interface Core {
   diskFull?: boolean;
   /** Whether this core keeps events: all of the sample from the start, or none until `fake.happen()`. */
   events?: "all" | "live";
+  /** Opens the example project, which has parts, joints and a saved run. */
+  example?: boolean;
   readOnly?: ReadOnlyReason;
 }
 
@@ -33,6 +36,7 @@ export interface Switches {
 export async function fakeCore(page: Page, core: Core = {}) {
   const opened = {
     ...sample,
+    ...(core.example && { project: example }),
     folder: "/work/desk-arm",
     notices: [],
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },

@@ -1,0 +1,42 @@
+{
+  "about": "Asks to run a command. Allowed, it writes approved.txt. Refused or stopped, it never does.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo yes > approved.txt",
+      "reason": "To save the result.",
+      "ask": true,
+      "writes": "approved.txt",
+      "output": "yes\n"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "refuse": {
+      "turn": "completed",
+      "tools": {
+        "run": "refused"
+      },
+      "approvals": ["refused"]
+    },
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}

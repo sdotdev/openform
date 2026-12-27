@@ -1,0 +1,15 @@
+{
+  "about": "The turn ends with a word openform does not know. It must still end.",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "unknown_turn_end"
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "failed",
+      "problem": "protocol"
+    }
+  }
+}

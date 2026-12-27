@@ -1,0 +1,18 @@
+{
+  "about": "The model declines to go on.",
+  "only": "acp",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["I will not do that."]
+    },
+    {
+      "do": "model_refuses"
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "model_refused"
+    }
+  }
+}

@@ -17,7 +17,7 @@ const [program, ...args] = headless ? ["xvfb-run", "-a", app] : [app];
 const done = spawnSync(program, args, {
   stdio: "inherit",
   timeout: 120_000,
-  env: { ...process.env, OPENFORM_SMOKE_DATA: join(data, "data") },
+  env: { ...process.env, OPENFORM_TEST_DATA: join(data, "data") },
 });
 rmSync(data, { recursive: true, force: true });
 if (done.status !== 0) {

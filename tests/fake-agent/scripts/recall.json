@@ -1,0 +1,13 @@
+{
+  "about": "Repeats the session's first prompt, to show that a resumed session was kept.",
+  "steps": [
+    {
+      "do": "recall"
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

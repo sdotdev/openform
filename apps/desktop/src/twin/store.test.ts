@@ -1,0 +1,115 @@
+import { example } from "@openform/contracts/example";
+import type { Frame, Pace, WorkerLike } from "@openform/twin";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { IDLE_MS, TwinStore } from "./store";
+import type { TwinSupply } from "./supply";
+
+type Said = { say: string; seconds?: number };
+
+/** Stands in for the worker: keeps what it was told, and says what a test wants. */
+class Worker {
+  told: Said[] = [];
+  ended = false;
+  onmessage: WorkerLike["onmessage"] = null;
+  onerror: WorkerLike["onerror"] = null;
+  postMessage(message: Said) {
+    this.told.push(message);
+  }
+  terminate() {
+    this.ended = true;
+  }
+  frame(seconds: number, running = false) {
+    const frame = { seconds, limits: [], problems: [] } as unknown as Frame;
+    this.onmessage?.({ data: { say: "frame", frame, pace: { running } as Pace } });
+  }
+}
+
+const supply: TwinSupply = { runs: true, firmware: async () => ({ board: "" }), shapes: async () => ({}) };
+let workers: Worker[] = [];
+const latest = () => workers.at(-1) as Worker;
+
+function store() {
+  const made = new TwinStore(supply, () => {
+    const worker = new Worker();
+    workers.push(worker);
+    return worker;
+  });
+  made.use(example);
+  made.watch();
+  return made;
+}
+
+beforeEach(() => {
+  workers = [];
+  vi.useFakeTimers();
+});
+afterEach(() => vi.useRealTimers());
+
+it("ends the worker when the run reaches its end, and keeps the last frame", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(3);
+  expect(latest().ended).toBe(true);
+  expect(twin.getState().frame?.seconds).toBe(3);
+  await twin.step(1);
+  expect(workers).toHaveLength(1);
+});
+
+it("ends the worker two minutes after a pause, and takes the run up where it was", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(1.2, true);
+  vi.advanceTimersByTime(IDLE_MS * 2);
+  expect(latest().ended).toBe(false);
+  latest().frame(1.5);
+  vi.advanceTimersByTime(IDLE_MS - 1);
+  expect(latest().ended).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(latest().ended).toBe(true);
+  expect(twin.getState().frame?.seconds).toBe(1.5);
+
+  await twin.start();
+  expect(workers).toHaveLength(2);
+  expect(latest().told.map((m) => m.say)).toEqual(["open", "step", "run"]);
+  expect(latest().told[1]?.seconds).toBe(1.5);
+  // The frame from before the run is caught up is not shown.
+  latest().frame(0);
+  expect(twin.getState().frame?.seconds).toBe(1.5);
+  latest().frame(1.5);
+  latest().frame(1.6, true);
+  expect(twin.getState().frame?.seconds).toBe(1.6);
+});
+
+it("steps no further than the end, however fast it is asked", async () => {
+  const twin = store();
+  await twin.step(1);
+  latest().frame(0);
+  for (let n = 0; n < 5; n++) await twin.step(1);
+  const steps = latest().told.filter((m) => m.say === "step");
+  expect(steps.map((m) => m.seconds)).toEqual([1, 1, 1]);
+});
+
+it("ends a run when a record it could be made from changes, and not for words", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(1, true);
+  twin.use({ ...example, brief: "Other words" });
+  expect(latest().ended).toBe(false);
+  twin.use({ ...example, manifest: { ...example.manifest, up: [0, 0, 1] } });
+  expect(latest().ended).toBe(true);
+  expect(twin.getState().frame).toBeUndefined();
+});
+
+it("pauses a run that nobody sees, even before its first running frame", async () => {
+  const twin = new TwinStore(supply, () => {
+    const worker = new Worker();
+    workers.push(worker);
+    return worker;
+  });
+  twin.use(example);
+  const leave = twin.watch();
+  await twin.start();
+  leave();
+  vi.advanceTimersByTime(100);
+  expect(latest().told.map((m) => m.say)).toEqual(["open", "run", "pause"]);
+});
