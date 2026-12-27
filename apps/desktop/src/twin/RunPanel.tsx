@@ -148,16 +148,17 @@ export function Run() {
               </div>
             ))}
           </dl>
-          {frame.serial.text && (
-            <section
-              aria-label="Printed by the board"
-              className="mt-2 max-h-32 overflow-auto rounded-md bg-muted p-2"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
-              tabIndex={0}
-            >
-              <pre className="font-mono text-xs">{frame.serial.text}</pre>
-            </section>
-          )}
+        </section>
+      )}
+      {/* Not part of the readings: a board on its own has none, and still prints. */}
+      {frame?.serial.text && (
+        <section
+          aria-label="Printed by the board"
+          className="max-h-32 overflow-auto rounded-md bg-muted p-2"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+          tabIndex={0}
+        >
+          <pre className="font-mono text-xs">{frame.serial.text}</pre>
         </section>
       )}
     </div>

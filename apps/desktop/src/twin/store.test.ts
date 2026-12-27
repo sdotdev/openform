@@ -99,3 +99,17 @@ it("ends a run when a record it could be made from changes, and not for words", 
   expect(latest().ended).toBe(true);
   expect(twin.getState().frame).toBeUndefined();
 });
+
+it("pauses a run that nobody sees, even before its first running frame", async () => {
+  const twin = new TwinStore(supply, () => {
+    const worker = new Worker();
+    workers.push(worker);
+    return worker;
+  });
+  twin.use(example);
+  const leave = twin.watch();
+  await twin.start();
+  leave();
+  vi.advanceTimersByTime(100);
+  expect(latest().told.map((m) => m.say)).toEqual(["open", "run", "pause"]);
+});

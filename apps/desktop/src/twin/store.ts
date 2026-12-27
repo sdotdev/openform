@@ -228,7 +228,9 @@ export class TwinStore {
       this.#watchers -= 1;
       // Moving a panel takes it off and puts it back, so this waits a moment.
       setTimeout(() => {
-        if (this.#watchers === 0 && this.#state.pace?.running) this.pause();
+        // Sent even before a first running frame, or a run asked for while the
+        // simulator was still loading would go on unseen.
+        if (this.#watchers === 0) this.pause();
       }, 100);
     };
   }

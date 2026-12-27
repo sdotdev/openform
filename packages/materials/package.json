@@ -1,0 +1,26 @@
+{
+  "name": "@openform/materials",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "What things are made of, and what they weigh: the materials library, mass, balance and print estimates.",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./print": "./src/print.ts"
+  },
+  "scripts": {
+    "slicer": "node tools/slicer.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@openform/contracts": "workspace:*",
+    "manifold-3d": "4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}
