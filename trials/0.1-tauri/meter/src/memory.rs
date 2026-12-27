@@ -48,7 +48,11 @@ pub fn fair_bytes(pid: u32) -> Option<u64> {
         let mut info: PROCESS_MEMORY_COUNTERS_EX2 = std::mem::zeroed();
         let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
         info.cb = size;
-        let ok = K32GetProcessMemoryInfo(handle, &mut info as *mut _ as *mut PROCESS_MEMORY_COUNTERS, size);
+        let ok = K32GetProcessMemoryInfo(
+            handle,
+            &mut info as *mut _ as *mut PROCESS_MEMORY_COUNTERS,
+            size,
+        );
         CloseHandle(handle);
         (ok != 0).then_some(info.PrivateWorkingSetSize as u64)
     }

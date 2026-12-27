@@ -21,6 +21,8 @@ export interface StreamReport {
   messages: number;
   elapsedMs: number;
   cancelled: boolean;
+  meanOversleptMs: number;
+  maxOversleptMs: number;
 }
 
 export interface BenchConfig {

@@ -65,7 +65,7 @@ async function measureRate(
   const run = ++runId;
   const ledger = new Ledger();
   const loop = drawing ? drawLoop(arm) : null;
-  const report = await stream.start(how.transport, { run, ratePerS, durationMs, batchMs: how.batchMs }, (events) => {
+  const reply = stream.start(how.transport, { run, ratePerS, durationMs, batchMs: how.batchMs }, (events) => {
     const now = performance.now();
     for (const e of events) {
       if (e.run !== run) continue;
@@ -73,6 +73,17 @@ async function measureRate(
       arm.joints[e.joint] = e.angleDeg;
     }
   });
+  // If the shell drops the reply under load, say so instead of waiting forever.
+  const patience = durationMs + 45_000;
+  const report = await Promise.race([reply, sleep(patience).then(() => null)]);
+  if (!report) {
+    return {
+      ratePerS, durationMs, steady: false, reasons: [`no reply from the core within ${patience / 1000} s`],
+      sent: null, received: ledger.received, highestSeq: ledger.highest,
+      delayMedianMs: round(percentile(ledger.delays, 0.5)), delayP95Ms: round(percentile(ledger.delays, 0.95)),
+      frames: loop?.stop() ?? null,
+    };
+  }
   // Late events are slow, not lost, so wait while they keep coming.
   let quiet = 0;
   const cutoff = performance.now() + 20_000;
@@ -96,6 +107,8 @@ async function measureRate(
     reasons: verdict.reasons,
     sent: report.sent,
     messages: report.messages,
+    senderOversleptMeanMs: round(report.meanOversleptMs),
+    senderOversleptMaxMs: round(report.maxOversleptMs),
     received: ledger.received,
     lost: missing,
     /** True when events were still arriving at the cutoff, so "lost" means "not yet arrived". */
@@ -111,38 +124,42 @@ async function measureRate(
   };
 }
 
-async function events(arm: ArmView, stream: Stream, quick: boolean, save: (soFar: unknown[]) => Promise<void>) {
-  const rates = [250, 1000, 2500, 5000, 10_000, 20_000, 40_000, 80_000];
-  const transports = [
-    { name: "Tauri event, one each", transport: "event" as const, batchMs: 0 },
-    { name: "channel, one each", transport: "channel" as const, batchMs: 0 },
-    { name: "channel, 8 ms batches", transport: "channel" as const, batchMs: 8 },
-  ];
-  const out: unknown[] = [];
-  for (const t of transports) {
-    const runs = [];
-    for (const rate of rates) {
-      const r = await measureRate(arm, stream, t, rate, quick ? 1500 : 3000);
-      runs.push(r);
-      if (!r.steady) break;
-    }
-    // A short run can hide a slow build-up, so the winner must also hold for longer.
-    const passed = runs.filter((r) => r.steady).map((r) => r.ratePerS);
-    let steady = null;
-    while (steady === null && passed.length > 0) {
-      const long = await measureRate(arm, stream, t, passed.pop()!, quick ? 3000 : 12_000);
-      if (long.steady) steady = long;
-      else runs.push(long);
-    }
-    // Then the same stream while the scene redraws every frame, which shares the
-    // page's one thread. The lower rate is close to what a twin would send.
-    const whileDrawing = [];
-    for (const rate of new Set([1000, steady?.ratePerS ?? 1000])) {
-      whileDrawing.push(await measureRate(arm, stream, t, rate, quick ? 2000 : 6000, true));
-    }
-    out.push({ transport: t.name, steady, whileDrawing, runs });
+const transports: Record<string, { name: string; transport: Transport; batchMs: number }> = {
+  "events-batched": { name: "channel, 8 ms batches", transport: "channel", batchMs: 8 },
+  "events-channel": { name: "channel, one each", transport: "channel", batchMs: 0 },
+  "events-emit": { name: "Tauri event, one each", transport: "event", batchMs: 0 },
+};
+
+/** Each transport gets its own launch, so one cannot slow down the next. */
+async function events(
+  arm: ArmView,
+  stream: Stream,
+  how: { name: string; transport: Transport; batchMs: number },
+  quick: boolean,
+  save: (soFar: unknown) => Promise<void> | undefined,
+) {
+  type Result = Awaited<ReturnType<typeof measureRate>>;
+  const out = { transport: how.name, steady: null as Result | null, whileDrawing: [] as Result[], runs: [] as Result[] };
+  const measure = async (rate: number, ms: number, drawing = false) => {
+    const r = await measureRate(arm, stream, how, rate, ms, drawing);
+    (drawing ? out.whileDrawing : out.runs).push(r);
     await save(out);
+    return r;
+  };
+
+  const passed: number[] = [];
+  for (const rate of [250, 1000, 2500, 5000, 10_000, 20_000, 40_000, 80_000]) {
+    if (!(await measure(rate, quick ? 1500 : 3000)).steady) break;
+    passed.push(rate);
   }
+  // A short run can hide a slow build-up, so the winner must also hold for longer.
+  while (!out.steady && passed.length > 0) {
+    const long = await measure(passed.pop()!, quick ? 3000 : 12_000);
+    if (long.steady) out.steady = long;
+  }
+  // Then the same stream while the scene redraws every frame, which shares the
+  // page's one thread. The lower rate is close to what a twin would send.
+  for (const rate of new Set([1000, out.steady?.ratePerS ?? 1000])) await measure(rate, quick ? 2000 : 6000, true);
   return out;
 }
 
@@ -209,7 +226,10 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     page.finishedFrame = { frames: costs.length, meanMs: round(mean(costs)), p95Ms: round(percentile(costs, 0.95)) };
   }
 
-  if (scenario === "events" && host.stream) page.transports = await events(arm, host.stream, quick, async (transports) => host.save?.({ ...page, transports }));
+  const how = transports[scenario];
+  if (how && host.stream) {
+    page.events = await events(arm, host.stream, how, quick, (soFar) => host.save?.({ ...page, events: soFar }));
+  }
 
   await host.finish(page);
 }

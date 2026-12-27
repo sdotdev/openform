@@ -32,7 +32,7 @@ export class Ledger {
   reordered = 0;
   duplicates = 0;
   #seen = new Set<number>();
-  #highest = -1;
+  highest = -1;
 
   add(seq: number, delayMs: number) {
     if (this.#seen.has(seq)) {
@@ -41,8 +41,8 @@ export class Ledger {
     }
     this.#seen.add(seq);
     this.received++;
-    if (seq < this.#highest) this.reordered++;
-    else this.#highest = seq;
+    if (seq < this.highest) this.reordered++;
+    else this.highest = seq;
     this.delays.push(delayMs);
   }
 

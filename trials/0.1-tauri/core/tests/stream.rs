@@ -4,15 +4,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use openform_trial_core::{pulse_us, run_stream, Clock, JointEvent, StreamSpec};
 
 fn spec(rate_per_s: u32, duration_ms: u32, batch_ms: u32) -> StreamSpec {
-    StreamSpec { run: 7, rate_per_s, duration_ms, batch_ms }
+    StreamSpec {
+        run: 7,
+        rate_per_s,
+        duration_ms,
+        batch_ms,
+    }
 }
 
 fn collect(spec: StreamSpec) -> (Vec<JointEvent>, openform_trial_core::StreamReport) {
     let mut got = Vec::new();
-    let report = run_stream(spec, Clock::start(), &AtomicBool::new(false), &mut |e: Vec<JointEvent>| {
-        got.extend(e);
-        Ok::<_, Infallible>(())
-    })
+    let report = run_stream(
+        spec,
+        Clock::start(),
+        &AtomicBool::new(false),
+        &mut |e: Vec<JointEvent>| {
+            got.extend(e);
+            Ok::<_, Infallible>(())
+        },
+    )
     .unwrap();
     (got, report)
 }
@@ -25,7 +35,10 @@ fn sends_every_event_once_in_order() {
         assert!(!report.cancelled);
         let seqs: Vec<u32> = got.iter().map(|e| e.seq).collect();
         assert_eq!(seqs, (0..1000).collect::<Vec<_>>());
-        assert!(got.windows(2).all(|w| w[0].sent_ns <= w[1].sent_ns), "batch_ms {batch_ms}");
+        assert!(
+            got.windows(2).all(|w| w[0].sent_ns <= w[1].sent_ns),
+            "batch_ms {batch_ms}"
+        );
     }
 }
 
@@ -39,20 +52,29 @@ fn batching_reduces_messages_not_events() {
 #[test]
 fn does_not_finish_early() {
     let (_, report) = collect(spec(1000, 200, 0));
-    assert!(report.elapsed_ms >= 198.0, "finished in {} ms", report.elapsed_ms);
+    assert!(
+        report.elapsed_ms >= 198.0,
+        "finished in {} ms",
+        report.elapsed_ms
+    );
 }
 
 #[test]
 fn cancel_stops_the_stream() {
     let cancel = AtomicBool::new(false);
     let mut seen = 0;
-    let report = run_stream(spec(1000, 60_000, 0), Clock::start(), &cancel, &mut |_: Vec<JointEvent>| {
-        seen += 1;
-        if seen == 5 {
-            cancel.store(true, Ordering::Relaxed);
-        }
-        Ok::<_, Infallible>(())
-    })
+    let report = run_stream(
+        spec(1000, 60_000, 0),
+        Clock::start(),
+        &cancel,
+        &mut |_: Vec<JointEvent>| {
+            seen += 1;
+            if seen == 5 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            Ok::<_, Infallible>(())
+        },
+    )
     .unwrap();
     assert!(report.cancelled);
     assert_eq!(report.sent, 5);
@@ -60,9 +82,12 @@ fn cancel_stops_the_stream() {
 
 #[test]
 fn a_failing_sink_is_reported() {
-    let out = run_stream(spec(1000, 100, 0), Clock::start(), &AtomicBool::new(false), &mut |_: Vec<JointEvent>| {
-        Err("closed")
-    });
+    let out = run_stream(
+        spec(1000, 100, 0),
+        Clock::start(),
+        &AtomicBool::new(false),
+        &mut |_: Vec<JointEvent>| Err("closed"),
+    );
     assert_eq!(out.unwrap_err(), "closed");
 }
 
@@ -78,7 +103,9 @@ fn servo_pulse_matches_known_values() {
 fn json_uses_the_names_the_screen_expects() {
     let (got, _) = collect(spec(1000, 5, 0));
     let v = serde_json::to_value(&got[0]).unwrap();
-    for key in ["run", "seq", "sentNs", "kind", "joint", "angleDeg", "pulseUs"] {
+    for key in [
+        "run", "seq", "sentNs", "kind", "joint", "angleDeg", "pulseUs",
+    ] {
         assert!(v.get(key).is_some(), "missing {key}");
     }
 }

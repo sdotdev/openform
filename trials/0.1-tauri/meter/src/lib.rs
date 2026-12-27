@@ -31,21 +31,32 @@ pub struct Mark {
 }
 
 pub fn epoch_ms() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+        * 1000.0
 }
 
 /// Called by the app being measured.
 pub fn append_mark(dir: &Path, name: &str) -> std::io::Result<()> {
     use std::io::Write;
     let line = json!({ "name": name, "epochMs": epoch_ms() }).to_string() + "\n";
-    std::fs::OpenOptions::new().create(true).append(true).open(dir.join("marks.jsonl"))?.write_all(line.as_bytes())
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("marks.jsonl"))?
+        .write_all(line.as_bytes())
 }
 
 /// Reads complete lines only, because the app may be half way through one.
 fn read_marks(dir: &Path) -> Vec<Mark> {
     let text = std::fs::read_to_string(dir.join("marks.jsonl")).unwrap_or_default();
     let whole = text.rfind('\n').map_or("", |i| &text[..i]);
-    whole.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    whole
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
 }
 
 pub struct Options {
@@ -54,6 +65,8 @@ pub struct Options {
     pub label: String,
     pub out: PathBuf,
     pub quick: bool,
+    /// False for Electron, which brings its own web view.
+    pub system_web_view: bool,
     pub scenarios: Vec<String>,
 }
 
@@ -75,9 +88,13 @@ impl Drop for KillOnDrop {
 }
 
 fn launch(opts: &Options, scenario: &str, limit: Duration) -> std::io::Result<Launch> {
-    let dir = std::env::temp_dir().join(format!("openform-bench-{}-{}", std::process::id(), epoch_ms() as u64));
+    let dir = std::env::temp_dir().join(format!(
+        "openform-bench-{}-{}",
+        std::process::id(),
+        epoch_ms() as u64
+    ));
     std::fs::create_dir_all(&dir)?;
-    let mut watcher = Watcher::new()?;
+    let mut watcher = Watcher::new(opts.system_web_view)?;
 
     let mut cmd = Command::new(&opts.program);
     cmd.args(&opts.args)
@@ -93,7 +110,14 @@ fn launch(opts: &Options, scenario: &str, limit: Duration) -> std::io::Result<La
     let mut child = KillOnDrop(cmd.spawn()?);
     watcher.follow(child.0.id());
 
-    let mut out = Launch { marks: vec![], spawned_ms, samples: vec![], window: None, result: None, error: None };
+    let mut out = Launch {
+        marks: vec![],
+        spawned_ms,
+        samples: vec![],
+        window: None,
+        result: None,
+        error: None,
+    };
     let mut begin = None;
     let mut next_sample = Instant::now();
     loop {
@@ -140,7 +164,9 @@ fn launch(opts: &Options, scenario: &str, limit: Duration) -> std::io::Result<La
         let tail: Vec<&str> = text.lines().rev().take(8).collect();
         eprintln!("[{scenario}] {:?}\n{}", out.error, tail.join("\n"));
     }
-    out.result = std::fs::read_to_string(dir.join("result.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
+    out.result = std::fs::read_to_string(dir.join("result.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok());
     if let Some(e) = out.result.as_ref().and_then(|r| r["error"].as_str()) {
         eprintln!("[{scenario}] page reported: {e}");
         out.error.get_or_insert_with(|| e.to_string());
@@ -163,8 +189,16 @@ pub fn median(values: &[f64]) -> Option<f64> {
 }
 
 fn usage(l: &Launch) -> Value {
-    let fair: Vec<f64> = l.samples.iter().map(|s| s.fair_bytes as f64 / MIB).collect();
-    let resident: Vec<f64> = l.samples.iter().map(|s| s.resident_bytes as f64 / MIB).collect();
+    let fair: Vec<f64> = l
+        .samples
+        .iter()
+        .map(|s| s.fair_bytes as f64 / MIB)
+        .collect();
+    let resident: Vec<f64> = l
+        .samples
+        .iter()
+        .map(|s| s.resident_bytes as f64 / MIB)
+        .collect();
     let cpu = match (l.window, l.samples.first(), l.samples.last()) {
         (Some((a, b)), Some(first), Some(last)) if b > a => {
             let (used, ended) = tree::cpu_between(first, last);
@@ -185,7 +219,9 @@ fn usage(l: &Launch) -> Value {
 }
 
 fn machine() -> Value {
-    let Ok(mut sys) = sysinfo::System::new() else { return json!({}) };
+    let Ok(mut sys) = sysinfo::System::new() else {
+        return json!({});
+    };
     sys.refresh_memory();
     sys.refresh_cpu_all();
     json!({
@@ -218,7 +254,10 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
                 let l = launch(opts, scenario, Duration::from_secs(90))?;
                 ok &= l.error.is_none();
                 for m in &l.marks {
-                    steps.entry(m.name.clone()).or_default().push(m.epoch_ms - l.spawned_ms);
+                    steps
+                        .entry(m.name.clone())
+                        .or_default()
+                        .push(m.epoch_ms - l.spawned_ms);
                 }
                 match l.marks.iter().find(|m| m.name == "first-frame") {
                     Some(m) => times.push(m.epoch_ms - l.spawned_ms),
@@ -234,7 +273,11 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
             continue;
         }
         // Working off a queue that built up can take minutes on a slow machine.
-        let limit = Duration::from_secs(if scenario == "events" { 720 } else { 240 });
+        let limit = Duration::from_secs(if scenario.starts_with("events") {
+            420
+        } else {
+            240
+        });
         let l = launch(opts, scenario, limit)?;
         ok &= l.error.is_none();
         report[scenario] = json!({ "error": l.error, "usage": usage(&l), "page": l.result });
@@ -250,34 +293,72 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
 }
 
 fn show(v: &Value, unit: &str) -> String {
-    v.as_f64().map_or("untested".into(), |n| format!("{n:.1}{unit}"))
+    v.as_f64()
+        .map_or("untested".into(), |n| format!("{n:.1}{unit}"))
 }
 
 pub fn summary(r: &Value) -> String {
     let m = &r["machine"];
     let mut rows = vec![
-        ("First launch to first 3D frame".to_string(), show(&r["start"]["firstLaunchMs"], " ms")),
-        ("Later launches, median".into(), show(&r["start"]["laterMedianMs"], " ms")),
-        ("Idle memory with no 3D view, median".into(), show(&r["blank"]["usage"]["memoryMedianMiB"], " MiB")),
-        ("Idle memory, median".into(), show(&r["idle"]["usage"]["memoryMedianMiB"], " MiB")),
-        ("Idle processor, share of one core".into(), show(&r["idle"]["usage"]["cpuPercentOfOneCore"], "%")),
-        ("Active memory, median".into(), show(&r["active"]["usage"]["memoryMedianMiB"], " MiB")),
-        ("Active memory, peak".into(), show(&r["active"]["usage"]["memoryPeakMiB"], " MiB")),
-        ("Active processor, share of one core".into(), show(&r["active"]["usage"]["cpuPercentOfOneCore"], "%")),
+        (
+            "First launch to first 3D frame".to_string(),
+            show(&r["start"]["firstLaunchMs"], " ms"),
+        ),
+        (
+            "Later launches, median".into(),
+            show(&r["start"]["laterMedianMs"], " ms"),
+        ),
+        (
+            "Idle memory with no 3D view, median".into(),
+            show(&r["blank"]["usage"]["memoryMedianMiB"], " MiB"),
+        ),
+        (
+            "Idle memory, median".into(),
+            show(&r["idle"]["usage"]["memoryMedianMiB"], " MiB"),
+        ),
+        (
+            "Idle processor, share of one core".into(),
+            show(&r["idle"]["usage"]["cpuPercentOfOneCore"], "%"),
+        ),
+        (
+            "Active memory, median".into(),
+            show(&r["active"]["usage"]["memoryMedianMiB"], " MiB"),
+        ),
+        (
+            "Active memory, peak".into(),
+            show(&r["active"]["usage"]["memoryPeakMiB"], " MiB"),
+        ),
+        (
+            "Active processor, share of one core".into(),
+            show(&r["active"]["usage"]["cpuPercentOfOneCore"], "%"),
+        ),
     ];
     let page = &r["active"]["page"];
     let f = &page["frames"];
     rows.push(("Frame time, median".into(), show(&f["medianMs"], " ms")));
-    rows.push(("Frame time, 95th percentile".into(), show(&f["p95Ms"], " ms")));
+    rows.push((
+        "Frame time, 95th percentile".into(),
+        show(&f["p95Ms"], " ms"),
+    ));
     rows.push(("Frames a second".into(), show(&f["fps"], "")));
-    rows.push(("Cost of one finished frame, mean".into(), show(&page["finishedFrame"]["meanMs"], " ms")));
+    rows.push((
+        "Cost of one finished frame, mean".into(),
+        show(&page["finishedFrame"]["meanMs"], " ms"),
+    ));
     rows.push(("Triangles".into(), show(&page["scene"]["triangles"], "")));
-    rows.push(("Graphics".into(), page["renderer"].as_str().unwrap_or("untested").into()));
-    if let Some(list) = r["events"]["page"]["transports"].as_array() {
-        for t in list {
+    rows.push((
+        "Graphics".into(),
+        page["renderer"].as_str().unwrap_or("untested").into(),
+    ));
+    for scenario in ["events-batched", "events-channel", "events-emit"] {
+        let t = &r[scenario]["page"]["events"];
+        if t.is_object() {
             let b = &t["steady"];
             rows.push((
-                format!("Events by {}, highest steady rate, scene still", t["transport"].as_str().unwrap_or("?")),
+                format!(
+                    "Events by {}, highest steady rate, scene still",
+                    t["transport"].as_str().unwrap_or("?")
+                ),
                 match b["ratePerS"].as_f64() {
                     Some(rate) => format!(
                         "{rate:.0}/s, delay {} median, {} at 95%, {} lost, {} out of order",
@@ -311,7 +392,11 @@ pub fn summary(r: &Value) -> String {
         m["cpu"].as_str().unwrap_or("unknown processor"),
         m["threads"],
         m["memoryGiB"],
-        if m["githubRunner"] == true { ". GitHub machine without a real graphics card" } else { "" },
+        if m["githubRunner"] == true {
+            ". GitHub machine without a real graphics card"
+        } else {
+            ""
+        },
     );
     for (k, v) in rows {
         s += &format!("| {k} | {v} |\n");
@@ -328,7 +413,18 @@ pub fn options(args: impl Iterator<Item = String>, this_app: PathBuf) -> Result<
         label: "tauri".into(),
         out: format!("openform-bench-{system}-{}.json", std::env::consts::ARCH).into(),
         quick: false,
-        scenarios: ["start", "blank", "idle", "active", "events"].map(String::from).to_vec(),
+        system_web_view: true,
+        scenarios: [
+            "start",
+            "blank",
+            "idle",
+            "active",
+            "events-batched",
+            "events-channel",
+            "events-emit",
+        ]
+        .map(String::from)
+        .to_vec(),
     };
     let mut args = args;
     while let Some(a) = args.next() {
@@ -340,6 +436,7 @@ pub fn options(args: impl Iterator<Item = String>, this_app: PathBuf) -> Result<
             "--only" => o.scenarios = value()?.split(',').map(String::from).collect(),
             "--program" => {
                 o.program = value()?.into();
+                o.system_web_view = false;
                 o.args = args.collect();
                 break;
             }
@@ -372,7 +469,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         append_mark(&dir, "first-frame").unwrap();
         use std::io::Write;
-        std::fs::OpenOptions::new().append(true).open(dir.join("marks.jsonl")).unwrap().write_all(b"{\"name\":\"do").unwrap();
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(dir.join("marks.jsonl"))
+            .unwrap()
+            .write_all(b"{\"name\":\"do")
+            .unwrap();
         let marks = read_marks(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(marks.len(), 1);
@@ -381,7 +483,16 @@ mod tests {
 
     #[test]
     fn another_program_can_be_measured() {
-        let args = ["--quick", "--label", "electron", "--program", "e", "a", "--b"].map(String::from);
+        let args = [
+            "--quick",
+            "--label",
+            "electron",
+            "--program",
+            "e",
+            "a",
+            "--b",
+        ]
+        .map(String::from);
         let o = options(args.into_iter(), "me".into()).unwrap();
         assert!(o.quick);
         assert_eq!((o.program.to_str().unwrap(), o.args.len()), ("e", 2));

@@ -18,16 +18,20 @@ struct Shell {
 /// system stretches short sleeps once the user has been still for a while.
 struct Awake {
     #[cfg(target_os = "macos")]
-    token: objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+    token:
+        objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
 }
 
 impl Awake {
     #[cfg(target_os = "macos")]
     fn hold() -> Self {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
-        let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical;
+        let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+            | NSActivityOptions::LatencyCritical;
         let reason = NSString::from_str("Streaming simulation events");
-        Self { token: NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason) }
+        Self {
+            token: NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason),
+        }
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -78,14 +82,20 @@ async fn start_stream(
     channel: Channel<Vec<JointEvent>>,
 ) -> Result<StreamReport, String> {
     let cancel = Arc::new(AtomicBool::new(false));
-    std::mem::replace(&mut *state.cancel.lock().unwrap(), cancel.clone()).store(true, Ordering::Relaxed);
+    std::mem::replace(&mut *state.cancel.lock().unwrap(), cancel.clone())
+        .store(true, Ordering::Relaxed);
     let clock = state.clock;
     tauri::async_runtime::spawn_blocking(move || {
         let _awake = Awake::hold();
-        run_stream(spec, clock, &cancel, &mut |events: Vec<JointEvent>| match transport {
-            Transport::Event => app.emit("joints", events),
-            Transport::Channel => channel.send(events),
-        })
+        run_stream(
+            spec,
+            clock,
+            &cancel,
+            &mut |events: Vec<JointEvent>| match transport {
+                Transport::Event => app.emit("joints", events),
+                Transport::Channel => channel.send(events),
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -118,7 +128,9 @@ fn bench_mark(state: State<'_, Shell>, name: String) -> Result<(), String> {
 
 fn save(state: &Shell, result: &serde_json::Value) -> Result<(), String> {
     match &state.bench_dir {
-        Some(dir) => std::fs::write(dir.join("result.json"), result.to_string()).map_err(|e| e.to_string()),
+        Some(dir) => {
+            std::fs::write(dir.join("result.json"), result.to_string()).map_err(|e| e.to_string())
+        }
         None => Ok(()),
     }
 }
@@ -130,7 +142,11 @@ fn bench_save(state: State<'_, Shell>, result: serde_json::Value) -> Result<(), 
 
 /// Saves the page's results, tells the meter it is finished, and quits.
 #[tauri::command]
-fn bench_finish(app: AppHandle, state: State<'_, Shell>, result: serde_json::Value) -> Result<(), String> {
+fn bench_finish(
+    app: AppHandle,
+    state: State<'_, Shell>,
+    result: serde_json::Value,
+) -> Result<(), String> {
     save(&state, &result)?;
     if let Some(dir) = &state.bench_dir {
         meter::append_mark(dir, "done").map_err(|e| e.to_string())?;
@@ -151,10 +167,16 @@ pub fn run() {
     let benching = bench_dir.is_some();
     let builder = tauri::Builder::default();
     #[cfg(feature = "e2e")]
-    let builder = builder.plugin(tauri_plugin_wdio::init()).plugin(tauri_plugin_wdio_webdriver::init());
+    let builder = builder
+        .plugin(tauri_plugin_wdio::init())
+        .plugin(tauri_plugin_wdio_webdriver::init());
 
     builder
-        .manage(Shell { clock: Clock::start(), cancel: Mutex::default(), bench_dir })
+        .manage(Shell {
+            clock: Clock::start(),
+            cancel: Mutex::default(),
+            bench_dir,
+        })
         .invoke_handler(tauri::generate_handler![
             now_ns,
             start_stream,

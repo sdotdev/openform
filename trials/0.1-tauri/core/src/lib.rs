@@ -56,6 +56,9 @@ pub struct StreamReport {
     pub messages: u32,
     pub elapsed_ms: f64,
     pub cancelled: bool,
+    /// How much longer than asked the system let this thread sleep.
+    pub mean_overslept_ms: f64,
+    pub max_overslept_ms: f64,
 }
 
 pub trait Sink {
@@ -98,6 +101,8 @@ pub fn run_stream<S: Sink>(
     let total = (u64::from(spec.rate_per_s) * u64::from(spec.duration_ms) / 1000) as u32;
     let started = Instant::now();
     let mut report = StreamReport::default();
+    let mut sleeps = 0u32;
+    let mut overslept_total = 0.0;
 
     while report.sent < total {
         if cancel.load(Ordering::Relaxed) {
@@ -134,9 +139,16 @@ pub fn run_stream<S: Sink>(
         let wait = (next - started.elapsed().as_secs_f64()).max(f64::from(spec.batch_ms) / 1000.0);
         if wait > 0.0 {
             // Cap the sleep so that cancelling a slow stream is prompt.
-            std::thread::sleep(Duration::from_secs_f64(wait.min(0.05)));
+            let asked = wait.min(0.05);
+            let before = Instant::now();
+            std::thread::sleep(Duration::from_secs_f64(asked));
+            let over = (before.elapsed().as_secs_f64() - asked).max(0.0) * 1000.0;
+            sleeps += 1;
+            overslept_total += over;
+            report.max_overslept_ms = report.max_overslept_ms.max(over);
         }
     }
+    report.mean_overslept_ms = overslept_total / f64::from(sleeps.max(1));
     report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     Ok(report)
 }
