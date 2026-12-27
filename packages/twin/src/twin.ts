@@ -80,8 +80,8 @@ const ALWAYS_LEFT_OUT = [
   "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];
 
-/** What is wrong with a motor. The last two do not stop it here, and could stop a real one. */
-type Stuck = "blocked" | "weak" | "gears_hold" | "may_stall";
+/** What is wrong with a motor. The last three do not stop it here, and could stop a real one. */
+type Stuck = "blocked" | "weak" | "runs_away" | "gears_hold" | "may_stall";
 
 interface Running {
   id: InstanceId;
@@ -774,6 +774,7 @@ export class Twin {
     let why: Stuck | undefined;
     if (effort?.stalled) why = "weak";
     else if (blocked !== undefined) why = "blocked";
+    else if (effort?.runs_away) why = "runs_away";
     else if (effort?.gears_hold) why = "gears_hold";
     else if (effort?.needs_most !== undefined && effort.needs_most >= effort.gives) why = "may_stall";
     if (old && why !== old.why && (why || this.#now - old.seen >= LASTING_SECONDS)) {
@@ -787,7 +788,8 @@ export class Twin {
     this.#stuck.set(id, now);
     const piece = this.#wiring.pieces.get(id);
     // A servo can pass its heaviest place quickly. The push of a plain motor takes a few steps to be measured.
-    const wait = why === "may_stall" && piece?.part.actuator?.control.control === "pulse" ? 0 : LASTING_SECONDS;
+    const passes = why === "may_stall" || why === "runs_away" || why === "gears_hold";
+    const wait = passes && piece?.part.actuator?.control.control === "pulse" ? 0 : LASTING_SECONDS;
     if (now.problem !== undefined || this.#now - now.since < wait) return;
     const pins = (piece?.part.pins ?? []).map((p) => ({ instance_id: id, pin_id: p.id }));
     now.problem = this.#problems.begin(this.#now, "stalled", this.#stallText(id, why, effort, blocked, load), pins);
@@ -814,6 +816,9 @@ export class Twin {
     }
     const { needs, gives, sure, needs_most: needsMost = 0 } = effort;
     const help = "Use a stronger motor, gears, or a lighter load.";
+    if (why === "runs_away") {
+      return `${name} cannot hold its load back while it lets it down. That needs ${sure ? "" : "about "}${say(needs)} here, and it gives ${say(gives)} at most, so the load can fall. ${help}`;
+    }
     if (why === "gears_hold") {
       return `${name} holds its load only because of the friction in its gears. By itself it gives ${say(gives)} at most, which is too little. Worn or oiled gears can let go. ${help}`;
     }

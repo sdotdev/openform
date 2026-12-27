@@ -297,6 +297,12 @@ describe("a plain motor", () => {
     const button = run({ pieces: { ...pieces, button: b.button }, wires, hex: idle });
     expect(problems(button)).toEqual([["too_much_current", expect.stringContaining(weak)]]);
   });
+  it("is not counted twice on a supply that is strong enough for it", () => {
+    // Stuck, it takes 1 A. The supply gives 1.5 A.
+    const wires = ["battery.plus motor.a", "motor.b battery.minus"];
+    const twin = run({ pieces: { battery: batteryOf(b.is(12, "V"), b.is(1.5, "A")), motor: b.motor }, wires });
+    expect(problems(twin)).toEqual([]);
+  });
   it("on an output pin, through a button", () => {
     const wires = ["uno.d9 button.a1", "button.b1 motor.a", "motor.b uno.gnd-1"];
     const twin = run({ pieces: { ...pieces, button: b.button }, wires, hex: idle });

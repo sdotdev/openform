@@ -46,8 +46,10 @@ export interface Effort {
   sure: boolean;
   /** What it needs when each piece is as heavy as its record allows. Absent when that is no more. */
   needs_most?: number;
-  /** It holds a load that would push it back if its gears had no friction. */
+  /** It holds a load, or lets it down, that would push it back if its gears had no friction. */
   gears_hold?: true;
+  /** It lets a load down that is too heavy for it to hold back. `needs` is then what would hold it back. */
+  runs_away?: true;
   /** It wants to move and cannot. */
   stalled: boolean;
 }

@@ -51,8 +51,8 @@ export interface Load {
    */
   friction: Both;
   toStart: Both;
-  /** How much of the hold the gears take on themselves when the load drives them back. */
-  gears: number;
+  /** What the motor would have to hold with gears that lose nothing. */
+  bare: number;
   /** What the heaviest pieces add to the load against each way: while it moves them, and while it holds them. */
   heavier: { moving: Both; holding: Both };
   /**
@@ -71,7 +71,7 @@ export const NO_LOAD: Load = {
   hold: 0,
   friction: [0, 0],
   toStart: [0, 0],
-  gears: 0,
+  bare: 0,
   heavier: { moving: [0, 0], holding: [0, 0] },
   inertia: 0,
   inertiaKnown: true,
@@ -169,6 +169,7 @@ export class Loads {
     };
     // One motor can turn several joints, and what sits behind two of them moves with both.
     const moved = new Map<Carried["id"], { carried: Carried; push: Vector; spin: Vector; loss: number }>();
+    let steady = 0;
     for (const { joint, drive, carried } of all) {
       const { moves } = joint;
       const line = this.#mechanism.line(joint.id);
@@ -205,7 +206,7 @@ export class Loads {
       }
       load.hold += hold;
       const kept = Math.abs(hold) * (1 - 1 / loss);
-      load.gears += kept;
+      steady += toStart * ratio;
       for (const n of [0, 1] as const) {
         const against = n === 0 ? hold > 0 : hold < 0;
         const lost = against ? Math.abs(hold) * (loss - 1) : kept;
@@ -215,6 +216,7 @@ export class Loads {
         load.heavier.holding[n] += heavier[n];
       }
     }
+    load.bare = Math.max(0, Math.abs(load.hold) - steady);
     for (const { carried, push, spin, loss } of moved.values()) {
       const kg = known(carried.weight?.mass) ?? 0;
       load.from.push({ name: carried.name, kg, hold: -(kg * dot(push, this.#down)) / MM_PER_M });

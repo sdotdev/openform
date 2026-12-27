@@ -2,9 +2,11 @@
 import type { Joint, Part, Quantity } from "@openform/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Effort, loadContact, type Reading, Twin } from "../src/index.ts";
+import { Loads } from "../src/load.ts";
 import { Mechanism } from "../src/motion.ts";
 import type { Vector } from "../src/space.ts";
 import { readWiring } from "../src/wiring.ts";
+import { pulsed } from "./bench.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -15,6 +17,7 @@ const reading = <K extends Reading["kind"]>(twin: Twin, id: string, kind: K) => 
   if (found?.kind !== kind) throw new Error(`${id} is not a ${kind}.`);
   return found as Extract<Reading, { kind: K }>;
 };
+const limits = (twin: Twin) => twin.frame().limits.join("\n");
 const stalls = (twin: Twin) => twin.frame().problems.filter((p) => p.kind === "stalled");
 const drives = (motor: string, ratio = 1, efficiency: Quantity = b.is(1, "1")) => ({
   driven_by: { motor, ratio, offset: 0, efficiency },
@@ -141,6 +144,54 @@ describe("the load at which a servo stalls", () => {
     const twin = runFor(withServo(arm, turning(drives("servo"))), 6);
     expect(reading(twin, "servo", "servo").position).toBeLessThan(121);
     expect(stalls(twin)[0]).toMatchObject({ now: true });
+  });
+
+  it("a servo that lets a load down rests at its target, and only holds it there", () => {
+    // Half its strength, through gears that lose 0.6: holding takes 0.5 × 0.4 of its strength.
+    const arm = armOf(0.5 * HOLDS, [0, 100, 0]);
+    const twin = runFor(withServo(arm, turning(drives("servo", 1, b.is(0.4, "1")))), 3);
+    const { position, effort, amps } = reading(twin, "servo", "servo");
+    expect(Math.abs(position - 135)).toBeLessThan(0.5);
+    const share = 0.5 * 0.4 * Math.sin((position * Math.PI) / 180);
+    expect(effort).toMatchObject({ needs: expect.closeTo(150 * share, 6), stalled: false });
+    expect(amps).toBeCloseTo(0.01 + 0.2 * share, 6);
+    expect(stalls(twin)).toEqual([]);
+  });
+
+  it("a servo that lets down more than it can hold back says that the load can fall", () => {
+    const upright = runFor(withServo(armOf(1.3 * HOLDS, [0, 100, 0]), turning(drives("servo"))), 3);
+    expect(stalls(upright)[0]?.text).toContain("servo cannot hold its load back while it lets it down");
+    // Exactly its strength, on a rack that goes down.
+    const kg = (150 * Math.PI) / 180 / G;
+    const rack = runFor(withServo(armOf(kg), lifting(drives("servo")), [0, 0, -1]), 1);
+    expect(stalls(rack)).toHaveLength(1);
+  });
+
+  it("a servo without a dead band in its record says which figure it uses", () => {
+    const actuator = b.servoActuator();
+    if (actuator.control.control !== "pulse") throw new Error("Not a servo.");
+    const servo = { ...b.servo, actuator: { ...actuator, control: { ...actuator.control, dead_band: b.nobodyKnows } } };
+    const arm = armOf(0.5 * HOLDS, [0, 100, 0]);
+    const twin = runFor(withServo(arm, turning(drives("servo", 1, b.is(0.4, "1"))), [0, 1, 0], {}, servo), 3);
+    expect(stalls(twin)).toEqual([]);
+    expect(limits(twin)).toContain("rests within 0.1 degrees of its target. That is a figure of openform");
+  });
+
+  it("a plain motor that lets a load down is no trouble until the load is above its strength", () => {
+    const per = (100 * Math.PI) / 180 / G;
+    const down = (share: number) =>
+      runFor(
+        {
+          pieces: { battery: b.battery, motor: b.motor, base: b.plain("base"), arm: armOf(share * per) },
+          wires: ["battery.plus motor.a", "motor.b battery.minus"],
+          joints: [lifting(drives("motor"))],
+          at: { base: [0, 0, 0], arm: [0, 0, 0] },
+          run: { up: [0, 0, -1] },
+        },
+        1,
+      );
+    expect(stalls(down(0.9))).toEqual([]);
+    expect(stalls(down(1.3))[0]?.text).toContain("motor cannot hold its load back");
   });
 
   it("a load that is exactly its strength stalls it", () => {
@@ -473,7 +524,6 @@ describe("a motor that something stops", () => {
 });
 
 describe("what nobody knows", () => {
-  const limits = (twin: Twin) => twin.frame().limits.join("\n");
   const heavy = armOf(2 * HOLDS);
   const effort = (twin: Twin): Effort | undefined => reading(twin, "servo", "servo").effort;
 
@@ -595,7 +645,20 @@ describe("records that cannot work", () => {
 
   it("a driver whose outputs are not marked is a wiring problem, and the run goes on", () => {
     const pins = b.driver.pins.map((p) => (p.id === "out_1" ? { ...p, role: "passive" as const } : p));
-    const twin = runFor({ pieces: { uno: b.uno, driver: { ...b.driver, pins } }, wires: ["uno.d7 driver.in_1"] }, 0.1);
+    // It has power and a signal, so it would set its outputs.
+    const wires = [
+      "uno.d7 driver.in_1",
+      "driver.in_2 uno.gnd-2",
+      "uno.d6 driver.enable",
+      "uno.5v driver.power",
+      "uno.gnd-1 driver.ground",
+      "battery.plus driver.motor_power",
+    ];
+    const pieces = { uno: b.uno, battery: b.battery, driver: { ...b.driver, pins } };
+    const twin = runFor(
+      { pieces, wires: [...wires, "battery.minus uno.gnd-1"], hex: b.setPins({ ddrd: 0xc0, portd: 0xc0 }) },
+      0.1,
+    );
     expect(twin.frame().problems.map((p) => p.text)).toContainEqual(
       expect.stringContaining(`sets "out_1", and the record of driver does not mark it as an output`),
     );
@@ -628,5 +691,123 @@ describe("thousands of pieces in a row", () => {
     const at = mechanism.pose(`p${LONG}`)?.at;
     expect(at?.[0]).toBeCloseTo(0, 9);
     expect(at?.[1]).toBeCloseTo(10, 9);
+  });
+});
+
+describe("over a grid of loads, efficiencies and frictions, against a separate calculation", () => {
+  const TARGET = 135;
+  const PER_DEGREE = Math.PI / 180;
+  const LOADS = [0.2, 0.5, 0.65, 0.8, 0.95, 1.05, 1.3, 2.5];
+  const EFFICIENCIES = [0.3, 0.4, 0.55, 0.7, 0.9, 1];
+  const FRICTIONS = [0, 0.1, 0.3, 0.6];
+
+  /** Runs only the servo and its load, and notes every step. Shares are of its strength. */
+  function drive(joint: Joint, arm: Part, up: Vector) {
+    const { project } = b.plan({
+      pieces: { base: b.plain("base"), servo: b.servo, arm },
+      joints: [joint],
+      at: { base: [0, 0, 0], arm: [0, 0, 0] },
+    });
+    const mechanism = new Mechanism(project, [], new Set());
+    const loads = new Loads(project, mechanism, {}, up, new Set());
+    const servo = pulsed(b.servo);
+    const { motor } = servo.run;
+    if (!motor) throw new Error("A servo has no motor.");
+    const steps: { position: number; speed: number; effort: Effort }[] = [];
+    let still = 0;
+    for (let n = 0; n < 30_000 && still < 400 && motor.position < 1000; n++) {
+      if (n % 20 === 0) servo.pulse(544 + (n < 100 ? 0 : (TARGET / 180) * 1856));
+      motor.put(motor.aim(0.001, loads.on("servo")));
+      mechanism.move(joint.id, motor.position);
+      if (!motor.effort) throw new Error("Nobody knows the load.");
+      const { speed = 0 } = servo.see();
+      steps.push({ position: motor.position, speed, effort: motor.effort });
+      still = n > 100 && speed === 0 ? still + 1 : 0;
+    }
+    return steps;
+  }
+  const flagged = ({ effort }: { effort: Effort }) =>
+    effort.stalled || effort.runs_away === true || effort.gears_hold === true;
+  /** Far enough from the limit that rounding does not decide. */
+  const clear = (...shares: number[]) => shares.every((share) => Math.abs(share - 1) > 0.01);
+
+  it.each([
+    ["up", 1],
+    ["down", -1],
+  ])("a rack that goes %s", (_, way) => {
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const load of LOADS) {
+      for (const efficiency of EFFICIENCIES) {
+        for (const rubs of FRICTIONS) {
+          const strength = 150 * PER_DEGREE;
+          const joint = lifting(drives("servo", 1, b.is(efficiency, "1")));
+          if (joint.moves.motion !== "slides") throw new Error("It must slide.");
+          joint.moves.friction = b.is(rubs * strength, "N");
+          joint.moves.to_start = b.is(rubs * strength, "N");
+          const steps = drive(joint, armOf((load * strength) / G, [0, 0, 0]), [0, 0, way]);
+          const against = (load + rubs) / efficiency;
+          const back = load * efficiency - rubs / efficiency;
+          if (!clear(against, back, -back, load - rubs)) continue;
+          checked++;
+          const last = steps.at(-1);
+          // Down, a load that it cannot hold back falls past the target.
+          const arrives = way > 0 ? against < 1 : back < 1 && -back < 1;
+          const trouble = way > 0 ? against > 1 : back > 1 || -back > 1 || load - rubs > 1;
+          const what = `${load} ${efficiency} ${rubs}`;
+          if (Math.abs((last?.position ?? 0) - TARGET) < 0.5 !== arrives)
+            wrong.push(`${what} ends at ${last?.position}`);
+          if (steps.some(flagged) !== trouble)
+            wrong.push(`${what} says ${JSON.stringify(steps.find(flagged)?.effort)}`);
+          if (last?.effort.stalled !== (way > 0 ? against > 1 : back > 1 || -back > 1))
+            wrong.push(`${what} ends wrong`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(checked).toBeGreaterThan(150);
+  });
+
+  it.each([
+    ["level, and goes up", 0],
+    ["level, and goes down", 180],
+    ["upright", 90],
+    ["hanging", -90],
+  ])("an arm that starts %s", (_, starts) => {
+    const wrong: string[] = [];
+    for (const load of LOADS) {
+      for (const efficiency of EFFICIENCIES) {
+        for (const rubs of FRICTIONS) {
+          const friction = b.is(rubs * 150, "N*mm");
+          const joint = turning(drives("servo", 1, b.is(efficiency, "1")), { friction, to_start: friction });
+          const from = starts * PER_DEGREE;
+          const steps = drive(joint, armOf(load * HOLDS, [100 * Math.cos(from), 100 * Math.sin(from), 0]), [0, 1, 0]);
+          const what = `${load} ${efficiency} ${rubs}`;
+          const weighs = (at: number) => load * Math.cos((at + starts) * PER_DEGREE);
+          const last = steps.at(-1);
+          if (!last) throw new Error("Nothing ran.");
+          const holds = Math.abs(weighs(last.position)) * efficiency - rubs / efficiency;
+          const arrived = Math.abs(last.position - TARGET) < 0.5;
+          if (clear(holds) && last.effort.stalled !== (!arrived || holds > 1)) {
+            wrong.push(`${what} ends at ${last.position}: ${JSON.stringify(last.effort)}`);
+          }
+          if ((load + rubs) / efficiency < 0.99 && (!arrived || steps.some(flagged)))
+            wrong.push(`${what} is no trouble`);
+          // Wherever its own weight carries it down harder than it can hold, it says so at that moment.
+          for (const [n, step] of steps.entries()) {
+            // For an instant it passes its target.
+            const before = steps[n - 1]?.position ?? 0;
+            if (Math.abs(before - TARGET) < 0.6) continue;
+            const at = weighs(before);
+            const back = -at * Math.sign(step.speed) * efficiency - rubs / efficiency;
+            if (step.speed > 0 && back > 1.001 && !flagged(step)) {
+              wrong.push(`${what} says nothing at ${step.position}`);
+              break;
+            }
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
