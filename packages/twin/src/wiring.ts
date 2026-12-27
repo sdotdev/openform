@@ -1,14 +1,23 @@
 import type { Pin, PinAt, Project } from "@openform/contracts";
-import type { Net } from "./circuit.ts";
+import { Groups, type Net } from "./circuit.ts";
 import { MODELS } from "./parts/index.ts";
 import type { Problems } from "./problems.ts";
 import { inAmps, inVolts, known, type Piece, type PinKey, pieces, pinKey, range } from "./values.ts";
 
 /** A wire that a supply or the ground holds at a voltage. */
 export interface Rail {
+  /** Against the ground of its own circuit. NaN when nobody knows. */
   volts: number;
+  /** The ground pin or the supply that sets it. */
+  at: PinAt;
   /** The supplies on it. Empty for ground. */
   from: PinAt[];
+}
+
+/** What can go wrong between two supplies on one wire. */
+interface Clash {
+  pins: [PinAt, PinAt];
+  volts: [number, number];
 }
 
 export interface Wiring {
@@ -20,12 +29,21 @@ export interface Wiring {
   /** Such as "Shoulder servo GND". */
   name(at: PinAt): string;
   rails: Map<Net, Rail>;
-  ground: Net | undefined;
+  clashes: Clash[];
+  /**
+   * The pin whose voltage counts as 0 for this piece. Circuits that nothing joins
+   * have a ground each. Undefined when nothing in its circuit is a supply.
+   */
+  ground(instance: string): PinAt | undefined;
+  /** Whether it shares that ground, so that its voltages mean something to the rest. */
+  grounded(instance: string): boolean;
+  /** This wire, and those that a switch can join to it. It does not go on past a supply. */
+  straight(net: Net): Net[];
   /** Whether a piece's ground and supply pins have what they need. */
   powered(instance: string): boolean;
 }
 
-const list = (names: string[]) =>
+export const list = (names: string[]) =>
   names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** Reads the wires, without looking for mistakes yet. */
@@ -85,24 +103,68 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
       .filter((p) => p.role === role)
       .map((p) => ({ instance_id: instance, pin_id: p.id }));
 
-  const firstGround = board === undefined ? undefined : own(board, "ground")[0];
-  const ground = firstGround && net(firstGround);
-  const grounded = (instance: string) => {
-    const grounds = own(instance, "ground");
-    return ground !== undefined && grounds.length > 0 && grounds.some((at) => net(at) === ground);
+  // Pieces that touch, directly or through others, are one circuit.
+  const touching = new Groups();
+  for (const { instance, part } of all.values()) {
+    const [first, ...rest] = part.pins.map((p) => net({ instance_id: instance.id, pin_id: p.id }));
+    for (const other of rest) if (first !== undefined) touching.join(first, other);
+  }
+  const circuit = (instance: string) => {
+    const first = all.get(instance)?.part.pins[0];
+    return first && touching.find(net({ instance_id: instance, pin_id: first.id }));
   };
+  // The board's ground counts as 0 wherever there is a board.
+  const suppliers = [...all.keys()].filter((id) => own(id, "source").length > 0 && own(id, "ground").length > 0);
+  if (board !== undefined && own(board, "ground").length > 0) suppliers.unshift(board);
   const rails = new Map<Net, Rail>();
-  if (ground !== undefined) rails.set(ground, { volts: 0, from: [] });
-  for (const id of all.keys()) {
-    // Without a shared ground, the voltage of a supply means nothing to the rest.
-    if (!grounded(id)) continue;
-    for (const at of own(id, "source")) {
-      const place = net(at);
-      const rail = rails.get(place);
-      if (rail) rail.from.push(at);
-      else rails.set(place, { volts: known(pin(at)?.volts) ?? Number.NaN, from: [at] });
+  const clashes: Clash[] = [];
+  const zero = new Map<Net, PinAt>();
+  for (const id of suppliers) {
+    const [at] = own(id, "ground");
+    const mine = circuit(id);
+    if (!at || mine === undefined || zero.has(mine)) continue;
+    zero.set(mine, at);
+    rails.set(net(at), { volts: 0, at, from: [] });
+  }
+  // A supply counts from its own ground, which can sit on top of another supply, as batteries in a row do.
+  const placed = new Set<string>();
+  for (let more = true; more; ) {
+    more = false;
+    for (const id of suppliers) {
+      const base = own(id, "ground").flatMap((at) => rails.get(net(at)) ?? [])[0];
+      if (placed.has(id) || !base) continue;
+      placed.add(id);
+      more = true;
+      for (const at of own(id, "source")) {
+        const volts = base.volts + (known(pin(at)?.volts) ?? Number.NaN);
+        const rail = rails.get(net(at));
+        if (!rail) rails.set(net(at), { volts, at, from: [at] });
+        else {
+          rail.from.push(at);
+          if (Math.abs(rail.volts - volts) > 0.01) clashes.push({ pins: [rail.at, at], volts: [rail.volts, volts] });
+        }
+      }
     }
   }
+  const ground = (instance: string) => zero.get(circuit(instance) ?? -1);
+  const grounded = (instance: string) => {
+    if (placed.has(instance)) return true;
+    const shared = ground(instance);
+    return shared !== undefined && own(instance, "ground").some((at) => net(at) === net(shared));
+  };
+  const straight = (from: Net) => {
+    const found = [from];
+    for (const here of found) {
+      if (rails.has(here)) continue;
+      for (const at of members[here] ?? []) {
+        for (const pair of MODELS.get(all.get(at.instance_id)?.part.twin_model ?? "")?.closes ?? []) {
+          const ends = pair.map((pin_id) => net({ instance_id: at.instance_id, pin_id }));
+          if (ends.includes(here)) for (const end of ends) if (!found.includes(end)) found.push(end);
+        }
+      }
+    }
+    return found;
+  };
   return {
     pieces: all,
     net,
@@ -110,7 +172,10 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
     pin,
     name: (at) => `${all.get(at.instance_id)?.instance.name ?? at.instance_id} ${pin(at)?.label ?? at.pin_id}`,
     rails,
+    clashes,
     ground,
+    grounded,
+    straight,
     powered(instance) {
       if (!grounded(instance)) return false;
       return own(instance, "supply").every((at) => {
@@ -135,13 +200,11 @@ export function checkWiring(
   board: { id: string; pins: readonly string[]; mostVolts: number } | undefined,
   problems: Problems,
   limits: Set<string>,
-) {
-  const { name, net, pin, rails, ground, pinsOn } = wiring;
+): Map<Net, Eaters> {
+  const { name, net, pin, rails, ground, grounded, pinsOn } = wiring;
   const begin = (kind: Parameters<Problems["begin"]>[1], text: string, pins: PinAt[] = []) =>
     problems.begin(0, kind, text, pins);
   const wired = new Set(project.wires.flatMap((w) => [pinKey(w.from), pinKey(w.to)]));
-  const someGround = board && wiring.pieces.get(board.id)?.part.pins.find((p) => p.role === "ground");
-  const boardGround = board && someGround && { instance_id: board.id, pin_id: someGround.id };
 
   for (const { instance, part } of wiring.pieces.values()) {
     const at = (p: Pin | string): PinAt => ({ instance_id: instance.id, pin_id: typeof p === "string" ? p : p.id });
@@ -168,26 +231,52 @@ export function checkWiring(
       limits.add(`${instance.name} is wired, but its record names no simulation. What it does is not shown.`);
     }
 
-    if (!board || used.length === 0) continue;
+    if (used.length === 0) continue;
 
-    const grounds = part.pins.filter((p) => p.role === "ground");
-    if (instance.id !== board.id && grounds.length > 0 && !grounds.some((p) => net(at(p)) === ground)) {
-      const [first] = grounds;
-      if (first && boardGround) {
+    const sources = part.pins.filter((p) => p.role === "source");
+    for (const p of sources.filter(isWired)) {
+      if (known(p.volts) !== undefined) continue;
+      begin(
+        "unknown_value",
+        `The voltage that ${name(at(p))} gives is not known, so nobody can say how what it feeds behaves.`,
+        [at(p)],
+      );
+    }
+    const zero = ground(instance.id);
+    const [first] = part.pins.filter((p) => p.role === "ground");
+    if (!first && sources.length > 0) {
+      begin(
+        "unknown_value",
+        `The record of ${instance.name} has no ground pin, so what its supply does is not simulated.`,
+        sources.map(at),
+      );
+    }
+    if (first && zero && !grounded(instance.id)) {
+      if (sources.some((p) => net(at(p)) === net(zero))) {
+        begin(
+          "not_simulated",
+          `${instance.name} is the other way round: it gives a voltage below ${name(zero)}. The twin cannot simulate that yet.`,
+          [at(first), zero],
+        );
+      } else {
         begin(
           "missing_ground",
-          `${name(at(first))} is not joined to ${name(boardGround)}. They need a shared ground, or neither can read the other's voltages.`,
-          [at(first), boardGround],
+          `${name(at(first))} is not joined to ${name(zero)}. They need a shared ground, or neither can read the other's voltages.`,
+          [at(first), zero],
         );
       }
       continue;
     }
     for (const p of part.pins) {
       const rail = rails.get(net(at(p)));
-      const accepted = range(p.volts);
-      if (p.role === "supply" && instance.id !== board.id) {
+      if (p.role === "supply" && instance.id !== board?.id) {
+        const accepted = range(p.volts);
         if (!rail) {
-          begin("not_powered", `${name(at(p))} is not joined to a supply, so ${instance.name} is off.`, [at(p)]);
+          begin(
+            "not_powered",
+            `${name(at(p))} is not joined straight to a supply, so ${instance.name} is off in the twin.`,
+            [at(p)],
+          );
         } else if (Number.isNaN(rail.volts)) {
           limits.add(`${name(at(p))} is on a supply of unknown voltage, so ${instance.name} stays off.`);
         } else if (!accepted) {
@@ -195,18 +284,16 @@ export function checkWiring(
             `The record of ${instance.name} gives no range for ${p.label}, so its supply voltage is not checked.`,
           );
         } else if (rail.volts < accepted.low || rail.volts > accepted.high) {
-          const [from] = rail.from;
-          const giver = from ? name(from) : "Ground";
           begin(
             "wrong_voltage",
-            `${giver} gives ${inVolts(rail.volts)}, and ${name(at(p))} needs ${inVolts(accepted.low)} to ${inVolts(accepted.high)}.`,
-            from ? [from, at(p)] : [at(p)],
+            `${name(rail.at)} gives ${inVolts(rail.volts)}, and ${name(at(p))} needs ${inVolts(accepted.low)} to ${inVolts(accepted.high)}.`,
+            [rail.at, at(p)],
           );
         }
       }
       // An output that is set to 5 V must not reach an input that can only take 3.3 V.
       if (p.role === "input" || p.role === "input_or_output") {
-        const most = instance.id === board.id && board.pins.includes(p.id) ? board.mostVolts : accepted?.high;
+        const isChip = instance.id === board?.id && board.pins.includes(p.id);
         const givers = pinsOn(net(at(p))).filter((other) => {
           const role = pin(other)?.role;
           return (
@@ -214,10 +301,19 @@ export function checkWiring(
           );
         });
         for (const giver of givers) {
-          const volts = known(pin(giver)?.volts);
-          if (volts === undefined) continue;
+          const volts = pin(giver)?.role === "source" ? rail?.volts : known(pin(giver)?.volts);
+          if (volts === undefined || Number.isNaN(volts)) {
+            // A supply without a figure is a problem already.
+            if (pin(giver)?.role === "source") continue;
+            limits.add(
+              `The voltage that ${name(giver)} gives is not known, so whether it suits ${name(at(p))} is not checked before the run.`,
+            );
+            continue;
+          }
+          const accepted = isChip ? undefined : range(p.volts);
+          const most = isChip ? board.mostVolts : accepted?.high;
           if (most === undefined) {
-            limits.add(`The record of ${instance.name} does not say how much voltage ${p.label} can take.`);
+            limits.add(unknownMost(instance.name, p.label));
           } else if (volts > most) {
             begin(
               "wrong_voltage",
@@ -237,7 +333,7 @@ export function checkWiring(
         ["i2c_data", "I2C data (SDA)"],
         ["i2c_clock", "I2C clock (SCL)"],
       ] as const) {
-        if (instance.id === board.id || !p.can.includes(ability)) continue;
+        if (!board || instance.id === board.id || !p.can.includes(ability)) continue;
         const wrong = pinsOn(net(at(p))).find((o) => o.instance_id === board.id && !pin(o)?.can.includes(ability));
         if (wrong) {
           begin(
@@ -250,21 +346,25 @@ export function checkWiring(
     }
   }
 
-  for (const [place, rail] of rails) {
-    const all = [...rail.from];
-    if (place === ground && boardGround) all.unshift(boardGround);
-    const voltage = (at: PinAt) => (at === boardGround ? 0 : (known(pin(at)?.volts) ?? Number.NaN));
-    const [first] = all;
-    const other = first && all.find((at) => Math.abs(voltage(at) - voltage(first)) > 0.01);
-    if (first && other) {
-      begin(
-        "short",
-        `${name(first)} and ${name(other)} are joined, and one gives ${inVolts(voltage(first))} and the other ${inVolts(voltage(other))}. This is a short circuit. Do not plug it in.`,
-        [first, other],
-      );
-    }
+  for (const { pins, volts } of wiring.clashes) {
+    const [one, two] = [name(pins[0]), name(pins[1])];
+    begin(
+      "short",
+      `${one} and ${two} are joined, and one gives ${inVolts(volts[0])} and the other ${inVolts(volts[1])}. This is a short circuit. Do not plug it in.`,
+      pins,
+    );
   }
-  if (board) checkMotors(wiring, begin, limits);
+  return checkMotors(wiring, begin, limits);
+}
+
+export const unknownMost = (piece: string, pin: string) =>
+  `The record of ${piece} does not say how much voltage ${pin} can take.`;
+
+/** What a supply feeds that the circuit does not work out, at its worst. */
+export interface Eaters {
+  amps: number;
+  names: string[];
+  pins: PinAt[];
 }
 
 /** Compares what motors take when they are stuck with what feeds them. */
@@ -272,65 +372,82 @@ function checkMotors(
   wiring: Wiring,
   begin: (kind: "too_much_current", text: string, pins: PinAt[]) => void,
   limits: Set<string>,
-) {
-  const { pin, net, name, pinsOn, rails } = wiring;
+): Map<Net, Eaters> {
+  const { pin, net, name, pinsOn, rails, straight } = wiring;
   const stuck = (piece: Piece) => {
     const known_ = (piece.part.actuator?.ratings ?? []).map((r) => known(r.stall_amps));
     const numbers = known_.filter((n) => n !== undefined);
     return numbers.length > 0 ? Math.max(...numbers) : undefined;
   };
-  // Everything that one supply feeds, at its worst.
-  for (const rail of rails.values()) {
-    const [from] = rail.from;
-    if (!from) continue;
-    const most = known(pin(from)?.max_amps);
-    let sum = 0;
-    const eaters: string[] = [];
-    const at: PinAt[] = [];
-    for (const eater of pinsOn(net(from))) {
-      const piece = wiring.pieces.get(eater.instance_id);
-      if (!piece || pin(eater)?.role !== "supply") continue;
-      const amps = piece.part.actuator ? stuck(piece) : known(pin(eater)?.max_amps);
-      if (amps === undefined) {
-        limits.add(
-          `How much current ${piece.instance.name} takes is not known, so ${name(from)} is not fully checked.`,
-        );
-        continue;
-      }
-      sum += amps;
-      eaters.push(piece.instance.name);
-      at.push(eater);
+  const all = new Map<Net, Eaters>();
+  const eat = (rail: Net, piece: Piece, at: PinAt, amps: number | undefined) => {
+    const [from] = rails.get(rail)?.from ?? [];
+    if (!from) return;
+    if (amps === undefined) {
+      limits.add(`How much current ${piece.instance.name} takes is not known, so ${name(from)} is not fully checked.`);
+      return;
     }
-    if (eaters.length === 0) continue;
-    if (most === undefined) limits.add(`How much current ${name(from)} can give is not known.`);
-    else if (sum > most) {
-      begin(
-        "too_much_current",
-        `${list(eaters)} can take ${inAmps(sum)} from ${name(from)} at worst, and it gives ${inAmps(most)}. Use a separate supply, and join the grounds.`,
-        [from, ...at],
-      );
+    const mine = all.get(rail) ?? { amps: 0, names: [], pins: [] };
+    all.set(rail, mine);
+    mine.amps += amps;
+    mine.names.push(piece.instance.name);
+    mine.pins.push(at);
+  };
+
+  for (const [place, rail] of rails) {
+    if (rail.from.length === 0) continue;
+    for (const at of pinsOn(place)) {
+      const piece = wiring.pieces.get(at.instance_id);
+      if (!piece || pin(at)?.role !== "supply") continue;
+      eat(place, piece, at, piece.part.actuator ? stuck(piece) : known(pin(at)?.max_amps));
     }
   }
-  // A plain motor straight on an output, or on a driver that is too small.
+  // A plain motor straight on a supply, on an output, or on a driver that is too small.
   for (const piece of wiring.pieces.values()) {
     if (piece.part.actuator?.control.control !== "voltage") continue;
+    const ends = piece.part.pins.map((p) => ({ instance_id: piece.instance.id, pin_id: p.id }));
+    // With one end loose, nothing flows.
+    if (ends.some((at) => pinsOn(net(at)).length < 2)) continue;
     const amps = stuck(piece);
-    for (const p of piece.part.pins) {
-      const at = { instance_id: piece.instance.id, pin_id: p.id };
-      for (const other of pinsOn(net(at))) {
-        const giver = pin(other);
-        if (giver?.role !== "output" && giver?.role !== "input_or_output") continue;
-        const most = known(giver.max_amps);
-        if (amps === undefined || most === undefined) {
-          limits.add(`Whether ${name(other)} can drive ${piece.instance.name} is not known.`);
-        } else if (amps > most) {
-          begin(
-            "too_much_current",
-            `${piece.instance.name} takes up to ${inAmps(amps)}, and ${name(other)} gives ${inAmps(most)} at most. Put a stronger motor driver between them.`,
-            [other, at],
-          );
+    const fed = new Set<Net>();
+    for (const at of ends) {
+      for (const place of straight(net(at))) {
+        if (rails.has(place)) {
+          if (!fed.has(place)) eat(place, piece, at, amps);
+          fed.add(place);
+          continue;
+        }
+        for (const other of pinsOn(place)) {
+          const giver = pin(other);
+          if (giver?.role !== "output" && giver?.role !== "input_or_output") continue;
+          const most = known(giver.max_amps);
+          if (amps === undefined || most === undefined) {
+            limits.add(`Whether ${name(other)} can drive ${piece.instance.name} is not known.`);
+          } else if (amps > most) {
+            begin(
+              "too_much_current",
+              `${piece.instance.name} takes up to ${inAmps(amps)}, and ${name(other)} gives ${inAmps(most)} at most. Put a stronger motor driver between them.`,
+              [other, at],
+            );
+          }
         }
       }
     }
   }
+  for (const [place, { amps, names, pins }] of all) {
+    const [from] = rails.get(place)?.from ?? [];
+    if (!from) continue;
+    const most = known(pin(from)?.max_amps);
+    if (most === undefined) limits.add(unknownGive(name(from)));
+    else if (amps > most) {
+      begin(
+        "too_much_current",
+        `${list(names)} can take ${inAmps(amps)} from ${name(from)} at worst, and it gives ${inAmps(most)}. Use a separate supply, and join the grounds.`,
+        [from, ...pins],
+      );
+    }
+  }
+  return all;
 }
+
+export const unknownGive = (pin: string) => `How much current ${pin} can give is not known.`;

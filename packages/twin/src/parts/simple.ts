@@ -9,6 +9,7 @@ export const button: PartModel = {
   name: "push-button",
   pins: ["a1", "a2", "b1", "b2"],
   settings: {},
+  closes: [["a1", "b1"]],
   currents: "It passes whatever the circuit gives it, with no resistance of its own.",
   leavesOut: ["A real button bounces: it opens and closes for a few milliseconds. This one does not."],
   start(around) {
@@ -29,6 +30,7 @@ export const resistor: PartModel = {
   name: "resistor",
   pins: ["a", "b"],
   settings: { resistance: "In Ω" },
+  units: { resistance: "ohm" },
   currents: "The voltage across it divided by its resistance.",
   leavesOut: ["Heat, and the power it can take."],
   start(around) {
@@ -63,6 +65,7 @@ export const light: PartModel = {
     max_current: "The most it can take all the time, in A",
     colour: 'Such as "red"',
   },
+  units: { forward_voltage: "V", max_current: "A" },
   currents:
     "It passes nothing below its forward voltage. Above it, it takes off exactly that voltage, and the rest of the circuit sets the current.",
   leavesOut: ["The small rise of its voltage with the current.", "Heat, and damage from too much current."],
@@ -82,6 +85,11 @@ export const light: PartModel = {
         ["plus", "minus"],
       );
     }
+    if (most === undefined) {
+      around.unsure(
+        `How much current ${around.name} can take is not known, so whether it gets too much is not checked.`,
+      );
+    }
     let amps: number | undefined = 0;
     let since = 0;
     let charge: number | undefined = 0;
@@ -99,12 +107,12 @@ export const light: PartModel = {
       changed() {
         settle();
         amps = around.amps(body);
-        if (amps !== undefined && most !== undefined && amps > most) {
+        if (amps !== undefined && (amps === Number.POSITIVE_INFINITY || (most !== undefined && amps > most))) {
           tooMuch = around.problem(
             "too_much_current",
             amps === Number.POSITIVE_INFINITY
               ? `Nothing limits the current through ${around.name}. Put a resistor in line with it, or it will burn out.`
-              : `${around.name} gets ${inAmps(amps)}, and it can take ${inAmps(most)}. Use a larger resistor.`,
+              : `${around.name} gets ${inAmps(amps)}, and it can take ${inAmps(most ?? 0)}. Use a larger resistor.`,
             ["plus", "minus"],
           );
         } else {
@@ -134,7 +142,7 @@ export const light: PartModel = {
         ...(colour?.kind === "word" && { colour: colour.value }),
         ...(amps !== undefined && { amps }),
         ...(average !== undefined && { average_amps: average }),
-        lit: Boolean(average || amps),
+        lit: average || amps ? "yes" : average === undefined || amps === undefined ? "unknown" : "no",
       }),
     };
   },
@@ -144,6 +152,7 @@ export const dial: PartModel = {
   name: "dial",
   pins: ["end_1", "wiper", "end_2"],
   settings: { resistance: "From one end to the other, in Ω" },
+  units: { resistance: "ohm" },
   currents: "Two resistors in a row, which share the whole resistance as the dial is turned.",
   leavesOut: ["Dials whose resistance does not change evenly.", "A dial starts at 0 until a run turns it."],
   start(around) {

@@ -43,6 +43,8 @@ export type NetState =
 
 export interface Solution {
   net(net: Net): { state: NetState; volts?: number };
+  /** Whether a source holds this net itself, so that its voltage stays however much current it gives. */
+  holds(net: Net): boolean;
   /** Through each element from a to b. Infinity when nothing limits it, undefined when it is not known. */
   amps(element: Element): number | undefined;
   /** What each group of sources on one wire gives together. Negative when it takes current in. */
@@ -60,7 +62,7 @@ const NO_LIMIT_AMPS = 20;
 const SAME_VOLTS = 0.01;
 const MOST_KEPT = 256;
 
-class Groups {
+export class Groups {
   readonly #of = new Map<Net, Net>();
   find(net: Net): Net {
     const up = this.#of.get(net);
@@ -140,7 +142,8 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
     /** The voltage it takes off from a to b. */
     drop: number;
     element: Element;
-    lit?: boolean;
+    /** For a light. Undefined when a voltage beside it is not known, so that nobody can say. */
+    lit?: boolean | undefined;
   }
   const branches: Branch[] = [];
   const pulls: { net: Net; siemens: number; volts: number }[] = [];
@@ -220,6 +223,8 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
     worst.drop = worst.lit && worst.element.kind === "light" ? (worst.element.forward ?? 0) : 0;
   }
 
+  for (const light of lights) if (Number.isNaN(at(light.a) - at(light.b))) light.lit = undefined;
+
   // A net has a voltage only when something real ties it to a source, not a leak.
   const tied = new Groups();
   for (const branch of branches) if (branch.lit !== false) tied.join(branch.a, branch.b);
@@ -260,8 +265,10 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
     },
     amps(element) {
       if (missing) return undefined;
-      return through.get(element) ?? 0;
+      // Known to nobody is not the same as none.
+      return through.has(element) ? through.get(element) : 0;
     },
+    holds: (net) => fixed.has(groups.find(net)),
     given,
     fights,
   };

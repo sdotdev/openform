@@ -56,6 +56,11 @@ export class Problems {
     problem.last_seconds = seconds;
   }
 
+  /** What `begin` gave for every problem until now. */
+  keys(): Set<string> {
+    return new Set(this.#all.keys());
+  }
+
   list(): Problem[] {
     return [...this.#all.values()].map((problem) => ({ ...problem }));
   }

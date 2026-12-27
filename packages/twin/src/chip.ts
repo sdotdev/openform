@@ -26,6 +26,8 @@ export interface Chip {
   drive(pin: string): Drive;
   /** Called at the moment a pin starts to drive its wire differently. */
   onDrive: (pin: string) => void;
+  /** Called when firmware measures the voltage on a pin, before it gets the answer. */
+  onAnalogRead: (pin: string) => void;
   /** The voltage on an input pin. Undefined when nothing sets it. */
   setVolts(pin: string, volts: number | undefined): void;
   bus: I2cBus | undefined;

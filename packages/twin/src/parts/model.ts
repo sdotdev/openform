@@ -1,4 +1,4 @@
-import type { Input, Part } from "@openform/contracts";
+import type { Input, Part, Unit } from "@openform/contracts";
 import type { Element, NetState } from "../circuit.ts";
 import type { ProblemKind } from "../problems.ts";
 
@@ -14,6 +14,11 @@ export interface Surroundings {
   readonly powered: boolean;
   net(pin: string): number;
   volts(pin: string): { state: NetState; volts?: number };
+  /**
+   * Whether a supply or an output holds this pin itself. Behind a resistance, the
+   * voltage drops as soon as a part takes current that the circuit does not know.
+   */
+  held(pin: string): boolean;
   /** Puts something between its pins. Change it only through `change`. */
   add<K extends Element["kind"]>(element: Element & { kind: K }): Element & { kind: K };
   /** Holds a pin at a voltage from inside the part. NaN when the voltage is not known, undefined to let go. */
@@ -23,6 +28,8 @@ export interface Surroundings {
   /** Starts a problem, or keeps it going. Returns what `solved` needs. */
   problem(kind: ProblemKind, text: string, pins?: string[]): string;
   solved(problem: string | undefined): void;
+  /** Adds to what this run could not check. For a missing figure that does not stop the part. */
+  unsure(text: string): void;
 }
 
 /** Something that moves a joint. Positions are its own, in degrees, or in mm when it slides. */
@@ -46,7 +53,7 @@ export interface I2cDevice {
 
 export type Reading =
   | { kind: "switch"; closed: boolean }
-  | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: boolean }
+  | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: "yes" | "no" | "unknown" }
   | { kind: "resistor"; amps?: number }
   | { kind: "dial"; share: number; volts?: number }
   | {
@@ -94,6 +101,10 @@ export interface PartModel {
   readonly pins: readonly string[];
   /** The names it reads from the part's `settings`, with what each one means. */
   readonly settings: Readonly<Record<string, string>>;
+  /** The unit of each setting that is measured. */
+  readonly units?: Readonly<Record<string, Unit>>;
+  /** Pairs of pins that it can join with no resistance between them. */
+  readonly closes?: readonly (readonly [string, string])[];
   /** How it works out its currents, and what it leaves out. The app shows this. */
   readonly currents: string;
   readonly leavesOut: readonly string[];

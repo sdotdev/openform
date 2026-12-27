@@ -6,6 +6,8 @@ import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 /** Real milliseconds of work before other messages get a turn. */
 const WORK_MS = 8;
 const FRAME_MS = 16;
+/** The worker answers nothing during a step, so it must be short. */
+const LONGEST_STEP = 10;
 /** Below this share of what was asked for, it counts as behind. */
 const KEEPS_UP = 0.97;
 
@@ -17,6 +19,8 @@ export interface Host {
   later(work: () => void, ms: number): void;
   send(message: FromTwin): void;
 }
+
+const NOT_FOR_US = "The twin got a message that it does not know.";
 
 const number = (n: number) => String(Number(n.toPrecision(2)));
 
@@ -104,6 +108,7 @@ export function serve(host: Host): (message: ToTwin) => void {
   };
 
   const obey = async (message: ToTwin) => {
+    if (typeof message?.say !== "string") throw new Error(NOT_FOR_US);
     if (message.say === "open") {
       stop();
       setup = message.setup;
@@ -132,8 +137,11 @@ export function serve(host: Host): (message: ToTwin) => void {
         if (running) restart();
         break;
       case "step":
+        if (positive(message.seconds) > LONGEST_STEP) {
+          throw new Error(`A step is ${LONGEST_STEP} simulated seconds at most. Use run to go further.`);
+        }
         stop();
-        twin.runTo(twin.seconds + positive(message.seconds));
+        twin.runTo(twin.seconds + message.seconds);
         show();
         break;
       case "give":
@@ -148,6 +156,8 @@ export function serve(host: Host): (message: ToTwin) => void {
       case "save":
         host.send({ say: "saved", simulation: twin.save(message.id, message.name), answer: message.answer });
         break;
+      default:
+        throw new Error(NOT_FOR_US);
     }
   };
   // One at a time, in order, because opening waits for Rapier to load.
@@ -155,7 +165,7 @@ export function serve(host: Host): (message: ToTwin) => void {
   return (message) => {
     queue = queue
       .then(() => obey(message))
-      .catch((error) => fail(error, message.say === "save" ? message.answer : undefined));
+      .catch((error) => fail(error, message?.say === "save" ? message.answer : undefined));
   };
 }
 

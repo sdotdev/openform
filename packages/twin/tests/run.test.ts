@@ -13,7 +13,7 @@ describe("the example project", () => {
   it("does what its saved run says", () => {
     const twin = b.fromExample({ shapes });
     twin.runTo(0.499);
-    expect(twin.frame().readings.light).toMatchObject({ lit: false });
+    expect(twin.frame().readings.light).toMatchObject({ lit: "no" });
     twin.runTo(1.4);
     const held = twin.frame();
     expect(held.simulated).toBe(true);
@@ -252,6 +252,54 @@ describe("behind messages", () => {
     await worker.say({ say: "save", id: "a", name: "a", answer: 7 });
     expect(worker.sent.at(-1)).toMatchObject({ say: "failed", answer: 7 });
   });
+});
+
+it("refuses what is not a message and a step that is too long, and goes on", async () => {
+  const worker = pretend(0.1);
+  await worker.say({ say: "open", setup: b.exampleSetup() });
+  for (const odd of [null, undefined, 7, {}, { say: "dance" }]) {
+    await worker.say(odd as never);
+    expect(worker.sent.at(-1)).toEqual({ say: "failed", message: "The twin got a message that it does not know." });
+  }
+  await worker.say({ say: "step", seconds: 11 });
+  expect(worker.sent.at(-1)).toMatchObject({ message: expect.stringContaining("10 simulated seconds at most") });
+  await worker.say({ say: "step", seconds: 0.01 });
+  expect(worker.frame().frame.seconds).toBeCloseTo(0.01, 9);
+});
+
+it("the page's side waits while the page is hidden, and then goes on", () => {
+  const told: unknown[] = [];
+  const worker: WorkerLike = { postMessage: (m) => told.push(m), onmessage: null, onerror: null, terminate: () => {} };
+  let seen = () => {};
+  const page = {
+    hidden: false,
+    addEventListener: (_: string, listener: () => void) => {
+      seen = listener;
+    },
+    removeEventListener: () => {
+      seen = () => {};
+    },
+  };
+  const client = new TwinClient(worker, { frame: () => {}, failed: () => {} }, page);
+  const turn = (hidden: boolean) => {
+    page.hidden = hidden;
+    seen();
+    return told.splice(0);
+  };
+  expect(turn(true)).toEqual([]);
+  client.run(1, "stopped");
+  expect(turn(false)).toEqual([{ say: "run", speed: 1, until: "stopped" }]);
+  expect(turn(true)).toEqual([{ say: "pause" }]);
+  client.setSpeed(2);
+  told.length = 0;
+  expect(turn(false)).toEqual([{ say: "run", speed: 2, until: "stopped" }]);
+  client.pause();
+  turn(true);
+  expect(turn(false)).toEqual([]);
+  client.run();
+  client.close();
+  told.length = 0;
+  expect(turn(true)).toEqual([]);
 });
 
 it("the page's side settles every save, also when the worker dies", async () => {

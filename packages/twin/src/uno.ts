@@ -1,5 +1,6 @@
 // An Arduino Uno R3. avr8js runs the ATmega328P, and this file connects its clock, pins, serial port and I2C.
 import {
+  ADCMuxInputType,
   AVRADC,
   AVRClock,
   AVREEPROM,
@@ -35,6 +36,7 @@ const FLASH_BYTES = 32 * 1024;
 export function readHex(hex: string): Uint8Array {
   const flash = new Uint8Array(FLASH_BYTES).fill(0xff);
   let base = 0;
+  let bytes = 0;
   for (const [index, raw] of hex.split("\n").entries()) {
     const line = raw.trim();
     if (!line) continue;
@@ -45,12 +47,16 @@ export function readHex(hex: string): Uint8Array {
     if (record.length !== count + 5) throw wrong("has the wrong length");
     if (record.reduce((sum, byte) => sum + byte, 0) & 0xff) throw wrong("has a bad checksum");
     const data = record.subarray(4, 4 + count);
-    if (type === 1) return flash;
+    if (type === 1) {
+      if (bytes === 0) throw new Error("The firmware is empty. Build the sketch again.");
+      return flash;
+    }
     if (type === 2 || type === 4) base = (((data[0] ?? 0) << 8) | (data[1] ?? 0)) * (type === 2 ? 16 : 65536);
     if (type !== 0) continue;
     const address = base + ((high << 8) | low);
     if (address + count > FLASH_BYTES) throw wrong("does not fit in the Uno's 32 KB");
     flash.set(data, address);
+    bytes += count;
   }
   throw new Error("The firmware cannot be read: the file has no end, so part of it may be missing.");
 }
@@ -76,6 +82,7 @@ export class Uno implements Chip {
   bus: I2cBus | undefined;
   onDrive: (pin: string) => void = () => {};
   onSerial: (byte: number) => void = () => {};
+  onAnalogRead: (pin: string) => void = () => {};
   readonly #cpu: CPU;
   readonly #ports: readonly [AVRIOPort, AVRIOPort, AVRIOPort];
   readonly #adc: AVRADC;
@@ -93,6 +100,12 @@ export class Uno implements Chip {
     new AVREEPROM(cpu, new EEPROMMemoryBackend(1024), eepromConfig);
     new AVRSPI(cpu, spiConfig, HZ);
     this.#adc = new AVRADC(cpu, adcConfig);
+    const convert = this.#adc.onADCRead;
+    this.#adc.onADCRead = (input) => {
+      const pin = input.type === ADCMuxInputType.SingleEnded ? `a${input.channel}` : "";
+      if (PLACES.has(pin)) this.onAnalogRead(pin);
+      convert(input);
+    };
     this.#usart = new AVRUSART(cpu, usart0Config, HZ);
     this.#usart.onByteTransmit = (byte) => this.onSerial(byte);
     this.#usart.onRxComplete = () => this.#feedSerial();

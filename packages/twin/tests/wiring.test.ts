@@ -39,7 +39,7 @@ describe("before anything runs", () => {
 
   it("no supply", () => {
     expect(check({ servo: b.servo }, [servoWires[0] as string, servoWires[2] as string])).toEqual([
-      ["not_powered", "servo POWER is not joined to a supply, so servo is off."],
+      ["not_powered", "servo POWER is not joined straight to a supply, so servo is off in the twin."],
     ]);
   });
 
@@ -164,7 +164,7 @@ describe("what depends on the firmware", () => {
   it("a light at 13.6 mA is fine, and at 30 mA both the light and the pin complain", () => {
     const fine = run(lit(220));
     expect(problems(fine)).toEqual([]);
-    expect(fine.frame().readings.light).toMatchObject({ lit: true, amps: expect.closeTo(3 / 220, 5) });
+    expect(fine.frame().readings.light).toMatchObject({ lit: "yes", amps: expect.closeTo(3 / 220, 5) });
     expect(problems(run(lit(100)))).toEqual([
       ["too_much_current", "uno D8 carries 30 mA, and it can take 20 mA."],
       ["too_much_current", "light gets 30 mA, and it can take 20 mA. Use a larger resistor."],
@@ -182,7 +182,7 @@ describe("what depends on the firmware", () => {
   it("a light the wrong way round", () => {
     const made = run(lit(220, ["uno.d8 r220.a", "r220.b light.minus", "light.plus uno.gnd-1"]));
     expect(problems(made)).toEqual([["backwards", expect.stringContaining("light MINUS is at a higher voltage")]]);
-    expect(made.frame().readings.light).toMatchObject({ lit: false, amps: 0 });
+    expect(made.frame().readings.light).toMatchObject({ lit: "no", amps: 0 });
   });
 
   it("pins that are fine alone and too much together", () => {

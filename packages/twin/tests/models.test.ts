@@ -33,6 +33,8 @@ function bench(part: typeof b.servo) {
       return kind;
     },
     solved: () => {},
+    held: () => true,
+    unsure: () => {},
   };
   return {
     ...bench,

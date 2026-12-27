@@ -3,14 +3,15 @@ import type { Input, InstanceId, JointId, PinAt, Project, Simulation } from "@op
 import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { Contacts, type Shapes, type Touch } from "./contact.ts";
+import { checkFigures } from "./figures.ts";
 import { Mechanism } from "./motion.ts";
 import { MODELS } from "./parts/index.ts";
 import type { I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
-import { inAmps, inVolts, known, pinKey } from "./values.ts";
-import { checkWiring, readWiring, type Wiring } from "./wiring.ts";
+import { inAmps, inVolts, known, pinKey, range } from "./values.ts";
+import { checkWiring, type Eaters, list, readWiring, unknownGive, unknownMost, type Wiring } from "./wiring.ts";
 
 /** The parts and joints move this many times a simulated second. The chip runs every instruction in between. */
 const TICKS_PER_SECOND = 1000;
@@ -57,6 +58,8 @@ const ALWAYS_LEFT_OUT = [
   "Weight, friction and load are not simulated yet. Motors move as if nothing were attached.",
   "Loose pieces do not fall, and nothing bends or breaks.",
   "The board gets its power over USB.",
+  "What the pins of a board give is not added to what its 5 V pin gives.",
+  "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
   "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];
 
@@ -89,7 +92,15 @@ export class Twin {
   /** Problems that a circuit has now, to end them when they go. */
   readonly #active = new Map<Island, Set<string>>();
   /** The current that each supply or pin gives into each part of the circuit. */
-  readonly #given = new Map<Island, Map<string, number>>();
+  readonly #given = new Map<Island, Map<string, number | undefined>>();
+  /** What each supply feeds at worst, besides its circuit. */
+  readonly #eaters: Map<number, Eaters>;
+  /** Pins that a voltage can break, on wires that no supply holds. */
+  readonly #delicate = new Map<Island, { at: PinAt; net: number }[]>();
+  /** Problems that the wiring has before anything runs. They stay. */
+  readonly #lasting: Set<string>;
+  /** Pins that the sketch measured while nothing set their voltage, with the problem. */
+  readonly #measured = new Map<string, string>();
   readonly #limitProblems = new Map<string, string>();
   readonly #odd = new Map<string, { since: number; problem?: string }>();
 
@@ -112,6 +123,7 @@ export class Twin {
       throw new Error("This run has more than one board, and the twin can run only one at a time for now.");
     }
     this.#board = simulation.boards[0]?.instance_id;
+    checkFigures(project);
     const wiring = readWiring(project, this.#board);
     this.#wiring = wiring;
     if (this.#board !== undefined) {
@@ -130,20 +142,12 @@ export class Twin {
     const chip = this.#chip;
     const checked = chip &&
       this.#board !== undefined && { id: this.#board, pins: chip.pins, mostVolts: chip.levels.mostVolts };
-    checkWiring(project, wiring, checked || undefined, this.#problems, this.#limits);
+    this.#eaters = checkWiring(project, wiring, checked || undefined, this.#problems, this.#limits);
+    this.#lasting = this.#problems.keys();
 
     for (const [net, rail] of wiring.rails) {
-      const at = rail.from[0] ?? this.#groundPin();
-      if (at)
-        this.#sources.set(`rail ${net}`, {
-          key: `rail ${net}`,
-          net,
-          volts: rail.volts,
-          ohms: 0,
-          on: true,
-          strong: true,
-          at,
-        });
+      const key = `rail ${net}`;
+      this.#sources.set(key, { key, net, volts: rail.volts, ohms: 0, on: true, strong: true, at: rail.at });
     }
     if (chip && this.#board !== undefined) {
       const listed = new Set(wiring.pieces.get(this.#board)?.part.pins.map((p) => p.id));
@@ -172,6 +176,15 @@ export class Twin {
         this.#islandsOf.set(net, mine);
       }
       this.#dirty.add(island);
+    }
+    for (const { instance, part } of wiring.pieces.values()) {
+      for (const p of part.pins) {
+        if (p.role !== "input" && p.role !== "input_or_output" && p.role !== "supply") continue;
+        const at = { instance_id: instance.id, pin_id: p.id };
+        const net = wiring.net(at);
+        const home = wiring.rails.has(net) ? undefined : this.#islandsOf.get(net)?.[0];
+        if (home) this.#delicate.set(home, [...(this.#delicate.get(home) ?? []), { at, net }]);
+      }
     }
     for (const { id, run } of starting) {
       for (const pin of wiring.pieces.get(id)?.part.pins ?? []) {
@@ -214,6 +227,7 @@ export class Twin {
     if (chip) {
       chip.onDrive = (pin) => this.#onDrive(pin);
       chip.onSerial = (byte) => this.#print(byte);
+      chip.onAnalogRead = (pin) => this.#onAnalogRead(pin);
       chip.bus = this.#bus(chip);
     }
     this.#settle();
@@ -292,12 +306,6 @@ export class Twin {
 
   // The circuit --------------------------------------------------------------
 
-  #groundPin(): PinAt | undefined {
-    if (this.#board === undefined) return undefined;
-    const pin = this.#wiring.pieces.get(this.#board)?.part.pins.find((p) => p.role === "ground");
-    return pin && { instance_id: this.#board, pin_id: pin.id };
-  }
-
   #addSource(at: PinAt) {
     const key = pinKey(at);
     const source = { key, net: this.#wiring.net(at), volts: 0, ohms: 0, on: false, strong: false, at };
@@ -334,6 +342,8 @@ export class Twin {
       powered,
       net,
       volts: (pin) => this.#volts(net(pin)),
+      held: (pin) =>
+        wiring.rails.has(net(pin)) || (this.#islandsOf.get(net(pin))?.[0]?.solution.holds(net(pin)) ?? false),
       add: (element) => {
         elements.push(element);
         return element;
@@ -358,6 +368,7 @@ export class Twin {
       solved: (problem) => {
         if (problem !== undefined) this.#problems.end(now(), problem);
       },
+      unsure: (text) => this.#limits.add(text),
     };
   }
 
@@ -395,6 +406,31 @@ export class Twin {
     source.ohms = drive === "pulled_up" ? chip.levels.pullUpOhms : 0;
     this.#touch(source.net);
     this.#settle();
+  }
+
+  /** The converter always gives a number, also when the pin has no voltage of its own. */
+  #onAnalogRead(pin: string) {
+    if (this.#board === undefined) return;
+    const at = { instance_id: this.#board, pin_id: pin };
+    const { state } = this.#volts(this.#wiring.net(at));
+    const old = this.#measured.get(pin);
+    if (state === "known") {
+      if (old !== undefined) this.#problems.end(this.#clock(), old);
+      this.#measured.delete(pin);
+      return;
+    }
+    const name = this.#wiring.name(at);
+    const [kind, text] =
+      state === "floating"
+        ? ([
+            "floating",
+            `The sketch measures ${name}, and nothing sets its voltage. A real board reads chance there.`,
+          ] as const)
+        : ([
+            "unknown_value",
+            `The sketch measures ${name}, and its voltage is not known. What it reads here means nothing.`,
+          ] as const);
+    this.#measured.set(pin, this.#problems.begin(this.#clock(), kind, text, [at]));
   }
 
   /** Works the circuit out again wherever something changed, until nothing changes any more. */
@@ -448,24 +484,49 @@ export class Twin {
       after.add(this.#problems.begin(seconds, one.strong && two.strong ? "short" : "outputs_fight", text, [a, b]));
     }
 
-    const given = new Map<string, number>();
+    for (const { at, net } of this.#delicate.get(island) ?? []) {
+      const { volts } = island.solution.net(net);
+      if (!volts) continue;
+      const isChip = at.instance_id === this.#board && this.#chip?.pins.includes(at.pin_id);
+      const most = isChip ? this.#chip?.levels.mostVolts : range(pin(at)?.volts)?.high;
+      if (most === undefined) {
+        this.#limits.add(unknownMost(pieces.get(at.instance_id)?.instance.name ?? "", pin(at)?.label ?? at.pin_id));
+        continue;
+      }
+      if (volts <= most + 1e-6) continue;
+      const from = island.sources.filter((s) => s.on).reduce((a, b) => (b.volts > a.volts ? b : a));
+      const what =
+        from.volts - volts < 0.01
+          ? `${name(pinOf(from))} gives ${inVolts(volts)}, which reaches ${name(at)}`
+          : `${name(pinOf(from))} gives ${inVolts(from.volts)}, and ${inVolts(volts)} of it reaches ${name(at)}`;
+      const text = `${what}. That takes ${inVolts(most)} at most, and this can break it.`;
+      const key = this.#problems.begin(seconds, "wrong_voltage", text, [pinOf(from), at]);
+      if (!this.#lasting.has(key)) after.add(key);
+    }
+
+    const given = new Map<string, number | undefined>();
     for (const { sources, amps } of island.solution.given) {
       const strong = sources.filter((s) => s.strong);
       // A supply is stiffer than a pin, so it gives the current when both hold one wire.
       const givers = strong.length > 0 ? strong : sources;
-      for (const giver of givers) given.set(giver.key, (amps ?? 0) / givers.length);
+      for (const giver of givers) given.set(giver.key, amps === undefined ? undefined : amps / givers.length);
+      if (amps === undefined) {
+        for (const giver of givers) {
+          this.#limits.add(`How much current goes through ${name(pinOf(giver))} is not known, so it is not checked.`);
+        }
+      }
       if (strong.length > 0 || amps === undefined) continue;
       const each = Math.abs(amps) / givers.length;
       for (const giver of givers) {
         const at = pinOf(giver);
-        const most = known(pin(at)?.max_amps);
         if (each === 0) continue;
-        if (most === undefined) this.#limits.add(`How much current ${name(at)} can give is not known.`);
-        else if (each > most) {
+        const most = known(pin(at)?.max_amps);
+        if (most === undefined) this.#limits.add(unknownGive(name(at)));
+        if (each > (most ?? 1e9)) {
           const what =
             each === Number.POSITIVE_INFINITY
-              ? `Nothing limits the current through ${name(at)}, and it can take ${inAmps(most)}. Add a resistor.`
-              : `${name(at)} carries ${inAmps(each)}, and it can take ${inAmps(most)}.`;
+              ? `Nothing limits the current through ${name(at)}, and it can take ${most === undefined ? "only so much" : inAmps(most)}. Add a resistor.`
+              : `${name(at)} carries ${inAmps(each)}, and it can take ${inAmps(most ?? 0)}.`;
           after.add(this.#problems.begin(seconds, "too_much_current", what, [at]));
         }
       }
@@ -479,9 +540,9 @@ export class Twin {
       for (const part of this.#given.values()) sum += part.get(key) ?? 0;
       return sum;
     };
-    const together = (key: string, amps: number, most: number | undefined, text: () => string, pins: PinAt[]) => {
+    const together = (key: string, tooMuch: boolean, text: () => string, pins: PinAt[]) => {
       const old = this.#limitProblems.get(key);
-      if (most !== undefined && amps > most) {
+      if (tooMuch) {
         this.#limitProblems.set(key, this.#problems.begin(seconds, "too_much_current", text(), pins));
       } else if (old !== undefined) {
         this.#problems.end(seconds, old);
@@ -494,12 +555,19 @@ export class Twin {
       const amps = total(source.key);
       const most = known(pin(at)?.max_amps);
       const how = amps === Number.POSITIVE_INFINITY ? "without any limit" : `with ${inAmps(amps)}`;
+      if (most === undefined && amps > 0) this.#limits.add(unknownGive(name(at)));
+      const gives = most === undefined ? "only so much" : inAmps(most);
+      const alone = amps > (most ?? 1e9);
+      together(source.key, alone, () => `${name(at)} feeds its circuit ${how}, and it can give ${gives}.`, [at]);
+      // The motors and screens on it too. When those are too much by themselves, the wiring check says so.
+      const eaters = this.#eaters.get(source.net);
+      if (!eaters || most === undefined) continue;
       together(
-        source.key,
-        amps,
-        most,
-        () => `${name(at)} feeds its circuit ${how}, and it can give ${inAmps(most ?? 0)}.`,
-        [at],
+        `${source.key} with eaters`,
+        !alone && eaters.amps <= most && amps + eaters.amps > most,
+        () =>
+          `${name(at)} feeds its circuit ${how}, and ${list(eaters.names)} can take ${inAmps(eaters.amps)} more at worst. It can give ${gives}. Use a separate supply, and join the grounds.`,
+        [at, ...eaters.pins],
       );
     }
     if (this.#board === undefined) return;
@@ -509,8 +577,13 @@ export class Twin {
       for (const id of limit.pins) amps += Math.abs(total(pinKey({ instance_id: board, pin_id: id })));
       const most = known(limit.max_amps);
       const pins = limit.pins.map((id) => ({ instance_id: board, pin_id: id }));
+      if (most === undefined && amps > 0) {
+        this.#limits.add(
+          `${limit.name}: how much these pins of ${pieces.get(board)?.instance.name} can carry together is not known.`,
+        );
+      }
       const text = () => `${limit.name}: together they carry ${inAmps(amps)}, and the most is ${inAmps(most ?? 0)}.`;
-      together(`shared ${limit.name}`, amps, most, text, pins);
+      together(`shared ${limit.name}`, most !== undefined && amps > most, text, pins);
     }
   }
 

@@ -79,6 +79,15 @@ export const servo: PartModel = {
         ["signal"],
       );
     }
+    const missing = [
+      [accepted[0], "the shortest pulse it accepts", "a shorter one is followed too"],
+      [accepted[1], "the longest pulse it accepts", "a longer one is followed too"],
+      [gap, "how long it waits for a pulse", "nobody can say when it lets go"],
+      [deadBand, "its dead band", "it follows the smallest change"],
+    ] as const;
+    for (const [value, what, so] of missing) {
+      if (value === undefined) around.unsure(`The record of ${around.name} does not give ${what}. In the twin, ${so}.`);
+    }
     let position = 0;
     let target: number | undefined;
     let pulse: number | undefined;
@@ -165,8 +174,13 @@ export const motor: PartModel = {
   ],
   start(around) {
     // With no load, the speed of a DC motor is in proportion to its voltage.
-    const rating = around.part.actuator?.ratings.find((r) => known(r.volts) && known(r.free_speed) !== undefined);
-    const perVolt = rating && (known(rating.free_speed) ?? 0) / (known(rating.volts) ?? 1);
+    const rated = (around.part.actuator?.ratings ?? []).flatMap((rating) => {
+      const [at, speed] = [known(rating.volts), known(rating.free_speed)];
+      return at && speed !== undefined ? [{ at, speed }] : [];
+    });
+    const perVolt = rated[0] && rated[0].speed / rated[0].at;
+    /** Above this, the maker's figures say nothing. */
+    const most = Math.max(...rated.map((r) => r.at)) * (1 + NEAR);
     if (perVolt === undefined) {
       around.problem(
         "unknown_value",
@@ -182,6 +196,8 @@ export const motor: PartModel = {
     let recent: { seconds: number; sum: number }[] = [];
     let unknown = false;
     let across: string | undefined;
+    let weak: string | undefined;
+    let tooHigh: string | undefined;
     const settle = () => {
       if (volts === undefined) unknown = true;
       else sum += volts * (around.seconds - since);
@@ -202,6 +218,22 @@ export const motor: PartModel = {
             ["a", "b"],
           );
         } else around.solved(across);
+        if (volts && !(around.held("a") && around.held("b"))) {
+          weak = around.problem(
+            "not_simulated",
+            `The current of ${around.name} goes through a resistance, and the twin cannot work out yet how much voltage is left. How it turns is not known, so the twin leaves it where it is.`,
+            ["a", "b"],
+          );
+          volts = undefined;
+        } else around.solved(weak);
+        if (volts && perVolt !== undefined && Math.abs(volts) > most) {
+          tooHigh = around.problem(
+            "wrong_voltage",
+            `${around.name} gets ${inVolts(Math.abs(volts))}, and its record has figures up to ${inVolts(most / (1 + NEAR))} only. This can break it. How it turns is not known, so the twin leaves it where it is.`,
+            ["a", "b"],
+          );
+          volts = undefined;
+        } else around.solved(tooHigh);
       },
       motor: {
         get position() {
@@ -240,6 +272,7 @@ export const driver: PartModel = {
   name: "motor-driver",
   pins: ["in_1", "in_2", "enable", "out_1", "out_2", "motor_power", "power", "ground"],
   settings: { voltage_drop: "What the motor gets less than the supply, in V, for both sides together" },
+  units: { voltage_drop: "V" },
   currents: "Not worked out yet. The wiring check compares the motor's stall current with what each output can give.",
   leavesOut: [
     "The drop is the same at every current.",
