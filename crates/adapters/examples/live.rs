@@ -145,6 +145,7 @@ impl Setup {
                 access: self.access,
                 resume,
             },
+            sandbox: self.provider.sandbox(),
             context: self.context.clone(),
             in_crew: None,
             source: Source::Test,

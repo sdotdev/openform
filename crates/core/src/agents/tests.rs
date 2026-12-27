@@ -26,7 +26,7 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::project::Notice;
 use openform_contracts::record::{ProjectRecord, RecordRef, Revision};
-use openform_gate::Wanted;
+use openform_gate::{Sandbox, Wanted};
 use tempfile::TempDir;
 
 use super::Computer;
@@ -64,12 +64,27 @@ fn supervisor() -> PathBuf {
 
 struct Bench {
     dir: TempDir,
+    /// What openform finds out about the sandboxes. It differs from computer to
+    /// computer, so a test that depends on it says it.
+    sandbox: fn(Provider) -> Sandbox,
 }
+
+/// Where Codex's sandbox works, and where it does not.
+const SANDBOXED: fn(Provider) -> Sandbox = |provider| match provider {
+    Provider::Codex => Sandbox::Maker,
+    _ => Sandbox::None,
+};
+const OPEN: fn(Provider) -> Sandbox = |_| Sandbox::None;
 
 impl Bench {
     fn new() -> Self {
+        Self::with(Provider::sandbox)
+    }
+
+    fn with(sandbox: fn(Provider) -> Sandbox) -> Self {
         let this = Self {
             dir: TempDir::new().unwrap(),
+            sandbox,
         };
         let fake = openform_fake_agent::build().unwrap();
         let bin = this.dir.path().join("bin");
@@ -109,6 +124,7 @@ impl Bench {
             path: self.dir.path().join("bin").into(),
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
+            sandbox: self.sandbox,
         };
         Core::on(self.data(), Source::Test, computer)
     }
@@ -1347,7 +1363,6 @@ fn swap(bench: &Bench, copy: &Path) -> PathBuf {
     outside
 }
 
-/// Codex is started without a question, so nobody would see where it works.
 #[test]
 #[cfg(unix)]
 fn a_link_in_place_of_a_copy_starts_nobody() {
@@ -1357,57 +1372,41 @@ fn a_link_in_place_of_a_copy_starts_nobody() {
             troubles(all).iter().any(is_told).then(|| all.to_vec())
         });
         assert_eq!(count(&all, |b| matches!(b, Body::SessionReady(_))), opened);
-        // The start before the link is recorded in this way, too.
+        // Each start is recorded as a question, also one that nobody had to answer.
         let asked = |b: &Body| matches!(b, Body::ApprovalRequested(_));
-        assert_eq!(count(&all, asked), opened);
+        assert_eq!(count(&all, asked), 1);
     };
-    for provider in [Provider::Codex, Provider::OpenCode] {
-        // Right after the start was checked. Sometimes the program is quicker, and then
-        // it works in the copy.
-        let mut met = 0;
-        for _ in 0..5 {
-            let bench = Bench::new();
+    for sandbox in [SANDBOXED, OPEN] {
+        // While the user thinks.
+        let begin = |provider: Provider| {
+            let bench = Bench::with(sandbox);
             let core = bench.core();
             let project = bench.project(&core);
             account(&bench, "plan");
             choose(&core, Provider::Codex, PLAN).unwrap();
             let copy = bench.copy(&project, "a");
             let seat = seat_of(provider, &RunId::new(), copy.clone());
-            core.start_seat(&project, seat, nobody()).unwrap();
-            swap(&bench, &copy);
-            let told = until(&core, &project, |all| {
-                let is_over = |b: &Body| {
-                    matches!(
-                        b,
-                        Body::SessionReady(_)
-                            | Body::ProblemReported(_)
-                            | Body::ApprovalRequested(_)
-                    )
-                };
-                all.iter().any(is_over).then(|| troubles(all))
-            });
-            met += usize::from(!told.is_empty());
-            if !told.is_empty() {
-                refused(&core, &project, 0);
-            }
-        }
-        assert!(met > 0, "the link was never there in time");
-    }
+            let session = core.start_seat(&project, seat, nobody()).unwrap();
+            (bench, core, project, copy, session)
+        };
+        let (bench, core, project, copy, _) = begin(Provider::OpenCode);
+        let asked = question(&core, &project);
+        swap(&bench, &copy);
+        answer(&core, &asked, Decision::AllowOnce).unwrap();
+        refused(&core, &project, 0);
 
-    // While the agent works. A stop that it ignores starts the program again.
-    let bench = Bench::new();
-    let core = bench.core();
-    let project = bench.project(&core);
-    account(&bench, "plan");
-    choose(&core, Provider::Codex, PLAN).unwrap();
-    let copy = bench.copy(&project, "a");
-    let seat = seat_of(Provider::Codex, &RunId::new(), copy.clone());
-    let session = core.start_seat(&project, seat, nobody()).unwrap();
-    ready(&core, &project, 1);
-    prompt(&core, &project, &session, "fake:stop_ignored");
-    swap(&bench, &copy);
-    stop(&core, &project, &session).unwrap();
-    refused(&core, &project, 1);
+        // While the agent works. A stop that it ignores starts the program again, and
+        // with its sandbox Codex starts without a question.
+        let (bench, core, project, copy, session) = begin(Provider::Codex);
+        if sandbox(Provider::Codex) == Sandbox::None {
+            allow_start(&core, &project, 1);
+        }
+        ready(&core, &project, 1);
+        prompt(&core, &project, &session, "fake:stop_ignored");
+        swap(&bench, &copy);
+        stop(&core, &project, &session).unwrap();
+        refused(&core, &project, 1);
+    }
 }
 
 /// A way through a link elsewhere may lead into the copies, and somewhere else later.
@@ -1696,6 +1695,7 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
         path: path.unwrap(),
         home: bench.dir.path().join("home"),
         supervisor: supervisor(),
+        sandbox: bench.sandbox,
     };
     let core = Core::on(bench.data(), Source::Test, computer);
     let project = bench.project(&core);
@@ -2022,15 +2022,17 @@ fn no_agent_starts_when_the_project_cannot_be_watched() {
 /// other. Only one that its sandbox keeps in a copy changes nothing there.
 #[test]
 fn what_a_crew_changes_in_the_project_is_judged() {
-    for (provider, has_copy, judged) in [
-        (Provider::OpenCode, false, true),
-        (Provider::Codex, false, true),
+    for (provider, sandbox, has_copy, judged) in [
+        (Provider::OpenCode, SANDBOXED, false, true),
+        (Provider::Codex, SANDBOXED, false, true),
         // Without a sandbox it can write in the project from its copy.
-        (Provider::OpenCode, true, true),
-        (Provider::Codex, true, false),
+        (Provider::OpenCode, SANDBOXED, true, true),
+        (Provider::Codex, OPEN, true, true),
+        (Provider::Codex, SANDBOXED, true, false),
     ] {
-        let what = format!("{} {has_copy}", provider.name());
-        let bench = Bench::new();
+        let is_asked = sandbox(provider) == Sandbox::None;
+        let what = format!("{} {is_asked} {has_copy}", provider.name());
+        let bench = Bench::with(sandbox);
         let core = bench.core();
         let project = bench.project(&core);
         account(&bench, "plan");
@@ -2041,7 +2043,7 @@ fn what_a_crew_changes_in_the_project_is_judged() {
         let mut seat = seat_of(provider, &RunId::new(), bench.arm());
         seat.folder = has_copy.then(|| bench.copy(&project, "a"));
         let session = core.start_seat(&project, seat, nobody()).unwrap();
-        if provider == Provider::OpenCode {
+        if is_asked {
             answer(&core, &question(&core, &project), Decision::AllowOnce).unwrap();
         }
         ready(&core, &project, 1);
@@ -2066,7 +2068,7 @@ fn what_a_crew_changes_in_the_project_is_judged() {
 /// The user's own session ended, and only a crew in its copies goes on.
 #[test]
 fn a_crew_in_its_copies_does_not_hold_the_users_changes_back() {
-    let bench = Bench::new();
+    let bench = Bench::with(SANDBOXED);
     let core = bench.core();
     let project = bench.project(&core);
     account(&bench, "plan");

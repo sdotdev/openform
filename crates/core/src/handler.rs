@@ -217,7 +217,7 @@ impl Core {
     ) -> Result<SessionId, CommandError> {
         // Held until the agent is known, so that closing cannot miss it.
         let mut all = hold(&self.open);
-        if Agents::is_seat_apart(&seat)? {
+        if self.agents.is_seat_apart(&seat)? {
             let place = self.place(&mut all, project)?;
             return self.agents.seat(place, seat, heard);
         }

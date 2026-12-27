@@ -438,6 +438,7 @@ impl Desk {
                 model,
                 resume: wanted.resume,
             },
+            sandbox: provider.sandbox(),
             context: self.context.clone(),
             in_crew: None,
             source: Source::Test,

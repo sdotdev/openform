@@ -130,6 +130,8 @@ pub struct Computer {
     pub path: OsString,
     pub home: PathBuf,
     pub supervisor: PathBuf,
+    /// What keeps the commands of each program in check here.
+    pub sandbox: fn(Provider) -> Sandbox,
 }
 
 impl Computer {
@@ -140,6 +142,7 @@ impl Computer {
             home: env::home_dir().unwrap_or_default(),
             // It is beside openform. Windows needs none.
             supervisor: openform.with_file_name("openform-supervisor"),
+            sandbox: Provider::sandbox,
         }
     }
 }
@@ -148,6 +151,7 @@ pub struct Agents {
     folder: PathBuf,
     path: OsString,
     home: PathBuf,
+    sandbox: fn(Provider) -> Sandbox,
     launcher: Launcher,
     gate: Arc<Gate>,
     books: Arc<Books>,
@@ -174,6 +178,7 @@ impl Agents {
             folder: app_data.join("agents"),
             path: computer.path,
             home: computer.home,
+            sandbox: computer.sandbox,
             launcher: Launcher {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
@@ -287,15 +292,12 @@ impl Agents {
 
     /// Whether an agent of a crew cannot write in the project itself: it has a copy, and
     /// a sandbox that keeps it there. Without one it can write anywhere.
-    fn is_apart(provider: Provider, has_copy: bool) -> bool {
-        has_copy && provider.sandbox() == Sandbox::Maker
+    fn is_apart(&self, provider: Provider, has_copy: bool) -> bool {
+        has_copy && (self.sandbox)(provider) == Sandbox::Maker
     }
 
-    pub fn is_seat_apart(seat: &Seat) -> Result<bool, CommandError> {
-        Ok(Self::is_apart(
-            known(&seat.provider)?,
-            seat.folder.is_some(),
-        ))
+    pub fn is_seat_apart(&self, seat: &Seat) -> Result<bool, CommandError> {
+        Ok(self.is_apart(known(&seat.provider)?, seat.folder.is_some()))
     }
 
     /// Tells the gate that this folder is a copy, which it takes from nobody else.
@@ -447,7 +449,7 @@ impl Agents {
                 "Rename the folder, then try again.",
             )
         })?;
-        let apart = Self::is_apart(provider, kept.folder.is_some());
+        let apart = self.is_apart(provider, kept.folder.is_some());
         let note = self.note(&session);
         save(&note, &kept)?;
         let context = Context {
@@ -483,6 +485,7 @@ impl Agents {
                 access,
                 resume: kept.name.clone(),
             },
+            sandbox: (self.sandbox)(provider),
             context: context.clone(),
             in_crew,
             source: self.source,
@@ -711,6 +714,7 @@ impl Agents {
                 access,
                 resume: None,
             },
+            sandbox: (self.sandbox)(provider),
             context: Context::default(),
             in_crew: None,
             source: self.source,
