@@ -2,7 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Seek as _, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
@@ -54,12 +54,14 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
 pub fn put_in_free_place(from: &Path, to: &Path) -> io::Result<()> {
     fault::step("put in free place", to)?;
     patiently(|| {
-        let file = tempfile::TempPath::try_from_path(from)?;
-        let Err(failed) = file.persist_noclobber(to) else {
+        let mut file = tempfile::TempPath::try_from_path(for_system(from))?;
+        // It would be removed after a failure.
+        file.disable_cleanup(true);
+        let Err(failed) = file.persist_noclobber(for_system(to)) else {
             return Ok(());
         };
-        // It would be removed otherwise.
-        failed.path.keep()?;
+        // Windows would go on calling it a temporary file.
+        let _ = failed.path.keep();
         // Some disks cannot do this in one step, such as a few network drives. There
         // the last look comes a moment before.
         if held(&failed.error) || fs::symlink_metadata(to).is_ok() {
@@ -69,6 +71,17 @@ pub fn put_in_free_place(from: &Path, to: &Path) -> io::Result<()> {
     })?;
     fault::renamed(from, to);
     Ok(())
+}
+
+/// The standard library lets Windows go past 260 letters by itself. `tempfile` does
+/// not, so it gets the path in the form that has no such limit.
+fn for_system(path: &Path) -> PathBuf {
+    let whole = || {
+        let folder = fs::canonicalize(path.parent()?).ok()?;
+        Some(folder.join(path.file_name()?))
+    };
+    let whole = if cfg!(windows) { whole() } else { None };
+    whole.unwrap_or_else(|| path.to_owned())
 }
 
 /// Moves a file of the user's to another folder, and waits until both what it holds
@@ -315,14 +328,17 @@ mod tests {
     #[test]
     fn a_free_place_is_taken_and_another_is_left_alone() {
         let dir = tempfile::TempDir::new().unwrap();
-        let [new, place] = ["new", "place"].map(|name| dir.path().join(name));
+        // Longer than Windows takes without being asked.
+        let deep = dir.path().join("a".repeat(150)).join("b".repeat(150));
+        make_folder(&deep).unwrap();
+        let [new, place] = ["new", "place"].map(|name| deep.join(name));
         fs::write(&new, "new").unwrap();
         put_in_free_place(&new, &place).unwrap();
         assert!(!new.exists());
         assert_eq!(fs::read_to_string(&place).unwrap(), "new");
 
         fs::write(&new, "newer").unwrap();
-        let folder = dir.path().join("folder");
+        let folder = deep.join("folder");
         fs::create_dir(&folder).unwrap();
         for taken in [&place, &folder] {
             let error = put_in_free_place(&new, taken).unwrap_err();
@@ -332,7 +348,7 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(&place).unwrap(), "new");
         // Another reason is told as it is, and the file is still there.
-        let nowhere = dir.path().join("not there/place");
+        let nowhere = deep.join("not there/place");
         let error = put_in_free_place(&new, &nowhere).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}");
         assert_eq!(fs::read_to_string(&new).unwrap(), "newer");
