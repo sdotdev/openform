@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openform living twin sketch</title>
+<style>
+:root{--bg:#f7f7f5;--fg:#17171a;--mut:#66666e;--card:#fff;--line:#e4e4e0}
+@media (prefers-color-scheme:dark){:root{--bg:#111113;--fg:#f1f1f3;--mut:#a0a0a9;--card:#1a1a1e;--line:#2c2c32}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:24px 16px 56px}h1{font-size:26px;margin:0}h2{font-size:19px;margin:36px 0 4px}p{margin:4px 0 12px;color:var(--mut)}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+svg{display:block;width:100%;height:auto;touch-action:manipulation}
+.bar{display:flex;gap:10px;align-items:center;padding:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:9px 18px;background:var(--fg);color:var(--bg);cursor:pointer}
+button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;align-items:start}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+img{display:block;width:100%}figcaption{padding:10px 12px}figcaption b{display:block}figcaption span{color:var(--mut)}a{color:inherit}
+</style></head><body><main>
+<h1>openform: living twin sketch</h1>
+<p>Press the button to run the arm before it exists.</p>
+<div class="stage">
+<svg id="s" viewBox="0 0 720 400" role="img" aria-label="Scripted sketch: a servo arm in a case, with agent characters that go to fix a collision">
+  <rect x="190" y="290" width="340" height="60" rx="14" fill="#8a8f98" opacity=".35"/>
+  <rect x="522" y="174" width="14" height="128" rx="6" fill="#8a8f98" opacity=".7"/><rect id="lid" x="440" y="174" width="96" height="16" rx="7" fill="#8a8f98"/>
+  <g id="arm"><rect x="340" y="272" width="170" height="20" rx="10" fill="#f0a030"/></g>
+  <rect x="318" y="262" width="52" height="42" rx="8" fill="#3b63c4"/><circle cx="348" cy="282" r="9" fill="#dfe5f5"/>
+  <circle id="btn" cx="240" cy="290" r="17" fill="#e0454b" style="cursor:pointer"/>
+  <rect id="ring" x="432" y="166" width="112" height="32" rx="12" fill="none" stroke="#e0454b" stroke-width="3" stroke-dasharray="7 6" opacity="0"/>
+  <g id="agents"></g>
+</svg>
+<div class="bar"><button id="run">Press the button</button><button id="reset">Reset</button><span id="say">The arm is resting in its case. Run it before it exists.</span></div>
+</div>
+<p>Scripted mock-up, not the app and not real agents. In openform a cursor would only move when its agent really did something.</p>
+
+</main>
+<script>
+const NS='http://www.w3.org/2000/svg',$=i=>document.getElementById(i);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const shapes={square:'M-22-12Q-22-22-12-22H12Q22-22 22-12V12Q22 22 12 22H-12Q-22 22-22 12Z',hex:'M0-25L22-12V12L0 25L-22 12V-12Z',tri:'M-6-21Q0-29 6-21L24 12Q28 21 18 21H-18Q-28 21-24 12Z'};
+const defs=[['Lead','#7a52e0','square',90,80],['Mechanical','#0fa97c','tri',600,80],['Code','#2486f0','hex',90,220]];
+const bots=defs.map(([name,c,sh,x,y],i)=>{const g=el('g',{},$('agents'));
+ el('path',{d:'M-42-38L-20-31L-31-27L-35-17Z',fill:c,stroke:c,'stroke-width':3,'stroke-linejoin':'round'},g);
+ el('path',{d:shapes[sh],fill:c,stroke:c,'stroke-width':4,'stroke-linejoin':'round'},g);
+ const eyes=[el('ellipse',{fill:'#fff'},g),el('ellipse',{fill:'#fff'},g)];
+ el('rect',{x:-44,y:30,width:88,height:20,rx:10,fill:c},g);
+ el('text',{y:44,'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':600},g).textContent=name;
+ return{g,eyes,x,y,tx:x,ty:y,home:[x,y],yaw:0,i}});
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let angle=0,target=0,limit=-105,t0=0,timers=[];
+function frame(t){
+ for(const b of bots){const k=calm?1:.06,dx=b.tx-b.x,dy=b.ty-b.y;b.x+=dx*k;b.y+=dy*k;
+  const look=Math.abs(dx)>3?Math.sign(dx)*.8:calm?0:Math.sin(t/1100+b.i*2)*.55;b.yaw+=(look-b.yaw)*.1;
+  b.g.setAttribute('transform',`translate(${b.x} ${b.y+(calm?0:Math.sin(t/500+b.i)*2)})`);
+  b.eyes.forEach((e,j)=>{const a=b.yaw+(j?.36:-.36);e.setAttribute('cx',18*Math.sin(a));e.setAttribute('cy',-2);e.setAttribute('rx',Math.max(1,4*Math.cos(a)));e.setAttribute('ry',6)})}
+ angle+=(target-angle)*(calm?1:.07);$('arm').setAttribute('transform',`rotate(${angle} 348 282)`);
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+const say=s=>$('say').textContent=s,go=(i,x,y)=>{bots[i].tx=x;bots[i].ty=y};
+const later=(ms,f)=>timers.push(setTimeout(f,ms));
+let fixed=false;
+function run(){$('run').disabled=true;target=fixed?-90:-34;
+ if(fixed){say('The arm lifts.');later(1300,()=>{target=0;say('It closes cleanly. The twin passes.');later(900,()=>$('run').disabled=false)});return}
+ say('The arm lifts.');later(700,()=>say('It hits the lid and stops halfway.'));
+ later(1500,()=>{$('ring').setAttribute('opacity',1);go(1,600,200)});
+ later(2500,()=>{say('Mechanical: the lid is too long. Code: or I stop the servo earlier.');go(2,410,130)});
+ later(4300,()=>{say('Lead: shorten the lid, keep the full swing.');go(0,480,110)});
+ later(5900,()=>{fixed=true;$('lid').setAttribute('x',522);$('lid').setAttribute('width',14);$('ring').setAttribute('opacity',0);target=0;say('Fixed. Press the button again.');bots.forEach(b=>go(b.i,...b.home));$('run').disabled=false;$('run').textContent='Press it again'})}
+$('run').onclick=run;$('btn').onclick=()=>{$('run').disabled||run()};
+$('reset').onclick=()=>{timers.forEach(clearTimeout);fixed=false;target=0;$('lid').setAttribute('x',440);$('lid').setAttribute('width',96);$('ring').setAttribute('opacity',0);bots.forEach(b=>go(b.i,...b.home));$('run').disabled=false;$('run').textContent='Press the button';say('The arm is resting in its case. Run it before it exists.')};
+</script></body></html>
