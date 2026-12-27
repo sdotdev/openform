@@ -80,7 +80,9 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
   await tab(page, "3D");
-  await expect(page.getByText("Nothing to draw: no placed piece has a 3D shape yet.")).toBeVisible();
+  await expect(
+    page.getByText("Nothing to draw: no placed piece has a 3D shape yet. They are listed below."),
+  ).toBeVisible();
   await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 

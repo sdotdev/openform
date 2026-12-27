@@ -8,6 +8,7 @@ import { CrewMap } from "@openform/crew/map";
 import { Button } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
 import { useProject } from "./context";
+import { ToPlan } from "./NextStep";
 
 /** Below this width the whole crew fits only as small print. */
 const MAP_NEEDS_PX = 760;
@@ -36,7 +37,13 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
     <div ref={root} className="flex h-full min-h-0 flex-col gap-2">
       <CrewNotes {...state} onRetry={() => feed.retry()} />
       {state.crew.agents.size === 0 ? (
-        !state.catchingUp && <p className="text-muted-foreground">No agent has worked on this project yet.</p>
+        !state.catchingUp && (
+          <div>
+            <p className="text-muted-foreground">No agent has worked on this project yet.</p>
+            <p className="text-muted-foreground">Say what the product must be, so that it is ready for them.</p>
+            <ToPlan />
+          </div>
+        )
       ) : (
         <>
           <fieldset className="flex gap-1">
