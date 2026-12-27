@@ -1,0 +1,133 @@
+//! What a program gets to know about the user's computer.
+
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+
+/// The only variables that a program gets. Anything not named here can hold a
+/// password or a key, so a program gets nothing by accident.
+const KEPT: &[&str] = &[
+    // Where things are.
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    // Language and time.
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    // A desktop, for a program that opens the browser to sign in.
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    // Windows. Many programs do not start without some of these.
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERNAME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    // Certificates of a company network.
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+];
+/// Kept as well, unless they hold a password.
+const PROXIES: &[&str] = &["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"];
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Environment(BTreeMap<OsString, OsString>);
+
+impl Environment {
+    /// What a program needs from openform's own environment, and nothing else.
+    pub fn clean() -> Self {
+        Self::pick(std::env::vars_os())
+    }
+
+    fn pick(all: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        let kept = |name: &OsStr, value: &OsStr| {
+            let Some(name) = name.to_str().map(str::to_ascii_uppercase) else {
+                return false;
+            };
+            if PROXIES.contains(&name.as_str()) {
+                // "http://user:password@host". Without text there is no telling.
+                return value.to_str().is_some_and(|v| !v.contains('@'));
+            }
+            KEPT.contains(&name.as_str()) || name.starts_with("LC_")
+        };
+        Self(all.into_iter().filter(|(n, v)| kept(n, v)).collect())
+    }
+
+    /// Adds one that this program needs, such as its own settings.
+    #[must_use]
+    pub fn with(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
+        self.0.insert(name.into(), value.into());
+        self
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsString, &OsString)> {
+        self.0.iter()
+    }
+}
+
+/// Names only. A value may be a key that was added on purpose.
+impl fmt::Debug for Environment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_set().entries(self.0.keys()).finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_gets_only_what_it_needs() {
+        let all = [
+            ("PATH", "/bin"),
+            ("Path", "C:\\"),
+            ("LC_ALL", "C.UTF-8"),
+            ("https_proxy", "http://proxy:3128"),
+            ("HTTP_PROXY", "http://me:secret@proxy:3128"),
+            ("OPENAI_API_KEY", "secret"),
+            ("AWS_SECRET_ACCESS_KEY", "secret"),
+            ("GITHUB_TOKEN", "secret"),
+            ("SSH_AUTH_SOCK", "/tmp/agent"),
+            ("LD_PRELOAD", "/tmp/x.so"),
+            ("DYLD_INSERT_LIBRARIES", "/tmp/x.dylib"),
+            ("NODE_OPTIONS", "--require /tmp/x.js"),
+        ];
+        let clean = Environment::pick(all.map(|(n, v)| (n.into(), v.into())));
+        let names: Vec<_> = clean.iter().map(|(n, _)| n.to_str().unwrap()).collect();
+        assert_eq!(names, ["LC_ALL", "PATH", "Path", "https_proxy"]);
+    }
+
+    #[test]
+    fn a_value_never_reaches_a_log() {
+        let shown = format!("{:?}", Environment::default().with("KEY", "secret"));
+        assert!(
+            shown.contains("KEY") && !shown.contains("secret"),
+            "{shown}"
+        );
+    }
+}
