@@ -41,13 +41,17 @@ Two things `expect` asks of an adapter go beyond trial 0.2's adapters:
 - A tool stopped while its question is open is `withdrawn`, not `stopped`.
 - A tool that runs without asking means stopping the agent. Its outcome, and the
   turn's, is `failed`, with a problem that tells the person it ran unasked
-  (`stopped` is only for a person pressing Stop). A line that is not JSON, or not
-  UTF-8, is a `protocol` problem.
+  (`stopped` is only for a person pressing Stop).
+
+A line that is not JSON, or not UTF-8, is reported as unknown and the session
+goes on.
 
 `Script` also says what `expect` cannot hold: `reply(protocol, action)` is the
 exact reply to show, `asked(action)` the tools to put to the person with their
-target, reason and choices, and `ignored()` how many messages to pass over. A
-script's `after_stop` still arrives after Stop, and none of it may be allowed.
+target, reason and choices, `unknown(protocol)` the messages to report as not
+understood, and `ignored(protocol)` the ones to report as understood and left
+out. A script's `after_stop` still arrives after Stop: a question there is
+cancelled without being shown.
 
 A tool never replaces a file that is already in the session's folder.
 

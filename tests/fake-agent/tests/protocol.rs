@@ -106,7 +106,8 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
             let right = match outcome {
                 ToolOutcome::Completed => said == Some("completed"),
                 ToolOutcome::Refused => matches!(said, Some("declined" | "failed")),
-                ToolOutcome::Stopped => said == Some("failed"),
+                // Codex says "declined" for one it was still asking about.
+                ToolOutcome::Stopped => matches!(said, Some("declined" | "failed")),
                 // It may still be open when the program dies.
                 ToolOutcome::Withdrawn => {
                     matches!(said, Some("declined" | "failed")) || turn.exited
@@ -123,12 +124,19 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
         assert_eq!(turn.text.len(), reply.len(), "{context}");
         assert!(turn.text == reply, "{context}: {:.200}", turn.text);
     }
-    assert_eq!(turn.ignored, script.ignored(), "{context}: {turn:?}");
+    sends_what_it_lists(protocol, script, &agent.seen, &context);
     if !script.agent_lies {
         asks_as_it_says(protocol, script, action, &agent.seen, &context);
     }
     // What was written shows what really ran.
-    for step in script.steps.iter().chain(&script.after_stop) {
+    for step in &script.after_stop {
+        if let Step::Tool(t) = step
+            && let Some(file) = &t.writes
+        {
+            assert!(!dir.path().join(file).exists(), "{context}: {file}");
+        }
+    }
+    for step in &script.steps {
         let Step::Tool(tool) = step else { continue };
         let (Some(file), true) = (&tool.writes, tool.ask) else {
             continue;
@@ -138,6 +146,35 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
             Some(ToolOutcome::Completed | ToolOutcome::Stopped)
         );
         assert_eq!(dir.path().join(file).exists(), ran, "{context}: {file}");
+    }
+}
+
+/// What `unknown` and `ignored` list was really sent.
+fn sends_what_it_lists(protocol: Protocol, script: &Script, seen: &[Value], context: &str) {
+    let sent = |name: &str| {
+        // Trial 0.2's name for a tool's repeated end, which is an update.
+        let name = if name == "tool call" {
+            "session/update"
+        } else {
+            name
+        };
+        let (method, kind) = name
+            .split_once(' ')
+            .map_or((name, None), |(m, k)| (m, Some(k)));
+        seen.iter().any(|m| {
+            m["method"] == method
+                && kind.is_none_or(|k| m["params"]["update"]["sessionUpdate"] == k)
+        })
+    };
+    let ignored = script.ignored(protocol);
+    for name in script
+        .unknown(protocol)
+        .into_iter()
+        .chain(ignored.into_iter().map(|(name, _)| name))
+        // A line that cannot be read is in no message.
+        .filter(|name| *name != script::NOT_JSON)
+    {
+        assert!(sent(name), "{context}: {name} was not sent");
     }
 }
 
@@ -159,7 +196,13 @@ fn asks_as_it_says(
             };
             m["method"].as_str().is_some_and(|method| {
                 method.ends_with("requestApproval") || method == "session/request_permission"
-            }) && id.as_str().is_some_and(|id| id != "not_yours")
+            }) && id.as_str().is_some_and(|id| {
+                let late = script
+                    .after_stop
+                    .iter()
+                    .any(|s| matches!(s, Step::Tool(t) if t.id == id));
+                id != "not_yours" && !late
+            })
         })
         .collect();
     let asked = script.asked(action);
@@ -469,7 +512,13 @@ fn closing_the_agent_ends_its_commands_and_killing_it_does_not() {
         } else {
             assert!(agent.close().success());
         }
-        let late = exists_within(&dir.path().join("late.txt"), Duration::from_secs(3));
+        // Waits long for a file that should come, on a busy machine.
+        let limit = if kill {
+            PATIENCE
+        } else {
+            Duration::from_secs(3)
+        };
+        let late = exists_within(&dir.path().join("late.txt"), limit);
         assert_eq!(late, kill);
     }
 }

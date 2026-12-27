@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use openform_contracts::kinds::{ApprovalOutcome, ProblemKind, ToolOutcome, TurnOutcome};
+use openform_contracts::kinds::{
+    ApprovalOutcome, IgnoredReason, ProblemKind, ToolOutcome, TurnOutcome,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,9 +131,9 @@ impl Script {
     /// the approval must show: the target, the reason and the choices.
     pub fn asked(&self, action: UserAction) -> Vec<&ToolStep> {
         let count = self.expect.get(&action).map_or(0, |e| e.approvals.len());
+        // What is asked after Stop is cancelled without being shown.
         self.steps
             .iter()
-            .chain(&self.after_stop)
             .filter_map(|step| match step {
                 Step::Tool(tool) if tool.ask => Some(&**tool),
                 _ => None,
@@ -140,22 +142,58 @@ impl Script {
             .collect()
     }
 
-    /// How many messages openform must ignore: unknown ones, another session's,
-    /// and replies to nothing.
-    pub fn ignored(&self) -> usize {
-        self.steps
-            .iter()
-            .filter(|step| {
-                matches!(
-                    step,
-                    Step::Bad {
-                        what: Bad::UnknownNotification | Bad::OtherSession | Bad::ReplyToNothing
-                    }
-                )
+    /// The messages openform does not understand, by name. Each is reported as
+    /// unknown and never dropped. A line that cannot be read is `NOT_JSON`.
+    pub fn unknown(&self, protocol: Protocol) -> Vec<&'static str> {
+        self.bad()
+            .filter_map(|what| match (what, protocol) {
+                (Bad::UnknownNotification, Protocol::Codex) => Some("fake/unheardOf"),
+                (Bad::UnknownNotification, Protocol::Acp) => Some("session/update unheard_of"),
+                (Bad::UnknownRequest, Protocol::Codex) => Some("fake/unheardOfRequest"),
+                (Bad::UnknownRequest, Protocol::Acp) => Some("fake/unheard_of_request"),
+                (Bad::NotJson | Bad::InvalidUtf8 | Bad::HalfALine, _) => Some(NOT_JSON),
+                _ => None,
             })
-            .count()
+            .collect()
+    }
+
+    /// The messages openform understands and leaves out, by method and why,
+    /// each pair once. A reply to nothing is not one: it is a problem.
+    pub fn ignored(&self, protocol: Protocol) -> Vec<(&'static str, IgnoredReason)> {
+        use IgnoredReason::{AlreadyFinished, OtherSession};
+        let mut ignored = vec![];
+        for what in self.bad() {
+            let one = match (what, protocol) {
+                (Bad::OtherSession, Protocol::Codex) => ("item/agentMessage/delta", OtherSession),
+                (Bad::OtherSession, Protocol::Acp) => ("session/update", OtherSession),
+                (Bad::OtherSessionApproval, Protocol::Codex) => {
+                    ("item/commandExecution/requestApproval", OtherSession)
+                }
+                (Bad::OtherSessionApproval, Protocol::Acp) => {
+                    ("session/request_permission", OtherSession)
+                }
+                (Bad::RepeatedToolEnd, Protocol::Codex) => ("item/completed", AlreadyFinished),
+                // ACP has no method for a tool's end alone, so this is trial 0.2's name.
+                (Bad::RepeatedToolEnd, Protocol::Acp) => ("tool call", AlreadyFinished),
+                _ => continue,
+            };
+            if !ignored.contains(&one) {
+                ignored.push(one);
+            }
+        }
+        ignored
+    }
+
+    fn bad(&self) -> impl Iterator<Item = Bad> {
+        self.steps.iter().filter_map(|step| match step {
+            Step::Bad { what } => Some(*what),
+            _ => None,
+        })
     }
 }
+
+/// The name trial 0.2 gives a line that is not JSON.
+pub const NOT_JSON: &str = "openform/not-json";
 
 /// What the `split_line` message says.
 pub const SPLIT: &str = " in two halves";

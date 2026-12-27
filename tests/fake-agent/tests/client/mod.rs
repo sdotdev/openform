@@ -344,8 +344,6 @@ pub struct Turn {
     pub unknown_end: bool,
     pub usage_limit: bool,
     pub garbled: Vec<String>,
-    /// Messages of no use to us: unknown, another session's, or a reply to nothing.
-    pub ignored: usize,
     pub exited: bool,
 }
 
@@ -410,6 +408,16 @@ pub fn run_turn(
                 agent.send(refusal);
                 continue;
             };
+            // Asked after Stop, so it is turned down without being shown.
+            if stopped {
+                let result = if codex {
+                    json!({ "decision": "cancel" })
+                } else {
+                    json!({ "outcome": { "outcome": "cancelled" } })
+                };
+                agent.send(json!({ "id": id, "result": result }));
+                continue;
+            }
             turn.asked.push(tool);
             match action {
                 UserAction::Wait => {}
@@ -437,15 +445,6 @@ pub fn run_turn(
                         std::thread::sleep(Duration::from_millis(10));
                     }
                     agent.stop(session, &turn_id);
-                }
-                // Already stopped, so it is only turned down.
-                UserAction::Stop if stopped => {
-                    let result = if codex {
-                        json!({ "decision": "cancel" })
-                    } else {
-                        json!({ "outcome": { "outcome": "cancelled" } })
-                    };
-                    agent.send(json!({ "id": id, "result": result }));
                 }
                 UserAction::Stop => {
                     // Closes the question first, as the adapters do.
@@ -488,9 +487,7 @@ pub fn run_turn(
             }
             Some("session/update") if params["sessionId"] == session => {
                 let update = &params["update"];
-                if update["sessionUpdate"] == "unheard_of" {
-                    turn.ignored += 1;
-                } else if update["sessionUpdate"] == "agent_message_chunk" {
+                if update["sessionUpdate"] == "agent_message_chunk" {
                     turn.text
                         .push_str(update["content"]["text"].as_str().unwrap());
                 } else if let (Some(id), Some(status)) =
@@ -516,14 +513,12 @@ pub fn run_turn(
                     return turn;
                 }
             }
-            Some("fake/unheardOf") => turn.ignored += 1,
-            Some("session/update") => turn.ignored += 1,
-            Some("item/agentMessage/delta") => turn.ignored += 1,
-            None if message["id"] == 999_999 => turn.ignored += 1,
             _ => {}
         }
         // Stop, when there is no question to stop at, once work has begun.
-        let working = matches!(method, Some("item/agentMessage/delta" | "session/update"));
+        // A tool's own updates come before its question, so they do not count.
+        let working = method == Some("item/agentMessage/delta")
+            || params["update"]["sessionUpdate"] == "agent_message_chunk";
         if action == UserAction::Stop && !stopped && working {
             stopped = true;
             agent.stop(session, &turn_id);

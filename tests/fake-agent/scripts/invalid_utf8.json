@@ -16,8 +16,7 @@
   ],
   "expect": {
     "wait": {
-      "turn": "completed",
-      "problem": "protocol"
+      "turn": "completed"
     }
   }
 }

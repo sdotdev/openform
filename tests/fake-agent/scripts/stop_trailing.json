@@ -1,5 +1,5 @@
 {
-  "about": "Text, a tool and a question still arrive after Stop, as OpenCode's updates do. Nothing can be allowed then.",
+  "about": "Text, a tool and a question still arrive after Stop, as OpenCode's updates do. The question is cancelled without being shown.",
   "steps": [
     {
       "do": "say",
@@ -27,9 +27,9 @@
     "stop": {
       "turn": "stopped",
       "tools": {
-        "late": "withdrawn"
+        "late": "stopped"
       },
-      "approvals": ["withdrawn"]
+      "approvals": []
     }
   }
 }
