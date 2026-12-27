@@ -667,5 +667,8 @@ fn proof_for_windows() {
         openform_processes::OLD.store(old, std::sync::atomic::Ordering::Relaxed);
         failed[usize::from(!old)] += usize::from(round());
     }
-    panic!("PROOF: multiplies, 30 runs each: {} failed before, {} after", failed[0], failed[1]);
+    panic!(
+        "PROOF: multiplies, 30 runs each: {} failed before, {} after",
+        failed[0], failed[1]
+    );
 }

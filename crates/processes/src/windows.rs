@@ -363,15 +363,25 @@ mod tests {
         let mut early = 0;
         for _ in 0..30 {
             let job = Job::new().unwrap();
-            let mut all: Vec<Child> = (0..40).map(|_| {
-                let child = Command::new(&ping).args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null())
-                    .creation_flags(CREATE_NO_WINDOW).spawn().unwrap();
-                job.hold(&child).unwrap();
-                child
-            }).collect();
-            while !job.members().unwrap().is_empty() { job.terminate(); }
+            let mut all: Vec<Child> = (0..40)
+                .map(|_| {
+                    let child = Command::new(&ping)
+                        .args(["-n", "60", "127.0.0.1"])
+                        .stdout(Stdio::null())
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn()
+                        .unwrap();
+                    job.hold(&child).unwrap();
+                    child
+                })
+                .collect();
+            while !job.members().unwrap().is_empty() {
+                job.terminate();
+            }
             early += usize::from(all.iter_mut().any(|c| c.try_wait().unwrap().is_none()));
         }
-        panic!("PROOF: with only TerminateJobObject, the job was empty while a process was not over in {early} of 30");
+        panic!(
+            "PROOF: with only TerminateJobObject, the job was empty while a process was not over in {early} of 30"
+        );
     }
 }
