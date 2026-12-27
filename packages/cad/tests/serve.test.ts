@@ -48,6 +48,7 @@ test("an answer is not trusted once the engine ran out of memory, even if it loo
     const take = serve({
       load: async () => engine,
       manifold: never,
+      quick: never,
       send: (message) => "engine_mb" in message && done(message),
     });
     take({ job: "open", bytes: new TextEncoder().encode("ISO-10303-21;"), id: 1 });
@@ -58,7 +59,7 @@ test("an answer is not trusted once the engine ran out of memory, even if it loo
 test("an engine that cannot load says so, and is tried again with the next job", async () => {
   const said: FromCad[] = [];
   const load = () => Promise.reject(new Error("the file is gone"));
-  const take = serve({ load, manifold: never, send: (message) => said.push(message) });
+  const take = serve({ load, manifold: never, quick: never, send: (message) => said.push(message) });
   for (const id of [1, 2]) take({ job: "open", bytes: new TextEncoder().encode("ISO-10303-21;"), id });
   await vi.waitFor(() => expect(said).toHaveLength(6));
   expect(said.map((s) => s.say)).toEqual(["started", "loading", "failed", "started", "loading", "failed"]);

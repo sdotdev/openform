@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Geometry } from "@openform/contracts";
-import { type ContactPieces, contactPieces } from "@openform/materials/contact";
+import { contactPieces } from "@openform/materials/contact";
 import { geometryOf } from "@openform/materials/solid";
 import type { ManifoldToplevel } from "manifold-3d";
 import type { Solid } from "replicad";
@@ -9,7 +9,7 @@ import type { Engine } from "./engine.ts";
 import { inspect, keyOf, readStep, type StepFile } from "./open-step.ts";
 import { readStl } from "./open-stl.ts";
 import { Refused } from "./refused.ts";
-import type { Made, MakeOptions, Point, View } from "./wire.ts";
+import type { Made, MakeOptions, Point, Solids, View } from "./wire.ts";
 
 /** Goes up when the same file would give other shapes, so that old ones can be made again. */
 export const VERSION = "1";
@@ -53,7 +53,8 @@ interface Exact {
   products: Point;
 }
 
-type Ask = { bytes: Uint8Array; unit_mm?: number } & MakeOptions;
+type Source = { bytes: Uint8Array; unit_mm?: number; bodies?: number[] };
+type Ask = Source & MakeOptions;
 
 export async function make(
   ask: Ask,
@@ -87,15 +88,16 @@ export async function make(
   } catch (error) {
     // Bodies that overlap, for one. What is wrong with the shape is wrong for contact too.
     const lost = { state: "unknown", reason: said(error) } as const;
-    return { from, view, contact: lost, geometry: { volume: lost, centre: lost, volume_inertia: lost }, notes };
+    const contact: Solids = { solids: [], why_none: lost.reason };
+    return { from, view, contact, geometry: { volume: lost, centre: lost, volume_inertia: lost }, notes };
   }
   const contact = await cut(manifold, solid, solid_mm, options.contact);
-  if (contact.state === "unknown") return { from, view, contact, geometry, notes };
+  if ("why_none" in contact) return { from, view, contact, geometry, notes };
   let best = contact;
   if (coarser && solid_mm < COARSE_MM && best.past_mm > 10 * options.contact.within_mm) {
     const other = await cut(manifold, coarser(COARSE_MM), COARSE_MM, options.contact);
-    const off = (c: ContactPieces) => c.past_mm + c.mesh_mm;
-    if (other.state === "known" && off(other) < off(best)) best = other;
+    const off = (c: Found) => c.past_mm + c.mesh_mm;
+    if (!("why_none" in other) && off(other) < off(best)) best = other;
   }
   if (best.past_mm > 10 * options.contact.within_mm) {
     notes.push(
@@ -110,13 +112,48 @@ async function cut(
   mesh: Mesh,
   mesh_mm: number,
   { within_mm, most }: { within_mm: number; most: number },
-): Promise<Made["contact"]> {
+): Promise<Solids> {
   const wasm = await manifold();
   try {
-    return { state: "known", ...contactPieces(wasm, mesh, { within_mm, most, mesh_mm }) };
+    const { pieces, past_mm } = contactPieces(wasm, mesh, { within_mm, most, mesh_mm });
+    return { solids: pieces.map((points_mm) => ({ solid: "hull", points_mm })), past_mm, mesh_mm };
   } catch (error) {
-    return { state: "unknown", reason: said(error) };
+    return { solids: [], why_none: said(error) };
   }
+}
+type Found = Exclude<Solids, { why_none: string }>;
+
+/** Triangles for a printer, as a binary STL file in mm. */
+export async function toStl(
+  ask: { bytes: Uint8Array; unit_mm?: number; bodies?: number[]; mesh_mm?: number },
+  step: boolean,
+  engine: () => Promise<Engine>,
+): Promise<{ stl: Uint8Array; triangles: number }> {
+  const mesh_mm = ask.mesh_mm ?? 0.02;
+  if (!(mesh_mm > 0 && mesh_mm < 1e6)) throw new Refused("Say how fine the triangles should be, in mm above 0.");
+  const { positions, triangles } = step ? stepMesh(await engine(), ask, mesh_mm) : fromStl(ask).shapes.solid;
+  const count = triangles.length / 3;
+  const stl = new Uint8Array(84 + 50 * count);
+  const view = new DataView(stl.buffer);
+  new TextEncoder().encodeInto("Made by openform, in mm", stl);
+  view.setUint32(80, count, true);
+  for (let t = 0; t < count; t++) {
+    const corners = [0, 1, 2].map((k) => {
+      const at = 3 * (triangles[3 * t + k] as number);
+      return [...positions.subarray(at, at + 3)] as Point;
+    }) as [Point, Point, Point];
+    [normal(corners), ...corners].flat().forEach((x, k) => {
+      view.setFloat32(84 + 50 * t + 4 * k, x, true);
+    });
+  }
+  return { stl, triangles: count };
+}
+
+function normal([a, b, c]: [Point, Point, Point]): Point {
+  const [e, f] = [b.map((x, k) => x - (a[k] as number)), c.map((x, k) => x - (a[k] as number))] as [Point, Point];
+  const way: Point = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+  const size = Math.hypot(...way) || 1;
+  return [way[0] / size, way[1] / size, way[2] / size];
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -148,7 +185,13 @@ function chosen<T>(all: T[], wanted: number[] | undefined): number[] {
   return list;
 }
 
-function fromStep(engine: Engine, ask: Ask, view: { mesh_mm: number; turn: number }, mesh_mm: number) {
+function stepMesh(engine: Engine, ask: Source, mesh_mm: number): Mesh {
+  const { solids, scale } = pick(engine, ask);
+  return meshOf(solids, scale, mesh_mm, 0.3);
+}
+
+/** The bodies that were asked for, all of them sound and in one unit. */
+function pick(engine: Engine, ask: Source) {
   const file = readStep(engine, ask.bytes, ask.unit_mm);
   const bodies = chosen(file.solids, ask.bodies);
   const solids = bodies.map((at) => file.solids[at] as Solid);
@@ -161,8 +204,12 @@ function fromStep(engine: Engine, ask: Ask, view: { mesh_mm: number; turn: numbe
     const { closed, faults } = inspect(engine, solid);
     if (!closed) throw new Refused(faults.join(" "));
   }
+  return { file, bodies, solids, scale };
+}
 
-  const notes: string[] = [];
+function fromStep(engine: Engine, ask: Source, view: { mesh_mm: number; turn: number }, mesh_mm: number) {
+  const { file, bodies, solids, scale } = pick(engine, ask);
+  const notes = left_out(file.not_read);
   let solid_mm = mesh_mm;
   let solid = meshOf(solids, scale, solid_mm, 0.5);
   while (solid.triangles.length > 3 * MOST && solid_mm < 1000 * mesh_mm) {
@@ -179,6 +226,9 @@ function fromStep(engine: Engine, ask: Ask, view: { mesh_mm: number; turn: numbe
   const shapes: Shapes = { view: drawn, solid, solid_mm, exact: exactOf(engine, solids, scale), coarser, notes };
   return { shapes, unit_mm: file.unit?.mm ?? 1, bodies };
 }
+
+/** What is missing in the file can be missing in the part, so it is said with the part too. */
+const left_out = (not_read: string[]) => not_read.map((what) => `Not read from the file: ${what}`);
 
 const round = (x: number) => Number(x.toPrecision(3));
 
@@ -224,7 +274,8 @@ function draw(
     const note = file.note.get(solid);
     const colours = coloursOf(engine, file, solid);
     for (const { start, count, faceId } of mesh.faceGroups) {
-      const colour = colours.get(faceId) ?? note?.colours[0] ?? null;
+      // `null` in the list is an answer too: that face has no colour, though others have.
+      const colour = colours.has(faceId) ? (colours.get(faceId) ?? null) : (note?.colours[0] ?? null);
       const list = groups.get(colour) ?? [];
       groups.set(colour, list);
       for (let k = start; k < start + count; k++) list.push(first + (mesh.triangles[k] as number));
@@ -287,7 +338,7 @@ function exactOf({ oc, keep }: Engine, solids: Solid[], scale: number): Exact {
   };
 }
 
-function fromStl(ask: Ask) {
+function fromStl(ask: Source) {
   const { bytes, unit_mm } = ask;
   if (!unit_mm) throw new Refused("An STL file does not say which unit it is in. Say so first.");
   const file = readStl(bytes, unit_mm);
@@ -316,6 +367,7 @@ function fromStl(ask: Ask) {
     solid_mm: 0,
     notes: [
       "An STL file holds flat triangles, and does not say how far they are from the real curves. The figures are for the triangles.",
+      ...left_out(file.opened.not_read),
     ],
   };
   return { shapes, unit_mm, bodies };

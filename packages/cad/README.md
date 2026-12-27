@@ -41,13 +41,39 @@ const made = await cad.run({ job: "make", bytes, unit_mm, bodies: [0], date: "20
 ```
 
 - **STEP figures come from the true surfaces**, so their volume has no range. They are checked against triangles that were measured by other code, and are left unknown if the two disagree. STL figures are for its triangles.
-- **`geometry` and `contact` can be unknown, with a reason**, for instance when two bodies overlap. The view is made all the same.
-- **Always show `notes`.** They say, for one, how much too early contact can seem on a detailed part.
+- **`geometry` can be unknown and `contact` empty, with a reason**, for instance when two bodies overlap. The view is made all the same.
+- **`contact` goes into a file as it is,** named `….solids.json`, for the core to check and the twin to use. Without pieces it has `why_none`.
+- **Always show `notes`.** They say, for one, how much too early contact can seem on a detailed part, and what was not read from the file.
 - **Distances are tested.** The engine's triangles can lie twice as far from the surface as it was told, so it is told less.
+
+## Parts made by code
+
+```js
+const sizes = {
+  width: { label: "Width", value: 40, min: 10, max: 100 },
+  holes: { label: "Holes", value: 2, min: 1, max: 4, unit: "count" },
+};
+function main(cad, { width, holes }) {
+  let plate = cad.drawRoundedRectangle(width, 20, 3).sketchOnPlane("XY").extrude(5);
+  plate = plate.fillet(1, (edge) => edge.inPlane("XY", 5));
+  for (let i = 0; i < holes; i++) plate = plate.cut(cad.makeCylinder(2, 20, [10 * (i - (holes - 1) / 2), 0, -5]));
+  return { shape: plate, name: "Plate", colour: "#ff8811" };
+}
+```
+
+`build` takes such code and gives its list of sizes and a STEP file. Pass `sizes: { width: 60 }` to change one, and it is built again. The STEP file goes into `make` like any other, and `to_stl` turns any STEP or STL file into an STL file for a printer.
+
+- **`sizes`** needs a value, a min and a max for each. The unit is `mm`, `deg` or `count`, and a value outside its range is refused.
+- **`main`** returns a shape, or a list of `{ shape, name, colour }`.
+- **`cad`** has the drawing and solid functions of [replicad](https://replicad.xyz), as listed at the top of `src/code.ts`. Filters are written as `(e) => e.inDirection("Z")`. Text, fonts and files are left out.
+- **The same code and sizes always give the same file**, so there is no date and no chance in it.
+- **Mistakes come back with their line**, so that an agent can mend them.
+
+The code is taken for hostile. It runs in a JavaScript engine of its own, with no network, no files and no page, for 5 seconds at most and in 64 MB. [Decision 0018](../../docs/decisions/0018-parts-made-by-code.md) says why.
 
 ## Size and memory
 
-It adds 23 MB to the installed app, or 5.1 MB compressed: 21.9 MB of engine, 0.6 MB of Manifold for the contact pieces, and 0.5 MB of code.
+It adds 24 MB to the installed app, or 5.4 MB compressed: 21.9 MB of engine, 0.6 MB of Manifold for the contact pieces, 0.5 MB of QuickJS for parts made by code, and 0.6 MB of code.
 
 Measured in Chromium 159 on Linux, with the app's own content policy. The page is what the browser holds for it in all, and an empty page holds 66 MB. The engine is what `cad.engine_mb` says.
 
@@ -74,6 +100,7 @@ The engine's own code writes small functions as text, with `new Function`, and t
 | [replicad-opencascadejs](https://github.com/sgenoud/replicad) 1.2.1, with Open CASCADE Technology | LGPL-2.1 |
 | flatbush 4.10.0 | ISC |
 | opentype.js 2.0.0 | MIT |
-| manifold-3d 4.0.0, in the worker | Apache-2.0 |
+| manifold-3d 4.0.0 | Apache-2.0 |
+| [QuickJS](https://bellard.org/quickjs/), in quickjs-emscripten 0.32.0 | MIT |
 
 The texts are in `licences/`. The LGPL lets users put their own build of the engine in place of ours. That works because it stays a file of its own, `replicad_single.wasm` with `replicad_single.js` beside it, and nothing checks its hash. Keep it so. A release has to carry these texts and a link to the source.

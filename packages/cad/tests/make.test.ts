@@ -116,6 +116,33 @@ test("the shape to draw has colours by face, normals, and stays near the surface
   expect(new Set(ways).size).toBe(1);
 });
 
+test("a face without a colour does not get that of another face", async () => {
+  const plain = new TextDecoder().decode(await stepOf(cad.makeBaseBox(1, 2, 3) as Shape));
+  const [, face] = /CLOSED_SHELL\('',\(#(\d+)/.exec(plain) ?? [];
+  const green = plain.replace(/#\d+ = (OVER_RIDING_)?STYLED_ITEM[^;]*;/g, "").replace(
+    /ENDSEC;\s*END-ISO/,
+    `#9001=STYLED_ITEM('',(#9002),#${face});#9002=PRESENTATION_STYLE_ASSIGNMENT((#9003));
+#9003=SURFACE_STYLE_USAGE(.BOTH.,#9004);#9004=SURFACE_SIDE_STYLE('',(#9005));
+#9005=SURFACE_STYLE_FILL_AREA(#9006);#9006=FILL_AREA_STYLE('',(#9007));
+#9007=FILL_AREA_STYLE_COLOUR('',#9008);#9008=COLOUR_RGB('',0.,1.,0.);
+ENDSEC;\nEND-ISO`,
+  );
+  const { view } = await make(new TextEncoder().encode(green));
+  expect(new Map(view.colours.map((c) => [c.colour, c.triangles]))).toEqual(
+    new Map([
+      ["#00ff00", 2],
+      [null, 10],
+    ]),
+  );
+});
+
+test("what was not read from the file is said with the part", async () => {
+  const text = new TextDecoder().decode(file("assembly-named.step"));
+  const [, first] = /CLOSED_SHELL\('',\((#\d+,)/.exec(text) ?? [];
+  const made = await make(new TextEncoder().encode(text.replace(`('',(${first}`, "('',(")));
+  expect(made.notes.join(" ")).toMatch(/Not read from the file: 1 body that could not be made solid.*servo_bracket/);
+});
+
 test("triangles are never further from the surface than stated, also where it curves two ways", async () => {
   const ball = await stepOf(cad.makeSphere(20) as Shape);
   for (const mesh_mm of [0.5, 0.05]) {
@@ -156,7 +183,7 @@ test("one body of a file, or all of them, make a part", async () => {
   const one = await make(bytes, { bodies: [1] });
   expect(known(one).volume.number).toBeCloseTo(512, 6);
   expect(one.view.colours).toEqual([{ colour: "#0000ff", triangles: 12 }]);
-  expect(one.contact).toMatchObject({ state: "known", pieces: [expect.anything()] });
+  expect(one.contact).toMatchObject({ solids: [{ solid: "hull", points_mm: expect.anything() }] });
   expect(one.from).toMatchObject({
     sha256: createHash("sha256").update(bytes).digest("hex"),
     options: { bodies: [1], date: "2026-12-27", contact: { most: 200 } },
@@ -170,7 +197,7 @@ test("bodies that overlap have no weight and no contact, and the reason is given
     await stepOf(cad.makeBaseBox(10, 10, 10), cad.makeBaseBox(10, 10, 10).translate([5, 0, 0]) as Shape),
   );
   expect(made.geometry.volume).toMatchObject({ state: "unknown", reason: expect.stringContaining("overlap") });
-  expect(made.contact.state).toBe("unknown");
+  expect(made.contact).toEqual({ solids: [], why_none: expect.stringMatching(/overlap/) });
   expect(made.view.triangles.length).toBe(72);
 });
 
@@ -184,7 +211,10 @@ test("STL makes the same part, and says that its triangles are all there is", as
   expect(stl.view).toMatchObject({ normals: null, mesh_mm: null });
   expect(stl.notes.join()).toContain("flat triangles");
   expect(step.contact).toMatchObject({ mesh_mm: 0.02 });
-  expect(stl.contact).toMatchObject({ state: "known", mesh_mm: 0 });
+  expect(stl.contact).toMatchObject({ mesh_mm: 0 });
+  const marked = await stlOf(shape);
+  marked[84 + 48] = 1;
+  expect((await make(marked, { unit_mm: 1 })).notes.join()).toContain("Not read from the file: Extra marks");
   await expect(make(await stlOf(shape))).rejects.toThrow("which unit");
   const open = (await stlOf(shape)).slice(0, -50);
   new DataView(open.buffer).setUint32(80, (open.length - 84) / 50, true);
@@ -194,8 +224,8 @@ test("STL makes the same part, and says that its triangles are all there is", as
 test("a part with much detail says how early contact can seem", { timeout: 120_000 }, async () => {
   const made = await make(file("nist_ctc_03_asme1_rc.stp"));
   // Finer triangles than these only got to 11 mm.
-  expect(made.contact).toMatchObject({ state: "known", mesh_mm: 0.1 });
-  expect(made.contact.state === "known" && made.contact.past_mm).toBeLessThan(8);
+  expect(made.contact).toMatchObject({ mesh_mm: 0.1 });
+  expect("past_mm" in made.contact && made.contact.past_mm).toBeLessThan(8);
   expect(made.notes.join()).toMatch(/up to 7\.\d+ mm too early/);
   for (const bad of [0, -1, Number.NaN]) {
     await expect(make(file("assembly-named.step"), { view: { mesh_mm: bad, turn: 0.3 } })).rejects.toThrow("above 0");

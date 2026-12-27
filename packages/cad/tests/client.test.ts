@@ -223,9 +223,8 @@ test("the page's side never brings in the engine", () => {
     if (seen.has(file.href)) return;
     seen.add(file.href);
     // What is only a type is gone once the code is built.
-    for (const [, from] of readFileSync(file, "utf8").matchAll(
-      /^(?!.*(?:import|export) type).*(?:from|import\(?) ?"([^"]+)"/gm,
-    )) {
+    const code = readFileSync(file, "utf8").replace(/^(?:import|export) type [^;]*;/gm, "");
+    for (const [, from] of code.matchAll(/(?:from|import\(?) ?"([^"]+)"/g)) {
       expect(from).toMatch(/^\./);
       follow(new URL(from as string, file));
     }
