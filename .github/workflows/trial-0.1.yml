@@ -62,8 +62,8 @@ jobs:
         run: cargo test -p openform-trial-core -p openform-trial-meter && cargo clippy -p openform-trial-core -p openform-trial-meter --all-targets -- -D warnings
       - name: The core must not depend on Tauri
         run: |
-          cargo tree -p openform-trial-core -e normal,build | tee core-tree.txt
-          if grep -Eqi 'tauri|wry|tao ' core-tree.txt; then echo "::error::core depends on Tauri"; exit 1; fi
+          cargo tree -p openform-trial-core -e normal,build --prefix none | cut -d' ' -f1 | sort -u | tee core-tree.txt
+          if grep -Eqi '^(tauri|wry|tao)' core-tree.txt; then echo "::error::core depends on Tauri"; exit 1; fi
       - name: Build the test app
         run: npm run build:e2e
       - name: Start and click it (driver inside the app)
