@@ -665,6 +665,15 @@ fn codex_does_nothing_by_itself() {
     thread::sleep(Duration::from_secs(3));
     assert_eq!(count(), before);
     assert!(!agent.is_closed());
+    // It would fetch 122 MB of plugins, and puts them there.
+    let fetched = fs::read_dir(place.desk.home().join(".codex/.tmp"));
+    let fetched: Vec<_> = fetched
+        .into_iter()
+        .flatten()
+        .map(|file| file.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().contains("plugins"))
+        .collect();
+    assert!(fetched.is_empty(), "{fetched:?}");
 }
 
 /// Its helper works in a session of its own, which would go unseen.

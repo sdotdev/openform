@@ -330,7 +330,7 @@ impl Provider {
     pub fn facts(self) -> Facts {
         match self {
             Self::Codex => Facts {
-                needs: "A ChatGPT account whose plan includes Codex, or an OpenAI API key.",
+                needs: "A ChatGPT account whose plan includes Codex, or an OpenAI API key. Plugins that you added to Codex are off in openform.",
                 costs: "With a plan, it counts towards the limits of the plan. With a key, OpenAI charges for each use.",
                 data: "OpenAI gets your prompts and what the agent reads in the project. With a key, OpenAI does not train on it unless you allow that. With a plan, your ChatGPT data settings decide.",
                 links: &[

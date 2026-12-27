@@ -62,6 +62,8 @@ Some tools show a screen that ACP does not have: Antigravity's `ask_question`, a
 
 The helpers of all five are switched off, because openform would not see what they do.
 
+**Codex's plugins are switched off as well.** At its first start in a user account Codex 0.180.0 fetches 122 MB of them from `github.com/openai/plugins`, and nobody is asked. This also switches off the plugins that the user has added to Codex, but only for the Codex that openform starts. The setup screen says so.
+
 ## Setting up a connection
 
 `setup.rs` gives a setup screen all it needs: what a provider needs and costs, who sees the data, with the pages it was taken from and the day they were read, and the state. **Ready** means that a session opened; only the test button, which sends one short prompt, shows that its AI answers. **Broken** says in words what went wrong. OpenCode says nothing when a limit is reached, so there the test says that a limit may be the reason. The test refuses whatever the agent asks for.

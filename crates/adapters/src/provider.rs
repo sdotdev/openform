@@ -308,8 +308,13 @@ const OPENCODE: acp::Habits = acp::Habits {
 };
 
 /// What Codex would do by itself. A goal goes on using the AI after its turn, after
-/// Stop and after a restart, and openform would not see what helpers do.
-const CODEX_ALONE: &[&str] = &["features.goals=false", "features.multi_agent=false"];
+/// Stop and after a restart, and openform would not see what helpers do. For its
+/// plugins it fetches 122 MB from the internet at its first start.
+const CODEX_ALONE: &[&str] = &[
+    "features.goals=false",
+    "features.multi_agent=false",
+    "features.plugins=false",
+];
 
 /// On macOS, Codex uses the system's own sandbox, which is always there. On Linux
 /// it needs user namespaces, which Ubuntu 24.04 and most containers keep from it. On
