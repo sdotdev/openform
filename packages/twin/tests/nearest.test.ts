@@ -133,3 +133,15 @@ it("says so when a solid is only a line", () => {
   // The next shape is not harmed by it.
   expect(() => ring(6, 1, 2, 1).map((s) => body(s, "ring"))).not.toThrow();
 });
+
+it("is off by a ten thousandth of a mm at most where parts overlap, and by nothing when asked", () => {
+  const one = outline(box(10, 10, 10).map((s) => body(s, "one")));
+  const zero: Pose = { at: [0, 0, 0], turn: [0, 0, 0, 1] };
+  for (const more of [5e-5, 5e-3]) {
+    // Two blocks above it, 1 mm deep, and the second a little deeper.
+    const two = outline([...box(4, 10, 4, [-3, 9, 0]), ...box(4, 10, 4, [3, 9 - more, 0])].map((s) => body(s, "two")));
+    const deep = (exact: boolean) => measure(one, zero, two, zero, { nearest: 0, sides: new Map() }, exact).distance;
+    expect(Math.abs(deep(true) + 1 + more)).toBeLessThan(1e-5);
+    expect(Math.abs(deep(false) + 1 + more)).toBeLessThan(1.1e-4);
+  }
+});
