@@ -317,6 +317,12 @@ fn claude_code_is_found_where_its_installers_put_it() {
     let make = |folder: PathBuf| {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join(name), "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let all = fs::Permissions::from_mode(0o755);
+            fs::set_permissions(folder.join(name), all).unwrap();
+        }
         folder.join(name)
     };
     let usual = make(desk.home().join(".local/bin"));

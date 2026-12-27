@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::io::{self, BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::ChildStdout;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -174,6 +174,7 @@ pub struct Connection {
     worker: Mutex<Option<JoinHandle<()>>>,
     opening: Mutex<Receiver<Opened>>,
     opened: OnceLock<Opened>,
+    ready: Arc<AtomicBool>,
 }
 
 fn closed() -> CommandError {
@@ -191,12 +192,14 @@ impl Connection {
         let (calls, input) = sync_channel(LINES_WAITING);
         let (tell, opening) = channel();
         let mut worker = Worker::new(start, calls.clone(), input, tell);
+        let ready = worker.ready.clone();
         let worker = spawn("agent", move || worker.run())?;
         Ok(Self {
             calls,
             worker: Mutex::new(Some(worker)),
             opening: Mutex::new(opening),
             opened: OnceLock::new(),
+            ready,
         })
     }
 
@@ -248,6 +251,12 @@ impl Connection {
     /// again. Nothing is sent to it then.
     pub fn stop(&self) -> Result<(), CommandError> {
         self.call(|done| Call::Stop { done })
+    }
+
+    /// Whether its session is open now. A prompt waits until it is, which can take as
+    /// long as the user takes to allow the start.
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
     }
 
     /// Whether the program has ended, or was ended.
@@ -515,6 +524,8 @@ struct Worker {
     live: Option<Live>,
     adapter: Box<dyn Adapter>,
     state: State,
+    /// Whether the state is `Ready`, for others to see.
+    ready: Arc<AtomicBool>,
     turn: Option<TurnId>,
     stopping: Option<Stopping>,
     /// Until when the program must have stopped a turn that it began by itself.
@@ -561,6 +572,7 @@ impl Worker {
             starting: None,
             live: None,
             state: State::Closed,
+            ready: Arc::default(),
             turn: None,
             stopping: None,
             unwanted: None,
@@ -610,6 +622,7 @@ impl Worker {
     fn launch(&mut self, why: String) {
         self.number += 1;
         self.state = State::Starting;
+        self.ready.store(false, Ordering::Release);
         let provider = self.start.provider;
         let asking = Asking::default();
         let launch = Launch {
@@ -624,6 +637,7 @@ impl Worker {
                 program: self.start.program.clone(),
                 sandbox: provider.sandbox(),
                 asks_first: provider.asks() == Asks::Confirmed,
+                notes: self.notes(),
             },
             why,
             asking: asking.clone(),
@@ -638,6 +652,13 @@ impl Worker {
         if let Err(why) = spawn("agent-starts", work) {
             self.not_opened(&why, ProblemKind::Other);
         }
+    }
+
+    /// A test of the connection works in an empty folder, and has nothing to say here.
+    fn notes(&self) -> Vec<String> {
+        let of_project = self.start.context.project_id.is_some();
+        let note = "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand";
+        of_project.then(|| note.into()).into_iter().collect()
     }
 
     fn started(&mut self) {
@@ -883,7 +904,7 @@ impl Worker {
                     session,
                     resumed,
                     model,
-                } => self.ready(session, resumed, model)?,
+                } => self.session_opened(session, resumed, model)?,
                 Output::Unusable(problem) => {
                     self.not_opened(&unusable(&problem), problem.kind);
                     return Ok(());
@@ -955,7 +976,7 @@ impl Worker {
         why
     }
 
-    fn ready(
+    fn session_opened(
         &mut self,
         session: String,
         resumed: bool,
@@ -968,6 +989,7 @@ impl Worker {
         });
         self.save(vec![(ready, None)])?;
         self.state = State::Ready;
+        self.ready.store(true, Ordering::Release);
         self.start.open.resume = Some(session.clone());
         if let Some(tell) = self.tell.take() {
             let _ = tell.send(Ok(session));
@@ -1073,6 +1095,7 @@ impl Worker {
             return;
         }
         self.state = State::Closed;
+        self.ready.store(false, Ordering::Release);
         let left = self.end_program().and_then(|e| still_runs(&e));
         let problem = match problem {
             Some(problem) => Some(joined(problem, left)),

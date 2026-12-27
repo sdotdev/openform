@@ -22,6 +22,7 @@ use openform_gate::{Gate, Wanted};
 use openform_processes::{Launcher, Program};
 
 use crate::connection::{Connection, Record, Start};
+use crate::installed::find;
 use crate::provider::{Access, Provider};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,19 +284,7 @@ pub fn installed_claude(path: &OsStr, home: &Path) -> Option<PathBuf> {
     } else {
         &["claude"]
     };
-    let usual = [
-        home.join(".local/bin"),
-        home.join(".claude/local"),
-        home.join("AppData/Roaming/npm"),
-        "/opt/homebrew/bin".into(),
-        "/usr/local/bin".into(),
-    ];
-    std::env::split_paths(path)
-        .chain(usual)
-        // A relative one would lead into whatever folder openform is in.
-        .filter(|folder| folder.is_absolute())
-        .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
-        .find(|file| file.is_file())
+    find(path, home, names, &[".claude/local", "AppData/Roaming/npm"])
 }
 
 /// Whether a crew may run on this connection.

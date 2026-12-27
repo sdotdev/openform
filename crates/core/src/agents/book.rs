@@ -1,0 +1,209 @@
+//! Where the agents' work and the gate's questions are written down.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use openform_adapters::Record;
+use openform_contracts::command::CommandError;
+use openform_contracts::event::{Context, Draft, Source};
+use openform_contracts::id::{ApprovalId, SessionId};
+use openform_contracts::kinds::{ApprovalAsker, Body, Problem, ProblemKind, ProblemReported};
+use openform_contracts::stream::PreviewOf;
+
+use crate::history::{HistoryError, Stream, Text};
+use crate::hold;
+use crate::recorder::Histories;
+
+/// The histories that one session writes to.
+#[derive(Clone)]
+pub struct Book {
+    pub project: Arc<Stream>,
+    pub app: Arc<Stream>,
+}
+
+/// All of them, and who asked each open question.
+pub struct Books {
+    all: Mutex<HashMap<SessionId, Book>>,
+    asked: Asked,
+    histories: Arc<Histories>,
+    source: Source,
+}
+
+type Asked = Arc<Mutex<HashMap<ApprovalId, (Option<SessionId>, ApprovalAsker)>>>;
+
+impl Books {
+    pub fn new(source: Source, histories: Arc<Histories>) -> Self {
+        Self {
+            all: Mutex::default(),
+            asked: Arc::default(),
+            histories,
+            source,
+        }
+    }
+
+    pub fn open(&self, session: &SessionId, book: Book) -> Arc<Pen> {
+        hold(&self.all).insert(session.clone(), book.clone());
+        Arc::new(Pen {
+            book,
+            asked: self.asked.clone(),
+            source: self.source,
+        })
+    }
+
+    pub fn close(&self, session: &SessionId) {
+        hold(&self.all).remove(session);
+        hold(&self.asked).retain(|_, (of, _)| of.as_ref() != Some(session));
+    }
+
+    /// Who asked it, while it is open. Without a session it is openform's own.
+    pub fn asked(&self, approval: &ApprovalId) -> Option<(Option<SessionId>, ApprovalAsker)> {
+        hold(&self.asked).get(approval).cloned()
+    }
+}
+
+impl openform_gate::History for Books {
+    fn save(&self, context: &Context, events: Vec<Body>) -> Result<(), String> {
+        let stream = match (&context.session_id, &context.project_id) {
+            (Some(session), _) => {
+                let book = hold(&self.all).get(session).cloned();
+                book.ok_or("its session is closed")?.project
+            }
+            // What openform does for all projects, such as fetching an engine.
+            (None, None) => self.histories.app().map_err(|why| why.to_string())?,
+            (None, Some(_)) => return Err("it is of no session".into()),
+        };
+        let drafts: Vec<_> = events
+            .into_iter()
+            .map(|body| Draft::new(self.source, jiff::Timestamp::now(), context.clone(), body))
+            .collect();
+        noted(&self.asked, &drafts, |drafts| stream.add_as_core(drafts))
+            .map_err(|why| why.to_string())
+    }
+}
+
+/// Writes for one session.
+pub struct Pen {
+    book: Book,
+    asked: Asked,
+    source: Source,
+}
+
+impl Pen {
+    /// Tells the user of something that went wrong with the session.
+    pub fn trouble(&self, context: &Context, message: String) {
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message,
+        };
+        let body = Body::ProblemReported(ProblemReported {
+            problem,
+            retrying: false,
+        });
+        let draft = Draft::new(self.source, jiff::Timestamp::now(), context.clone(), body);
+        // When the history cannot be used, the user is told that already.
+        let _ = self.book.project.add(vec![draft]);
+    }
+}
+
+impl Record for Pen {
+    fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
+        let mut events = events.into_iter().peekable();
+        while let Some(first) = events.next() {
+            let of_app = first.body.is_app_only();
+            let mut together = vec![first];
+            while let Some(next) = events.next_if(|e| e.body.is_app_only() == of_app) {
+                together.push(next);
+            }
+            let Book { project, app } = &self.book;
+            let stream = if of_app { app } else { project };
+            noted(&self.asked, &together, |events| stream.add(events))?;
+        }
+        Ok(())
+    }
+
+    fn text(
+        &self,
+        source: Source,
+        context: &Context,
+        of: PreviewOf,
+        block: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let text = Text {
+            source,
+            context: context.clone(),
+            of,
+            block: block.into(),
+            text: text.into(),
+        };
+        match self.book.project.text(text) {
+            // What a program still had to say after its turn changes nothing.
+            Ok(()) | Err(HistoryError::TurnEnded) => Ok(()),
+            Err(why) => Err(why.into()),
+        }
+    }
+}
+
+/// Saves the events, and keeps in mind which questions they open and close.
+fn noted<T>(
+    asked: &Asked,
+    events: &[Draft],
+    save: impl FnOnce(Vec<Draft>) -> Result<T, HistoryError>,
+) -> Result<(), HistoryError> {
+    // Before they are saved, because the screen hears of them then, and the answer
+    // can be quick.
+    for event in events {
+        if let Body::ApprovalRequested(new) = &event.body {
+            let who = (event.context.session_id.clone(), new.asked_by);
+            hold(asked).insert(new.approval_id.clone(), who);
+        }
+    }
+    let saved = save(events.to_vec()).map(drop);
+    // Nobody waits for one that was not saved, nor for one that is over.
+    for event in events {
+        match &event.body {
+            Body::ApprovalRequested(new) if saved.is_err() => {
+                hold(asked).remove(&new.approval_id);
+            }
+            Body::ApprovalClosed(closed) => {
+                hold(asked).remove(&closed.approval_id);
+            }
+            _ => {}
+        }
+    }
+    saved
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use openform_contracts::kinds::{ApprovalDetails, ApprovalRequested};
+
+    use super::*;
+
+    #[test]
+    fn nobody_waits_for_a_question_that_was_not_saved() {
+        let id = ApprovalId::new();
+        let body = Body::ApprovalRequested(ApprovalRequested {
+            approval_id: id.clone(),
+            asked_by: ApprovalAsker::Openform,
+            call: None,
+            title: "Start".into(),
+            details: ApprovalDetails::default(),
+            choices: vec![],
+            for_run: None,
+        });
+        let asks = [Draft::new(
+            Source::Test,
+            jiff::Timestamp::now(),
+            Context::default(),
+            body,
+        )];
+        let asked = Asked::default();
+        noted(&asked, &asks, |_| Ok(())).unwrap();
+        assert!(hold(&asked).contains_key(&id));
+        let failed = |_| Err::<(), _>(HistoryError::ReadOnly);
+        noted(&asked, &asks, failed).unwrap_err();
+        assert!(hold(&asked).is_empty());
+    }
+}

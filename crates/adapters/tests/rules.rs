@@ -1841,7 +1841,8 @@ fn a_command_that_was_left_running_does_not_end_grok() {
     let mut talk = left();
     talk.end("t1");
     talk.prompt("t2");
-    assert_eq!(talk.hear(&runs("task-completed-k1")), []);
+    let outputs = talk.hear(&runs("task-completed-k1"));
+    assert_eq!((outputs.len(), problems(&outputs)), (1, 1));
     assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
     assert!(shows_text(&talk.hear(&said("t2"))));
     assert_eq!(cancels(&talk), 0);

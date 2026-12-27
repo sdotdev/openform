@@ -1,12 +1,15 @@
 //! One thing that openform wants to do, and how the user is shown it.
 
 use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 
 use openform_contracts::kinds::{Action, ApprovalDetails, ExactCommand, ExactProgram};
 use openform_processes::{Environment, Program};
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 
 use crate::folder::{Folder, elsewhere};
 use crate::gate::Asking;
@@ -31,6 +34,8 @@ pub(crate) struct What {
     /// For each command, what the action does not say of it.
     pub behind: Vec<Behind>,
     pub folders: Vec<Folder>,
+    /// The SHA-256 of the program, when it has to be the same at its start.
+    pub contents: Option<String>,
 }
 
 /// What a command really runs. It may hold a key, so it is only compared, and its
@@ -50,6 +55,7 @@ impl What {
             hosts: vec![],
             behind: vec![],
             folders: vec![],
+            contents: None,
         }
     }
 }
@@ -94,6 +100,19 @@ impl Wanted {
         if let Ok(what) = &mut self.what {
             what.terms.extend(terms.iter().map(|t| plain(t)));
         }
+        self
+    }
+
+    /// Only the program as it is now. Reading a big one takes a moment.
+    #[must_use]
+    pub(crate) fn with_these_contents(mut self) -> Self {
+        self.what = self.what.and_then(|mut what| {
+            if let Some(behind) = what.behind.first() {
+                let failed = |e| format!("{}: {e}", behind.real.display());
+                what.contents = Some(sha256(&behind.real).map_err(failed)?);
+            }
+            Ok(what)
+        });
         self
     }
 
@@ -263,6 +282,18 @@ fn without(action: &Action, secrets: &[Secret]) -> Option<Action> {
     let mut value = serde_json::to_value(action).ok()?;
     clean(&mut value, secrets);
     serde_json::from_value(value).ok()
+}
+
+pub(crate) fn sha256(file: &Path) -> io::Result<String> {
+    let (mut file, mut hash) = (File::open(file)?, Sha256::new());
+    let mut piece = vec![0; 1 << 18];
+    loop {
+        match file.read(&mut piece)? {
+            0 => break,
+            read => hash.update(&piece[..read]),
+        }
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// The command as it will be, and what is behind it.

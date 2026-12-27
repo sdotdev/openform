@@ -1,0 +1,78 @@
+// The fake agent, started by the real app as the user's OpenCode. It plays the
+// script that a request names.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { button, createProject, onDisk, openProject } from "../page.mjs";
+import { closeAndRestart } from "../running.mjs";
+
+const panel = () => $("#panel-session");
+const asks = (who, what) => $(`//h2[starts-with(., "${who}") and contains(., "${what}")]`);
+
+/** A new question takes a yes only after a moment. */
+async function allow() {
+  await button("Allow once").waitForEnabled();
+  await button("Allow once").click();
+}
+
+async function send(text) {
+  await $("#prompt").setValue(text);
+  await button("Send").click();
+}
+
+async function said(text) {
+  await expect(panel()).toHaveText(expect.stringContaining(text));
+}
+
+/** Until then a request would be refused. */
+const started = () => expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
+
+describe("an agent in the app", () => {
+  it("asks first, does what is allowed, stops, and is found again", async () => {
+    const folder = await createProject("With an agent");
+    await button("Start a session").click();
+    // Nothing of it runs before this.
+    await expect(asks("openform asks", "Start OpenCode")).toExist();
+    await allow();
+    await expect(asks("openform asks", "Start OpenCode")).not.toExist();
+
+    await started();
+    await send("Note it down. fake:edit");
+    await expect(asks("The agent asks", "notes.txt")).toExist();
+    expect(existsSync(join(folder, "notes.txt"))).toBe(false);
+    await allow();
+    await said("Done.");
+    expect(onDisk(folder, "notes.txt")).not.toBe("");
+
+    await send("fake:approve");
+    await expect(asks("The agent asks", "approved.txt")).toExist();
+    await button("Deny").click();
+    await said("Refused");
+    await button("Send").waitForEnabled({ reverse: true });
+    expect(existsSync(join(folder, "approved.txt"))).toBe(false);
+
+    await send("fake:silence");
+    await said("One moment.");
+    await button("Stop").click();
+    await said("Stopped.");
+
+    await closeAndRestart();
+    await openProject(folder);
+    for (const text of ["Note it down. fake:edit", "Done.", "fake:approve", "Refused", "One moment.", "Stopped."]) {
+      await said(text);
+    }
+    expect(existsSync(join(folder, "approved.txt"))).toBe(false);
+
+    // It goes on where it was.
+    await send("fake:recall");
+    await said("This session is not open.");
+    await button("Resume this session").click();
+    await expect(asks("openform asks", "Start OpenCode")).toExist();
+    await allow();
+    await started();
+    await button("Send").click();
+    // The agent repeats what it was asked first, so it is there twice.
+    await browser.waitUntil(async () => (await panel().getText()).split("Note it down. fake:edit").length > 2, {
+      timeoutMsg: "the agent forgot what was said before",
+    });
+  });
+});
