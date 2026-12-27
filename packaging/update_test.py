@@ -22,6 +22,7 @@ from pathlib import Path
 import psutil
 
 import system as S
+from build import tauri_build
 from measure import UserFiles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,7 +69,7 @@ def build(version, key, into):
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     bundle = target / "release/bundle"
     shutil.rmtree(bundle, ignore_errors=True)
-    tauri("build", "--features", "update-test", "--bundles", BUNDLES, "--config", overlay, env={
+    tauri_build(["--features", "update-test", "--bundles", BUNDLES, "--config", overlay], env={
         "TAURI_SIGNING_PRIVATE_KEY": Path(key).read_text(encoding="utf-8"),
         "TAURI_SIGNING_PRIVATE_KEY_PASSWORD": "",
     })

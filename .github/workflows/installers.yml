@@ -85,7 +85,7 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r packaging/requirements.txt
 
       - name: Build the installers
-        run: pnpm --filter @openform/desktop exec tauri build --config "$PWD/packaging/tauri.dev.json"
+        run: python packaging/build.py --config packaging/tauri.dev.json
 
       # A copy that closes itself once its first screen is up, to time the start.
       - name: Build the start timer

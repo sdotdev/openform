@@ -6,6 +6,7 @@ How openform's installers are built and checked. Everything here makes
 | File | What it does |
 | --- | --- |
 | `measure.py` | Installs each installer, measures it, reinstalls and uninstalls it |
+| `build.py` | `tauri build`, tried again only when macOS holds the disk image open |
 | `update_test.py` | Builds two versions and updates the older one, with keys made for the run |
 | `check-limits.mjs`, `limits.json` | Fails a build that breaks a limit in the build plan |
 | `contents.py` | Fails a build that has a test-only server or switch in it |
