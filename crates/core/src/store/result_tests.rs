@@ -1267,6 +1267,27 @@ fn the_first_opening_of_a_clone_can_be_cut_short() {
     }
 }
 
+/// Someone else renames a result in its file. That is no new version.
+#[test]
+fn a_new_name_from_outside_leaves_the_users_files_alone() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    let both = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "doc", kind, &[], &both).unwrap();
+    make(&mut store, "doc", kind, &[], &both[..1]).unwrap();
+    fs::write(dir.path().join("out/a"), "my own").unwrap();
+    fs::write(dir.path().join("out/b"), "b").unwrap();
+    let mut doc = current(&store, "doc");
+    doc.name = "Another name".into();
+    let record = dir.path().join("artifacts/doc.json");
+    fs::write(record, folder::json(&doc).unwrap()).unwrap();
+    change_part(&mut store, "servo", |p| p.count += 1);
+    assert_eq!(current(&store, "doc").name, "Another name");
+    assert_eq!(text(dir.path(), "out/a"), "my own");
+    assert_eq!(text(dir.path(), "out/b"), "b");
+}
+
 /// Two results change places in one change. Nobody edited anything.
 #[test]
 fn two_results_that_change_places_set_nothing_aside() {

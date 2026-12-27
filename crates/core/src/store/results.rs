@@ -704,10 +704,8 @@ impl ProjectStore {
             }
             let now = revision_of(current);
             let last = old.placed.get(&artifact.id);
-            let is_new = match changed {
-                Some(_) => Some(true),
-                None => last.map(|last| *last != now),
-            };
+            // A record can also change without a new version, as when it is renamed.
+            let is_new = last.map(|last| *last != now).or(changed.map(|_| true));
             let mut files = current.files.iter();
             if files.any(|f| self.is_behind(artifact, f, is_new))
                 || (is_new != Some(false) && self.leaves_a_file(artifact, &makers))
