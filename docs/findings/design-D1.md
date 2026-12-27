@@ -16,8 +16,8 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | 8 | 3D | A long path can leave the picture | minor | Open |
 | 9 | 3D | "no shape yet" on most pieces gives no next step | major | Open, with the CAD import |
 | 10 | 3D | A clash is a tint and a sentence, with no size of the overlap | major | Open, package 3.2 |
-| 11 | Run | A column of text; a problem is not linked to its part | major | Open |
-| 12 | Run | "What this simulation leaves out" pushes readings off screen | minor | Open: fold it under a count |
+| 11 | Run | A column of text; a problem is not linked to its part | major | Fixed: a timeline, and each problem names its parts |
+| 12 | Run | "What this simulation leaves out" pushes readings off screen | minor | Fixed: it comes last |
 | 13 | Agents | In a narrow panel, each agent takes five lines and the list hides who is waiting | major | Open |
 | 14 | Materials | Weight, list, assignment, weighing and library in one long scroll | major | Open |
 | 15 | Tasks, Parts | Empty states say openform cannot run agents, with no other step | minor | Open |
