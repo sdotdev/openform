@@ -940,6 +940,70 @@ fn a_snapshot_saves_reading_from_the_start() {
 }
 
 #[test]
+fn a_snapshot_may_hold_what_another_window_added() {
+    let place = Place::new();
+    let (one, two) = (
+        place.history().app().unwrap().stream,
+        place.history().app().unwrap().stream,
+    );
+    one.add(vec![draft(&Context::default(), connected())])
+        .unwrap();
+    let state = serde_json::json!({});
+    two.save_snapshot("tests", 1, 1, &state).unwrap();
+    assert!(two.save_snapshot("tests", 1, 2, &state).is_err());
+}
+
+#[test]
+fn an_old_ready_that_arrives_again_changes_nothing() {
+    let place = Place::new();
+    let stream = place.fine();
+    let plain = turn(&place.id);
+    let ready = |n| {
+        let context = Context {
+            attempt_id: Some(AttemptId::new()),
+            provider_key: ProviderKey::new(ProviderKeyParts {
+                provider: "codex",
+                session: "s",
+                turn: Some("t"),
+                kind: "session.ready",
+                item: Some(n),
+                position: 0,
+            }),
+            ..plain.clone()
+        };
+        let body = Body::SessionReady(SessionReady {
+            provider: "codex".into(),
+            resumed: false,
+            model: None,
+        });
+        draft(&context, body)
+    };
+    let (old, new, newest) = (ready("1"), ready("2"), ready("3"));
+    // Named by its provider alone, as after a restart.
+    let again = |d: &Draft| draft(&d.context, d.body.clone());
+    let whose = |drafts| {
+        stream.add(drafts).unwrap();
+        read_all(&stream).pop().unwrap().context.attempt_id
+    };
+    stream.add(vec![old.clone()]).unwrap();
+    stream.add(vec![new.clone()]).unwrap();
+    let got = whose(vec![again(&old), draft(&plain, tool("a"))]);
+    assert_eq!(got, new.context.attempt_id);
+    // Also when all of it comes at once.
+    let got = whose(vec![
+        newest.clone(),
+        again(&new),
+        ready("4"),
+        again(&newest),
+        draft(&plain, tool("b")),
+    ]);
+    let events = read_all(&stream);
+    assert_eq!(got, events[events.len() - 2].context.attempt_id);
+    assert_ne!(got, newest.context.attempt_id);
+    assert_eq!(whose(vec![draft(&plain, tool("c"))]), got);
+}
+
+#[test]
 fn a_moved_or_edited_project_keeps_its_history_and_an_independent_copy_starts_anew() {
     let dir = TempDir::new().unwrap();
     let (here, there) = (dir.path().join("arm"), dir.path().join("moved arm"));

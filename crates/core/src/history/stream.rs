@@ -171,8 +171,12 @@ impl Stream {
             }
             self.belongs(&draft.check()?)?;
             let event = Ready::new(draft)?;
-            if ready {
-                // It counts for the rest of these, and for others once it is saved.
+            // It counts for the rest of these, and for others once it is saved. An old
+            // one that arrives again counts for nothing.
+            if ready
+                && !events.iter().any(|e: &Ready| e.is_repeat_of(&event))
+                && !db::is_saved(&hold(&self.shared.reader), &event)?
+            {
                 sessions
                     .get_or_insert_with(|| hold(&self.sessions).clone())
                     .learn(&event.event);
@@ -286,7 +290,8 @@ impl Stream {
         at: u64,
         state: &Json,
     ) -> Result<(), HistoryError> {
-        if at > self.shared.head() {
+        // Asked of the file, because another window may have added some.
+        if at > db::head(&hold(&self.shared.reader))? {
             return Err(HistoryError::Invalid(
                 "a snapshot cannot be ahead of the events".into(),
             ));

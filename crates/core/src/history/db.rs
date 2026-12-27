@@ -164,6 +164,13 @@ impl Ready {
     pub fn len(&self) -> usize {
         self.json.len()
     }
+
+    /// Whether only one of the two would be saved.
+    pub fn is_repeat_of(&self, other: &Self) -> bool {
+        let (one, two) = (&self.event, &other.event);
+        let key = &one.context.provider_key;
+        one.event_id == two.event_id || (key.is_some() && *key == two.context.provider_key)
+    }
 }
 
 /// What became of an event.
@@ -189,11 +196,7 @@ pub fn add(
     writer: &str,
 ) -> Result<Saved, HistoryError> {
     let event = &ready.event;
-    let key = event
-        .context
-        .provider_key
-        .as_ref()
-        .map(|k| fingerprint(k.as_str().as_bytes()));
+    let key = key_of(event);
     if let Some(sequence) = find(db, event.event_id.as_str(), key.as_deref())? {
         return Ok(Saved::Repeat(sequence));
     }
@@ -213,11 +216,7 @@ pub fn add_rescued(
     event: &Event,
     json: &str,
 ) -> Result<bool, HistoryError> {
-    let key = event
-        .context
-        .provider_key
-        .as_ref()
-        .map(|k| fingerprint(k.as_str().as_bytes()));
+    let key = key_of(event);
     if find(db, event.event_id.as_str(), key.as_deref())?.is_some() {
         return Ok(false);
     }
@@ -227,6 +226,17 @@ pub fn add_rescued(
     unfinished::note(db, *head, event, "")?;
     sessions::note(db, *head, event)?;
     Ok(true)
+}
+
+/// Whether adding it would only be a repeat.
+pub fn is_saved(db: &Connection, ready: &Ready) -> Result<bool, HistoryError> {
+    let key = key_of(&ready.event);
+    Ok(find(db, ready.event.event_id.as_str(), key.as_deref())?.is_some())
+}
+
+fn key_of(event: &Event) -> Option<String> {
+    let key = event.context.provider_key.as_ref()?;
+    Some(fingerprint(key.as_str().as_bytes()))
 }
 
 fn find(db: &Connection, id: &str, key: Option<&str>) -> Result<Option<u64>, HistoryError> {
