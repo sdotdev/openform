@@ -171,7 +171,7 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - Never trust a program's own word that it stopped. After Stop, check that its commands have ended and that it has gone quiet. If not, end the whole program and reconnect the session. Codex can leave a command running on any system, and OpenCode can ignore Stop while it retries after a usage limit (see [0.2](../findings/0.2.md)). Reconnecting after a stop is allowed; sending a prompt is not.
 - Cover sessions, prompts, streaming, tools, approvals, stops, resuming, account state and usage limits. Live provider checks belong to 2.1.
 
-**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems, including an action that starts without asking a Codex stop that leaves its command running, and an OpenCode stop ignored during a retry.
+**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems, including an action that starts without asking, a Codex stop that leaves its command running, and an OpenCode stop ignored during a retry.
 
 ## 1.9 Safety and recovery screens (App shell, Sonnet)
 
