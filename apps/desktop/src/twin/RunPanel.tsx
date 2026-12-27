@@ -1,4 +1,5 @@
 import { Button, Label, Status } from "@openform/ui";
+import { useRef } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
 import { SavedRun } from "../results/SavedRun";
@@ -16,6 +17,7 @@ export function Run() {
   const { simulation, frame, pace } = state;
   const [step, setStep] = useKept("run.step", 0.1);
   const [chosen, choose] = useChosen(store);
+  const heading = useRef<HTMLHeadingElement>(null);
   if (!simulation) {
     return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
   }
@@ -34,6 +36,7 @@ export function Run() {
         ]
       : [],
   );
+  const found = problems.length + stops.length + (frame?.touches.length ?? 0);
   // Nothing may say that there is no clash for these.
   const unchecked = (frame?.contact_unsure ?? []).map(piece).join(", ");
   /** A key that lights the parts of one problem in the 3D view. */
@@ -63,6 +66,21 @@ export function Run() {
     <div className="grid content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Status tone="info">Simulated. No real board is used.</Status>
+        {/* The list stands lower than the model leaves room for, so what was found is
+            said here, beside the run, with the way to it. */}
+        {found > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              heading.current?.scrollIntoView({ block: "start" });
+              heading.current?.focus({ preventScroll: true });
+            }}
+          >
+            <Status tone="clash">{found === 1 ? "1 problem found" : `${found} problems found`}</Status>
+            Show
+          </Button>
+        )}
         {project.simulations.length > 1 && (
           <span className="flex items-center gap-1.5">
             <Label htmlFor="run">Run</Label>
@@ -138,10 +156,10 @@ export function Run() {
       <Applied twin={store} frame={frame} finished={finished} />
       <SavedRun twin={store} simulation={simulation} />
       <section aria-labelledby="problems">
-        <h2 id="problems" className="font-medium">
+        <h2 ref={heading} id="problems" tabIndex={-1} className="font-medium">
           Problems
         </h2>
-        {problems.length + stops.length + (frame?.touches.length ?? 0) === 0 ? (
+        {found === 0 ? (
           <p className="text-muted-foreground">
             {!frame ? "Nothing has run yet." : unchecked ? "No other problem found so far." : "None found so far."}
           </p>

@@ -149,7 +149,7 @@ function Sessions({ store }: { store: SessionStore }) {
     >
       {/* Above the conversation, where new words cannot move an answer under the pointer. */}
       {approvals.length > 0 && (
-        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto">
+        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto [@media(max-height:600px)]:max-h-none">
           {approvals.map((approval, at) => (
             <ApprovalCard
               key={approval.id}
