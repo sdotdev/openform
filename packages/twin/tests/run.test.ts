@@ -104,16 +104,26 @@ describe("a run that cannot start says why", () => {
   });
 });
 
+it("keeps the end of a long serial text, and says how much it dropped", () => {
+  const twin = b.twin({ pieces: { uno: b.uno }, wires: [], hex: b.chatter() });
+  twin.runTo(1.5);
+  const { text, dropped } = twin.frame().serial;
+  expect(text.length).toBeLessThanOrEqual(128 * 1024);
+  expect(text).toMatch(/^a+$/);
+  expect(dropped).toBeGreaterThan(0);
+  // Ten bits for each letter, and a few instructions between two letters.
+  expect(text.length + dropped).toBeGreaterThan(140_000);
+  expect(text.length + dropped).toBeLessThanOrEqual(150_000);
+});
+
 /** A worker with a clock that the test moves. `cost` is real milliseconds for each simulated one. */
 function pretend(cost: number) {
   const sent: FromTwin[] = [];
   let now = 0;
   let next: (() => void) | undefined;
-  let looks = 0;
   const host: Host = {
     // The loop looks at the clock once for each simulated millisecond.
     now: () => {
-      looks++;
       now += cost;
       return now;
     },
@@ -134,7 +144,10 @@ function pretend(cost: number) {
   };
   return {
     sent,
-    looks: () => looks,
+    /** The computer does nothing at all for so many milliseconds. */
+    sleep: (ms: number) => {
+      now += ms;
+    },
     async say(message: Parameters<typeof take>[0]) {
       take(message);
       await loadContact();
@@ -183,6 +196,16 @@ describe("behind messages", () => {
     expect(pace.real).toBeLessThan(0.6);
     expect(pace.text).toMatch(/^Runs at 0\.\d+ of real time, because this computer cannot run it faster\.$/);
     expect(Math.abs((pace.real ?? 0) - frame.seconds / 3)).toBeLessThan(0.05);
+  });
+
+  it("does not race to make up for time that the computer slept", async () => {
+    const worker = await open(0.05);
+    await worker.say({ say: "run", speed: 1, until: "its_end" });
+    await worker.run(500);
+    worker.sleep(1000);
+    await worker.run(300);
+    // 0.8 s, and at most one short piece of work more.
+    expect(worker.frame().frame.seconds).toBeLessThan(1);
   });
 
   it("runs at another speed, pauses, steps and resets", async () => {

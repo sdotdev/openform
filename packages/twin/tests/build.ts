@@ -307,6 +307,15 @@ export function setPins({ ddrb = 0, portb = 0, ddrd = 0, portd = 0 }): string {
   return rawHex([...set(0x05, portb), ...set(0x04, ddrb), ...set(0x0b, portd), ...set(0x0a, ddrd), 0xcfff]);
 }
 
+/** Sends the letter "a" at a million bits a second, for ever. */
+export const chatter = () =>
+  rawHex([
+    ...[0xe008, 0x9300, 0x00c1], // Turn the sender on
+    0xe611,
+    ...[0x9120, 0x00c0, 0xff25, 0xcffc], // Wait until there is room
+    ...[0x9310, 0x00c6, 0xcff9],
+  ]);
+
 /** The example project with its own firmware, which the contracts promise to every package. */
 export function exampleSetup(more: Partial<Setup> = {}): Setup {
   const [simulation] = example.simulations;

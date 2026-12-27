@@ -107,14 +107,14 @@ export const servo: PartModel = {
         if (now === high) return;
         high = now;
         if (high) rose = around.seconds;
-        else if (rose !== undefined && around.powered) follow(around.seconds - rose);
+        else if (rose !== undefined) follow(around.seconds - rose);
       },
       motor: {
         get position() {
           return position;
         },
         aim(seconds) {
-          if (target === undefined || !around.powered) return position;
+          if (target === undefined) return position;
           if (last !== undefined && gap !== undefined && around.seconds - last > gap) return position;
           const supply = around.volts("power").volts;
           const speed = supply === undefined ? undefined : freeSpeed(around.part.actuator?.ratings ?? [], supply);

@@ -231,6 +231,8 @@ describe("screens", () => {
       { wires: [...wire("pixels"), "uno.a5 letters.data", "uno.a4 letters.clock", ...wire("letters").slice(2)] },
     ],
     ["no ground", { wires: [...wire("pixels"), ...wire("letters").slice(0, 3)] }],
+    ["no data wire", { wires: [...wire("pixels"), ...wire("letters").slice(1)] }],
+    ["no clock wire", { wires: [...wire("pixels"), ...wire("letters").filter((w) => !w.includes("clock"))] }],
     [
       "another address",
       {
