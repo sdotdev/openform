@@ -127,5 +127,7 @@ ids! {
     /// One saved run of the digital twin.
     SimulationId,
     ConflictId,
+    /// Something that was written and not taken into the project.
+    SetAsideId,
     ReservationId,
 }

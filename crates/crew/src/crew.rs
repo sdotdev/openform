@@ -500,6 +500,7 @@ impl Crew {
                 let body = Body::ProjectChanged(ProjectChanged {
                     by: ChangedBy::Outside,
                     changes: done.outside,
+                    during: vec![],
                 });
                 drafts.push(Draft::new(
                     said.source,
@@ -513,6 +514,7 @@ impl Crew {
         let body = Body::ProjectChanged(ProjectChanged {
             by: ChangedBy::Openform,
             changes: vec![openform_contracts::record::RecordChange { target, revision }],
+            during: vec![],
         });
         drafts.push(Draft {
             event_id: changed,

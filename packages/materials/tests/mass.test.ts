@@ -253,6 +253,15 @@ describe("one call gives the motion model every part", () => {
     }
   });
 
+  test("a figure from outside is worth what an agent's is", () => {
+    for (const how of ["measured", "datasheet", "reference", "calculated", "sliced", "estimate"] as const) {
+      const evidence = { supplied_by: "outside", obtained: how, date: "2026-12-27" } as const;
+      expect(trustOf(evidence)).toBe("estimate");
+      const confirmed = { ...evidence, confirmed_by_user: "2026-12-27" };
+      expect(trustOf(confirmed)).toBe(trustOf({ ...confirmed, supplied_by: "agent" }));
+    }
+  });
+
   test("a print's balance and inertia are estimates, even when it was weighed", () => {
     const part = cube("arm");
     if (part.mass.from !== "calculated") throw new Error();

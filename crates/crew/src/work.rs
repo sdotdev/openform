@@ -1332,6 +1332,7 @@ impl Crew {
                 let body = Body::ProjectChanged(ProjectChanged {
                     by: ChangedBy::Outside,
                     changes: outside,
+                    during: vec![],
                 });
                 let mut about = self.about_run(&row.attempt.run_id);
                 about.run_id = None;
@@ -1416,8 +1417,7 @@ impl Crew {
             if !changes.is_empty() {
                 let body = Body::ProjectChanged(ProjectChanged {
                     by: agent(&at.agent_id),
-                    changes: changes.clone(),
-                });
+                    changes: changes.clone(), during: vec![] });
                 self.say(page, self.about(at), body, now)?;
             }
             let body = Body::MergeFinished(MergeFinished { files, changes });
@@ -1775,6 +1775,7 @@ impl Crew {
                     let body = Body::ProjectChanged(ProjectChanged {
                         by: by.clone(),
                         changes: done.changes,
+                        during: vec![],
                     });
                     let about = self.about_run(&row.attempt.run_id);
                     self.say(page, about, body, now)

@@ -657,7 +657,7 @@ impl Worker {
     /// A test of the connection works in an empty folder, and has nothing to say here.
     fn notes(&self) -> Vec<String> {
         let of_project = self.start.context.project_id.is_some();
-        let note = "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand";
+        let note = "It works in the project's own folder, so it can also change the project's files. openform puts your goals back and shows you what was changed, also when you change them by hand meanwhile";
         of_project.then(|| note.into()).into_iter().collect()
     }
 
