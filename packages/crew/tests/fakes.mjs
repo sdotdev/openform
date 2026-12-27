@@ -202,6 +202,20 @@ const fakes = [
     "map tells the truth: working",
   ],
   [
+    "map: shrunk until nobody can read it",
+    "src/CrewMap.tsx",
+    "flow.fitView(readable)",
+    "flow.fitView(fit)",
+    "readable size",
+  ],
+  [
+    "map: opens with the chosen agent out of sight",
+    "src/CrewMap.tsx",
+    "if (dx || dy) void flow.setViewport({ x: x + dx",
+    "if (!pane) void flow.setViewport({ x: x + dx",
+    "readable size",
+  ],
+  [
     "parts: all cursors on the base, words unchanged",
     "src/parts/CrewOverlay.tsx",
     "outline: partOf(a.pointingAt!)!.outline,",
