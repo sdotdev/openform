@@ -16,6 +16,7 @@ use crate::artifact::{
     ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
 };
 use crate::buying::{Buying, BuyingList};
+use crate::connection::{ConnectionChoice, ConnectionSetup};
 use crate::event::StreamId;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
@@ -27,6 +28,7 @@ use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
 };
+use crate::run::{NewRun, RunNow};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -161,8 +163,30 @@ pub enum Command {
         after: u64,
     },
 
-    Connect {
+    /// Every agent program that openform knows, for the setup screens. It starts
+    /// none of them.
+    ReadConnections,
+    /// Finds out whether one works, by opening a session and closing it. With
+    /// `ask_ai` it also sends one short prompt, which the user pays for. It replies
+    /// when it has begun, and `connection.changed` tells of the end.
+    CheckConnection {
         provider: String,
+        ask_ai: bool,
+    },
+    /// Starts the program's own sign-in, which opens the browser, and checks it
+    /// afterwards. It replies when it has begun, in the same way.
+    SignIn {
+        provider: String,
+    },
+    /// Ends its sessions and removes the sign-in that openform keeps for it.
+    SignOut {
+        provider: String,
+    },
+    /// The user's own choice. Never send it for an agent. Sessions that it no longer
+    /// allows are ended.
+    ChooseConnection {
+        provider: String,
+        choice: ConnectionChoice,
     },
     StartSession {
         project_id: ProjectId,
@@ -177,6 +201,33 @@ pub enum Command {
     ResumeSession {
         project_id: ProjectId,
         session_id: SessionId,
+    },
+    /// The crew begins to work on the project's tasks, within what the user agreed to
+    /// here. Replies as soon as the run has begun. One project has one run at a time.
+    StartRun {
+        project_id: ProjectId,
+        run: Box<NewRun>,
+    },
+    /// Agents finish the turn that they are in, and nothing new starts.
+    PauseRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    ResumeRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    /// Ends every agent of the run and keeps their work. Replies at once with
+    /// `stopping`; `run.ended` follows when every program is gone. One agent alone is
+    /// stopped with `stop`, for its session.
+    StopRun {
+        project_id: ProjectId,
+        run_id: RunId,
+    },
+    /// The run that goes on in this project, if there is one. No event says that a run
+    /// is paused or what it has used, so ask when the screen opens.
+    ReadRun {
+        project_id: ProjectId,
     },
     Prompt {
         project_id: ProjectId,
@@ -223,10 +274,20 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_buying", 15_000),
     ("save_buying", 15_000),
     ("read_events", 15_000),
+    ("read_connections", 15_000),
+    ("check_connection", 15_000),
+    // These may have to end programs first, which takes up to 10 seconds each.
+    ("sign_in", 30_000),
+    ("sign_out", 30_000),
+    ("choose_connection", 30_000),
     // Programs can be slow to start the first time.
-    ("connect", 60_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
+    ("start_run", 15_000),
+    ("pause_run", 15_000),
+    ("resume_run", 15_000),
+    ("stop_run", 15_000),
+    ("read_run", 15_000),
     ("prompt", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
@@ -268,11 +329,14 @@ pub enum Answer {
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
     Events(Batch),
+    Connections(Vec<ConnectionSetup>),
     Buying(Box<Buying>),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),
     Turn(TurnId),
+    /// To every command about a run. Empty only when none goes on.
+    Run(Option<Box<RunNow>>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

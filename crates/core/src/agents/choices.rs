@@ -8,32 +8,15 @@ use std::{fs, io};
 
 use openform_adapters::{Access, Provider, setup::Crew};
 use openform_contracts::command::{CommandError, ErrorCode};
-use serde::{Deserialize, Serialize};
+use openform_contracts::connection::{ConnectionChoice, Pays};
 
-use super::error;
+use super::{error, save};
 
-/// Who pays. OpenCode has no such choice, because each of its models has its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Pays {
-    Plan,
-    Key,
-}
+type Choices = BTreeMap<String, ConnectionChoice>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Choice {
-    pub on: bool,
-    pub pays: Option<Pays>,
-    /// Whether a crew may use the user's plan, where that is a risk.
-    pub crew_on_plan: bool,
-}
-
-/// How the program may be started, or why it may not.
-pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, CommandError> {
-    let name = provider.title();
-    let not_allowed = |message: String, next: &str| error(ErrorCode::NotAllowed, &message, next);
-    let choices: BTreeMap<String, Choice> = match fs::read(file) {
-        Err(why) if why.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
+fn read(file: &Path) -> Result<Choices, CommandError> {
+    match fs::read(file) {
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(Choices::new()),
         // Never a guess: it decides who pays.
         read => read
             .map_err(|why| why.to_string())
@@ -44,8 +27,73 @@ pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, Com
                     &format!("openform could not read which agent programs you turned on: {why}."),
                     &format!("Remove {} and choose again.", file.display()),
                 )
-            })?,
+            }),
+    }
+}
+
+/// What holds now for each program, in the order of [`Provider::ALL`].
+pub fn all(file: &Path) -> Result<Vec<(Provider, ConnectionChoice)>, CommandError> {
+    let mut choices = read(file)?;
+    let of = |provider: Provider| {
+        let choice = choices.remove(provider.name());
+        let choice = choice.unwrap_or(ConnectionChoice {
+            on: provider.facts().on_by_default,
+            pays: None,
+            crew_on_plan: false,
+        });
+        (provider, choice)
     };
+    Ok(Provider::ALL.into_iter().map(of).collect())
+}
+
+/// Keeps what the user chose.
+pub fn choose(
+    file: &Path,
+    provider: Provider,
+    mut choice: ConnectionChoice,
+) -> Result<(), CommandError> {
+    let name = provider.title();
+    match choice.pays {
+        Some(_) if !asks_who_pays(provider) => {
+            return Err(error(
+                ErrorCode::Invalid,
+                &format!(
+                    "{name} has no plan or key of its own to choose. Each of its models has one."
+                ),
+                "Set that up in the program itself.",
+            ));
+        }
+        Some(Pays::Key) if !takes_key(provider) => {
+            return Err(error(
+                ErrorCode::NotSupported,
+                "This version of openform cannot keep a key yet.",
+                "Choose your plan, or use another agent program.",
+            ));
+        }
+        _ => {}
+    }
+    // A yes to a warning that nobody was shown is none. It must not count when a
+    // later version has one.
+    choice.crew_on_plan &= provider.facts().crew != Crew::Yes;
+    let mut choices = read(file)?;
+    choices.insert(provider.name().into(), choice);
+    save(file, &choices)
+}
+
+pub fn asks_who_pays(provider: Provider) -> bool {
+    provider != Provider::OpenCode
+}
+
+/// Codex can hold a key itself. There is no way yet to give openform one.
+pub fn takes_key(provider: Provider) -> bool {
+    provider == Provider::Codex
+}
+
+/// How the program may be started, or why it may not.
+pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, CommandError> {
+    let name = provider.title();
+    let not_allowed = |message: String, next: &str| error(ErrorCode::NotAllowed, &message, next);
+    let choices = read(file)?;
     let choice = choices.get(provider.name());
     let facts = provider.facts();
     if !choice.map_or(facts.on_by_default, |choice| choice.on) {
@@ -55,13 +103,13 @@ pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, Com
         ));
     }
     let access = match choice.and_then(|choice| choice.pays) {
-        _ if provider == Provider::OpenCode => Access::AsSetUp,
+        _ if !asks_who_pays(provider) => Access::AsSetUp,
         Some(Pays::Plan) => Access::Account,
         Some(Pays::Key) => Access::Key,
         None => {
             return Err(not_allowed(
                 format!("openform has to know whether {name} may use your plan or a key."),
-                "This version of openform cannot ask you that yet. Use OpenCode for now.",
+                "Choose that in the settings for agent programs, then try again.",
             ));
         }
     };

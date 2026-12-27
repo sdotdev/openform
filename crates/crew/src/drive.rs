@@ -105,6 +105,12 @@ pub enum News {
         seen: String,
         why: String,
     },
+    /// The work or the project changed before this command could begin, so it is all
+    /// looked at again.
+    OutOfDate {
+        condition: PassCondition,
+        seen: String,
+    },
     /// This agent may not begin, and why: the user said no to its program, or it is not
     /// certain that it is paid for in the way that they chose. It is not tried again by
     /// itself.
@@ -406,6 +412,16 @@ impl Drive {
                 merging.not_run.push((condition, seen));
                 return Ok(());
             }
+            News::OutOfDate { condition, seen } => {
+                if let Some(merging) = self.merging.get_mut(id) {
+                    let check = (condition, seen);
+                    if merging.checks.contains(&check) {
+                        merging.checks.retain(|one| *one != check);
+                        merging.look = Look::Now;
+                    }
+                }
+                return Ok(());
+            }
             News::Settled => {
                 if let Some(merging) = self.merging.get_mut(id) {
                     merging.not_run.clear();
@@ -475,7 +491,11 @@ impl Drive {
                 }
             }
             News::Ended(why) => self.ended(project, crew, id, why, now)?,
-            News::Turn { .. } | News::Checked { .. } | News::NotChecked { .. } | News::Settled => {}
+            News::Turn { .. }
+            | News::Checked { .. }
+            | News::NotChecked { .. }
+            | News::OutOfDate { .. }
+            | News::Settled => {}
         }
         Ok(())
     }
@@ -707,7 +727,7 @@ impl Drive {
             // it is all looked at again, with what is known by now.
             merging.look = Look::Now;
             return match e {
-                CrewError::NotNow(_) => Ok(()),
+                CrewError::NotNow(_) | CrewError::OutOfDate => Ok(()),
                 e => Err(e),
             };
         }

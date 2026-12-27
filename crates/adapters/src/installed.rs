@@ -34,9 +34,10 @@ impl Provider {
             ),
             Self::OpenCode => (&["opencode"], &[".opencode/bin"]),
             Self::Claude | Self::Gemini | Self::Grok => {
-                return Err(missing(
-                    format!("This version of openform cannot start {name} yet."),
-                    "Use OpenCode for now.",
+                return Err(error(
+                    ErrorCode::NotSupported,
+                    &format!("This version of openform cannot start {name} yet."),
+                    "Use OpenCode or Codex for now.",
                 ));
             }
         };

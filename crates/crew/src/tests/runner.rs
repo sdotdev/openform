@@ -49,6 +49,9 @@ enum Act {
     Limit,
     /// The program ends in the middle of its work.
     Dies,
+    /// Each of its turns is over before the prompt returns, and the first one leaves
+    /// something that openform cannot take.
+    Hasty,
     /// The prompt does not leave.
     NotSent,
 }
@@ -161,6 +164,19 @@ impl Program for Agent {
         let (ending, ended) = (self.ending.clone(), self.ended.clone());
         let turn = TurnId::new();
         let begun = turn.clone();
+        if self.act == Act::Hasty {
+            let (file, kept) = (folder.join("openform.json"), folder.join("kept"));
+            if self.asked.lock().unwrap().len() == 1 {
+                std::fs::copy(&file, &kept).unwrap();
+                std::fs::write(&file, "{").unwrap();
+            } else {
+                std::fs::rename(&kept, &file).unwrap();
+                put(&folder, &format!("notes/{task}.txt"), "done");
+            }
+            self.busy.store(false, Ordering::SeqCst);
+            Self::turn_ends(&self.heard, &turn, TurnOutcome::Completed, None);
+            return Ok(begun);
+        }
         std::thread::spawn(move || {
             let says = |block: &str, text: &str| {
                 heard(
@@ -267,6 +283,7 @@ impl Command for Running {
 /// openform around a run, and its programs.
 #[derive(Default)]
 struct World {
+    history: Mutex<Option<Arc<History>>>,
     /// Nothing once the project is closed.
     project: Mutex<Option<ProjectStore>>,
     /// What the agents of each task do, one after the other.
@@ -637,6 +654,14 @@ fn the_end_of_a_program_in_the_middle_of_its_work_is_seen() {
 }
 
 #[test]
+fn a_turn_that_ends_before_its_prompt_returns_counts_each_time() {
+    let stage = Stage::new(&[("a", &[Act::Hasty])]);
+    stage.until("its work", |s| s.state("a") == TaskState::Accepted);
+    assert_eq!(stage.asked("a").len(), 2);
+    assert_eq!(stage.agents("a").len(), 1);
+}
+
+#[test]
 fn a_prompt_that_did_not_leave_costs_nothing_and_the_user_is_asked() {
     let stage = Stage::new(&[("a", &[Act::NotSent])]);
     stage.until("its end", |s| {
@@ -827,3 +852,4 @@ fn this_computer_says_how_much_memory_is_free() {
 }
 
 mod review;
+mod runs;

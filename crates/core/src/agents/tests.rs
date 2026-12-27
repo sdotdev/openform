@@ -13,11 +13,14 @@ use openform_adapters::{Access, Provider};
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
 };
+use openform_contracts::connection::{
+    ConnectionChoice, ConnectionSetup, ConnectionState, ConnectionWork, Pays,
+};
 use openform_contracts::event::{Context, Source, StreamId};
 use openform_contracts::id::{ApprovalId, CommandId, ProjectId, RunId, SessionId};
 use openform_contracts::kinds::{
-    ApprovalAsker, ApprovalOutcome, ApprovalRequested, Body, ChangedBy, ChangesSetAside, Decision,
-    NotTaken, TurnEnded, TurnOutcome,
+    AccountStatus, ApprovalAsker, ApprovalOutcome, ApprovalRequested, Body, ChangedBy,
+    ChangesSetAside, Decision, NotTaken, TurnEnded, TurnOutcome,
 };
 use openform_contracts::project::Notice;
 use openform_contracts::record::{ProjectRecord, RecordRef, Revision};
@@ -25,7 +28,7 @@ use openform_gate::Wanted;
 use tempfile::TempDir;
 
 use super::Computer;
-use super::choices::{Choice, Pays, access};
+use super::choices::access;
 use crate::Core;
 
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -69,7 +72,7 @@ impl Bench {
         let fake = openform_fake_agent::build().unwrap();
         let bin = this.dir.path().join("bin");
         fs::create_dir(&bin).unwrap();
-        for name in ["opencode", "rg"] {
+        for name in ["opencode", "codex", "rg"] {
             // A copy could still be open for writing when another test starts it.
             #[cfg(unix)]
             std::os::unix::fs::symlink(&fake, bin.join(name)).unwrap();
@@ -618,7 +621,7 @@ fn chosen(file: &Path, all: &[(Provider, bool, Option<Pays>, bool)]) {
         .map(|&(provider, on, pays, crew_on_plan)| {
             (
                 provider.name(),
-                Choice {
+                ConnectionChoice {
                     on,
                     pays,
                     crew_on_plan,
@@ -687,7 +690,7 @@ fn a_crew_is_held_to_what_the_user_allowed() {
     };
     assert_eq!(start(Some(RunId::new())), ErrorCode::NotAllowed);
     // By hand it goes further, and there is no such program yet.
-    assert_eq!(start(None), ErrorCode::NotFound);
+    assert_eq!(start(None), ErrorCode::NotSupported);
 }
 
 #[test]
@@ -706,6 +709,413 @@ fn a_session_is_not_paid_for_in_another_way_than_it_was_started() {
     fs::write(&note, text.replace("as_set_up", "plan")).unwrap();
     let error = resume(&core, &project, &session).unwrap_err();
     assert!(error.message.contains("who pays"), "{error:?}");
+}
+
+fn connections(core: &Core) -> Vec<ConnectionSetup> {
+    match ask(core, Command::ReadConnections) {
+        Ok(Answer::Connections(all)) => all,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn connection(core: &Core, provider: Provider) -> ConnectionSetup {
+    let mut all = connections(core).into_iter();
+    all.find(|c| c.provider == provider.name()).unwrap()
+}
+
+fn choose(
+    core: &Core,
+    provider: Provider,
+    (on, pays, crew_on_plan): (bool, Option<Pays>, bool),
+) -> Result<Answer, CommandError> {
+    let choice = ConnectionChoice {
+        on,
+        pays,
+        crew_on_plan,
+    };
+    let provider = provider.name().into();
+    ask(core, Command::ChooseConnection { provider, choice })
+}
+
+fn check(core: &Core, provider: Provider, ask_ai: bool) -> Result<Answer, CommandError> {
+    let provider = provider.name().into();
+    ask(core, Command::CheckConnection { provider, ask_ai })
+}
+
+fn sign_in(core: &Core, provider: Provider) -> Result<Answer, CommandError> {
+    let provider = provider.name().into();
+    ask(core, Command::SignIn { provider })
+}
+
+/// Answers whatever openform asks, until nothing goes on with it.
+fn done(core: &Core, provider: Provider, decision: Decision) -> ConnectionSetup {
+    let begun = Instant::now();
+    loop {
+        let now = connection(core, provider);
+        if now.busy.is_none() {
+            return now;
+        }
+        if let Some(asked) = open_question(core) {
+            // It can have been taken back just now.
+            let _ = answer(core, &asked, decision);
+        }
+        assert!(begun.elapsed() < PATIENCE, "{now:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// One in openform's own history.
+fn open_question(core: &Core) -> Option<ApprovalRequested> {
+    let all = read(core, StreamId::App);
+    let closed = |id: &ApprovalId| {
+        let mut all = all.iter();
+        all.any(|b| matches!(b, Body::ApprovalClosed(c) if c.approval_id == *id))
+    };
+    all.iter().find_map(|body| match body {
+        Body::ApprovalRequested(asked) if !closed(&asked.approval_id) => Some(asked.clone()),
+        _ => None,
+    })
+}
+
+fn asked_now(core: &Core) -> ApprovalRequested {
+    let begun = Instant::now();
+    loop {
+        if let Some(asked) = open_question(core) {
+            return asked;
+        }
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// What the fake Codex says of its account. See its `login`.
+fn account(bench: &Bench, says: &str) {
+    let name = if cfg!(windows) {
+        "codex.exe.account"
+    } else {
+        "codex.account"
+    };
+    fs::write(bench.dir.path().join("bin").join(name), says).unwrap();
+}
+
+const PLAN: (bool, Option<Pays>, bool) = (true, Some(Pays::Plan), false);
+
+#[test]
+fn the_screen_is_told_what_is_there_and_nothing_starts() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let states: Vec<_> = connections(&core)
+        .iter()
+        .map(|c| (c.title.clone(), c.state, c.choice.on))
+        .collect();
+    use ConnectionState::{NotChecked, NotInstalled, NotSupported, Off};
+    let gemini = "Gemini (Antigravity)";
+    let expected = [
+        ("Codex", NotChecked, true),
+        ("Claude Code", NotSupported, true),
+        ("OpenCode", NotChecked, true),
+        (gemini, NotSupported, true),
+        ("Grok Build", NotSupported, false),
+    ];
+    assert_eq!(states, expected.map(|(n, s, on)| (n.to_owned(), s, on)));
+    // Whoever may not have read the terms, and what a crew risks, is said.
+    let grok = connection(&core, Provider::Grok);
+    assert_eq!(grok.facts.terms_read, None);
+    // An agent that openform has no question about starts at once.
+    let told = |c: ConnectionSetup| c.facts.at_start.contains("puts your goals back");
+    assert!(connections(&core).into_iter().all(told));
+    let warned = connections(&core)
+        .into_iter()
+        .filter(|c| c.facts.crew_warning.is_some());
+    assert_eq!(warned.map(|c| c.title).collect::<Vec<_>>(), [gemini]);
+    assert_eq!(read(&core, StreamId::App), []);
+
+    choose(&core, Provider::OpenCode, (false, None, false)).unwrap();
+    assert_eq!(connection(&core, Provider::OpenCode).state, Off);
+    let error = check(&core, Provider::OpenCode, false).unwrap_err();
+    assert!(error.message.contains("turned off"), "{error:?}");
+    fs::remove_dir_all(bench.dir.path().join("bin")).unwrap();
+    let codex = connection(&core, Provider::Codex);
+    assert_eq!(codex.state, NotInstalled);
+    assert!(codex.says.unwrap().contains("did not find Codex"));
+}
+
+#[test]
+fn a_check_says_what_it_found_and_when() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let before = jiff::Timestamp::now();
+    assert_eq!(check(&core, Provider::OpenCode, false), Ok(Answer::Done));
+    let now = connection(&core, Provider::OpenCode);
+    assert_eq!(now.busy, Some(ConnectionWork::Checking));
+    assert_ne!(now.state, ConnectionState::Ready);
+    let busy = check(&core, Provider::OpenCode, true).unwrap_err();
+    assert!(busy.message.contains("busy"), "{busy:?}");
+    let found = done(&core, Provider::OpenCode, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::Ready, "{found:?}");
+    let first = found.check.unwrap();
+    assert!(first.at >= before && first.at <= jiff::Timestamp::now());
+    // The fake is not the version that was tested, and nobody asked its AI.
+    assert!(!first.tested && first.version.is_some());
+    assert_eq!(first.reply, None);
+
+    check(&core, Provider::OpenCode, true).unwrap();
+    // What was true before is not shown while openform looks again.
+    let now = connection(&core, Provider::OpenCode);
+    assert!(now.busy.is_none() || now.check.is_none(), "{now:?}");
+    let found = done(&core, Provider::OpenCode, Decision::AllowOnce);
+    assert!(found.check.unwrap().reply.is_some());
+    // The beginning and the end of both. The last is told just after it can be read.
+    let of_it = |b: &Body| matches!(b, Body::ConnectionChanged(c) if c.provider == "opencode");
+    let begun = Instant::now();
+    while count(&read(&core, StreamId::App), of_it) < 4 {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    check(&core, Provider::OpenCode, false).unwrap();
+    let refused = done(&core, Provider::OpenCode, Decision::Refuse);
+    assert_eq!(refused.state, ConnectionState::Broken);
+    assert!(refused.says.unwrap().contains("you said no"));
+    assert!(notes(&bench).is_empty(), "something still runs");
+
+    // Nobody knows whether it is still true tomorrow.
+    check(&core, Provider::OpenCode, false).unwrap();
+    done(&core, Provider::OpenCode, Decision::AllowOnce);
+    core.close();
+    let after = connection(&bench.core(), Provider::OpenCode);
+    assert_eq!(
+        (after.state, after.check),
+        (ConnectionState::NotChecked, None)
+    );
+}
+
+#[test]
+fn a_choice_is_kept_and_ends_what_it_no_longer_allows() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    account(&bench, "plan");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    check(&core, Provider::Codex, false).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::Ready, "{found:?}");
+
+    // The same choice once more, or one of another program, ends nothing.
+    choose(&core, Provider::OpenCode, (true, None, false)).unwrap();
+    assert_eq!(
+        connection(&core, Provider::Codex).state,
+        ConnectionState::Ready
+    );
+    prompt(&core, &project, &session, "fake:silence");
+    choose(&core, Provider::OpenCode, (false, None, false)).unwrap();
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Stopped);
+    let error = resume(&core, &project, &session).unwrap_err();
+    assert!(error.message.contains("turned off"), "{error:?}");
+
+    // What was found was for the choice before.
+    choose(&core, Provider::Codex, (true, None, true)).unwrap();
+    let codex = connection(&core, Provider::Codex);
+    assert_eq!(codex.state, ConnectionState::NotChecked);
+    // A yes to a risk that nobody was told of is none.
+    assert!(!codex.choice.crew_on_plan);
+    let gemini = (true, Some(Pays::Plan), true);
+    choose(&core, Provider::Gemini, gemini).unwrap();
+    core.close();
+    let core = bench.core();
+    assert!(!connection(&core, Provider::OpenCode).choice.on);
+    let gemini = connection(&core, Provider::Gemini).choice;
+    assert!(gemini.crew_on_plan && gemini.pays == Some(Pays::Plan));
+}
+
+#[test]
+fn a_choice_that_cannot_be_kept_changes_nothing() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let key = (true, Some(Pays::Key), false);
+    let error = choose(&core, Provider::Claude, key).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotSupported);
+    let error = choose(&core, Provider::OpenCode, PLAN).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Invalid);
+    let file = bench.data().join("agents/choices.json");
+    assert!(!file.exists());
+
+    // What cannot be read is not written over, because it says who pays.
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    fs::write(&file, "{ half").unwrap();
+    let error = choose(&core, Provider::Codex, PLAN).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Damaged);
+    let error = ask(&core, Command::ReadConnections).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Damaged);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{ half");
+}
+
+#[test]
+fn signing_in_asks_first_and_checks_afterwards() {
+    let bench = Bench::new();
+    let core = bench.core();
+    account(&bench, "signed-out");
+    // Who pays comes first.
+    let error = sign_in(&core, Provider::Codex).unwrap_err();
+    assert!(error.message.contains("plan or a key"), "{error:?}");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    check(&core, Provider::Codex, false).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::SignedOut, "{found:?}");
+
+    sign_in(&core, Provider::Codex).unwrap();
+    assert_eq!(
+        connection(&core, Provider::Codex).busy,
+        Some(ConnectionWork::SigningIn)
+    );
+    let asked = asked_now(&core);
+    assert_eq!(asked.title, "Sign in to Codex");
+    answer(&core, &asked, Decision::Refuse).unwrap();
+    let found = done(&core, Provider::Codex, Decision::Refuse);
+    assert_eq!(found.state, ConnectionState::NotChecked);
+    assert!(found.says.unwrap().contains("you said no"));
+
+    sign_in(&core, Provider::Codex).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::Ready, "{found:?}");
+    assert_eq!(found.check.unwrap().account, AccountStatus::SignedIn);
+
+    // A key in its place would be paid for in another way.
+    account(&bench, "key");
+    check(&core, Provider::Codex, false).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::SignedOut, "{found:?}");
+    choose(&core, Provider::Codex, (true, Some(Pays::Key), false)).unwrap();
+    let error = sign_in(&core, Provider::Codex).unwrap_err();
+    assert!(error.message.contains("chose a key"), "{error:?}");
+    check(&core, Provider::Codex, false).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::Ready, "{found:?}");
+
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    account(&bench, "fails");
+    sign_in(&core, Provider::Codex).unwrap();
+    let found = done(&core, Provider::Codex, Decision::AllowOnce);
+    let says = found.says.unwrap();
+    assert!(says.contains("did not finish"), "{says}");
+    // What the program said can hold a link that signs in.
+    assert!(!says.contains("secret-link"), "{says}");
+    let all = format!("{:?}", read(&core, StreamId::App));
+    assert!(!all.contains("secret-link"));
+}
+
+#[test]
+fn a_sign_in_starts_only_the_program_that_the_user_read_about() {
+    let bench = Bench::new();
+    let codex = format!("codex{}", std::env::consts::EXE_SUFFIX);
+    let codex = bench.dir.path().join("bin").join(codex);
+    let mut contents = fs::read(&codex).unwrap();
+    fs::remove_file(&codex).unwrap();
+    let write = |contents: &[u8]| {
+        fs::write(&codex, contents).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(&codex, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    write(&contents);
+    let core = bench.core();
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    sign_in(&core, Provider::Codex).unwrap();
+    let asked = asked_now(&core);
+    contents.push(0);
+    write(&contents);
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    let says = done(&core, Provider::Codex, Decision::Refuse).says.unwrap();
+    assert!(says.contains("changed after you allowed it"), "{says}");
+}
+
+#[test]
+fn a_sign_in_that_nobody_finishes_ends() {
+    let bench = Bench::new();
+    let core = bench.core();
+    account(&bench, "waits");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    let begin = || {
+        sign_in(&core, Provider::Codex).unwrap();
+        answer(&core, &asked_now(&core), Decision::AllowOnce).unwrap();
+        let begun = Instant::now();
+        while cfg!(unix) && notes(&bench).is_empty() {
+            assert!(begun.elapsed() < PATIENCE);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    begin();
+    // A new try takes the place of the old one, also while it waits for an answer.
+    sign_in(&core, Provider::Codex).unwrap();
+    assert!(notes(&bench).is_empty(), "the first still runs");
+    let old = asked_now(&core);
+    sign_in(&core, Provider::Codex).unwrap();
+    let late = answer(&core, &old, Decision::AllowOnce).unwrap_err();
+    assert_eq!(late.code, ErrorCode::NotFound);
+    choose(&core, Provider::Codex, (false, None, false)).unwrap();
+    assert_eq!(open_question(&core), None);
+    let codex = connection(&core, Provider::Codex);
+    assert_eq!((codex.state, codex.busy), (ConnectionState::Off, None));
+
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    begin();
+    // Closing openform ends it, and a check that waits for an answer.
+    check(&core, Provider::OpenCode, false).unwrap();
+    asked_now(&core);
+    let begun = Instant::now();
+    core.close();
+    assert!(begun.elapsed() < Duration::from_secs(20));
+    assert!(notes(&bench).is_empty(), "something still runs");
+    assert!(check(&core, Provider::OpenCode, false).is_err());
+}
+
+#[test]
+fn openform_signs_out_only_what_it_keeps() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let out = |provider: Provider| {
+        let provider = provider.name().into();
+        ask(&core, Command::SignOut { provider })
+    };
+    let own = |provider: Provider| bench.data().join("agents").join(provider.name());
+    for provider in [Provider::Codex, Provider::Grok, Provider::Gemini] {
+        fs::create_dir_all(own(provider)).unwrap();
+        fs::write(own(provider).join("sign-in"), "").unwrap();
+    }
+    let error = out(Provider::Codex).unwrap_err();
+    assert!(error.next_step.contains("codex logout"), "{error:?}");
+    assert!(own(Provider::Codex).exists());
+    assert_eq!(out(Provider::Grok), Ok(Answer::Done));
+    assert!(!own(Provider::Grok).exists());
+    assert!(own(Provider::Gemini).exists());
+    // Nothing to remove is fine as well.
+    assert_eq!(out(Provider::Grok), Ok(Answer::Done));
+    let error = sign_in(&core, Provider::OpenCode).unwrap_err();
+    assert!(error.next_step.contains("opencode auth login"), "{error:?}");
+}
+
+#[test]
+fn a_check_of_a_program_that_hangs_can_be_ended() {
+    let bench = Bench::new();
+    let core = bench.core();
+    account(&bench, "hangs");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    check(&core, Provider::Codex, false).unwrap();
+    let begun = Instant::now();
+    while cfg!(unix) && notes(&bench).is_empty() {
+        if let Some(asked) = open_question(&core) {
+            let _ = answer(&core, &asked, Decision::AllowOnce);
+        }
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let begun = Instant::now();
+    choose(&core, Provider::Codex, (false, None, false)).unwrap();
+    // It would otherwise get two minutes for its start.
+    assert!(begun.elapsed() < PATIENCE);
+    assert!(notes(&bench).is_empty(), "something still runs");
+    assert_eq!(connection(&core, Provider::Codex).busy, None);
 }
 
 /// A session at work, which has begun a command that takes long.

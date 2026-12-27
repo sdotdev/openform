@@ -15,6 +15,8 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Account {
+    /// With a ChatGPT plan. The others that are signed in use a key.
+    Plan,
     SignedIn,
     SignedOut,
     NotNeeded,

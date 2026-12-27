@@ -27,6 +27,8 @@ pub enum CrewError {
     /// Nothing is wrong, but it cannot be done now.
     #[error("{0}")]
     NotNow(String),
+    #[error("The work or the project has changed since this was looked at.")]
+    OutOfDate,
     #[error("There is no such {0}.")]
     Unknown(&'static str),
     /// The agent no longer holds its task, so nothing more is taken from it.
@@ -70,7 +72,7 @@ impl CrewError {
             Self::NewerNotes => ErrorCode::ReadOnly,
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::Unknown(_) => ErrorCode::NotFound,
-            Self::NotNow(_) | Self::ModelWaits(_) => ErrorCode::Invalid,
+            Self::NotNow(_) | Self::OutOfDate | Self::ModelWaits(_) => ErrorCode::Invalid,
             Self::LeaseOver
             | Self::Dropped
             | Self::OverBudget(_)
@@ -104,6 +106,7 @@ impl CrewError {
             }
             Self::Link(_) => "Replace the link with the real file or folder, then try again.",
             Self::NotNow(_) => "Wait for that, or change the plan, then try again.",
+            Self::OutOfDate => "Look at it again.",
             Self::Unknown(_) => "It may have been removed. Look at the list again.",
             Self::LeaseOver => {
                 "Its work is kept. Choose whether to continue, restart or drop the task."

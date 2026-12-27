@@ -202,10 +202,20 @@ function Sessions({ store }: { store: SessionStore }) {
             </option>
           ))}
         </select>
-        <Button variant="outline" disabled={busy || readOnly} onClick={() => void start()}>
+        <Button
+          variant="outline"
+          disabled={busy || readOnly}
+          aria-describedby="start-note"
+          onClick={() => void start()}
+        >
           Start a session
         </Button>
       </div>
+      {/* In the words of the question that the core asks before the program starts. */}
+      <p id="start-note" className="text-xs text-muted-foreground">
+        An agent works in the project's own folder, so it can also change the project's files. openform puts your goals
+        back and shows you what was changed, also when you change them by hand meanwhile.
+      </p>
       <Problem error={problem} />
       {session?.trouble && (
         <p role="alert" className="text-status-warn">

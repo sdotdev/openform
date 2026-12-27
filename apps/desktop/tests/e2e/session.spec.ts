@@ -174,6 +174,14 @@ test("the newest words stay in view, unless the user has scrolled up to read", a
   await accessible(page);
 });
 
+test("beside Start it says that the agent can change the project's files", async ({ page }) => {
+  await open(page);
+  const start = page.getByRole("button", { name: "Start a session" });
+  await expect(start).toHaveAccessibleDescription(/can also change the project's files\./);
+  await expect(page.locator("#start-note")).toBeVisible();
+  await accessible(page);
+});
+
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);

@@ -85,7 +85,8 @@ impl Provider {
             Self::Codex => "Codex",
             Self::Claude => "Claude Code",
             Self::OpenCode => "OpenCode",
-            Self::Gemini => "Antigravity",
+            // People know the one, and what runs is the other.
+            Self::Gemini => "Gemini (Antigravity)",
             Self::Grok => "Grok Build",
         }
     }
