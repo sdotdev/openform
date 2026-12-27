@@ -4,7 +4,7 @@ import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
 import { button, openProject } from "../page.mjs";
-import { projects } from "../running.mjs";
+import { closeAndRestart, projects } from "../running.mjs";
 
 /** The angle the Run panel reads for the servo, or nothing before the first reading. */
 async function servoAngle() {
@@ -13,9 +13,15 @@ async function servoAngle() {
   return found ? Number(found[1]) : undefined;
 }
 
+const saved = () => $('section[aria-label="Saved result"]');
+const shows = (text, seconds = 10) =>
+  expect(saved()).toHaveText(expect.stringContaining(text), { wait: seconds * 1000 });
+
 describe("a saved run", () => {
+  let folder;
+
   before(async () => {
-    const folder = join(projects(), "arm");
+    folder = join(projects(), "arm");
     cpSync(join(root, "tests/fixtures/projects/v2"), folder, { recursive: true });
     await openProject(folder);
     // The run stands under the model.
@@ -32,5 +38,16 @@ describe("a saved run", () => {
     });
     // No error from the run. The panel also has an empty region that speaks of clashes.
     await expect($("#panel-run p[role=alert]")).not.toBeExisting();
+  });
+
+  it("keeps its result, which is there after a restart", async function () {
+    this.timeout(200_000);
+    // It runs to its end, and the result is saved by itself.
+    await shows("Result saved as version 1", 150);
+    await closeAndRestart();
+    await openProject(folder);
+    await $('[role="tab"][aria-label="Model"]').click();
+    await shows("version 1");
+    await shows("It is about the project as it is now.");
   });
 });
