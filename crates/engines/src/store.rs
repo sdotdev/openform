@@ -4,7 +4,7 @@
 //! happen in `<root>/.work`, on the same disk, so the final move is one step.
 
 use std::collections::BTreeSet;
-use std::fs::{self, DirEntry, File, TryLockError};
+use std::fs::{self, DirEntry, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -217,6 +217,8 @@ impl Engines {
     pub fn remove_all(&self) -> Result<(), Error> {
         // A first install has no folder of its own yet, only its lock.
         let work = self.root.join(WORK);
+        not_a_link(&self.root)?;
+        not_a_link(&work)?;
         let mut installed = BTreeSet::new();
         for folder in folders(&self.root)? {
             installed.extend(
@@ -275,9 +277,17 @@ impl Engines {
     /// Held while one engine changes, also against another openform process.
     fn lock(&self, id: &str) -> Result<File, Error> {
         let work = self.root.join(WORK);
-        fs::create_dir_all(&work).map_err(|e| Error::disk(&work, e))?;
         let path = work.join(format!("{id}.lock"));
-        let file = File::create(&path).map_err(|e| Error::disk(&path, e))?;
+        for each in [&self.root, &work, &self.root.join(id), &path] {
+            not_a_link(each)?;
+        }
+        fs::create_dir_all(&work).map_err(|e| Error::disk(&work, e))?;
+        let file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(|e| Error::disk(&path, e))?;
         match file.try_lock() {
             Ok(()) => Ok(file),
             Err(TryLockError::WouldBlock) => Err(Error::Busy(id.to_owned())),
@@ -378,6 +388,16 @@ fn read(folder: &Path) -> Option<Installed> {
     Some(installed)
 }
 
+/// openform makes no link in the engines folder. One that someone else put there
+/// could lead anywhere, so nothing behind it is written or removed.
+fn not_a_link(path: &Path) -> Result<(), Error> {
+    match fs::symlink_metadata(path) {
+        Ok(found) if found.is_symlink() => Err(Error::Link(path.to_owned())),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::disk(path, e)),
+        _ => Ok(()),
+    }
+}
+
 fn clear(folder: &Path) -> Result<(), Error> {
     match patiently(HELD, || fs::remove_dir_all(folder)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::disk(folder, e)),
@@ -464,6 +484,38 @@ mod tests {
             }
         });
         (done, tries)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_behind_a_link_is_removed_or_emptied() {
+        use std::os::unix::fs::symlink;
+        for linked in ["root", ".work", "lock"] {
+            let folder = tempfile::tempdir().unwrap();
+            let outside = folder.path().join("outside");
+            fs::create_dir_all(outside.join("kept")).unwrap();
+            fs::write(outside.join("kept/file"), "mine").unwrap();
+            let root = folder.path().join("engines");
+            match linked {
+                "root" => symlink(&outside, &root).unwrap(),
+                ".work" => {
+                    fs::create_dir_all(&root).unwrap();
+                    symlink(&outside, root.join(WORK)).unwrap();
+                }
+                _ => {
+                    fs::create_dir_all(root.join("node")).unwrap();
+                    fs::create_dir_all(root.join(WORK)).unwrap();
+                    symlink(outside.join("kept/file"), root.join(WORK).join("node.lock")).unwrap();
+                }
+            }
+            let refused = Engines::new(&root).remove_all();
+            assert!(
+                matches!(refused, Err(Error::Link(_))),
+                "{linked}: {refused:?}"
+            );
+            let kept = fs::read_to_string(outside.join("kept/file")).unwrap();
+            assert_eq!(kept, "mine", "{linked}");
+        }
     }
 
     #[test]

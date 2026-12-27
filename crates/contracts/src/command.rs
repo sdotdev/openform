@@ -17,6 +17,7 @@ use crate::artifact::{
 };
 use crate::buying::{Buying, BuyingList};
 use crate::connection::{ConnectionChoice, ConnectionSetup};
+use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
@@ -163,6 +164,24 @@ pub enum Command {
         after: u64,
     },
 
+    /// The engines, and how far each download is. Ask again while one runs.
+    ReadEngines,
+    /// Downloads an engine, or carries on with a download that was stopped. This
+    /// is the user's yes to it, so send it only from a screen that shows its
+    /// programs, sizes, licence and hosts.
+    InstallEngine {
+        engine_id: String,
+    },
+    /// Stops a download and keeps what has arrived.
+    CancelEngine {
+        engine_id: String,
+    },
+    RemoveEngine {
+        engine_id: String,
+    },
+    /// Every engine and unfinished download. Projects stay.
+    RemoveEverything,
+
     /// Every agent program that openform knows, for the setup screens. It starts
     /// none of them.
     ReadConnections,
@@ -281,6 +300,12 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("sign_out", 30_000),
     ("choose_connection", 30_000),
     // Programs can be slow to start the first time.
+    ("read_engines", 15_000),
+    ("install_engine", 15_000),
+    ("cancel_engine", 15_000),
+    // Many files.
+    ("remove_engine", 60_000),
+    ("remove_everything", 60_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
     ("start_run", 15_000),
@@ -331,6 +356,7 @@ pub enum Answer {
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
     Buying(Box<Buying>),
+    Engines(Engines),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),
