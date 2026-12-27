@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use openform_contracts::artifact::Artifact;
+use openform_contracts::artifact::{Artifact, ArtifactVersion, Tool};
 use openform_contracts::kinds::ChangedBy;
 use openform_contracts::material::MassProperties;
 use openform_contracts::project::{Part, Project, Task};
@@ -53,26 +53,80 @@ pub fn keep_results(target: &RecordRef, by: &ChangedBy) -> Result<(), ProjectErr
     }
 }
 
-/// Lets versions be added, never changed, and says who made the new ones.
+/// Lets versions be added to a result, never changed, and says who made the new
+/// ones and when. Those are the last ones, from the number that is given back.
 pub fn add_versions(
-    new: &mut Artifact,
-    before: Option<&ProjectRecord>,
+    new: &Artifact,
+    before: Option<&Artifact>,
     by: &ChangedBy,
-) -> Result<(), ProjectError> {
-    let old = match before {
-        Some(ProjectRecord::Artifact(old)) => old.versions.as_slice(),
-        _ => &[],
-    };
+    now: jiff::Timestamp,
+) -> Result<(Artifact, usize), ProjectError> {
+    let bad = |why: String| Err(ProjectError::Invalid(why));
+    let old = before.map_or(&[][..], |b| &b.versions);
     if !new.versions.starts_with(old) {
-        return Err(ProjectError::Invalid(format!(
+        return bad(format!(
             "it changes an earlier version of \"{}\", and those are kept as they were",
             new.name
-        )));
+        ));
     }
-    for version in &mut new.versions[old.len()..] {
+    let agent = matches!(by, ChangedBy::Agent { .. });
+    if let Some(before) = before {
+        if before.kind != new.kind {
+            return bad(format!(
+                "\"{}\" is already a result of another kind",
+                before.name
+            ));
+        }
+        let its_own = old.first().is_some_and(|first| first.made_by == *by);
+        if agent && !its_own && (&before.name, &before.about) != (&new.name, &new.about) {
+            return Err(ProjectError::NotForAgents(
+                "change the name of a result that it did not begin, or what it is about",
+            ));
+        }
+    }
+    for version in &new.versions[old.len()..] {
+        if let Some(older) = version.restored_from {
+            let same = |v: &ArtifactVersion| {
+                v.version == older
+                    && (&v.files, &v.sources, &v.tool)
+                        == (&version.files, &version.sources, &version.tool)
+            };
+            if !new.versions.iter().any(same) {
+                return bad(format!(
+                    "version {} of \"{}\" is no copy of version {older}, though it says so",
+                    version.version, new.name
+                ));
+            }
+        } else if agent && version.tool.as_ref().is_some_and(is_ours) {
+            return Err(ProjectError::NotForAgents(
+                "say that one of openform's own tools made something",
+            ));
+        }
+    }
+    // Only what is new is signed. There can be thousands of older ones.
+    let without = |a: &Artifact, versions: &[ArtifactVersion]| Artifact {
+        id: a.id.clone(),
+        name: a.name.clone(),
+        kind: a.kind,
+        about: a.about.clone(),
+        versions: versions.to_vec(),
+    };
+    let added = ProjectRecord::Artifact(without(new, &new.versions[old.len()..]));
+    let before = before.map(|b| ProjectRecord::Artifact(without(b, &[])));
+    let ProjectRecord::Artifact(mut signed) = sign(&added, before.as_ref(), by)? else {
+        return bad("it is no result".into());
+    };
+    for version in &mut signed.versions {
         version.made_by = by.clone();
+        version.made_at = now;
     }
-    Ok(())
+    signed.versions.splice(0..0, old.iter().cloned());
+    Ok((signed, old.len()))
+}
+
+/// Whether a tool goes by the name of openform's own.
+fn is_ours(tool: &Tool) -> bool {
+    tool.name.trim().to_lowercase().starts_with("openform")
 }
 
 /// Marks figures with who really brought them.

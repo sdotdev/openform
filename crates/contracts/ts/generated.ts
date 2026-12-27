@@ -51,6 +51,14 @@ export const TIME_LIMITS_MS = {
   read_records: 15000,
   make_independent: 15000,
   close_project: 15000,
+  look_up_sources: 15000,
+  save_result: 60000,
+  restore_result: 60000,
+  compare_results: 15000,
+  read_links: 15000,
+  list_out_of_date: 15000,
+  weigh_project: 15000,
+  convert: 5000,
   read_result: 60000,
   read_shapes: 60000,
   read_events: 15000,
@@ -101,7 +109,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -192,18 +200,23 @@ export type ArtifactRef = { artifact_id: ArtifactId, version: number, };
 
 export type ArtifactVersion = { version: number, made_at: string, 
 /**
- * Filled in by the core.
+ * Filled in by the core, like `made_at`.
  */
 made_by: ChangedBy, 
 /**
- * Absent when a person made it by hand.
+ * Absent when a person made it by hand. A name that begins with "openform" is
+ * one of openform's own, and the core refuses it from an agent.
  */
 tool?: Tool, 
 /**
  * Everything that would change it. Two versions made from the same sources
  * with the same tool are expected to be the same.
  */
-sources: Array<SourceAt>, files: Array<StoredFile>, restored_from?: number, };
+sources: Array<SourceAt>, files: Array<StoredFile>, 
+/**
+ * The version that this one is a copy of, with the same files, sources and tool.
+ */
+restored_from?: number, };
 
 export type Asker = { "who": "user" } | { "who": "agent", agent_id: AgentId, };
 
@@ -281,6 +294,8 @@ export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } 
  */
 export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
 
+export type Cause = { "cause": "changed", source: SourceRef, } | { "cause": "gone", source: SourceRef, } | { "cause": "unreadable", source: SourceRef, why: string, } | { "cause": "behind", artifact_id: ArtifactId, first: SourceRef, };
+
 export type Changed = { 
 /**
  * The records this change touched, at their new revisions.
@@ -302,7 +317,11 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+/**
+ * As it was typed, such as "in" or "lb/ft³".
+ */
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -324,6 +343,23 @@ conflicts?: Array<Conflict>, };
  * TypeScript. The history relies on that after a repair.
  */
 export type CommandId = string;
+
+/**
+ * What differs between two versions of one result.
+ */
+export type Comparison = { 
+/**
+ * Only the files that differ.
+ */
+files: Array<StoredFileChange>, 
+/**
+ * Only the sources that differ.
+ */
+sources: Array<SourceChange>, 
+/**
+ * The tool of each, when that differs.
+ */
+tools?: ToolChange, };
 
 /**
  * Why a change was refused: someone else changed the same record first.
@@ -625,6 +661,21 @@ export type Kept = "project" | "attempt" | "neither";
  */
 export type Lease = { task_id: TaskId, attempt_id: AttemptId, number: number, until: string, };
 
+/**
+ * Where one version stands between others. A report belongs to the exact version
+ * that it tested, and to no other.
+ */
+export type Links = { 
+/**
+ * The versions of other results that it was made from. One whose files no
+ * version has any more is left out.
+ */
+made_from: Array<ArtifactRef>, 
+/**
+ * The versions of other results that were made from it, such as its tests.
+ */
+used_by: Array<ArtifactRef>, };
+
 export type LoadedBoard = { instance_id: InstanceId, 
 /**
  * A result of kind `firmware` with exactly one file, which is what the build
@@ -774,7 +825,26 @@ axis: [number, number, number], lowest: Quantity, highest: Quantity,
  */
 friction: Quantity, to_start: Quantity, };
 
-export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
+export type NewFile = { path: ProjectPath, content: Content, };
+
+/**
+ * Something that was made, to be saved as the next version of a result. A result
+ * that does not exist yet begins with it. When the current version has the same
+ * files, sources and tool, nothing is saved, unless it is a test report: testing
+ * again is a new test.
+ */
+export type NewResult = { id: ArtifactId, name: string, 
+/**
+ * It never changes after the first version.
+ */
+kind: ArtifactKind, about?: RecordRef, tool?: Tool, 
+/**
+ * As `look_up_sources` gave them **before** the work began. When something
+ * changes while the work goes on, the result is then out of date at once.
+ */
+sources: Array<SourceAt>, files: Array<NewFile>, };
+
+export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_late", file: string, why: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
 /**
  * At least this many events are missing. Zero means that nobody knows.
  */
@@ -794,6 +864,15 @@ revisions: Array<RecordChange>, folder: string, access: Access,
  * Things the user should be told, in order.
  */
 notices: Array<Notice>, };
+
+/**
+ * A result whose sources are no longer what they were.
+ */
+export type OutOfDate = { artifact_id: ArtifactId, 
+/**
+ * At least one.
+ */
+because: Array<Cause>, };
 
 export type Part = { id: PartId, name: string, 
 /**
@@ -1056,7 +1135,11 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+/**
+ * As it was typed, such as "in" or "lb/ft³".
+ */
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -1119,6 +1202,11 @@ export type RunStarted = {
 name: string, started_by: Asker, };
 
 /**
+ * The version that was saved, or the one that was the same already.
+ */
+export type SavedResult = { result: ArtifactRef, changed: Changed, };
+
+/**
  * One conversation with an agent program. openform makes this id; the
  * provider's own name for it stays in the adapter.
  */
@@ -1132,6 +1220,11 @@ export type SessionReady = { provider: string, resumed: boolean, model?: string,
 export type Setting = { "kind": "measured", value: Quantity, } | { "kind": "whole", value: number, } | { "kind": "word", value: string, } | { "kind": "yes", value: boolean, };
 
 export type ShapeRead = { "read": "done", result: ArtifactRef, solids: Array<Solid>, 
+/**
+ * Why it no longer shows the part as it is now, such as an older version of
+ * the user's file. Empty when it does. Say so wherever it is used.
+ */
+out_of_date?: Array<Cause>, 
 /**
  * How far they reach past it at most, which makes contact seem early.
  */
@@ -1221,10 +1314,13 @@ export type Source = "live" | "replay" | "sample" | "test" | "other";
  * A source, as it was when it was used.
  *
  * The revision of a record comes from the fields named, or from all of it. That
- * of a file is its SHA-256. That of an artifact is the SHA-256 of the SHA-256s of
- * its files, in order, with a new line after each.
+ * of a file is its SHA-256. That of an artifact is the SHA-256 of a line for each
+ * of its files, in order: its SHA-256, a space, its path, and a new line. So two
+ * files that change places count as a change.
  */
 export type SourceAt = { source: SourceRef, revision: Revision, };
+
+export type SourceChange = { source: SourceRef, one?: Revision, two?: Revision, };
 
 /**
  * An entry in the library's list of sources, with its title, link and licence.
@@ -1243,6 +1339,12 @@ export type StoredFile = {
  * Where the current version can be found under a readable name.
  */
 path: ProjectPath, bytes: number, sha256: string, };
+
+export type StoredFileChange = { path: ProjectPath, 
+/**
+ * Absent when the first of the two versions does not have it.
+ */
+one?: StoredFile, two?: StoredFile, };
 
 /**
  * There are two streams: one for the app, and one for each project. Each
@@ -1301,6 +1403,8 @@ export type Tokens = { input?: number, output?: number, };
 export type Tone = "agent" | "problem" | "good";
 
 export type Tool = { name: string, version: string, };
+
+export type ToolChange = { one?: Tool, two?: Tool, };
 
 export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string, 
 /**

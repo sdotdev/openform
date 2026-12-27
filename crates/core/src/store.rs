@@ -6,8 +6,9 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use openform_contracts::command::{Changed, Read};
-use openform_contracts::id::{AgentId, ProjectId};
+use openform_contracts::id::{AgentId, ArtifactId, ProjectId};
 use openform_contracts::kinds::ChangedBy;
+use openform_contracts::material::MassReport;
 use openform_contracts::project::{
     Access, Notice, OpenedProject, PROJECT_SCHEMA_VERSION, Project, ReadOnlyReason,
 };
@@ -21,6 +22,7 @@ use crate::error::{At, ProjectError};
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
+use crate::mass;
 use crate::rules;
 use crate::upgrade;
 
@@ -45,6 +47,10 @@ pub struct ProjectStore {
     left_out: Vec<Notice>,
     /// What the user has not been told yet.
     untold: Vec<Notice>,
+    known_files: results::Known,
+    /// Whether the folder has a note of files that were moved out of the way, which
+    /// is there until the user has been told.
+    moves_noted: bool,
 }
 
 type Records = BTreeMap<RecordRef, CurrentRecord>;
@@ -220,10 +226,14 @@ impl ProjectStore {
             notices.extend(kept.drain(..).map(notice));
             files = new;
         }
-        Ok((
-            Self::new(root, Ok(lock), files, project, &notices)?,
-            notices,
-        ))
+        let mut store = Self::new(root, Ok(lock), files, project, &notices)?;
+        // The project is whole without them, so a copy that cannot be made now
+        // does not stop it from opening. The next save tries again.
+        let behind = store.behind_on_disk(None);
+        let _ = store.note_copies(&store.project, &behind);
+        store.make_copies(|_| true);
+        notices.extend(store.untold());
+        Ok((store, notices))
     }
 
     fn new(
@@ -250,6 +260,8 @@ impl ProjectStore {
                 .cloned()
                 .collect(),
             untold: vec![],
+            known_files: results::Known::default(),
+            moves_noted: false,
         })
     }
 
@@ -288,7 +300,16 @@ impl ProjectStore {
     /// The folder is read again first, so an edit made in a text editor is taken
     /// in, and refused as a conflict only where it touches the same record.
     pub fn change(&mut self, edits: &[Edit], by: &ChangedBy) -> Result<Changed, ProjectError> {
-        self.apply(edits, by, !matches!(by, ChangedBy::Agent { .. }))
+        self.change_at(edits, by, jiff::Timestamp::now())
+    }
+
+    fn change_at(
+        &mut self,
+        edits: &[Edit],
+        by: &ChangedBy,
+        now: jiff::Timestamp,
+    ) -> Result<Changed, ProjectError> {
+        self.apply(edits, by, !matches!(by, ChangedBy::Agent { .. }), now)
     }
 
     /// The same for the lead agent, who may also change what tasks ask for. The
@@ -301,7 +322,7 @@ impl ProjectStore {
         let by = ChangedBy::Agent {
             agent_id: lead.clone(),
         };
-        self.apply(edits, &by, true)
+        self.apply(edits, &by, true, jiff::Timestamp::now())
     }
 
     fn apply(
@@ -309,6 +330,7 @@ impl ProjectStore {
         edits: &[Edit],
         by: &ChangedBy,
         sets_goals: bool,
+        now: jiff::Timestamp,
     ) -> Result<Changed, ProjectError> {
         self.may_write()?;
         let outside = self.catch_up(true)?;
@@ -337,6 +359,7 @@ impl ProjectStore {
         }
 
         let mut new = self.project.clone();
+        let mut results = Vec::new();
         for edit in edits {
             let before = self.records.get(&edit.target()).map(|now| &now.record);
             if !sets_goals {
@@ -344,10 +367,18 @@ impl ProjectStore {
             }
             match edit {
                 Edit::Write { record, .. } => {
-                    let mut record = rules::sign(record, before, by)?;
-                    if let ProjectRecord::Artifact(new) = &mut record {
-                        rules::add_versions(new, before, by)?;
-                    }
+                    let record = if let ProjectRecord::Artifact(result) = &**record {
+                        let before = match before {
+                            Some(ProjectRecord::Artifact(before)) => Some(before),
+                            _ => None,
+                        };
+                        let (result, first) = rules::add_versions(result, before, by, now)?;
+                        self.has_files(&result.versions[first..])?;
+                        results.push(result.id.clone());
+                        ProjectRecord::Artifact(result)
+                    } else {
+                        rules::sign(record, before, by)?
+                    };
                     put(&mut new, record);
                 }
                 Edit::Remove { target, .. } => {
@@ -357,7 +388,12 @@ impl ProjectStore {
             }
         }
         rules::date_masses(&mut new, &self.project);
+        self.may_copy_out(&new, &results)?;
+        self.note_copies(&new, &results)?;
+        // When this fails the note stays, and the copies are made of what is there.
         self.save(new)?;
+        // The change counts from here on, whatever becomes of the copies.
+        self.make_copies(|id| results.contains(id));
         Ok(Changed {
             changes: touched.iter().map(|t| at(t, self.records.get(t))).collect(),
             outside,
@@ -379,6 +415,12 @@ impl ProjectStore {
         }
     }
 
+    /// The weight of the whole, as the folder is now.
+    pub fn weigh(&mut self) -> Result<MassReport, ProjectError> {
+        self.catch_up(false)?;
+        Ok(mass::of_project(&self.project))
+    }
+
     /// The records asked for, as they are in the folder now.
     pub fn read(&mut self, targets: &[RecordRef]) -> Result<Read, ProjectError> {
         self.catch_up(false)?;
@@ -394,6 +436,7 @@ impl ProjectStore {
 
     /// What the user has not been told yet. Each thing is given once.
     pub fn untold(&mut self) -> Vec<Notice> {
+        self.forget_moves();
         std::mem::take(&mut self.untold)
     }
 
@@ -492,7 +535,7 @@ impl ProjectStore {
         }
         let records = records(&project)?;
         let targets: BTreeSet<&RecordRef> = self.records.keys().chain(records.keys()).collect();
-        let changes = targets
+        let changes: Vec<RecordChange> = targets
             .into_iter()
             .map(|t| (at(t, self.records.get(t)), at(t, records.get(t))))
             .filter(|(old, new)| old != new)
@@ -501,6 +544,21 @@ impl ProjectStore {
         self.files = files;
         self.records = records;
         self.project = project;
+        if in_place {
+            // `git pull` may have brought a result without its readable copy. The
+            // next save makes it. Without the note, opening the project does.
+            let changed: BTreeSet<&ArtifactId> = changes
+                .iter()
+                .filter_map(|change| match &change.target {
+                    RecordRef::Artifact(id) => Some(id),
+                    _ => None,
+                })
+                .collect();
+            if !changed.is_empty() {
+                let behind = self.behind_on_disk(Some(&changed));
+                let _ = self.note_copies(&self.project, &behind);
+            }
+        }
         Ok(changes)
     }
 }
@@ -799,3 +857,7 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod result_tests;

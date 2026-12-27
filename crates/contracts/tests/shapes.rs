@@ -1006,6 +1006,14 @@ fn a_product_that_cannot_be_put_together_is_refused() {
             |b| matches!(b, BadProject::SamePath { .. }),
         ),
         (
+            "a file inside the file of another result",
+            |p| {
+                let path = "Firmware/ARM.ino/deep/arm.hex".parse().unwrap();
+                p.artifacts[1].versions[0].files[0].path = path;
+            },
+            |b| matches!(b, BadProject::PathInPath { above, .. } if above == "firmware/arm.ino"),
+        ),
+        (
             "a button that is not there",
             |p| {
                 p.simulations[0].inputs[0].input = Input::Press {

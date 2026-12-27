@@ -226,11 +226,18 @@ pub enum Notice {
         file: String,
         why: String,
     },
-    /// Someone changed `file` while a save was unfinished. The save was finished,
-    /// and their version is at `kept_at`.
+    /// `file` held something that openform did not put there. That is at `kept_at`
+    /// now, and what was saved is in its place.
     KeptAside {
         file: String,
         kept_at: String,
+    },
+    /// A result is saved, but its readable copy at `file` could not be made yet, so
+    /// an older one or none is there. openform tries again with every save, and when
+    /// the project is opened.
+    CopyLate {
+        file: String,
+        why: String,
     },
     /// openform could not tell whether this project is a copy.
     CopyCheckFailed {
@@ -413,10 +420,33 @@ impl Project {
                 }
             }
         }
+        for (path, artifact) in &paths {
+            let above = path.match_indices('/').map(|(end, _)| &path[..end]);
+            if let Some((above, other)) = above.filter_map(|p| paths.get_key_value(p)).next() {
+                return Err(BadProject::PathInPath {
+                    path: path.clone(),
+                    one: (*artifact).clone(),
+                    above: above.clone(),
+                    two: (*other).clone(),
+                });
+            }
+        }
         for simulation in &self.simulations {
             self.check_simulation(simulation)?;
         }
         self.check_artifacts()
+    }
+
+    /// Which result each readable file belongs to, by the folded path.
+    pub fn makers(&self) -> BTreeMap<String, &Artifact> {
+        let files = |a: &'_ Artifact| -> Vec<String> {
+            let files = a.current().map_or(&[][..], |v| &v.files);
+            files.iter().map(|f| f.path.folded()).collect()
+        };
+        self.artifacts
+            .iter()
+            .flat_map(|a| files(a).into_iter().map(move |path| (path, a)))
+            .collect()
     }
 
     fn check_simulation(&self, simulation: &Simulation) -> Result<(), BadProject> {
@@ -458,14 +488,21 @@ impl Project {
     }
 
     /// Refuses results that wait for each other. Only what each is made from now
-    /// counts, because an older version cannot be made again.
+    /// counts, because an older version cannot be made again. A file that another
+    /// result puts in the folder stands for that result. A result may name its own
+    /// file, as a sketch does that the user edits by hand.
     fn check_artifacts(&self) -> Result<(), BadProject> {
+        let makers = self.makers();
         let sources = |a: &Artifact| {
             let used = a.current().map_or(&[][..], |v| &v.sources);
             used.iter()
                 .filter_map(|s| match &s.source {
                     SourceRef::Artifact { artifact_id } => Some(artifact_id.clone()),
-                    _ => None,
+                    SourceRef::File { path } => makers
+                        .get(&path.folded())
+                        .map(|maker| maker.id.clone())
+                        .filter(|id| *id != a.id),
+                    SourceRef::Record { .. } => None,
                 })
                 .collect::<Vec<_>>()
         };
@@ -679,6 +716,15 @@ pub enum BadProject {
     SamePath {
         path: String,
         one: String,
+        two: String,
+    },
+    #[error(
+        "\"{one}\" would put a file at {path}, but \"{two}\" has a file at {above}, so that is no folder"
+    )]
+    PathInPath {
+        path: String,
+        one: String,
+        above: String,
         two: String,
     },
     #[error("the product uses none of \"{0}\". Remove the part, or say how many there are")]
