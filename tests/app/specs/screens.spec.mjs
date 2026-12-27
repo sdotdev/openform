@@ -29,6 +29,8 @@ describe("the screens", () => {
   it("new project", async () => {
     await createProject("Flag arm");
     await expect(button("Close project")).toBeDisplayed();
+    // The chat is loaded after the project, and takes longer on some computers.
+    await $("p*=No session yet").waitForDisplayed();
     await matchesScreen("new-project");
   });
 });
