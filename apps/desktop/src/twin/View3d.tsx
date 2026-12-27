@@ -162,7 +162,12 @@ export function View3d() {
       <p className="min-h-lh shrink-0 text-muted-foreground">
         {sizes && `${drawn < project.instances.length ? "The pieces drawn are" : "The product is"} ${sizes}.`}
       </p>
-      <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
+      {/* With nothing to draw, the box is only as tall as its words, so that the
+          pieces and the run below stay in sight. */}
+      <div
+        data-empty={drawn === 0 || undefined}
+        className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "min-h-40 flex-1"}`}
+      >
         <canvas
           key={up}
           ref={canvas}
@@ -185,9 +190,11 @@ export function View3d() {
           className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
         />
         {/* Gravity points down the screen, as the camera is always upright. */}
-        <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
-          <Vector from={[6, 2]} to={[6, 32]} label="g" />
-        </svg>
+        {drawn > 0 && (
+          <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
+            <Vector from={[6, 2]} to={[6, 32]} label="g" />
+          </svg>
+        )}
         {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
         {/* Named in words too, so that the tint is not the only sign. */}
         <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
@@ -209,7 +216,7 @@ export function View3d() {
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
         <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
       </div>
-      {!failed && (
+      {!failed && drawn > 0 && (
         <fieldset className="flex flex-wrap items-center gap-1">
           <legend className="sr-only">Move the 3D view</legend>
           {MOVES.map(([name, key, Icon]) => (

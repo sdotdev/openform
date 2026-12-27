@@ -10,7 +10,7 @@ import {
 } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { focusWhenDrawn, move, reset, resize, show } from "./dock";
+import { focusWhenDrawn, move, reset, resize, show, unfold } from "./dock";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
 
@@ -19,7 +19,6 @@ const ELSEWHERE = "elsewhere";
 
 /** Words of a command, the tab it opens, and the part of it that gets the keyboard. */
 const PARTS = [
-  ["Run the simulation", "view3d", "panel-run"],
   ["Show Requirements", "brief", "panel-requirements"],
   ["Show Tasks", "agents", "panel-tasks"],
 ] as const;
@@ -41,6 +40,9 @@ export function Palette({
   const { setTheme } = useTheme();
   /** Where focus goes once the palette has closed, instead of where it was. */
   const next = useRef<string | undefined>(undefined);
+  // A scale's reading can be saved only to a project that has parts and takes changes.
+  const opened = session.getState().opened;
+  const weighable = opened !== undefined && opened.access.mode !== "read_only" && opened.project.parts.length > 0;
 
   const run = (action: () => void, focus?: string) => () => {
     next.current = focus;
@@ -65,13 +67,24 @@ export function Palette({
       }}
     >
       <Command>
-        <CommandInput placeholder="Type a command" aria-label="Search commands" />
+        <CommandInput placeholder="What do you want to do?" aria-label="Search commands" />
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           {dock && (
             <>
-              <CommandGroup heading="Show">
+              {/* What can be done comes before where to look. */}
+              <CommandGroup heading="Do">
+                <CommandItem onSelect={() => run(() => show(dock, "view3d", "panel-run"), "panel-run")()}>
+                  Run the simulation
+                </CommandItem>
+                {weighable && (
+                  <CommandItem onSelect={() => run(() => unfold(dock, "materials", "weigh"), ELSEWHERE)()}>
+                    Weigh a part
+                  </CommandItem>
+                )}
                 <CommandItem onSelect={() => run(() => {}, "panel-session")()}>Ask an agent</CommandItem>
+              </CommandGroup>
+              <CommandGroup heading="Show">
                 {PANELS.map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
                     Show {p.title}
