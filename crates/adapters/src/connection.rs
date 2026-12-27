@@ -1,0 +1,1205 @@
+//! Joins a program to its adapter. This is the only part that knows of processes
+//! and time.
+//!
+//! One thread does all the work, so nothing here needs a lock. Others only read
+//! from the program and write to it, because either can take for ever.
+
+use std::collections::VecDeque;
+use std::io::{self, BufRead as _, BufReader, Read as _};
+use std::path::{Path, PathBuf};
+use std::process::ChildStdout;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use openform_contracts::command::{CommandError, ErrorCode};
+use openform_contracts::event::{Context, Draft, ProviderKey, Source};
+use openform_contracts::id::{ApprovalId, TurnId};
+use openform_contracts::kinds::{
+    Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
+    SessionReady, TurnEnded, TurnStarted,
+};
+use openform_contracts::stream::PreviewOf;
+use openform_gate::{Agent, Asking, Gate, NotAllowed, Refused};
+use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
+
+use crate::provider::{Asks, Provider};
+use crate::turn::error;
+use crate::{Adapter, Open, Output, limits};
+
+/// Where events go. The history does this in openform.
+pub trait Record: Send + Sync + 'static {
+    /// Returns when the disk has them. Whatever must not happen unrecorded waits
+    /// for this.
+    fn add(&self, events: Vec<Draft>) -> Result<(), CommandError>;
+    /// A piece of text on its way. It is shown at once and saved a little later.
+    fn text(
+        &self,
+        source: Source,
+        context: &Context,
+        of: PreviewOf,
+        block: &str,
+        text: &str,
+    ) -> Result<(), CommandError>;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// For the program to open its session, once it runs. The time that the user
+    /// takes to allow the start does not count.
+    pub start: Duration,
+    /// For the program to end its turn after Stop, before it is ended.
+    pub stop: Duration,
+    /// For a tool that says it works to ask first. Programs say so just before
+    /// they ask.
+    pub ask: Duration,
+    /// How long a program may say nothing in a turn before the user is told.
+    pub silence: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            start: Duration::from_secs(50),
+            stop: Duration::from_secs(10),
+            ask: Duration::from_secs(5),
+            silence: Duration::from_secs(120),
+        }
+    }
+}
+
+/// Everything a connection needs. It is kept, to start the program again after a
+/// Stop that it did not obey.
+pub struct Start {
+    pub provider: Provider,
+    /// Every start goes through it, also one after a Stop.
+    pub gate: Arc<Gate>,
+    pub launcher: Launcher,
+    pub program: Program,
+    pub open: Open,
+    /// The project, the session, and whose session it is.
+    pub context: Context,
+    pub source: Source,
+    pub record: Arc<dyn Record>,
+    pub limits: Limits,
+}
+
+type Done<T> = Sender<Result<T, CommandError>>;
+
+enum Call {
+    Prompt {
+        text: String,
+        asked_by: Asker,
+        done: Done<TurnId>,
+    },
+    Answer {
+        approval: ApprovalId,
+        decision: Decision,
+        done: Done<()>,
+    },
+    Stop {
+        done: Done<()>,
+    },
+    /// Says nothing when it is done: the thread ends then.
+    Close,
+}
+
+enum Input {
+    Call(Call),
+    /// Look at what became of the start.
+    Started,
+    Line(Vec<u8>, Room),
+    /// A line that is longer than any message can be.
+    TooLong,
+    /// The program closed its output.
+    End,
+    Quiet(Duration),
+}
+
+/// Which start of the program it came from. What an ended one still had to say
+/// is passed over.
+type Numbered = (u32, Input);
+
+const LINE_LIMIT: u64 = 64 * 1024 * 1024;
+/// Lines that wait to be read. A program that writes faster has to wait, also
+/// when the ones that wait are longer together than one may be.
+const LINES_WAITING: usize = 256;
+
+/// The room that a line takes up until it was read.
+struct Room {
+    used: Arc<AtomicU64>,
+    size: u64,
+}
+
+impl Room {
+    /// Waits until there is room. A line that is alone always has it.
+    fn wait(used: &Arc<AtomicU64>, line: &[u8]) -> Self {
+        let size = line.len() as u64;
+        // Only this thread adds to it.
+        while used
+            .load(Ordering::Acquire)
+            .checked_add(size)
+            .is_none_or(|all| all > LINE_LIMIT.max(size))
+        {
+            thread::sleep(Duration::from_millis(2));
+        }
+        used.fetch_add(size, Ordering::AcqRel);
+        Self {
+            used: used.clone(),
+            size,
+        }
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.size, Ordering::AcqRel);
+    }
+}
+
+type Opened = Result<String, CommandError>;
+
+/// One agent program and its one session. Dropping it ends the program.
+pub struct Connection {
+    calls: SyncSender<Numbered>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+    opening: Mutex<Receiver<Opened>>,
+    opened: OnceLock<Opened>,
+}
+
+fn closed() -> CommandError {
+    error(
+        ErrorCode::NotFound,
+        "The connection to this agent is closed.",
+        "Open the session again to go on with it.",
+    )
+}
+
+impl Connection {
+    /// Begins to start the program and its session, and returns at once. The user
+    /// may have to allow it first.
+    pub fn open(start: Start) -> Result<Self, CommandError> {
+        let (calls, input) = sync_channel(LINES_WAITING);
+        let (tell, opening) = channel();
+        let mut worker = Worker::new(start, calls.clone(), input, tell);
+        let worker = spawn("agent", move || worker.run())?;
+        Ok(Self {
+            calls,
+            worker: Mutex::new(Some(worker)),
+            opening: Mutex::new(opening),
+            opened: OnceLock::new(),
+        })
+    }
+
+    /// The program's own name for the session, to go on with it later. Waits until
+    /// the session is open, or says why it is not. That takes as long as the user
+    /// takes to allow it, and then at most [`Limits::start`] and a little more to
+    /// end a program that does not start. Another thread can close it meanwhile.
+    pub fn session(&self) -> Result<&str, CommandError> {
+        let opened = self.opened.get_or_init(|| {
+            let opening = self.opening.lock();
+            let opening = opening.unwrap_or_else(PoisonError::into_inner);
+            opening.recv().unwrap_or_else(|_| Err(closed()))
+        });
+        opened.as_deref().map_err(Clone::clone)
+    }
+
+    fn call<T>(&self, call: impl FnOnce(Done<T>) -> Call) -> Result<T, CommandError> {
+        let (done, result) = channel();
+        self.calls
+            .send((0, Input::Call(call(done))))
+            .map_err(|_| closed())?;
+        result.recv().map_err(|_| closed())?
+    }
+
+    /// Sends a prompt. The turn is recorded before that, so that it can never be
+    /// sent twice without anyone knowing.
+    pub fn prompt(&self, text: &str, asked_by: Asker) -> Result<TurnId, CommandError> {
+        let text = text.to_owned();
+        self.call(|done| Call::Prompt {
+            text,
+            asked_by,
+            done,
+        })
+    }
+
+    /// Answers a question from the agent. The answer is recorded before it is
+    /// sent.
+    pub fn answer(&self, approval: &ApprovalId, decision: Decision) -> Result<(), CommandError> {
+        let approval = approval.clone();
+        self.call(|done| Call::Answer {
+            approval,
+            decision,
+            done,
+        })
+    }
+
+    /// Stops the turn, and returns when it has ended. If a tool was at work or the
+    /// program does not obey, the whole program is ended and its session opened
+    /// again. Nothing is sent to it then.
+    pub fn stop(&self) -> Result<(), CommandError> {
+        self.call(|done| Call::Stop { done })
+    }
+
+    /// Whether the program has ended, or was ended.
+    pub fn is_closed(&self) -> bool {
+        self.worker().as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Stops what runs and ends the program. A question whether it may start is
+    /// taken back.
+    pub fn close(&self) {
+        let _ = self.calls.send((0, Input::Call(Call::Close)));
+        // Held until it has ended, so that a second caller waits for that too.
+        if let Some(worker) = self.worker().take() {
+            let _ = worker.join();
+        }
+    }
+
+    fn worker(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {
+        self.worker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>, CommandError> {
+    thread::Builder::new()
+        .name(name.into())
+        .spawn(work)
+        .map_err(|e| {
+            let message = format!("openform could not begin the work with the agent: {e}.");
+            error(
+                ErrorCode::Internal,
+                &message,
+                "Close other programs, then try again.",
+            )
+        })
+}
+
+/// A program that runs, with the threads that read from it and write to it.
+struct Live {
+    program: Arc<Running>,
+    /// What to write to it. Dropping it lets the writer end.
+    lines: Sender<Vec<u8>>,
+}
+
+fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
+    let mut from = BufReader::new(from);
+    let used = Arc::new(AtomicU64::new(0));
+    loop {
+        let mut line = vec![];
+        let read = from.by_ref().take(LINE_LIMIT).read_until(b'\n', &mut line);
+        let whole = line.last() == Some(&b'\n');
+        let input = match read {
+            Ok(n) if n as u64 == LINE_LIMIT && !whole => Input::TooLong,
+            Ok(0) | Err(_) => Input::End,
+            // A program that died in the middle may leave half a line. It is kept
+            // like any other, and the end follows.
+            Ok(_) if line.trim_ascii().is_empty() => continue,
+            Ok(_) => {
+                let room = Room::wait(&used, &line);
+                Input::Line(line, room)
+            }
+        };
+        let last = !matches!(input, Input::Line(..));
+        if to.send((number, input)).is_err() || last {
+            return;
+        }
+    }
+}
+
+/// Where a folder behind a link really is. The system tells a program that name of
+/// the folder it is started in, and an agent that was given the other one takes its
+/// own project for a place outside. On Windows a program keeps the name it was given.
+/// A folder that is not there is reported when the program starts.
+fn real_folder(folder: &Path) -> Option<(PathBuf, String)> {
+    if cfg!(windows) {
+        return None;
+    }
+    let real = std::fs::canonicalize(folder).ok()?;
+    let name = real.to_str()?.to_owned();
+    Some((real, name))
+}
+
+/// One start of the program, on a thread of its own, because the user may take
+/// long to allow it.
+struct Launch {
+    provider: Provider,
+    gate: Arc<Gate>,
+    launcher: Launcher,
+    context: Context,
+    agent: Agent,
+    why: String,
+    asking: Asking,
+}
+
+impl Launch {
+    fn run(self) -> Result<Running, CommandError> {
+        // Nobody is asked about a program that will not be started. And a file can
+        // be put there while the user thinks, so it looks again after that.
+        self.check_folder()?;
+        let permit = self
+            .gate
+            .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
+        let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
+        self.check_folder()?;
+        let started = permit.start(&self.launcher, &self.agent.program);
+        started.map_err(|why| match why {
+            NotAllowed::Refused(why) => self.not_allowed(&why),
+            NotAllowed::Over(_) => self.not_allowed(&Refused::Withdrawn),
+            NotAllowed::NotCovered(_) => self.not_started(
+                ErrorCode::NotAllowed,
+                "because its program changed after you allowed it",
+                "Start it again if you changed it yourself, for example with an update.",
+            ),
+            NotAllowed::NotStarted(why) => {
+                error(ErrorCode::NotFound, &format!("{why}."), &self.installed())
+            }
+        })
+    }
+
+    fn check_folder(&self) -> Result<(), CommandError> {
+        check_folder(self.provider, &self.agent.program.folder)
+    }
+
+    fn installed(&self) -> String {
+        let name = self.provider.title();
+        format!("Check that {name} is installed, then try again.")
+    }
+
+    fn not_started(&self, code: ErrorCode, why: &str, next: &str) -> CommandError {
+        let name = self.provider.title();
+        error(code, &format!("{name} was not started, {why}."), next)
+    }
+
+    fn not_allowed(&self, why: &Refused) -> CommandError {
+        let (code, why, next) = match why {
+            Refused::ByTheUser => (
+                ErrorCode::NotAllowed,
+                "because you said no".into(),
+                "Open the session again if you change your mind, or use another agent.".into(),
+            ),
+            Refused::Withdrawn => (
+                ErrorCode::NotAllowed,
+                "because the session or openform was closed first".into(),
+                "Open the session again to go on with it.".into(),
+            ),
+            Refused::Unclear(why) => (
+                ErrorCode::NotFound,
+                format!("because openform could not show you exactly what would run: {why}"),
+                self.installed(),
+            ),
+            Refused::NotRecorded(why) => (
+                ErrorCode::Internal,
+                format!("because openform could not record it: {why}"),
+                "Check that the disk is not full, then try again.".into(),
+            ),
+        };
+        self.not_started(code, &why, &next)
+    }
+}
+
+fn check_folder(provider: Provider, folder: &Path) -> Result<(), CommandError> {
+    let name = provider.title();
+    let runs = provider.runs_at_start(folder);
+    let runs = runs.map_err(|why| {
+        let message = format!("{name} was not started, because openform could not check what is in this project's folder: {why}.");
+        let next = "Check that the folder is still there and that you may open it, then try again.";
+        error(ErrorCode::NotFound, &message, next)
+    })?;
+    if let Some(path) = runs {
+        let message = format!(
+            "{name} was not started, because it would run a program from this project's folder at once, before it can ask you: {}.",
+            path.display()
+        );
+        let next = "Look at that file. Remove it if you do not need it, or use another agent for this project.";
+        return Err(error(ErrorCode::NotAllowed, &message, next));
+    }
+    Ok(())
+}
+
+/// Begins to read from a program that was started, and to write to it.
+fn attach(
+    mut program: Running,
+    number: u32,
+    to: &SyncSender<Numbered>,
+) -> Result<Live, CommandError> {
+    let (Some(stdout), Some(stderr)) = (program.stdout.take(), program.stderr.take()) else {
+        return Err(closed());
+    };
+    let program = Arc::new(program);
+    let to = to.clone();
+    spawn("agent-reads", move || read_lines(stdout, number, &to))?;
+    // Its log can hold anything, keys as well, so nothing of it is kept. It has to
+    // be read, or the program would wait for ever.
+    spawn("agent-log", move || {
+        let _ = io::copy(&mut { stderr }, &mut io::sink());
+    })?;
+    let (lines, waiting) = channel::<Vec<u8>>();
+    let writes = program.clone();
+    spawn("agent-writes", move || {
+        for line in waiting {
+            // A program that ended says so by closing its output.
+            if writes.send(&line).is_err() {
+                return;
+            }
+        }
+    })?;
+    Ok(Live { program, lines })
+}
+
+/// A start that nobody has heard of yet.
+struct Starting {
+    asking: Asking,
+    result: Receiver<Result<Running, CommandError>>,
+}
+
+struct Stopping {
+    until: Instant,
+    done: Vec<Done<()>>,
+}
+
+#[derive(PartialEq)]
+enum State {
+    /// The program is being started, which the user may have to allow first. That
+    /// has no deadline.
+    Starting,
+    /// Until then the session must be ready.
+    Opening(Instant),
+    Ready,
+    Closed,
+}
+
+struct Worker {
+    start: Start,
+    calls: SyncSender<Numbered>,
+    input: Receiver<Numbered>,
+    /// Hears once whether the session opened.
+    tell: Option<Sender<Opened>>,
+    number: u32,
+    /// While the state is `Starting`.
+    starting: Option<Starting>,
+    live: Option<Live>,
+    adapter: Box<dyn Adapter>,
+    state: State,
+    turn: Option<TurnId>,
+    stopping: Option<Stopping>,
+    /// A tool that may not have asked, and since when.
+    suspect: Option<(String, Instant)>,
+    /// Prompts that came while the session was being opened again.
+    waiting: VecDeque<Call>,
+    silence: Silence,
+    /// Whether anything should be heard from the program now.
+    expected: bool,
+    /// Whether the user was told that the program is connected.
+    connected: bool,
+}
+
+/// An event before it has its context.
+type Event = (Body, Option<ProviderKey>);
+
+impl Worker {
+    fn new(
+        mut start: Start,
+        calls: SyncSender<Numbered>,
+        input: Receiver<Numbered>,
+        tell: Sender<Opened>,
+    ) -> Self {
+        if let Some((folder, name)) = real_folder(&start.program.folder) {
+            start.program.folder = folder;
+            start.open.folder = name;
+        }
+        let quiet = calls.clone();
+        // It must never wait: a full queue means that the program is not quiet.
+        let silence = Silence::after(start.limits.silence, move |time| {
+            let _ = quiet.try_send((0, Input::Quiet(time)));
+        });
+        Self {
+            adapter: start.provider.adapter(start.open.clone()),
+            start,
+            calls,
+            input,
+            tell: Some(tell),
+            number: 0,
+            starting: None,
+            live: None,
+            state: State::Closed,
+            turn: None,
+            stopping: None,
+            suspect: None,
+            waiting: VecDeque::new(),
+            silence,
+            expected: false,
+            connected: false,
+        }
+    }
+
+    fn run(&mut self) {
+        self.launch("You chose to connect it.".into());
+        while self.state != State::Closed {
+            let next = self.next_deadline();
+            let input = match next {
+                None => self
+                    .input
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+                Some(at) => {
+                    let left = at.saturating_duration_since(Instant::now());
+                    self.input.recv_timeout(left)
+                }
+            };
+            match input {
+                Ok((number, input)) if number == 0 || number == self.number => self.take(input),
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => self.finish(CloseReason::Closed, None),
+            }
+            self.check_deadlines();
+        }
+        // Nobody waits for ever.
+        for call in self.waiting.drain(..) {
+            refuse(call);
+        }
+        while let Ok((_, input)) = self.input.try_recv() {
+            if let Input::Call(call) = input {
+                refuse(call);
+            }
+        }
+    }
+
+    /// Begins to start the program, for the first time or again. `why` is for the
+    /// user, who may be asked.
+    fn launch(&mut self, why: String) {
+        self.number += 1;
+        self.state = State::Starting;
+        let provider = self.start.provider;
+        let asking = Asking::default();
+        let launch = Launch {
+            provider,
+            gate: self.start.gate.clone(),
+            launcher: self.start.launcher.clone(),
+            context: self.start.context.clone(),
+            agent: Agent {
+                name: provider.title().into(),
+                program: self.start.program.clone(),
+                sandbox: provider.sandbox(),
+                asks_first: provider.asks() == Asks::Confirmed,
+            },
+            why,
+            asking: asking.clone(),
+        };
+        let (done, result) = channel();
+        let (calls, number) = (self.calls.clone(), self.number);
+        let work = move || {
+            let _ = done.send(launch.run());
+            let _ = calls.send((number, Input::Started));
+        };
+        self.starting = Some(Starting { asking, result });
+        if let Err(why) = spawn("agent-starts", work) {
+            self.not_opened(&why);
+        }
+    }
+
+    fn started(&mut self) {
+        let Some(starting) = self.starting.take() else {
+            return;
+        };
+        let result = starting.result.recv().unwrap_or_else(|_| Err(closed()));
+        self.state = State::Opening(Instant::now() + self.start.limits.start);
+        match result.and_then(|program| attach(program, self.number, &self.calls)) {
+            Ok(live) => {
+                self.live = Some(live);
+                let outputs = self.adapter.connect();
+                let _ = self.perform(outputs);
+            }
+            Err(why) => self.not_opened(&why),
+        }
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        let opening = match self.state {
+            State::Opening(until) => Some(until),
+            _ => None,
+        };
+        let stop = self.stopping.as_ref().map(|s| s.until);
+        let suspect = self
+            .suspect
+            .as_ref()
+            .map(|(_, since)| *since + self.start.limits.ask);
+        [opening, stop, suspect].into_iter().flatten().min()
+    }
+
+    fn check_deadlines(&mut self) {
+        let now = Instant::now();
+        if matches!(self.state, State::Opening(until) if now >= until) {
+            let name = self.start.provider.title();
+            let message = format!("{name} did not open its session in time.");
+            let next =
+                "Try again. If it happens again, start the program by itself to see what it says.";
+            self.not_opened(&error(ErrorCode::NoReply, &message, next));
+        }
+        if self.stopping.as_ref().is_some_and(|s| now >= s.until) {
+            self.cut_off();
+        }
+        let suspect = self.adapter.turn().suspect().map(str::to_owned);
+        match (&self.suspect, suspect) {
+            (Some((old, since)), Some(call)) if *old == call => {
+                if now >= *since + self.start.limits.ask {
+                    self.adapter.turn().unasked(&call);
+                    let outputs = self.adapter.turn().take();
+                    let _ = self.perform(outputs);
+                    self.suspect = None;
+                }
+            }
+            (_, call) => self.suspect = call.map(|call| (call, now)),
+        }
+        let turn = self.adapter.turn();
+        let expected = turn.is_running() && !turn.is_asking() && !turn.is_stopping();
+        if self.expected != expected {
+            self.expected = expected;
+            self.silence.expect(expected);
+        }
+    }
+
+    fn take(&mut self, input: Input) {
+        match input {
+            Input::Line(line, _room) => {
+                self.silence.heard();
+                let outputs = self.adapter.receive(&line);
+                let _ = self.perform(outputs);
+            }
+            Input::Started => self.started(),
+            Input::End => self.ended_by_itself(),
+            Input::TooLong => {
+                let message = "The agent sent a message that is longer than 64 MB, so openform ended it. Open the session again to go on.";
+                let kind = ProblemKind::Protocol;
+                let message = message.into();
+                self.finish(CloseReason::Ended, Some(Problem { kind, message }));
+            }
+            Input::Quiet(time) => self.quiet(time),
+            Input::Call(call) => self.serve(call),
+        }
+    }
+
+    fn quiet(&mut self, time: Duration) {
+        if !self.expected {
+            return;
+        }
+        let name = self.start.provider.title();
+        let message = format!(
+            "{name} has said nothing for {} seconds. It may still be thinking, or it may be waiting for its provider. You can stop it.",
+            time.as_secs()
+        );
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message,
+        };
+        let retrying = false;
+        let told = Body::ProblemReported(ProblemReported { problem, retrying });
+        let _ = self.record(vec![(told, None)]);
+    }
+
+    fn serve(&mut self, call: Call) {
+        match call {
+            Call::Prompt { .. } if matches!(self.state, State::Starting | State::Opening(_)) => {
+                self.waiting.push_back(call);
+            }
+            Call::Prompt {
+                text,
+                asked_by,
+                done,
+            } => {
+                let _ = done.send(self.prompt(&text, asked_by));
+            }
+            Call::Answer {
+                approval,
+                decision,
+                done,
+            } => {
+                let answered = self.adapter.turn().answer(&approval, decision);
+                // Told only after it is recorded, and never when that failed.
+                let _ = done.send(answered.and_then(|outputs| self.perform(outputs)));
+            }
+            Call::Stop { done } => self.stop(done),
+            Call::Close => {
+                if self.adapter.turn().is_running() {
+                    let outputs = self.adapter.stop();
+                    let _ = self.perform(outputs);
+                }
+                self.finish(CloseReason::Closed, None);
+            }
+        }
+    }
+
+    fn prompt(&mut self, text: &str, asked_by: Asker) -> Result<TurnId, CommandError> {
+        if self.adapter.turn().is_running() {
+            return Err(error(
+                ErrorCode::Invalid,
+                "The agent is still working on the last prompt.",
+                "Wait until it is done, or stop it first.",
+            ));
+        }
+        self.adapter.can_prompt()?;
+        let turn = TurnId::new();
+        self.turn = Some(turn.clone());
+        let started = Body::TurnStarted(TurnStarted {
+            prompt: limits::prompt(text),
+            asked_by,
+        });
+        if let Err(why) = self.record(vec![(started, None)]) {
+            self.turn = None;
+            return Err(why);
+        }
+        let outputs = self.adapter.prompt(text);
+        self.perform(outputs)?;
+        Ok(turn)
+    }
+
+    fn stop(&mut self, done: Done<()>) {
+        // Nothing that was sent before a Stop may begin after it.
+        for call in self.waiting.drain(..) {
+            if let Call::Prompt { done, .. } = call {
+                let _ = done.send(Err(error(
+                    ErrorCode::Invalid,
+                    "The prompt was not sent, because you pressed Stop first.",
+                    "Send it again if you still want it.",
+                )));
+            }
+        }
+        if let Some(stopping) = &mut self.stopping {
+            return stopping.done.push(done);
+        }
+        if !self.adapter.turn().is_running() {
+            // It ended just before, which is as good.
+            let _ = done.send(Ok(()));
+            return;
+        }
+        self.stopping = Some(Stopping {
+            until: Instant::now() + self.start.limits.stop,
+            done: vec![done],
+        });
+        let outputs = self.adapter.stop();
+        let _ = self.perform(outputs);
+    }
+
+    /// Does what the adapter wants, in its order. When something cannot be
+    /// recorded, the program is ended, because it must not work without a record.
+    fn perform(&mut self, outputs: Vec<Output>) -> Result<(), CommandError> {
+        let mut events = vec![];
+        let mut reopen = false;
+        let mut broke = None;
+        for output in outputs {
+            let send = match output {
+                Output::Event(body, key) => {
+                    let busy = self.adapter.turn().is_busy();
+                    if busy && matches!(body, Body::TurnEnded(_)) {
+                        // The program says that it stopped. That its tool stopped
+                        // as well is only sure when all of it is gone.
+                        reopen = true;
+                        let left = self.end_program().and_then(|e| still_runs(&e));
+                        events.push((with_problem(body, left), key));
+                    } else {
+                        self.connected |= matches!(body, Body::ConnectionOpened(_));
+                        events.push((body, key));
+                    }
+                    continue;
+                }
+                other => other,
+            };
+            self.save(std::mem::take(&mut events))?;
+            match send {
+                Output::Event(..) => {}
+                Output::Send(message) => {
+                    let mut line = message.to_string().into_bytes();
+                    line.push(b'\n');
+                    if let Some(live) = &self.live {
+                        let _ = live.lines.send(line);
+                    }
+                }
+                Output::Text { of, block, text } => {
+                    let context = self.context();
+                    let Start { record, source, .. } = &self.start;
+                    let kept = record.text(*source, &context, of, &block, &text);
+                    kept.map_err(|why| self.unrecorded(why))?;
+                }
+                Output::Ready {
+                    session,
+                    resumed,
+                    model,
+                } => self.ready(session, resumed, model)?,
+                Output::Unusable(problem) => {
+                    self.not_opened(&unusable(&problem));
+                    return Ok(());
+                }
+                Output::EndProgram(problem) => {
+                    let left = self.end_program().and_then(|e| still_runs(&e));
+                    broke = Some(joined(problem, left));
+                }
+                Output::StillBusy => reopen = true,
+            }
+        }
+        self.save(events)?;
+        if self.adapter.turn().is_running() {
+            return Ok(());
+        }
+        self.turn = None;
+        if broke.is_some() {
+            self.finish(CloseReason::Ended, broke);
+        } else if reopen {
+            self.reopen();
+        }
+        self.tell_stopped();
+        Ok(())
+    }
+
+    fn tell_stopped(&mut self) {
+        for done in self.stopping.take().into_iter().flat_map(|s| s.done) {
+            let _ = done.send(Ok(()));
+        }
+    }
+
+    fn context(&self) -> Context {
+        let mut context = self.start.context.clone();
+        context.turn_id.clone_from(&self.turn);
+        context
+    }
+
+    fn record(&self, events: Vec<Event>) -> Result<(), CommandError> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        let drafts = events.into_iter().map(|(body, key)| {
+            let mut context = if body.is_app_only() {
+                Context::default()
+            } else {
+                self.context()
+            };
+            context.provider_key = key;
+            Draft::new(self.start.source, jiff::Timestamp::now(), context, body)
+        });
+        self.start.record.add(drafts.collect())
+    }
+
+    fn save(&mut self, events: Vec<Event>) -> Result<(), CommandError> {
+        self.record(events).map_err(|why| self.unrecorded(why))
+    }
+
+    fn unrecorded(&mut self, why: CommandError) -> CommandError {
+        let message = format!(
+            "openform ended the agent, because it could not record its work. {}",
+            why.message
+        );
+        let kind = ProblemKind::Other;
+        self.finish(CloseReason::Ended, Some(Problem { kind, message }));
+        why
+    }
+
+    fn ready(
+        &mut self,
+        session: String,
+        resumed: bool,
+        model: Option<String>,
+    ) -> Result<(), CommandError> {
+        let ready = Body::SessionReady(SessionReady {
+            provider: self.start.provider.name().into(),
+            resumed,
+            model,
+        });
+        self.save(vec![(ready, None)])?;
+        self.state = State::Ready;
+        self.start.open.resume = Some(session.clone());
+        if let Some(tell) = self.tell.take() {
+            let _ = tell.send(Ok(session));
+        }
+        for call in std::mem::take(&mut self.waiting) {
+            self.serve(call);
+        }
+        Ok(())
+    }
+
+    fn not_opened(&mut self, why: &CommandError) {
+        let kind = ProblemKind::Other;
+        let message = why.message.clone();
+        let problem = Problem { kind, message };
+        if let Some(tell) = self.tell.take() {
+            let _ = tell.send(Err(why.clone()));
+        } else if !self.connected {
+            // It was open before, and nobody waits to hear that it is not again.
+            let problem = problem.clone();
+            let retrying = false;
+            let told = Body::ProblemReported(ProblemReported { problem, retrying });
+            let _ = self.record(vec![(told, None)]);
+        }
+        for call in self.waiting.drain(..) {
+            if let Call::Prompt { done, .. } = call {
+                let _ = done.send(Err(why.clone()));
+            }
+        }
+        self.finish(CloseReason::Ended, Some(problem));
+    }
+
+    /// Ends the program and everything that it started.
+    fn end_program(&mut self) -> Option<Ended> {
+        // Once this returns, it was started already or never will be.
+        let starting = self.starting.take().and_then(|starting| {
+            self.start.gate.withdraw(&starting.asking);
+            starting.result.recv().ok()?.ok()
+        });
+        if let Some(program) = starting {
+            return Some(program.stop());
+        }
+        self.live.take().map(|live| live.program.stop())
+    }
+
+    /// The program did not obey Stop in time, or ended while it did.
+    fn cut_off(&mut self) {
+        let left = self.end_program().and_then(|e| still_runs(&e));
+        let outputs = self.adapter.turn().gone(None);
+        let events = outputs.into_iter().filter_map(|output| match output {
+            Output::Event(body, key) => Some((with_problem(body, left.clone()), key)),
+            _ => None,
+        });
+        if self.save(events.collect()).is_ok() {
+            self.turn = None;
+            self.reopen();
+            self.tell_stopped();
+        }
+    }
+
+    /// Starts the program again and opens the same session. No prompt is sent.
+    fn reopen(&mut self) {
+        let problem = self.end_program().and_then(|e| still_runs(&e));
+        let closed = Body::ConnectionClosed(ConnectionClosed {
+            provider: self.start.provider.name().into(),
+            reason: CloseReason::Ended,
+            problem,
+        });
+        if self.save(vec![(closed, None)]).is_ok() {
+            self.connected = false;
+            self.adapter = self.start.provider.adapter(self.start.open.clone());
+            let name = self.start.provider.title();
+            self.launch(format!(
+                "openform ended {name}'s program, so that nothing from the last turn goes on running. It has to start again to go on with this session. No prompt is sent to it."
+            ));
+        }
+    }
+
+    fn ended_by_itself(&mut self) {
+        if self.stopping.is_some() {
+            return self.cut_off();
+        }
+        let ended = self.end_program();
+        let name = self.start.provider.title();
+        let how = match ended.as_ref().and_then(|e| e.code) {
+            Some(code) => format!("{name} ended by itself, with code {code}."),
+            None => format!("{name} ended by itself."),
+        };
+        if matches!(self.state, State::Opening(_)) {
+            let next = "Start the program by itself to see what it says, then try again.";
+            return self.not_opened(&error(ErrorCode::Internal, &how, next));
+        }
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message: format!("{how} Open the session again to go on with it."),
+        };
+        let left = ended.and_then(|e| still_runs(&e));
+        self.finish(CloseReason::ProgramEnded, Some(joined(problem, left)));
+    }
+
+    /// Ends everything: the program, the turn, and the connection.
+    fn finish(&mut self, reason: CloseReason, problem: Option<Problem>) {
+        if self.state == State::Closed {
+            return;
+        }
+        self.state = State::Closed;
+        let left = self.end_program().and_then(|e| still_runs(&e));
+        let problem = match problem {
+            Some(problem) => Some(joined(problem, left)),
+            None => left,
+        };
+        let outputs = self.adapter.turn().gone(problem.clone());
+        let mut events: Vec<Event> = vec![];
+        for output in outputs {
+            if let Output::Event(body, key) = output {
+                events.push((body, key));
+            }
+        }
+        if self.connected {
+            let provider = self.start.provider.name().into();
+            let closed = ConnectionClosed {
+                provider,
+                reason,
+                problem,
+            };
+            events.push((Body::ConnectionClosed(closed), None));
+        }
+        // When this fails, the next start of openform closes what is open.
+        let _ = self.record(events);
+        self.turn = None;
+        self.tell_stopped();
+    }
+}
+
+fn unusable(problem: &Problem) -> CommandError {
+    let (code, next) = match problem.kind {
+        ProblemKind::SignInNeeded => (
+            ErrorCode::NotAllowed,
+            "Sign in to the agent's program, then try again.",
+        ),
+        _ => (
+            ErrorCode::Internal,
+            "Try again. If it happens again, check the agent's program and its settings.",
+        ),
+    };
+    error(code, &problem.message, next)
+}
+
+/// What to tell the user when something would not end.
+fn still_runs(ended: &Ended) -> Option<Problem> {
+    let Rest::Left(ids) = &ended.rest else {
+        return None;
+    };
+    let which = if ids.is_empty() {
+        String::new()
+    } else {
+        let ids: Vec<_> = ids.iter().map(ToString::to_string).collect();
+        format!(" Its process number is {}.", ids.join(", "))
+    };
+    Some(Problem {
+        kind: ProblemKind::Other,
+        message: format!(
+            "Something that the agent started is still running, and openform could not end it.{which} End it in your system's task manager."
+        ),
+    })
+}
+
+/// Says both in one message.
+fn joined(mut problem: Problem, more: Option<Problem>) -> Problem {
+    if let Some(more) = more {
+        problem.message = format!("{} {}", problem.message, more.message);
+    }
+    problem
+}
+
+fn with_problem(mut body: Body, problem: Option<Problem>) -> Body {
+    if let Body::TurnEnded(TurnEnded { problem: of, .. }) = &mut body
+        && problem.is_some()
+    {
+        *of = problem;
+    }
+    body
+}
+
+fn refuse(call: Call) {
+    let _ = match call {
+        Call::Prompt { done, .. } => done.send(Err(closed())).is_ok(),
+        Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
+        // It has stopped for certain.
+        Call::Stop { done } => done.send(Ok(())).is_ok(),
+        Call::Close => true,
+    };
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use openform_processes::Environment;
+
+    struct Nothing;
+    impl Record for Nothing {
+        fn add(&self, _: Vec<Draft>) -> Result<(), CommandError> {
+            Ok(())
+        }
+        fn text(
+            &self,
+            _: Source,
+            _: &Context,
+            _: PreviewOf,
+            _: &str,
+            _: &str,
+        ) -> Result<(), CommandError> {
+            Ok(())
+        }
+    }
+
+    impl openform_gate::History for Nothing {
+        fn save(&self, _: &Context, _: Vec<Body>) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_prompt_that_waits_is_not_sent_after_a_stop() {
+        let provider = Provider::OpenCode;
+        let program = provider.program("x".into(), vec![], "x".into(), Environment::default());
+        let start = Start {
+            provider,
+            gate: Arc::new(Gate::new(Arc::new(Nothing))),
+            launcher: Launcher {
+                supervisor: "x".into(),
+                notes: "x".into(),
+            },
+            program,
+            open: Open::default(),
+            context: Context::default(),
+            source: Source::Test,
+            record: Arc::new(Nothing),
+            limits: Limits::default(),
+        };
+        let (calls, input) = sync_channel(1);
+        let mut worker = Worker::new(start, calls, input, channel().0);
+        worker.state = State::Opening(Instant::now() + Duration::from_secs(60));
+        let (done, prompted) = channel();
+        worker.serve(Call::Prompt {
+            text: "Do it.".into(),
+            asked_by: Asker::User,
+            done,
+        });
+        let (done, stopped) = channel();
+        worker.serve(Call::Stop { done });
+        assert!(stopped.try_recv().unwrap().is_ok());
+        let why = prompted.try_recv().unwrap().unwrap_err();
+        assert!(why.message.contains("not sent"), "{why:?}");
+        assert!(worker.waiting.is_empty());
+    }
+
+    #[test]
+    fn long_lines_wait_for_each_other() {
+        let used = Arc::new(AtomicU64::new(0));
+        let line = vec![0; usize::try_from(LINE_LIMIT).unwrap() / 2 + 1];
+        let first = Room::wait(&used, &line);
+        let (tell, told) = channel();
+        let second = thread::spawn(move || {
+            let _room = Room::wait(&used, &line);
+            tell.send(()).unwrap();
+        });
+        assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(first);
+        told.recv_timeout(Duration::from_secs(10)).unwrap();
+        second.join().unwrap();
+    }
+
+    #[test]
+    fn what_still_runs_is_told_next_to_the_reason() {
+        let left = still_runs(&Ended {
+            code: None,
+            rest: Rest::Left(vec![7]),
+        });
+        let problem = Problem {
+            kind: ProblemKind::Protocol,
+            message: "It broke.".into(),
+        };
+        let both = joined(problem.clone(), left);
+        assert!(both.message.starts_with("It broke. "));
+        assert!(both.message.contains("process number is 7"));
+        assert_eq!(joined(problem.clone(), None), problem);
+    }
+}

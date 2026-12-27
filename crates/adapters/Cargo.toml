@@ -1,0 +1,28 @@
+[package]
+name = "openform-adapters"
+description = "Connects openform to AI agent programs: Codex, and those that speak ACP."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = { version = "1", default-features = false, features = ["std"] }
+openform-contracts.workspace = true
+openform-gate = { path = "../gate" }
+openform-processes.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The official ACP types, so that what is sent cannot drift from the protocol.
+agent-client-protocol-schema = "=1.26.1"
+jsonschema = { version = "0.67", default-features = false }
+openform-fake-agent = { path = "../../tests/fake-agent" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

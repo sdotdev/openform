@@ -447,7 +447,12 @@ fn a_window_that_only_reads_records_nothing_but_sees_the_other_ones_events() {
     let id = id(&desk.create(&writer));
     let (send, live) = mpsc::channel();
     reader.listen(move |batch| drop(send.send(batch)));
-    assert!(matches!(desk.open(&reader).access, Access::ReadOnly { .. }));
+    for _ in 0..2 {
+        // Opening it again is no trouble either.
+        let arm = desk.open(&reader);
+        assert!(matches!(arm.access, Access::ReadOnly { .. }));
+        assert_eq!(arm.notices, []);
+    }
     say(&writer, &id, "from the other window");
     let batch = live.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(changes(&batch.events), [brief_by(ChangedBy::User)]);
