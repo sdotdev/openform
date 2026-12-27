@@ -167,10 +167,10 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - If a tool that should ask starts without an approval, stop the agent, record it and tell the user. Where a version or a user's own settings cannot be checked, treat asking as unproven and get the informed agreement from 1.3. Never send a hidden prompt to a user's account.
 - An approval carries the exact command or raw input, folder, reason, network host, paths or changes, and any wider scope. Offer only the choices the agent offered. After Stop, nothing can be allowed.
 - Route every message by session and turn. Report a mismatch, and never apply it to another session.
-- On Windows, stopping Codex ends the whole program and reconnects the session (finding 5 of [0.2](../findings/0.2.md)). Reconnecting after a stop is allowed; sending a prompt is not.
+- Never trust a program's own word that it stopped. After Stop, check that its commands have ended and that it has gone quiet. If not, end the whole program and reconnect the session. Codex can leave a command running on any system, and OpenCode can ignore Stop while it retries after a usage limit (see [0.2](../findings/0.2.md)). Reconnecting after a stop is allowed; sending a prompt is not.
 - Cover sessions, prompts, streaming, tools, approvals, stops, resuming, account state and usage limits. Live provider checks belong to 2.1.
 
-**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems, including an action that starts without asking and a Codex stop on Windows.
+**Done when:** both adapters pass every fake agent script and every 0.2 recording on all three systems, including an action that starts without asking a Codex stop that leaves its command running, and an OpenCode stop ignored during a retry.
 
 ## 1.9 Safety and recovery screens (App shell, Sonnet)
 
