@@ -84,7 +84,7 @@ export function contactPieces(
   const count = mesh.triangles.length / 3;
   if (count > MOST) {
     throw new RangeError(
-      `The shape has ${count} triangles, and at most ${MOST} can be cut into contact pieces. Ask the CAD engine for a coarser shape.`,
+      `The shape has ${count} triangles, and at most ${MOST} can be cut into contact pieces. Save the part again with fewer triangles.`,
     );
   }
   // Refuses a shape that is open, inside out, or has lumps that overlap.

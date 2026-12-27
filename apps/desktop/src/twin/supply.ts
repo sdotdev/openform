@@ -1,9 +1,11 @@
 // What the twin needs that is not in a record: built firmware and the solids of
 // parts. The core reads both from the project folder. The browser tests stand in
 // for the core, not for this file.
-import type { CommandError, InstanceId, PartId, Project, Simulation } from "@openform/contracts";
+import type { CommandError, InstanceId, OpenedProject, PartId, Project, Simulation } from "@openform/contracts";
 import type { Closeness, Shapes } from "@openform/twin";
+import { lookUp, type Tested } from "../results/sources";
 import type { Ask } from "../session";
+import { made } from "./store";
 
 export interface Read {
   /** The solids of each part that has any. */
@@ -18,13 +20,22 @@ export interface TwinSupply {
   /** The text of each board's `.hex` file. Throws with words for the user. */
   firmware(project: Project, simulation: Simulation): Promise<Record<InstanceId, string>>;
   shapes(project: Project): Promise<Read>;
+  /** What a run is made from, as it is now. */
+  sources(project: Project, simulation: Simulation): Promise<Tested>;
 }
 
 const strange = "openform gave an answer that this screen does not understand. Restart openform.";
 const said = (error: CommandError) => new Error(`${error.message} ${error.next_step}`);
 
-export function coreSupply(ask: Ask): TwinSupply {
+export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = () => undefined): TwinSupply {
   return {
+    async sources(project, simulation) {
+      const now = opened();
+      // The panels hand a project over only once they are drawn again.
+      if (!now || made(now.project) !== made(project))
+        return { unknown: "The project was read again meanwhile. Run it again." };
+      return lookUp(ask, now, simulation);
+    },
     async firmware(project, simulation) {
       const read = simulation.boards.map(async ({ instance_id, firmware }) => {
         const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);

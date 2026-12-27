@@ -26,6 +26,9 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: 6.0.0
         version: 6.0.0
+      '@openform/cad':
+        specifier: workspace:*
+        version: link:../../packages/cad
       '@openform/contracts':
         specifier: workspace:*
         version: link:../../crates/contracts/ts

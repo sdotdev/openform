@@ -37,7 +37,7 @@ export function massOf(project: Project, part: Part): PartMass {
 }
 
 /** The same mass with where it came from. */
-function massFigure(project: Project, part: Part): Quantity {
+export function massFigure(project: Project, part: Part): Quantity {
   const { mass } = part;
   if (mass.from === "supplied") return positive(mass.mass, "kg");
   const weighed = mass.masses.filter((m) => m.made_for === madeFor(project, mass, usesDensity(m)));

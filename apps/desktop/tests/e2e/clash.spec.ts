@@ -82,6 +82,11 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await expect(applied).toContainText("The new run found no contact between the two.", { timeout: 60_000 });
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
   await expect(run(page)).not.toContainText("Arm hits Lid");
+  // The result is saved by itself, with what it tested. That is not a change that ends the run.
+  const saved = page.getByRole("region", { name: "Saved result" });
+  await expect(saved).toContainText("Result saved as version 1,");
+  await expect(saved).toContainText("It is about the project as it is now.");
+  await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
   // The 3D view goes on drawing with the project that was read again.
   await expect(view.getByRole("listitem").filter({ hasText: "Lid" })).toContainText("drawn");
   const written = (await sent(page, "change_project")) as { args: { edits: { record: unknown }[] } }[];
@@ -94,6 +99,9 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await applied.getByRole("button", { name: "Undo this change" }).click();
   await expect(applied).toHaveCount(0);
   const undone = (await sent(page, "change_project")) as typeof written;
+  await expect(saved).toContainText("version 1 of");
+  await expect(saved).toContainText("is out of date. Changed since: where Lid is. Run it again");
+  await accessible(page);
   expect(undone[1]?.args.edits).toMatchObject([{ record: { value: { place: { at_mm: [0, 60, 0] } } } }]);
   expect(problems).toEqual([]);
 });

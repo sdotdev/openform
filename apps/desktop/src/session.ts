@@ -3,10 +3,13 @@
 import type {
   Command,
   CommandError,
+  Edit,
+  NewResult,
   Notice,
   OpenedProject,
   ProjectRecord,
   RecordChange,
+  RecordRef,
   Reply,
   Revision,
 } from "@openform/contracts";
@@ -75,6 +78,9 @@ const strange: CommandError = {
 
 const revisionOf = (changes: RecordChange[], record: "brief") =>
   changes.find((change) => change.target.record === record)?.revision;
+
+const revisionIn = (opened: OpenedProject, record: RecordRef["record"], id: string | undefined) =>
+  opened.revisions.find((r) => r.target.record === record && "id" in r.target && r.target.id === id)?.revision;
 
 const withNew = (have: Notice[], more: Notice[]) => {
   const known = new Set(have.map((n) => JSON.stringify(n)));
@@ -309,22 +315,44 @@ export class Session {
    * Writes records, each on top of the revision that was read, and reads the
    * project again. Gives back why it did not happen, in words for the screen.
    */
-  async write(records: ProjectRecord[]): Promise<CommandError | undefined> {
+  write(records: ProjectRecord[]): Promise<CommandError | undefined> {
+    return this.#change((opened) =>
+      records.map((record) => {
+        const id = typeof record.value === "object" && "id" in record.value ? record.value.id : undefined;
+        const based_on = revisionIn(opened, record.record, id);
+        return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) };
+      }),
+    );
+  }
+
+  /** Takes records away, all of them or none. */
+  remove(targets: RecordRef[]): Promise<CommandError | undefined> {
+    return this.#change((opened) =>
+      targets.flatMap((target) => {
+        const based_on = revisionIn(opened, target.record, "id" in target ? target.id : undefined);
+        // One that is not there any more needs no taking away.
+        return based_on === undefined ? [] : [{ edit: "remove", target, based_on }];
+      }),
+    );
+  }
+
+  /** Saves something that was made, and reads the project again. */
+  async saveResult(result: NewResult): Promise<CommandError | undefined> {
+    return this.#send((project_id) => ({ command: "save_result", args: { project_id, result } }));
+  }
+
+  #change(edits: (opened: OpenedProject) => Edit[]) {
+    return this.#send((project_id, opened) => ({
+      command: "change_project",
+      args: { project_id, edits: edits(opened) },
+    }));
+  }
+
+  async #send(command: (project_id: string, opened: OpenedProject) => Command): Promise<CommandError | undefined> {
     const { opened, busy } = this.#state;
     const project_id = this.#projectId;
     if (!opened || !project_id || busy === CLOSING || opened.access.mode !== "read_write") return notWritable;
-    const edits = records.map((record) => {
-      const based_on = opened.revisions.find(
-        (r) =>
-          r.target.record === record.record &&
-          "id" in r.target &&
-          typeof record.value === "object" &&
-          "id" in record.value &&
-          r.target.id === record.value.id,
-      )?.revision;
-      return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) } as const;
-    });
-    const reply = await this.ask({ command: "change_project", args: { project_id, edits } });
+    const reply = await this.ask(command(project_id, opened));
     if (this.#projectId !== project_id) return undefined;
     if (reply.result === "failed") {
       // What was on screen is old. Read it again, so that the next try is on top of it.
@@ -332,9 +360,10 @@ export class Session {
       return reply.error;
     }
     this.#writes += 1;
-    if (reply.answer.answer === "changed") {
-      this.#set({ notices: withNew(this.#state.notices, reply.answer.value.notices) });
-    }
+    const { answer } = reply;
+    const changed =
+      answer.answer === "changed" ? answer.value : answer.answer === "saved" ? answer.value.changed : undefined;
+    if (changed) this.#set({ notices: withNew(this.#state.notices, changed.notices) });
     await this.reload();
     return undefined;
   }

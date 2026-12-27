@@ -35,6 +35,8 @@ It is written for every source, also when only `format` is in it. It is a `Store
 | `from.unit_mm`, `from.options` | The unit, the bodies and how fine. Other choices give other shapes |
 | `from.tool` | Name and version, for `ArtifactVersion.tool` |
 | `view`: how many corners and triangles, `colours`, `mesh_mm` | How to read `view.bin`, and how far it is from the true surface |
+| `box_mm` | The box around it, `min` and `max`, along the axes of the file. The size on screen, and where the next part can stand |
+| `contact` | `past_mm` and `mesh_mm`, or `why_none`, as in `part.solids.json`. The parts list can say that contact is not to be trusted without reading megabytes of solids |
 | `geometry` | A copy of what goes in the part's record, for `weighParts` |
 | `notes` | Sentences the user has to see |
 
@@ -43,6 +45,20 @@ A name that ends in `.solids.json` is how the core finds the contact pieces, so 
 `view.bin` is little-endian: the positions as 32-bit floats, the normals the same if there are any, then the triangles as 32-bit whole numbers. Nothing in it needs a parser, so it can go to the graphics card as it is.
 
 Everything is in mm, in the space of the source file. For an assembly that is the assembly's space.
+
+## Where they are
+
+The app puts them in one folder for each part, under `cad/`, because the core keeps the folders of the records for itself:
+
+```text
+cad/Lid/lid.step
+cad/Lid/source.json
+cad/Lid/made/view.bin
+cad/Lid/made/part.solids.json
+cad/Lid/made/shape.json
+```
+
+A reader finds a file by the last part of its name among the results about the part, never by the folder. When a part is removed, the core leaves its files in the folder, and the app says so.
 
 ## Why two sets of triangles
 

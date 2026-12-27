@@ -2,7 +2,7 @@
 // built from the contracts' samples. The real core is checked by `pnpm smoke`.
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
-import type { Notice, OpenedProject, ReadOnlyReason } from "../../../../crates/contracts/ts/generated";
+import type { Notice, OpenedProject, ReadOnlyReason, SourceRef } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
 
@@ -19,6 +19,8 @@ export interface Core {
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
+  /** Opens a project with nothing made in it yet. */
+  empty?: boolean;
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -43,6 +45,18 @@ export async function fakeCore(page: Page, core: Core = {}) {
     notices: [],
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
+  if (core.empty) {
+    opened.project = {
+      ...opened.project,
+      parts: [],
+      materials: [],
+      instances: [],
+      joints: [],
+      wires: [],
+      friction: [],
+    };
+    opened.project = { ...opened.project, tasks: [], simulations: [], artifacts: [] };
+  }
   const events = core.events ? sampleEvents.map((e) => ({ ...e, project_id: opened.project.manifest.id })) : undefined;
   await page.addInitScript(
     ({ opened, events, live, diskFull }) => {
@@ -62,6 +76,19 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const contents = new Map<string, { as: string; content: string }>();
+      const contentOf = (at: { artifact_id: string; version: number }, is: (path: string) => boolean) => {
+        const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
+        return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
+      };
+      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "wires" | "artifacts"> = {
+        material: "materials",
+        part: "parts",
+        instance: "instances",
+        joint: "joints",
+        wire: "wires",
+        artifact: "artifacts",
+      };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
@@ -93,10 +120,28 @@ export async function fakeCore(page: Page, core: Core = {}) {
             answer: "project",
             value: {
               ...structuredClone(opened),
-              revisions: [{ target: { record: "brief" }, revision: `r${revision}` }],
+              revisions: [
+                { target: { record: "brief" }, revision: `r${revision}` },
+                ...Object.entries(lists).flatMap(([record, list]) =>
+                  opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
+                ),
+              ],
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
             },
           });
+        const revisionNow = (source: SourceRef) => {
+          if (source.from === "file") return undefined;
+          if (source.from === "artifact")
+            return opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files[0]?.sha256;
+          const { target, fields } = source;
+          if (!("id" in target)) return target.record;
+          if (!fields.length) return `${target.record}-${target.id}`;
+          const list = lists[target.record];
+          // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+          const now = (list ? (opened.project[list] as any[]) : []).find((r) => r.id === target.id);
+          return JSON.stringify(fields.map((field) => now?.[field]));
+        };
+        const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
         switch (request.command) {
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
@@ -104,6 +149,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "open_project":
             return project();
           case "change_project": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
+            const no = window as any;
+            const removes = request.args.edits.some((e: { edit: string }) => e.edit === "remove");
+            if (removes ? no.refuseRemove : no.refuseChange)
+              return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
             if (diskFull)
               return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
             if (fake.locked)
@@ -113,6 +163,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 next_step: "Close it there.",
               });
             const [edit] = request.args.edits;
+            for (const { edit: kind, target } of request.args.edits) {
+              if (kind !== "remove") continue;
+              const list = lists[target.record];
+              if (list)
+                opened.project[list] = (opened.project[list] as { id: string }[]).filter(
+                  (r) => r.id !== target.id,
+                ) as never;
+            }
+            if (edit?.edit === "remove") return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);
@@ -131,12 +190,6 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
-            const lists: Record<string, "materials" | "parts" | "instances" | "joints"> = {
-              material: "materials",
-              part: "parts",
-              instance: "instances",
-              joint: "joints",
-            };
             if (lists[edit.record.record]) {
               for (const { record } of request.args.edits) {
                 // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
@@ -174,6 +227,58 @@ export async function fakeCore(page: Page, core: Core = {}) {
               },
             });
           }
+          case "look_up_sources":
+            return done({
+              answer: "sources",
+              value: request.args.sources.map((source: SourceRef) => ({ source, revision: revisionNow(source) })),
+            });
+          case "save_result": {
+            const { files, id, name, kind, about, tool, sources } = request.args.result;
+            // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants a save to fail.
+            const refuse = (window as any).refuseResult;
+            if (refuse && name.includes(refuse))
+              return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
+            const stored = [];
+            for (const { path, content } of files) {
+              const bytes =
+                content.as === "text"
+                  ? new TextEncoder().encode(content.content)
+                  : Uint8Array.from(atob(content.content), (c) => c.charCodeAt(0));
+              const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+              const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+              contents.set(sha256, content);
+              stored.push({ path, bytes: bytes.length, sha256 });
+            }
+            let artifact = opened.project.artifacts.find((a) => a.id === id);
+            if (!artifact) {
+              artifact = { id, name, kind, about, versions: [] };
+              opened.project.artifacts.push(artifact);
+            }
+            const version = artifact.versions.length + 1;
+            artifact.versions.push({
+              version,
+              made_at: "2026-12-27T12:00:00Z",
+              made_by: { by: "user" },
+              tool,
+              sources,
+              files: stored,
+            } as never);
+            return done({
+              answer: "saved",
+              value: { result: { artifact_id: id, version }, changed: { changes: [], outside: [], notices: [] } },
+            });
+          }
+          case "list_out_of_date":
+            return done({
+              answer: "out_of_date",
+              value: opened.project.artifacts.flatMap((a) => {
+                const because = (a.versions.at(-1)?.sources ?? []).flatMap(({ source, revision }) => {
+                  if (source.from === "file") return [];
+                  return revisionNow(source) === revision ? [] : [{ cause: "changed", source }];
+                });
+                return because.length ? [{ artifact_id: a.id, because }] : [];
+              }),
+            });
           case "start_session":
           case "resume_session":
           case "prompt":
@@ -195,6 +300,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           case "read_result":
           case "read_shapes": {
+            // What the page saved itself comes first.
+            if (request.command === "read_result") {
+              const { result, path } = request.args;
+              const content = contentOf(result, (p) => p === path);
+              // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants a file to be damaged.
+              const damage = (window as any).damage;
+              if (content && damage && path.endsWith(damage))
+                return done({ answer: "file", value: { as: "base64", content: "AAAA" } });
+              if (content) return done({ answer: "file", value: content });
+            }
             // biome-ignore lint/suspicious/noExplicitAny: set by the test that gives firmware or shapes.
             const given = (window as any).openformSupply;
             if (request.command === "read_shapes") {
@@ -210,6 +325,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
                         ...(!given?.rough?.includes(part_id) && { past_mm: 0.02, mesh_mm: 0.02 }),
                       },
               }));
+              for (const { id, about, versions } of opened.project.artifacts) {
+                const result = { artifact_id: id, version: versions.length };
+                const saved = contentOf(result, (p) => p.endsWith(".solids.json"));
+                if (!saved || about?.record !== "part") continue;
+                const { why_none, ...solids } = JSON.parse(saved.content);
+                const shape = why_none ? { read: "failed", why: why_none } : { read: "done", result, ...solids };
+                shapes.push({ part_id: about.id, shape });
+              }
               return done({ answer: "shapes", value: shapes });
             }
             if (given?.broken || !given?.hex)
