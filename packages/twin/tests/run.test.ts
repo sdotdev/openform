@@ -231,6 +231,18 @@ describe("behind messages", () => {
     expect(worker.frame().frame.seconds).toBe(0);
   });
 
+  it("looks for a fix, and answers the one who asked, also when it cannot", async () => {
+    const worker = pretend(0.1);
+    const shapes = { arm: b.box(120, 12, 16, [60, 0, 0]), lid: b.box(100, 4, 70, [0, 20, 0]) };
+    const { simulation } = b.exampleSetup();
+    await worker.say({ say: "open", setup: b.exampleSetup({ shapes, simulation: { ...simulation, seconds: 0.7 } }) });
+    await worker.say({ say: "fix", pieces: ["arm", "lid"], today: "2026-12-27", answer: 4 });
+    expect(worker.sent.at(-1)).toMatchObject({ say: "fixes", answer: 4, fixes: { fixes: [{ works: true }, {}] } });
+    // @ts-expect-error The question is broken on purpose.
+    await worker.say({ say: "fix", today: "2026-12-27", answer: 5 });
+    expect(worker.sent.at(-1)).toMatchObject({ say: "failed", answer: 5 });
+  });
+
   it("stops at the end of a saved run, and goes on past it when it is live", async () => {
     const ends = await open(0.1);
     await ends.say({ say: "run", speed: 10, until: "its_end" });
@@ -310,6 +322,9 @@ it("the page's side settles every save, also when the worker dies", async () => 
   const client = new TwinClient(worker, { frame: () => {}, failed: (text) => told.push(text) });
   const { simulation } = b.exampleSetup();
   const [one, two, three] = [client.save("a", "a"), client.save("b", "b"), client.save("c", "c")];
+  const fixes = client.findFixes(["a", "b"], "2026-12-27");
+  worker.onmessage?.({ data: { say: "fixes", fixes: { fixes: [], none: "None." }, answer: 4 } });
+  await expect(fixes).resolves.toEqual({ fixes: [], none: "None." });
   worker.onmessage?.({ data: { say: "saved", simulation, answer: 1 } });
   worker.onmessage?.({ data: { say: "failed", message: "No.", answer: 2 } });
   worker.onerror?.({ message: "out of memory" });

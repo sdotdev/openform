@@ -1,0 +1,188 @@
+// What the twin says of a clash, and the changes that it offers against it.
+import type { Project } from "@openform/contracts";
+import { beforeAll, describe, expect, it } from "vitest";
+import { clashes } from "../src/clash.ts";
+import { type Fixes, findFixes, withRecords } from "../src/fixes.ts";
+import { loadContact, type Setup, type Shapes, Twin } from "../src/index.ts";
+import * as b from "./build.ts";
+
+beforeAll(loadContact);
+
+const DAY = "2026-12-27";
+const exact = (shapes: Shapes) => Object.fromEntries(Object.keys(shapes).map((id) => [id, { past_mm: 0, mesh_mm: 0 }]));
+const run = (setup: Setup) => {
+  const twin = new Twin(setup);
+  twin.runTo(setup.simulation.seconds);
+  return clashes(setup.project, twin.frame());
+};
+const works = ({ fixes }: Fixes) => fixes.filter((f) => f.works);
+
+/** The arm turns about x 0, y 34, and its near end is 40 mm from there. The lid lies above it. */
+const ARM = { arm: b.box(120, 12, 16, [60, 0, 0]), base: b.box(40, 20, 40) };
+const desk = (lid: Shapes[string], more: Partial<Setup> = {}) => {
+  const shapes = { ...ARM, lid };
+  return b.exampleSetup({ shapes, closeness: exact(shapes), ...more });
+};
+
+describe("the desk arm and its lid", () => {
+  const setup = () => desk(b.box(100, 4, 70, [0, 20, 0]));
+  // The lid's underside is at y 78 and its far edge at x 50. The arm's upper side is 6 mm above its middle.
+  // It meets the edge when 50 sin(a) + 6 = 44 cos(a), as seen from the axis.
+  const meets = (Math.atan2(44, 50) - Math.asin(6 / Math.hypot(44, 50))) * (180 / Math.PI);
+
+  it("says what hits what, when, where and how far", () => {
+    const [clash, ...others] = run(setup());
+    expect(others).toEqual([]);
+    expect(clash?.joint?.joint_id).toBe("shoulder-turn");
+    expect(Math.abs((clash?.joint?.position ?? 0) - meets)).toBeLessThan(0.1);
+    expect(clash?.text).toMatch(/^Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\.$/);
+    expect(clash?.at_mm[0]).toBeCloseTo(50, 0);
+    expect(clash?.at_mm[1]).toBeCloseTo(78, 0);
+    expect(clash?.more).toMatch(/^They meet at x .*, y .*, z .* mm\. They go at least .* mm into each other\./);
+    expect(clash).not.toHaveProperty("unsure");
+  });
+
+  it("offers a move that a new run finds clean, and says what nobody checked", () => {
+    const before = setup();
+    const kept = JSON.stringify(before);
+    const [fix, ...more] = works(findFixes(before, ["arm", "lid"], DAY));
+    // Looking for a fix changes nothing.
+    expect(JSON.stringify(before)).toBe(kept);
+    expect(more).toEqual([]);
+    // Sideways is the shortest: half of 70 mm and half of 16, and 1 mm of room.
+    expect(fix).toMatchObject({
+      kind: "move_piece",
+      text: "Move Lid by 44 mm, to more z.",
+      changes: [{ what: "Place of Lid", before: "x 0, y 60, z 0 mm", after: "x 0, y 60, z 44 mm" }],
+      tried: { clashes: [], new_problems: [], contact_unsure: expect.not.arrayContaining(["arm", "lid"]) },
+    });
+    expect(fix?.look_at.join()).toContain("does not check whether it still fits there");
+    const after = { ...before, project: withRecords(before.project, fix?.records ?? []) };
+    expect(run(after)).toEqual([]);
+    // No further than it has to: 1.5 mm less and they are closer than the room, 2 mm less and they touch.
+    const less = structuredClone(after);
+    const lid = less.project.instances.find((i) => i.id === "lid");
+    if (lid?.place.state === "known") lid.place.at_mm[2] -= 2;
+    expect(run(less)).toHaveLength(1);
+  });
+
+  it("does not call a stop a fix while the sketch pushes the servo against it", () => {
+    const stop = findFixes(setup(), ["lid", "arm"], DAY).fixes.find((f) => f.kind === "stop_joint");
+    expect(stop?.works).toBe(false);
+    expect(stop?.why_not).toContain("Shoulder is at its stop");
+    expect(stop?.tried.clashes).toEqual([]);
+    const [change] = stop?.changes ?? [];
+    expect(change?.before).toBe("135 degrees");
+    const at = Number.parseFloat(change?.after ?? "");
+    // 1 mm of room at 66 mm from the axis is about 0.9 degrees.
+    expect(at).toBeGreaterThan(meets - 2);
+    expect(at).toBeLessThan(meets - 0.8);
+    expect(stop?.look_at[0]).toContain(`change the sketch so that Shoulder servo goes no further than ${at} degrees`);
+    expect(stop?.records).toMatchObject([
+      { record: "joint", value: { moves: { highest: { evidence: { supplied_by: "openform", date: DAY } } } } },
+    ]);
+  });
+
+  it("is judged the same where the lid blocks the arm, though the servo stalls there too", () => {
+    const first = setup();
+    const blocks = { ...first, simulation: { ...first.simulation, contact: "blocks" as const } };
+    const { fixes } = findFixes(blocks, ["arm", "lid"], DAY);
+    expect(fixes.map((f) => [f.text, f.works])).toEqual([
+      ["Move Lid by 44 mm, to more z.", true],
+      [expect.stringMatching(/^Stop Shoulder at 3\d(\.5)? degrees\.$/), false],
+    ]);
+  });
+
+  it("leaves more room for a shape that is less exact, and says when it is too rough to trust", () => {
+    const first = setup();
+    const lid = { past_mm: 0, mesh_mm: 0.6 };
+    const { fixes } = findFixes({ ...first, closeness: { ...first.closeness, lid } }, ["arm", "lid"], DAY);
+    expect(fixes[0]?.text).toBe("Move Lid by 45 mm, to more z.");
+    expect(fixes[0]?.look_at.join()).toContain("This may be wrong, because the shape that openform uses for Lid");
+  });
+});
+
+describe("a fix", () => {
+  const slides = (id: string, parent: string, child: string) =>
+    b.turns(id, parent, child, [0, 0, 0], {
+      moves: {
+        motion: "slides",
+        axis: [1, 0, 0],
+        lowest: b.is(0, "mm"),
+        highest: b.is(100, "mm"),
+        friction: b.nobodyKnows,
+        to_start: b.nobodyKnows,
+      },
+    });
+  const fixed = (parent: string, child: string) =>
+    b.turns(`${child}-on-${parent}`, parent, child, [0, 0, 0], { moves: { motion: "fixed" } });
+  /** A box slides 50 mm along x, into a wall that is 4 mm thick and 20 mm high. */
+  const rail = (more: Partial<b.Plan> = {}) => {
+    const shapes = { box: b.box(10, 10, 10), wall: b.box(4, 20, 60), ...more.shapes };
+    return b.plan({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [40, 0, 0] },
+      held: ["base"],
+      joints: [slides("rail", "base", "box"), fixed("base", "wall")],
+      closeness: exact(shapes),
+      run: {
+        seconds: 1,
+        inputs: [{ at_seconds: 0.5, input: { input: "move_joint", joint: { joint_id: "rail", position: 50 } } }],
+      },
+      ...more,
+      shapes,
+    });
+  };
+
+  it("goes the shortest way that has room for the whole run, not only for the clash", () => {
+    // Up and down take 16 mm. To more x it takes 18 (the box ends at 55, and the wall begins at 38), and to less x more.
+    const { fixes } = findFixes(rail(), ["box", "wall"], DAY);
+    expect(fixes.map((f) => f.text)).toEqual(["Move wall by 16 mm, to more y.", "Stop rail at 32 mm."]);
+    // No motor pushes against this stop, so it is a fix too.
+    expect(fixes.every((f) => f.works)).toBe(true);
+  });
+
+  it("is not one that makes another clash", () => {
+    // Above the wall is a part that the box does not touch, and the wall would.
+    const shapes = { post: b.box(4, 4, 60) };
+    const crowded = rail({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall"), post: b.plain("post") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [40, 0, 0], post: [40, 26, 0] },
+      joints: [slides("rail", "base", "box"), fixed("base", "wall"), slides("other", "base", "post")],
+      shapes,
+    });
+    expect(works(findFixes(crowded, ["box", "wall"], DAY))[0]?.text).toBe("Move wall by 16 mm, to less y.");
+  });
+
+  it("takes along what hangs on the piece, and the line that it turns about", () => {
+    const setup = rail({
+      pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall"), flap: b.plain("flap") },
+      at: { base: [0, 0, 0], box: [0, 0, 0], wall: [40, 0, 0], flap: [40, 10, 0] },
+      joints: [slides("rail", "base", "box"), fixed("base", "wall"), b.turns("hinge", "wall", "flap", [40, 10, 0])],
+    });
+    const [fix] = works(findFixes(setup, ["box", "wall"], DAY));
+    const after: Project = withRecords(setup.project, fix?.records ?? []);
+    expect(after.instances.find((i) => i.id === "flap")?.place).toMatchObject({ at_mm: [40, 26, 0] });
+    expect(after.joints.find((j) => j.id === "hinge")?.moves).toMatchObject({ about_mm: [40, 26, 0] });
+    expect(after.instances.find((i) => i.id === "box")).toEqual(setup.project.instances.find((i) => i.id === "box"));
+    expect(fix?.changes.map((c) => c.what)).toEqual(["Place of wall", "Place of flap"]);
+  });
+
+  it("never moves what is held or what a joint moves, and says when there is none", () => {
+    // The box begins inside the wall, so there is nowhere to stop it before that either.
+    const setup = rail({
+      at: { base: [0, 0, 0], box: [36, 0, 0], wall: [40, 0, 0] },
+      held: ["base", "wall"],
+      joints: [slides("rail", "base", "box")],
+    });
+    const { fixes, none } = findFixes(setup, ["box", "wall"], DAY);
+    expect(fixes).toEqual([]);
+    expect(none).toContain("found no change that fixes this by itself");
+  });
+
+  it("is not looked for where nothing touches", () => {
+    const { fixes, none } = findFixes(rail(), ["base", "box"], DAY);
+    expect(fixes).toEqual([]);
+    expect(none).toBe("base and box do not touch in this run, so there is nothing to fix.");
+  });
+});
