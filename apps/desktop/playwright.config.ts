@@ -9,5 +9,9 @@ export default defineConfig({
   timeout: 40_000,
   reporter: "list",
   use: { baseURL: `http://localhost:${port}`, viewport: { width: 1280, height: 800 } },
-  webServer: { command: `npx vite preview --strictPort --port ${port}`, port, reuseExistingServer: false },
+  webServer: {
+    command: `npx vite preview --outDir dist-e2e --strictPort --port ${port}`,
+    port,
+    reuseExistingServer: false,
+  },
 });

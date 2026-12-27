@@ -317,7 +317,9 @@ next_step: string,
 conflicts?: Array<Conflict>, };
 
 /**
- * One request from the screen. A retry carries the same id and runs once.
+ * One request from the screen. A retry carries the same id and runs once. It
+ * starts with the time, as `new` makes it here and `newCommandId` does in
+ * TypeScript. The history relies on that after a repair.
  */
 export type CommandId = string;
 

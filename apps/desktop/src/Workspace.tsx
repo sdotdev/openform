@@ -7,6 +7,8 @@ import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import type { Ask, Session, SessionState } from "./session";
+import { TwinContext, type TwinHolder } from "./twin/context";
+import { supply } from "./twin/supply";
 import { noticeText, readOnlyText } from "./words";
 
 // Panels are not closed, so a tab has no button inside it.
@@ -31,6 +33,9 @@ export function Workspace({
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
   const dock = useRef<DockviewApi>(undefined);
+  const twin = useRef<TwinHolder>({}).current;
+  // Closing the project takes this screen away, which ends its twin and the worker.
+  useEffect(() => () => twin.dispose?.(), [twin]);
   // A refused close must show why, though the Brief may be behind another tab.
   const seen = useRef(state.refused);
   useEffect(() => {
@@ -107,20 +112,22 @@ export function Workspace({
         {/* In a very small window the page scrolls, rather than the panels vanishing. */}
         <div className="isolate min-h-48 flex-1">
           {crew.known ? (
-            <CrewContext.Provider value={crew.feed}>
-              <DockviewReact
-                theme={{ name: "openform", className: "dockview-theme-openform" }}
-                components={components}
-                defaultTabComponent={Tab}
-                disableFloatingGroups
-                onReady={({ api }) => {
-                  restore(api, crew.feed !== undefined);
-                  remember(api);
-                  dock.current = api;
-                  onReady(api);
-                }}
-              />
-            </CrewContext.Provider>
+            <TwinContext.Provider value={twin}>
+              <CrewContext.Provider value={crew.feed}>
+                <DockviewReact
+                  theme={{ name: "openform", className: "dockview-theme-openform" }}
+                  components={components}
+                  defaultTabComponent={Tab}
+                  disableFloatingGroups
+                  onReady={({ api }) => {
+                    restore(api, { agents: crew.feed !== undefined, run: supply.runs });
+                    remember(api);
+                    dock.current = api;
+                    onReady(api);
+                  }}
+                />
+              </CrewContext.Provider>
+            </TwinContext.Provider>
           ) : (
             <p className="p-3 text-muted-foreground">Opening the panels…</p>
           )}

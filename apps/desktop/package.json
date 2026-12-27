@@ -9,7 +9,7 @@
     "build": "vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run src",
-    "test:browser": "vite build && playwright test --trace off",
+    "test:browser": "vite build --mode e2e --outDir dist-e2e && playwright test --trace off",
     "smoke": "node smoke.mjs"
   },
   "dependencies": {
@@ -17,12 +17,14 @@
     "@fontsource-variable/geist-mono": "6.0.0",
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
+    "@openform/twin": "workspace:*",
     "@openform/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
     "dockview-react": "8.11.1",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -32,6 +34,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-react": "6.4.0",
     "tailwindcss": "4.3.5",
     "vite": "8.4.6"

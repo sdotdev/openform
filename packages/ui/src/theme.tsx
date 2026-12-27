@@ -36,18 +36,19 @@ function getSystemTheme(): ResolvedTheme {
   return "light";
 }
 
+/**
+ * Colours change at once, not one after another. A class and not a style
+ * element, which the app's content policy refuses.
+ */
 function disableTransitionsTemporarily() {
-  const style = document.createElement("style");
-  style.appendChild(
-    document.createTextNode("*,*::before,*::after{-webkit-transition:none!important;transition:none!important}"),
-  );
-  document.head.appendChild(style);
+  const root = document.documentElement;
+  root.classList.add("no-transitions");
 
   return () => {
     window.getComputedStyle(document.body);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        style.remove();
+        root.classList.remove("no-transitions");
       });
     });
   };

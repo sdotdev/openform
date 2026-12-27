@@ -1,0 +1,27 @@
+import type { Reading } from "@openform/twin";
+
+/** One line on what a part is doing. */
+export function readingText(reading: Reading): string {
+  switch (reading.kind) {
+    case "switch":
+      return reading.closed ? "Pressed" : "Not pressed";
+    case "light":
+      return reading.lit === "yes" ? "Lit" : reading.lit === "no" ? "Off" : "Not known whether it is lit";
+    case "resistor":
+      return reading.amps === undefined ? "Current not known" : `${(reading.amps * 1000).toFixed(1)} mA`;
+    case "dial":
+      return `Turned ${Math.round(reading.share * 100)}%`;
+    case "servo":
+      return `At ${reading.position.toFixed(1)}°${reading.signal === "present" ? "" : `, signal ${reading.signal}`}`;
+    case "motor":
+      return `At ${reading.position.toFixed(1)}`;
+    case "driver":
+      return reading.output === "unknown" ? "Output not known" : `Output ${reading.output}`;
+    case "characters":
+      return reading.on ? reading.rows.join(" / ") : "Screen off";
+    case "pixels":
+      return reading.on ? `Screen on, ${reading.width} × ${reading.height}` : "Screen off";
+    default:
+      return "openform cannot show this reading yet";
+  }
+}
