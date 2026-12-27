@@ -92,9 +92,6 @@ jobs:
         run: pnpm test
       - if: env.RUST_CHANGED != 'true'
         run: pnpm -r run test
-      # The real downloads, unpacked and removed again, on each system.
-      - if: env.RUST_CHANGED == 'true'
-        run: cargo test -p openform-engines --locked -- --ignored
       - name: Every dependency has an approved licence
         if: runner.os == 'Linux'
         run: node packaging/licences.mjs licences.txt

@@ -4,10 +4,11 @@
 //! happen in `<root>/.work`, on the same disk, so the final move is one step.
 
 use std::fs::{self, File, TryLockError};
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,10 @@ use crate::{Engine, Error, Progress, download};
 
 const MARK: &str = "openform-engine.json";
 const WORK: &str = ".work";
+
+/// Windows refuses to move or delete a folder while anything holds a file in it
+/// open, as a virus scanner does right after a program is written.
+const HELD: Duration = Duration::from_secs(5);
 
 /// What the person is asked before anything is fetched.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,7 +138,7 @@ impl Engines {
             clear(&target)?;
             let parent = self.root.join(&engine.id);
             fs::create_dir_all(&parent).map_err(|e| Error::disk(&parent, e))?;
-            fs::rename(&staging, &target).map_err(|e| Error::disk(&target, e))
+            patiently(HELD, || fs::rename(&staging, &target)).map_err(|e| Error::disk(&target, e))
         });
         if let Err(failed) = placed {
             clear(&staging)?;
@@ -180,7 +185,7 @@ impl Engines {
             // leaves something that still looks installed.
             let away = work.join(format!("{}-old", engine.id));
             clear(&away)?;
-            fs::rename(&folder, &away).map_err(|e| Error::disk(&folder, e))?;
+            patiently(HELD, || fs::rename(&folder, &away)).map_err(|e| Error::disk(&folder, e))?;
             clear(&away)?;
         }
         clear(&work.join(format!("{}-new", engine.id)))?;
@@ -266,17 +271,33 @@ fn read(folder: &Path) -> Option<Installed> {
 }
 
 fn clear(folder: &Path) -> Result<(), Error> {
-    match fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::disk(folder, e)),
+    match patiently(HELD, || fs::remove_dir_all(folder)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::disk(folder, e)),
         _ => Ok(()),
     }
+}
+
+/// Tries again for a while when something else is holding the files.
+fn patiently(limit: Duration, mut act: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    let began = Instant::now();
+    loop {
+        match act() {
+            Err(e) if held(&e) && began.elapsed() < limit => thread::sleep(limit / 50),
+            done => return done,
+        }
+    }
+}
+
+fn held(e: &io::Error) -> bool {
+    // 32 is Windows' "another process is using the file".
+    e.kind() == io::ErrorKind::PermissionDenied || (cfg!(windows) && e.raw_os_error() == Some(32))
 }
 
 /// The folders directly inside one. A missing folder has none.
 fn folders(of: &Path) -> Result<Vec<PathBuf>, Error> {
     let entries = match fs::read_dir(of) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(Error::disk(of, e)),
     };
     let mut found = Vec::new();
@@ -293,7 +314,7 @@ fn folders(of: &Path) -> Result<Vec<PathBuf>, Error> {
 fn size(folder: &Path) -> Result<u64, Error> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(e) => return Err(Error::disk(folder, e)),
     };
     let mut total = 0;
@@ -307,4 +328,37 @@ fn size(folder: &Path) -> Result<u64, Error> {
         };
     }
     Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn after(refusals: u32, kind: io::ErrorKind, limit: Duration) -> (io::Result<()>, u32) {
+        let mut tries = 0;
+        let done = patiently(limit, || {
+            tries += 1;
+            if tries > refusals {
+                Ok(())
+            } else {
+                Err(kind.into())
+            }
+        });
+        (done, tries)
+    }
+
+    #[test]
+    fn a_folder_that_is_held_for_a_moment_is_tried_again() {
+        let (done, tries) = after(3, io::ErrorKind::PermissionDenied, HELD);
+        assert!(done.is_ok() && tries == 4);
+    }
+
+    #[test]
+    fn a_folder_that_stays_held_and_other_failures_are_reported() {
+        let limit = Duration::from_millis(100);
+        let (done, tries) = after(u32::MAX, io::ErrorKind::PermissionDenied, limit);
+        assert!(done.is_err() && tries > 1);
+        let (done, tries) = after(u32::MAX, io::ErrorKind::NotFound, HELD);
+        assert!(done.is_err() && tries == 1);
+    }
 }

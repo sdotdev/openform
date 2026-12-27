@@ -75,15 +75,7 @@ fn receive(
     if cancel.load(SeqCst) {
         return Err(Error::Cancelled);
     }
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_connect(Some(SILENCE))
-        .timeout_recv_response(Some(silence))
-        .build()
-        .into();
+    let agent = agent(&part.url, silence);
     let mut request = agent.get(&part.url);
     if have > 0 {
         request = request.header("Range", &format!("bytes={have}-"));
@@ -160,6 +152,22 @@ fn receive(
     file.sync_all().map_err(|e| Error::disk(partial, e))
 }
 
+/// Plain http is refused, also where a redirect leads to it: the checksum would
+/// catch a changed file, but nobody on the way should see or stop the download.
+/// Only an address on this computer, as the tests use, may be plain.
+fn agent(url: &str, silence: Duration) -> ureq::Agent {
+    let tls = TlsConfig::builder()
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .https_only(!url.starts_with("http://127.0.0.1:"))
+        .timeout_connect(Some(SILENCE))
+        .timeout_recv_response(Some(silence))
+        .build()
+        .into()
+}
+
 /// Whether the file has the pinned size and checksum.
 fn matches(part: &Part, path: &Path) -> Result<bool, Error> {
     let mut file = File::open(path).map_err(|e| Error::disk(path, e))?;
@@ -180,4 +188,22 @@ fn matches(part: &Part, path: &Path) -> Result<bool, Error> {
         .map(|b| format!("{b:02x}"))
         .collect();
     Ok(length == part.bytes && found == part.sha256)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Platform, node, ripgrep};
+
+    #[test]
+    fn every_listed_download_stays_on_https_after_a_redirect() {
+        for engine in [node(Platform::LinuxX64), ripgrep(Platform::LinuxX64)] {
+            for part in engine.parts {
+                assert!(agent(&part.url, SILENCE).config().https_only());
+            }
+        }
+        for url in ["http://example.com/a", "http://127.0.0.1.example.com/a"] {
+            assert!(agent(url, SILENCE).config().https_only(), "{url}");
+        }
+    }
 }

@@ -525,3 +525,29 @@ fn the_real_ripgrep_installs_alone_in_its_folder() {
         .collect();
     assert_eq!(bin, [if cfg!(windows) { "rg.exe" } else { "rg" }]);
 }
+
+/// As a virus scanner does: a file is held open, and nobody else may move it.
+#[cfg(windows)]
+#[test]
+fn removal_waits_for_a_file_that_is_held_for_a_moment() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let server = Server::start();
+    let engine = good(&server);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(installed.folder.join("tool/program"))
+        .unwrap();
+    let scanner = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(held);
+    });
+    engines.remove(&engine).unwrap();
+    scanner.join().unwrap();
+    assert!(engines.find(&engine).is_none());
+}
