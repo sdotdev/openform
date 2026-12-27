@@ -1,0 +1,7 @@
+{
+  "name": "openform-trial-electron",
+  "description": "The same page in Electron, for comparison only",
+  "private": true,
+  "main": "main.cjs",
+  "devDependencies": { "electron": "45.8.2" }
+}

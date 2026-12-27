@@ -1,0 +1,37 @@
+/* The values this demo needs, copied from the app shell's src/tokens.css so both look the same. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --background: #f6f6f4;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #18181b;
+  --muted: #ececea;
+  --muted-foreground: #55555e;
+  --border: #dddcd8;
+  --input: #86858b;
+  --primary: #1f1f23;
+  --primary-foreground: #fafafa;
+  --ring: #2563c9;
+  --status-ok: #1d6b3f;
+  --status-warn: #855300;
+  --status-clash: #b42318;
+}
+.dark {
+  color-scheme: dark;
+  --background: #121214;
+  --card: #1c1c20;
+  --popover: #202025;
+  --foreground: #ededf0;
+  --muted: #252529;
+  --muted-foreground: #a6a6b0;
+  --border: #2e2e34;
+  --input: #6c6c77;
+  --primary: #ededf0;
+  --primary-foreground: #17171a;
+  --ring: #7fb0f5;
+  --status-ok: #6fd39a;
+  --status-warn: #e8b45a;
+  --status-clash: #ff8a80;
+}

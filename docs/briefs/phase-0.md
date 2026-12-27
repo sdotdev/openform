@@ -8,7 +8,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 - Put findings in `docs/findings/<id>.md`: the answer in the first line, how it was measured, the exact commands and versions, what was not tested, and a recommendation.
 - Never present sample data, a replay or a simulation as a real result. A clear "no" is a good result.
 - Report numbers with the machine they came from. GitHub's machines have no real graphics card, so frame rates there do not predict a user's laptop. Say so.
-- Do not copy code from Velxio (AGPL). Record the licence of everything you add. Do not add a licence file to the repository; the owner has not confirmed one yet.
+- Do not copy code from Velxio (AGPL). Record the licence of everything you add. openform's own code is Apache-2.0.
 - Never put keys, tokens, account names or personal details in code, logs, recordings or pull requests.
 - Do not buy, publish, deploy or contact anyone.
 - Helpers: Sonnet agents may run up to three, Opus agents up to two, preferably Sonnet. Give each a narrow job and its own files. Helpers do not start helpers.
@@ -71,6 +71,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 - Build a parametric desk arm base and lid. Change one size and export STEP and STL.
 - Import a STEP file, measure it, change one size on the imported part, and export it again. If the size cannot be changed, prove why and show what can be. Compare size and volume before and after, with a stated tolerance.
 - Check an overlap with Manifold against a shape whose overlap volume is known by calculation.
+- Give the base, lid and arm real materials, including one printed part. Calculate mass, centre of gravity and inertia for the assembly, and check them against hand calculations. For the printed part, compare an estimate from walls, layers and infill with a real slicer's figure.
 - Record load time, memory and file size, and what cannot be edited after importing.
 
 **Done when:** tests prove each point and there is a clear recommendation, including the fallback.
