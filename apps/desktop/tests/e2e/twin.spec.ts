@@ -142,6 +142,12 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
+  // A problem can be picked, and its parts are lit until it is picked again.
+  const find = page.getByRole("button", { name: /^Show .*Arm.* in 3D$/ }).first();
+  await find.click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", /arm/);
+  await find.click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", "");
   // Once the run is over its worker has ended, so Reset goes back to the records,
   // where nothing has been checked for contact.
   await page.getByLabel("Speed").selectOption("4");

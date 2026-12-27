@@ -1,5 +1,6 @@
 import { Button, Label, Status } from "@openform/ui";
 import { useKept } from "../kept";
+import { useChosen } from "./chosen";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -12,6 +13,7 @@ export function Run() {
   const { store, state, project } = useTwin();
   const { simulation, frame, pace } = state;
   const [step, setStep] = useKept("run.step", 0.1);
+  const [chosen, choose] = useChosen(store);
   if (!simulation) {
     return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
   }
@@ -23,11 +25,37 @@ export function Run() {
   const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
     held_by
       ? [
-          `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+          {
+            text: `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+            pieces: held_by.by === "contact" ? held_by.with : [],
+          },
         ]
       : [],
   );
-  const touches = (frame?.touches ?? []).filter((t) => t.now).map((t) => `${t.pieces.map(piece).join(" touches ")}.`);
+  const touches = (frame?.touches ?? [])
+    .filter((t) => t.now)
+    .map((t) => ({ text: `${t.pieces.map(piece).join(" touches ")}.`, pieces: t.pieces }));
+  /** A key that lights the parts of one problem in the 3D view. */
+  const find = (ids: readonly string[]) => {
+    const drawn = [...new Set(ids)].filter((id) => {
+      const part = project.instances.find((i) => i.id === id)?.part_id;
+      return part !== undefined && state.shapes[part] !== undefined;
+    });
+    if (drawn.length === 0) return null;
+    const on = chosen.join(" ") === drawn.join(" ");
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="mt-1"
+        aria-pressed={on}
+        aria-label={`Show ${drawn.map(piece).join(" and ")} in 3D`}
+        onClick={() => choose(on ? [] : drawn)}
+      >
+        Show in 3D
+      </Button>
+    );
+  };
 
   return (
     <div className="grid content-start gap-3">
@@ -125,11 +153,13 @@ export function Run() {
                 <span className="text-muted-foreground">
                   {p.now ? "Happening now." : `Last at ${p.last_seconds.toFixed(2)} s.`}
                 </span>
+                <span className="block">{find(p.pins.map((pin) => pin.instance_id))}</span>
               </li>
             ))}
-            {[...stops, ...touches].map((text) => (
+            {[...stops, ...touches].map(({ text, pieces }) => (
               <li key={text} className="border-l-2 border-status-clash pl-3">
                 {text}
+                <span className="block">{find(pieces)}</span>
               </li>
             ))}
           </ul>

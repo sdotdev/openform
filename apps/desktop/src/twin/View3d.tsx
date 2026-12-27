@@ -1,6 +1,7 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useChosen } from "./chosen";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
@@ -94,6 +95,12 @@ export function View3d() {
     place();
     return store.onFrame(place);
   }, [view, store, project, shapes]);
+
+  const [chosen] = useChosen(store);
+  // A reset ends the run, and what was picked from it.
+  const run = state.frame !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
+  useEffect(() => view?.light(new Set(run ? chosen : [])), [view, chosen, run, shapes]);
 
   const press = (key: string) => {
     const by = KEYS[key];
