@@ -36,6 +36,7 @@ const VARIANTS = [
   { name: 'desk-arm-limited', sketch: 'desk-arm', defines: ['-DSWEEP_TOP=30'] },
   { name: 'no-servo', sketch: 'no-servo', defines: [] },
   { name: 'wrong-pin', sketch: 'wrong-pin', defines: [] },
+  { name: 'serial-lies', sketch: 'serial-lies', defines: [] },
 ];
 
 async function fetchAndUnpack(name: string, [url, sha256]: [string, string]): Promise<string> {

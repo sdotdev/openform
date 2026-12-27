@@ -59,6 +59,13 @@ describe('compiled firmware moves the 3D arm', () => {
     expect(jointDegrees(twin)).toBe(0);
   });
 
+  it('follows the pin when the serial text says something else', () => {
+    const twin = new Twin(firmware('serial-lies'));
+    twin.run(1);
+    expect(twin.uno.serialOutput).toContain('ok a45');
+    expect(Math.abs(jointDegrees(twin) - 120)).toBeLessThan(0.3);
+  });
+
   it('notices when the firmware detaches the servo', () => {
     const twin = new Twin(firmware('desk-arm'));
     command(twin, 'a20');
