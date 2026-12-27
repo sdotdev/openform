@@ -3114,6 +3114,8 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "liblzma",
+ "openform-contracts",
+ "openform-gate",
  "serde",
  "serde_json",
  "sha2 0.11.3",

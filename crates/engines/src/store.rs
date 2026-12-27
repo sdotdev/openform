@@ -10,9 +10,12 @@ use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use openform_contracts::kinds::ExactProgram;
+use openform_gate::{Permit, Wanted};
 use serde::{Deserialize, Serialize};
 
-use crate::unpack::{Room, permit, safe, unpack};
+use crate::download::Limits;
+use crate::unpack::{Room, safe, set_mode, unpack};
 use crate::{Engine, Error, Progress, download};
 
 const MARK: &str = "openform-engine.json";
@@ -21,28 +24,6 @@ const WORK: &str = ".work";
 /// Windows refuses to move or delete a folder while anything holds a file in it
 /// open, as a virus scanner does right after a program is written.
 const HELD: Duration = Duration::from_secs(5);
-
-/// What the person is asked before anything is fetched.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Offer {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub download_bytes: u64,
-    pub licence: String,
-    pub source: String,
-}
-
-impl Offer {
-    /// Call only when the person has said yes to exactly this offer.
-    pub fn approve(&self) -> Consent {
-        Consent(self.clone())
-    }
-}
-
-/// Proof of a yes. It fits one version at one size under one licence.
-#[derive(Clone, Debug)]
-pub struct Consent(Offer);
 
 /// An engine that is ready, as written in its folder.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -58,33 +39,46 @@ pub struct Installed {
 
 pub struct Engines {
     root: PathBuf,
-    silence: Option<Duration>,
+    limits: Limits,
 }
 
 impl Engines {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
-            silence: None,
+            limits: Limits::default(),
         }
     }
 
     /// How long a server may send nothing before the download gives up.
     #[must_use]
     pub fn with_silence_limit(mut self, limit: Duration) -> Self {
-        self.silence = Some(limit);
+        self.limits.silence = limit;
         self
     }
 
-    pub fn offer(engine: &Engine) -> Offer {
-        Offer {
-            id: engine.id.clone(),
-            name: engine.name.clone(),
-            version: engine.version.clone(),
-            download_bytes: engine.parts.iter().map(|p| p.bytes).sum(),
-            licence: engine.licence.clone(),
-            source: engine.source.clone(),
-        }
+    /// How long one request may carry a file before it is asked for again, from
+    /// where it stopped. It bounds how long an abandoned request can linger.
+    #[must_use]
+    pub fn with_request_limit(mut self, limit: Duration) -> Self {
+        self.limits.request = limit;
+        self
+    }
+
+    /// The question for the gate: every program with its version and checksum,
+    /// and every host. Only a yes to it lets [`Engines::install`] fetch.
+    pub fn wanted(engine: &Engine) -> Wanted {
+        let title = format!(
+            "Download {} {}: {} to fetch, {} on disk, licence {}",
+            engine.name,
+            engine.version,
+            megabytes(download_bytes(engine)),
+            megabytes(engine.installed_bytes),
+            engine.licence
+        );
+        let hosts = hosts(engine);
+        let hosts: Vec<_> = hosts.iter().map(|(h, p)| (h.as_str(), *p)).collect();
+        Wanted::install(&title, &programs(engine), &hosts)
     }
 
     /// The installed copy of exactly this version. Reads the disk only, so it
@@ -97,7 +91,7 @@ impl Engines {
     pub fn install(
         &self,
         engine: &Engine,
-        consent: &Consent,
+        permit: &Permit,
         cancel: &AtomicBool,
         mut progress: impl FnMut(Progress),
     ) -> Result<Installed, Error> {
@@ -106,26 +100,36 @@ impl Engines {
         if let Some(installed) = self.find(engine) {
             return Ok(installed);
         }
-        if consent.0 != Self::offer(engine) {
-            return Err(Error::NotApproved(engine.name.clone()));
+        // Before anything is fetched: a yes to another version covers nothing.
+        for program in programs(engine) {
+            permit
+                .program(&program)
+                .map_err(|_| Error::NotApproved(engine.name.clone()))?;
         }
         let _lock = self.lock(&engine.id)?;
         if let Some(installed) = self.find(engine) {
             return Ok(installed);
         }
         let work = self.root.join(WORK);
-        let total = consent.0.download_bytes;
+        let total = download_bytes(engine);
         let mut before = 0;
         let mut archives = Vec::new();
         for part in &engine.parts {
             safe(&part.sha256)?;
             let archive = work.join(&part.sha256);
-            download::fetch(part, &archive, cancel, self.silence, |done| {
-                progress(Progress {
-                    done: before + done,
-                    total,
-                });
-            })?;
+            download::fetch(
+                part,
+                &archive,
+                cancel,
+                &self.limits,
+                |host, port| permit.host(host, port).is_ok(),
+                |done| {
+                    progress(Progress {
+                        done: before + done,
+                        total,
+                    });
+                },
+            )?;
             before += part.bytes;
             archives.push(archive);
         }
@@ -174,21 +178,27 @@ impl Engines {
         size(&self.root.join(WORK))
     }
 
+    /// Bytes of this exact engine's files that have arrived and not been used.
+    pub fn received(&self, engine: &Engine) -> u64 {
+        let work = self.root.join(WORK);
+        engine
+            .parts
+            .iter()
+            .map(|part| {
+                let whole = work.join(&part.sha256);
+                fs::metadata(&whole)
+                    .or_else(|_| fs::metadata(work.join(format!("{}.part", part.sha256))))
+                    .map_or(0, |m| m.len())
+            })
+            .sum()
+    }
+
     /// Removes every version of an engine, and any unfinished download.
     pub fn remove(&self, engine: &Engine) -> Result<(), Error> {
         safe(&engine.id)?;
         let _lock = self.lock(&engine.id)?;
+        self.discard(&engine.id)?;
         let work = self.root.join(WORK);
-        let folder = self.root.join(&engine.id);
-        if folder.exists() {
-            // Moved away first, so that a removal that stops half way never
-            // leaves something that still looks installed.
-            let away = work.join(format!("{}-old", engine.id));
-            clear(&away)?;
-            patiently(HELD, || fs::rename(&folder, &away)).map_err(|e| Error::disk(&folder, e))?;
-            clear(&away)?;
-        }
-        clear(&work.join(format!("{}-new", engine.id)))?;
         for part in &engine.parts {
             safe(&part.sha256)?;
             for name in [part.sha256.clone(), format!("{}.part", part.sha256)] {
@@ -199,6 +209,38 @@ impl Engines {
             }
         }
         Ok(())
+    }
+
+    /// Empties the engines folder: every engine, also ones an older openform
+    /// installed, and every unfinished download. Refused while one is changing.
+    pub fn remove_all(&self) -> Result<(), Error> {
+        let mut locks = Vec::new();
+        for folder in folders(&self.root)? {
+            let Some(id) = folder.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if id != WORK {
+                locks.push(self.lock(id)?);
+                self.discard(id)?;
+            }
+        }
+        drop(locks);
+        clear(&self.root.join(WORK))
+    }
+
+    /// The installed and half unpacked folders of one engine. Call with its lock.
+    fn discard(&self, id: &str) -> Result<(), Error> {
+        let work = self.root.join(WORK);
+        let folder = self.root.join(id);
+        if folder.exists() {
+            // Moved away first, so that a removal that stops half way never
+            // leaves something that still looks installed.
+            let away = work.join(format!("{id}-old"));
+            clear(&away)?;
+            patiently(HELD, || fs::rename(&folder, &away)).map_err(|e| Error::disk(&folder, e))?;
+            clear(&away)?;
+        }
+        clear(&work.join(format!("{id}-new")))
     }
 
     /// Held while one engine changes, also against another openform process.
@@ -213,6 +255,43 @@ impl Engines {
             Err(TryLockError::Error(e)) => Err(Error::disk(&path, e)),
         }
     }
+}
+
+pub fn download_bytes(engine: &Engine) -> u64 {
+    engine.parts.iter().map(|p| p.bytes).sum()
+}
+
+/// What a yes has to name.
+pub fn programs(engine: &Engine) -> Vec<ExactProgram> {
+    engine
+        .parts
+        .iter()
+        .map(|part| ExactProgram {
+            name: part.name.clone(),
+            version: part.version.clone(),
+            sha256: part.sha256.clone(),
+        })
+        .collect()
+}
+
+/// Every host a download of this engine may reach, each once.
+pub fn hosts(engine: &Engine) -> Vec<(String, u16)> {
+    let listed = engine
+        .parts
+        .iter()
+        .filter_map(|p| download::host_of(&p.url));
+    let onward = engine.redirects.iter().filter_map(|redirect| {
+        // A bare name means https.
+        download::host_of(redirect).or_else(|| download::host_of(&format!("https://{redirect}/")))
+    });
+    let mut all: Vec<_> = listed.chain(onward).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{} MB", (bytes + 500_000) / 1_000_000)
 }
 
 fn build(
@@ -258,7 +337,7 @@ fn add(path: &Path, contents: &[u8], program: bool) -> Result<(), Error> {
     }
     let mut file = File::create_new(path).map_err(|e| Error::disk(path, e))?;
     file.write_all(contents)
-        .and_then(|()| permit(&file, program))
+        .and_then(|()| set_mode(&file, program))
         .and_then(|()| file.sync_all())
         .map_err(|e| Error::disk(path, e))
 }

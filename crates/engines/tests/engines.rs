@@ -10,7 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use openform_engines::{Engine, Engines, Error, Format, Keep, Part, Progress};
+use openform_contracts::event::Context;
+use openform_contracts::kinds::Body;
+use openform_engines::{
+    Engine, Engines, Error, Format, Keep, Part, Progress, download_bytes, hosts,
+};
+use openform_gate::{Gate, History, Permit};
 use sha2::{Digest, Sha256};
 
 /// How the server treats the next request for a path.
@@ -22,12 +27,16 @@ enum Fault {
     Silent,
     /// Answers a request to carry on with the whole file.
     ForgetsRange,
+    /// Accepts, and never says anything.
+    Mute,
 }
 
 #[derive(Default)]
 struct State {
     files: HashMap<String, Vec<u8>>,
     faults: HashMap<String, Fault>,
+    /// Paths that send whoever asks to another address.
+    moved: HashMap<String, String>,
     /// The `Range` header of each request, or an empty string.
     asked: Vec<String>,
 }
@@ -63,6 +72,14 @@ impl Server {
                             range = value.trim().to_owned();
                         }
                     }
+                    let moved = shared.lock().unwrap().moved.get(&path).cloned();
+                    if let Some(to) = moved {
+                        let head = format!(
+                            "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n"
+                        );
+                        let _ = stream.write_all(head.as_bytes());
+                        return;
+                    }
                     let (body, fault) = {
                         let mut state = shared.lock().unwrap();
                         state.asked.push(range.clone());
@@ -92,6 +109,9 @@ impl Server {
                         Some(Fault::HangUp | Fault::Silent) => &rest[..rest.len() / 2],
                         _ => rest,
                     };
+                    if fault == Some(Fault::Mute) {
+                        std::thread::sleep(Duration::from_secs(30));
+                    }
                     let _ = stream.write_all(head.as_bytes());
                     let _ = stream.write_all(send);
                     if fault == Some(Fault::Silent) {
@@ -113,6 +133,8 @@ impl Server {
 
     fn part(&self, path: &str, body: Vec<u8>, format: Format) -> Part {
         let part = Part {
+            name: "tool".into(),
+            version: "1.0".into(),
             url: format!("{}{path}", self.address),
             bytes: body.len() as u64,
             sha256: Sha256::digest(&body)
@@ -173,6 +195,8 @@ fn engine(part: Part) -> Engine {
         licence: "MIT".into(),
         source: "this test".into(),
         parts: vec![part],
+        redirects: Vec::new(),
+        installed_bytes: 400_100,
         licence_files: vec!["tool/LICENSE".into()],
         added: vec![("bin/run".into(), "hello".into(), true)],
         most_bytes: 2_000_000,
@@ -188,9 +212,24 @@ fn good(server: &Server) -> Engine {
     engine(server.part("/tool.tar.gz", body, Format::TarGz))
 }
 
+/// A history that keeps nothing.
+struct Unwritten;
+
+impl History for Unwritten {
+    fn save(&self, _: &Context, _: Vec<Body>) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The yes that pressing the button gives.
+fn pressed(engine: &Engine) -> Permit {
+    Gate::new(Arc::new(Unwritten))
+        .fetch_by_hand(&Context::default(), Engines::wanted(engine))
+        .unwrap()
+}
+
 fn install(engines: &Engines, engine: &Engine) -> Result<openform_engines::Installed, Error> {
-    let consent = Engines::offer(engine).approve();
-    engines.install(engine, &consent, &AtomicBool::new(false), |_| {})
+    engines.install(engine, &pressed(engine), &AtomicBool::new(false), |_| {})
 }
 
 #[test]
@@ -199,17 +238,17 @@ fn one_engine_goes_through_its_whole_life() {
     let engine = good(&server);
     let root = tempfile::tempdir().unwrap();
     let engines = Engines::new(root.path());
-    let offer = Engines::offer(&engine);
-    assert_eq!(offer.download_bytes, engine.parts[0].bytes);
+    let size = engine.parts[0].bytes;
+    assert_eq!(download_bytes(&engine), size);
     assert_eq!(engines.find(&engine), None);
 
     let mut seen: Vec<Progress> = Vec::new();
     let installed = engines
-        .install(&engine, &offer.approve(), &AtomicBool::new(false), |p| {
+        .install(&engine, &pressed(&engine), &AtomicBool::new(false), |p| {
             seen.push(p)
         })
         .unwrap();
-    assert_eq!(seen.last().unwrap().done, offer.download_bytes);
+    assert_eq!(seen.last().unwrap().done, size);
     assert!(seen.windows(2).all(|w| w[0].done <= w[1].done));
     assert!(installed.folder.join("tool/program").is_file());
     assert!(installed.folder.join("bin/run").is_file());
@@ -242,8 +281,8 @@ fn a_yes_to_something_else_fetches_nothing() {
     let engine = good(&server);
     let root = tempfile::tempdir().unwrap();
     let mut older = engine.clone();
-    older.licence = "another licence".into();
-    let consent = Engines::offer(&older).approve();
+    older.parts[0].version = "0.9".into();
+    let consent = pressed(&older);
     let refused =
         Engines::new(root.path()).install(&engine, &consent, &AtomicBool::new(false), |_| {});
     assert!(matches!(refused, Err(Error::NotApproved(_))));
@@ -326,7 +365,7 @@ fn a_silent_server_is_given_up_on_and_cancel_works_while_waiting() {
     server.fault("/tool.tar.gz", Fault::Silent);
     let engines = Engines::new(root.path());
     let cancel = AtomicBool::new(false);
-    let consent = Engines::offer(&engine).approve();
+    let consent = pressed(&engine);
     let started = std::time::Instant::now();
     let stopped = std::thread::scope(|scope| {
         scope.spawn(|| {
@@ -338,6 +377,84 @@ fn a_silent_server_is_given_up_on_and_cancel_works_while_waiting() {
     assert!(matches!(stopped, Err(Error::Cancelled)));
     assert!(started.elapsed() < Duration::from_secs(10));
     assert!(engines.unfinished().unwrap() > 0, "kept for the next try");
+}
+
+#[test]
+fn cancel_works_before_the_server_has_answered() {
+    let server = Server::start();
+    let engine = good(&server);
+    let root = tempfile::tempdir().unwrap();
+    server.fault("/tool.tar.gz", Fault::Mute);
+    let cancel = AtomicBool::new(false);
+    let permit = pressed(&engine);
+    let started = std::time::Instant::now();
+    let stopped = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancel.store(true, SeqCst);
+        });
+        Engines::new(root.path()).install(&engine, &permit, &cancel, |_| {})
+    });
+    assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+/// A request has a time limit, so that one nobody waits for cannot linger. A
+/// file that was still coming is asked for again, from where it stopped.
+#[test]
+fn a_request_that_runs_out_of_time_is_made_again() {
+    let server = Server::start();
+    let engine = good(&server);
+    let root = tempfile::tempdir().unwrap();
+    server.fault("/tool.tar.gz", Fault::Silent);
+    let engines = Engines::new(root.path()).with_request_limit(Duration::from_secs(1));
+    install(&engines, &engine).unwrap();
+    assert_eq!(server.asked().len(), 2);
+    assert!(server.asked()[1].starts_with("bytes="));
+}
+
+#[test]
+fn a_redirect_is_followed_only_to_a_host_the_question_named() {
+    let server = Server::start();
+    let elsewhere = Server::start();
+    let mut engine = good(&server);
+    let body = server.state.lock().unwrap().files["/tool.tar.gz"].clone();
+    elsewhere.part("/moved.tar.gz", body, Format::TarGz);
+    server.state.lock().unwrap().moved.insert(
+        "/tool.tar.gz".into(),
+        format!("{}/moved.tar.gz", elsewhere.address),
+    );
+
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let refused = install(&engines, &engine);
+    assert!(matches!(refused, Err(Error::NotApproved(_))), "{refused:?}");
+    assert!(elsewhere.asked().is_empty());
+
+    engine.redirects = vec![elsewhere.address.clone()];
+    assert_eq!(hosts(&engine).len(), 2);
+    install(&engines, &engine).unwrap();
+    assert_eq!(elsewhere.asked().len(), 1);
+}
+
+#[test]
+fn removing_everything_also_takes_what_no_list_names() {
+    let server = Server::start();
+    let engine = good(&server);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    install(&engines, &engine).unwrap();
+    let mut next = engine.clone();
+    next.id = "other".into();
+    server.fault("/tool.tar.gz", Fault::HangUp);
+    install(&engines, &next).unwrap_err();
+    assert_eq!(engines.received(&next), engines.unfinished().unwrap());
+    assert!(engines.received(&next) > 0);
+
+    engines.remove_all().unwrap();
+    assert!(engines.list().unwrap().is_empty());
+    assert_eq!(engines.unfinished().unwrap(), 0);
+    assert_eq!(engines.usage("tool").unwrap(), 0);
 }
 
 #[test]
@@ -449,7 +566,7 @@ fn a_second_install_at_the_same_time_is_told_to_wait() {
     let engine = good(&server);
     let root = tempfile::tempdir().unwrap();
     let engines = Engines::new(root.path());
-    let consent = Engines::offer(&engine).approve();
+    let consent = pressed(&engine);
     let mut checked = false;
     engines
         .install(&engine, &consent, &AtomicBool::new(false), |_| {
