@@ -48,7 +48,9 @@ pub trait Record: Send + Sync + 'static {
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// For the program to open its session, once it runs. The time that the user
-    /// takes to allow the start does not count.
+    /// takes to allow the start does not count. The first start is by far the longest:
+    /// Windows looks through a program of some hundred megabytes first, which took
+    /// Grok Build more than 50 seconds on a slow computer.
     pub start: Duration,
     /// For the program to end its turn after Stop, before it is ended.
     pub stop: Duration,
@@ -62,7 +64,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            start: Duration::from_secs(50),
+            start: Duration::from_secs(120),
             stop: Duration::from_secs(10),
             ask: Duration::from_secs(5),
             silence: Duration::from_secs(120),

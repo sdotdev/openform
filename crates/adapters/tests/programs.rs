@@ -17,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use openform_adapters::setup::{self, State};
 use openform_adapters::{Access, Limits, Provider};
@@ -727,6 +727,18 @@ fn a_key_that_is_not_accepted_is_never_ready() {
     }
 }
 
+/// How many browser programs run on Windows, where a stand-in on the `PATH` proves
+/// nothing.
+fn windows() -> usize {
+    if !cfg!(windows) {
+        return 0;
+    }
+    let all = std::process::Command::new("tasklist").output().unwrap();
+    let all = String::from_utf8_lossy(&all.stdout).to_lowercase();
+    let browsers = ["msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe"];
+    browsers.iter().map(|name| all.matches(name).count()).sum()
+}
+
 /// A stored sign-in that is none. Grok Build opens the browser when it is told to use
 /// one, and waits for it.
 #[test]
@@ -766,12 +778,14 @@ fn looking_at_a_signed_out_grok_opens_no_window() {
     let real = wanted.real.as_mut().unwrap();
     real.environment = environment;
     real.model = None;
-    let begun = Instant::now();
+    let before = windows();
+    // One that waits for a browser says nothing until openform gives up, and then it
+    // is not called signed out.
     let found = setup::look(place.desk.start(wanted), &[]);
     assert_eq!(found.state, State::SignedOut, "{found:?}");
     assert_eq!(found.account, AccountStatus::SignedOut);
-    assert!(begun.elapsed() < Duration::from_secs(20));
     assert!(!opened.exists());
+    assert!(windows() <= before);
 }
 
 /// Codex uses whatever its user is signed in with. The sign-in here is made up.
