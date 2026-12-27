@@ -7,12 +7,13 @@
 //!
 //! Handle 3 leads back to openform. When it closes, openform is gone.
 
+#[cfg(target_os = "macos")]
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 #[cfg(target_os = "macos")]
 use std::os::fd::AsFd;
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -21,14 +22,14 @@ use std::time::{Duration, Instant};
 
 use command_fds::{CommandFdExt, FdMapping};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::io::{FdFlags, fcntl_setfd};
+use rustix::io::{FdFlags, fcntl_getfd, fcntl_setfd};
 use rustix::process::{Pid, Signal, WaitOptions, WaitStatus};
 use serde::{Deserialize, Serialize};
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGTERM};
 
-use crate::sweep::Note;
+use crate::sweep::{MARK, Note, Who};
 use crate::tree::{self, Process};
-use crate::{Ended, FORCE, POLITE};
+use crate::{Ended, FORCE, POLITE, Rest};
 
 /// What openform sends to have the program stopped.
 pub(crate) const STOP: u8 = b's';
@@ -81,7 +82,30 @@ fn launch(program: &OsString, args: &[OsString]) -> ExitCode {
     ExitCode::from(127)
 }
 
+/// Closes whatever openform left open by mistake. Nothing here needs it, and the
+/// program must not get it.
+#[allow(unsafe_code)]
+fn close_the_rest() -> io::Result<()> {
+    let open: Vec<i32> = std::fs::read_dir("/dev/fd")?
+        .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+        .filter(|fd| *fd > LINE)
+        .collect();
+    for fd in open {
+        // SAFETY: this program has opened nothing yet, so nobody else owns it. One
+        // of them was the list itself, and is closed already.
+        unsafe {
+            if fcntl_getfd(BorrowedFd::borrow_raw(fd)).is_ok() {
+                rustix::io::close(fd);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn watch(note: &Path, program: &OsString, args: &[OsString]) -> ExitCode {
+    if close_the_rest().is_err() {
+        return ExitCode::from(2);
+    }
     let Ok(line) = line() else {
         return ExitCode::from(2);
     };
@@ -93,20 +117,29 @@ fn watch(note: &Path, program: &OsString, args: &[OsString]) -> ExitCode {
             let _ = line.write_all(&text);
         }
     };
-    let last = match Watch::begin(&line, note, program, args) {
+    match Watch::begin(&line, note, program, args) {
         Ok(mut watch) => {
             let pid = watch.program.pid.unsigned_abs();
             tell(&mut line, &Message::Started { pid });
-            Message::Ended(watch.run())
+            watch.run();
+            // When time runs out it says so, and goes on until all of it is gone.
+            let mut said = false;
+            watch.end_everything(|ended| {
+                if !matches!(ended.rest, Rest::Left(_)) {
+                    let _ = std::fs::remove_file(note);
+                }
+                if !said {
+                    tell(&mut line, &Message::Ended(ended));
+                    said = true;
+                }
+            });
         }
-        Err(error) => Message::NotStarted {
-            why: error.to_string(),
-        },
-    };
-    if !matches!(&last, Message::Ended(ended) if !ended.left.is_empty()) {
-        let _ = std::fs::remove_file(note);
+        Err(error) => {
+            let _ = std::fs::remove_file(note);
+            let why = error.to_string();
+            tell(&mut line, &Message::NotStarted { why });
+        }
     }
-    tell(&mut line, &last);
     ExitCode::SUCCESS
 }
 
@@ -134,7 +167,8 @@ impl Watch {
     ) -> io::Result<Self> {
         // Ctrl+C in a terminal goes to every program of its session.
         let _ = rustix::process::setsid();
-        let mut family = family::Family::new()?;
+        let mark = note.file_stem().unwrap_or_default().to_string_lossy();
+        let mut family = family::Family::new(&format!("{MARK}={mark}"))?;
         let signals = |which: &[i32]| -> io::Result<UnixStream> {
             let (read, write) = UnixStream::pair()?;
             read.set_nonblocking(true)?;
@@ -146,6 +180,14 @@ impl Watch {
         let children = signals(&[SIGCHLD])?;
         let asked = signals(&[SIGTERM, SIGINT, SIGHUP])?;
         let mut note = Note::create(note)?;
+        // Whoever finds the note later must know if these two are still there.
+        let parent = rustix::process::getppid().and_then(|p| tree::one(p.as_raw_nonzero().get()));
+        if let Some(openform) = parent {
+            note.add(Who::Openform, &openform)?;
+        }
+        if let Some(me) = tree::one(std::process::id().cast_signed()) {
+            note.add(Who::Supervisor, &me)?;
+        }
 
         let (mut failed, theirs) = UnixStream::pair()?;
         let mut command = Command::new(std::env::current_exe()?);
@@ -177,7 +219,7 @@ impl Watch {
         rustix::process::waitpid(Some(pid), WaitOptions::UNTRACED)?;
         let process = tree::one(pid.as_raw_nonzero().get())
             .ok_or_else(|| give_up(io::Error::other("it ended at once")))?;
-        note.add(&process).map_err(give_up)?;
+        note.add(Who::Program, &process).map_err(give_up)?;
         family.follow(process).map_err(give_up)?;
         rustix::process::kill_process(pid, Signal::CONT)?;
         // Closed without a word once the launcher has become the program.
@@ -202,7 +244,8 @@ impl Watch {
         })
     }
 
-    fn run(&mut self) -> Ended {
+    /// Until the program has ended, or has had its time to.
+    fn run(&mut self) {
         while self.code.is_none() && !self.stop && !self.alone {
             self.look(self.family.next_look());
         }
@@ -211,7 +254,6 @@ impl Watch {
             let end = Instant::now() + POLITE;
             while self.code.is_none() && !self.alone && self.look(Some(end)) {}
         }
-        self.end_everything()
     }
 
     /// Waits for something to happen, and takes note of it. False when time is up.
@@ -249,61 +291,91 @@ impl Watch {
             self.stop = true;
         }
         for new in self.family.news() {
-            let _ = self.note.add(&new);
+            let _ = self.note.add(Who::Program, &new);
         }
         self.reap();
         !over
     }
 
     /// Takes in how every ended child ended. Orphans become children on Linux.
-    fn reap(&mut self) {
-        while let Ok(Some((pid, status))) = rustix::process::wait(WaitOptions::NOHANG) {
-            if pid.as_raw_nonzero().get() == self.program.pid
-                && (status.exited() || status.signaled())
-            {
-                self.code = Some(code(status));
+    /// True when there is no child any more, whether ended or running.
+    fn reap(&mut self) -> bool {
+        loop {
+            match rustix::process::wait(WaitOptions::NOHANG) {
+                Ok(Some((pid, status))) => {
+                    if pid.as_raw_nonzero().get() == self.program.pid
+                        && (status.exited() || status.signaled())
+                    {
+                        self.code = Some(code(status));
+                    }
+                }
+                Err(rustix::io::Errno::INTR) => {}
+                Err(rustix::io::Errno::CHILD) => return true,
+                Ok(None) | Err(_) => return false,
             }
         }
     }
 
-    fn end_everything(&mut self) -> Ended {
+    /// Ends everything, and calls `say` when that is done. When time runs out first,
+    /// it calls `say` with what is left, and then goes on for as long as it takes.
+    fn end_everything(&mut self, mut say: impl FnMut(Ended)) {
         let end = Instant::now() + FORCE;
-        let left = loop {
-            // Stop them all first. A program that starts others as fast as they
-            // are ended could otherwise go on for ever.
-            let mut held: BTreeMap<(i32, u64), Process> = BTreeMap::new();
-            loop {
-                let new: Vec<Process> = self
-                    .family
-                    .members()
-                    .into_iter()
-                    .filter(|p| !held.contains_key(&(p.pid, p.start)))
-                    .collect();
-                for process in &new {
-                    tree::signal(process, Signal::STOP);
-                    held.insert((process.pid, process.start), *process);
-                }
-                if new.is_empty() || Instant::now() > end {
-                    break;
-                }
+        let mut late = false;
+        loop {
+            tree::end_round(|| self.family.members(), Instant::now() + FORCE / 2);
+            let rest = self.end_children();
+            let code = self.code.flatten();
+            if let Some(rest) = rest {
+                return say(Ended { code, rest });
             }
-            for process in held.values() {
-                tree::signal(process, Signal::KILL);
+            if !late && Instant::now() > end {
+                late = true;
+                let left = self.family.members();
+                let left = left.iter().map(|p| p.pid.unsigned_abs()).collect();
+                let rest = Rest::Left(left);
+                say(Ended { code, rest });
             }
-            self.reap();
-            let left = self.family.members();
-            if left.is_empty() || Instant::now() > end {
-                break left;
-            }
-            self.look(Some(Instant::now() + Duration::from_millis(20)));
-        };
-        self.reap();
-        Ended {
-            code: self.code.flatten(),
-            left: left.iter().map(|p| p.pid.unsigned_abs()).collect(),
+            let pause = if late { LATE } else { SOON };
+            self.look(Some(Instant::now() + pause));
         }
     }
+
+    /// Ends direct children until there are none. On Linux every orphan becomes one,
+    /// so no children means nothing at all, and the system itself says so.
+    ///
+    /// The list of all processes takes a while to read, and a program that starts
+    /// another and ends can stay ahead of it. This list is short and quick.
+    #[cfg(target_os = "linux")]
+    fn end_children(&mut self) -> Option<Rest> {
+        for _ in 0..1000 {
+            if self.reap() {
+                return Some(Rest::Gone);
+            }
+            for child in tree::children() {
+                // Nobody else can get its id before `reap` takes it in.
+                let _ = rustix::process::kill_process(child, Signal::KILL);
+            }
+        }
+        None
+    }
+
+    /// macOS gives orphans to the system, so nothing can be proven here.
+    #[cfg(target_os = "macos")]
+    fn end_children(&mut self) -> Option<Rest> {
+        self.reap();
+        for _ in 0..3 {
+            if !self.family.members().is_empty() {
+                return None;
+            }
+            self.look(Some(Instant::now() + SOON));
+        }
+        Some(Rest::NotFound)
+    }
 }
+
+/// How long to wait before looking again, and how long once time has run out.
+const SOON: Duration = Duration::from_millis(5);
+const LATE: Duration = Duration::from_millis(250);
 
 fn code(status: WaitStatus) -> Option<i32> {
     status.exit_status()
@@ -313,7 +385,6 @@ fn code(status: WaitStatus) -> Option<i32> {
 #[cfg(target_os = "linux")]
 mod family {
     use super::*;
-    use std::os::fd::BorrowedFd;
 
     /// Linux gives every orphan to the nearest supervisor above it, so whatever a
     /// program does to hide, it stays below this one. The notes are only for the
@@ -328,7 +399,7 @@ mod family {
     const OFTEN: Duration = Duration::from_secs(2);
 
     impl Family {
-        pub fn new() -> io::Result<Self> {
+        pub fn new(_: &str) -> io::Result<Self> {
             rustix::process::set_child_subreaper(Some(rustix::process::getpid()))?;
             Ok(Self {
                 noted: vec![],
@@ -374,20 +445,21 @@ mod family {
 mod family {
     use super::*;
     use rustix::event::kqueue::{Event, EventFilter, EventFlags, ProcessEvents, kevent, kqueue};
-    use std::os::fd::BorrowedFd;
 
     /// macOS gives orphans to the system, so each process is followed from the
     /// moment it appears. The system says when one of them starts another.
     pub struct Family {
         queue: OwnedFd,
         known: BTreeMap<i32, u64>,
+        mark: String,
     }
 
     impl Family {
-        pub fn new() -> io::Result<Self> {
+        pub fn new(mark: &str) -> io::Result<Self> {
             Ok(Self {
                 queue: kqueue()?,
                 known: BTreeMap::new(),
+                mark: mark.into(),
             })
         }
 
@@ -465,8 +537,17 @@ mod family {
             }
         }
 
+        /// Also those that got away earlier, but still have the mark.
         pub fn members(&mut self) -> Vec<Process> {
             self.find();
+            let me = std::process::id().cast_signed();
+            let mut marked = tree::all();
+            marked.retain(|p| {
+                p.pid != me && !self.known.contains_key(&p.pid) && tree::has(p.pid, &self.mark)
+            });
+            for process in marked {
+                let _ = self.follow(process);
+            }
             self.known
                 .iter()
                 .filter_map(|(pid, start)| tree::one(*pid).filter(|p| p.start == *start))

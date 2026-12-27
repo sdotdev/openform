@@ -36,6 +36,7 @@ features = [
 tempfile.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
 signal-hook = "0.4.6"
 rustix = { version = "1.1.7", features = ["process", "stdio"] }
 

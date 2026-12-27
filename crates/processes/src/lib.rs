@@ -26,7 +26,7 @@ mod system;
 mod tree;
 
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::{ChildStderr, ChildStdin, ChildStdout};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -40,9 +40,13 @@ pub use silence::Silence;
 /// The longest that a program and everything it started may take to end.
 pub const LIMIT: Duration = Duration::from_secs(5);
 /// How long a program may take to end by itself once it is asked.
-const POLITE: Duration = Duration::from_secs(2);
-/// How long to go on ending programs by force.
-const FORCE: Duration = Duration::from_millis(2500);
+const POLITE: Duration = Duration::from_millis(1500);
+/// How long to go on ending programs by force before saying that it did not work.
+const FORCE: Duration = Duration::from_secs(2);
+/// How long to wait for word from the supervisor. What is left of [`LIMIT`] after
+/// that is for doing its work without it.
+#[cfg(unix)]
+const WORD: Duration = Duration::from_millis(3900);
 
 #[derive(Debug, Clone)]
 pub struct Program {
@@ -60,7 +64,7 @@ pub struct Launcher {
     /// Where `openform-supervisor` is. Not used on Windows.
     pub supervisor: PathBuf,
     /// A folder for notes on what is running, in openform's own data. After a
-    /// crash, [`Launcher::sweep`] reads them.
+    /// crash, [`Launcher::sweep`] reads them. A full path.
     pub notes: PathBuf,
 }
 
@@ -77,18 +81,45 @@ pub enum StartError {
 }
 
 /// How a program ended.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ended {
-    /// Absent when a signal ended it.
+    /// Absent when a signal ended it, or when nobody saw how it ended.
     pub code: Option<i32>,
-    /// Process ids that were still there when time ran out. Tell the user.
+    pub rest: Rest,
+}
+
+/// What became of everything that the program had started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rest {
+    /// All of it has ended, and the system vouches for that.
+    Gone,
+    /// Nothing more was found, but the system could not vouch for it. That is
+    /// always so on macOS, and on Linux when the supervisor was lost.
+    NotFound,
+    /// Something is still running. Tell the user. The process ids are those that
+    /// could be seen, which may be none.
+    Left(Vec<u32>),
+}
+
+/// What [`Launcher::sweep`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Swept {
+    /// How many processes of an earlier openform it ended.
+    pub ended: usize,
+    /// Process ids that would not end. The next sweep tries again. Tell the user.
     pub left: Vec<u32>,
+    /// Notes that could not be read. The others were still seen to.
+    pub problems: Vec<String>,
 }
 
 /// A program that openform started. Dropping it ends the program, and everything
 /// that it started, without asking first.
+///
+/// Take `stdout` and `stderr`, and then share the rest between threads: one can
+/// wait while another sends input or stops it.
 pub struct Running {
-    pub stdin: Option<ChildStdin>,
+    stdin: Mutex<Option<ChildStdin>>,
     pub stdout: Option<ChildStdout>,
     pub stderr: Option<ChildStderr>,
     pid: u32,
@@ -110,6 +141,10 @@ impl State {
     fn set(&self, ended: Ended) {
         *self.hold() = Some(ended);
         self.changed.notify_all();
+    }
+
+    fn get(&self) -> Option<Ended> {
+        self.hold().clone()
     }
 
     fn wait(&self, longest: Option<Duration>) -> Option<Ended> {
@@ -143,23 +178,26 @@ impl Launcher {
         if !program.path.is_absolute() {
             return Err(StartError::NotAFullPath(program.path.clone()));
         }
+        if !self.notes.is_absolute() {
+            return Err(StartError::NotAFullPath(self.notes.clone()));
+        }
         if !program.folder.is_dir() {
             return Err(StartError::NoFolder(program.folder.clone()));
         }
         system::start(self, program)
     }
 
-    /// Ends what an earlier openform left running, and gives how many programs
-    /// that were. Call it once, when openform starts.
+    /// Ends what an earlier openform left running. Call it once, when openform
+    /// starts. It takes at most [`LIMIT`] for each program that was left.
     ///
     /// It goes by process id and start time together, so it never touches a
     /// program that happens to have the same id by now.
-    pub fn sweep(&self) -> io::Result<usize> {
+    pub fn sweep(&self) -> Swept {
         #[cfg(unix)]
         return sweep::all(&self.notes);
         // Windows has ended them already.
         #[cfg(windows)]
-        Ok(0)
+        Swept::default()
     }
 }
 
@@ -171,20 +209,43 @@ impl Running {
 
     /// Waits until the program and everything it started has ended.
     pub fn wait(&self) -> Ended {
-        self.state.wait(None).unwrap_or_default()
+        self.state.wait(None).unwrap_or(Ended {
+            code: None,
+            rest: Rest::NotFound,
+        })
     }
 
     /// How it ended, if it has.
     pub fn ended(&self) -> Option<Ended> {
-        self.state.hold().clone()
+        self.state.get()
     }
 
     /// Asks the program to end, and ends it and everything it started by force if
     /// it does not. Takes at most [`LIMIT`].
     ///
     /// On Windows a program can only be asked by closing its `stdin`.
-    pub fn stop(&mut self) -> Ended {
-        self.stdin = None;
+    pub fn stop(&self) -> Ended {
+        // Another thread may be stuck in `send`, when the program reads nothing.
+        if let Ok(mut stdin) = self.stdin.try_lock() {
+            *stdin = None;
+        }
         self.system.stop(&self.state)
+    }
+
+    /// Writes to the program's input. It waits while the program does not read.
+    pub fn send(&self, bytes: &[u8]) -> io::Result<()> {
+        match &mut *self.input() {
+            Some(stdin) => stdin.write_all(bytes).and_then(|()| stdin.flush()),
+            None => Err(io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+
+    /// Tells the program that no more input comes.
+    pub fn close_input(&self) {
+        *self.input() = None;
+    }
+
+    fn input(&self) -> MutexGuard<'_, Option<ChildStdin>> {
+        self.stdin.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

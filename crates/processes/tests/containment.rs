@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use openform_processes::{Environment, LIMIT, Launcher, Program, Running, StartError};
+use openform_processes::{Environment, LIMIT, Launcher, Program, Rest, Running, StartError, Swept};
 use tempfile::TempDir;
 
 const PART: &str = "OPENFORM_TEST_PART";
@@ -75,11 +75,13 @@ fn part() {
             }
             tick(&place);
         }
-        "openform, leaves a command" | "openform, hides a command" => {
-            let mut running = start(&place, part.split_once(", ").unwrap().1);
+        "openform, leaves a command"
+        | "openform, hides a command"
+        | "openform, freezes its supervisor" => {
+            let running = start(&place, part.split_once(", ").unwrap().1);
             wait_for_ticks(&place);
             fs::write(place.join("ready"), running.pid().to_string()).unwrap();
-            running.stdin = None;
+            running.close_input();
             sleep(LONG);
         }
         #[cfg(unix)]
@@ -87,6 +89,47 @@ fn part() {
             let null = fs::File::options().write(true).open("/dev/null").unwrap();
             rustix::stdio::dup2_stdout(&null).unwrap();
             tick(&place);
+        }
+        #[cfg(target_os = "linux")]
+        "loses its first thread" => {
+            let _ = helper("headless", &place).spawn().unwrap();
+            tick(&place);
+        }
+        #[cfg(target_os = "linux")]
+        "keeps moving on" => {
+            for _ in 0..3 {
+                let _ = helper("chain", &place).spawn().unwrap();
+            }
+            tick(&place);
+        }
+        #[cfg(unix)]
+        "freezes its supervisor" => {
+            again("hides", &place).spawn().unwrap().wait().unwrap();
+            wait_for_ticks(&place);
+            let supervisor = rustix::process::getppid().unwrap();
+            rustix::process::kill_process(supervisor, rustix::process::Signal::STOP).unwrap();
+            tick(&place);
+        }
+        #[cfg(unix)]
+        "asks for more rights" => {
+            let _ = Command::new("sudo")
+                .args(["-n", "sleep", "61"])
+                .stdin(Stdio::null())
+                .spawn();
+            tick(&place);
+        }
+        #[cfg(unix)]
+        "lists what is open" => {
+            let open = fs::read_dir("/dev/fd").unwrap();
+            let open: Vec<_> = open
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            fs::write(place.join("open"), open.join(" ")).unwrap();
+        }
+        "repeats" => {
+            let mut text = String::new();
+            std::io::stdin().read_to_string(&mut text).unwrap();
+            fs::write(place.join("said"), text).unwrap();
         }
         "asks what it knows" => {
             let names: Vec<String> = std::env::vars().map(|(n, _)| n).collect();
@@ -123,6 +166,23 @@ fn tick(place: &Path) {
         sleep(Duration::from_millis(20));
     }
 }
+
+/// A program of its own, for what Rust's test runner cannot do.
+#[cfg(target_os = "linux")]
+fn helper(part: &str, place: &Path) -> Command {
+    let here = std::env::current_exe().unwrap();
+    let mut up = here.ancestors().map(|up| up.join("examples/hostile"));
+    let mut command = Command::new(up.find(|p| p.exists()).unwrap());
+    command.arg(part).arg(place).env_clear();
+    command
+}
+
+/// What a stop says when all went well. macOS cannot vouch for it.
+const ALL: Rest = if cfg!(target_os = "macos") {
+    Rest::NotFound
+} else {
+    Rest::Gone
+};
 
 // Helpers --------------------------------------------------------------------
 
@@ -209,15 +269,34 @@ fn stopping_ends_everything_in_time() {
         "hides a command",
         "will not listen",
         "multiplies",
+        #[cfg(target_os = "linux")]
+        "loses its first thread",
+        #[cfg(target_os = "linux")]
+        "keeps moving on",
+        #[cfg(unix)]
+        "freezes its supervisor",
     ] {
         let dir = TempDir::new().unwrap();
-        let mut running = start(dir.path(), part);
+        let running = start(dir.path(), part);
         wait_for_ticks(dir.path());
+        // These start what matters after they show the first sign of life.
+        let helpers = match part {
+            "loses its first thread" => 1,
+            "keeps moving on" => 3,
+            _ => 0,
+        };
+        wait_for(|| {
+            let going = ticks(dir.path()).into_iter().filter(|(path, size)| {
+                let name = path.file_name().unwrap().to_str().unwrap();
+                *size > 3 && (name.contains("headless") || name.contains("chain"))
+            });
+            going.count() == helpers
+        });
         let begun = Instant::now();
         let ended = running.stop();
         let took = begun.elapsed();
         println!("{part}: {took:?}");
-        assert_eq!(ended.left, Vec::<u32>::new(), "{part}");
+        assert_eq!(ended.rest, ALL, "{part}");
         assert!(took < LIMIT, "{part}: {took:?}");
         nothing_runs(dir.path());
         assert_eq!(running.ended(), Some(ended));
@@ -230,7 +309,7 @@ fn stopping_ends_everything_in_time() {
 fn what_a_program_leaves_when_it_ends_is_ended_too() {
     let dir = TempDir::new().unwrap();
     let ended = start(dir.path(), "ends by itself").wait();
-    assert_eq!((ended.code, ended.left), (Some(7), vec![]));
+    assert_eq!((ended.code, ended.rest), (Some(7), ALL));
     nothing_runs(dir.path());
 }
 
@@ -256,7 +335,7 @@ fn nothing_outlives_openform() {
     openform.wait().unwrap();
     sleep(LIMIT);
     nothing_runs(dir.path());
-    assert_eq!(launcher(dir.path()).sweep().unwrap(), 0);
+    assert_eq!(launcher(dir.path()).sweep(), Swept::default());
 }
 
 /// The supervisor dies as well, so nobody is left to notice. The next start does.
@@ -273,7 +352,7 @@ fn the_next_start_ends_what_was_left() {
             wait_for_notes(dir.path());
         }
         // While someone looks after it, a second window sweeps nothing.
-        assert_eq!(launcher(dir.path()).sweep().unwrap(), 0);
+        assert_eq!(launcher(dir.path()).sweep(), Swept::default());
 
         let program: i32 = fs::read_to_string(dir.path().join("ready"))
             .unwrap()
@@ -302,10 +381,106 @@ fn the_next_start_ends_what_was_left() {
         });
         let before = ticks(dir.path());
         wait_for(|| ticks(dir.path()) != before);
-        wait_for(|| launcher(dir.path()).sweep().unwrap() > 0);
+        let swept = launcher(dir.path()).sweep();
+        assert!(swept.ended > 0, "{swept:?}");
+        assert!(swept.left.is_empty() && swept.problems.is_empty());
         nothing_runs(dir.path());
         assert_eq!(fs::read_dir(dir.path().join("notes")).unwrap().count(), 0);
     }
+}
+
+/// openform is killed while its supervisor is frozen, so nobody ends anything. The
+/// note is still held, and yet the next start gets it done.
+#[cfg(unix)]
+#[test]
+fn a_frozen_supervisor_is_woken_by_the_next_start() {
+    let dir = TempDir::new().unwrap();
+    let mut openform = again("openform, freezes its supervisor", dir.path())
+        .spawn()
+        .unwrap();
+    wait_for(|| dir.path().join("ready").exists());
+    openform.kill().unwrap();
+    openform.wait().unwrap();
+    let before = ticks(dir.path());
+    wait_for(|| ticks(dir.path()) != before);
+    let swept = launcher(dir.path()).sweep();
+    assert!(swept.ended > 0 && swept.problems.is_empty(), "{swept:?}");
+    nothing_runs(dir.path());
+}
+
+/// It runs with more rights than openform has, so the system does not let openform
+/// end it. Without a way to get those rights, there is nothing to test.
+#[cfg(unix)]
+#[test]
+fn what_will_not_end_is_named() {
+    let may = Command::new("sudo").args(["-n", "true"]).output();
+    if rustix::process::geteuid().is_root() || !may.is_ok_and(|o| o.status.success()) {
+        println!("this needs a user who is not root and may use sudo");
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    let running = start(dir.path(), "asks for more rights");
+    let sleeps = || {
+        let ps = Command::new("ps").args(["-axo", "pid=,args="]).output();
+        let all = String::from_utf8(ps.unwrap().stdout).unwrap();
+        let pid = |line: &str| line.trim().strip_suffix(" sleep 61")?.parse::<u32>().ok();
+        all.lines().find_map(pid)
+    };
+    wait_for(|| sleeps().is_some());
+    let sleeps = sleeps().unwrap();
+    let begun = Instant::now();
+    let ended = running.stop();
+    let took = begun.elapsed();
+    // The supervisor stays for as long as there is something to end.
+    let notes = || fs::read_dir(dir.path().join("notes")).unwrap().count();
+    let kept = notes();
+    let killed = Command::new("sudo")
+        .args(["-n", "kill", "-9", &sleeps.to_string()])
+        .status();
+    assert!(killed.unwrap().success());
+    assert_eq!((ended.rest, kept), (Rest::Left(vec![sleeps]), 1));
+    wait_for(|| notes() == 0);
+    assert!(took < LIMIT, "{took:?}");
+}
+
+#[test]
+fn one_thread_can_stop_what_another_waits_for() {
+    let dir = TempDir::new().unwrap();
+    let running = start(dir.path(), "ticker");
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| running.wait());
+        wait_for_ticks(dir.path());
+        assert_eq!(running.stop(), waiting.join().unwrap());
+    });
+}
+
+#[test]
+fn a_program_gets_what_is_sent_and_the_end_of_it() {
+    let dir = TempDir::new().unwrap();
+    let running = start(dir.path(), "repeats");
+    running.send(b"one, ").unwrap();
+    running.send(b"two").unwrap();
+    running.close_input();
+    assert!(running.send(b"three").is_err());
+    assert_eq!(running.wait().code, Some(0));
+    let said = fs::read_to_string(dir.path().join("said")).unwrap();
+    assert_eq!(said, "one, two");
+}
+
+/// Something in openform left a file open for every program that it starts.
+#[cfg(unix)]
+#[test]
+fn a_program_gets_no_open_files() {
+    use std::os::fd::AsRawFd;
+    let dir = TempDir::new().unwrap();
+    let file = fs::File::create(dir.path().join("secret")).unwrap();
+    rustix::io::fcntl_setfd(&file, rustix::io::FdFlags::empty()).unwrap();
+    start(dir.path(), "lists what is open").wait();
+    let open = fs::read_to_string(dir.path().join("open")).unwrap();
+    let open: Vec<i32> = open.split(' ').map(|n| n.parse().unwrap()).collect();
+    assert!(!open.contains(&file.as_raw_fd()), "{open:?}");
+    // The list itself is one, and macOS has others of its own.
+    assert!(cfg!(target_os = "macos") || open.len() <= 4, "{open:?}");
 }
 
 /// Only the supervisor dies. openform notices, and does its work.
@@ -325,7 +500,8 @@ fn a_supervisor_that_dies_is_noticed() {
         .unwrap();
     let supervisor = rustix::process::Pid::from_raw(supervisor).unwrap();
     rustix::process::kill_process(supervisor, rustix::process::Signal::KILL).unwrap();
-    assert_eq!(running.wait().left, Vec::<u32>::new());
+    // Nobody can vouch for it now, so it must not say so.
+    assert_eq!(running.wait().rest, Rest::NotFound);
     nothing_runs(dir.path());
 }
 

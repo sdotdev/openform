@@ -28,6 +28,8 @@ const KEPT: &[&str] = &[
     "XDG_DATA_HOME",
     "XDG_CACHE_HOME",
     "XDG_STATE_HOME",
+    "XDG_DATA_DIRS",
+    "XDG_CURRENT_DESKTOP",
     // Windows. Many programs do not start without some of these.
     "SYSTEMROOT",
     "SYSTEMDRIVE",
@@ -45,6 +47,8 @@ const KEPT: &[&str] = &[
     "PROGRAMDATA",
     "PROGRAMFILES",
     "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "COMMONPROGRAMFILES",
     "NUMBER_OF_PROCESSORS",
     "PROCESSOR_ARCHITECTURE",
     // Certificates of a company network.
@@ -81,8 +85,16 @@ impl Environment {
     /// Adds one that this program needs, such as its own settings.
     #[must_use]
     pub fn with(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
-        self.0.insert(name.into(), value.into());
+        self.set(name.into(), value.into(), cfg!(windows));
         self
+    }
+
+    /// Windows takes "PATH" and "Path" for one name, and keeps whichever it likes.
+    fn set(&mut self, name: OsString, value: OsString, one_case: bool) {
+        if one_case {
+            self.0.retain(|n, _| !n.eq_ignore_ascii_case(&name));
+        }
+        self.0.insert(name, value);
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsString, &OsString)> {
@@ -120,6 +132,16 @@ mod tests {
         let clean = Environment::pick(all.map(|(n, v)| (n.into(), v.into())));
         let names: Vec<_> = clean.iter().map(|(n, _)| n.to_str().unwrap()).collect();
         assert_eq!(names, ["LC_ALL", "PATH", "Path", "https_proxy"]);
+    }
+
+    #[test]
+    fn on_windows_a_name_is_one_name_in_any_case() {
+        for (one_case, names) in [(true, &["PATH"][..]), (false, &["PATH", "Path"])] {
+            let mut all = Environment::pick([("Path".into(), "old".into())]);
+            all.set("PATH".into(), "new".into(), one_case);
+            let found: Vec<_> = all.iter().map(|(n, _)| n.to_str().unwrap()).collect();
+            assert_eq!(found, names);
+        }
     }
 
     #[test]

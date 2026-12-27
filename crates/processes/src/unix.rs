@@ -1,24 +1,63 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::Shutdown;
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::time::Duration;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use command_fds::{CommandFdExt, FdMapping};
+use rustix::process::Signal;
 
 use crate::supervisor::{Message, STOP};
 use crate::sweep::{self, MARK};
-use crate::{Ended, LIMIT, Launcher, Program, Running, StartError, State};
+use crate::{Ended, LIMIT, Launcher, Program, Rest, Running, StartError, State, WORD};
 
 /// More than enough, also on a computer that is very busy.
 const START: Duration = Duration::from_secs(30);
 
 pub struct Handle {
     line: UnixStream,
-    supervisor: rustix::process::Pid,
+    supervisor: Arc<Supervisor>,
+}
+
+/// The supervisor of one program, seen from openform.
+struct Supervisor {
+    /// Everyone who signals it or waits for it holds this, so nobody signals a
+    /// process that got its id afterwards.
+    child: Mutex<Child>,
     note: PathBuf,
+}
+
+impl Supervisor {
+    fn child(&self) -> MutexGuard<'_, Child> {
+        self.child.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Something may have frozen it.
+    fn wake(&self) {
+        let mut child = self.child();
+        if let Ok(None) = child.try_wait() {
+            let pid = rustix::process::Pid::from_child(&child);
+            let _ = rustix::process::kill_process(pid, Signal::CONT);
+        }
+    }
+
+    /// Ends it, and does its work from here. Without it nothing is certain.
+    fn replace(&self, until: Instant) -> Ended {
+        {
+            let mut child = self.child();
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let rest = match sweep::one(&self.note, until) {
+            Ok(swept) if swept.left.is_empty() => Rest::NotFound,
+            Ok(swept) => Rest::Left(swept.left),
+            Err(_) => Rest::Left(vec![]),
+        };
+        Ended { code: None, rest }
+    }
 }
 
 pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartError> {
@@ -26,7 +65,12 @@ pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartErr
         program: program.path.clone(),
         why,
     };
-    std::fs::create_dir_all(&launcher.notes).map_err(unwatched)?;
+    // The notes say what to end, so only this user may write them.
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&launcher.notes)
+        .map_err(unwatched)?;
     let mark = uuid::Uuid::new_v4().to_string();
     let note = launcher.notes.join(format!("{mark}.run"));
     let (line, theirs) = UnixStream::pair().map_err(unwatched)?;
@@ -48,82 +92,100 @@ pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartErr
             parent_fd: theirs.into(),
             child_fd: 3,
         }])
-        .map_err(|e| unwatched(std::io::Error::other(e)))?;
+        .map_err(|e| unwatched(io::Error::other(e)))?;
     let mut child = command.spawn().map_err(unwatched)?;
     // It holds their end of the line, which must close when the supervisor ends.
     drop(command);
+    let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    let supervisor = Arc::new(Supervisor {
+        child: Mutex::new(child),
+        note,
+    });
 
-    let mut reader = BufReader::new(line.try_clone().map_err(unwatched)?);
-    line.set_read_timeout(Some(START)).map_err(unwatched)?;
-    let first = next(&mut reader);
-    let pid = match first {
-        Ok(Message::Started { pid }) => pid,
+    let first = line
+        .try_clone()
+        .and_then(|line| line.set_read_timeout(Some(START)).map(|()| line))
+        .map(BufReader::new)
+        .and_then(|mut reader| Ok((next(&mut reader)?, reader)));
+    let (pid, mut reader) = match first {
+        Ok((Message::Started { pid }, reader)) => (pid, reader),
         other => {
             // Closing the line also ends a program that did start.
-            let _ = line.shutdown(Shutdown::Both);
-            let _ = child.wait();
+            let _ = line.shutdown(Shutdown::Write);
+            let ends = match &other {
+                Ok((_, reader)) => quiet(reader.get_ref(), LIMIT),
+                Err(_) => false,
+            };
+            if !ends {
+                supervisor.replace(Instant::now() + LIMIT);
+            }
+            let _ = supervisor.child().wait();
             return Err(match other {
-                Ok(Message::NotStarted { why }) => StartError::NotStarted {
+                Ok((Message::NotStarted { why }, _)) => StartError::NotStarted {
                     program: program.path.clone(),
                     why,
                 },
-                Ok(_) => unwatched(std::io::Error::other("it answered out of turn")),
+                Ok(_) => unwatched(io::Error::other("it answered out of turn")),
                 Err(why) => unwatched(why),
             });
         }
     };
-    line.set_read_timeout(None).map_err(unwatched)?;
 
-    let supervisor = rustix::process::Pid::from_child(&child);
-    let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let state = Arc::new(State::default());
-    let (theirs, notes) = (state.clone(), note.clone());
+    let (theirs, its) = (state.clone(), supervisor.clone());
     std::thread::spawn(move || {
-        let ended = match next(&mut reader) {
-            Ok(Message::Ended(ended)) => ended,
-            // Someone killed the supervisor. Its note says what it looked after.
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = sweep::one(&notes);
-                Ended::default()
+        let _ = reader.get_ref().set_read_timeout(None);
+        match next(&mut reader) {
+            Ok(Message::Ended(ended)) => {
+                theirs.set(ended);
+                // It may go on for a while with what would not end.
+                while next(&mut reader).is_ok() {}
+                let _ = its.child().wait();
             }
-        };
-        let _ = child.wait();
-        theirs.set(ended);
+            // Someone killed the supervisor. Its note says what it looked after.
+            _ => theirs.set(its.replace(Instant::now() + LIMIT)),
+        }
     });
     Ok(Running {
-        stdin,
+        stdin: Mutex::new(stdin),
         stdout,
         stderr,
         pid,
         state,
-        system: Handle {
-            line,
-            supervisor,
-            note,
-        },
+        system: Handle { line, supervisor },
     })
 }
 
-fn next(reader: &mut impl BufRead) -> std::io::Result<Message> {
+/// Waits until the other side of a line is closed. False when time runs out.
+fn quiet(mut line: &UnixStream, longest: Duration) -> bool {
+    let _ = line.set_read_timeout(Some(longest));
+    loop {
+        match io::Read::read(&mut line, &mut [0; 64]) {
+            Ok(0) => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+fn next(reader: &mut impl BufRead) -> io::Result<Message> {
     let mut text = String::new();
     if reader.read_line(&mut text)? == 0 {
-        return Err(std::io::Error::other(
-            "openform-supervisor ended without a word",
-        ));
+        return Err(io::Error::other("openform-supervisor ended without a word"));
     }
     Ok(serde_json::from_str(&text)?)
 }
 
 impl Handle {
-    pub fn stop(&mut self, state: &State) -> Ended {
-        let _ = self.line.write_all(&[STOP]);
-        state.wait(Some(LIMIT)).unwrap_or_else(|| {
-            // The supervisor is stuck. Do its work from here.
-            let _ = rustix::process::kill_process(self.supervisor, rustix::process::Signal::KILL);
-            let _ = sweep::one(&self.note);
-            state.wait(Some(LIMIT)).unwrap_or_default()
+    pub fn stop(&self, state: &State) -> Ended {
+        let until = Instant::now() + LIMIT;
+        let _ = (&self.line).write_all(&[STOP]);
+        self.supervisor.wake();
+        state.wait(Some(WORD)).unwrap_or_else(|| {
+            // It is stuck.
+            let ended = self.supervisor.replace(until);
+            // The other thread may know more by now.
+            state.get().unwrap_or(ended)
         })
     }
 }
@@ -131,5 +193,6 @@ impl Handle {
 impl Drop for Handle {
     fn drop(&mut self) {
         let _ = self.line.shutdown(Shutdown::Write);
+        self.supervisor.wake();
     }
 }

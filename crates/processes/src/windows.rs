@@ -5,7 +5,7 @@ use std::mem::{size_of, zeroed};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
@@ -22,7 +22,7 @@ use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
 };
 
-use crate::{Ended, FORCE, Launcher, POLITE, Program, Running, StartError, State};
+use crate::{Ended, FORCE, Launcher, POLITE, Program, Rest, Running, StartError, State};
 
 pub struct Handle(Arc<Job>);
 
@@ -59,11 +59,11 @@ pub fn start(_: &Launcher, program: &Program) -> Result<Running, StartError> {
     std::thread::spawn(move || {
         let code = child.wait().ok().and_then(|s| s.code());
         // The program is gone, so what it started goes as well.
-        let left = its.end();
-        theirs.set(Ended { code, left });
+        let rest = its.end();
+        theirs.set(Ended { code, rest });
     });
     Ok(Running {
-        stdin,
+        stdin: Mutex::new(stdin),
         stdout,
         stderr,
         pid,
@@ -73,11 +73,11 @@ pub fn start(_: &Launcher, program: &Program) -> Result<Running, StartError> {
 }
 
 impl Handle {
-    pub fn stop(&mut self, state: &State) -> Ended {
+    pub fn stop(&self, state: &State) -> Ended {
         state.wait(Some(POLITE)).unwrap_or_else(|| {
-            let left = self.0.end();
+            let rest = self.0.end();
             let ended = state.wait(Some(Duration::from_millis(500)));
-            ended.unwrap_or(Ended { code: None, left })
+            ended.unwrap_or(Ended { code: None, rest })
         })
     }
 }
@@ -124,20 +124,21 @@ impl Job {
         unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) };
     }
 
-    /// Ends everything in the job, and gives what is still there after a while.
-    fn end(&self) -> Vec<u32> {
+    /// Ends everything in the job. The system itself says when it is empty.
+    fn end(&self) -> Rest {
         let end = Instant::now() + FORCE;
         loop {
             self.terminate();
-            let left = self.members();
-            if left.is_empty() || Instant::now() > end {
-                return left;
+            match self.members() {
+                Ok(left) if left.is_empty() => return Rest::Gone,
+                left if Instant::now() > end => return Rest::Left(left.unwrap_or_default()),
+                _ => {}
             }
             std::thread::sleep(Duration::from_millis(10));
         }
     }
 
-    fn members(&self) -> Vec<u32> {
+    fn members(&self) -> io::Result<Vec<u32>> {
         const MOST: usize = 256;
         #[repr(C)]
         struct List {
@@ -148,16 +149,20 @@ impl Job {
         // size. The ids follow one another from the first one in `list`.
         unsafe {
             let mut all: List = zeroed();
-            QueryInformationJobObject(
+            let read = check(QueryInformationJobObject(
                 self.0.as_raw_handle(),
                 JobObjectBasicProcessIdList,
                 (&raw mut all).cast(),
                 size_of::<List>() as u32,
                 std::ptr::null_mut(),
-            );
+            ));
+            // With more than fit, it fails and still fills the list.
+            if all.list.NumberOfAssignedProcesses == 0 {
+                read?;
+            }
             let count = (all.list.NumberOfProcessIdsInList as usize).min(MOST);
             let first = (&raw const all.list.ProcessIdList).cast::<usize>();
-            (0..count).map(|n| *first.add(n) as u32).collect()
+            Ok((0..count).map(|n| *first.add(n) as u32).collect())
         }
     }
 }
