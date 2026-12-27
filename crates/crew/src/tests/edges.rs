@@ -795,7 +795,7 @@ fn a_check_counts_only_for_what_was_checked() {
         let by = ChangedBy::Openform;
         crew.checked(store, attempt, &build(), seen, true, &by, "", at(3))
     };
-    assert!(matches!(check(&first.seen), Err(CrewError::NotNow(_))));
+    assert!(matches!(check(&first.seen), Err(CrewError::OutOfDate)));
     check(&second.seen).unwrap();
 
     // A condition that is added in the folder counts at once.

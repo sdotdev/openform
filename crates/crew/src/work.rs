@@ -23,7 +23,8 @@ use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Sid
 use openform_core::{Figures, ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
-use crate::book::{AttemptRow, CheckResult, ConflictRow, Passed, RunState};
+use crate::RunState;
+use crate::book::{AttemptRow, CheckResult, ConflictRow, Passed};
 use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
@@ -1135,7 +1136,7 @@ impl Crew {
         if row.prepared.as_deref() == Some(seen) {
             Ok(row)
         } else {
-            Err(out_of_date())
+            Err(CrewError::OutOfDate)
         }
     }
 
@@ -2022,12 +2023,6 @@ fn open_questions(row: &AttemptRow) -> Vec<LeftOut> {
     all.filter(|l| l.why != Why::Ignored && !row.unwanted.contains(&l.path))
         .cloned()
         .collect()
-}
-
-fn out_of_date() -> CrewError {
-    CrewError::NotNow(
-        "The work or the project has changed since this was looked at. Look at it again.".into(),
-    )
 }
 
 /// Whether agent programs read this file as advice when they start.

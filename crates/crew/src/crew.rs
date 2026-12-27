@@ -22,15 +22,16 @@ use openform_contracts::run::{
 use openform_core::history::Stream;
 use openform_core::{ProjectError, ProjectStore};
 
-use crate::book::{AttemptRow, Book, Limits, Page, RunRow, RunState, Step, Use, UseState, event};
+use crate::book::{AttemptRow, Book, Limits, Page, RunRow, Step, Use, UseState, event};
 use crate::budget::{Day, Price, Reached, Used, total};
 use crate::choice::Talk;
 use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
 use crate::leave_out::{LeftOut, Rules};
-use crate::models::{Model, Most, Paid, Wait, believed, in_words, more, price};
+use crate::models::{Model, Most, Wait, believed, in_words, more, price};
 use crate::tree::Store;
+use crate::{Paid, RunState};
 
 /// Where the events go. In openform this is the project's history.
 ///

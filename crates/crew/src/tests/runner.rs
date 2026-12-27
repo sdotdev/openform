@@ -267,6 +267,7 @@ impl Command for Running {
 /// openform around a run, and its programs.
 #[derive(Default)]
 struct World {
+    history: Mutex<Option<Arc<History>>>,
     /// Nothing once the project is closed.
     project: Mutex<Option<ProjectStore>>,
     /// What the agents of each task do, one after the other.
@@ -827,3 +828,4 @@ fn this_computer_says_how_much_memory_is_free() {
 }
 
 mod review;
+mod runs;

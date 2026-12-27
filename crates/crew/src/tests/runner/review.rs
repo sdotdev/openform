@@ -370,6 +370,64 @@ fn a_start_that_breaks_takes_nobody_else_with_it() {
     assert_eq!(play.alive(), 0);
 }
 
+/// It breaks once, right after some step, and another runner goes on.
+#[test]
+fn a_run_that_broke_at_any_step_goes_on_with_another_runner() {
+    struct Once(Arc<Rig>, AtomicUsize, usize);
+    impl Around for Once {
+        fn project(&self, act: &mut dyn FnMut(&mut ProjectStore)) -> bool {
+            let open = self.0.project(act);
+            let step = self.1.fetch_add(1, Ordering::SeqCst);
+            assert!(step != self.2, "a stand-in breaks");
+            open
+        }
+        fn command(
+            &self,
+            condition: &PassCondition,
+            folder: &Path,
+            context: Context,
+        ) -> Result<Arc<dyn Command>, CommandError> {
+            self.0.command(condition, folder, context)
+        }
+        fn problem(&self, problem: CrewError) {
+            self.0.problem(problem);
+        }
+        fn memory_free(&self) -> Option<u64> {
+            None
+        }
+    }
+    for step in (0..36).step_by(3 * EACH) {
+        let (program, job) = as_it_should();
+        let play = Play::new(with_checks(&["x", "y"]), false, program, job);
+        let most = Most {
+            input: Some(1_000),
+            output: Some(1_000),
+        };
+        let around = Arc::new(Once(play.rig.clone(), AtomicUsize::new(0), step));
+        let (crew, run) = (play.crew.clone(), play.run.clone());
+        let broken = Runner::start(crew, run, most, play.rig.clone(), around).unwrap();
+        assert!(comes(60, || broken.is_over()), "step {step}");
+        assert_eq!(play.alive(), 0, "step {step}");
+        let runner = play.go();
+        // Where a prompt had left, only the user can say that it goes on.
+        let rows = || play.crew.attempts().unwrap();
+        let waits = |task: &str| {
+            rows().iter().any(|r| {
+                let one = &r.attempt;
+                let sent = one.state == AttemptState::Interrupted && one.prompt_sent;
+                one.task_id == id(task) && sent
+            })
+        };
+        let settled = || {
+            runner.changed();
+            ["a", "b", "c"].iter().all(|t| play.accepted(t) || waits(t))
+        };
+        assert!(comes(60, settled), "step {step}: {:?}", play.told());
+        assert!(closes(&runner));
+        assert!(!play.count().two.load(Ordering::SeqCst));
+    }
+}
+
 /// The worst: what holds the run itself breaks.
 #[test]
 fn a_run_that_breaks_leaves_no_program_and_says_so() {
@@ -489,6 +547,76 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
     assert!(folders.len() >= 4);
     assert_eq!(play.told(), [""; 0]);
     runner.close();
+}
+
+/// What waited for its folder is out of date by the time that it is free. That is
+/// nobody's fault, so nobody is asked about it.
+#[test]
+fn a_check_that_waited_too_long_is_looked_at_again_by_itself() {
+    let begun = Arc::new(AtomicUsize::new(0));
+    let (first, second) = (Arc::new(End::default()), Arc::new(End::default()));
+    let (count, one, two) = (begun.clone(), first.clone(), second.clone());
+    let slow: AtCommand = Arc::new(move |at| {
+        if at == "wait" {
+            match count.fetch_add(1, Ordering::SeqCst) {
+                0 => one.wait(),
+                1 => two.wait(),
+                _ => {}
+            }
+        }
+    });
+    let play = Play::new(with_checks(&["x", "y"]), false, as_it_should().0, slow);
+    let runner = play.go();
+    let both = || begun.load(Ordering::SeqCst) == 2 && play.accepted("b") && play.accepted("c");
+    assert!(comes(60, both));
+    let work = play.first("a").attempt.id;
+    let look = |text: &str| {
+        let mut project = play.rig.project.lock().unwrap();
+        let project = project.as_mut().unwrap();
+        put(project.root(), "notes/user.txt", text);
+        project.read(&[]).unwrap();
+        let now = jiff::Timestamp::now();
+        play.crew.prepare(project, &work, now).unwrap();
+    };
+    look("1");
+    second.come();
+    // One of them is new by now, and the other waits.
+    assert!(comes(60, || begun.load(Ordering::SeqCst) == 3));
+    nap(300);
+    look("2");
+    first.come();
+    assert!(comes(60, || play.accepted("a")), "{:?}", play.told());
+    assert_eq!(play.told(), [""; 0]);
+    runner.close();
+}
+
+#[test]
+fn the_user_hears_which_command_does_not_end() {
+    let (free, begun) = (Arc::new(End::default()), Arc::new(End::default()));
+    let (until, came) = (free.clone(), begun.clone());
+    let stuck: AtCommand = Arc::new(move |at| {
+        if at == "wait" {
+            came.come();
+            until.wait();
+        }
+    });
+    let play = Play::new(with_checks(&["x"]), false, as_it_should().0, stuck);
+    let runner = play.go();
+    begun.wait();
+    let other = runner.clone();
+    let closing = thread::spawn(move || other.close());
+    let told = || {
+        play.told()
+            .iter()
+            .any(|t| t.contains("\"x\" and does not end"))
+    };
+    assert!(comes(60, told), "{:?}", play.told());
+    // Once, however long it takes.
+    nap(4_000);
+    assert_eq!(play.told().len(), 1, "{:?}", play.told());
+    assert!(!runner.is_over());
+    free.come();
+    closing.join().unwrap();
 }
 
 // Closing -----------------------------------------------------------------------
@@ -648,6 +776,76 @@ fn a_turn_that_ends_twice_does_not_end_the_next_one() {
     assert_eq!(play.prompted(), 4, "a third prompt while the second runs");
     assert_eq!(play.first("a").attempt.state, AttemptState::Running);
     runner.close();
+}
+
+/// A program does its work and ends by itself, and only then its prompt returns.
+#[test]
+fn what_ended_before_the_prompt_returned_still_counts() {
+    for (outcome, ms) in [
+        (TurnOutcome::Completed, 0),
+        (TurnOutcome::Completed, 200),
+        (TurnOutcome::Failed, 200),
+    ] {
+        let at_program: AtProgram = Box::new(move |puppet, at| {
+            if at == "prompt" && puppet.task() == "a" {
+                put(&puppet.seat.folder, "notes/a.txt", "done");
+                // An old turn says once more that it is over, and means nothing.
+                let old = Body::TurnEnded(TurnEnded {
+                    outcome: TurnOutcome::Stopped,
+                    problem: None,
+                    interrupted: false,
+                });
+                (puppet.heard)(Some(&TurnId::new()), &old);
+                let limit = Problem {
+                    kind: ProblemKind::UsageLimit,
+                    message: "You have hit your usage limit.".into(),
+                };
+                let ended = Body::TurnEnded(TurnEnded {
+                    outcome,
+                    problem: (outcome == TurnOutcome::Failed).then_some(limit),
+                    interrupted: false,
+                });
+                let turn = puppet.turn.lock().unwrap().clone();
+                (puppet.heard)(Some(&turn), &ended);
+                let closed = ConnectionClosed {
+                    provider: "stand-in".into(),
+                    reason: CloseReason::ProgramEnded,
+                    problem: None,
+                };
+                (puppet.heard)(None, &Body::ConnectionClosed(closed));
+                nap(ms);
+            }
+        });
+        let play = Play::new(Bench::new(), true, at_program, as_it_should().1);
+        let runner = play.go();
+        if outcome == TurnOutcome::Completed {
+            assert!(comes(60, || play.accepted("a")), "{ms}: {:?}", play.told());
+        } else {
+            let limit = || {
+                let rows = play.crew.attempts().unwrap();
+                let mut all = rows.iter().filter_map(|r| r.ended_because.as_ref());
+                all.any(|why| why.contains("usage limit"))
+            };
+            assert!(comes(60, limit), "the limit is forgotten");
+        }
+        assert!(closes(&runner));
+    }
+}
+
+/// A turn can still end once more after its prompt broke. Nothing waits for that.
+#[test]
+fn a_late_word_after_a_broken_prompt_holds_nothing_up() {
+    let at_program: AtProgram = Box::new(|puppet, at| {
+        assert!(at != "prompt", "a stand-in breaks");
+        if at == "close" {
+            puppet.turn_ends(TurnOutcome::Stopped);
+        }
+    });
+    let play = Play::new(Bench::new(), true, at_program, as_it_should().1);
+    let runner = play.go();
+    assert!(comes(60, || play.prompted() == 3));
+    assert!(closes(&runner));
+    assert_eq!(play.alive(), 0);
 }
 
 /// The disk is full for openform's own notes, and words come in between.
