@@ -200,18 +200,24 @@ export type ArtifactRef = { artifact_id: ArtifactId, version: number, };
 
 export type ArtifactVersion = { version: number, made_at: string, 
 /**
- * Filled in by the core.
+ * Filled in by the core, like `made_at`.
  */
 made_by: ChangedBy, 
 /**
- * Absent when a person made it by hand.
+ * Absent when a person made it by hand. A name that begins with "openform" is
+ * one of openform's own. From an agent the core refuses any that has it in it, or
+ * that has other than plain letters, digits and signs.
  */
 tool?: Tool, 
 /**
  * Everything that would change it. Two versions made from the same sources
  * with the same tool are expected to be the same.
  */
-sources: Array<SourceAt>, files: Array<StoredFile>, restored_from?: number, };
+sources: Array<SourceAt>, files: Array<StoredFile>, 
+/**
+ * The version that this one is a copy of, with the same files, sources and tool.
+ */
+restored_from?: number, };
 
 export type Asker = { "who": "user" } | { "who": "agent", agent_id: AgentId, };
 
@@ -824,7 +830,9 @@ export type NewFile = { path: ProjectPath, content: Content, };
 
 /**
  * Something that was made, to be saved as the next version of a result. A result
- * that does not exist yet begins with it.
+ * that does not exist yet begins with it. When the current version has the same
+ * files, sources and tool, nothing is saved, unless it is a test report: testing
+ * again is a new test.
  */
 export type NewResult = { id: ArtifactId, name: string, 
 /**
@@ -837,7 +845,7 @@ kind: ArtifactKind, about?: RecordRef, tool?: Tool,
  */
 sources: Array<SourceAt>, files: Array<NewFile>, };
 
-export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
+export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_late", file: string, why: string, } | { "notice": "copy_check_failed", why: string, } | { "notice": "history_repaired", kept_at: string, saved: number, 
 /**
  * At least this many events are missing. Zero means that nobody knows.
  */
@@ -1307,8 +1315,9 @@ export type Source = "live" | "replay" | "sample" | "test" | "other";
  * A source, as it was when it was used.
  *
  * The revision of a record comes from the fields named, or from all of it. That
- * of a file is its SHA-256. That of an artifact is the SHA-256 of the SHA-256s of
- * its files, in order, with a new line after each.
+ * of a file is its SHA-256. That of an artifact is the SHA-256 of a line for each
+ * of its files, in order: its SHA-256, a space, its path, and a new line. So two
+ * files that change places count as a change.
  */
 export type SourceAt = { source: SourceRef, revision: Revision, };
 

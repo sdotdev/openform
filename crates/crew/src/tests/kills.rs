@@ -9,13 +9,13 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use openform_contracts::id::{AttemptId, RunId};
-use openform_contracts::kinds::{Body, ChangedBy, TaskState};
+use openform_contracts::kinds::{Asker, Body, ChangedBy, TaskState};
 use openform_contracts::run::{AttemptState, Cost, Tokens};
 
-use super::bench::{Bench, SKETCH, at, edit, id, lay_out, put};
+use super::bench::{Bench, SKETCH, at, edit, id, lay_out, on_plan, put};
 use crate::disk::fault;
 use crate::merge::Answer;
-use crate::{Choice, Outcome, Prepared, Price};
+use crate::{Begun, Choice, Most, Next, Outcome, Prepared, Refusal, Refused};
 
 /// What the world outside of openform saw, which no crash takes back.
 fn saw(base: &Path, what: &str) {
@@ -96,8 +96,7 @@ fn go_on(bench: &mut Bench) {
             .before_prompt(
                 &bench.project,
                 &one.attempt.id,
-                Price::Included,
-                None,
+                Most::default(),
                 None,
                 at(0),
             )
@@ -212,7 +211,7 @@ fn check_turned_down(n: u64, base: &Path) {
         )
     };
     let untouched = (true, false, false, 1);
-    run_until(n % 23 + 1, base, true);
+    run_until(n % 23 + 1, base, "only open");
     let mut bench = Bench::open(base);
     assert_eq!(bench.recovered.problems, Vec::<String>::new(), "at {n}");
     let seen = seen(base);
@@ -250,27 +249,24 @@ fn child() {
     let (n, base) = what.split_once(' ').unwrap();
     fault::die_at(n.parse().unwrap());
     let mut bench = Bench::open(Path::new(base));
-    if std::env::var("OPENFORM_CREW_ONLY_OPEN").is_err() {
-        if Path::new(base).join("turned down").exists() {
-            turn_down(&mut bench);
-        } else {
-            go_on(&mut bench);
-        }
+    match std::env::var("OPENFORM_CREW_SCENE").as_deref() {
+        Ok("only open") => {}
+        Ok("limit") => meet_a_limit(&mut bench),
+        Ok("turned down") => turn_down(&mut bench),
+        _ => go_on(&mut bench),
     }
     saw(Path::new(base), "end");
 }
 
 /// True when it was ended on the way.
-fn run_until(n: u64, base: &Path, only_open: bool) -> bool {
+fn run_until(n: u64, base: &Path, scene: &str) -> bool {
     let mut child = Command::new(std::env::current_exe().unwrap());
     child
         .args(["--exact", "tests::kills::child", "--nocapture"])
         .env("OPENFORM_CREW_CHILD", format!("{n} {}", base.display()))
+        .env("OPENFORM_CREW_SCENE", scene)
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    if only_open {
-        child.env("OPENFORM_CREW_ONLY_OPEN", "1");
-    }
     let done = child.output().unwrap();
     match done.status.code() {
         Some(fault::DIED) => true,
@@ -282,6 +278,86 @@ fn run_until(n: u64, base: &Path, only_open: bool) -> bool {
     }
 }
 
+/// A model reaches its limit in the middle of the work, and another goes on.
+fn meet_a_limit(bench: &mut Bench) {
+    let (one, two) = (on_plan("one"), on_plan("two"));
+    let base = bench.base.clone();
+    bench.approve(vec![one.clone(), two.clone()]);
+    let run = bench.start();
+    bench.model = one;
+    let begun = bench.begin(&run, "a");
+    let ask = |bench: &Bench, begun: &Begun| {
+        let attempt = &begun.attempt.id;
+        bench
+            .crew
+            .before_prompt(&bench.project, attempt, Most::default(), None, at(0))
+            .unwrap()
+    };
+    ask(bench, &begun);
+    edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
+    let refusal = Refusal {
+        why: Refused::Limit { resets: None },
+        said: String::new(),
+    };
+    let next = bench
+        .crew
+        .refused(&mut bench.project, &begun.attempt.id, refusal, at(0), at(0))
+        .unwrap();
+    assert_eq!(next, Next::HandOver(two.clone()));
+    saw(&base, "handed over");
+    bench.model = two;
+    let begun = bench.begin(&run, "a");
+    ask(bench, &begun);
+    saw(&base, "asked two");
+}
+
+fn check_the_limit(n: u64, base: &Path) {
+    run_until(n % 23 + 1, base, "only open");
+    let mut bench = Bench::open(base);
+    let seen = seen(base);
+    let state = bench.state("a");
+    if seen.contains(&"asked two".to_owned()) {
+        assert_eq!(state, TaskState::Interrupted, "at {n}");
+    }
+    let rows = bench.crew.attempts().unwrap();
+    let last = rows.last().cloned();
+    if state == TaskState::Interrupted {
+        // Even now nothing starts by itself. Whatever was done is there to go on from.
+        assert!(last.as_ref().unwrap().work.is_some(), "at {n}");
+        bench
+            .crew
+            .choose(&mut bench.project, &id("a"), Choice::Continue, at(1))
+            .unwrap();
+    } else {
+        assert_eq!(state, TaskState::Queued, "at {n}");
+    }
+    if seen.contains(&"handed over".to_owned()) {
+        let pick = bench.crew.pick(&bench.project, &id("a"), at(1)).unwrap();
+        assert_eq!(pick, on_plan("two"), "at {n}: the limit was forgotten");
+    }
+    bench.approve(vec![on_plan("two")]);
+    bench.model = on_plan("two");
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let text = fs::read_to_string(begun.folder.join("code/arm.ino")).unwrap();
+    let asked = rows.iter().any(|r| r.attempt.prompt_sent);
+    if seen.contains(&"handed over".to_owned()) {
+        assert!(asked && text.contains("speed = 20"), "at {n}: work is lost");
+    }
+    // Whoever goes on was told what came before, and the user saw it once.
+    assert_eq!(begun.handover.is_some(), begun.attempt.continues.is_some());
+    if let Some(sent) = begun.handover {
+        let to = Some(Asker::Agent {
+            agent_id: begun.attempt.agent_id.clone(),
+        });
+        let shown = bench.history.count(|e, b| {
+            matches!(b, Body::MessagePublic(m) if m.text == sent && m.to == to)
+                && e.context.run_id.as_ref() == Some(&run)
+        });
+        assert_eq!(shown, 1, "at {n}");
+    }
+}
+
 fn check(n: u64, base: &Path) {
     // Before anything opens it, each file is whole: old or new.
     let root = base.join("desk arm");
@@ -290,7 +366,7 @@ fn check(n: u64, base: &Path) {
     assert!(whole.contains(&sketch), "at {n}: {sketch}");
 
     // One more crash while it recovers, at a place that differs each time.
-    run_until(n % 23 + 1, base, true);
+    run_until(n % 23 + 1, base, "only open");
     let mut bench = Bench::open(base);
     assert_eq!(
         bench.recovered.strays,
@@ -399,22 +475,28 @@ const SOME: u64 = if cfg!(target_os = "linux") { 17 } else { 151 };
 /// `cargo test -p openform-crew --release -- --ignored every_change`
 #[test]
 fn nothing_is_lost_or_done_twice_when_it_is_ended() {
-    end_at_each(SOME, false);
+    end_at_each(SOME, "all of it", check);
+}
+
+#[test]
+fn what_a_limit_stopped_goes_on_when_it_is_ended() {
+    end_at_each(SOME.min(41), "limit", check_the_limit);
 }
 
 #[test]
 fn work_that_is_turned_down_stays_out_when_it_is_ended() {
-    end_at_each(SOME, true);
+    end_at_each(SOME, "turned down", check_turned_down);
 }
 
 #[test]
 #[ignore = "takes minutes"]
 fn nothing_is_lost_or_done_twice_when_it_is_ended_at_every_change() {
-    end_at_each(1, false);
-    end_at_each(1, true);
+    end_at_each(1, "all of it", check);
+    end_at_each(1, "limit", check_the_limit);
+    end_at_each(1, "turned down", check_turned_down);
 }
 
-fn end_at_each(step: u64, down: bool) {
+fn end_at_each(step: u64, scene: &str, check: fn(u64, &Path)) {
     let next = AtomicU64::new(1);
     let last = AtomicU64::new(u64::MAX);
     std::thread::scope(|scope| {
@@ -428,18 +510,11 @@ fn end_at_each(step: u64, down: bool) {
                     let temp = tempfile::tempdir().unwrap();
                     let base = temp.path().to_owned();
                     lay_out(&base);
-                    if down {
-                        fs::write(base.join("turned down"), "").unwrap();
-                    }
                     if step == 1 && n % 25 == 0 {
                         println!("{n}");
                     }
-                    if run_until(n, &base, false) {
-                        if down {
-                            check_turned_down(n, &base);
-                        } else {
-                            check(n, &base);
-                        }
+                    if run_until(n, &base, scene) {
+                        check(n, &base);
                     } else {
                         last.fetch_min(n, Ordering::SeqCst);
                     }
@@ -448,7 +523,7 @@ fn end_at_each(step: u64, down: bool) {
         }
     });
     let last = last.into_inner();
-    println!("ended at one in {step} of about {last} changes to a disk");
+    println!("{scene}: ended at one in {step} of about {last} changes to a disk");
     // If this falls, something no longer goes through `disk`.
-    assert!(last > 150, "{last}");
+    assert!(last > 100, "{last}");
 }

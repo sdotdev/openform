@@ -15,18 +15,21 @@ use openform_contracts::kinds::TaskState;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::PassCondition;
 use openform_contracts::record::RecordRef;
-use openform_contracts::run::{Attempt, Budget, Cost, Lease, MergeConflict, Reservation, Tokens};
+use openform_contracts::run::{
+    Attempt, Budget, Cost, Lease, MergeConflict, Money, Reservation, Tokens,
+};
 use rusqlite::{
     Connection, ErrorCode, OptionalExtension as _, Transaction, TransactionBehavior, params,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::budget::{Counted, Used};
+use crate::budget::{Sums, Used};
 use crate::disk;
 use crate::error::{At as _, CrewError};
 use crate::leave_out::{IgnoreFile, LeftOut};
 use crate::merge::Answer;
+use crate::models::{Account, AccountRow, Approved, Model, Most, Rate};
 use crate::tree::Entry;
 
 /// Goes up when an older openform could not read these notes.
@@ -49,6 +52,7 @@ const TABLES: &str = "
         row TEXT NOT NULL
     ) STRICT;
     CREATE INDEX attempts_by_run ON attempts (run);
+    CREATE INDEX attempts_by_task ON attempts (project, task);
     -- The newest lease of each task. Its number is never used again.
     CREATE TABLE leases (
         project TEXT NOT NULL,
@@ -73,20 +77,38 @@ const TABLES: &str = "
         cost_unknown INTEGER NOT NULL,
         unpriced INTEGER NOT NULL,
         uncounted INTEGER NOT NULL,
+        -- 1 when it has to be read, because it is under way or was paid in more than
+        -- one currency. There are only a few of these.
+        apart INTEGER NOT NULL,
         row TEXT NOT NULL
     ) STRICT;
     -- With all that is summed, so that no row has to be read for it.
-    CREATE INDEX uses_by_run ON uses (run, currency, money, tokens, prompts,
+    CREATE INDEX uses_by_run ON uses (run, currency, apart, money, tokens, prompts,
         cost_unknown, unpriced, uncounted);
-    CREATE INDEX uses_by_task ON uses (project, task, currency, money, tokens, prompts,
+    CREATE INDEX uses_by_task ON uses (project, task, currency, apart, money, tokens, prompts,
         cost_unknown, unpriced, uncounted);
-    CREATE INDEX uses_by_time ON uses (made_at, currency, money, tokens, prompts,
+    CREATE INDEX uses_by_time ON uses (made_at, currency, apart, money, tokens, prompts,
         cost_unknown, unpriced, uncounted);
+    CREATE INDEX uses_apart ON uses (id) WHERE apart = 1;
     CREATE INDEX uses_by_attempt ON uses (attempt);
     CREATE TABLE conflicts (
         n INTEGER PRIMARY KEY,
         id TEXT NOT NULL UNIQUE,
         attempt TEXT NOT NULL,
+        row TEXT NOT NULL
+    ) STRICT;
+    -- Which models the user lets each project use.
+    CREATE TABLE approved (
+        project TEXT PRIMARY KEY,
+        row TEXT NOT NULL
+    ) STRICT;
+    -- Limits and prices belong to an account, whatever the project.
+    CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        row TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE rates (
+        model TEXT PRIMARY KEY,
         row TEXT NOT NULL
     ) STRICT;
     -- What still has to be written elsewhere, in order. Each can be done twice.
@@ -103,6 +125,9 @@ pub struct RunRow {
     pub state: RunState,
     pub budget: Budget,
     pub limits: Limits,
+    /// The user agreed to paid prompts without a limit on money.
+    #[serde(default)]
+    pub without_cap: bool,
     /// Files that agents may see although they look like secrets, or are ignored.
     pub allowed: Vec<ProjectPath>,
     /// What the project ignored when the run began. It holds until the run is over.
@@ -128,6 +153,13 @@ pub struct Limits {
     pub helpers_each: u32,
     /// How long a lease holds without being renewed.
     pub lease: Duration,
+    /// How long an agent may say nothing before it is shown as silent.
+    #[serde(default = "silent")]
+    pub silent: Duration,
+}
+
+fn silent() -> Duration {
+    Duration::from_secs(60)
 }
 
 impl Default for Limits {
@@ -136,6 +168,7 @@ impl Default for Limits {
             at_once: 3,
             helpers_each: 2,
             lease: Duration::from_secs(120),
+            silent: silent(),
         }
     }
 }
@@ -189,11 +222,48 @@ pub struct AttemptRow {
     /// What was not taken from the copy, and that the user does not want either.
     #[serde(default)]
     pub unwanted: Vec<String>,
+    /// Everything in its copy when it began, if it goes on from another attempt. What
+    /// that one did is not its own work.
+    #[serde(default)]
+    pub given: Option<String>,
+    /// It changed nothing, and the task names no condition that could show that it is
+    /// done. Only the user can take that for finished work.
+    #[serde(default)]
+    pub nothing_done: bool,
+    /// The task was held for it once, after nobody had looked for a while. That is
+    /// done once for each sign of life.
+    #[serde(default)]
+    pub waited: bool,
     /// openform waits for this program to end. Nothing it does counts any more.
     #[serde(default)]
     pub given_up: bool,
     /// Whether its copy is still on the disk.
     pub has_copy: bool,
+    /// What does the work.
+    #[serde(default)]
+    pub model: Option<Model>,
+    /// Why it was cut short or sent back.
+    #[serde(default)]
+    pub ended_because: Option<String>,
+    /// Its provider took no more work from it.
+    #[serde(default)]
+    pub refused: bool,
+    /// What its agent told the crew, and those before it that it goes on from.
+    #[serde(default)]
+    pub said: Vec<String>,
+    /// How its checks came out, passed or not, the newest for each.
+    #[serde(default)]
+    pub results: Vec<CheckResult>,
+    /// Exactly what its agent was told about the work so far.
+    #[serde(default)]
+    pub handover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckResult {
+    pub text: String,
+    pub passed: bool,
+    pub evidence: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -214,6 +284,25 @@ pub struct Use {
     pub held_tokens: Option<u64>,
     pub cost: Option<Cost>,
     pub tokens: Tokens,
+    pub model: Model,
+    pub most: Most,
+    /// What the provider reported before the end, in each currency.
+    pub so_far: Vec<Money>,
+}
+
+impl Use {
+    /// What counts while the cost is not known: what was reported so far, or what
+    /// was set aside if that is more.
+    pub fn at_least(&self, set_aside: bool) -> Vec<Money> {
+        let mut all = self.so_far.clone();
+        if let Some(held) = self.reservation.as_ref().filter(|_| set_aside) {
+            match all.iter_mut().find(|m| m.currency == held.held.currency) {
+                Some(m) => m.millionths = m.millionths.max(held.held.millionths),
+                None => all.push(held.held.clone()),
+            }
+        }
+        all
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,6 +332,9 @@ pub enum Step {
     Task {
         task: TaskId,
         state: TaskState,
+        /// Only the user brings a task back that was dropped.
+        #[serde(default)]
+        by_user: bool,
         event: Box<Event>,
         changed: EventId,
     },
@@ -394,6 +486,18 @@ impl Page<'_> {
         )
     }
 
+    /// Every attempt at one task, the newest first.
+    pub fn attempts_at(
+        &self,
+        project: &ProjectId,
+        task: &TaskId,
+    ) -> Result<Vec<AttemptRow>, CrewError> {
+        self.many(
+            "SELECT row FROM attempts WHERE project = ?1 AND task = ?2 ORDER BY n DESC",
+            [project.as_str(), task.as_str()],
+        )
+    }
+
     pub fn attempts_of(&self, run: &RunId) -> Result<Vec<AttemptRow>, CrewError> {
         self.many(
             "SELECT row FROM attempts WHERE run = ?1 ORDER BY n",
@@ -450,40 +554,69 @@ impl Page<'_> {
         )
     }
 
-    pub fn used_by_run(&self, run: &RunId) -> Result<Used, CrewError> {
+    pub fn used_by_run(&self, run: &RunId) -> Result<Sums, CrewError> {
         self.used("run = ?1", params![run.as_str()])
     }
 
-    pub fn used_by_task(&self, project: &ProjectId, task: &TaskId) -> Result<Used, CrewError> {
+    pub fn used_by_task(&self, project: &ProjectId, task: &TaskId) -> Result<Sums, CrewError> {
         let with = params![project.as_str(), task.as_str()];
         self.used("project = ?1 AND task = ?2", with)
     }
 
     /// In every project, from a moment on.
-    pub fn used_since(&self, start: jiff::Timestamp) -> Result<Used, CrewError> {
+    pub fn used_since(&self, start: jiff::Timestamp) -> Result<Sums, CrewError> {
         self.used("made_at >= ?1", params![start.as_second()])
     }
 
-    fn used(&self, which: &str, with: impl rusqlite::Params) -> Result<Used, CrewError> {
+    fn used(&self, which: &str, with: &[&dyn rusqlite::ToSql]) -> Result<Sums, CrewError> {
         let mut query = self.0.prepare_cached(&format!(
             "SELECT currency, sum(money), sum(tokens), sum(prompts), sum(cost_unknown),
                  sum(unpriced), sum(uncounted)
-             FROM uses WHERE {which} GROUP BY currency ORDER BY currency"
+             FROM uses WHERE {which} AND apart = 0 GROUP BY currency ORDER BY currency"
         ))?;
         let mut rows = query.query(with)?;
-        let mut used = Used::default();
+        let mut sum = Used::default();
         while let Some(row) = rows.next()? {
-            used.add(&Counted {
-                currency: row.get(0)?,
-                money: row.get(1)?,
-                tokens: row.get(2)?,
+            let currency: Option<String> = row.get(0)?;
+            let millionths = row.get::<_, i64>(1)?.unsigned_abs();
+            sum.add(&Used {
+                money: currency
+                    .into_iter()
+                    .map(|currency| Money {
+                        millionths,
+                        currency,
+                    })
+                    .collect(),
+                tokens: row.get::<_, i64>(2)?.unsigned_abs(),
                 prompts: row.get(3)?,
                 cost_unknown: row.get(4)?,
                 unpriced: row.get(5)?,
                 uncounted: row.get(6)?,
             });
         }
-        Ok(used)
+        let mut sums = Sums {
+            all: sum.clone(),
+            reported: sum,
+        };
+        let apart: Vec<Use> = self.many(
+            &format!("SELECT row FROM uses INDEXED BY uses_apart WHERE apart = 1 AND {which}"),
+            with,
+        )?;
+        for one in &apart {
+            sums.all.add(&Used::of(one, true));
+            sums.reported.add(&Used::of(one, false));
+        }
+        Ok(sums)
+    }
+
+    /// Who is paid for each use in a run.
+    pub fn paid_by_key(&self, run: &RunId) -> Result<Vec<String>, CrewError> {
+        let mut query = self.0.prepare_cached(
+            "SELECT DISTINCT row ->> '$.model.provider' FROM uses
+             WHERE run = ?1 AND row ->> '$.model.paid' = 'key' ORDER BY 1",
+        )?;
+        let rows = query.query_map([run.as_str()], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn open_uses(&self, attempt: &AttemptId) -> Result<Vec<(String, Use)>, CrewError> {
@@ -512,20 +645,14 @@ impl Page<'_> {
         made_at: jiff::Timestamp,
         one: &Use,
     ) -> Result<(), CrewError> {
-        let counted = Counted::of(one);
         // A clock that is set back must not open the limit of a day again. One that
-        // was far ahead was wrong, and is not followed.
+        // was far ahead was wrong, and is not followed. The sums follow below.
         self.0.execute(
-            "INSERT INTO uses (id, project, run, attempt, task, made_at, prompts, currency,
-                 money, tokens, cost_unknown, unpriced, uncounted, row)
+            "INSERT INTO uses (id, project, run, attempt, task, made_at, prompts, money,
+                 tokens, cost_unknown, unpriced, uncounted, apart, row)
              VALUES (?1, ?2, ?3, ?4, ?5,
                  max(?6, coalesce((SELECT max(made_at) FROM uses WHERE made_at <= ?6 + 172800), 0)),
-                 ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-             ON CONFLICT (id) DO UPDATE SET prompts = excluded.prompts,
-                 currency = excluded.currency, money = excluded.money,
-                 tokens = excluded.tokens, cost_unknown = excluded.cost_unknown,
-                 unpriced = excluded.unpriced, uncounted = excluded.uncounted,
-                 row = excluded.row",
+                 0, 0, 0, 0, 0, 0, 0, '')",
             params![
                 id,
                 project.as_str(),
@@ -533,16 +660,92 @@ impl Page<'_> {
                 one.attempt.as_str(),
                 task.as_str(),
                 made_at.as_second(),
-                counted.prompts,
-                counted.currency,
-                counted.money,
-                counted.tokens,
-                counted.cost_unknown,
-                counted.unpriced,
-                counted.uncounted,
+            ],
+        )?;
+        self.change_use(id, one)
+    }
+
+    pub fn change_use(&self, id: &str, one: &Use) -> Result<(), CrewError> {
+        let used = Used::of(one, true);
+        let money = used.money.first();
+        self.0.execute(
+            "UPDATE uses SET prompts = ?2, currency = ?3, money = ?4, tokens = ?5,
+                 cost_unknown = ?6, unpriced = ?7, uncounted = ?8, apart = ?9, row = ?10
+             WHERE id = ?1",
+            params![
+                id,
+                used.prompts,
+                money.map(|m| &m.currency),
+                money.map_or(0, |m| m.millionths as i64),
+                used.tokens as i64,
+                used.cost_unknown,
+                used.unpriced,
+                used.uncounted,
+                one.state == UseState::Held || used.money.len() > 1,
                 text(one)?
             ],
         )?;
+        Ok(())
+    }
+
+    /// Every prompt under way, in every project.
+    pub fn uses_under_way(&self) -> Result<Vec<(String, Use)>, CrewError> {
+        let mut query = self.0.prepare_cached(
+            "SELECT id, row FROM uses WHERE apart = 1 AND row ->> '$.state' = 'held'",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        rows.map(|row| {
+            let (id, row) = row?;
+            Ok((id, parse(&row)?))
+        })
+        .collect()
+    }
+
+    pub fn approved(&self, project: &ProjectId) -> Result<Approved, CrewError> {
+        let row = self.one(
+            "SELECT row FROM approved WHERE project = ?1",
+            [project.as_str()],
+        )?;
+        Ok(row.unwrap_or_default())
+    }
+
+    pub fn save_approved(&self, project: &ProjectId, row: &Approved) -> Result<(), CrewError> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO approved (project, row) VALUES (?1, ?2)",
+            params![project.as_str(), text(row)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn account(&self, account: &Account) -> Result<AccountRow, CrewError> {
+        let row = self.one("SELECT row FROM accounts WHERE id = ?1", [text(account)?])?;
+        Ok(row.unwrap_or_else(|| AccountRow::new(account.clone())))
+    }
+
+    pub fn save_account(&self, row: &AccountRow) -> Result<(), CrewError> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO accounts (id, row) VALUES (?1, ?2)",
+            params![text(&row.account)?, text(row)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn rate(&self, model: &Model) -> Result<Option<Rate>, CrewError> {
+        self.one("SELECT row FROM rates WHERE model = ?1", [text(model)?])
+    }
+
+    pub fn save_rate(&self, model: &Model, rate: Option<&Rate>) -> Result<(), CrewError> {
+        match rate {
+            Some(rate) => self.0.execute(
+                "INSERT OR REPLACE INTO rates (model, row) VALUES (?1, ?2)",
+                params![text(model)?, text(rate)?],
+            )?,
+            None => self
+                .0
+                .execute("DELETE FROM rates WHERE model = ?1", [text(model)?])?,
+        };
         Ok(())
     }
 

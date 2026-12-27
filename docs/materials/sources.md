@@ -2,7 +2,7 @@
 
 **We can cover 59 materials from sources we may reuse, across all ten groups in the brief. Resin and rubber are thin, and some everyday materials have no source yet: brass, cast iron, plain nylon, polypropylene, polyethylene and silicone rubber.**
 
-This is the list for package 2.8, for the lead to approve. It holds no values. Every link was read on 27 December 2026 unless a row says otherwise. This is a reading of the terms, not legal advice.
+This is the list for package 2.8, for the lead to approve. It holds no values. Every link was read on 27 December 2026 unless a row says otherwise. This is a reading of the terms, not legal advice. A second reader has since [checked every density](second-reading.md).
 
 ## Sources to approve
 

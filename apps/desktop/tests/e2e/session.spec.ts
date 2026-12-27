@@ -93,6 +93,92 @@ test("there is no Session panel while the core starts no agent", async ({ page }
   await expect(page.getByRole("tab", { name: "Ask an agent" })).toHaveCount(0);
 });
 
+test("with no session it says what is needed, and the program chosen last stays chosen", async ({ page }) => {
+  await open(page);
+  await tab(page, "Ask an agent");
+  const panel = page.locator("#panel-session");
+  await expect(panel).toContainText("openform does not include an AI.");
+  await expect(panel).toContainText("Codex, Claude Code, OpenCode, Gemini (Antigravity), Grok Build");
+  await accessible(page);
+  const program = page.getByLabel("Agent program");
+  await program.selectOption("claude");
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "claude" });
+  // A name that openform does not know must not be chosen.
+  await page.evaluate(() => localStorage.setItem("openform.provider", "constructor"));
+  await page.reload();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await tab(page, "Ask an agent");
+  await expect(program).toHaveValue("codex");
+  await program.selectOption("grok");
+  await page.reload();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await tab(page, "Ask an agent");
+  await expect(program).toHaveValue("grok");
+});
+
+test("storage that is refused costs only the remembered program", async ({ page }) => {
+  await page.addInitScript(() => {
+    const refuse = () => {
+      throw new DOMException("refused", "SecurityError");
+    };
+    Storage.prototype.getItem = refuse;
+    Storage.prototype.setItem = refuse;
+  });
+  await open(page);
+  await tab(page, "Ask an agent");
+  const program = page.getByLabel("Agent program");
+  await expect(program).toHaveValue("codex");
+  await program.selectOption("claude");
+  await expect(program).toHaveValue("claude");
+});
+
+test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({
+  page,
+}) => {
+  await open(page);
+  await tab(page, "Brief");
+  await page.locator("#panel-brief textarea").first().fill("A desk arm that lifts a lid");
+  await tab(page, "Ask an agent");
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  const box = page.getByRole("textbox", { name: "Request" });
+  await expect(box).toHaveValue("A desk arm that lifts a lid");
+  await box.press("End");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("with a servo");
+  expect(await sent(page, "prompt")).toHaveLength(0);
+  await box.press("Enter");
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
+  // A second session starts with an empty box: the brief was for the first.
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await expect(box).toHaveValue("");
+});
+
+test("the newest words stay in view, unless the user has scrolled up to read", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const list = page.getByRole("region", { name: "Conversation" });
+  const gap = () => list.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+  const say = (n: number, lines: number) =>
+    events(
+      page,
+      [],
+      [{ session_id: "ses-1", turn_id: "turn-1", of: "reply", block: "b1", piece: n, text: "A line.\n".repeat(lines) }],
+    );
+  await say(0, 80);
+  await expect.poll(() => list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await expect.poll(gap).toBeLessThan(2);
+  await list.evaluate((e) => e.scrollTo(0, 0));
+  await say(1, 40);
+  await page.waitForTimeout(200);
+  expect(await list.evaluate((e) => e.scrollTop)).toBe(0);
+  await accessible(page);
+});
+
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);

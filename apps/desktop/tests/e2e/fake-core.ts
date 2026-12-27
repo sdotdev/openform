@@ -81,15 +81,17 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
-      const lists: Record<string, "materials" | "parts" | "instances" | "artifacts"> = {
+      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "artifacts"> = {
         material: "materials",
         part: "parts",
         instance: "instances",
+        joint: "joints",
         artifact: "artifacts",
       };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
+        if (name === "projects_folder") return "/home/me/openform";
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
           const heard = callbacks.get(args.batches.id);

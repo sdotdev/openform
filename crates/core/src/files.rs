@@ -64,6 +64,17 @@ pub fn remove_folder(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Removes the folders from here upwards that hold nothing, but never `top`.
+pub fn remove_empty<'a>(mut path: &'a Path, top: &'a Path) -> io::Result<()> {
+    while path != top && path.starts_with(top) {
+        fault::step("remove empty folder", path)?;
+        // One that holds something is refused, and so are those above it.
+        fs::remove_dir(path)?;
+        path = path.parent().unwrap_or(top);
+    }
+    Ok(())
+}
+
 pub fn make_folder(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         return Ok(());
@@ -170,7 +181,18 @@ pub mod fault {
         pub too_early: Vec<PathBuf>,
     }
 
+    /// What someone else does just before a step, and at which one: its name and
+    /// the end of its path.
+    type Meanwhile = (&'static str, &'static str, Box<dyn FnOnce()>);
+
     thread_local!(static WATCH: RefCell<Watch> = RefCell::default());
+    thread_local!(static MEANWHILE: RefCell<Vec<Meanwhile>> = RefCell::default());
+
+    /// Does something just before the first step with this name on such a path, as
+    /// another program could.
+    pub fn meanwhile(what: &'static str, at: &'static str, act: impl FnOnce() + 'static) {
+        MEANWHILE.with(|m| m.borrow_mut().push((what, at, Box::new(act))));
+    }
 
     /// Starts counting again from zero.
     pub fn watch(stop: Option<(usize, Then)>) {
@@ -188,6 +210,14 @@ pub mod fault {
     }
 
     pub fn step(what: &str, path: &Path) -> io::Result<()> {
+        let act = MEANWHILE.with(|m| {
+            let mut all = m.borrow_mut();
+            let found = all.iter().position(|m| m.0 == what && path.ends_with(m.1));
+            found.map(|n| all.remove(n).2)
+        });
+        if let Some(act) = act {
+            act();
+        }
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.count += 1;

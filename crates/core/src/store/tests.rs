@@ -3,7 +3,9 @@ use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use openform_contracts::artifact::{Artifact, ArtifactRef, PartShape, ShapeRead, Solid, SourceRef};
+use openform_contracts::artifact::{
+    Artifact, ArtifactRef, PartShape, ShapeRead, Solid, SourceRef, StoredFile,
+};
 use openform_contracts::kinds::TaskState;
 use openform_contracts::material::{MassProperties, Process, Property};
 use openform_contracts::project::{Part, Task};
@@ -955,7 +957,8 @@ fn out_of_date(store: &ProjectStore) -> Vec<String> {
                     .unwrap()
                     .files
                     .clone();
-                let all: String = files.iter().map(|f| format!("{}\n", f.sha256)).collect();
+                let line = |f: &StoredFile| format!("{} {}\n", f.sha256, f.path);
+                let all: String = files.iter().map(line).collect();
                 sha256(all.as_bytes()) != s.revision.0
             }
             SourceRef::File { path } => {

@@ -67,15 +67,18 @@ pub struct ArtifactVersion {
     pub version: u32,
     #[ts(type = "string")]
     pub made_at: jiff::Timestamp,
-    /// Filled in by the core.
+    /// Filled in by the core, like `made_at`.
     pub made_by: ChangedBy,
-    /// Absent when a person made it by hand.
+    /// Absent when a person made it by hand. A name that begins with "openform" is
+    /// one of openform's own. From an agent the core refuses any that has it in it, or
+    /// that has other than plain letters, digits and signs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<Tool>,
     /// Everything that would change it. Two versions made from the same sources
     /// with the same tool are expected to be the same.
     pub sources: Vec<SourceAt>,
     pub files: Vec<StoredFile>,
+    /// The version that this one is a copy of, with the same files, sources and tool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored_from: Option<u32>,
 }
@@ -89,8 +92,9 @@ pub struct Tool {
 /// A source, as it was when it was used.
 ///
 /// The revision of a record comes from the fields named, or from all of it. That
-/// of a file is its SHA-256. That of an artifact is the SHA-256 of the SHA-256s of
-/// its files, in order, with a new line after each.
+/// of a file is its SHA-256. That of an artifact is the SHA-256 of a line for each
+/// of its files, in order: its SHA-256, a space, its path, and a new line. So two
+/// files that change places count as a change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SourceAt {
     pub source: SourceRef,
@@ -123,7 +127,9 @@ pub struct StoredFile {
 }
 
 /// Something that was made, to be saved as the next version of a result. A result
-/// that does not exist yet begins with it.
+/// that does not exist yet begins with it. When the current version has the same
+/// files, sources and tool, nothing is saved, unless it is a test report: testing
+/// again is a new test.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct NewResult {
