@@ -308,33 +308,26 @@ function AgentsPanel() {
 const View3d = lazy(async () => ({ default: (await import("./twin/View3d")).View3d }));
 const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }));
 
-function View3dPanel() {
+function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
-      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
-        <View3d />
-      </Suspense>
-    </Panel>
-  );
-}
-
-function RunPanel() {
-  return (
-    <Panel id="run" title="Run">
-      {/* A run is watched on the model, so the two stand side by side, or one above the other. */}
-      <div className="@container h-full">
-        <div className="flex h-full flex-col gap-3 @2xl:flex-row">
-          <div className="h-3/5 min-h-80 shrink-0 @2xl:h-full @2xl:w-1/2">
-            <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
-              <View3d />
-            </Suspense>
-          </div>
-          <div className="min-w-0 flex-1 @2xl:overflow-auto">
-            <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-              <Run />
-            </Suspense>
-          </div>
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <div className="min-h-[28rem] flex-1">
+          <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+            <View3d />
+          </Suspense>
         </div>
+        {/* A run is watched on the model, so it stands under it. */}
+        <section
+          id="panel-run"
+          tabIndex={-1}
+          aria-label="Run"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3"
+        >
+          <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+            <Run />
+          </Suspense>
+        </section>
       </div>
     </Panel>
   );
@@ -365,6 +358,5 @@ export const PANELS = [
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
   { id: "agents", title: "Agents", view: when(AgentsPanel) },
-  { id: "view3d", title: "Model", view: when(View3dPanel) },
-  { id: "run", title: "Run", view: when(RunPanel) },
+  { id: "view3d", title: "Model", view: when(ModelPanel) },
 ] as const;

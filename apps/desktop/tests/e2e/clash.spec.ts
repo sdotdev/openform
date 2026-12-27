@@ -26,7 +26,7 @@ async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Start making" }).press("Enter");
   await tab(page, "Model");
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText(/Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
@@ -64,8 +64,8 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await expect(stop.getByRole("button", { name: /Apply/ })).toHaveCount(0);
   await accessible(page);
   // Nothing is written before the yes, also when it is looked at.
-  // The model stands beside the run.
-  const view = page.locator("#panel-run");
+  // The run stands under the model, in the same tab.
+  const view = page.locator("#panel-view3d");
   await move.getByRole("button", { name: /^Show after in 3D/ }).click();
   await expect(view).toContainText("Not applied: Move Lid 44.5 mm in the +z direction.");
   // From the bottom of the base at -20 mm to the top of the moved lid at 79.5 mm.

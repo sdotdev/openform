@@ -97,7 +97,7 @@ test("a part whose shape could not be read says why, and a rough one is not chec
       }),
     shapes.arm,
   );
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => time(page)).toBeGreaterThan(0);
   await expect(page.locator("#panel-run")).toContainText("Contact was not checked for: ");
@@ -151,10 +151,10 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
     (shapes) => Object.assign((window as unknown as { openformSupply: object }).openformSupply, { shapes }),
     { arm: box(120, 12, 16, [60, 0, 0]), lid: box(100, 60, 70, [50, 2, 0]) },
   );
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByText(/ touches /)).toHaveCount(0);
   await page.getByRole("button", { name: "Step", exact: true }).click();
-  await expect(page.locator("#panel-run").getByRole("status").first()).toContainText("Arm touches Lid");
+  await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", /arm/);
   // A problem can be picked, and its parts are lit until it is picked again.
   const find = page.getByRole("button", { name: /^Show in 3D: .*Arm/ }).first();
@@ -182,7 +182,7 @@ test("the sizes of what is drawn are said in words", async ({ page }) => {
 
 test("Reset clears the paths the pieces took", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
+  await tab(page, "Model");
   const points = () => page.locator("canvas").getAttribute("data-path").then(Number);
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).click();
@@ -205,7 +205,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
 
 test("a run starts, pauses, steps, resets and changes speed by keyboard", async ({ page }) => {
   const problems = await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByText("Simulated. No real board is used.")).toBeVisible();
   await expect(page.getByTestId("pace")).toHaveText("Not started.");
 
@@ -242,7 +242,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
 
 test("a run goes on behind another panel in view, and pauses when none shows it", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByLabel("Speed").selectOption("0.1");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("pace")).toContainText("real time");
@@ -253,7 +253,7 @@ test("a run goes on behind another panel in view, and pauses when none shows it"
   await tab(page, "Requirements");
   await tab(page, "Tasks");
   await page.waitForTimeout(400);
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
 });
 
@@ -262,7 +262,7 @@ test("firmware that cannot be read says why", async ({ page }) => {
   await page.evaluate(() =>
     Object.assign((window as unknown as { openformSupply: object }).openformSupply, { broken: "The file is gone." }),
   );
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.locator("#panel-run").getByRole("alert")).toHaveText("The file is gone.");
   await expect(page.getByTestId("pace")).toHaveText("Stopped.");
@@ -277,7 +277,7 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("html")).toHaveClass(scheme === "dark" ? /dark/ : /^((?!dark).)*$/);
     await tab(page, "Model");
-    await tab(page, "Run");
+    await tab(page, "Model");
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByTestId("pace")).toHaveText("Paused.");
     await accessible(page);
