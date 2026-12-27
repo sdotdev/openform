@@ -578,6 +578,9 @@ fn helpers_timers_and_searches_do_not_start_unasked() {
         };
         assert_eq!(seen.2, [outcome], "{case}");
         assert!(!agent.is_closed(), "{case}");
+        // Grok's helper would ask, but is not even offered.
+        let offered = place.tools();
+        assert!(!offered.contains(&"spawn_subagent".into()), "{offered:?}");
     }
 }
 
