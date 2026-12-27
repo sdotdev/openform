@@ -42,13 +42,25 @@ pub fn read_text(path: &Path) -> io::Result<String> {
     Ok(text)
 }
 
+/// Whether to wait until what is written has reached the disk itself. The crate's own
+/// tests do not, as none of them can cut the power, and waiting is most of their time
+/// on Windows. What a program has written outlives its end in any case.
+pub const TO_THE_DISK: bool = cfg!(not(test));
+
+pub fn flush(file: &File) -> io::Result<()> {
+    if TO_THE_DISK {
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
 /// Writes a file and waits until it is on the disk, not only in memory.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     step();
     let mut file = File::create(path)?;
     file.write_all(bytes)?;
     step();
-    file.sync_all()
+    flush(&file)
 }
 
 /// Moves a file over another in one step. Nobody ever sees half of it.
@@ -109,7 +121,7 @@ pub fn make_folder(path: &Path) -> io::Result<()> {
 /// for this, and NTFS journals names by itself.
 pub fn flush_folder(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    File::open(path)?.sync_all()?;
+    flush(&File::open(path)?)?;
     #[cfg(not(unix))]
     let _ = path;
     Ok(())

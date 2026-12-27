@@ -8,6 +8,7 @@
 )]
 
 pub mod model;
+pub mod place;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -426,6 +427,13 @@ impl Desk {
         log.lines()
             .filter(|l| l.contains("turn/start\"") || l.contains("session/prompt"))
             .count()
+    }
+
+    /// Everything that was recorded, and when.
+    pub fn timeline(&self) -> String {
+        let kept = self.memory.hold();
+        let line = |d: &Draft| format!("{} {:?}\n", d.timestamp, d.body);
+        kept.drafts.iter().map(line).collect()
     }
 
     pub fn bodies(&self) -> Vec<Body> {
