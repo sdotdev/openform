@@ -236,9 +236,12 @@ fn only_the_core_starts_and_ends_a_run() {
         name: "Build the desk arm".into(),
         started_by: Asker::User,
     });
-    let changes: [fn(&mut Context); 3] = [
+    let changes: [fn(&mut Context); 6] = [
         |c| c.agent_id = Some(id("mara")),
         |c| c.session_id = Some(id("s1")),
+        |c| c.turn_id = Some(id("turn-1")),
+        |c| c.task_id = Some(id("t1")),
+        |c| c.attempt_id = Some(id("try-1")),
         |c| {
             c.provider_key = ProviderKey::new(ProviderKeyParts {
                 provider: "codex",
@@ -1166,9 +1169,23 @@ fn a_result_with_a_false_history_is_refused() {
             },
             |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
         ),
+        // One letter, and a letter with an accent after it. macOS sees one file.
+        (
+            |a| {
+                let mut again = a.versions[0].files[0].clone();
+                a.versions[0].files[0].path = "h\u{F6}he.txt".parse().unwrap();
+                again.path = "HO\u{308}HE.txt".parse().unwrap();
+                a.versions[0].files.push(again);
+            },
+            |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
+        ),
         (
             |a| a.versions[0].files[0].path = "Tasks/T1.JSON".parse().unwrap(),
             |b| matches!(b, BadArtifact::RecordPath(_)),
+        ),
+        (
+            |a| a.versions[0].files[0].path = ".github/Workflows/ci.yml".parse().unwrap(),
+            |b| matches!(b, BadArtifact::Obeyed { why, .. } if why.contains("GitHub")),
         ),
         (
             |a| a.versions[0].files[0].sha256 = "../../x".into(),
@@ -1257,6 +1274,9 @@ fn a_path_stays_inside_the_project_on_every_system() {
         "firmware/arm.ino",
         "Größe 模型/a b.step",
         ".gitignore",
+        ".github/workflows/ci.yml",
+        ".claude/settings.json",
+        "opencode.json",
         "git/config",
         "a~1",
         "console.txt",
@@ -1281,6 +1301,8 @@ fn a_path_stays_inside_the_project_on_every_system() {
         ".git /config",
         "GIT~1/config",
         "OPENFO~1/lock",
+        "GI4F1C~1/config",
+        ".codex./x",
         ".g\u{200C}it/config",
         "a.txt:hidden",
         "nul",

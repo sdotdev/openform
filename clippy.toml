@@ -2,3 +2,20 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-print-in-tests = true
+
+# Everything that openform does to the computer goes through the gate
+# (docs/decisions/0010-gate.md). Tests and the two crates that do the work say so.
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "ask the gate, and start it with the permit" },
+  { path = "openform_processes::Launcher::start", reason = "ask the gate, and start it with the permit", allow-invalid = true },
+  { path = "std::net::TcpStream::connect", reason = "ask the gate for the host first" },
+  { path = "std::net::TcpStream::connect_timeout", reason = "ask the gate for the host first" },
+  { path = "std::net::UdpSocket::bind", reason = "ask the gate for the host first" },
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "ask the gate for the host first" },
+  { path = "std::net::TcpListener::bind", reason = "other programs could connect to openform" },
+  { path = "std::os::unix::net::UnixStream::connect", reason = "it can lead to a service that does anything, such as Docker", allow-invalid = true },
+  { path = "std::os::unix::net::UnixStream::connect_addr", reason = "it can lead to a service that does anything, such as Docker", allow-invalid = true },
+  { path = "std::os::unix::net::UnixDatagram::unbound", reason = "it can lead to a service that does anything", allow-invalid = true },
+  { path = "std::os::unix::net::UnixDatagram::bind", reason = "it can lead to a service that does anything", allow-invalid = true },
+  { path = "std::os::unix::net::UnixListener::bind", reason = "other programs could connect to openform", allow-invalid = true },
+]

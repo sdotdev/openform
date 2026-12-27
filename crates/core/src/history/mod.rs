@@ -13,6 +13,7 @@ mod db;
 mod error;
 mod feed;
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod kills;
 mod mark;
 mod pages;
@@ -22,6 +23,7 @@ mod salvage;
 mod sessions;
 mod stream;
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests;
 mod text;
 mod unfinished;

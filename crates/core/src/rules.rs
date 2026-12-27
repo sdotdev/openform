@@ -222,10 +222,11 @@ pub fn date_masses(new: &mut Project, before: &Project) {
         };
         let old = old_masses(part);
         for (n, mass) in masses.iter().enumerate() {
-            // A better source for the same weighing is no new weighing.
+            // A better source for the same weighing is no new weighing. One that
+            // comes without `made_for` is new, whatever the scales said.
             let stamp = match old.iter().find(|o| same_weighing(&o.mass, &mass.mass)) {
-                Some(old) => old.made_for.clone(),
-                None => mass::made_for(new, part, mass.uses_density()),
+                Some(old) if !mass.made_for.0.is_empty() => old.made_for.clone(),
+                _ => mass::made_for(new, part, mass.uses_density()),
             };
             stamps.push((at, n, stamp));
         }

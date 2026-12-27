@@ -97,6 +97,14 @@ impl Environment {
         self.0.insert(name, value);
     }
 
+    /// The names that [`Environment::clean`] would not give, or not with this value.
+    /// Some, such as `LD_PRELOAD`, change what a program does.
+    pub fn added(&self) -> Vec<&OsStr> {
+        let clean = Self::clean();
+        let added = self.0.iter().filter(|(n, v)| clean.0.get(*n) != Some(v));
+        added.map(|(name, _)| name.as_os_str()).collect()
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsString, &OsString)> {
         self.0.iter()
     }
