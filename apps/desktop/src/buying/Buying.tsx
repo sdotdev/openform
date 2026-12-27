@@ -3,9 +3,9 @@
 
 import type { BuyingItem, BuyingList, Buying as Found, Offer, TallyLine, Tax } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { useProject } from "../context";
-import { useKept } from "../kept";
+import { KeptContext, useKept } from "../kept";
 import { send } from "../transport";
 import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
 
@@ -99,6 +99,7 @@ const settingsKey = (list: BuyingList | undefined) =>
 
 function Settings({ list, save, locked }: { list: BuyingList | undefined; save: Save; locked: boolean }) {
   const saved = settingsKey(list);
+  const kept = useContext(KeptContext);
   const [currency, setCurrency] = useKept(`buy:currency:${saved}`, list?.currency ?? "");
   const [country, setCountry] = useKept(`buy:country:${saved}`, list?.country ?? "");
   const [units, setUnits] = useKept(`buy:units:${saved}`, String(list?.units ?? 1));
@@ -113,7 +114,11 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
     if (!Number.isInteger(many) || many < 1 || many > 1_000_000) return setWrong("Say how many to make, 1 or more.");
     setWrong("");
     const { country: _, ...rest } = list ?? { format: 1, items: [] };
-    void save({ ...rest, currency: code, units: many, ...(place && { country: place }) });
+    void save({ ...rest, currency: code, units: many, ...(place && { country: place }) }).then((done) => {
+      if (!done) return;
+      // What was typed is saved now. Kept on, it would come back when these values do.
+      for (const name of ["currency", "country", "units"]) kept.delete(`buy:${name}:${saved}`);
+    });
   };
   return (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">

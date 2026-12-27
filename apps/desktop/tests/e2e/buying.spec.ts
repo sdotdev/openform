@@ -124,3 +124,18 @@ test("what is half typed is still there after a look at another tab", async ({ p
   await expect(form.getByLabel("Shop")).toHaveValue("");
   await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
 });
+
+test("what was saved does not come back as typed when the old values do", async ({ page }) => {
+  await open(page, { buying });
+  const currency = page.getByLabel("Currency", { exact: true });
+  for (const [type, price] of [
+    ["EUR", "Price of a pack (EUR)"],
+    ["GBP", "Price of a pack (GBP)"],
+  ] as const) {
+    await currency.fill(type);
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect.poll(async () => (await saved(page))?.list?.currency).toBe(type);
+    await expect(page.getByLabel(price).first()).toBeAttached();
+  }
+  await expect(currency).toHaveValue("GBP");
+});
