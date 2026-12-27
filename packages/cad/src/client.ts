@@ -72,9 +72,16 @@ export class CadClient {
       const waiting: Waiting = {
         message: { ...job, id: ++this.#count } as ToCad,
         seconds,
-        done: done as Waiting["done"],
-        failed,
+        done: (answer) => {
+          stop?.removeEventListener("abort", cancel);
+          (done as Waiting["done"])(answer);
+        },
+        failed: (problem) => {
+          stop?.removeEventListener("abort", cancel);
+          failed(problem);
+        },
       };
+      // It holds the file, so it goes when the job is over. The signal may live much longer.
       const cancel = () => this.#cancel(waiting);
       if (stop?.aborted) {
         failed(new CadProblem("stopped", "The CAD work was stopped."));
@@ -108,14 +115,17 @@ export class CadClient {
     }
     try {
       const worker = this.#worker ?? this.#start();
-      this.#timer = setTimeout(
-        () => this.#end("too_slow", `The CAD engine did not start within ${this.#options.load_s} seconds. Try again.`),
-        this.#options.load_s * 1000,
-      );
+      this.#load();
       worker.postMessage(this.#now.message);
     } catch (error) {
       this.#end("crashed", `The CAD engine could not start${because(error)}. Try again.`);
     }
+  }
+
+  #load() {
+    const { load_s } = this.#options;
+    const text = `The CAD engine did not start within ${load_s} seconds. Try again.`;
+    this.#timer = setTimeout(() => this.#end("too_slow", text), load_s * 1000);
   }
 
   #start(): CadWorker {
@@ -126,6 +136,7 @@ export class CadClient {
       // A worker that was stopped can still have a message under way.
       if (worker !== this.#worker || data.id !== now?.message.id) return;
       clearTimeout(this.#timer);
+      if (data.say === "loading") return this.#load();
       if (data.say === "started") {
         const text = `The CAD engine was stopped, because this took longer than ${now.seconds} seconds. The part may have too much detail, or its file may be damaged.`;
         this.#timer = setTimeout(() => this.#end("too_slow", text), now.seconds * 1000);

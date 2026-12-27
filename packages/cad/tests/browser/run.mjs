@@ -35,8 +35,20 @@ const config = JSON.parse(
   readFileSync(new URL("../../../../apps/desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 );
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+/** A pyramid. */
+const stl = `solid pyramid ${[
+  ["0 0 0", "0 9 0", "9 0 0"],
+  ["0 0 0", "9 0 0", "0 0 9"],
+  ["0 0 0", "0 0 9", "0 9 0"],
+  ["9 0 0", "0 9 0", "0 0 9"],
+]
+  .map(
+    (corners) => `\nfacet normal 0 0 0\nouter loop\n${corners.map((c) => `vertex ${c}`).join("\n")}\nendloop\nendfacet`,
+  )
+  .join("")}\nendsolid pyramid\n`;
 const server = createServer((ask, answer) => {
   if (ask.url === "/favicon.ico") return answer.writeHead(204).end();
+  if (ask.url === "/part.stl") return answer.end(stl);
   const steps = { "/part.stp": join(here, "../files/nist_ctc_03_asme1_rc.stp"), "/extra.stp": extra };
   const path = steps[ask.url] ?? join(out, ask.url === "/" ? "index.html" : ask.url);
   if (!path || !existsSync(path) || !statSync(path).isFile()) return answer.writeHead(404).end();
@@ -87,6 +99,8 @@ try {
       await wait(6);
       assert.equal(await tab.evaluate(() => window.held()), 0, "It must stop when it is idle.");
       report.stopped_mb = memory(name);
+      const stl = await tab.evaluate(() => window.open("/part.stl"));
+      assert.deepEqual([stl.bodies, stl.first.closed, stl.engine_mb], [1, true, 0]);
       assert.deepEqual(blocked, []);
       console.log(report);
     } finally {

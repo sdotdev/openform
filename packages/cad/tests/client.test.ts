@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { CadClient, type CadOptions, type CadProblem, type CadWorker } from "../src/index.ts";
+import { CadClient, type CadOptions, type CadProblem, type CadWorker, type Opened } from "../src/index.ts";
 import type { FromCad, ToCad } from "../src/wire.ts";
 
 /** A worker that says only what the test makes it say. */
@@ -23,11 +23,18 @@ class Puppet implements CadWorker {
   }
   finish(volume_mm3 = 1, engine_mb = 100) {
     this.say({ say: "started", id: this.id });
-    this.say({ say: "done", id: this.id, answer: { bodies: [{ size_mm: [1, 1, 1], volume_mm3 }] }, engine_mb });
+    this.say({ say: "done", id: this.id, answer: opened(volume_mm3), engine_mb });
   }
 }
 
-const job = { job: "open_step", bytes: new Uint8Array(1) } as const;
+const opened = (volume_mm3: number): Opened => ({
+  format: "STEP",
+  unit: { name: "mm", mm: 1 },
+  size: [1, 1, 1],
+  bodies: [{ part: null, name: null, colours: [], size_mm: [1, 1, 1], volume_mm3, closed: true, faults: [] }],
+  not_read: [],
+});
+const job = { job: "open", bytes: new Uint8Array(1) } as const;
 const set = (options?: CadOptions) => {
   const workers: Puppet[] = [];
   const client = new CadClient(() => {
@@ -107,10 +114,21 @@ test("a hang ends the worker, and the next job gets a new one", async () => {
   expect(workers).toHaveLength(2);
   // What the old worker still says is not taken for an answer.
   const old = workers[0] as Puppet;
-  old.say({ say: "done", id: last().id, answer: { bodies: [] }, engine_mb: 1 });
+  old.say({ say: "done", id: last().id, answer: opened(1), engine_mb: 1 });
   old.onerror?.({ message: "late" });
   last().finish(3);
   expect((await waits).bodies[0]?.volume_mm3).toBe(3);
+});
+
+test("loading the engine is not counted as part of the job", async () => {
+  const { client, last } = set({ load_s: 30 });
+  const promise = client.run(job, 5);
+  last().say({ say: "started", id: last().id });
+  vi.advanceTimersByTime(1_000);
+  last().say({ say: "loading", id: last().id });
+  vi.advanceTimersByTime(20_000);
+  last().finish(2);
+  expect((await promise).bodies[0]?.volume_mm3).toBe(2);
 });
 
 test("an engine that never loads is given up", async () => {
@@ -214,4 +232,21 @@ test("the page's side never brings in the engine", () => {
   };
   follow(new URL("../src/index.ts", import.meta.url));
   expect([...seen].map((href) => href.split("/").at(-1))).toEqual(["index.ts", "client.ts"]);
+});
+
+test("a signal that lives on does not hold on to jobs that are over", async () => {
+  const { client, last } = set();
+  const stop = new AbortController();
+  const [add, remove] = [vi.spyOn(stop.signal, "addEventListener"), vi.spyOn(stop.signal, "removeEventListener")];
+  const good = client.run(job, 5, stop.signal);
+  last().finish();
+  await good;
+  const bad = client.run(job, 5, stop.signal).catch(() => {});
+  last().onerror?.({ message: "broken" });
+  await bad;
+  const closed = client.run(job, 5, stop.signal).catch(() => {});
+  client.close();
+  await closed;
+  expect(add).toHaveBeenCalledTimes(3);
+  expect(remove.mock.calls.map((c) => c[1])).toEqual(add.mock.calls.map((c) => c[1]));
 });
