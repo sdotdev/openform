@@ -58,7 +58,8 @@ A figure that is not known is never filled in. The run goes on, and `problems` o
 - **Contact between pieces that a joint joins directly,** because they touch there by design.
 - **A little of `analogWrite` on pins 5 and 6:** avr8js keeps the pin on for 1 part in 256 less than a real Uno does.
 - **A motor behind a resistor:** its current is not worked out, so its speed is not known. The twin says so and leaves it still.
-- **Supplies below ground,** and parts that get their power through a switch or a resistor. The twin says so and leaves them off.
+- **Parts that get their power through a switch or a resistor,** such as a servo behind a button. The twin says so and leaves them off.
+- **Supplies that meet in several places without a shared ground or plus side.** The twin says so, and the voltages around them are not known.
 - **Pins with no wire:** a real one reads chance. The twin says so when the sketch measures the voltage on one. It cannot see which digital pins a sketch reads.
 - **What the board's pins give** is not added to what its 5 V pin gives.
 - **Several boards in one run,** and boards other than the Uno.

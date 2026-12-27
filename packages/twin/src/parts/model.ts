@@ -10,8 +10,8 @@ export interface Surroundings {
   /** Such as "Shoulder servo GND", for messages. */
   pinName(pin: string): string;
   readonly seconds: number;
-  /** Whether its ground and its supply are connected, with a voltage that it accepts. */
-  readonly powered: boolean;
+  /** Whether its ground and its supply are connected, with a voltage that it accepts. Unknown when that voltage is. */
+  readonly powered: boolean | "unknown";
   net(pin: string): number;
   volts(pin: string): { state: NetState; volts?: number };
   /**
@@ -65,7 +65,7 @@ export type Reading =
       signal: "none" | "present" | "lost" | "unknown";
     }
   | { kind: "motor"; position: number; speed?: number; volts?: number }
-  | { kind: "driver"; output: "forward" | "backward" | "stopped" | "off" }
+  | { kind: "driver"; output: "forward" | "backward" | "stopped" | "off" | "unknown" }
   | {
       kind: "characters";
       on: boolean;

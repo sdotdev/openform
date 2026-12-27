@@ -11,10 +11,22 @@ import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
 import { inAmps, inVolts, known, pinKey, range } from "./values.ts";
-import { checkWiring, type Eaters, list, readWiring, unknownGive, unknownMost, type Wiring } from "./wiring.ts";
+import {
+  checkWiring,
+  type Eaters,
+  LOWEST_VOLTS,
+  list,
+  readWiring,
+  tooLow,
+  unknownGive,
+  unknownMost,
+  type Wiring,
+} from "./wiring.ts";
 
 /** The parts and joints move this many times a simulated second. The chip runs every instruction in between. */
 const TICKS_PER_SECOND = 1000;
+/** Less than this into a supply is not worth a warning. */
+const LEAST_BACK_AMPS = 1e-3;
 /** How long something odd must last before it is a problem. Every pin floats while a board starts. */
 const LASTING_SECONDS = 0.05;
 const MOST_SERIAL = 64 * 1024;
@@ -485,8 +497,14 @@ export class Twin {
     }
 
     for (const { at, net } of this.#delicate.get(island) ?? []) {
-      const { volts } = island.solution.net(net);
+      const found = island.solution.net(net);
+      const volts = found.state === "floating" ? Math.max(0, island.solution.pulled(net) ?? 0) : found.volts;
       if (!volts) continue;
+      if (volts < LOWEST_VOLTS) {
+        const key = this.#problems.begin(seconds, "wrong_voltage", tooLow(name(at), volts), [at]);
+        if (!this.#lasting.has(key)) after.add(key);
+        continue;
+      }
       const isChip = at.instance_id === this.#board && this.#chip?.pins.includes(at.pin_id);
       const most = isChip ? this.#chip?.levels.mostVolts : range(pin(at)?.volts)?.high;
       if (most === undefined) {
@@ -494,7 +512,9 @@ export class Twin {
         continue;
       }
       if (volts <= most + 1e-6) continue;
-      const from = island.sources.filter((s) => s.on).reduce((a, b) => (b.volts > a.volts ? b : a));
+      const from = island.sources
+        .filter((s) => s.on && !Number.isNaN(s.volts))
+        .reduce((a, b) => (b.volts > a.volts ? b : a));
       const what =
         from.volts - volts < 0.01
           ? `${name(pinOf(from))} gives ${inVolts(volts)}, which reaches ${name(at)}`
@@ -550,10 +570,18 @@ export class Twin {
       }
     };
     for (const source of island.sources) {
-      if (!source.strong || source.volts === 0) continue;
-      const at = pinOf(source);
+      const rail = source.strong ? this.#wiring.rails.get(source.net) : undefined;
+      const at = rail?.from[0];
+      if (!rail || !at) continue;
       const amps = total(source.key);
-      const most = known(pin(at)?.max_amps);
+      const back = amps === Number.NEGATIVE_INFINITY ? "without any limit" : `of ${inAmps(-amps)}`;
+      together(
+        `${source.key} back`,
+        amps < -LEAST_BACK_AMPS,
+        () => `A current ${back} is pushed back into ${name(at)}, which can only give current. This can break it.`,
+        [at],
+      );
+      const most = this.#wiring.strength(rail);
       const how = amps === Number.POSITIVE_INFINITY ? "without any limit" : `with ${inAmps(amps)}`;
       if (most === undefined && amps > 0) this.#limits.add(unknownGive(name(at)));
       const gives = most === undefined ? "only so much" : inAmps(most);
@@ -606,7 +634,11 @@ export class Twin {
         volts > chip.levels.lowBelow &&
         volts < chip.levels.highAbove &&
         !pin(at)?.can.includes("analog_in");
-      const odd = reads && (state === "floating" || between);
+      // A voltage that is too high comes through a light, and then a pull-up is no help.
+      const pulled =
+        state === "floating" ? this.#islandsOf.get(source.net)?.[0]?.solution.pulled(source.net) : undefined;
+      const tooHigh = pulled !== undefined && pulled > chip.levels.mostVolts;
+      const odd = reads && ((state === "floating" && !tooHigh) || between);
       const seen = this.#odd.get(id);
       if (!odd) {
         if (seen?.problem !== undefined) this.#problems.end(this.#now, seen.problem);
@@ -659,7 +691,7 @@ export class Twin {
     const clock = net({ instance_id: board, pin_id: chip.i2c.clock });
     const joined = this.#devices.filter(
       ({ id, device }) =>
-        this.#wiring.powered(id) &&
+        this.#wiring.powered(id) === true &&
         net({ instance_id: id, pin_id: device.pins.data }) === data &&
         net({ instance_id: id, pin_id: device.pins.clock }) === clock,
     );

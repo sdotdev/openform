@@ -45,6 +45,11 @@ export interface Solution {
   net(net: Net): { state: NetState; volts?: number };
   /** Whether a source holds this net itself, so that its voltage stays however much current it gives. */
   holds(net: Net): boolean;
+  /**
+   * How far a wire that nothing sets is pulled up through lights that are off. They pass
+   * next to nothing, but that is enough to put a voltage on an input. Undefined when nothing does.
+   */
+  pulled(net: Net): number | undefined;
   /** Through each element from a to b. Infinity when nothing limits it, undefined when it is not known. */
   amps(element: Element): number | undefined;
   /** What each group of sources on one wire gives together. Negative when it takes current in. */
@@ -267,6 +272,24 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
       if (missing) return undefined;
       // Known to nobody is not the same as none.
       return through.has(element) ? through.get(element) : 0;
+    },
+    pulled(net) {
+      const best = new Map<Net, number>();
+      for (const [held, { volts: at }] of fixed) if (!Number.isNaN(at)) best.set(held, at);
+      const raise = (to: Net, volts: number) => {
+        if (fixed.has(to) || volts <= (best.get(to) ?? Number.NEGATIVE_INFINITY)) return false;
+        best.set(to, volts);
+        return true;
+      };
+      for (let more = true; more; ) {
+        more = false;
+        for (const { a, b, element } of branches) {
+          const drop = element.kind === "light" ? (element.forward ?? 0) : 0;
+          if (raise(b, (best.get(a) ?? Number.NEGATIVE_INFINITY) - drop)) more = true;
+          if (element.kind !== "light" && raise(a, best.get(b) ?? Number.NEGATIVE_INFINITY)) more = true;
+        }
+      }
+      return best.get(groups.find(net));
     },
     holds: (net) => fixed.has(groups.find(net)),
     given,

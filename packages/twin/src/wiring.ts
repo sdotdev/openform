@@ -39,8 +39,14 @@ export interface Wiring {
   grounded(instance: string): boolean;
   /** This wire, and those that a switch can join to it. It does not go on past a supply. */
   straight(net: Net): Net[];
-  /** Whether a piece's ground and supply pins have what they need. */
-  powered(instance: string): boolean;
+  /** Whether a piece's ground and supply pins have what they need. Unknown when a supply's voltage is. */
+  powered(instance: string): boolean | "unknown";
+  /** Pairs of grounds that a signal or a supply needs joined, and that are not. */
+  apart: [PinAt, PinAt][];
+  /** Supplies whose voltage against the rest the twin cannot work out. */
+  lost: string[];
+  /** The most that everything on a rail can give together. */
+  strength(rail: Rail): number | undefined;
 }
 
 export const list = (names: string[]) =>
@@ -87,7 +93,11 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
     }
   }
   let spare = members.length;
+  /** Pins that were cut off, with the net of their own. */
+  const alone = new Map<PinKey, Net>();
   const net = (at: PinAt) => {
+    const cut = alone.get(pinKey(at));
+    if (cut !== undefined) return cut;
     const top = find(pinKey(at));
     let found = numbers.get(top);
     if (found === undefined) {
@@ -103,6 +113,34 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
       .filter((p) => p.role === role)
       .map((p) => ({ instance_id: instance, pin_id: p.id }));
 
+  // The board's ground counts as 0 wherever there is a board.
+  const suppliers = [...all.keys()].filter((id) => own(id, "source").length > 0 && own(id, "ground").length > 0);
+  if (board !== undefined && own(board, "ground").length > 0) {
+    suppliers.splice(0, suppliers.length, board, ...suppliers.filter((id) => id !== board));
+  }
+  // Current only flows in a loop. Where two halves with a supply each are joined in one place only, nothing
+  // flows, and neither half can tell the voltages of the other. So they are cut apart there.
+  const apart: Wiring["apart"] = [];
+  for (const { piece, net: from, here, there } of loneJoins([...all.values()], net, new Set(suppliers))) {
+    const moved = (members[from] ?? []).filter((at) => at.instance_id === piece);
+    const roles = moved.map((at) => pin(at)?.role);
+    members[from] = (members[from] ?? []).filter((at) => at.instance_id !== piece);
+    const place = spare++;
+    members[place] = moved;
+    for (const at of moved) alone.set(pinKey(at), place);
+    // A signal needs a shared ground, and so does a supply with nothing on its other side.
+    const signal = roles.some((role) => role !== "passive" && role !== "ground" && role !== "source");
+    const loose = roles.includes("source") && own(piece, "ground").every((at) => (members[net(at)] ?? []).length < 2);
+    if (!signal && !loose) continue;
+    const sides = [suppliers.find((id) => here.has(id) && !there.has(id)), suppliers.find((id) => there.has(id))];
+    const ends = sides.flatMap((id) => (id === undefined ? [] : own(id, "ground").slice(0, 1)));
+    // The board's comes last, as the one to join to.
+    ends.sort((a, b) => suppliers.indexOf(b.instance_id) - suppliers.indexOf(a.instance_id));
+    const [one, two] = ends;
+    if (one && two && !apart.some(([a, b]) => pinKey(a) === pinKey(one) && pinKey(b) === pinKey(two)))
+      apart.push([one, two]);
+  }
+
   // Pieces that touch, directly or through others, are one circuit.
   const touching = new Groups();
   for (const { instance, part } of all.values()) {
@@ -113,9 +151,6 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
     const first = all.get(instance)?.part.pins[0];
     return first && touching.find(net({ instance_id: instance, pin_id: first.id }));
   };
-  // The board's ground counts as 0 wherever there is a board.
-  const suppliers = [...all.keys()].filter((id) => own(id, "source").length > 0 && own(id, "ground").length > 0);
-  if (board !== undefined && own(board, "ground").length > 0) suppliers.unshift(board);
   const rails = new Map<Net, Rail>();
   const clashes: Clash[] = [];
   const zero = new Map<Net, PinAt>();
@@ -127,12 +162,21 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
     rails.set(net(at), { volts: 0, at, from: [] });
   }
   // A supply counts from its own ground, which can sit on top of another supply, as batteries in a row do.
+  // One that shares only its other side with a supply counts down from there.
   const placed = new Set<string>();
   for (let more = true; more; ) {
     more = false;
     for (const id of suppliers) {
-      const base = own(id, "ground").flatMap((at) => rails.get(net(at)) ?? [])[0];
-      if (placed.has(id) || !base) continue;
+      if (placed.has(id)) continue;
+      let base = own(id, "ground").flatMap((at) => rails.get(net(at)) ?? [])[0];
+      const [low] = own(id, "ground");
+      const [high, another] = own(id, "source");
+      const top = high && !another && rails.get(net(high));
+      if (!base && low && high && top) {
+        base = { volts: top.volts - (known(pin(high)?.volts) ?? Number.NaN), at: low, from: [] };
+        rails.set(net(low), base);
+      }
+      if (!base) continue;
       placed.add(id);
       more = true;
       for (const at of own(id, "source")) {
@@ -144,6 +188,13 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
           if (Math.abs(rail.volts - volts) > 0.01) clashes.push({ pins: [rail.at, at], volts: [rail.volts, volts] });
         }
       }
+    }
+  }
+  // Anything else needs more than this circuit model can do, and then nobody knows its voltages here.
+  const lost = suppliers.filter((id) => !placed.has(id));
+  for (const id of lost) {
+    for (const at of [...own(id, "ground"), ...own(id, "source")]) {
+      if (!rails.has(net(at))) rails.set(net(at), { volts: Number.NaN, at, from: [] });
     }
   }
   const ground = (instance: string) => zero.get(circuit(instance) ?? -1);
@@ -176,16 +227,83 @@ export function readWiring(project: Project, board: string | undefined): Wiring 
     ground,
     grounded,
     straight,
+    apart,
+    lost,
+    strength(rail) {
+      let sum = 0;
+      for (const at of rail.from) sum += known(pin(at)?.max_amps) ?? Number.NaN;
+      return Number.isNaN(sum) ? undefined : sum;
+    },
     powered(instance) {
       if (!grounded(instance)) return false;
-      return own(instance, "supply").every((at) => {
+      let sure = true;
+      for (const at of own(instance, "supply")) {
         const volts = rails.get(net(at))?.volts;
+        if (volts === undefined) return false;
+        if (Number.isNaN(volts)) sure = false;
         const accepted = range(pin(at)?.volts);
-        if (volts === undefined || Number.isNaN(volts)) return false;
-        return !accepted || (volts >= accepted.low && volts <= accepted.high);
-      });
+        if (accepted && (volts < accepted.low || volts > accepted.high)) return false;
+      }
+      return sure || "unknown";
     },
   };
+}
+
+/** One pin, or several on one net, that alone join a piece to supplies it has no loop with. */
+interface LoneJoin {
+  piece: string;
+  net: Net;
+  /** All supplies that this circuit has, and those on the far side of the join. */
+  here: Set<string>;
+  there: Set<string>;
+}
+
+/** Finds the joins whose loss would leave a supply on both sides. In graph theory these are bridges. */
+function loneJoins(all: readonly Piece[], net: (at: PinAt) => Net, suppliers: ReadonlySet<string>): LoneJoin[] {
+  // Pieces and nets are the points, and each net that a piece has a pin on is a line.
+  const lines = new Map<string | Net, Set<string | Net>>();
+  const draw = (a: string | Net, b: string | Net) => lines.set(a, (lines.get(a) ?? new Set()).add(b));
+  for (const { instance, part } of all) {
+    for (const { id } of part.pins) {
+      const place = net({ instance_id: instance.id, pin_id: id });
+      draw(instance.id, place);
+      draw(place, instance.id);
+    }
+  }
+  const order = new Map<string | Net, number>();
+  let found: Omit<LoneJoin, "here">[] = [];
+  /** Returns the earliest point that can be reached from here without the line it came by. */
+  const visit = (point: string | Net, from: string | Net | undefined, below: Set<string>): number => {
+    const mine = order.size;
+    order.set(point, mine);
+    if (typeof point === "string" && suppliers.has(point)) below.add(point);
+    let earliest = mine;
+    for (const next of lines.get(point) ?? []) {
+      if (next === from) continue;
+      const seen = order.get(next);
+      if (seen !== undefined) {
+        earliest = Math.min(earliest, seen);
+        continue;
+      }
+      const under = new Set<string>();
+      const reach = visit(next, point, under);
+      for (const id of under) below.add(id);
+      earliest = Math.min(earliest, reach);
+      if (reach <= mine || under.size === 0) continue;
+      if (typeof point === "string") found.push({ piece: point, net: next as Net, there: under });
+      else found.push({ piece: next as string, net: point, there: under });
+    }
+    return earliest;
+  };
+  const joins: LoneJoin[] = [];
+  for (const point of lines.keys()) {
+    if (order.has(point)) continue;
+    const here = new Set<string>();
+    found = [];
+    visit(point, undefined, here);
+    for (const join of found) if (join.there.size < here.size) joins.push({ ...join, here });
+  }
+  return joins;
 }
 
 /**
@@ -251,25 +369,18 @@ export function checkWiring(
         sources.map(at),
       );
     }
-    if (first && zero && !grounded(instance.id)) {
-      if (sources.some((p) => net(at(p)) === net(zero))) {
-        begin(
-          "not_simulated",
-          `${instance.name} is the other way round: it gives a voltage below ${name(zero)}. The twin cannot simulate that yet.`,
-          [at(first), zero],
-        );
-      } else {
-        begin(
-          "missing_ground",
-          `${name(at(first))} is not joined to ${name(zero)}. They need a shared ground, or neither can read the other's voltages.`,
-          [at(first), zero],
-        );
-      }
+    if (first && zero && !grounded(instance.id) && !wiring.lost.includes(instance.id)) {
+      begin(
+        "missing_ground",
+        `${name(at(first))} is not joined to ${name(zero)}. They need a shared ground, or neither can read the other's voltages.`,
+        [at(first), zero],
+      );
       continue;
     }
     for (const p of part.pins) {
       const rail = rails.get(net(at(p)));
-      if (p.role === "supply" && instance.id !== board?.id) {
+      // The board runs on USB, so its own supply pins may be empty.
+      if (p.role === "supply" && (rail || instance.id !== board?.id)) {
         const accepted = range(p.volts);
         if (!rail) {
           begin(
@@ -278,7 +389,9 @@ export function checkWiring(
             [at(p)],
           );
         } else if (Number.isNaN(rail.volts)) {
-          limits.add(`${name(at(p))} is on a supply of unknown voltage, so ${instance.name} stays off.`);
+          limits.add(
+            `${name(at(p))} is on a supply of unknown voltage, so nobody can say whether ${instance.name} works.`,
+          );
         } else if (!accepted) {
           limits.add(
             `The record of ${instance.name} gives no range for ${p.label}, so its supply voltage is not checked.`,
@@ -293,6 +406,9 @@ export function checkWiring(
       }
       // An output that is set to 5 V must not reach an input that can only take 3.3 V.
       if (p.role === "input" || p.role === "input_or_output") {
+        if (rail && rail.volts < LOWEST_VOLTS) {
+          begin("wrong_voltage", tooLow(name(at(p)), rail.volts), [rail.at, at(p)]);
+        }
         const isChip = instance.id === board?.id && board.pins.includes(p.id);
         const givers = pinsOn(net(at(p))).filter((other) => {
           const role = pin(other)?.role;
@@ -346,6 +462,21 @@ export function checkWiring(
     }
   }
 
+  for (const [one, two] of wiring.apart) {
+    begin(
+      "missing_ground",
+      `${name(one)} is not joined to ${name(two)}. They need a shared ground, or neither can read the other's voltages.`,
+      [one, two],
+    );
+  }
+  for (const id of wiring.lost) {
+    const { instance, part } = wiring.pieces.get(id) as Piece;
+    begin(
+      "not_simulated",
+      `The ground of ${instance.name} is not joined straight to the other supplies. The twin cannot work out the voltages around it yet, so they are not known.`,
+      part.pins.filter((p) => p.role === "ground").map((p) => ({ instance_id: id, pin_id: p.id })),
+    );
+  }
   for (const { pins, volts } of wiring.clashes) {
     const [one, two] = [name(pins[0]), name(pins[1])];
     begin(
@@ -357,6 +488,10 @@ export function checkWiring(
   return checkMotors(wiring, begin, limits);
 }
 
+/** An input a little below ground does no harm. The ATmega328P datasheet allows this much. */
+export const LOWEST_VOLTS = -0.5;
+export const tooLow = (pin: string, volts: number) =>
+  `${pin} gets ${inVolts(volts)}, which is below its ground. This can break it.`;
 export const unknownMost = (piece: string, pin: string) =>
   `The record of ${piece} does not say how much voltage ${pin} can take.`;
 
@@ -437,7 +572,7 @@ function checkMotors(
   for (const [place, { amps, names, pins }] of all) {
     const [from] = rails.get(place)?.from ?? [];
     if (!from) continue;
-    const most = known(pin(from)?.max_amps);
+    const most = wiring.strength(rails.get(place) as Rail);
     if (most === undefined) limits.add(unknownGive(name(from)));
     else if (amps > most) {
       begin(

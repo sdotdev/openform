@@ -292,19 +292,25 @@ export const driver: PartModel = {
     const first = reader(around, "in_1");
     const second = reader(around, "in_2");
     const enabled = reader(around, "enable");
-    let output: "forward" | "backward" | "stopped" | "off" = "off";
+    let output: "forward" | "backward" | "stopped" | "off" | "unknown" = "off";
     return {
       changed() {
         const one = first();
         const two = second();
         let next: typeof output = "off";
-        if (around.powered && enabled() === true) {
+        // On an unknown supply it may work or not, so nobody knows what the motor gets.
+        if (around.powered === "unknown") next = "unknown";
+        else if (around.powered && enabled() === true) {
           if (one === undefined || two === undefined) next = "off";
           else if (one === two) next = "stopped";
           else next = one ? "forward" : "backward";
         }
         if (next === output) return;
         output = next;
+        if (output === "unknown") {
+          for (const pin of ["out_1", "out_2"]) around.hold(pin, Number.NaN);
+          return;
+        }
         const top = Math.max(0, (around.volts("motor_power").volts ?? Number.NaN) - (drop ?? Number.NaN));
         around.hold("out_1", output === "off" ? undefined : output === "forward" ? top : 0);
         around.hold("out_2", output === "off" ? undefined : output === "backward" ? top : 0);

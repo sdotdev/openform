@@ -69,7 +69,11 @@ function shortExample() {
 const bench = () =>
   b.plan({
     pieces: {
-      uno: { ...b.uno, shared_limits: [{ name: "All pins", pins: ["d6", "d7", "d8"], max_amps: b.is(0.2, "A") }] },
+      uno: {
+        ...b.uno,
+        pins: [...b.uno.pins, b.pin("vin", "supply", b.is(9, "V", 7, 12))],
+        shared_limits: [{ name: "All pins", pins: ["d6", "d7", "d8"], max_amps: b.is(0.2, "A") }],
+      },
       driver: b.driver,
       motor: b.motor,
       battery: b.battery,
@@ -82,6 +86,7 @@ const bench = () =>
     wires: [
       ...["uno.d7 driver.in_1", "uno.d8 driver.in_2", "uno.d6 driver.enable", "uno.5v driver.power"],
       ...["uno.gnd-1 driver.ground", "battery.minus uno.gnd-2", "battery.plus driver.motor_power"],
+      "battery.plus uno.vin",
       ...["driver.out_1 motor.a", "driver.out_2 motor.b"],
       ...["uno.5v dial.end_2", "dial.end_1 uno.gnd-1", "dial.wiper uno.a0"],
       ...["uno.d7 r.a", "r.b lamp.plus", "lamp.minus uno.gnd-1"],
