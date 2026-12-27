@@ -2,7 +2,9 @@
 # Fetches everything the trial needs into .cache. Needs no root.
 #   scripts/setup.sh          everything (Linux, x64 or arm64)
 #   scripts/setup.sh source   only the emulator's source, with our USB model added (any system)
-# Each download is pinned and checked. Nothing here is committed or redistributed.
+# Each download here is pinned and checked. arduino-cli adds more on its first run, checked against
+# Arduino's index instead of by us: that index and five helper tools. docs/findings/0.4.md lists them.
+# Nothing is committed or redistributed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .cache/downloads

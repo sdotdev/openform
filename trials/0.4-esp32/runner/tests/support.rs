@@ -69,21 +69,43 @@ fn without_a_usb_model_the_keyboard_never_starts() {
     assert!(twin.usb_host().reports.is_empty());
 }
 
-#[test]
-fn with_our_usb_model_the_host_sees_a_keyboard_and_its_keys() {
-    let mut twin = Twin::boot("usb-keyboard", "3.0 press 4 150");
-    twin.run_to(2.9);
+/// Presses the button at the given times, checks the keyboard was recognised, and returns its reports.
+fn typed(presses: &[f64]) -> Vec<(u64, Vec<u8>)> {
+    let script: Vec<String> = presses.iter().map(|at| format!("{at} press 4 150")).collect();
+    let mut twin = Twin::boot("usb-keyboard", &script.join("\n"));
+    twin.run_to(4.0);
     let host = twin.usb_host();
     assert!(twin.uart().contains("USB.begin: ok") && twin.uart().contains("host connected: yes"), "{}", twin.uart());
     assert!(host.configured && host.problems.is_empty(), "{host:?}");
     assert_eq!(host.device_descriptor[8..10], 0x303a_u16.to_le_bytes(), "Espressif's vendor number");
+    assert_eq!(host.product, "ESP32S3_DEV", "the board's name in Arduino's settings");
     assert_eq!(host.report_descriptor[..4], [5, 1, 9, 6], "generic desktop, keyboard");
-    assert!(host.reports.is_empty(), "nothing is typed before the button");
+    host.reports.clone()
+}
 
-    twin.run_to(4.0);
+#[test]
+fn with_our_usb_model_the_host_sees_a_keyboard_and_its_keys() {
     // Report 1: modifiers, reserved, six keys. From the USB HID usage tables: h 0x0b, i 0x0c,
     // c 0x06, and Left GUI (Command on a Mac) is modifier bit 3.
     let key = |modifiers, code| vec![1, modifiers, 0, code, 0, 0, 0, 0, 0];
-    let reports: Vec<_> = twin.usb_host().reports.iter().map(|(_, report)| report.clone()).collect();
-    assert_eq!(reports, [key(0, 0x0b), key(0, 0), key(0, 0x0c), key(0, 0), key(8, 0), key(8, 6), key(0, 0)]);
+    let once = [key(0, 0x0b), key(0, 0), key(0, 0x0c), key(0, 0), key(8, 0), key(8, 6), key(0, 0)];
+    let keys = |reports: &[(u64, Vec<u8>)]| reports.iter().map(|(_, report)| report.clone()).collect::<Vec<_>>();
+
+    let early = typed(&[2.0]);
+    assert_eq!(keys(&early), once);
+    let twice = typed(&[2.437, 3.25]);
+    assert_eq!(keys(&twice), [once.clone(), once].concat());
+
+    // The reports must follow the presses. The sketch looks at the button every 5 ms.
+    let start = early[0].0;
+    for (reports, pressed) in [(&early[..], 2.0), (&twice[..7], 2.437), (&twice[7..], 3.25)] {
+        let expected = start as f64 + (pressed - 2.0) * 1000.0;
+        for (ms, _) in reports { assert!((-8.0..=20.0).contains(&(*ms as f64 - expected)), "{ms} ms, expected about {expected}"); }
+    }
+    assert!((1900..2010).contains(&start), "the host starts counting when the keyboard attaches, soon after power-on: {start}");
+}
+
+#[test]
+fn with_no_press_the_keyboard_types_nothing() {
+    assert!(typed(&[]).is_empty());
 }

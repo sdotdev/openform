@@ -100,7 +100,7 @@ impl UsbOtg {
 
     fn reset_regs() -> Vec<u32> {
         let mut regs = vec![0; 0x1000 / 4];
-        // The S3's identity, as listed in TinyUSB's dwc2_info table.
+        // The S3's identity, as listed in TinyUSB's dwc2_info table. Not read from a chip.
         for (offset, value) in [(0x40, 0x4f54_400a), (0x48, 0x224d_d930), (0x4c, 0x0c80_4b5), (0x50, 0xd3f0_a030),
                                 (0x10, 1 << 31), (0x804, 1 << 1)] {
             regs[offset / 4] = value;
@@ -299,9 +299,9 @@ impl UsbOtg {
         match register {
             0x00 => {
                 let mut ctl = e.ctl & NAK | value & !(NAK | CLEAR_NAK | SET_NAK | SET_DATA0 | SET_DATA1 | DISABLE | ENABLE) | e.ctl & ENABLE;
-                if value & CLEAR_NAK != 0 { ctl &= !NAK; }
+                if value & CLEAR_NAK != 0 { ctl &= !NAK; e.int &= !IN_NAK_EFFECTIVE; }
                 if value & SET_NAK != 0 { ctl |= NAK; if input { e.int |= IN_NAK_EFFECTIVE; } }
-                if value & ENABLE != 0 { ctl |= ENABLE; e.int &= !IN_NAK_EFFECTIVE; }
+                if value & ENABLE != 0 { ctl |= ENABLE; }
                 if value & DISABLE != 0 { ctl &= !ENABLE; e.int |= DISABLED; }
                 e.ctl = ctl;
             }

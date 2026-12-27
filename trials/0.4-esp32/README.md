@@ -9,6 +9,7 @@ scripts/setup.sh            # about 570 MB of downloads, 1.7 GB unpacked, in .ca
 scripts/build-firmware.sh
 cd runner && cargo test     # the support table, as tests
 cargo run --release         # speed, output and screenshots
+cd .. && scripts/try-wasm.sh   # WebAssembly speed, needs Node and rustup
 ```
 
 - `firmware/`: five Arduino sketches
