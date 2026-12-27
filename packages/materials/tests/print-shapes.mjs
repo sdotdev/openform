@@ -40,27 +40,83 @@ export function printShapes({ Manifold, CrossSection }) {
   return {
     cube: box(20, 20, 20),
     "open box": box(80, 50, 30).subtract(box(76, 46, 28, [2, 2, 2])),
-    "phone stand": standing([[0, 0], [70, 0], [70, 6], [28, 6], [52, 70], [46, 70], [18, 6], [6, 6], [6, 14], [0, 14]], 60),
+    "phone stand": standing(
+      [
+        [0, 0],
+        [70, 0],
+        [70, 6],
+        [28, 6],
+        [52, 70],
+        [46, 70],
+        [18, 6],
+        [6, 6],
+        [6, 14],
+        [0, 14],
+      ],
+      60,
+    ),
     cylinder: rod(40, 15),
     cone: rod(50, 20, [0, 0, 0], 1),
     ball: ball.translate([0, 0, 18]).subtract(box(60, 60, 30, [-30, -30, -30])),
-    vase: spin([[0, 0], [18, 0], [27, 35], [16, 60], [14.4, 60], [25.3, 35], [16.6, 2], [0, 2]]),
+    vase: spin([
+      [0, 0],
+      [18, 0],
+      [27, 35],
+      [16, 60],
+      [14.4, 60],
+      [25.3, 35],
+      [16.6, 2],
+      [0, 2],
+    ]),
     gear: outline(teeth, 10).subtract(rod(10, 4)),
     "plate with holes": box(105, 60, 4).subtract(Manifold.union(holes)),
     "ribbed bracket": Manifold.union([
       box(50, 40, 5),
       box(5, 40, 45),
-      standing([[4, 4], [40, 4], [4, 40]], 4).translate([0, 18, 0]),
+      standing(
+        [
+          [4, 4],
+          [40, 4],
+          [4, 40],
+        ],
+        4,
+      ).translate([0, 18, 0]),
     ]).subtract(rod(5, 2.6, [38, 8, 0]).add(rod(5, 2.6, [38, 32, 0]))),
     knob: rod(16, 17)
-      .subtract(Manifold.union(Array.from({ length: 8 }, (_, i) =>
-        rod(16, 4, [19 * Math.cos((i * Math.PI) / 4), 19 * Math.sin((i * Math.PI) / 4), 0]))))
+      .subtract(
+        Manifold.union(
+          Array.from({ length: 8 }, (_, i) =>
+            rod(16, 4, [19 * Math.cos((i * Math.PI) / 4), 19 * Math.sin((i * Math.PI) / 4), 0]),
+          ),
+        ),
+      )
       .intersect(Manifold.sphere(24, 96).translate([0, 0, -5]))
       .subtract(rod(10, 3)),
-    clip: standing([[0, 0], [30, 0], [30, 1.2], [1.2, 1.2], [1.2, 18], [6, 21], [5.4, 22], [0, 19]], 12),
-    wedge: standing([[0, 0], [60, 0], [0, 34]], 30),
-    spacer: outline(Array.from({ length: 6 }, (_, i) => [9 * Math.cos((i * Math.PI) / 3), 9 * Math.sin((i * Math.PI) / 3)]), 35)
-      .subtract(rod(35, 4.2)),
+    clip: standing(
+      [
+        [0, 0],
+        [30, 0],
+        [30, 1.2],
+        [1.2, 1.2],
+        [1.2, 18],
+        [6, 21],
+        [5.4, 22],
+        [0, 19],
+      ],
+      12,
+    ),
+    wedge: standing(
+      [
+        [0, 0],
+        [60, 0],
+        [0, 34],
+      ],
+      30,
+    ),
+    spacer: outline(
+      Array.from({ length: 6 }, (_, i) => [9 * Math.cos((i * Math.PI) / 3), 9 * Math.sin((i * Math.PI) / 3)]),
+      35,
+    ).subtract(rod(35, 4.2)),
   };
 }
 
@@ -68,13 +124,17 @@ export function printShapes({ Manifold, CrossSection }) {
 export function heldShapes({ Manifold }) {
   const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
   return {
-    mushroom: Manifold.cylinder(25, 6, 6, 96).add(Manifold.sphere(22, 96).translate([0, 0, 25]).trimByPlane([0, 0, 1], 20)),
+    mushroom: Manifold.cylinder(25, 6, 6, 96).add(
+      Manifold.sphere(22, 96).translate([0, 0, 25]).trimByPlane([0, 0, 1], 20),
+    ),
     window: box(50, 12, 50).subtract(box(30, 12, 25, [10, 0, 12])),
     "side tube": Manifold.cylinder(60, 12, 12, 96)
       .subtract(Manifold.cylinder(60, 9, 9, 96))
       .rotate([90, 0, 0])
       .translate([0, 30, 12]),
-    hook: box(8, 15, 60).add(box(35, 15, 8, [0, 0, 52])).add(box(8, 15, 25, [27, 0, 30])),
+    hook: box(8, 15, 60)
+      .add(box(35, 15, 8, [0, 0, 52]))
+      .add(box(8, 15, 25, [27, 0, 30])),
   };
 }
 
@@ -85,7 +145,9 @@ export function hangingShapes({ Manifold }) {
     table: box(50, 40, 4, [0, 0, 26]).add(box(8, 8, 26, [21, 16, 0])),
     arch: box(60, 20, 40).subtract(Manifold.cylinder(20, 20, 20, 96).rotate([90, 0, 0]).translate([30, 20, 0])),
     egg: Manifold.sphere(15, 96).scale([1, 1, 1.4]).translate([0, 0, 21]),
-    shelf: box(10, 40, 50).add(box(40, 40, 5, [10, 0, 45])).add(box(30, 40, 5, [10, 0, 15])),
+    shelf: box(10, 40, 50)
+      .add(box(40, 40, 5, [10, 0, 45]))
+      .add(box(30, 40, 5, [10, 0, 15])),
   };
 }
 
@@ -98,12 +160,30 @@ export function thinShapes({ Manifold, CrossSection }) {
   const rod = (h, r, at = [0, 0, 0], r2 = r) => Manifold.cylinder(h, r, r2, 96).translate(at);
   return {
     tube: rod(50, 15).subtract(rod(50, 13.6)),
-    "soap dish": box(90, 60, 22).subtract(box(86.4, 56.4, 20, [1.8, 1.8, 2])).add(box(1.8, 56.4, 12, [45, 1.8, 2])),
+    "soap dish": box(90, 60, 22)
+      .subtract(box(86.4, 56.4, 20, [1.8, 1.8, 2]))
+      .add(box(1.8, 56.4, 12, [45, 1.8, 2])),
     channel: box(100, 24, 24).subtract(box(100, 19.2, 21.6, [0, 2.4, 2.4])),
     "lamp shade": rod(60, 32, [0, 0, 0], 18).subtract(rod(60, 29.8, [0, 0, 0], 15.8)),
-    "thin fins": Manifold.union([box(40, 40, 3), ...[0, 1, 2, 3, 4, 5].map((i) => box(1 + 0.3 * i, 40, 20, [i * 7, 0, 3]))]),
+    "thin fins": Manifold.union([
+      box(40, 40, 3),
+      ...[0, 1, 2, 3, 4, 5].map((i) => box(1 + 0.3 * i, 40, 20, [i * 7, 0, 3])),
+    ]),
     letters: new CrossSection([
-      [[0, 0], [24, 0], [24, 1.5], [1.5, 1.5], [1.5, 14], [18, 14], [18, 15.5], [1.5, 15.5], [1.5, 28.5], [24, 28.5], [24, 30], [0, 30]],
+      [
+        [0, 0],
+        [24, 0],
+        [24, 1.5],
+        [1.5, 1.5],
+        [1.5, 14],
+        [18, 14],
+        [18, 15.5],
+        [1.5, 15.5],
+        [1.5, 28.5],
+        [24, 28.5],
+        [24, 30],
+        [0, 30],
+      ],
     ]).extrude(12),
   };
 }
@@ -115,9 +195,16 @@ export function thinShapes({ Manifold, CrossSection }) {
 export function knownShapes({ Manifold }) {
   const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
   const rod = (h, r, at = [0, 0, 0], r2 = r) => Manifold.cylinder(h, r, r2, 96).translate(at);
-  const posts = [[8, 8], [82, 8], [8, 62], [82, 62]];
+  const posts = [
+    [8, 8],
+    [82, 8],
+    [8, 62],
+    [82, 62],
+  ];
   return {
-    dome: Manifold.sphere(15, 128).translate([0, 0, 13]).subtract(box(40, 40, 20, [-20, -20, -20])),
+    dome: Manifold.sphere(15, 128)
+      .translate([0, 0, 13])
+      .subtract(box(40, 40, 20, [-20, -20, -20])),
     base: box(90, 70, 40)
       .subtract(box(84, 64, 37, [3, 3, 3]))
       .add(Manifold.union(posts.map(([x, y]) => rod(38, 3.5, [x, y, 2]))))
@@ -125,9 +212,15 @@ export function knownShapes({ Manifold }) {
     lid: box(90, 70, 3)
       .add(box(83.4, 63.4, 4, [3.3, 3.3, 3]).subtract(box(79.4, 59.4, 4, [5.3, 5.3, 3])))
       .subtract(rod(3, 12, [45, 35, 0])),
-    arm: box(120, 20, 8).add(rod(8, 10, [0, 10, 0])).add(rod(8, 10, [120, 10, 0])).subtract(rod(8, 3, [0, 10, 0])),
+    arm: box(120, 20, 8)
+      .add(rod(8, 10, [0, 10, 0]))
+      .add(rod(8, 10, [120, 10, 0]))
+      .subtract(rod(8, 3, [0, 10, 0])),
     ...Object.fromEntries(
-      [1, 1.3, 1.7, 2, 2.3, 2.6, 3.4].map((w) => [`${w} mm wall`, box(40, 40, 30).subtract(box(40 - 2 * w, 40 - 2 * w, 30, [w, w, 0]))]),
+      [1, 1.3, 1.7, 2, 2.3, 2.6, 3.4].map((w) => [
+        `${w} mm wall`,
+        box(40, 40, 30).subtract(box(40 - 2 * w, 40 - 2 * w, 30, [w, w, 0])),
+      ]),
     ),
     funnel: rod(30, 12, [0, 0, 0], 25).subtract(rod(27, 9, [0, 0, 3], 22)),
   };

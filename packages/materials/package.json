@@ -11,12 +11,12 @@
     "./print": "./src/print.ts"
   },
   "scripts": {
-    "library": "node tools/build-library.mjs",
     "slicer": "node tools/slicer.mjs",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "@openform/contracts": "workspace:*",
     "manifold-3d": "4.0.0"
   },

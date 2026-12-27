@@ -1,0 +1,153 @@
+[
+  {
+    "id": "dod-5j",
+    "title": "MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures",
+    "by": "US Department of Defense",
+    "year": 2003,
+    "url": "https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/",
+    "licence": "US government work, approved for public release",
+    "credit": "U.S. Department of Defense, MIL-HDBK-5J, 2003. Only plain figures for density and stiffness are used, converted to openform's units."
+  },
+  {
+    "id": "nasa-snp",
+    "title": "Space Nuclear Propulsion Material Property Handbook, SNP-HDBK-0008, revision 3.1",
+    "by": "NASA",
+    "year": 2024,
+    "url": "https://ntrs.nasa.gov/citations/20240004217",
+    "licence": "US government work, public use permitted",
+    "credit": "National Aeronautics and Space Administration, SNP-HDBK-0008. NASA does not endorse openform."
+  },
+  {
+    "id": "nbs-447",
+    "title": "Mechanical Properties of Metals and Alloys, NBS Circular 447",
+    "by": "US National Bureau of Standards",
+    "year": 1943,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular447.pdf",
+    "licence": "US government work",
+    "credit": "National Bureau of Standards, now the National Institute of Standards and Technology, Circular 447."
+  },
+  {
+    "id": "nist-1681",
+    "title": "Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings, NIST Technical Note 1681",
+    "by": "US National Institute of Standards and Technology",
+    "year": 2010,
+    "url": "https://nvlpubs.nist.gov/nistpubs/technicalnotes/nist.tn.1681.pdf",
+    "licence": "US government work",
+    "credit": "National Institute of Standards and Technology, Technical Note 1681."
+  },
+  {
+    "id": "nist-1907",
+    "title": "Temperature-Dependent Material Modeling for Structural Steels, NIST Technical Note 1907",
+    "by": "US National Institute of Standards and Technology",
+    "year": 2016,
+    "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1907.pdf",
+    "licence": "US government work",
+    "credit": "National Institute of Standards and Technology, Technical Note 1907."
+  },
+  {
+    "id": "nbsir-3223",
+    "title": "Data Sources for Parameters Used in Predictive Modeling of Fire Growth and Smoke Spread, NBSIR 85-3223",
+    "by": "US National Bureau of Standards",
+    "year": 1985,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir85-3223.pdf",
+    "licence": "US government work",
+    "credit": "National Bureau of Standards, now the National Institute of Standards and Technology, NBSIR 85-3223. It gathers figures from other works, which it lists."
+  },
+  {
+    "id": "nbs-132",
+    "title": "A Compilation and Evaluation of Mechanical, Thermal, and Electrical Properties of Selected Polymers, NBS Monograph 132",
+    "by": "US National Bureau of Standards",
+    "year": 1973,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph132.pdf",
+    "licence": "US government work",
+    "credit": "National Bureau of Standards, now the National Institute of Standards and Technology, Monograph 132."
+  },
+  {
+    "id": "srm-1826b",
+    "title": "Certificate of Analysis, Standard Reference Material 1826b",
+    "by": "US National Institute of Standards and Technology",
+    "year": 2006,
+    "url": "https://tsapps.nist.gov/srmext/certificates/archives/1826b.pdf",
+    "licence": "US government work",
+    "credit": "National Institute of Standards and Technology, certificate for SRM 1826b."
+  },
+  {
+    "id": "srm-1827b",
+    "title": "Certificate of Analysis, Standard Reference Material 1827b",
+    "by": "US National Institute of Standards and Technology",
+    "year": 2006,
+    "url": "https://tsapps.nist.gov/srmext/certificates/archives/1827b.pdf",
+    "licence": "US government work",
+    "credit": "National Institute of Standards and Technology, certificate for SRM 1827b."
+  },
+  {
+    "id": "fpl-190",
+    "title": "Wood Handbook: Wood as an Engineering Material, FPL-GTR-190, 2010 edition",
+    "by": "US Department of Agriculture, Forest Service, Forest Products Laboratory",
+    "year": 2010,
+    "url": "https://research.fs.usda.gov/treesearch/37427",
+    "licence": "US government work",
+    "credit": "U.S. Department of Agriculture, Forest Service, Forest Products Laboratory. Densities are worked out from its specific gravities, and ranges from its table of variation."
+  },
+  {
+    "id": "ofd",
+    "title": "Open Filament Database, version 2026.12.26",
+    "by": "SimplyPrint ApS and the Open Filament Database contributors",
+    "year": 2026,
+    "url": "https://openfilamentdatabase.org",
+    "licence": "MIT",
+    "licence_url": "https://github.com/OpenFilamentCollective/open-filament-database/blob/main/LICENSE",
+    "credit": "Copyright © 2025 SimplyPrint ApS and the Open Filament Database contributors. The middle figures and ranges are worked out from its entries.",
+    "notice": "Copyright © 2025 SimplyPrint ApS and the Open Filament Database contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+  },
+  {
+    "id": "vieweger",
+    "title": "Mechanical Properties of Raw Filaments and Printed Specimens: Effects of Fiber Reinforcements and Process Parameters",
+    "by": "D. Vieweger, S. Diel, H.-G. Schweiger and U. Tetzlaff",
+    "year": 2024,
+    "url": "https://doi.org/10.3390/polym16111576",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "credit": "D. Vieweger, S. Diel, H.-G. Schweiger and U. Tetzlaff, Polymers 16(11), 1576, 2024. Five of its test runs are averaged."
+  },
+  {
+    "id": "da2-resin",
+    "title": "Formulation of a Model Resin System for Benchmarking Processing-Property Relationships in High-Performance Photo 3D Printing Applications",
+    "by": "J. Tu, K. Makarian, N. J. Alvarez and G. R. Palmese",
+    "year": 2020,
+    "url": "https://doi.org/10.3390/ma13184109",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "credit": "J. Tu, K. Makarian, N. J. Alvarez and G. R. Palmese, Materials 13(18), 4109, 2020. The units are changed."
+  },
+  {
+    "id": "hard-resin",
+    "title": "Influence of build direction and post processes on the material and part attributes of hard resins fabricated by photopolymerization based additive manufacturing",
+    "by": "O. Poyraz",
+    "year": 2023,
+    "url": "https://doi.org/10.1590/1980-5373-mr-2022-0362",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "credit": "O. Poyraz, Materials Research 26, e20220362, 2023. The units are changed."
+  },
+  {
+    "id": "rubber-plates",
+    "title": "FEM Analysis Validation of Rubber Hardness Impact on Mechanical and Softness Properties of Embossed Industrial Base Tissue Papers",
+    "by": "J. C. Vieira, A. O. Mendes, M. L. Ribeiro, A. C. Vieira, A. M. Carta, P. T. Fiadeiro and A. P. Costa",
+    "year": 2022,
+    "url": "https://doi.org/10.3390/polym14122485",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "credit": "J. C. Vieira, A. O. Mendes, M. L. Ribeiro, A. C. Vieira, A. M. Carta, P. T. Fiadeiro and A. P. Costa, Polymers 14(12), 2485, 2022. The units are changed."
+  },
+  {
+    "id": "filled-plastics",
+    "title": "Analysis and Comparative Assessment of Basic Tribological Properties of Selected Polymer Composites",
+    "by": "J. Jozwik, K. Dziedzic, M. Barszcz and M. Pashechko",
+    "year": 2020,
+    "url": "https://doi.org/10.3390/ma13010075",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "credit": "J. Jozwik, K. Dziedzic, M. Barszcz and M. Pashechko, Materials 13(1), 75, 2020. The units are changed."
+  }
+]

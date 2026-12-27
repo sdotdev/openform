@@ -9,12 +9,22 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import initManifold from "manifold-3d";
-import { hangingShapes, heldShapes, knownSettings, knownShapes, printShapes, settings, thinShapes } from "../tests/print-shapes.mjs";
+import {
+  hangingShapes,
+  heldShapes,
+  knownSettings,
+  knownShapes,
+  printShapes,
+  settings,
+  thinShapes,
+} from "../tests/print-shapes.mjs";
 
 const [set, only] = process.argv.slice(2);
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes, hanging: hangingShapes, held: heldShapes }[set](wasm);
+const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes, hanging: hangingShapes, held: heldShapes }[
+  set
+](wasm);
 const file = new URL("../tests/prusaslicer.json", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "slice-"));
 
@@ -36,17 +46,49 @@ export function stl(shape) {
 
 function slice(path, s, extra = []) {
   const out = join(folder, "out.gcode");
-  const widths = ["extrusion", "first-layer-extrusion", "perimeter-extrusion", "external-perimeter-extrusion", "infill-extrusion", "solid-infill-extrusion", "top-infill-extrusion"];
+  const widths = [
+    "extrusion",
+    "first-layer-extrusion",
+    "perimeter-extrusion",
+    "external-perimeter-extrusion",
+    "infill-extrusion",
+    "solid-infill-extrusion",
+    "top-infill-extrusion",
+  ];
   execFileSync(
     "prusa-slicer",
     [
-      "--export-gcode", path, "-o", out, "--nozzle-diameter", "0.4", "--filament-diameter", "1.75",
-      "--filament-density", `${DENSITY}`, "--layer-height", `${s.layer_mm}`, "--first-layer-height", `${s.layer_mm}`,
+      "--export-gcode",
+      path,
+      "-o",
+      out,
+      "--nozzle-diameter",
+      "0.4",
+      "--filament-diameter",
+      "1.75",
+      "--filament-density",
+      `${DENSITY}`,
+      "--layer-height",
+      `${s.layer_mm}`,
+      "--first-layer-height",
+      `${s.layer_mm}`,
       ...widths.flatMap((w) => [`--${w}-width`, `${s.line_mm}`]),
-      "--perimeters", `${s.walls}`, "--top-solid-layers", `${s.top_layers}`, "--bottom-solid-layers", `${s.bottom_layers}`,
-      "--skirts", "0", "--brim-width", "0", "--fill-density", `${s.infill * 100}%`,
-      "--fill-pattern", s.infill === 1 ? "rectilinear" : "grid",
-      ...(s.supports ? ["--support-material"] : []), ...extra,
+      "--perimeters",
+      `${s.walls}`,
+      "--top-solid-layers",
+      `${s.top_layers}`,
+      "--bottom-solid-layers",
+      `${s.bottom_layers}`,
+      "--skirts",
+      "0",
+      "--brim-width",
+      "0",
+      "--fill-density",
+      `${s.infill * 100}%`,
+      "--fill-pattern",
+      s.infill === 1 ? "rectilinear" : "grid",
+      ...(s.supports ? ["--support-material"] : []),
+      ...extra,
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -68,7 +110,8 @@ for (const [shape, solid] of Object.entries(shapes)) {
   writeFileSync(path, bytes);
   for (const [name, chosen] of Object.entries(set === "known" ? { ...settings, ...knownSettings } : settings)) {
     const row = { set, shape, settings: name, volume_mm3: Math.round(solid.volume()), grams: slice(path, chosen) };
-    if (set === "hanging" || set === "held") row.support_grams = +(slice(path, { ...chosen, supports: true }) - row.grams).toFixed(2);
+    if (set === "hanging" || set === "held")
+      row.support_grams = +(slice(path, { ...chosen, supports: true }) - row.grams).toFixed(2);
     saved.rows = saved.rows.filter((r) => !(r.shape === shape && r.settings === name));
     saved.rows.push({ ...row, stl_sha256: createHash("sha256").update(bytes).digest("hex").slice(0, 16) });
     console.log(row);
