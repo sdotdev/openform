@@ -1,0 +1,23 @@
+[package]
+name = "openform-core"
+description = "Projects, units and the work behind every screen. Knows nothing about the desktop shell."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+openform-contracts.workspace = true
+same-file.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

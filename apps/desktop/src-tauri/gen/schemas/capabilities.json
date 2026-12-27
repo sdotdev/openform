@@ -1,0 +1,1 @@
+{"main":{"identifier":"main","description":"What the page may ask of Tauri itself: nothing. Its one command, request, is openform's own.","local":true,"windows":["main"],"permissions":[]}}

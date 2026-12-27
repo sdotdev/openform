@@ -1,0 +1,208 @@
+//! What the screen can ask for, and what it gets back.
+//!
+//! Every command has a time limit. When no reply comes in time, the screen says
+//! so, and may send the same `command_id` again: the core runs it once and
+//! gives the first answer again.
+//!
+//! For `prompt` and `answer` this also holds after openform restarts, because a
+//! prompt sent twice costs money and does the work twice. Package 1.2 saves
+//! their ids before they run. The others are safe to run again after a restart:
+//! `change_project` is refused, since its records have moved on.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::event::StreamId;
+use crate::id::{AgentId, ApprovalId, CommandId, ProjectId, RunId, SessionId, TurnId};
+use crate::kinds::Decision;
+use crate::project::{Notice, OpenedProject};
+use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
+use crate::stream::Batch;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Request {
+    pub command_id: CommandId,
+    #[serde(flatten)]
+    pub command: Command,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "command", content = "args", rename_all = "snake_case")]
+#[ts(optional_fields)]
+pub enum Command {
+    /// The version, and whether the core is up.
+    About,
+
+    CreateProject {
+        folder: String,
+        name: String,
+    },
+    OpenProject {
+        folder: String,
+    },
+    /// All of the edits happen, or none. An edit to a record that has moved on
+    /// is refused with `conflict`, and the reply holds what is there now.
+    ChangeProject {
+        project_id: ProjectId,
+        edits: Vec<Edit>,
+    },
+    /// Reads the records that a `project.changed` event named.
+    ReadRecords {
+        project_id: ProjectId,
+        targets: Vec<RecordRef>,
+    },
+    /// Gives a copied project its own id, so that it starts its own history.
+    MakeIndependent {
+        project_id: ProjectId,
+    },
+    CloseProject {
+        project_id: ProjectId,
+    },
+
+    /// Reads saved events after a `sequence`, at the start or after a gap.
+    ReadEvents {
+        stream: StreamId,
+        #[ts(type = "number")]
+        after: u64,
+    },
+
+    Connect {
+        provider: String,
+    },
+    StartSession {
+        project_id: ProjectId,
+        provider: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run_id: Option<RunId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_id: Option<AgentId>,
+    },
+    ResumeSession {
+        project_id: ProjectId,
+        session_id: SessionId,
+    },
+    Prompt {
+        project_id: ProjectId,
+        session_id: SessionId,
+        text: String,
+    },
+    /// To an approval from an agent or from openform itself.
+    Answer {
+        approval_id: ApprovalId,
+        decision: Decision,
+    },
+    Stop {
+        project_id: ProjectId,
+        session_id: SessionId,
+    },
+}
+
+/// How long the screen waits for each reply, in milliseconds. Long work, such as
+/// a turn, replies as soon as it has begun and reports the rest as events.
+pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
+    ("about", 5_000),
+    ("create_project", 15_000),
+    // An upgrade copies the project first.
+    ("open_project", 60_000),
+    ("change_project", 15_000),
+    ("read_records", 15_000),
+    ("make_independent", 15_000),
+    ("close_project", 15_000),
+    ("read_events", 15_000),
+    // Programs can be slow to start the first time.
+    ("connect", 60_000),
+    ("start_session", 60_000),
+    ("resume_session", 60_000),
+    ("prompt", 15_000),
+    ("answer", 15_000),
+    // openform ends a program that has not stopped after 10 seconds.
+    ("stop", 20_000),
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Reply {
+    pub command_id: CommandId,
+    #[serde(flatten)]
+    pub result: CommandResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum CommandResult {
+    Done { answer: Answer },
+    Failed { error: CommandError },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "answer", content = "value", rename_all = "snake_case")]
+pub enum Answer {
+    /// It worked, and there is nothing more to say.
+    Done,
+    About(About),
+    Project(Box<OpenedProject>),
+    Changed(Changed),
+    Records(Read),
+    Events(Batch),
+    Session(SessionId),
+    Turn(TurnId),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct About {
+    pub version: String,
+    pub project_schema: u32,
+    pub event_schema: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Changed {
+    /// The records this change touched, at their new revisions.
+    pub changes: Vec<RecordChange>,
+    /// Records that another program had changed in the folder, noticed and taken
+    /// in at the same time.
+    pub outside: Vec<RecordChange>,
+    /// Things the user should be told, as when a project opens.
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Read {
+    /// Those asked for that still exist.
+    pub records: Vec<CurrentRecord>,
+    /// Things the user should be told, as when a project opens.
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct CommandError {
+    pub code: ErrorCode,
+    /// What happened, in plain words.
+    pub message: String,
+    /// What the user can do about it.
+    pub next_step: String,
+    /// Only with `conflict`: the records that moved on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Conflict>>", optional)]
+    pub conflicts: Vec<Conflict>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// Made by the screen, when the time limit passes.
+    NoReply,
+    NotSupported,
+    NotFound,
+    AlreadyExists,
+    NotAProject,
+    Damaged,
+    ReadOnly,
+    /// A record changed after the screen last read it.
+    Conflict,
+    DiskFull,
+    NotAllowed,
+    Invalid,
+    Internal,
+}

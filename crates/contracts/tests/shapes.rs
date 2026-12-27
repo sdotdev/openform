@@ -1,0 +1,693 @@
+// The lint settings exempt test functions, but not the helpers beside them.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! Rust and TypeScript must agree. Run `pnpm contracts` to accept a change.
+
+mod samples;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use openform_contracts::event::*;
+use openform_contracts::kinds::*;
+use openform_contracts::material::*;
+use openform_contracts::stream::*;
+use openform_contracts::value::*;
+use samples::*;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::json;
+
+fn round_trip<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(value: &T) {
+    let text = serde_json::to_string(value).unwrap();
+    assert_eq!(&serde_json::from_str::<T>(&text).unwrap(), value, "{text}");
+}
+
+#[test]
+fn every_shape_reads_back_as_written() {
+    events().iter().for_each(round_trip);
+    requests().iter().for_each(round_trip);
+    replies().iter().for_each(round_trip);
+    mass_reports().iter().for_each(round_trip);
+}
+
+#[test]
+fn there_is_a_sample_of_every_kind() {
+    let sampled: BTreeSet<&str> = bodies().iter().map(Body::kind).collect();
+    let all: BTreeSet<&str> = Body::KINDS.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(all.len(), Body::KINDS.len(), "a kind is declared twice");
+    assert_eq!(sampled, all);
+}
+
+/// Compares with the file, or writes it when OPENFORM_WRITE_CONTRACTS is set.
+fn same_as_file(name: &str, text: &str) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("ts")
+        .join(name);
+    if std::env::var_os("OPENFORM_WRITE_CONTRACTS").is_some() {
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    let saved = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        saved == text,
+        "ts/{name} is out of date. Run `pnpm contracts` and commit the result."
+    );
+}
+
+#[test]
+fn typescript_matches_the_rust_types() {
+    same_as_file("generated.ts", &openform_contracts::typescript::generate());
+}
+
+/// What Rust really writes, typed as TypeScript. `tsc` then checks that the
+/// generated types describe it, so neither can drift from the other.
+#[test]
+fn typescript_samples_match_what_rust_writes() {
+    let list = |value: &dyn erased::Json| value.text();
+    let text = format!(
+        "// Written from crates/contracts by `pnpm contracts`. Do not edit by hand.\n\
+         import type {{ Batch, Event, MassReport, Reply, Request }} from \"./generated\";\n\n\
+         export const events: Event[] = {};\n\n\
+         export const batch: Batch = {};\n\n\
+         export const requests: Request[] = {};\n\n\
+         export const replies: Reply[] = {};\n\n\
+         export const massReports: MassReport[] = {};\n",
+        list(&events()),
+        list(&batch()),
+        list(&requests()),
+        list(&replies()),
+        list(&mass_reports()),
+    );
+    same_as_file("samples.ts", &text);
+}
+
+mod erased {
+    pub trait Json {
+        fn text(&self) -> String;
+    }
+    impl<T: serde::Serialize> Json for T {
+        fn text(&self) -> String {
+            serde_json::to_string_pretty(self).unwrap()
+        }
+    }
+}
+
+// Envelope -------------------------------------------------------------------
+
+#[test]
+fn each_kind_refuses_to_go_without_the_ids_it_needs() {
+    for body in bodies() {
+        let full = context(&body);
+        let draft = |context| {
+            Draft::new(
+                Source::Test,
+                jiff::Timestamp::UNIX_EPOCH,
+                context,
+                body.clone(),
+            )
+        };
+        draft(full.clone()).check().unwrap();
+        for field in body.needs() {
+            let mut c = full.clone();
+            match field {
+                Field::ProjectId => c.project_id = None,
+                Field::RunId => c.run_id = None,
+                Field::TaskId => c.task_id = None,
+                Field::AgentId => c.agent_id = None,
+                Field::SessionId => c.session_id = None,
+                Field::TurnId => c.turn_id = None,
+            }
+            assert_eq!(
+                draft(c).check(),
+                Err(BadEvent::Missing {
+                    kind: body.kind(),
+                    field: *field
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn an_account_event_cannot_enter_a_project() {
+    let body = Body::AccountChanged(AccountChanged {
+        provider: "codex".into(),
+        status: AccountStatus::SignedOut,
+    });
+    let context = Context {
+        project_id: Some(id("p")),
+        ..Default::default()
+    };
+    let draft = Draft::new(Source::Live, jiff::Timestamp::UNIX_EPOCH, context, body);
+    assert_eq!(
+        draft.check(),
+        Err(BadEvent::AppEventInProject {
+            kind: "account.changed"
+        })
+    );
+}
+
+/// A new kind, a new choice in a known kind, and a newer version, in one batch.
+#[test]
+fn what_cannot_be_read_is_kept_and_counted() {
+    let mut wire = serde_json::to_value(batch()).unwrap();
+    wire["events"][1]["kind"] = json!("engine.warmed");
+    wire["events"][2]["payload"] = json!({ "surprise": [1, 2.5] });
+    wire["events"][3]["schema_version"] = json!(EVENT_SCHEMA_VERSION + 1);
+    // A new optional field is simply not seen.
+    wire["events"][4]["payload"]["new_field"] = json!(true);
+    wire["events"][4]["new_id"] = json!("x");
+
+    let read: Batch = serde_json::from_value(wire.clone()).unwrap();
+    read.check().unwrap();
+    let known: Vec<bool> = read.events.iter().map(|e| e.known().is_some()).collect();
+    assert_eq!(known[..5], [true, false, false, false, true]);
+    assert!(known[5..].iter().all(|k| *k));
+
+    // Written again, the unknown ones are the same as they came.
+    let again = serde_json::to_value(&read).unwrap();
+    for n in 1..4 {
+        assert_eq!(again["events"][n]["unreadable"], json!(true));
+        wire["events"][n]["unreadable"] = json!(true);
+        assert_eq!(again["events"][n], wire["events"][n]);
+    }
+    assert_eq!(again["events"][0].get("unreadable"), None);
+    // The mark is not believed when it comes back. A newer openform may know more.
+    wire = serde_json::to_value(batch()).unwrap();
+    wire["events"][1]["unreadable"] = json!(true);
+    // A new source is no reason to lose the batch, or to call it live.
+    wire["events"][2]["source"] = json!("rehearsal");
+    let read: Batch = serde_json::from_value(wire).unwrap();
+    assert!(read.events[1].known().is_some());
+    assert_eq!(read.events[2].source, Source::Other);
+}
+
+#[test]
+fn an_approval_needs_a_turn_only_when_an_agent_asks() {
+    let ask = |asked_by, choices, for_run, run_id| {
+        let body = Body::ApprovalRequested(ApprovalRequested {
+            approval_id: id("a"),
+            asked_by,
+            call: None,
+            title: "Flash the board".into(),
+            details: ApprovalDetails::default(),
+            choices,
+            for_run,
+        });
+        let context = Context {
+            run_id,
+            ..Default::default()
+        };
+        Draft::new(Source::Test, jiff::Timestamp::UNIX_EPOCH, context, body).check()
+    };
+    let limits = || {
+        Some(RunLimits {
+            allows: Action::UseDevice {
+                devices: vec!["/dev/ttyACM0".into()],
+            },
+            times: None,
+        })
+    };
+    let run = || Some(id("run-1"));
+    let once = || vec![Decision::AllowOnce];
+    let always = || vec![Decision::AllowForRun];
+    assert_eq!(
+        ask(ApprovalAsker::Openform, once(), None, None),
+        Ok(StreamId::App)
+    );
+    assert!(matches!(
+        ask(ApprovalAsker::Agent, once(), None, None),
+        Err(BadEvent::Missing { .. })
+    ));
+    assert_eq!(
+        ask(ApprovalAsker::Openform, always(), limits(), run()),
+        Ok(StreamId::App)
+    );
+    for (choices, for_run, run_id) in [
+        (always(), limits(), None),
+        (always(), None, run()),
+        (once(), limits(), run()),
+    ] {
+        assert_eq!(
+            ask(ApprovalAsker::Openform, choices, for_run, run_id),
+            Err(BadEvent::NoRunLimits)
+        );
+    }
+}
+
+#[test]
+fn a_yes_for_the_run_covers_only_what_it_names() {
+    let root = if cfg!(windows) { "C:\\work" } else { "/work" };
+    let at = |rest: &str| format!("{root}/{rest}");
+    let command = |arguments: &[&str]| ExactCommand {
+        program: at("bin/npm"),
+        arguments: arguments.iter().map(|a| (*a).into()).collect(),
+        folder: root.into(),
+    };
+    let run = |commands| Action::RunCommand { commands };
+    let yes = |allows, times| RunLimits { allows, times };
+
+    let install = yes(run(vec![command(&["install"])]), Some(2));
+    assert!(install.cover(&run(vec![command(&["install"])]), 0));
+    // The same program, in the same folder, doing something else.
+    assert!(!install.cover(&run(vec![command(&["run", "deploy"])]), 0));
+    assert!(!install.cover(&run(vec![command(&["install"]), command(&["publish"])]), 0));
+    assert!(install.cover(&run(vec![command(&["install"])]), 1));
+    assert!(!install.cover(&run(vec![command(&["install"])]), 2));
+    // Another kind of action, and a request that names nothing.
+    let write = |folders: &[String]| Action::WriteFiles {
+        folders: folders.to_vec(),
+    };
+    assert!(!install.cover(&write(&[root.into()]), 0));
+    assert!(!install.cover(&run(vec![]), 0));
+    assert!(!yes(run(vec![]), None).cover(&run(vec![command(&["install"])]), 0));
+
+    let parts = yes(write(&[at("parts")]), None);
+    assert!(parts.cover(&write(&[at("parts"), at("parts/lid.json")]), 99));
+    for outside in [
+        at("parts2/lid.json"),
+        at("parts/../brief.md"),
+        root.into(),
+        "parts".into(),
+    ] {
+        assert!(
+            !parts.cover(&write(std::slice::from_ref(&outside)), 0),
+            "{outside}"
+        );
+    }
+    let program = |sha256: &str| Action::Install {
+        programs: vec![ExactProgram {
+            name: "slicer".into(),
+            version: "1".into(),
+            sha256: sha256.into(),
+        }],
+    };
+    assert!(!yes(program("aa"), None).cover(&program("bb"), 0));
+}
+
+#[test]
+fn always_present_fields_are_required() {
+    let whole = serde_json::to_value(&events()[0]).unwrap();
+    for field in [
+        "event_id",
+        "sequence",
+        "timestamp",
+        "source",
+        "kind",
+        "payload",
+        "schema_version",
+    ] {
+        let mut cut = whole.clone();
+        cut.as_object_mut()
+            .unwrap()
+            .remove(field)
+            .unwrap_or_else(|| panic!("{field} is not written"));
+        assert!(
+            serde_json::from_value::<Event>(cut).is_err(),
+            "{field} can be left out"
+        );
+    }
+}
+
+#[test]
+fn ids_are_safe_as_file_names() {
+    for bad in [
+        "",
+        "..",
+        "a/b",
+        "a\\b",
+        "a:b",
+        "-rf",
+        "é",
+        "a b",
+        "a.json",
+        "con",
+        "NUL",
+        "Com1",
+        "lpt9",
+        &"x".repeat(65),
+    ] {
+        assert!(
+            serde_json::from_value::<openform_contracts::id::PartId>(json!(bad)).is_err(),
+            "{bad:?} was accepted"
+        );
+    }
+    for good in ["console", "com10", "lpt", "0-a_B"] {
+        good.parse::<openform_contracts::id::PartId>().unwrap();
+    }
+    let made = openform_contracts::id::PartId::new();
+    assert_eq!(made.as_str().parse(), Ok(made.clone()));
+}
+
+// Provider keys --------------------------------------------------------------
+
+fn key<'a>(turn: Option<&'a str>, item: Option<&'a str>, position: u64) -> Option<ProviderKey> {
+    ProviderKey::new(ProviderKeyParts {
+        provider: "codex",
+        session: "s",
+        turn,
+        kind: "tool.started",
+        item,
+        position,
+    })
+}
+
+#[test]
+fn the_same_tool_id_in_two_turns_is_two_tools() {
+    assert_ne!(
+        key(Some("t1"), Some("call_1"), 0),
+        key(Some("t2"), Some("call_1"), 0)
+    );
+    assert_eq!(
+        key(Some("t1"), Some("call_1"), 0),
+        key(Some("t1"), Some("call_1"), 0)
+    );
+}
+
+#[test]
+fn pieces_of_one_item_have_their_own_keys() {
+    assert_ne!(
+        key(Some("t1"), Some("call_1"), 0),
+        key(Some("t1"), Some("call_1"), 1)
+    );
+}
+
+#[test]
+fn no_stable_name_means_no_key() {
+    for (turn, item) in [
+        (None, Some("a")),
+        (Some("t"), None),
+        (Some(""), Some("a")),
+        (Some("t"), Some("")),
+    ] {
+        assert_eq!(key(turn, item, 0), None);
+    }
+}
+
+#[test]
+fn keys_cannot_run_into_each_other() {
+    assert_ne!(key(Some("a"), Some("bc"), 0), key(Some("ab"), Some("c"), 0));
+    assert_ne!(
+        key(Some("a\",\"b"), Some("c"), 0),
+        key(Some("a"), Some("b\",\"c"), 0)
+    );
+}
+
+// Batches --------------------------------------------------------------------
+
+#[test]
+fn a_whole_batch_passes_its_check() {
+    batch().check().unwrap();
+    Batch {
+        stream: StreamId::App,
+        events: vec![],
+        previews: vec![],
+        head: 0,
+    }
+    .check()
+    .unwrap();
+}
+
+#[test]
+fn a_batch_with_a_gap_a_repeat_or_a_stranger_does_not() {
+    let mut gap = batch();
+    gap.events.remove(3);
+    assert_eq!(
+        gap.check(),
+        Err(BadBatch::OutOfOrder {
+            expected: 4,
+            found: 5
+        })
+    );
+
+    let mut repeat = batch();
+    repeat.events.insert(1, repeat.events[0].clone());
+    assert_eq!(
+        repeat.check(),
+        Err(BadBatch::OutOfOrder {
+            expected: 2,
+            found: 1
+        })
+    );
+
+    let mut stranger = batch();
+    stranger.events[2].context.project_id = Some(id("other"));
+    assert_eq!(stranger.check(), Err(BadBatch::OtherStream { sequence: 3 }));
+
+    let mut behind = batch();
+    behind.head = 1;
+    assert_eq!(
+        behind.check(),
+        Err(BadBatch::PastHead { head: 1, found: 2 })
+    );
+
+    let mut zero = batch();
+    zero.events[0].sequence = 0;
+    assert_eq!(
+        zero.check(),
+        Err(BadBatch::OutOfOrder {
+            expected: 1,
+            found: 0
+        })
+    );
+}
+
+#[test]
+fn thinking_is_not_an_event() {
+    assert!(Body::KINDS.iter().all(|(kind, _)| !kind.contains("think")));
+}
+
+// Values ---------------------------------------------------------------------
+
+fn weight(by: Supplier, how: Obtained, date: &str, number: f64) -> Quantity {
+    Quantity::Known {
+        number,
+        unit: Unit::NewtonPerSquareMillimetre,
+        range: None,
+        evidence: evidence(by, how, date),
+    }
+}
+
+fn with(readings: impl IntoIterator<Item = (Quantity, Option<Direction>)>) -> Material {
+    let readings = readings
+        .into_iter()
+        .map(|(value, direction)| Reading { value, direction })
+        .collect();
+    Material {
+        properties: [(Property::TensileStrength, readings)].into(),
+        ..project().materials.remove(0)
+    }
+}
+
+#[test]
+fn the_most_trusted_value_wins_then_the_newest() {
+    use Obtained::*;
+    use Supplier::*;
+    let confirmed = |mut q: Quantity| {
+        if let Quantity::Known { evidence, .. } = &mut q {
+            evidence.confirmed_by_user = Some("2026-12-27".parse().unwrap());
+        }
+        q
+    };
+    // From the best to the worst.
+    let order = [
+        weight(User, Measured, "2018-01-01", 1.0),
+        confirmed(weight(Agent, Datasheet, "2021-01-01", 2.0)),
+        weight(Manufacturer, Datasheet, "2019-01-01", 3.0),
+        weight(PublishedReference, Reference, "2020-01-01", 4.0),
+        // An agent's word, whatever it says it read, until the user agrees.
+        weight(Agent, Datasheet, "2026-12-27", 5.0),
+        weight(Agent, Measured, "2026-12-26", 6.0),
+        weight(Agent, Estimate, "2026-12-01", 7.0),
+        Quantity::unknown("not weighed"),
+    ];
+    for n in 0..order.len() {
+        let left = order[n..].iter().rev().cloned().map(|q| (q, None));
+        assert_eq!(with(left).value(Property::TensileStrength, None), order[n]);
+    }
+    assert!(
+        with([])
+            .value(Property::TensileStrength, None)
+            .trust()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_figure_never_stands_in_for_another_direction() {
+    use openform_contracts::material::Direction::*;
+    let q = |n| weight(Supplier::User, Obtained::Measured, "2026-01-01", n);
+    let strength = Property::TensileStrength;
+
+    let along_only = with([(q(50.0), Some(AlongLayers))]);
+    assert_eq!(along_only.value(strength, Some(AlongLayers)), q(50.0));
+    for asked in [Some(AcrossLayers), None] {
+        let Quantity::Unknown { reason } = along_only.value(strength, asked) else {
+            panic!("{asked:?} was answered with the strength along the layers");
+        };
+        assert!(reason.contains("along the printed layers"), "{reason}");
+    }
+
+    // The same in every direction, so it answers for any.
+    let even = with([(q(20.0), None)]);
+    assert_eq!(even.value(strength, Some(AcrossLayers)), q(20.0));
+    // A figure for the direction itself comes first, even a less trusted one.
+    let rough = weight(Supplier::Agent, Obtained::Estimate, "2026-01-01", 5.0);
+    let both = with([(q(20.0), None), (rough.clone(), Some(AcrossLayers))]);
+    assert_eq!(both.value(strength, Some(AcrossLayers)), rough);
+}
+
+#[test]
+fn impossible_figures_are_refused() {
+    let density = |n| Property::Density.check(&known(n, Unit::KilogramPerCubicMillimetre));
+    assert_eq!(density(0.0), Err(BadValue::NotPositive(0.0)));
+    assert_eq!(density(-1.0), Err(BadValue::Negative(-1.0)));
+    let friction = |n| Property::Friction.check(&known(n, Unit::Ratio));
+    assert_eq!(friction(0.0), Ok(()));
+    assert_eq!(friction(-0.1), Err(BadValue::Negative(-0.1)));
+    for (property, unit) in [
+        (Property::SofteningTemperature, Unit::Celsius),
+        (Property::ThermalExpansion, Unit::PerCelsius),
+    ] {
+        assert_eq!(property.check(&known(-5.0, unit)), Ok(()));
+    }
+
+    let supplied = |mass, moments, products, axes| {
+        let e = || evidence(Supplier::User, Obtained::Measured, "2026-01-01");
+        MassProperties::Supplied {
+            mass: known(mass, Unit::Kilogram),
+            centre_of_gravity: Location::Unknown { reason: "x".into() },
+            inertia: Inertia::Known {
+                moments,
+                products,
+                about_mm: [0.0; 3],
+                axes,
+                evidence: e(),
+            },
+        }
+        .check()
+    };
+    let straight = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let none = [0.0; 3];
+    assert_eq!(supplied(1.0, [1.0, 1.0, 1.0], none, straight), Ok(()));
+    // A thin rod and a flat plate sit exactly on the limit.
+    assert_eq!(supplied(1.0, [0.0, 2.0, 2.0], none, straight), Ok(()));
+    assert_eq!(supplied(1.0, [1.0, 2.0, 3.0], none, straight), Ok(()));
+    assert_eq!(
+        supplied(0.0, [1.0; 3], none, straight),
+        Err(BadValue::NotPositive(0.0))
+    );
+    let bad = Err(BadValue::BadInertia);
+    assert_eq!(supplied(1.0, none, none, straight), bad);
+    assert_eq!(supplied(1.0, [1.0, 1.0, 3.0], none, straight), bad);
+    assert_eq!(supplied(1.0, [-1.0, 1.0, 1.0], none, straight), bad);
+    // Two points on the line x = y: the products of a real object, then too large ones.
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 2.0], [1.0, 0.0, 0.0], straight),
+        Ok(())
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 2.0], [1.1, 0.0, 0.0], straight),
+        bad
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 1.0], [-0.4, 0.4, 0.4], straight),
+        bad
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 1.0], [0.4, 0.4, 0.4], straight),
+        Ok(())
+    );
+    for axes in [
+        [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]],
+    ] {
+        assert_eq!(supplied(1.0, [1.0; 3], none, axes), Err(BadValue::BadAxes));
+    }
+}
+
+#[test]
+fn a_bad_value_is_refused() {
+    let sound = known(1.0, Unit::Kilogram);
+    sound.check(Unit::Kilogram).unwrap();
+    assert!(matches!(
+        sound.check(Unit::Second),
+        Err(BadValue::WrongUnit { .. })
+    ));
+    assert!(matches!(
+        known(f64::NAN, Unit::Kilogram).check(Unit::Kilogram),
+        Err(BadValue::NotANumber(_))
+    ));
+    assert_eq!(
+        Quantity::unknown(" ").check(Unit::Kilogram),
+        Err(BadValue::NoReason)
+    );
+
+    let with = |range, source: Option<&str>, by| {
+        let evidence = Evidence {
+            source: source.map(Into::into),
+            ..evidence(by, Obtained::Reference, "2026-01-01")
+        };
+        Quantity::Known {
+            number: 1.0,
+            unit: Unit::Kilogram,
+            range,
+            evidence,
+        }
+        .check(Unit::Kilogram)
+    };
+    let range = |low, high| Some(Range { low, high });
+    assert!(matches!(
+        with(range(2.0, 3.0), Some("x"), Supplier::Agent),
+        Err(BadValue::OutsideRange { .. })
+    ));
+    assert!(matches!(
+        with(range(f64::NAN, 3.0), Some("x"), Supplier::Agent),
+        Err(BadValue::NotANumber(_))
+    ));
+    assert_eq!(with(None, None, Supplier::Agent), Err(BadValue::NoSource));
+    assert_eq!(with(None, None, Supplier::User), Ok(()));
+}
+
+#[test]
+fn a_missing_number_is_never_read_as_zero() {
+    for text in [
+        json!({ "state": "known", "number": null, "unit": "kg" }),
+        json!({ "state": "unknown" }),
+        json!(null),
+        json!(0),
+    ] {
+        assert!(serde_json::from_value::<Quantity>(text).is_err());
+    }
+}
+
+// Projects -------------------------------------------------------------------
+
+#[test]
+fn a_project_that_points_nowhere_is_refused() {
+    use openform_contracts::project::BadProject;
+    project().check().unwrap();
+
+    let mut p = project();
+    p.materials.clear();
+    assert!(matches!(p.check(), Err(BadProject::NoMaterial { .. })));
+
+    let mut p = project();
+    p.requirements.clear();
+    assert!(matches!(p.check(), Err(BadProject::NoRequirement { .. })));
+
+    let mut p = project();
+    p.tasks[0].waits_for.push(id("gone"));
+    assert!(matches!(p.check(), Err(BadProject::NoTask { .. })));
+
+    let mut p = project();
+    p.parts[0].count = 0;
+    assert!(matches!(p.check(), Err(BadProject::NoPieces(_))));
+
+    // "LID" and "lid" are one file on Windows and macOS.
+    let mut p = project();
+    p.parts[1].id = id("LID");
+    assert!(matches!(p.check(), Err(BadProject::SameId(_))));
+}

@@ -1,0 +1,25 @@
+{
+  "id": "pla",
+  "name": "PLA",
+  "family": "filament",
+  "maker": "Example",
+  "properties": {
+    "tensile_strength": [
+      {
+        "value": {
+          "state": "known",
+          "number": 50.0,
+          "unit": "N/mm2",
+          "evidence": {
+            "supplied_by": "agent",
+            "obtained": "datasheet",
+            "source": "Example PLA datasheet",
+            "date": "2026-12-22",
+            "confirmed_by_user": "2026-12-23"
+          }
+        },
+        "direction": "along_layers"
+      }
+    ]
+  }
+}

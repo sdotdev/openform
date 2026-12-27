@@ -1,0 +1,64 @@
+{
+  "id": "servo",
+  "name": "Servo",
+  "count": 3,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.009,
+      "unit": "kg",
+      "evidence": {
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "source": "Example servo datasheet",
+        "date": "2026-12-01"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The datasheet does not give it."
+    },
+    "inertia": {
+      "state": "known",
+      "moments": [
+        1.0,
+        2.0,
+        2.5
+      ],
+      "products": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "about_mm": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "axes": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "evidence": {
+        "supplied_by": "agent",
+        "obtained": "estimate",
+        "source": "Worked out from the outline",
+        "date": "2026-12-21"
+      }
+    }
+  }
+}

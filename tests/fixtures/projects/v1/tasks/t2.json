@@ -1,0 +1,12 @@
+{
+  "id": "t2",
+  "title": "Test the lift",
+  "detail": "At full reach.",
+  "state": "queued",
+  "waits_for": [
+    "t1"
+  ],
+  "requirements": [
+    "r1"
+  ]
+}
