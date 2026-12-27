@@ -31,9 +31,10 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             "protocolVersion": 1,
             "agentInfo": { "name": openform_fake_agent::NAME, "version": env!("CARGO_PKG_VERSION") },
             "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
-            "authMethods": [],
+            "authMethods": auth_methods(signed_out),
         })),
-        "session/new" | "session/resume" if signed_out => {
+        "authenticate" if !signed_out => reply(json!({})),
+        "authenticate" | "session/new" | "session/resume" if signed_out => {
             error_reply(host, id, -32000, "Authentication required");
         }
         "session/new" | "session/resume" => {
@@ -83,6 +84,7 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
                 request: id.clone(),
                 message: host.id("msg"),
                 last_end: None,
+                left_running: false,
             };
             let prompt = Prompt {
                 session: session_id,
@@ -114,6 +116,7 @@ struct Acp {
     request: Value,
     message: String,
     last_end: Option<Value>,
+    left_running: bool,
 }
 
 impl Acp {
@@ -314,6 +317,10 @@ impl Wire for Acp {
             }
         };
         self.reply(host, json!({ "stopReason": stop }));
+        if self.left_running {
+            host.send(&json!({ "jsonrpc": "2.0", "method": "_x.ai/queue/changed",
+                "params": { "sessionId": self.session, "runningPromptId": "task-completed-left" } }));
+        }
     }
 
     fn stop_received(&mut self, _: &Host, _: &Value) {}
@@ -357,8 +364,23 @@ impl Wire for Acp {
                     host.send(message);
                 }
             }
+            Bad::LeftRunning | Bad::StillRunning => {
+                self.left_running = what == Bad::LeftRunning;
+                host.send(&json!({ "jsonrpc": "2.0", "method": "_x.ai/task_backgrounded",
+                    "params": { "sessionId": self.session, "update": {
+                        "tool_call_id": "left", "task_id": "left", "command": "npm test" } } }));
+            }
             // The turn's end says it.
             Bad::UnknownTurnEnd => {}
         }
     }
+}
+
+/// The ways to sign in that work now, named as in Grok Build. The first one opens a
+/// window there.
+fn auth_methods(signed_out: bool) -> Value {
+    let all = ["grok.com", "cached_token", "xai.api_key"];
+    let all = &all[..if signed_out { 1 } else { 3 }];
+    let all = all.iter().map(|id| json!({ "id": id, "name": id }));
+    all.collect()
 }

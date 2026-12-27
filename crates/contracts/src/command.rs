@@ -15,13 +15,14 @@ use ts_rs::TS;
 use crate::artifact::{
     ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
 };
+use crate::buying::{Buying, BuyingList};
 use crate::event::StreamId;
 use crate::id::{AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use crate::kinds::Decision;
 use crate::material::MassReport;
 use crate::path::ProjectPath;
 use crate::project::{Notice, OpenedProject};
-use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
+use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef, Revision};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -70,6 +71,18 @@ pub enum Command {
         project_id: ProjectId,
         result: ArtifactRef,
         path: ProjectPath,
+    },
+    /// `buying.json` and what it comes to.
+    ReadBuying {
+        project_id: ProjectId,
+    },
+    /// Replaces `buying.json`. Refused with `conflict` when it is no longer what
+    /// `based_on` says. Leave that out only when there was none.
+    SaveBuying {
+        project_id: ProjectId,
+        list: Box<BuyingList>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based_on: Option<Revision>,
     },
     /// The shape of every part that has one.
     ReadShapes {
@@ -183,6 +196,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // Large files take a while.
     ("read_result", 60_000),
     ("read_shapes", 60_000),
+    ("read_buying", 15_000),
+    ("save_buying", 15_000),
     ("read_events", 15_000),
     // Programs can be slow to start the first time.
     ("connect", 60_000),
@@ -229,6 +244,7 @@ pub enum Answer {
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
     Events(Batch),
+    Buying(Box<Buying>),
     Session(SessionId),
     Turn(TurnId),
 }

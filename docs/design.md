@@ -1,31 +1,30 @@
-# Design: a drawing that runs
+# Design: say it, then look at it
 
-openform looks like a technical drawing that moves. Dark first, with a light theme that follows the same rules. The inspiration is an animated mechanics figure; nothing of that picture is stored or copied here.
+openform puts the chat on the left and the product on the right. Dark first, charcoal with orange, with a light theme that follows the same rules. The layout comes from the user's mockup ([0020](decisions/0020-new-look.md)).
 
 ## The one rule
 
-Every line says something true. A dimension is a measured size, a trail is a path a part took, an arrow is a direction or a force. An unknown value says unknown. The drawing on the first screen is a figure with symbols and no numbers, because no project is open.
+Every line says something true. A dimension is a measured size, a trail is a path a part took, an arrow is a direction or a force. An unknown value says unknown. An empty screen is honest about being empty.
 
 ## Lines and fills
 
 | Token | Use |
 | --- | --- |
+| `--primary`, `--ring` | The one main action, the open tab, keyboard focus |
 | `--ink` | Edges of what is shown, and paths taken |
 | `--line` | Dimensions, the ground, leaders, angle arcs |
 | `--muted`, `--accent` | Dim flat fills |
 | `--border` | Hairlines between parts of the interface |
 
-Colour belongs to agents and to status. Material colours in the 3D view are mixed towards grey. Symbols on a drawing are italic serif; sizes are monospace; all else is Geist. Space separates things before a box does.
-
-The pieces are in `packages/ui/src/drawing.tsx`: `Dimension`, `Vector`, `Ground`. Add a piece there when a second screen needs it.
+Orange belongs to the main action; other colour belongs to agents and to status. Material colours in the 3D view are mixed towards grey. Sizes are monospace (IBM Plex Mono); all else is Instrument Sans. Space separates things before a box does.
 
 ## Surfaces and controls
 
-A black blueprint grid lies under everything. Each group of panels is one lightly frosted sheet (`--glass`) on it. Buttons are keys: square, with a lower edge (`--bevel`) that goes in when pressed. Keep the frost to these sheets, so that it stays cheap and quiet.
+Flat sheets with hairlines and rounded corners (`--radius`). No pattern behind them and no blur.
 
-## Stages
+## Layout
 
-The workspace is four stages in the order of the work: Plan, Build, Test, Agents (`STAGES` in `apps/desktop/src/dock.ts`). Each shows only its own panels. A new panel belongs to one stage, or to two where it serves both, as 3D does.
+The chat takes 36% of the window and can be dragged. The product is one group of tabs: Model, Brief, Parts, Materials, Team (`ORDER` in `apps/desktop/src/dock.ts`). A run stands under the model, requirements under the brief, and tasks with the agents under Team. A new panel is a new tab.
 
 ## Words
 

@@ -21,5 +21,10 @@ export default defineConfig(({ mode }) => ({
   // Tauri waits for this address, so a different port would hang it.
   server: { port: 1420, strictPort: true },
   clearScreen: false,
-  build: { target: "es2022", emptyOutDir: true },
+  build: {
+    // A font put into the page as text is refused by the content policy.
+    assetsInlineLimit: (file: string) => (file.endsWith(".woff2") ? false : undefined),
+    target: "es2022",
+    emptyOutDir: true,
+  },
 }));

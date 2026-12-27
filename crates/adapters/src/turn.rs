@@ -129,6 +129,11 @@ pub struct Turn {
     ignored: Vec<(String, IgnoredReason)>,
     unknown: BTreeSet<String>,
     problems: BTreeSet<String>,
+    /// The program began a turn by itself, and was told to stop it.
+    unwanted: bool,
+    /// Tools of earlier turns that may still be at work. Their programs let them go on
+    /// after a Stop.
+    left: BTreeSet<String>,
     out: Vec<Output>,
 }
 
@@ -151,6 +156,8 @@ impl Turn {
             ignored: vec![],
             unknown: BTreeSet::new(),
             problems: BTreeSet::new(),
+            unwanted: false,
+            left: BTreeSet::new(),
             out: vec![],
         }
     }
@@ -179,6 +186,29 @@ impl Turn {
     /// Whether the user is being asked something.
     pub fn is_asking(&self) -> bool {
         !self.questions.is_empty()
+    }
+
+    /// This tool goes on, although its turn ends or it is said to have ended.
+    pub(crate) fn goes_on(&mut self, call: &str) {
+        self.left.insert(call.into());
+    }
+
+    pub(crate) fn is_over(&mut self, call: &str) {
+        self.left.remove(call);
+    }
+
+    /// Whether something of an earlier turn may still run.
+    pub fn has_left(&self) -> bool {
+        !self.left.is_empty()
+    }
+
+    /// Whether the program still has to stop a turn that it began by itself.
+    pub fn is_unwanted(&self) -> bool {
+        self.unwanted
+    }
+
+    pub(crate) fn unwanted(&mut self, unwanted: bool) {
+        self.unwanted = unwanted;
     }
 
     /// Whether a tool may be at work, whatever the program says. After a Stop
@@ -242,11 +272,19 @@ impl Turn {
 
     /// Tells the user of trouble that does not end the turn, once for each.
     pub(crate) fn problem(&mut self, kind: ProblemKind, message: &str, retrying: bool) {
-        let message = limits::words(message);
+        let message = limits::words(&limits::clean(message));
         if self.problems.len() < DIFFERENT_PROBLEMS && self.problems.insert(message.clone()) {
             let problem = Problem { kind, message };
             self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
         }
+    }
+
+    /// Tells the user of something each time that it happens.
+    pub(crate) fn tell(&mut self, kind: ProblemKind, message: &str) {
+        let message = limits::words(&limits::clean(message));
+        let problem = Problem { kind, message };
+        let retrying = false;
+        self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
     }
 
     /// `name` is the program's own name for the message it belongs to, if any.
@@ -286,6 +324,13 @@ impl Turn {
 
     pub(crate) fn has_open(&self, call: &str) -> bool {
         self.tools.iter().any(|t| t.call == call)
+    }
+
+    /// Whether a tool comes up while no turn runs, and is none of the last one. Right
+    /// after a Stop it still is, as nothing shows whose it is.
+    pub(crate) fn is_new_outside(&self, call: &str) -> bool {
+        let known = self.finished.contains_key(call) || self.before.contains_key(call);
+        !self.running && !self.stopped && !known
     }
 
     /// Whether this tool belongs to the past, in which case it is noted and must
@@ -695,7 +740,8 @@ impl Turn {
     /// program about them.
     pub(crate) fn stop(&mut self) -> Vec<Json> {
         self.stopping = true;
-        self.busy = self.tools.iter().any(|t| t.begun || t.asked == Asked::No);
+        let works = self.tools.iter().any(|t| t.begun || t.asked == Asked::No);
+        self.busy = works || self.has_left();
         self.close_questions(None)
     }
 
@@ -705,11 +751,16 @@ impl Turn {
         if !self.running {
             return vec![];
         }
-        // It may say that all is well and leave out that a tool ran unasked.
-        if outcome == TurnOutcome::Completed
-            && let Some(call) = self.suspect().map(str::to_owned)
-        {
+        // However it ends, it may leave out that a tool ran unasked.
+        if let Some(call) = self.suspect().map(str::to_owned) {
             self.unasked(&call);
+            return vec![];
+        }
+        self.finish(outcome, problem)
+    }
+
+    fn finish(&mut self, outcome: TurnOutcome, problem: Option<Problem>) -> Vec<Json> {
+        if !self.running {
             return vec![];
         }
         // Whatever the program calls it, the user pressed Stop.
@@ -721,6 +772,9 @@ impl Turn {
         };
         let replies = self.close_questions(None);
         for tool in std::mem::take(&mut self.tools) {
+            if tool.asked == Asked::Allowed {
+                self.left.insert(tool.call.clone());
+            }
             let outcome = match (tool.asked, outcome) {
                 (Asked::Refused, _) => ToolOutcome::Refused,
                 (Asked::Waiting | Asked::Withdrawn, _) => ToolOutcome::Withdrawn,
@@ -747,7 +801,7 @@ impl Turn {
     /// The program is gone, so nothing in the turn can go on.
     pub fn gone(&mut self, problem: Option<Problem>) -> Vec<Output> {
         // There is nobody left to tell.
-        let _ = self.end(TurnOutcome::Failed, problem);
+        let _ = self.finish(TurnOutcome::Failed, problem);
         self.stopped = false;
         self.take()
     }
@@ -788,6 +842,27 @@ impl Turn {
         );
     }
 
+    /// The program works although openform sent it no prompt. The user would pay for
+    /// it and see nothing.
+    pub(crate) fn unasked_turn(&mut self) {
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message: "The agent began to work by itself, without a prompt from you. That uses your plan or your key, so openform has ended it. Check what it changed before you go on.".into(),
+        };
+        self.push(Output::EndProgram(problem.clone()));
+        let _ = self.finish(TurnOutcome::Failed, Some(problem));
+    }
+
+    /// Something that belongs to no turn. After a Stop it means that the program did
+    /// not really stop, and that is dealt with.
+    pub(crate) fn outside(&mut self) {
+        if self.stopped {
+            self.still_moves();
+        } else {
+            self.unasked_turn();
+        }
+    }
+
     fn breach(&mut self, call: &str, what: &str, why: &str) {
         let label = self.label(call);
         self.end_agent(call, &format!("The agent {what}: {label}\n{why}"));
@@ -804,7 +879,7 @@ impl Turn {
         self.push(Output::EndProgram(problem.clone()));
         self.close_questions(None);
         self.end_tool(call, ToolOutcome::Failed, None, None);
-        let _ = self.end(TurnOutcome::Failed, Some(problem));
+        let _ = self.finish(TurnOutcome::Failed, Some(problem));
     }
 }
 

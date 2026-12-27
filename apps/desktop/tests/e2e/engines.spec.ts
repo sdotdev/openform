@@ -143,12 +143,13 @@ test("removing everything names what goes, says projects stay, and keeps by defa
 
 test("removing everything also puts back what is on screen", async ({ page }) => {
   await open(page, [node]);
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
-  const plan = page.getByRole("navigation", { name: "Stages" }).getByRole("button", { name: "Plan" });
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  const brief = page.getByRole("tab", { name: "Brief" });
   await tab(page, "Materials");
-  await expect(plan).not.toHaveAttribute("aria-current", "step");
+  await expect(brief).toHaveAttribute("aria-selected", "false");
   const dialog = await settings(page);
   await dialog.getByRole("button", { name: "Light" }).press("Enter");
   await expect(page.locator("html")).toHaveClass(/light/);
@@ -157,5 +158,5 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.keyboard.press("Escape");
-  await expect(plan).toHaveAttribute("aria-current", "step");
+  await expect(brief).toHaveAttribute("aria-selected", "true");
 });

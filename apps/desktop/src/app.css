@@ -28,7 +28,7 @@
 
 /* The tab being shown is underlined, as colour alone would not tell it apart. */
 .dockview-theme-openform .dv-tab.dv-active-tab {
-  box-shadow: inset 0 -1px 0 var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--primary);
 }
 
 /* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
@@ -92,32 +92,6 @@
   }
 }
 
-/* The drawing on the first screen moves once, then rests. */
-.arm-swing {
-  transform-origin: 144px 206px;
-  transform: rotate(-30deg);
-  animation: arm-swing var(--motion-draw) var(--motion-ease) 250ms backwards;
-}
-.arm-trail {
-  animation: arm-trail var(--motion-draw) var(--motion-ease) 250ms backwards;
-}
-@keyframes arm-swing {
-  from {
-    transform: rotate(0deg);
-  }
-}
-@keyframes arm-trail {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arm-swing,
-  .arm-trail {
-    animation: none;
-  }
-}
-
 /* Words placed on the 3D drawing by the view. */
 .view-labels span {
   position: absolute;
@@ -129,34 +103,7 @@
   white-space: nowrap;
 }
 
-/* Each group of panels is one frosted sheet on the blueprint. */
+/* The product view is one raised sheet beside the chat. */
 .dockview-theme-openform .dv-groupview {
-  background: var(--glass);
-}
-
-/* Where there is reading to do, the sheet is solid: grid lines behind words
-   make them harder to read. */
-.dockview-theme-openform .dv-content-container {
   background: var(--card);
-}
-
-/* The stages: a row of keys, numbered in the order of the work. */
-.stages button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 14px 3px 10px;
-  border: 1px solid var(--border);
-  background: var(--glass);
-  color: var(--muted-foreground);
-  box-shadow: inset 0 -2px 0 var(--bevel);
-  font-weight: 500;
-}
-.stages button span {
-  font: 11px var(--font-mono, ui-monospace, monospace);
-}
-.stages button[aria-current] {
-  border-color: var(--ink);
-  color: var(--foreground);
-  box-shadow: inset 0 -2px 0 var(--ink);
 }

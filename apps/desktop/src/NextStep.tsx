@@ -7,7 +7,7 @@ import { focusWhenDrawn, show } from "./dock";
 export const DockContext = createContext<DockviewApi | undefined>(undefined);
 
 /** Goes to where the product is described, which is where all work starts from. */
-export function ToPlan() {
+export function ToBrief() {
   const dock = useContext(DockContext);
   if (!dock) return null;
   return (
@@ -20,7 +20,7 @@ export function ToPlan() {
         focusWhenDrawn("panel-brief");
       }}
     >
-      Go to Plan
+      Go to the Brief
     </Button>
   );
 }

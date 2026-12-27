@@ -44,15 +44,16 @@ async function open(page: Page, events: Partial<Event>[], panel: string) {
   await page.addInitScript((shapes) => Object.assign(window, { openformSupply: { shapes } }), { arm });
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await tab(page, panel);
   return problems;
 }
 
 test("an agent is stopped from its details, with its own session", async ({ page }) => {
-  const problems = await open(page, story, "Agents");
+  const problems = await open(page, story, "Team");
   await page.getByRole("button", { name: /Ann/ }).first().click();
   await page.getByRole("button", { name: "Stop Ann" }).press("Enter");
   await expect(page.getByRole("button", { name: "Stopping Ann" })).toBeVisible();
@@ -62,7 +63,7 @@ test("an agent is stopped from its details, with its own session", async ({ page
 });
 
 test("a change is read from the core, and the timeline can show one agent", async ({ page }) => {
-  await open(page, [...story, ...later], "Agents");
+  await open(page, [...story, ...later], "Team");
   await page.getByRole("button", { name: /Ann/ }).first().click();
   await page.locator("summary", { hasText: "Changes" }).click();
   await page.locator("summary", { hasText: "a.txt" }).click();
@@ -75,7 +76,7 @@ test("a change is read from the core, and the timeline can show one agent", asyn
 });
 
 test("a named cursor is on the part that an event names, and gone with the next action", async ({ page }) => {
-  const problems = await open(page, story, "3D");
+  const problems = await open(page, story, "Model");
   const cursor = page.locator('[data-cursor="ann"]');
   await expect(cursor).toContainText("Ann");
   await expect(cursor).toContainText("Turning the arm");
@@ -91,14 +92,14 @@ test("a cursor from a replay says that it is one", async ({ page }) => {
   await open(
     page,
     story.map((e) => ({ ...e, source: "replay" }) as Partial<Event>),
-    "3D",
+    "Model",
   );
   await expect(page.locator('[data-cursor="ann"]')).toBeVisible();
   await expect(page.getByRole("tabpanel").getByText("Replay of recorded events")).toBeVisible();
 });
 
 test("an agent whose action names no part has no cursor", async ({ page }) => {
-  await open(page, [...story, ...later], "3D");
+  await open(page, [...story, ...later], "Model");
   await expect(page.locator("canvas")).toHaveAttribute("data-drawn", /[1-9]/);
   await expect(page.locator("[data-cursor]")).toHaveCount(0);
 });

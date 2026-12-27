@@ -2422,3 +2422,94 @@ fn a_shape_is_read_as_the_folder_is_now() {
     let lid = read.iter().find(|s| s.part_id == id("lid")).unwrap();
     assert!(matches!(&lid.shape, ShapeRead::Failed { why } if why.contains("one file")));
 }
+
+/// The project of the fixture, for tests of what is worked out from one.
+pub fn fixture_project() -> Project {
+    let dir = fixture();
+    open(dir.path()).project().clone()
+}
+
+fn a_list(units: u32) -> openform_contracts::buying::BuyingList {
+    openform_contracts::buying::BuyingList {
+        format: 1,
+        currency: "GBP".into(),
+        country: None,
+        units,
+        items: vec![],
+    }
+}
+
+#[test]
+fn a_buying_list_is_saved_read_and_never_written_over_blind() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    assert_eq!(store.read_buying(today).unwrap().list, None);
+    let saved = store.save_buying(&a_list(2), None, today).unwrap();
+    assert_eq!(saved.list, Some(a_list(2)));
+    assert_eq!(store.read_buying(today).unwrap(), saved);
+    // Made before the list was there.
+    assert!(matches!(
+        store.save_buying(&a_list(3), None, today),
+        Err(ProjectError::Conflict(_))
+    ));
+    store
+        .save_buying(&a_list(3), saved.revision.as_ref(), today)
+        .unwrap();
+    // What another program wrote wrongly is said, and left as it is.
+    let file = dir.path().join("buying.json");
+    std::fs::write(&file, b"{").unwrap();
+    assert!(store.read_buying(today).is_err());
+    assert!(store.save_buying(&a_list(1), None, today).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_buying_list_that_is_a_link_is_not_followed() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let elsewhere = dir.path().join("elsewhere.txt");
+    std::fs::write(&elsewhere, b"private").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, dir.path().join("buying.json")).unwrap();
+    assert!(matches!(
+        store.read_buying(jiff::civil::date(2026, 12, 27)),
+        Err(ProjectError::Link(_))
+    ));
+}
+
+#[test]
+fn a_buying_list_with_more_than_is_known_is_not_read() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    let file = dir.path().join("buying.json");
+    let with = |supply: &str| {
+        format!(
+            r#"{{"format":1,"currency":"GBP","units":1,"items":[
+            {{"id":"a","name":"A","each":1,"supply":{supply},"offers":[]}}]}}"#
+        )
+    };
+    for supply in [
+        r#"{"by":"have","later":true}"#,
+        r#"{"by":"printed","per_kg":{"millionths":1,"currency":"GBP","later":1}}"#,
+    ] {
+        std::fs::write(&file, with(supply)).unwrap();
+        assert!(store.read_buying(today).is_err(), "{supply}");
+    }
+    std::fs::write(&file, with(r#"{"by":"printed","per_kg":null}"#)).unwrap();
+    store.read_buying(today).unwrap();
+}
+
+#[test]
+fn the_sum_follows_a_part_that_another_program_changed() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let today = jiff::civil::date(2026, 12, 27);
+    store.read_buying(today).unwrap();
+    let file = dir.path().join("parts/lid.json");
+    let lid = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, lid.replace("\"count\": 1", "\"count\": 7")).unwrap();
+    let found = store.read_buying(today).unwrap().tally;
+    assert!(found.lines.iter().any(|l| l.name == "Lid" && l.needed == 7));
+}

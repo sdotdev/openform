@@ -9,6 +9,8 @@ import { closeAndRestart } from "../running.mjs";
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
 const parts = () => $("#panel-parts");
 
+const tab = (name) => $(`[role="tab"][aria-label="${name}"]`).click();
+
 /** What the system does when a person lets go of a file over the window. */
 function drop(name, base64) {
   const data = new DataTransfer();
@@ -49,10 +51,12 @@ describe("the user's own CAD files", () => {
   it("are there after a restart, and drawn", async () => {
     await closeAndRestart();
     await ready();
+    await $("summary=Open a folder").click();
     await $("#folder").setValue(folder);
     await button("Open").click();
-    // It opens at the stage it was left in.
+    // It opens at the tab it was left in.
     await shows("44 × 10 × 8 mm");
+    await tab("Model");
     await expect($("#panel-view3d")).toHaveText(expect.stringContaining("44 mm wide"));
   });
 

@@ -1,0 +1,37 @@
+// The little that the screen itself keeps on this computer, and can forget at once.
+export const CHAT_WIDTH = "openform.chat";
+/** What was written in the start box, until a project is made from it. */
+export const IDEA = "openform.idea";
+
+const listeners = new Set<(key: string) => void>();
+
+export function read(key: string) {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function keep(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // Full or refused storage: what was typed is still on screen.
+  }
+}
+
+/** Removes it, and tells whoever shows it. */
+export function forget(key: string) {
+  keep(key, "");
+  for (const listener of listeners) listener(key);
+}
+
+export function onForgotten(key: string, listener: () => void) {
+  const heard = (gone: string) => {
+    if (gone === key) listener();
+  };
+  listeners.add(heard);
+  return () => void listeners.delete(heard);
+}

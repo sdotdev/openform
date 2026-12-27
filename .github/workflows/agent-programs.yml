@@ -1,6 +1,6 @@
 name: Agent programs
 
-# The real Codex and OpenCode, in the versions that openform offers, against a
+# The five real agent programs, in the versions that openform offers, against a
 # stand-in for the model on the same machine. No account and no secrets. They are
 # large, so this runs only when something about them changes.
 on:
@@ -50,6 +50,9 @@ jobs:
         with:
           save-if: false
       - run: npm ci --no-audit --no-fund
+        working-directory: crates/adapters/programs
+      # Two of them come from elsewhere or packed. This checks and unpacks them.
+      - run: node unpack.mjs
         working-directory: crates/adapters/programs
       # Only two at a time, because each starts programs of several hundred MB.
       - run: cargo test --locked -p openform-adapters --test programs -- --ignored --test-threads 2

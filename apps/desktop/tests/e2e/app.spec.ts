@@ -9,9 +9,10 @@ async function start(page: Page, core: Core = {}) {
 }
 
 async function create(page: Page) {
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Desk arm" })).toBeFocused();
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
@@ -37,7 +38,7 @@ async function accessible(page: Page) {
 
 test("the first screen does not load the panels or the map", async ({ page }) => {
   await start(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("before it exists");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");
   expect(await loaded(page, "Workspace-")).toBe(false);
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
   // They are files of their own, so that the check above means something.
@@ -61,18 +62,18 @@ test("a project is created by keyboard, and the brief saves itself", async ({ pa
 test("a core that keeps no events shows nothing about agents", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab", { name: "Agents" })).toHaveCount(0);
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("option", { name: "Show Tasks" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Show Agents" })).toHaveCount(0);
+  // The Team tab holds the tasks, and nothing about who works.
+  await page.getByRole("tab", { name: "Team" }).click();
+  await expect(page.locator("#panel-tasks")).toContainText("Clear the lid");
+  await expect(page.locator("#panel-agents")).not.toContainText("No agent has worked");
 });
 
 test("the agent map loads when first shown, and leaves the page when hidden", async ({ page }) => {
   await start(page, { events: "all" });
   await create(page);
-  await expect(page.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Team", exact: true })).toBeVisible();
   expect(await loaded(page, "AgentsPanel-")).toBe(false);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.locator("#panel-agents")).toBeFocused();
   await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
@@ -84,7 +85,7 @@ test("the agent map loads when first shown, and leaves the page when hidden", as
 test("agents appear as their events arrive, without asking again", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.getByText("No agent has worked on this project yet.")).toBeVisible();
   const asked = async () => (await sent(page, "read_events")).length;
   const before = await asked();
@@ -120,20 +121,20 @@ test("panels move by keyboard, and stay moved after a restart", async ({ page })
   await start(page);
   await create(page);
   const left = async (id: string) => (await page.locator(`#panel-${id}`).boundingBox())?.x ?? Number.NaN;
-  await command(page, "Show Requirements");
+  await command(page, "Show Team");
   await command(page, "Move this panel left");
-  await expect.poll(() => left("requirements")).toBeLessThan(await left("brief"));
-  const at = await left("requirements");
+  await expect.poll(() => left("agents")).toBeLessThan(await left("brief"));
+  const at = await left("agents");
 
   await page.reload();
   await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
-  await command(page, "Show Requirements");
-  await expect.poll(() => left("requirements")).toBeCloseTo(at, 0);
+  await command(page, "Show Team");
+  await expect.poll(() => left("agents")).toBeCloseTo(at, 0);
 
+  await expect(page.locator(".dv-groupview")).toHaveCount(2);
   await command(page, "Reset the layout");
-  await command(page, "Show Requirements");
-  await expect.poll(() => left("requirements")).toBeGreaterThan(at);
+  await expect(page.locator(".dv-groupview")).toHaveCount(1);
 });
 
 test("a read-only project says why, and cannot be typed in", async ({ page }) => {
@@ -154,7 +155,7 @@ for (const theme of ["dark", "light"] as const) {
     await accessible(page);
     await create(page);
     await accessible(page);
-    await command(page, "Show Agents");
+    await command(page, "Show Team");
     await page.getByRole("button", { name: "Map" }).press("Enter");
     await expect(page.locator(".react-flow")).toBeVisible();
     await accessible(page);
@@ -175,9 +176,11 @@ test("the settings window passes the automated rules", async ({ page }) => {
 });
 
 test("a narrow panel gets the list of agents, and the map is one press away", async ({ page }) => {
+  // Narrow enough that the product view takes the list and not the map.
+  await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   await expect(page.getByRole("region", { name: "Agent list" })).toBeVisible();
   await expect(page.locator(".react-flow")).toHaveCount(0);
   await page.getByRole("button", { name: "Map" }).press("Enter");
@@ -222,7 +225,8 @@ test("a panel is resized by keyboard", async ({ page }) => {
   await start(page);
   await create(page);
   const width = async () => (await page.locator("#panel-brief").boundingBox())?.width ?? 0;
-  await command(page, "Show Brief");
+  // Two groups, so that there is a divider between them.
+  await command(page, "Move this panel right");
   const before = await width();
   await command(page, "Make this panel wider");
   await expect.poll(width).toBeGreaterThan(before + 40);
@@ -265,7 +269,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   const list = page.getByRole("region", { name: "Agent list" });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -282,26 +286,48 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   expect(over).toHaveLength(0);
 });
 
-test("each stage shows only its own panels, and is remembered", async ({ page }) => {
+test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  const stages = page.getByRole("navigation", { name: "Stages" });
-  await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
-  await expect(page.getByRole("tab")).toHaveText(["Brief", "Requirements"]);
-  await stages.getByRole("button", { name: "Build" }).press("Enter");
-  await expect(page.getByRole("tab")).toHaveText(["Parts", "Materials", "3D"]);
+  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Materials", "Team"]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  // There is no agent to talk to, and it says so.
+  await expect(chat).toContainText("cannot run an agent yet");
+  await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
+  const divider = page.getByRole("separator", { name: "Width of the chat" });
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "38");
   await page.getByRole("button", { name: "Close project" }).click();
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(stages.getByRole("button", { name: "Build" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("button", { name: "Start making" }).click();
+  await expect(divider).toHaveAttribute("aria-valuenow", "38");
   await accessible(page);
 });
 
+test("what the user says they want becomes the project's name and brief", async ({ page }) => {
+  await start(page);
+  const idea = page.getByRole("textbox", { name: "What do you want to make?" });
+  await idea.fill("A desk arm that lifts the lid of a box");
+  await expect(page.getByText("Saves to /home/me/openform/desk-arm-that-lifts")).toBeVisible();
+  await idea.press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  await expect.poll(async () => (await sent(page, "change_project")).length).toBe(1);
+  const [create] = await sent(page, "create_project");
+  expect(create?.args).toEqual({
+    folder: "/home/me/openform/desk-arm-that-lifts",
+    name: "Desk arm that lifts",
+  });
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("A desk arm that lifts the lid of a box");
+});
+
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {
+  // Narrow enough that the product view takes the list and not the map.
+  await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "live" });
   await create(page);
-  await command(page, "Show Agents");
+  await command(page, "Show Team");
   let sequence = 0;
   const tell = (agent: string, kind: string, payload: object) =>
     page.evaluate(
@@ -359,13 +385,11 @@ test("a row does not move under the pointer when an agent begins to wait", async
   await expect(rows).toContainText(["Bo", "Di", "Ann", "Cy"]);
 });
 
-test("an empty panel offers the way to Plan", async ({ page }) => {
+test("an empty panel offers the way to the Brief", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
-  const stages = page.getByRole("navigation", { name: "Stages" });
-  await command(page, "Show Agents");
-  await page.locator("#panel-agents").getByRole("button", { name: "Go to Plan" }).press("Enter");
-  await expect(stages.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "step");
+  await command(page, "Show Team");
+  await page.locator("#panel-agents").getByRole("button", { name: "Go to the Brief" }).press("Enter");
   await expect(page.locator("#panel-brief")).toBeFocused();
 });
 
@@ -373,6 +397,7 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await fakeCore(page);
   await page.goto("/");
   const folder = page.getByLabel("Folder for the new project", { exact: true });
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm: 2");
   await expect(folder).toHaveValue("/home/me/openform/desk-arm-2");
   // Names that Windows keeps for itself get a word in front.
@@ -390,7 +415,41 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await folder.pressSequentially("/elsewhere/arm");
   await page.getByLabel("Name").fill("Lamp");
   await expect(folder).toHaveValue("/elsewhere/arm");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Start making" }).click();
   const [create] = await sent(page, "create_project");
   expect(JSON.stringify(create?.args)).toContain("/elsewhere/arm");
+});
+
+test("an idea in the start box is kept until a project is made from it", async ({ page }) => {
+  await fakeCore(page);
+  await page.goto("/");
+  const idea = page.getByRole("textbox", { name: "What do you want to make?" });
+  await idea.fill("A desk arm");
+  await page.reload();
+  await expect(idea).toHaveValue("A desk arm");
+  await idea.press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("openform.idea"))).toBeNull();
+});
+
+test("a narrow window has the chat after the product, and a reset gives the chat its width back", async ({ page }) => {
+  await fakeCore(page);
+  await page.goto("/");
+  await create(page);
+  const chatFirst = () =>
+    page.evaluate(() => {
+      const chat = document.getElementById("panel-session");
+      const tab = document.querySelector('[role="tab"]');
+      return Boolean(chat && tab && chat.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+  const width = page.getByRole("separator", { name: "Width of the chat" });
+  await width.press("ArrowRight");
+  await expect(width).toHaveAttribute("aria-valuenow", "38");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Reset the layout" }).click();
+  await page.keyboard.press("Escape");
+  await expect(width).toHaveAttribute("aria-valuenow", "36");
+  expect(await chatFirst()).toBe(true);
+  await page.setViewportSize({ width: 560, height: 800 });
+  await expect.poll(chatFirst).toBe(false);
 });

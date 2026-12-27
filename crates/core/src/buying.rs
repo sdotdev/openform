@@ -1,0 +1,480 @@
+//! The sum of a buying list, and whether a list can be used at all.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use jiff::civil::Date;
+use openform_contracts::buying::{
+    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, LineCost, Offer, Supply, Tally, TallyLine,
+    Tax, Total,
+};
+use openform_contracts::project::{Part, Project};
+use openform_contracts::run::Money;
+
+use crate::mass;
+
+/// A price seen longer ago than this is shown as old.
+pub const OLD_AFTER_DAYS: i64 = 30;
+/// The largest number that the screen holds exactly.
+const LARGEST: u128 = (1 << 53) - 1;
+const MOST_PRICE: u64 = 1_000_000_000_000_000;
+const MOST_COUNT: u32 = 1_000_000;
+
+/// Why a list cannot be used, in words that follow "buying.json ...".
+pub fn check(list: &BuyingList) -> Result<(), String> {
+    if list.format != BUYING_FORMAT {
+        return Err(format!("is in format {}, which is not known", list.format));
+    }
+    currency(&list.currency)?;
+    country(list.country.as_deref())?;
+    count("units", list.units)?;
+    if list.items.len() > 1000 {
+        return Err("has more than 1000 items".into());
+    }
+    let (mut items, mut offers, mut parts) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    for item in &list.items {
+        text("an item's id", &item.id, 64)?;
+        text("an item's name", &item.name, 200)?;
+        count("each", item.each)?;
+        if !items.insert(&item.id) {
+            return Err(format!("has two items with the id {}", item.id));
+        }
+        if item.part.as_ref().is_some_and(|part| !parts.insert(part)) {
+            return Err(format!("names the part of {} twice", item.name));
+        }
+        if let Supply::Printed {
+            per_kg: Some(money),
+        } = &item.supply
+        {
+            amount(money.millionths)?;
+            currency(&money.currency)?;
+        }
+        for offer in &item.offers {
+            check_offer(offer)?;
+            if !offers.insert(&offer.id) {
+                return Err(format!("has two offers with the id {}", offer.id));
+            }
+        }
+        if let Some(chosen) = &item.chosen
+            && !item.offers.iter().any(|o| &o.id == chosen)
+        {
+            return Err(format!(
+                "takes an offer for {} that it does not have",
+                item.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_offer(offer: &Offer) -> Result<(), String> {
+    text("an offer's id", &offer.id, 64)?;
+    text("a shop", &offer.shop, 100)?;
+    currency(&offer.price.currency)?;
+    amount(offer.price.millionths)?;
+    amount(offer.delivery.unwrap_or(0))?;
+    count("pack", offer.pack)?;
+    count("min_packs", offer.min_packs)?;
+    if offer.price_steps.len() > 20 {
+        return Err("has more than 20 price steps in one offer".into());
+    }
+    for step in &offer.price_steps {
+        count("from_packs", step.from_packs)?;
+        amount(step.millionths)?;
+    }
+    for (what, value) in [
+        ("a maker", &offer.maker),
+        ("a part number", &offer.part_number),
+        ("what differs", &offer.differs),
+    ] {
+        if let Some(value) = value {
+            text(what, value, 300)?;
+        }
+    }
+    country(offer.country.as_deref())?;
+    if let BroughtBy::Agent { name } = &offer.brought_by {
+        text("an agent's name", name, 100)?;
+    }
+    // Nothing before the host that could pass for it, and nothing that hides.
+    let host = offer
+        .link
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#']).next());
+    let plain = offer.link.len() <= 2000
+        && offer
+            .link
+            .chars()
+            .all(|c| c.is_ascii_graphic() && c != '\\')
+        && host.is_some_and(|host| !host.is_empty() && !host.contains('@'));
+    if !plain {
+        return Err(format!(
+            "has a link for {} that is not a plain https one",
+            offer.shop
+        ));
+    }
+    Ok(())
+}
+
+fn text(what: &str, value: &str, most: usize) -> Result<(), String> {
+    if value.trim().is_empty() || value.len() > most {
+        return Err(format!("has {what} that is empty or too long"));
+    }
+    Ok(())
+}
+
+fn country(code: Option<&str>) -> Result<(), String> {
+    if code.is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
+        return Err("has a country that is not two capital letters, such as GB".into());
+    }
+    Ok(())
+}
+
+fn currency(code: &str) -> Result<(), String> {
+    if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_uppercase()) {
+        return Err("has a currency that is not three capital letters, such as GBP".into());
+    }
+    Ok(())
+}
+
+fn count(what: &str, value: u32) -> Result<(), String> {
+    if !(1..=MOST_COUNT).contains(&value) {
+        return Err(format!("has \"{what}\" outside 1 to {MOST_COUNT}"));
+    }
+    Ok(())
+}
+
+fn amount(millionths: u64) -> Result<(), String> {
+    if millionths > MOST_PRICE {
+        return Err("has a price that is too large".into());
+    }
+    Ok(())
+}
+
+/// What it takes to get at least `needed` pieces from one offer: whole packs, and
+/// a higher price step when buying up to it costs less.
+pub fn order(offer: &Offer, needed: u64) -> (u64, u128) {
+    let least = needed
+        .div_ceil(u64::from(offer.pack.max(1)))
+        .max(u64::from(offer.min_packs));
+    let price = |packs: u64| {
+        offer
+            .price_steps
+            .iter()
+            .filter(|s| u64::from(s.from_packs) <= packs)
+            .max_by_key(|s| s.from_packs)
+            .map_or(offer.price.millionths, |s| s.millionths)
+    };
+    offer
+        .price_steps
+        .iter()
+        .map(|s| u64::from(s.from_packs))
+        .filter(|from| *from > least)
+        .chain([least])
+        .map(|packs| (packs, u128::from(packs) * u128::from(price(packs))))
+        .min_by_key(|&(packs, cost)| (cost, packs))
+        .unwrap_or((least, 0))
+}
+
+struct Line<'a> {
+    item: Option<&'a BuyingItem>,
+    part: Option<&'a Part>,
+    needed: u64,
+    offer: Option<&'a Offer>,
+}
+
+/// What the user wants to pay in, and where it is to go.
+#[derive(Clone, Copy)]
+struct Wanted<'a> {
+    currency: &'a str,
+    country: Option<&'a str>,
+}
+
+impl Wanted<'_> {
+    /// Whether it is known to hold for another country.
+    fn elsewhere(self, offer: &Offer) -> bool {
+        matches!((self.country, offer.country.as_deref()), (Some(a), Some(b)) if a != b)
+    }
+}
+
+/// Offers that may be picked without asking: the user's own, for the very thing,
+/// in the user's currency and not for another country.
+fn open<'a>(item: &'a BuyingItem, wanted: Wanted<'_>) -> Vec<&'a Offer> {
+    item.offers
+        .iter()
+        .filter(|o| o.brought_by == BroughtBy::User && o.differs.is_none())
+        .filter(|o| o.price.currency == wanted.currency && !wanted.elsewhere(o))
+        .collect()
+}
+
+/// Why a bought line has no offer that counts.
+fn why_none(item: Option<&BuyingItem>, wanted: Wanted<'_>) -> &'static str {
+    let own: Vec<&Offer> = item
+        .iter()
+        .flat_map(|i| &i.offers)
+        .filter(|o| o.brought_by == BroughtBy::User)
+        .collect();
+    let same: Vec<&&Offer> = own.iter().filter(|o| o.differs.is_none()).collect();
+    if own.is_empty() {
+        "There is no price for it yet."
+    } else if same.is_empty() {
+        "Only something similar has been found."
+    } else if same.iter().all(|o| o.price.currency != wanted.currency) {
+        "It has only been seen in another currency."
+    } else {
+        "It has only been seen for another country or in another currency."
+    }
+}
+
+/// One shop, however it was typed.
+fn shop(offer: &Offer) -> String {
+    offer.shop.trim().to_lowercase()
+}
+
+/// The offer for each line that has none taken: it tries for as few shops as can be, and then
+/// the cheapest with delivery. An unknown delivery cannot be weighed here; the
+/// total names it.
+fn pick(lines: &mut [Line<'_>], wanted: Wanted<'_>) {
+    let mut shops: BTreeSet<String> = lines.iter().filter_map(|l| l.offer.map(shop)).collect();
+    loop {
+        // For each shop not used yet: the lines it has, what they cost and its delivery.
+        let mut reach: BTreeMap<String, (usize, u128, u64)> = BTreeMap::new();
+        for line in lines.iter_mut() {
+            let Some(item) = line.item else { continue };
+            if line.offer.is_some() || item.supply != Supply::Bought {
+                continue;
+            }
+            let offers = open(item, wanted);
+            let cheapest = |among: &BTreeSet<String>| {
+                offers
+                    .iter()
+                    .filter(|o| among.contains(&shop(o)))
+                    .min_by_key(|o| (order(o, line.needed).1, &o.id))
+                    .copied()
+            };
+            if let Some(offer) = cheapest(&shops) {
+                line.offer = Some(offer);
+                continue;
+            }
+            let here: BTreeSet<String> = offers.iter().map(|o| shop(o)).collect();
+            for name in here {
+                if let Some(offer) = cheapest(&BTreeSet::from([name.clone()])) {
+                    let found = reach.entry(name).or_default();
+                    found.0 += 1;
+                    found.1 += order(offer, line.needed).1;
+                    found.2 = found.2.max(offer.delivery.unwrap_or(0));
+                }
+            }
+        }
+        let next = reach
+            .into_iter()
+            .min_by_key(|(name, (lines, cost, delivery))| {
+                let all = cost + u128::from(*delivery);
+                (std::cmp::Reverse(*lines), all, name.clone())
+            });
+        match next {
+            Some((shop, _)) => shops.insert(shop),
+            None => break,
+        };
+    }
+    // A shop added late may sell cheaper what was given to an earlier one.
+    for line in lines.iter_mut() {
+        let Some(item) = line.item else { continue };
+        if item.chosen.is_some() || item.supply != Supply::Bought {
+            continue;
+        }
+        line.offer = open(item, wanted)
+            .into_iter()
+            .filter(|o| shops.contains(&shop(o)))
+            .min_by_key(|o| (order(o, line.needed).1, &o.id));
+    }
+}
+
+pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally {
+    let units = u64::from(list.map_or(1, |l| l.units));
+    let wanted = Wanted {
+        currency: list.map_or("", |l| l.currency.as_str()),
+        country: list.and_then(|l| l.country.as_deref()),
+    };
+    let mut lines = Vec::new();
+    let mut gone = Vec::new();
+    let mut old = Vec::new();
+    let mut named = BTreeSet::new();
+    for item in list.iter().flat_map(|l| &l.items) {
+        old.extend(
+            item.offers
+                .iter()
+                .filter(|o| {
+                    (today - o.seen)
+                        .total((jiff::Unit::Day, jiff::SpanRelativeTo::days_are_24_hours()))
+                        .is_ok_and(|days| days > OLD_AFTER_DAYS as f64)
+                })
+                .map(|o| o.id.clone()),
+        );
+        let part = match &item.part {
+            Some(id) => match project.parts.iter().find(|p| &p.id == id) {
+                Some(part) => Some(part),
+                None => {
+                    gone.push(item.name.clone());
+                    continue;
+                }
+            },
+            None => None,
+        };
+        named.extend(&item.part);
+        let chosen = item
+            .chosen
+            .as_ref()
+            .and_then(|id| item.offers.iter().find(|o| &o.id == id));
+        lines.push(Line {
+            item: Some(item),
+            part,
+            needed: u64::from(part.map_or(item.each, |p| p.count)) * units,
+            offer: chosen.filter(|_| item.supply == Supply::Bought),
+        });
+    }
+    lines.extend(
+        project
+            .parts
+            .iter()
+            .filter(|p| !named.contains(&p.id) && p.count > 0)
+            .map(|part| Line {
+                item: None,
+                part: Some(part),
+                needed: u64::from(part.count) * units,
+                offer: None,
+            }),
+    );
+    pick(&mut lines, wanted);
+    let elsewhere = lines
+        .iter()
+        .filter_map(|l| l.offer.filter(|o| wanted.elsewhere(o)))
+        .map(|o| o.id.clone())
+        .collect();
+
+    #[derive(Default)]
+    struct Sum<'a> {
+        lines: u128,
+        /// By shop: its name as first written, and its delivery.
+        delivery: BTreeMap<String, (&'a str, Option<u64>)>,
+        tax_on_top: bool,
+        tax_unknown: bool,
+    }
+    let mut sums: BTreeMap<String, Sum<'_>> = BTreeMap::new();
+    let mut unpriced = 0;
+    let unknown = |reason: &str| LineCost::Unknown {
+        reason: reason.into(),
+    };
+    let lines = lines
+        .into_iter()
+        .map(|line| {
+            let supply = line.item.map_or(&Supply::Bought, |i| &i.supply);
+            let cost = match (supply, line.offer) {
+                (Supply::Have, _) => LineCost::Have,
+                (Supply::Bought, None) => unknown(why_none(line.item, wanted)),
+                (Supply::Bought, Some(offer)) => {
+                    let (packs, cost) = order(offer, line.needed);
+                    let sum = sums.entry(offer.price.currency.clone()).or_default();
+                    match u64::try_from(cost).ok().filter(|_| cost <= LARGEST) {
+                        Some(millionths) => {
+                            sum.lines += cost;
+                            sum.tax_on_top |= offer.tax == Tax::NotIncluded;
+                            sum.tax_unknown |= offer.tax == Tax::Unknown;
+                            let at = sum
+                                .delivery
+                                .entry(shop(offer))
+                                .or_insert((offer.shop.trim(), None));
+                            at.1 = at.1.max(offer.delivery);
+                            LineCost::Offer {
+                                offer: offer.id.clone(),
+                                packs,
+                                pieces: packs.saturating_mul(u64::from(offer.pack)),
+                                cost: Money {
+                                    millionths,
+                                    currency: offer.price.currency.clone(),
+                                },
+                            }
+                        }
+                        None => unknown("It comes to more than can be added up."),
+                    }
+                }
+                (Supply::Printed { per_kg: None }, _) => {
+                    unknown("There is no price for the filament yet.")
+                }
+                (
+                    Supply::Printed {
+                        per_kg: Some(per_kg),
+                    },
+                    _,
+                ) => match line.part {
+                    None => unknown("It is not a part of the project, so its mass is not known."),
+                    Some(part) => match mass::of_part(project, part) {
+                        Err(why) => LineCost::Unknown { reason: why },
+                        Ok(mass) => {
+                            let cost =
+                                (mass.kg * line.needed as f64 * per_kg.millionths as f64).ceil();
+                            if cost >= 0.0 && cost <= LARGEST as f64 {
+                                let sum = sums.entry(per_kg.currency.clone()).or_default();
+                                sum.lines += cost as u128;
+                                LineCost::Printed {
+                                    cost: Money {
+                                        millionths: cost as u64,
+                                        currency: per_kg.currency.clone(),
+                                    },
+                                }
+                            } else {
+                                unknown("It comes to more than can be added up.")
+                            }
+                        }
+                    },
+                },
+            };
+            unpriced += u32::from(matches!(cost, LineCost::Unknown { .. }));
+            TallyLine {
+                item: line.item.map(|i| i.id.clone()),
+                part: line.part.map(|p| p.id.clone()),
+                name: line
+                    .part
+                    .map(|p| p.name.clone())
+                    .or_else(|| line.item.map(|i| i.name.clone()))
+                    .unwrap_or_default(),
+                needed: line.needed,
+                cost,
+            }
+        })
+        .collect();
+    let totals = sums
+        .into_iter()
+        .map(|(currency, sum)| {
+            let delivery: u128 = sum
+                .delivery
+                .values()
+                .filter_map(|(_, price)| price.map(u128::from))
+                .sum();
+            Total {
+                money: Money {
+                    // A thousand lines of the largest price still fit.
+                    millionths: u64::try_from(sum.lines + delivery).unwrap_or(u64::MAX),
+                    currency,
+                },
+                delivery_unknown: sum
+                    .delivery
+                    .values()
+                    .filter(|(_, price)| price.is_none())
+                    .map(|(name, _)| (*name).to_owned())
+                    .collect(),
+                tax_on_top: sum.tax_on_top,
+                tax_unknown: sum.tax_unknown,
+            }
+        })
+        .collect();
+    Tally {
+        lines,
+        totals,
+        unpriced,
+        gone,
+        old,
+        elsewhere,
+    }
+}
+
+#[cfg(test)]
+mod tests;

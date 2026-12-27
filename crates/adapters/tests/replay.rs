@@ -7,8 +7,9 @@ mod wire;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use openform_adapters::{Adapter, Open, Output, Provider};
+use openform_adapters::{Adapter, NoFiles, Open, Output, Provider};
 use openform_contracts::kinds::{
     ApprovalOutcome, Body, Decision, ProblemKind, ToolOutcome, TurnOutcome,
 };
@@ -62,7 +63,7 @@ impl Player {
     fn new(provider: Provider, open: Open) -> Self {
         Self {
             provider,
-            adapter: provider.adapter(open),
+            adapter: provider.adapter(open, Arc::new(NoFiles)),
             ours: vec![],
             numbers: HashMap::new(),
             questions: HashMap::new(),
@@ -273,6 +274,7 @@ fn play(lines: &[Value]) -> Player {
         .map(|l| &l["command"])
         .filter(|c| c["do"] == "start" || c["do"] == "resume")
         .map(|c| Open {
+            access: openform_adapters::Access::Key,
             folder: c["cwd"].as_str().unwrap().into(),
             model: c["model"].as_str().map(str::to_owned),
             resume: c["session"].as_str().map(str::to_owned),
@@ -305,7 +307,7 @@ fn play(lines: &[Value]) -> Player {
             "restarted" => {
                 let outputs = player.adapter.turn().gone(None);
                 player.take(outputs);
-                player.adapter = provider.adapter(opens.pop_front().unwrap());
+                player.adapter = provider.adapter(opens.pop_front().unwrap(), Arc::new(NoFiles));
                 player.ours.clear();
                 player.numbers.clear();
                 player.questions.clear();

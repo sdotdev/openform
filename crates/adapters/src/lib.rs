@@ -11,11 +11,17 @@
 //! The rules and reasons are in `docs/decisions/0011-agent-connections.md`.
 
 mod acp;
+mod claude;
 mod codex;
 mod connection;
+mod gemini;
+mod grok;
 mod limits;
+mod own;
+mod paths;
 mod provider;
 mod rpc;
+pub mod setup;
 mod turn;
 
 use openform_contracts::kinds::{Body, Problem};
@@ -24,7 +30,8 @@ use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
 pub use connection::{Connection, Limits, Record, Start};
-pub use provider::{Asks, Provider};
+pub use paths::{Disk, Files, NoFiles, Now};
+pub use provider::{Access, Asks, Provider};
 pub use turn::Turn;
 
 /// What an adapter wants done, in this order.
@@ -55,11 +62,12 @@ pub enum Output {
 }
 
 /// How a session starts.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Open {
     /// The folder the agent works in.
     pub folder: String,
     pub model: Option<String>,
+    pub access: Access,
     /// The program's own name of an earlier session to go on with.
     pub resume: Option<String>,
 }
