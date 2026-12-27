@@ -9,7 +9,9 @@ use ts_rs::TS;
 pub const MAX_ID_LENGTH: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{0}\" is not a usable id. Use 1 to 64 letters, digits, hyphens or underscores.")]
+#[error(
+    "\"{0}\" is not a usable id. Use 1 to 64 letters, digits, hyphens or underscores, and no name that Windows keeps for itself."
+)]
 pub struct BadId(pub String);
 
 /// Ids are used as file names on every system, so the allowed letters are few.
@@ -19,6 +21,17 @@ fn check(text: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !text.starts_with('-')
+        && !kept_by_windows(text)
+}
+
+/// Windows treats these as devices, even with an ending such as `.json`.
+fn kept_by_windows(text: &str) -> bool {
+    let name = text.to_ascii_lowercase();
+    let numbered = |stem| {
+        name.strip_prefix(stem)
+            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+    };
+    matches!(name.as_str(), "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
 }
 
 macro_rules! ids {
@@ -96,4 +109,6 @@ ids! {
     MaterialId,
     RequirementId,
     DrawingId,
+    /// One question put to the user, whoever asked it.
+    ApprovalId,
 }

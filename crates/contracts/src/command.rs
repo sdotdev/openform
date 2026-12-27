@@ -3,14 +3,20 @@
 //! Every command has a time limit. When no reply comes in time, the screen says
 //! so, and may send the same `command_id` again: the core runs it once and
 //! gives the first answer again.
+//!
+//! For `prompt` and `answer` this also holds after openform restarts, because a
+//! prompt sent twice costs money and does the work twice. Package 1.2 saves
+//! their ids before they run. The others are safe to run again after a restart:
+//! `change_project` is refused, since its records have moved on.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::event::StreamId;
-use crate::id::{AgentId, CommandId, ProjectId, RunId, SessionId, TurnId};
+use crate::id::{AgentId, ApprovalId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use crate::kinds::Decision;
-use crate::project::{OpenedProject, Project};
+use crate::project::OpenedProject;
+use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
 use crate::stream::Batch;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -34,8 +40,16 @@ pub enum Command {
     OpenProject {
         folder: String,
     },
-    SaveProject {
-        project: Box<Project>,
+    /// All of the edits happen, or none. An edit to a record that has moved on
+    /// is refused with `conflict`, and the reply holds what is there now.
+    ChangeProject {
+        project_id: ProjectId,
+        edits: Vec<Edit>,
+    },
+    /// Reads the records that a `project.changed` event named.
+    ReadRecords {
+        project_id: ProjectId,
+        targets: Vec<RecordRef>,
     },
     /// Gives a copied project its own id, so that it starts its own history.
     MakeIndependent {
@@ -74,12 +88,9 @@ pub enum Command {
         session_id: SessionId,
         text: String,
     },
-    /// `request` is unique only within its session and turn, so all three are sent.
+    /// To an approval from an agent or from openform itself.
     Answer {
-        project_id: ProjectId,
-        session_id: SessionId,
-        turn_id: TurnId,
-        request: String,
+        approval_id: ApprovalId,
         decision: Decision,
     },
     Stop {
@@ -126,6 +137,9 @@ pub enum Answer {
     Done,
     About(About),
     Project(Box<OpenedProject>),
+    Changed(Changed),
+    /// Those asked for that still exist.
+    Records(Vec<CurrentRecord>),
     Events(Batch),
     Session(SessionId),
     Turn(TurnId),
@@ -139,12 +153,25 @@ pub struct About {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Changed {
+    /// The records this change touched, at their new revisions.
+    pub changes: Vec<RecordChange>,
+    /// Records that another program had changed in the folder, noticed and taken
+    /// in at the same time.
+    pub outside: Vec<RecordChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct CommandError {
     pub code: ErrorCode,
     /// What happened, in plain words.
     pub message: String,
     /// What the user can do about it.
     pub next_step: String,
+    /// Only with `conflict`: the records that moved on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Conflict>>", optional)]
+    pub conflicts: Vec<Conflict>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -158,8 +185,8 @@ pub enum ErrorCode {
     NotAProject,
     Damaged,
     ReadOnly,
-    /// A file changed on disk after it was opened here.
-    ChangedOutside,
+    /// A record changed after the screen last read it.
+    Conflict,
     DiskFull,
     NotAllowed,
     Invalid,

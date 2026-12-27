@@ -99,6 +99,10 @@ pub struct Evidence {
     /// Such as "23 °C, dry, printed flat".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conditions: Option<String>,
+    /// The day the user compared the figure with its source and agreed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "string")]
+    pub confirmed_by_user: Option<jiff::civil::Date>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -131,6 +135,10 @@ pub enum Trust {
 
 impl Evidence {
     pub fn trust(&self) -> Trust {
+        // An agent can misread a datasheet, or make one up.
+        if self.supplied_by == Supplier::Agent && self.confirmed_by_user.is_none() {
+            return Trust::Estimate;
+        }
         match (self.obtained, self.supplied_by) {
             (Obtained::Measured, Supplier::User) => Trust::UserMeasured,
             (Obtained::Measured, Supplier::Manufacturer) | (Obtained::Datasheet, _) => {
@@ -139,7 +147,7 @@ impl Evidence {
             (Obtained::Measured, Supplier::PublishedReference) | (Obtained::Reference, _) => {
                 Trust::PublishedReference
             }
-            // An agent has no scales. Whatever it calls a measurement is an estimate.
+            // An agent has no scales, so nobody can confirm that it measured.
             (Obtained::Measured, Supplier::Agent) | (Obtained::Estimate, _) => Trust::Estimate,
         }
     }
@@ -153,6 +161,14 @@ pub enum BadValue {
     NotANumber(f64),
     #[error("{number} is outside its own range, {low} to {high}")]
     OutsideRange { number: f64, low: f64, high: f64 },
+    #[error("{0} is not possible here, because it must be more than zero")]
+    NotPositive(f64),
+    #[error("{0} is not possible here, because it cannot be less than zero")]
+    Negative(f64),
+    #[error("the three axes must each have length 1 and be square to each other")]
+    BadAxes,
+    #[error("no real object can have this moment of inertia")]
+    BadInertia,
     #[error("an unknown value must say why it is unknown")]
     NoReason,
     #[error("a value that the user did not supply must name its source")]
@@ -202,6 +218,31 @@ impl Quantity {
         }
     }
 
+    /// As [`Quantity::check`], for a mass, a volume or a density. Zero would
+    /// otherwise pass as a figure when it means that nobody knows.
+    pub fn check_positive(&self, expected: Unit) -> Result<(), BadValue> {
+        self.check_not_negative(expected)?;
+        match self {
+            Self::Known { number, .. } if *number == 0.0 => Err(BadValue::NotPositive(*number)),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn check_not_negative(&self, expected: Unit) -> Result<(), BadValue> {
+        self.check(expected)?;
+        match self {
+            Self::Known { number, range, .. } => {
+                let lowest = range.map_or(*number, |r| r.low);
+                if lowest < 0.0 {
+                    Err(BadValue::Negative(lowest))
+                } else {
+                    Ok(())
+                }
+            }
+            Self::Unknown { .. } => Ok(()),
+        }
+    }
+
     pub fn trust(&self) -> Option<Trust> {
         match self {
             Self::Known { evidence, .. } => Some(evidence.trust()),
@@ -211,7 +252,10 @@ impl Quantity {
 
     /// The value to use when several are on record: the most trusted, and among
     /// equals the newest. An unknown is chosen only when nothing is known.
-    pub fn best<'a>(all: impl IntoIterator<Item = &'a Self>) -> Option<&'a Self> {
+    ///
+    /// Private to this crate, because it does not look at direction.
+    /// [`Material::value`](crate::material::Material::value) does.
+    pub(crate) fn best<'a>(all: impl IntoIterator<Item = &'a Self>) -> Option<&'a Self> {
         all.into_iter().min_by_key(|q| match q {
             Self::Known { evidence, .. } => (
                 0,

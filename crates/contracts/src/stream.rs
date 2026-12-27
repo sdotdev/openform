@@ -13,6 +13,16 @@ use crate::id::{AgentId, SessionId, TurnId};
 pub const BATCH_EVERY_MS: u32 = 8;
 /// A batch is sent early once it holds this many events, so none grows huge.
 pub const BATCH_LIMIT: usize = 2000;
+/// A batch is also sent early before it passes this many bytes of JSON.
+pub const BATCH_LIMIT_BYTES: usize = 1_000_000;
+/// The most JSON that one event may take. Whoever makes the event keeps to it:
+///
+/// - `text` is split over several events. Their pieces already allow it.
+/// - A longer `diff` or `raw` is left out, with its size in `left_out_bytes` or
+///   `raw_left_out_bytes`, and the screen says so.
+/// - An approval whose `command` does not fit is refused.
+/// - Any other field that long is cut, and ends with an ellipsis.
+pub const EVENT_LIMIT_BYTES: usize = 256 * 1024;
 
 /// Part of one stream, in order.
 ///
@@ -22,6 +32,7 @@ pub const BATCH_LIMIT: usize = 2000;
 pub struct Batch {
     pub stream: StreamId,
     /// Saved events. Their `sequence` rises by one each time.
+    #[ts(type = "Array<ReceivedEvent>")]
     pub events: Vec<Event>,
     /// Text that is not saved yet. Safe to lose.
     pub previews: Vec<Preview>,

@@ -18,7 +18,7 @@ pub struct Material {
     /// The brand, when the numbers are for one product.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maker: Option<String>,
-    /// Every figure on record. [`Quantity::best`] picks the one to use, so a
+    /// Every figure on record. [`Material::value`] picks the one to use, so a
     /// measurement never erases the datasheet it replaces.
     #[ts(type = "{ [K in Property]?: Array<Reading> }")]
     pub properties: BTreeMap<Property, Vec<Reading>>,
@@ -64,6 +64,20 @@ impl Property {
     }
 }
 
+impl Property {
+    /// Checks that a value is in this property's unit, and is possible.
+    pub fn check(self, value: &Quantity) -> Result<(), BadValue> {
+        match self {
+            Self::Density => value.check_positive(self.unit()),
+            Self::Stiffness | Self::TensileStrength | Self::StretchAtBreak | Self::Friction => {
+                value.check_not_negative(self.unit())
+            }
+            // Some things soften below 0 °C, and a few shrink as they warm.
+            Self::ThermalExpansion | Self::SofteningTemperature => value.check(self.unit()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct Reading {
@@ -82,6 +96,58 @@ pub enum Direction {
     AlongLayers,
     /// Pulling printed layers apart.
     AcrossLayers,
+}
+
+impl std::fmt::Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::AlongGrain => "along the grain",
+            Self::AcrossGrain => "across the grain",
+            Self::AlongLayers => "along the printed layers",
+            Self::AcrossLayers => "across the printed layers",
+        })
+    }
+}
+
+impl Material {
+    /// The figure to use for a pull in this direction, or in any direction when
+    /// it is absent. It never stands in a figure for another direction: wood and
+    /// prints can be ten times weaker one way than the other.
+    pub fn value(&self, property: Property, direction: Option<Direction>) -> Quantity {
+        let readings = self
+            .properties
+            .get(&property)
+            .map_or(&[][..], Vec::as_slice);
+        let of = |wanted: Option<Direction>| {
+            Quantity::best(
+                readings
+                    .iter()
+                    .filter(|r| r.direction == wanted)
+                    .map(|r| &r.value),
+            )
+        };
+        let exact = direction.and_then(|d| of(Some(d)));
+        let anyway = of(None);
+        if let Some(known) = [exact, anyway]
+            .into_iter()
+            .flatten()
+            .find(|q| q.trust().is_some())
+        {
+            return known.clone();
+        }
+        let elsewhere = readings
+            .iter()
+            .find(|r| r.value.trust().is_some())
+            .and_then(|r| r.direction);
+        match (elsewhere, exact.or(anyway)) {
+            (Some(other), _) => Quantity::unknown(match direction {
+                Some(wanted) => format!("It is known only {other}, not {wanted}."),
+                None => format!("It depends on the direction. It is known {other}."),
+            }),
+            (None, Some(unknown)) => unknown.clone(),
+            (None, None) => Quantity::unknown("There is no figure on record."),
+        }
+    }
 }
 
 /// Where a part's mass comes from.
@@ -184,7 +250,7 @@ impl MassProperties {
     pub fn check(&self) -> Result<(), BadValue> {
         match self {
             Self::Calculated { geometry, .. } => {
-                geometry.volume.check(Unit::CubicMillimetre)?;
+                geometry.volume.check_positive(Unit::CubicMillimetre)?;
                 geometry.centre.check()
             }
             Self::Supplied {
@@ -192,7 +258,7 @@ impl MassProperties {
                 centre_of_gravity,
                 inertia,
             } => {
-                mass.check(Unit::Kilogram)?;
+                mass.check_positive(Unit::Kilogram)?;
                 centre_of_gravity.check()?;
                 inertia.check()
             }
@@ -205,6 +271,50 @@ fn finite(numbers: &[f64]) -> Result<(), BadValue> {
         .iter()
         .find(|n| !n.is_finite())
         .map_or(Ok(()), |n| Err(BadValue::NotANumber(*n)))
+}
+
+/// Allows for the rounding in figures copied from a datasheet.
+const SLACK: f64 = 1e-6;
+
+fn square(axes: &[Point; 3]) -> Result<(), BadValue> {
+    let dot = |a: &Point, b: &Point| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    for (i, a) in axes.iter().enumerate() {
+        for (j, b) in axes.iter().enumerate().skip(i) {
+            let expected = if i == j { 1.0 } else { 0.0 };
+            if (dot(a, b) - expected).abs() > SLACK {
+                return Err(BadValue::BadAxes);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// No principal moment of a real object is more than the other two together.
+///
+/// That holds exactly when the matrix of its second moments, the integrals of
+/// x², xy and so on, is positive semidefinite, which needs no eigenvalues.
+fn possible([ixx, iyy, izz]: &Point, [xy, xz, yz]: &Point) -> Result<(), BadValue> {
+    let size = ixx + iyy + izz;
+    // Zero would mean a single point, which nothing real is.
+    if size <= 0.0 {
+        return Err(BadValue::BadInertia);
+    }
+    let [xy, xz, yz] = [xy, xz, yz].map(|n| n / size);
+    let [xx, yy, zz] = [ixx, iyy, izz].map(|n| 0.5 - n / size);
+    let minors = [
+        xx,
+        yy,
+        zz,
+        xx * yy - xy * xy,
+        xx * zz - xz * xz,
+        yy * zz - yz * yz,
+        xx * (yy * zz - yz * yz) - xy * (xy * zz - yz * xz) + xz * (xy * yz - yy * xz),
+    ];
+    if minors.iter().all(|m| *m >= -SLACK) {
+        Ok(())
+    } else {
+        Err(BadValue::BadInertia)
+    }
 }
 
 fn explained(reason: &str) -> Result<(), BadValue> {
@@ -235,6 +345,8 @@ impl Inertia {
                 evidence,
             } => {
                 finite(&[*moments, *products, *about_mm, axes[0], axes[1], axes[2]].concat())?;
+                square(axes)?;
+                possible(moments, products)?;
                 evidence.check()
             }
             Self::Unknown { reason } => explained(reason),

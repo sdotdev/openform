@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::id::{MaterialId, PartId, ProjectId, RequirementId, TaskId};
 use crate::kinds::TaskState;
 use crate::material::{MassProperties, Material};
+use crate::record::RecordChange;
 
 /// Goes up whenever a saved file changes shape. Each step up needs an upgrade
 /// and a frozen example in `tests/fixtures/projects/`.
@@ -33,6 +34,8 @@ pub struct Manifest {
     pub created_at: jiff::Timestamp,
 }
 
+/// The lists are in order of id, because each item is a file of its own. Ids
+/// made by openform sort by when they were made.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Project {
     pub manifest: Manifest,
@@ -83,6 +86,8 @@ pub struct Task {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OpenedProject {
     pub project: Project,
+    /// The revision of every record, to send back with a change.
+    pub revisions: Vec<RecordChange>,
     pub folder: String,
     pub access: Access,
     /// Things the user should be told, in order.
@@ -125,14 +130,31 @@ pub enum Notice {
     Moved {
         from: String,
     },
-    /// Only when read-only: something in it could not be understood.
+    /// A file that is not in what was opened, and why. It is still on the disk.
     LeftOut {
         file: String,
+        why: String,
+    },
+    /// Someone changed `file` while a save was unfinished. The save was finished,
+    /// and their version is at `kept_at`.
+    KeptAside {
+        file: String,
+        kept_at: String,
+    },
+    /// openform could not tell whether this project is a copy.
+    CopyCheckFailed {
         why: String,
     },
 }
 
 impl Project {
+    pub fn sort(&mut self) {
+        self.parts.sort_by(|a, b| a.id.cmp(&b.id));
+        self.materials.sort_by(|a, b| a.id.cmp(&b.id));
+        self.requirements.sort_by(|a, b| a.id.cmp(&b.id));
+        self.tasks.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+
     /// Looks for anything that would not survive a save, or that points nowhere.
     pub fn check(&self) -> Result<(), BadProject> {
         fn unique<'a, T: Ord + std::fmt::Display + 'a>(
@@ -155,9 +177,8 @@ impl Project {
         for material in &self.materials {
             for (property, readings) in &material.properties {
                 for reading in readings {
-                    reading
-                        .value
-                        .check(property.unit())
+                    property
+                        .check(&reading.value)
                         .map_err(|why| BadProject::Value {
                             item: material.name.clone(),
                             why,

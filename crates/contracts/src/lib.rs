@@ -11,6 +11,7 @@ pub mod id;
 pub mod kinds;
 pub mod material;
 pub mod project;
+pub mod record;
 pub mod stream;
 pub mod typescript;
 pub mod value;

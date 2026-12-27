@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use openform_contracts::event::*;
 use openform_contracts::kinds::*;
+use openform_contracts::material::*;
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use samples::*;
@@ -148,11 +149,81 @@ fn an_account_event_cannot_enter_a_project() {
     );
 }
 
+/// A new kind, a new choice in a known kind, and a newer version, in one batch.
 #[test]
-fn an_event_from_a_newer_version_is_refused() {
-    let mut e = events().remove(0);
-    e.schema_version = EVENT_SCHEMA_VERSION + 1;
-    assert!(matches!(e.check(), Err(BadEvent::TooNew { .. })));
+fn what_cannot_be_read_is_kept_and_counted() {
+    let mut wire = serde_json::to_value(batch()).unwrap();
+    wire["events"][1]["kind"] = json!("engine.warmed");
+    wire["events"][2]["payload"] = json!({ "surprise": [1, 2.5] });
+    wire["events"][3]["schema_version"] = json!(EVENT_SCHEMA_VERSION + 1);
+    // A new optional field is simply not seen.
+    wire["events"][4]["payload"]["new_field"] = json!(true);
+    wire["events"][4]["new_id"] = json!("x");
+
+    let read: Batch = serde_json::from_value(wire.clone()).unwrap();
+    read.check().unwrap();
+    let known: Vec<bool> = read.events.iter().map(|e| e.known().is_some()).collect();
+    assert_eq!(known[..5], [true, false, false, false, true]);
+    assert!(known[5..].iter().all(|k| *k));
+
+    // Written again, the unknown ones are the same as they came.
+    let again = serde_json::to_value(&read).unwrap();
+    for n in 1..4 {
+        assert_eq!(again["events"][n], wire["events"][n]);
+    }
+}
+
+#[test]
+fn an_approval_needs_a_turn_only_when_an_agent_asks() {
+    let ask = |asked_by, choices, for_run, run_id| {
+        let body = Body::ApprovalRequested(ApprovalRequested {
+            approval_id: id("a"),
+            asked_by,
+            call: None,
+            title: "Flash the board".into(),
+            details: ApprovalDetails::default(),
+            choices,
+            for_run,
+        });
+        let context = Context {
+            run_id,
+            ..Default::default()
+        };
+        Draft::new(Source::Test, jiff::Timestamp::UNIX_EPOCH, context, body).check()
+    };
+    let limits = || {
+        Some(RunLimits {
+            action: Action::UseDevice,
+            folders: vec![],
+            hosts: vec![],
+            times: None,
+        })
+    };
+    let run = || Some(id("run-1"));
+    let once = || vec![Decision::AllowOnce];
+    let always = || vec![Decision::AllowForRun];
+    assert_eq!(
+        ask(ApprovalAsker::Openform, once(), None, None),
+        Ok(StreamId::App)
+    );
+    assert!(matches!(
+        ask(ApprovalAsker::Agent, once(), None, None),
+        Err(BadEvent::Missing { .. })
+    ));
+    assert_eq!(
+        ask(ApprovalAsker::Openform, always(), limits(), run()),
+        Ok(StreamId::App)
+    );
+    for (choices, for_run, run_id) in [
+        (always(), limits(), None),
+        (always(), None, run()),
+        (once(), limits(), run()),
+    ] {
+        assert_eq!(
+            ask(ApprovalAsker::Openform, choices, for_run, run_id),
+            Err(BadEvent::NoRunLimits)
+        );
+    }
 }
 
 #[test]
@@ -191,12 +262,19 @@ fn ids_are_safe_as_file_names() {
         "é",
         "a b",
         "a.json",
+        "con",
+        "NUL",
+        "Com1",
+        "lpt9",
         &"x".repeat(65),
     ] {
         assert!(
             serde_json::from_value::<openform_contracts::id::PartId>(json!(bad)).is_err(),
             "{bad:?} was accepted"
         );
+    }
+    for good in ["console", "com10", "lpt", "0-a_B"] {
+        good.parse::<openform_contracts::id::PartId>().unwrap();
     }
     let made = openform_contracts::id::PartId::new();
     assert_eq!(made.as_str().parse(), Ok(made.clone()));
@@ -322,41 +400,151 @@ fn thinking_is_not_an_event() {
 
 // Values ---------------------------------------------------------------------
 
-#[test]
-fn the_most_trusted_value_wins_then_the_newest() {
-    let q = |by, how, date: &str, number| Quantity::Known {
+fn weight(by: Supplier, how: Obtained, date: &str, number: f64) -> Quantity {
+    Quantity::Known {
         number,
-        unit: Unit::Kilogram,
+        unit: Unit::NewtonPerSquareMillimetre,
         range: None,
         evidence: evidence(by, how, date),
-    };
-    let estimate = q(Supplier::Agent, Obtained::Estimate, "2026-12-01", 1.0);
-    let reference = q(
-        Supplier::PublishedReference,
-        Obtained::Reference,
-        "2020-01-01",
-        2.0,
-    );
-    let sheet_old = q(
-        Supplier::Manufacturer,
-        Obtained::Datasheet,
-        "2019-01-01",
-        3.0,
-    );
-    let sheet_new = q(Supplier::Agent, Obtained::Datasheet, "2021-01-01", 4.0);
-    let weighed = q(Supplier::User, Obtained::Measured, "2018-01-01", 5.0);
-    let claimed = q(Supplier::Agent, Obtained::Measured, "2026-12-26", 6.0);
-    let unknown = Quantity::unknown("not weighed");
-    let mut all = vec![
-        &unknown, &claimed, &estimate, &reference, &sheet_old, &sheet_new, &weighed,
-    ];
-    for expected in [
-        &weighed, &sheet_new, &sheet_old, &reference, &claimed, &estimate, &unknown,
-    ] {
-        assert_eq!(Quantity::best(all.iter().copied()), Some(expected));
-        all.retain(|q| *q != expected);
     }
-    assert_eq!(Quantity::best([]), None);
+}
+
+fn with(readings: impl IntoIterator<Item = (Quantity, Option<Direction>)>) -> Material {
+    let readings = readings
+        .into_iter()
+        .map(|(value, direction)| Reading { value, direction })
+        .collect();
+    Material {
+        properties: [(Property::TensileStrength, readings)].into(),
+        ..project().materials.remove(0)
+    }
+}
+
+#[test]
+fn the_most_trusted_value_wins_then_the_newest() {
+    use Obtained::*;
+    use Supplier::*;
+    let confirmed = |mut q: Quantity| {
+        if let Quantity::Known { evidence, .. } = &mut q {
+            evidence.confirmed_by_user = Some("2026-12-27".parse().unwrap());
+        }
+        q
+    };
+    // From the best to the worst.
+    let order = [
+        weight(User, Measured, "2018-01-01", 1.0),
+        confirmed(weight(Agent, Datasheet, "2021-01-01", 2.0)),
+        weight(Manufacturer, Datasheet, "2019-01-01", 3.0),
+        weight(PublishedReference, Reference, "2020-01-01", 4.0),
+        // An agent's word, whatever it says it read, until the user agrees.
+        weight(Agent, Datasheet, "2026-12-27", 5.0),
+        weight(Agent, Measured, "2026-12-26", 6.0),
+        weight(Agent, Estimate, "2026-12-01", 7.0),
+        Quantity::unknown("not weighed"),
+    ];
+    for n in 0..order.len() {
+        let left = order[n..].iter().rev().cloned().map(|q| (q, None));
+        assert_eq!(with(left).value(Property::TensileStrength, None), order[n]);
+    }
+    assert!(
+        with([])
+            .value(Property::TensileStrength, None)
+            .trust()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_figure_never_stands_in_for_another_direction() {
+    use openform_contracts::material::Direction::*;
+    let q = |n| weight(Supplier::User, Obtained::Measured, "2026-01-01", n);
+    let strength = Property::TensileStrength;
+
+    let along_only = with([(q(50.0), Some(AlongLayers))]);
+    assert_eq!(along_only.value(strength, Some(AlongLayers)), q(50.0));
+    for asked in [Some(AcrossLayers), None] {
+        let Quantity::Unknown { reason } = along_only.value(strength, asked) else {
+            panic!("{asked:?} was answered with the strength along the layers");
+        };
+        assert!(reason.contains("along the printed layers"), "{reason}");
+    }
+
+    // The same in every direction, so it answers for any.
+    let even = with([(q(20.0), None)]);
+    assert_eq!(even.value(strength, Some(AcrossLayers)), q(20.0));
+    // A figure for the direction itself comes first, even a less trusted one.
+    let rough = weight(Supplier::Agent, Obtained::Estimate, "2026-01-01", 5.0);
+    let both = with([(q(20.0), None), (rough.clone(), Some(AcrossLayers))]);
+    assert_eq!(both.value(strength, Some(AcrossLayers)), rough);
+}
+
+#[test]
+fn impossible_figures_are_refused() {
+    let density = |n| Property::Density.check(&known(n, Unit::KilogramPerCubicMillimetre));
+    assert_eq!(density(0.0), Err(BadValue::NotPositive(0.0)));
+    assert_eq!(density(-1.0), Err(BadValue::Negative(-1.0)));
+    let friction = |n| Property::Friction.check(&known(n, Unit::Ratio));
+    assert_eq!(friction(0.0), Ok(()));
+    assert_eq!(friction(-0.1), Err(BadValue::Negative(-0.1)));
+    for (property, unit) in [
+        (Property::SofteningTemperature, Unit::Celsius),
+        (Property::ThermalExpansion, Unit::PerCelsius),
+    ] {
+        assert_eq!(property.check(&known(-5.0, unit)), Ok(()));
+    }
+
+    let supplied = |mass, moments, products, axes| {
+        let e = || evidence(Supplier::User, Obtained::Measured, "2026-01-01");
+        MassProperties::Supplied {
+            mass: known(mass, Unit::Kilogram),
+            centre_of_gravity: Location::Unknown { reason: "x".into() },
+            inertia: Inertia::Known {
+                moments,
+                products,
+                about_mm: [0.0; 3],
+                axes,
+                evidence: e(),
+            },
+        }
+        .check()
+    };
+    let straight = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let none = [0.0; 3];
+    assert_eq!(supplied(1.0, [1.0, 1.0, 1.0], none, straight), Ok(()));
+    // A thin rod and a flat plate sit exactly on the limit.
+    assert_eq!(supplied(1.0, [0.0, 2.0, 2.0], none, straight), Ok(()));
+    assert_eq!(supplied(1.0, [1.0, 2.0, 3.0], none, straight), Ok(()));
+    assert_eq!(
+        supplied(0.0, [1.0; 3], none, straight),
+        Err(BadValue::NotPositive(0.0))
+    );
+    let bad = Err(BadValue::BadInertia);
+    assert_eq!(supplied(1.0, none, none, straight), bad);
+    assert_eq!(supplied(1.0, [1.0, 1.0, 3.0], none, straight), bad);
+    assert_eq!(supplied(1.0, [-1.0, 1.0, 1.0], none, straight), bad);
+    // Two points on the line x = y: the products of a real object, then too large ones.
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 2.0], [1.0, 0.0, 0.0], straight),
+        Ok(())
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 2.0], [1.1, 0.0, 0.0], straight),
+        bad
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 1.0], [-0.4, 0.4, 0.4], straight),
+        bad
+    );
+    assert_eq!(
+        supplied(1.0, [1.0, 1.0, 1.0], [0.4, 0.4, 0.4], straight),
+        Ok(())
+    );
+    for axes in [
+        [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]],
+    ] {
+        assert_eq!(supplied(1.0, [1.0; 3], none, axes), Err(BadValue::BadAxes));
+    }
 }
 
 #[test]

@@ -17,8 +17,9 @@ export const KIND_NEEDS = {
   "tool.renamed": ["project_id","session_id","turn_id"],
   "tool.output": ["project_id","session_id","turn_id"],
   "tool.ended": ["project_id","session_id","turn_id"],
-  "approval.requested": ["project_id","session_id","turn_id"],
-  "approval.closed": ["project_id","session_id","turn_id"],
+  "approval.requested": [],
+  "approval.closed": [],
+  "project.changed": ["project_id"],
   "agent.joined": ["project_id","run_id","agent_id"],
   "task.assigned": ["project_id","run_id","agent_id","task_id"],
   "task.state": ["project_id","run_id","agent_id","task_id"],
@@ -35,6 +36,12 @@ export const KIND_NEEDS = {
   "provider.unknown": [],
 } as const;
 
+/** A kind from a newer openform. Show it as unknown. It still counts in the stream. */
+export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown };
+
+/** What a batch holds. Ask `isKnown` before using the payload. */
+export type ReceivedEvent = Event | UnknownEvent;
+
 export type About = { version: string, project_schema: number, event_schema: number, };
 
 export type Access = { "mode": "read_write" } | { "mode": "read_only", why: ReadOnlyReason, };
@@ -43,13 +50,17 @@ export type AccountChanged = { provider: string, status: AccountStatus, };
 
 export type AccountStatus = "signed_in" | "signed_out" | "not_needed" | "not_reported";
 
+export type Action = "run_command" | "write_files" | "use_network" | "use_device" | "install";
+
 export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Array<CurrentRecord> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
 
-export type ApprovalClosed = { request: string, outcome: ApprovalOutcome, 
+export type ApprovalAsker = "openform" | "agent";
+
+export type ApprovalClosed = { approval_id: ApprovalId, asked_by: ApprovalAsker, outcome: ApprovalOutcome, 
 /**
  * The answer that was given. Absent when nobody answered.
  */
@@ -63,7 +74,8 @@ decision?: Decision, interrupted: boolean, };
  */
 export type ApprovalDetails = { 
 /**
- * The exact command, never shortened.
+ * The exact command, never shortened. A command too long to keep whole is
+ * refused, because nobody could check it.
  */
 command?: string, folder?: string, 
 /**
@@ -76,24 +88,34 @@ reason?: string, hosts?: Array<string>, files?: Array<FileChange>,
 extra_access?: Array<string>, 
 /**
  * The whole request, for a "show everything" view, with secrets removed.
+ * Null when it was too large, or when openform itself asks.
  */
-raw: unknown, };
+raw: unknown, raw_left_out_bytes?: number, };
+
+/**
+ * One question put to the user, whoever asked it.
+ */
+export type ApprovalId = string;
 
 export type ApprovalOutcome = "allowed" | "refused" | "withdrawn";
 
 export type ApprovalRequested = { 
 /**
- * Unique only within its session and turn.
+ * Made by openform. The provider's own name for it stays in the adapter.
  */
-request: string, call?: string, 
+approval_id: ApprovalId, asked_by: ApprovalAsker, call?: string, 
 /**
  * A short label, built from `details` when they say enough.
  */
 title: string, details: ApprovalDetails, 
 /**
- * Only what the agent offered. Any other answer is rejected.
+ * Only what can really be done. Any other answer is rejected.
  */
-choices: Array<Decision>, };
+choices: Array<Decision>, 
+/**
+ * What `allow_for_run` would cover. Present exactly when it is a choice.
+ */
+for_run?: RunLimits, };
 
 export type ArtifactPublished = { artifact: ArtifactRef, };
 
@@ -119,7 +141,7 @@ export type Batch = { stream: StreamId,
 /**
  * Saved events. Their `sequence` rises by one each time.
  */
-events: Array<Event>, 
+events: Array<ReceivedEvent>, 
 /**
  * Text that is not saved yet. Safe to lose.
  */
@@ -130,11 +152,24 @@ previews: Array<Preview>,
  */
 head: number, };
 
-export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+
+export type Changed = { 
+/**
+ * The records this change touched, at their new revisions.
+ */
+changes: Array<RecordChange>, 
+/**
+ * Records that another program had changed in the folder, noticed and taken
+ * in at the same time.
+ */
+outside: Array<RecordChange>, };
+
+export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "outside" };
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "save_project", "args": { project: Project, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, request: string, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -144,12 +179,25 @@ message: string,
 /**
  * What the user can do about it.
  */
-next_step: string, };
+next_step: string, 
+/**
+ * Only with `conflict`: the records that moved on.
+ */
+conflicts?: Array<Conflict>, };
 
 /**
  * One request from the screen. A retry carries the same id and runs once.
  */
 export type CommandId = string;
+
+/**
+ * Why a change was refused: someone else changed the same record first.
+ */
+export type Conflict = { target: RecordRef, 
+/**
+ * What is there now. Absent when it was removed.
+ */
+now?: CurrentRecord, };
 
 export type ConnectionClosed = { provider: string, reason: CloseReason, problem?: Problem, };
 
@@ -163,11 +211,13 @@ provider: string, program: string,
  */
 version?: string, can_resume: boolean, };
 
+export type CurrentRecord = { record: ProjectRecord, revision: Revision, };
+
 export type CursorLeft = Record<symbol, never>;
 
 export type CursorPointed = { part_id: PartId, };
 
-export type Decision = "allow_once" | "allow_for_session" | "refuse";
+export type Decision = "allow_once" | "allow_for_session" | "allow_for_run" | "refuse";
 
 export type Direction = "along_grain" | "across_grain" | "along_layers" | "across_layers";
 
@@ -183,10 +233,23 @@ export type DrawingRemoved = { drawing_ids: Array<DrawingId>, };
 
 export type DrawingShape = { "type": "outline" } | { "type": "circle", at: [number, number, number], } | { "type": "measure", from: [number, number, number], to: [number, number, number], } | { "type": "arrow", from: [number, number, number], to: [number, number, number], } | { "type": "stroke", points: Array<[number, number, number]>, };
 
-export type ErrorCode = "no_reply" | "not_supported" | "not_found" | "already_exists" | "not_a_project" | "damaged" | "read_only" | "changed_outside" | "disk_full" | "not_allowed" | "invalid" | "internal";
+/**
+ * One step of a change. A change is a list of these, and either all of them
+ * happen or none do.
+ */
+export type Edit = { "edit": "write", record: ProjectRecord, 
+/**
+ * The revision it was made from. Absent for a new record.
+ */
+based_on?: Revision, } | { "edit": "remove", target: RecordRef, based_on: Revision, };
+
+export type ErrorCode = "no_reply" | "not_supported" | "not_found" | "already_exists" | "not_a_project" | "damaged" | "read_only" | "conflict" | "disk_full" | "not_allowed" | "invalid" | "internal";
 
 /**
  * A committed event.
+ *
+ * In TypeScript this is an event of a known kind. A batch holds
+ * `ReceivedEvent`, which may also be an `UnknownEvent`.
  */
 export type Event = { event_id: EventId, 
 /**
@@ -204,7 +267,7 @@ project_id?: ProjectId, run_id?: RunId, task_id?: TaskId, attempt_id?: AttemptId
 /**
  * See [`ProviderKey`]. Absent when the provider gives no stable identity.
  */
-provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
+provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
 
 /**
  * One event, for good. A repeat is ignored.
@@ -227,9 +290,17 @@ date: string, licence?: string,
 /**
  * Such as "23 °C, dry, printed flat".
  */
-conditions?: string, };
+conditions?: string, 
+/**
+ * The day the user compared the figure with its source and agreed.
+ */
+confirmed_by_user?: string, };
 
-export type FileChange = { path: string, diff?: string, };
+export type FileChange = { path: string, diff?: string, 
+/**
+ * The size of a diff that was too long to keep. The screen says so.
+ */
+left_out_bytes?: number, };
 
 export type Geometry = { 
 /**
@@ -288,7 +359,7 @@ export type Material = { id: MaterialId, name: string, family: MaterialFamily,
  */
 maker?: string, 
 /**
- * Every figure on record. [`Quantity::best`] picks the one to use, so a
+ * Every figure on record. [`Material::value`] picks the one to use, so a
  * measurement never erases the datasheet it replaces.
  */
 properties: { [K in Property]?: Array<Reading> }, };
@@ -303,14 +374,18 @@ export type MessagePublic = { text: string,
  */
 to?: Asker, };
 
-export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, };
+export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, };
 
 export type Obtained = "measured" | "datasheet" | "reference" | "estimate";
 
 /**
  * A project as the screen gets it.
  */
-export type OpenedProject = { project: Project, folder: string, access: Access, 
+export type OpenedProject = { project: Project, 
+/**
+ * The revision of every record, to send back with a change.
+ */
+revisions: Array<RecordChange>, folder: string, access: Access, 
 /**
  * Things the user should be told, in order.
  */
@@ -356,13 +431,25 @@ export type ProblemReported = { problem: Problem, retrying: boolean, };
 
 export type Process = { "process": "solid" } | { "process": "printed" };
 
+/**
+ * The lists are in order of id, because each item is a file of its own. Ids
+ * made by openform sort by when they were made.
+ */
 export type Project = { manifest: Manifest, 
 /**
  * Markdown.
  */
 brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, };
 
+export type ProjectChanged = { by: ChangedBy, changes: Array<RecordChange>, };
+
 export type ProjectId = string;
+
+/**
+ * Everything in a project that can change. The project's id, start date and
+ * schema version are not here, so no command can alter them.
+ */
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task };
 
 export type Property = "density" | "stiffness" | "tensile_strength" | "stretch_at_break" | "friction" | "thermal_expansion" | "softening_temperature";
 
@@ -401,6 +488,17 @@ export type Reading = { value: Quantity,
  */
 direction?: Direction, };
 
+/**
+ * A record that is now at a new revision, or gone.
+ */
+export type RecordChange = { target: RecordRef, 
+/**
+ * Absent when the record was removed.
+ */
+revision?: Revision, };
+
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId };
+
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 
 /**
@@ -412,16 +510,40 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "save_project", "args": { project: Project, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, request: string, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
 export type RequirementId = string;
 
 /**
+ * The contents of a record, as a short fingerprint. Two records with the same
+ * contents have the same revision, whoever wrote them.
+ */
+export type Revision = string;
+
+/**
  * One go at a goal by a crew.
  */
 export type RunId = string;
+
+/**
+ * A standing yes, for one run only. openform allows an action by itself only
+ * when it is of this kind and inside every limit here, and asks for the rest.
+ */
+export type RunLimits = { action: Action, 
+/**
+ * Folders it may touch, with everything in them. Empty means none.
+ */
+folders: Array<string>, 
+/**
+ * Hosts it may reach. Empty means none.
+ */
+hosts: Array<string>, 
+/**
+ * How many times. Absent means until the run ends.
+ */
+times?: number, };
 
 /**
  * One conversation with an agent program. openform makes this id; the

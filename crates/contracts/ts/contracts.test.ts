@@ -1,5 +1,14 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import { type Batch, type Event, KIND_NEEDS, type Reply, type StreamId, StreamReader, send } from "./index";
+import {
+  type Batch,
+  isKnown,
+  KIND_NEEDS,
+  type ReceivedEvent,
+  type Reply,
+  type StreamId,
+  StreamReader,
+  send,
+} from "./index";
 import { batch, events, replies, requests } from "./samples";
 
 const project: StreamId = { stream: "project", project_id: "desk-arm" };
@@ -8,7 +17,7 @@ const part = (from: number, to: number, head = batch.head): Batch => ({
   head,
   events: batch.events.filter((e) => e.sequence >= from && e.sequence <= to),
 });
-const sequences = (list: Event[]) => list.map((e) => e.sequence);
+const sequences = (list: ReceivedEvent[]) => list.map((e) => e.sequence);
 
 describe("samples from Rust", () => {
   it("carry the ids that their kind needs", () => {
@@ -37,20 +46,40 @@ describe("StreamReader", () => {
     expect(sequences(reader.take(part(2, 4, 4)).events)).toEqual([4]);
   });
 
-  it("stops at a gap, asks, and carries on with the answer", () => {
+  it("stops at a gap, asks once, and carries on with the answer", () => {
     const reader = new StreamReader(project);
     reader.take(part(1, 2, 2));
-    const late = reader.take(part(5, 6, 6));
-    expect(late).toMatchObject({ events: [], askAfter: 2 });
-    const answer = reader.take(part(3, 6, 6));
+    expect(reader.take(part(5, 6, 6))).toMatchObject({ events: [], askAfter: 2 });
+    // More batches come 125 times a second while the answer is on its way.
+    expect(reader.take(part(7, 7, 7)).askAfter).toBeUndefined();
+    const answer = reader.answer(part(3, 6, 6));
     expect(sequences(answer.events)).toEqual([3, 4, 5, 6]);
-    expect(answer.askAfter).toBeUndefined();
+    // Event 7 came and was held back after the answer was put together.
+    expect(answer.askAfter).toBe(6);
+    expect(reader.answer(part(7, 7, 7))).not.toHaveProperty("askAfter");
+  });
+
+  it("asks again after a request that failed", () => {
+    const reader = new StreamReader(project);
+    expect(reader.take(part(2, 2, 2)).askAfter).toBe(0);
+    expect(reader.answer().askAfter).toBeUndefined();
+    expect(reader.take(part(3, 3, 3)).askAfter).toBe(0);
   });
 
   it("notices that the newest events went missing", () => {
     const reader = new StreamReader(project);
     expect(reader.take(part(1, 2, 4)).askAfter).toBe(2);
-    expect(reader.take({ ...batch, events: [], previews: [], head: 4 }).askAfter).toBe(2);
+  });
+
+  it("counts an unknown kind, so that it is not a gap", () => {
+    const reader = new StreamReader(project);
+    const [first, second, third] = part(1, 3).events as [ReceivedEvent, ReceivedEvent, ReceivedEvent];
+    const strange = { ...second, kind: "engine.warmed", payload: { heat: 3 } };
+    const newer = { ...third, schema_version: third.schema_version + 1 };
+    const taken = reader.take({ ...batch, head: 3, events: [first, strange, newer] });
+    expect(taken.askAfter).toBeUndefined();
+    expect(taken.events.map(isKnown)).toEqual([true, false, false]);
+    expect(taken.events[1]).toMatchObject({ kind: "engine.warmed", payload: { heat: 3 } });
   });
 
   it("leaves other streams alone", () => {

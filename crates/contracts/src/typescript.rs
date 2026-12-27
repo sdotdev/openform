@@ -6,13 +6,23 @@ use std::collections::{BTreeMap, HashSet};
 use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::command::{Command, Reply, Request};
-use crate::event::EVENT_SCHEMA_VERSION;
+use crate::event::{EVENT_SCHEMA_VERSION, Event};
 use crate::kinds::Body;
 use crate::material::{MassReport, Property, Reading};
 use crate::project::PROJECT_SCHEMA_VERSION;
 use crate::stream::{BATCH_EVERY_MS, Batch};
 
 const HEADER: &str = "// Written from crates/contracts by `pnpm contracts`. Do not edit by hand.\n";
+
+/// `Event` leaves unknown kinds out so that TypeScript can tell the payload from
+/// the kind. This puts them back, and makes the reader deal with them.
+const UNKNOWN: &str = "
+/** A kind from a newer openform. Show it as unknown. It still counts in the stream. */
+export type UnknownEvent = Omit<Event, 'kind' | 'payload'> & { kind: string; payload: unknown };
+
+/** What a batch holds. Ask `isKnown` before using the payload. */
+export type ReceivedEvent = Event | UnknownEvent;
+";
 
 /// The whole of `ts/generated.ts`.
 pub fn generate() -> String {
@@ -22,10 +32,11 @@ pub fn generate() -> String {
         seen: HashSet::new(),
         by_name: BTreeMap::new(),
     };
-    // Everything else is reached from these. `Command` and `Reading` are named
-    // on their own because flattening and maps hide them from the visitor.
+    // Everything else is reached from these. `Event`, `Command` and `Reading` are named
+    // on their own because flattening, maps and written types hide them from the visitor.
     // The TypeScript check fails when a used type is missing here.
     found.visit::<Batch>();
+    found.visit::<Event>();
     found.visit::<Request>();
     found.visit::<Command>();
     found.visit::<Reply>();
@@ -46,6 +57,7 @@ pub fn generate() -> String {
         "\n/** The ids that each kind of event must carry. */\nexport const KIND_NEEDS = {{\n{}\n}} as const;\n",
         needs.join("\n")
     );
+    out += UNKNOWN;
     for declaration in found.by_name.values() {
         out += "\n";
         out += declaration;

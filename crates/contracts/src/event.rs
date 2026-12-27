@@ -1,12 +1,18 @@
 //! The envelope around everything that happens.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
 use ts_rs::TS;
 
 use crate::id::{AgentId, AttemptId, EventId, ProjectId, RunId, SessionId, TaskId, TurnId};
 use crate::kinds::{Body, Field};
 
-/// Goes up when the meaning of the envelope or of a kind changes.
+/// Goes up when an old reader would misunderstand: a field or a kind changes its
+/// meaning, or something required is removed.
+///
+/// It does not go up for a new kind, a new optional field or a new choice in a
+/// list. An old reader keeps what it cannot read as an [`UnknownBody`], shows it
+/// as unknown and counts its `sequence`, so it is never taken for a gap.
 pub const EVENT_SCHEMA_VERSION: u32 = 1;
 
 /// Where an event came from, so that no view can mistake a sample for real work.
@@ -68,7 +74,11 @@ pub struct Draft {
 }
 
 /// A committed event.
+///
+/// In TypeScript this is an event of a known kind. A batch holds
+/// `ReceivedEvent`, which may also be an `UnknownEvent`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(from = "Stored")]
 pub struct Event {
     pub event_id: EventId,
     /// Counts 1, 2, 3 within its stream. JavaScript holds it exactly up to 2^53.
@@ -82,7 +92,85 @@ pub struct Event {
     #[serde(flatten)]
     pub context: Context,
     #[serde(flatten)]
-    pub body: Body,
+    pub body: EventBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum EventBody {
+    Known(Body),
+    Unknown(UnknownBody),
+}
+
+/// TypeScript sees only the known kinds here. `typescript.rs` adds the rest.
+impl TS for EventBody {
+    type WithoutGenerics = Self;
+    type OptionInnerType = Self;
+
+    fn name(config: &ts_rs::Config) -> String {
+        Body::name(config)
+    }
+
+    fn inline(config: &ts_rs::Config) -> String {
+        Body::inline(config)
+    }
+
+    fn inline_flattened(config: &ts_rs::Config) -> String {
+        Body::inline_flattened(config)
+    }
+
+    fn visit_dependencies(visitor: &mut impl ts_rs::TypeVisitor) {
+        Body::visit_dependencies(visitor);
+    }
+}
+
+/// A kind this version does not know, or a payload it cannot read. Kept whole.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UnknownBody {
+    pub kind: String,
+    pub payload: Json,
+}
+
+/// An event as it was written, before the kind is looked at.
+#[derive(Deserialize)]
+struct Stored {
+    event_id: EventId,
+    sequence: u64,
+    timestamp: jiff::Timestamp,
+    source: Source,
+    schema_version: u32,
+    #[serde(flatten)]
+    context: Context,
+    kind: String,
+    payload: Json,
+}
+
+impl From<Stored> for Event {
+    fn from(stored: Stored) -> Self {
+        let Stored {
+            kind,
+            payload,
+            schema_version,
+            ..
+        } = stored;
+        let whole = serde_json::json!({ "kind": kind, "payload": payload });
+        // From a newer version, a familiar name may no longer mean the same.
+        let known = (schema_version <= EVENT_SCHEMA_VERSION)
+            .then(|| serde_json::from_value(whole).ok())
+            .flatten();
+        Self {
+            event_id: stored.event_id,
+            sequence: stored.sequence,
+            timestamp: stored.timestamp,
+            source: stored.source,
+            schema_version,
+            context: stored.context,
+            body: match known {
+                Some(body) => EventBody::Known(body),
+                None => EventBody::Unknown(UnknownBody { kind, payload }),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -91,8 +179,10 @@ pub enum BadEvent {
     Missing { kind: &'static str, field: Field },
     #[error("{kind} belongs in the app stream, but it names a project")]
     AppEventInProject { kind: &'static str },
-    #[error("this event uses schema {found}, and this version of openform reads up to {known}")]
-    TooNew { found: u32, known: u32 },
+    #[error(
+        "an approval offers \"allow for this run\" without a run, or without saying its limits"
+    )]
+    NoRunLimits,
 }
 
 impl Draft {
@@ -120,20 +210,26 @@ impl Draft {
             source: self.source,
             schema_version: EVENT_SCHEMA_VERSION,
             context: self.context,
-            body: self.body,
+            body: EventBody::Known(self.body),
         }
     }
 }
 
 impl Event {
     pub fn check(&self) -> Result<StreamId, BadEvent> {
-        if self.schema_version > EVENT_SCHEMA_VERSION {
-            return Err(BadEvent::TooNew {
-                found: self.schema_version,
-                known: EVENT_SCHEMA_VERSION,
-            });
+        match &self.body {
+            EventBody::Known(body) => check(&self.context, body),
+            // Its needs are not known either, so only the stream can be told.
+            EventBody::Unknown(_) => Ok(self.context.stream()),
         }
-        check(&self.context, &self.body)
+    }
+
+    /// The body, or nothing when this version cannot read it.
+    pub fn known(&self) -> Option<&Body> {
+        match &self.body {
+            EventBody::Known(body) => Some(body),
+            EventBody::Unknown(_) => None,
+        }
     }
 }
 
@@ -142,16 +238,28 @@ fn check(context: &Context, body: &Body) -> Result<StreamId, BadEvent> {
     if let Some(&field) = body.needs().iter().find(|f| !context.has(**f)) {
         return Err(BadEvent::Missing { kind, field });
     }
-    match &context.project_id {
-        Some(_) if body.is_app_only() => Err(BadEvent::AppEventInProject { kind }),
-        Some(id) => Ok(StreamId::Project {
-            project_id: id.clone(),
-        }),
-        None => Ok(StreamId::App),
+    if let Body::ApprovalRequested(asked) = body {
+        let offered = asked.choices.contains(&crate::kinds::Decision::AllowForRun);
+        if offered != asked.for_run.is_some() || (offered && context.run_id.is_none()) {
+            return Err(BadEvent::NoRunLimits);
+        }
     }
+    if context.project_id.is_some() && body.is_app_only() {
+        return Err(BadEvent::AppEventInProject { kind });
+    }
+    Ok(context.stream())
 }
 
 impl Context {
+    pub fn stream(&self) -> StreamId {
+        match &self.project_id {
+            Some(id) => StreamId::Project {
+                project_id: id.clone(),
+            },
+            None => StreamId::App,
+        }
+    }
+
     pub fn has(&self, field: Field) -> bool {
         match field {
             Field::ProjectId => self.project_id.is_some(),

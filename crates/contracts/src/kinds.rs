@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use ts_rs::TS;
 
-use crate::id::{AgentId, DrawingId, PartId, TaskId};
+use crate::id::{AgentId, ApprovalId, DrawingId, PartId, TaskId};
+use crate::record::RecordChange;
 
 /// An envelope field that a kind can require.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -48,7 +49,8 @@ macro_rules! kinds {
         }
 
         impl Body {
-            /// Every kind, with the ids it needs.
+            /// Every kind, with the ids it always needs. [`Body::needs`] adds
+            /// those that depend on the payload.
             pub const KINDS: &[(&str, &[Field])] = &[$(($name, $needs)),+];
 
             pub fn kind(&self) -> &'static str {
@@ -56,7 +58,12 @@ macro_rules! kinds {
             }
 
             pub fn needs(&self) -> &'static [Field] {
-                match self { $(Self::$variant(_) => $needs,)+ }
+                match self {
+                    // An agent asks from inside a turn. openform asks from anywhere.
+                    Self::ApprovalRequested(ApprovalRequested { asked_by: ApprovalAsker::Agent, .. })
+                    | Self::ApprovalClosed(ApprovalClosed { asked_by: ApprovalAsker::Agent, .. }) => TURN,
+                    $(Self::$variant(_) => $needs,)+
+                }
             }
 
             /// True for kinds that never belong to one project.
@@ -86,8 +93,13 @@ kinds! {
     "tool.renamed" ToolRenamed(ToolRenamed) needs TURN;
     "tool.output" ToolOutput(ToolOutput) needs TURN;
     "tool.ended" ToolEnded(ToolEnded) needs TURN;
-    "approval.requested" ApprovalRequested(ApprovalRequested) needs TURN;
-    "approval.closed" ApprovalClosed(ApprovalClosed) needs TURN;
+
+    /// A question for the user. From an agent it also needs a session and a turn.
+    "approval.requested" ApprovalRequested(ApprovalRequested) needs APP;
+    "approval.closed" ApprovalClosed(ApprovalClosed) needs APP;
+
+    /// Records in the project folder changed. Sent after they are safely saved.
+    "project.changed" ProjectChanged(ProjectChanged) needs PROJECT;
 
     // The crew.
     "agent.joined" AgentJoined(AgentJoined) needs CREW;
@@ -294,6 +306,10 @@ pub struct FileChange {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
+    /// The size of a diff that was too long to keep. The screen says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number")]
+    pub left_out_bytes: Option<u64>,
 }
 
 // Approvals ------------------------------------------------------------------
@@ -301,15 +317,54 @@ pub struct FileChange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ApprovalRequested {
-    /// Unique only within its session and turn.
-    pub request: String,
+    /// Made by openform. The provider's own name for it stays in the adapter.
+    pub approval_id: ApprovalId,
+    pub asked_by: ApprovalAsker,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
     /// A short label, built from `details` when they say enough.
     pub title: String,
     pub details: ApprovalDetails,
-    /// Only what the agent offered. Any other answer is rejected.
+    /// Only what can really be done. Any other answer is rejected.
     pub choices: Vec<Decision>,
+    /// What `allow_for_run` would cover. Present exactly when it is a choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_run: Option<RunLimits>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalAsker {
+    /// openform itself, before a download, a file write or a board flash.
+    Openform,
+    /// The agent whose session and turn the event names.
+    Agent,
+}
+
+/// A standing yes, for one run only. openform allows an action by itself only
+/// when it is of this kind and inside every limit here, and asks for the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct RunLimits {
+    pub action: Action,
+    /// Folders it may touch, with everything in them. Empty means none.
+    pub folders: Vec<String>,
+    /// Hosts it may reach. Empty means none.
+    pub hosts: Vec<String>,
+    /// How many times. Absent means until the run ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub times: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    RunCommand,
+    WriteFiles,
+    UseNetwork,
+    UseDevice,
+    /// Fetch a program that openform then runs.
+    Install,
 }
 
 /// What is really being allowed.
@@ -319,7 +374,8 @@ pub struct ApprovalRequested {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ApprovalDetails {
-    /// The exact command, never shortened.
+    /// The exact command, never shortened. A command too long to keep whole is
+    /// refused, because nobody could check it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -335,22 +391,30 @@ pub struct ApprovalDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_access: Option<Vec<String>>,
     /// The whole request, for a "show everything" view, with secrets removed.
+    /// Null when it was too large, or when openform itself asks.
     #[ts(type = "unknown")]
     pub raw: Json,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number")]
+    pub raw_left_out_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Decision {
     AllowOnce,
+    /// The agent program itself remembers this one, for as long as it runs.
     AllowForSession,
+    /// openform remembers this one, within [`RunLimits`].
+    AllowForRun,
     Refuse,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ApprovalClosed {
-    pub request: String,
+    pub approval_id: ApprovalId,
+    pub asked_by: ApprovalAsker,
     pub outcome: ApprovalOutcome,
     /// The answer that was given. Absent when nobody answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -514,6 +578,23 @@ pub enum Tone {
 }
 
 // Results --------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ProjectChanged {
+    pub by: ChangedBy,
+    pub changes: Vec<RecordChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "who", rename_all = "snake_case")]
+pub enum ChangedBy {
+    User,
+    Agent {
+        agent_id: AgentId,
+    },
+    /// Another program, or a person with a text editor.
+    Outside,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ArtifactPublished {

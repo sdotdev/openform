@@ -8,6 +8,7 @@ use openform_contracts::event::*;
 use openform_contracts::kinds::*;
 use openform_contracts::material::*;
 use openform_contracts::project::*;
+use openform_contracts::record::*;
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use serde_json::json;
@@ -95,11 +96,13 @@ pub fn bodies() -> Vec<Body> {
             files: Some(vec![FileChange {
                 path: "parts/lid.json".into(),
                 diff: None,
+                left_out_bytes: None,
             }]),
             interrupted: false,
         }),
         Body::ApprovalRequested(ApprovalRequested {
-            request: "0".into(),
+            approval_id: id("approval-1"),
+            asked_by: ApprovalAsker::Agent,
             call: Some("call_1".into()),
             title: "Run npm install".into(),
             details: ApprovalDetails {
@@ -110,9 +113,35 @@ pub fn bodies() -> Vec<Body> {
                 ..Default::default()
             },
             choices: vec![Decision::AllowOnce, Decision::Refuse],
+            for_run: None,
+        }),
+        Body::ApprovalRequested(ApprovalRequested {
+            approval_id: id("approval-2"),
+            asked_by: ApprovalAsker::Openform,
+            call: None,
+            title: "Download the printer slicer, 90 MB".into(),
+            details: ApprovalDetails {
+                hosts: Some(vec!["example.com".into()]),
+                raw_left_out_bytes: Some(300_000),
+                ..Default::default()
+            },
+            choices: vec![Decision::AllowOnce, Decision::AllowForRun, Decision::Refuse],
+            for_run: Some(RunLimits {
+                action: Action::Install,
+                folders: vec![],
+                hosts: vec!["example.com".into()],
+                times: Some(1),
+            }),
+        }),
+        Body::ProjectChanged(ProjectChanged {
+            by: ChangedBy::Agent {
+                agent_id: id("mara"),
+            },
+            changes: revisions(),
         }),
         Body::ApprovalClosed(ApprovalClosed {
-            request: "0".into(),
+            approval_id: id("approval-1"),
+            asked_by: ApprovalAsker::Agent,
             outcome: ApprovalOutcome::Withdrawn,
             decision: None,
             interrupted: true,
@@ -199,9 +228,25 @@ pub fn bodies() -> Vec<Body> {
     all
 }
 
+pub fn revisions() -> Vec<RecordChange> {
+    vec![
+        RecordChange {
+            target: RecordRef::Part(id("lid")),
+            revision: Some(Revision("5f1c".into())),
+        },
+        RecordChange {
+            target: RecordRef::Brief,
+            revision: None,
+        },
+    ]
+}
+
 /// The ids that a body needs, and no others.
 pub fn context(body: &Body) -> Context {
     let mut c = Context::default();
+    if matches!(body, Body::ApprovalRequested(a) if a.for_run.is_some()) {
+        c.run_id = Some(id("run-1"));
+    }
     for field in body.needs() {
         match field {
             Field::ProjectId => c.project_id = Some(id("desk-arm")),
@@ -270,6 +315,7 @@ pub fn evidence(supplied_by: Supplier, obtained: Obtained, date: &str) -> Eviden
         date: date.parse().unwrap(),
         licence: None,
         conditions: Some("23 °C".into()),
+        confirmed_by_user: None,
     }
 }
 
@@ -378,6 +424,25 @@ pub fn project() -> Project {
     }
 }
 
+pub fn records() -> Vec<ProjectRecord> {
+    let p = project();
+    vec![
+        ProjectRecord::Name(p.manifest.name),
+        ProjectRecord::Brief(p.brief),
+        ProjectRecord::Part(p.parts[0].clone()),
+        ProjectRecord::Material(p.materials[0].clone()),
+        ProjectRecord::Requirement(p.requirements[0].clone()),
+        ProjectRecord::Task(p.tasks[0].clone()),
+    ]
+}
+
+fn current() -> CurrentRecord {
+    CurrentRecord {
+        record: ProjectRecord::Requirement(project().requirements[0].clone()),
+        revision: Revision("5f1c".into()),
+    }
+}
+
 pub fn requests() -> Vec<Request> {
     let (project_id, session_id) = (|| id("desk-arm"), || id("s1"));
     [
@@ -389,8 +454,23 @@ pub fn requests() -> Vec<Request> {
         Command::OpenProject {
             folder: "/work".into(),
         },
-        Command::SaveProject {
-            project: Box::new(project()),
+        Command::ChangeProject {
+            project_id: project_id(),
+            edits: records()
+                .into_iter()
+                .map(|record| Edit::Write {
+                    record: Box::new(record),
+                    based_on: None,
+                })
+                .chain([Edit::Remove {
+                    target: RecordRef::Task(id("t1")),
+                    based_on: Revision("5f1c".into()),
+                }])
+                .collect(),
+        },
+        Command::ReadRecords {
+            project_id: project_id(),
+            targets: records().iter().map(ProjectRecord::reference).collect(),
         },
         Command::MakeIndependent {
             project_id: project_id(),
@@ -422,11 +502,8 @@ pub fn requests() -> Vec<Request> {
             text: "Go".into(),
         },
         Command::Answer {
-            project_id: project_id(),
-            session_id: session_id(),
-            turn_id: id("turn-1"),
-            request: "0".into(),
-            decision: Decision::Refuse,
+            approval_id: id("approval-1"),
+            decision: Decision::AllowForRun,
         },
         Command::Stop {
             project_id: project_id(),
@@ -446,6 +523,7 @@ pub fn replies() -> Vec<Reply> {
     let opened = |access, notices| {
         Answer::Project(Box::new(OpenedProject {
             project: project(),
+            revisions: revisions(),
             folder: "/work".into(),
             access,
             notices,
@@ -474,6 +552,13 @@ pub fn replies() -> Vec<Reply> {
                 Notice::Moved {
                     from: "/old".into(),
                 },
+                Notice::KeptAside {
+                    file: "brief.md".into(),
+                    kept_at: ".openform/kept/1/brief.md".into(),
+                },
+                Notice::CopyCheckFailed {
+                    why: "The list of projects could not be read.".into(),
+                },
             ],
         ),
         opened(
@@ -488,6 +573,11 @@ pub fn replies() -> Vec<Reply> {
             vec![],
         ),
         opened(read_only(ReadOnlyReason::NotAllowed), vec![]),
+        Answer::Changed(Changed {
+            changes: revisions(),
+            outside: vec![],
+        }),
+        Answer::Records(vec![current()]),
         Answer::Events(batch()),
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),
@@ -501,6 +591,24 @@ pub fn replies() -> Vec<Reply> {
             code: ErrorCode::DiskFull,
             message: "The disk is full.".into(),
             next_step: "Free some space and save again.".into(),
+            conflicts: vec![],
+        },
+    });
+    results.push(CommandResult::Failed {
+        error: CommandError {
+            code: ErrorCode::Conflict,
+            message: "Someone else changed this first.".into(),
+            next_step: "Look at both, then save again.".into(),
+            conflicts: vec![
+                Conflict {
+                    target: RecordRef::Requirement(id("r1")),
+                    now: Some(Box::new(current())),
+                },
+                Conflict {
+                    target: RecordRef::Task(id("t1")),
+                    now: None,
+                },
+            ],
         },
     });
     results
