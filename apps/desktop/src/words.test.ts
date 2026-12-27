@@ -26,6 +26,8 @@ it("has words for every reason and notice", () => {
     { notice: "copy_check_failed", why: "w" },
     { notice: "history_repaired", kept_at: "/h", saved: 1200, lost: 1 },
     { notice: "work_interrupted" },
+    { notice: "set_aside", count: 1, not_kept: 0 },
+    { notice: "set_aside", count: 0, not_kept: 2 },
     { notice: "history_failed", why: "The disk is full. Free some space." },
   ];
   for (const said of [...reasons.map(readOnlyText), ...notices.map(noticeText)]) {
