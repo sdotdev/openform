@@ -1,6 +1,7 @@
 import { Button, Label, Status } from "@openform/ui";
 import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
+import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
@@ -135,6 +136,7 @@ export function Run() {
         </p>
       </div>
       <Applied twin={store} frame={frame} finished={finished} />
+      <SavedRun twin={store} simulation={simulation} />
       <section aria-labelledby="problems">
         <h2 id="problems" className="font-medium">
           Problems

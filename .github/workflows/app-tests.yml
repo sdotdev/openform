@@ -1,7 +1,8 @@
 name: App tests
 
 # The whole-app tests (tests/app) drive the real app, which takes too long for
-# every pull request. They run on each push to main and once a night.
+# every pull request. They run on each push to main and once a night. After a push
+# the Mac runs them with its other checks (mac.yml).
 #
 # To take new screen pictures, start this by hand on the branch that changes the
 # look, with "pictures" ticked, then download the three "screens-" artifacts into
@@ -21,8 +22,7 @@ on:
 permissions:
   contents: read
 
-# GitHub has few Macs, and only the newest main matters, so a newer push cancels
-# the run of an older one. A run started by hand or by night is left alone.
+# Only the newest main matters, so a newer push cancels the run of an older one. A run started by hand or by night is left alone.
 concurrency:
   group: app-tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:

@@ -2,6 +2,7 @@ name: Check
 
 # No path filters here: the `changes` job decides, so that the result is always
 # reported and the rules live in one tested file (packaging/affected.mjs).
+# The Mac has its own checks, on main (mac.yml).
 on:
   pull_request:
   push:
@@ -29,7 +30,6 @@ jobs:
       code: ${{ steps.affected.outputs.code }}
       rust: ${{ steps.affected.outputs.rust }}
       packages: ${{ steps.affected.outputs.packages }}
-      systems: ${{ steps.affected.outputs.systems }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.systems) }}
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     # Windows needs the longest, about 25 minutes when the whole suite runs.
     timeout-minutes: 45
@@ -88,10 +88,10 @@ jobs:
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
       # Format, lint and types give the same answer everywhere, so Linux checks
-      # them all. Windows and macOS only lint the code that differs by system.
+      # them all. Windows only lints the code that differs by system.
       - if: runner.os == 'Linux'
         run: pnpm check
-      - if: runner.os != 'Linux' && env.RUST_CHANGED == 'true'
+      - if: runner.os == 'Windows' && env.RUST_CHANGED == 'true'
         run: |
           pnpm -r run build
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

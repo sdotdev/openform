@@ -337,3 +337,38 @@ fn a_shop_that_is_needed_anyway_sells_what_it_has_cheaper() {
     ]));
     assert_eq!(pounds(&found), [(7, "GBP")]);
 }
+
+#[test]
+fn what_another_shop_would_save_is_said() {
+    let found = sum(&list(vec![
+        item("one", 2, vec![offer("a", "A", 3, 1)]),
+        item("two", 1, vec![offer("b", "A", 5, 1), offer("c", "B", 1, 1)]),
+    ]));
+    assert_eq!(found.lines[0].cheaper, None);
+    assert_eq!(
+        found.lines[1].cheaper,
+        Some(Cheaper {
+            offer: "c".into(),
+            saves: money(4_000_000, "GBP"),
+        })
+    );
+}
+
+#[test]
+fn a_total_that_may_be_more_says_so() {
+    let priced = |spoil: fn(&mut Offer)| {
+        let mut o = offer("a", "A", 1, 1);
+        o.delivery = Some(0);
+        spoil(&mut o);
+        sum(&list(vec![item("one", 1, vec![o])])).totals[0].at_least
+    };
+    assert!(!priced(|_| {}));
+    assert!(priced(|o| o.delivery = None));
+    assert!(priced(|o| o.tax = Tax::NotIncluded));
+    assert!(priced(|o| o.tax = Tax::Unknown));
+    let with_unpriced = sum(&list(vec![
+        item("one", 1, vec![offer("a", "A", 1, 1)]),
+        item("two", 1, vec![]),
+    ]));
+    assert!(with_unpriced.totals[0].at_least);
+}

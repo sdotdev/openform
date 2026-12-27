@@ -404,7 +404,12 @@ impl Core {
                 self.agents.stop(&project_id, &session_id)?;
                 Ok(Answer::Done)
             }
-            Command::Connect { .. } => Err(CommandError {
+            Command::Connect { .. }
+            | Command::StartRun { .. }
+            | Command::PauseRun { .. }
+            | Command::ResumeRun { .. }
+            | Command::StopRun { .. }
+            | Command::ReadRun { .. } => Err(CommandError {
                 code: ErrorCode::NotSupported,
                 message: "This version of openform cannot do that yet.".into(),
                 next_step: "Update openform when a newer version is out.".into(),
