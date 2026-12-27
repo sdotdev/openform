@@ -574,6 +574,8 @@ fn a_second_install_at_the_same_time_is_told_to_wait() {
                 checked = true;
                 assert!(matches!(install(&engines, &engine), Err(Error::Busy(_))));
                 assert!(matches!(engines.remove(&engine), Err(Error::Busy(_))));
+                // Also a first install, which has no folder yet.
+                assert!(matches!(engines.remove_all(), Err(Error::Busy(_))));
             }
         })
         .unwrap();

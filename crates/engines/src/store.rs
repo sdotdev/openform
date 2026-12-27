@@ -3,7 +3,8 @@
 //! `<root>/<id>/<version>/` holds an installed engine. Downloads and unpacking
 //! happen in `<root>/.work`, on the same disk, so the final move is one step.
 
-use std::fs::{self, File, TryLockError};
+use std::collections::BTreeSet;
+use std::fs::{self, DirEntry, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -214,18 +215,46 @@ impl Engines {
     /// Empties the engines folder: every engine, also ones an older openform
     /// installed, and every unfinished download. Refused while one is changing.
     pub fn remove_all(&self) -> Result<(), Error> {
-        let mut locks = Vec::new();
+        // A first install has no folder of its own yet, only its lock.
+        let work = self.root.join(WORK);
+        let mut installed = BTreeSet::new();
         for folder in folders(&self.root)? {
-            let Some(id) = folder.file_name().and_then(|n| n.to_str()) else {
+            installed.extend(
+                folder
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_owned),
+            );
+        }
+        installed.remove(WORK);
+        let mut ids = installed.clone();
+        for entry in entries(&work)? {
+            let name = entry.file_name();
+            ids.extend(
+                name.to_str()
+                    .and_then(|n| n.strip_suffix(".lock"))
+                    .map(str::to_owned),
+            );
+        }
+        // All of them before anything is removed, and until it all is.
+        let locks = ids.iter().map(|id| self.lock(id));
+        let _locks = locks.collect::<Result<Vec<_>, _>>()?;
+        for id in &installed {
+            self.discard(id)?;
+        }
+        // The lock files stay: one removed while held would lock nobody out.
+        for entry in entries(&work)? {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "lock") {
                 continue;
-            };
-            if id != WORK {
-                locks.push(self.lock(id)?);
-                self.discard(id)?;
+            }
+            if path.is_dir() {
+                clear(&path)?;
+            } else {
+                patiently(HELD, || fs::remove_file(&path)).map_err(|e| Error::disk(&path, e))?;
             }
         }
-        drop(locks);
-        clear(&self.root.join(WORK))
+        Ok(())
     }
 
     /// The installed and half unpacked folders of one engine. Call with its lock.
@@ -387,6 +416,17 @@ fn folders(of: &Path) -> Result<Vec<PathBuf>, Error> {
         }
     }
     Ok(found)
+}
+
+/// What is directly inside a folder. A missing folder has nothing.
+fn entries(of: &Path) -> Result<Vec<DirEntry>, Error> {
+    match fs::read_dir(of) {
+        Ok(found) => found
+            .collect::<io::Result<_>>()
+            .map_err(|e| Error::disk(of, e)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(Error::disk(of, e)),
+    }
 }
 
 /// Sum of the files inside, not following links.
