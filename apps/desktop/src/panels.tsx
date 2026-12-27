@@ -7,6 +7,7 @@ import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { DockContext, ToPlan } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { massText, taskStateText } from "./words";
@@ -127,9 +128,13 @@ function PartsPanel() {
   return (
     <Panel id="parts" title="Parts">
       {parts.length === 0 ? (
-        <Empty>
-          No parts yet. They are listed here once a design has them, and openform cannot run agents to make one yet.
-        </Empty>
+        <>
+          <Empty>
+            No parts yet. They appear once there is a design, and openform cannot make one yet. Until then, say what the
+            product must be.
+          </Empty>
+          <ToPlan />
+        </>
       ) : (
         <ul className="divide-y">
           {parts.map((part) => (
@@ -249,7 +254,13 @@ function TasksPanel() {
   return (
     <Panel id="tasks" title="Tasks">
       {tasks.length === 0 ? (
-        <Empty>No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.</Empty>
+        <>
+          <Empty>
+            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
+            what the product must be.
+          </Empty>
+          <ToPlan />
+        </>
       ) : (
         <ul className="divide-y">
           {tasks.map((task) => (
@@ -340,7 +351,9 @@ export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]
 
 const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
   <WhenVisible api={props.api}>
-    <View />
+    <DockContext.Provider value={props.containerApi}>
+      <View />
+    </DockContext.Provider>
   </WhenVisible>
 );
 
