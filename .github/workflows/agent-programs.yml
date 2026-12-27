@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "crates/adapters/**"
+      - "crates/gate/**"
       - "crates/processes/**"
       - "tests/fake-agent/**"
       - ".github/workflows/agent-programs.yml"
@@ -41,6 +42,9 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      # The gate keeps secrets in the system's keychain, which is reached by this.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-dev
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
