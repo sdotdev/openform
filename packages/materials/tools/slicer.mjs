@@ -9,12 +9,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import initManifold from "manifold-3d";
-import { knownSettings, knownShapes, printShapes, settings, thinShapes } from "../tests/print-shapes.mjs";
+import { hangingShapes, heldShapes, knownSettings, knownShapes, printShapes, settings, thinShapes } from "../tests/print-shapes.mjs";
 
 const [set, only] = process.argv.slice(2);
 const wasm = await initManifold();
 wasm.setup();
-const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes }[set](wasm);
+const shapes = { known: knownShapes, judged: printShapes, thin: thinShapes, hanging: hangingShapes, held: heldShapes }[set](wasm);
 const file = new URL("../tests/prusaslicer.json", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "slice-"));
 
@@ -68,6 +68,7 @@ for (const [shape, solid] of Object.entries(shapes)) {
   writeFileSync(path, bytes);
   for (const [name, chosen] of Object.entries(set === "known" ? { ...settings, ...knownSettings } : settings)) {
     const row = { set, shape, settings: name, volume_mm3: Math.round(solid.volume()), grams: slice(path, chosen) };
+    if (set === "hanging" || set === "held") row.support_grams = +(slice(path, { ...chosen, supports: true }) - row.grams).toFixed(2);
     saved.rows = saved.rows.filter((r) => !(r.shape === shape && r.settings === name));
     saved.rows.push({ ...row, stl_sha256: createHash("sha256").update(bytes).digest("hex").slice(0, 16) });
     console.log(row);

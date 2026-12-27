@@ -64,6 +64,31 @@ export function printShapes({ Manifold, CrossSection }) {
   };
 }
 
+/** Shapes that need supports, chosen after the support estimate was settled, to judge it. */
+export function heldShapes({ Manifold }) {
+  const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
+  return {
+    mushroom: Manifold.cylinder(25, 6, 6, 96).add(Manifold.sphere(22, 96).translate([0, 0, 25]).trimByPlane([0, 0, 1], 20)),
+    window: box(50, 12, 50).subtract(box(30, 12, 25, [10, 0, 12])),
+    "side tube": Manifold.cylinder(60, 12, 12, 96)
+      .subtract(Manifold.cylinder(60, 9, 9, 96))
+      .rotate([90, 0, 0])
+      .translate([0, 30, 12]),
+    hook: box(8, 15, 60).add(box(35, 15, 8, [0, 0, 52])).add(box(8, 15, 25, [27, 0, 30])),
+  };
+}
+
+/** Shapes that need supports, used to settle the support estimate. Only the supports are compared. */
+export function hangingShapes({ Manifold }) {
+  const box = (x, y, z, at = [0, 0, 0]) => Manifold.cube([x, y, z]).translate(at);
+  return {
+    table: box(50, 40, 4, [0, 0, 26]).add(box(8, 8, 26, [21, 16, 0])),
+    arch: box(60, 20, 40).subtract(Manifold.cylinder(20, 20, 20, 96).rotate([90, 0, 0]).translate([30, 20, 0])),
+    egg: Manifold.sphere(15, 96).scale([1, 1, 1.4]).translate([0, 0, 21]),
+    shelf: box(10, 40, 50).add(box(40, 40, 5, [10, 0, 45])).add(box(30, 40, 5, [10, 0, 15])),
+  };
+}
+
 /**
  * Chosen after `printShapes` showed that thin walls read up to 11.5% heavy, and
  * committed before that was put right, so that they can judge the change.

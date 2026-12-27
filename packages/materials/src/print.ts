@@ -104,7 +104,7 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
   /** Takes away anything narrower than this many lines. */
   const without = (area: CrossSection, lines: number) => {
     const r = (lines * spacing) / 2;
-    return keep(keep(area.offset(-r, "Round")).offset(r, "Round"));
+    return keep(keep(area.offset(-r, "Round", 2, 12)).offset(r, "Round", 2, 12));
   };
 
   // Most layers repeat, so each outline and each neighbourhood is worked out once.
@@ -112,7 +112,7 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
   const known = new Map<string, number>();
   const at: number[] = [];
   for (let i = 0; i < layers; i++) {
-    const outline = keep(keep(solid.slice(bottom + (i + 0.5) * s.layer_mm)).simplify(0.002));
+    const outline = keep(keep(solid.slice(bottom + (i + 0.5) * s.layer_mm)).simplify(0.01));
     const name = JSON.stringify(outline.toPolygons().map((ring) => ring.map((p) => p.map((n) => Math.round(n * 1000)))));
     if (!known.has(name)) {
       known.set(name, slices.length);
@@ -123,13 +123,31 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
   }
   const slice = (i: number) => slices[at[i] as number] as Slice;
 
+  /**
+   * What is inside the walls of `count` layers in a row. Each run is made of two
+   * shorter ones that later runs use again.
+   */
+  const runs = new Map<string, CrossSection>();
+  const insideAll = (from: number, count: number): CrossSection => {
+    if (count === 1) return slice(from).inside;
+    const name = at.slice(from, from + count).join();
+    let run = runs.get(name);
+    if (!run) {
+      const half = 2 ** Math.floor(Math.log2(count - 1));
+      const [a, b] = [insideAll(from, half), insideAll(from + count - half, half)];
+      run = a === b ? a : keep(a.intersect(b));
+      runs.set(name, run);
+    }
+    return run;
+  };
+
   /** Where a layer is filled sparsely: no surface is near it on any side. */
   const findSparse = (i: number): CrossSection | null => {
     if (i < s.bottom_layers || i >= layers - s.top_layers || s.infill >= 1) return null;
     const own = slice(i).inside;
-    let area = own;
-    const near = new Set(at.slice(Math.max(0, i - s.bottom_layers + 1), i + s.top_layers));
-    for (const k of near) if (k !== at[i]) area = keep(area.intersect((slices[k] as Slice).inside));
+    // With no shell on a side, the window still holds the layer itself.
+    const first = Math.min(i, i - s.bottom_layers + 1);
+    let area = insideAll(first, Math.max(i, i + s.top_layers - 1) - first + 1);
     // The furthest layers matter only where they leave this one uncovered.
     for (const k of [i - s.bottom_layers, i + s.top_layers]) if (at[k] !== at[i]) area = keep(area.intersect(slice(k).outline));
     if (area.isEmpty()) return null;
@@ -162,7 +180,7 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
       area += (bridging - 1) * (here ? keep(over.subtract(here)) : over).area();
     }
     if (i > 0 && at[i] !== at[i - 1]) {
-      const held = keep(slice(i - 1).outline.offset(NOZZLE / 2, "Round"));
+      const held = keep(slice(i - 1).outline.offset(NOZZLE / 2, "Round", 2, 12));
       area += (hanging - 1) * keep(outline.subtract(held)).area();
     }
     return area;
@@ -179,7 +197,38 @@ function measure(solid: Manifold, s: PrintSettings, keep: Keep): PrintVolume {
     part += area * s.layer_mm;
     below = here;
   }
-  return { part, supports: 0, layers };
+  return { part, supports: s.supports ? supportVolume(slices, at, s, keep) : 0, layers };
+}
+
+/** How much of the space a support takes is plastic. Fitted to `hangingShapes` in the tests. */
+const SUPPORT_SHARE = 0.1;
+/** Solid layers where a support meets the part. */
+const SUPPORT_ROOF = 3;
+/** A support reaches this far past what it holds, in mm. */
+const SUPPORT_MARGIN = 2;
+
+/** Works down from the top: each overhang is held up until the part or the bed. */
+function supportVolume(slices: Slice[], at: number[], s: PrintSettings, keep: Keep): number {
+  const slice = (i: number) => slices[at[i] as number] as Slice;
+  const both = (a: CrossSection | null, b: CrossSection | null) => (a && b ? keep(a.add(b)) : (a ?? b));
+  let column: CrossSection | null = null;
+  let roofs: (CrossSection | null)[] = [];
+  let volume = 0;
+  for (let i = at.length - 2; i >= 0; i--) {
+    const held = keep(slice(i).outline.offset(s.line_mm / 2, "Round", 2, 12));
+    let roof: CrossSection | null = null;
+    if (at[i] !== at[i + 1]) {
+      const loose = keep(slice(i + 1).outline.subtract(held));
+      if (!loose.isEmpty()) roof = keep(loose.offset(SUPPORT_MARGIN, "Round", 2, 12));
+    }
+    roofs = [roof, ...roofs].slice(0, SUPPORT_ROOF);
+    column = both(column, roof);
+    if (column) column = keep(column.subtract(held));
+    const solid = roofs.reduce(both, null);
+    if (solid) volume += (1 - SUPPORT_SHARE) * keep(solid.subtract(held)).area() * s.layer_mm;
+    if (column) volume += SUPPORT_SHARE * column.area() * s.layer_mm;
+  }
+  return volume;
 }
 
 function length(area: CrossSection): number {
