@@ -559,6 +559,33 @@ test("a size typed just before code that fails stays in its field, and the reaso
   await expect(it).not.toContainText("still has the old sizes");
 });
 
+test("code whose part takes too long or too much memory is stopped, and the part stays", async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  const it = await plate(page);
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const make = it.getByRole("button", { name: "Make the part from this code" });
+  // The code takes a second or two. The triangles of a ball this large take many minutes.
+  const work = "for (let i = 0; i < 80; i++) cad.makeSphere(5).cut(cad.makeBaseBox(3, 3, 30));";
+  await code.fill(`function main(cad) { ${work} return cad.makeSphere(1e5); }`);
+  await make.click();
+  await expect(it.getByRole("button", { name: "Stop" })).toBeVisible();
+  await page.clock.fastForward(100_000);
+  await page.waitForTimeout(5000);
+  await expect(it.getByRole("button", { name: "Stop" })).toBeVisible();
+  // Both steps together have 3 minutes, and not each of them.
+  await page.clock.fastForward(80_000);
+  await expect(it.getByRole("alert")).toContainText("Plate could not be made. This took longer than 3 minutes");
+  const lines = "let p = cad.draw([0, 0]); for (let i = 1; i < 3000; i++) p = p.lineTo([i, i % 2]); p = p.close();";
+  await code.fill(`function main(cad) { ${lines} for (;;) p.translate(1, 0); }`);
+  await make.click();
+  await expect(it.getByRole("alert")).toContainText("makes too many lines and shapes", { timeout: 30_000 });
+  await expect(it).toContainText("60 × 40 × 5 mm");
+  await it.getByLabel("Width").fill("90");
+  await expect(it).toContainText("90 × 40 × 5 mm", { timeout: 20_000 });
+});
+
 test("stopping a changed size puts the old one back in its field", async ({ page }) => {
   await open(page);
   const it = await plate(page);
