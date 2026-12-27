@@ -250,3 +250,5 @@ impl Running {
         self.stdin.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
+
+pub static OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

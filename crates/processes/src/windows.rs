@@ -155,6 +155,16 @@ impl Job {
     /// One that is ended that way stays in the list until it is over.
     fn end(&self) -> Rest {
         let end = Instant::now() + FORCE;
+        if crate::OLD.load(std::sync::atomic::Ordering::Relaxed) {
+            loop {
+                self.terminate();
+                match self.members() {
+                    Ok(left) if left.is_empty() => return Rest::Gone,
+                    left if Instant::now() > end => return Rest::Left(left.unwrap_or_default()),
+                    _ => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        }
         // Two at once would each see what the other had begun.
         let _alone = self.ending.lock().unwrap_or_else(PoisonError::into_inner);
         // What is already there may go on, and nothing can be added. Without this it
@@ -344,5 +354,24 @@ mod tests {
                 .count();
             assert_eq!((rest, going), (Rest::Gone, 0));
         }
+    }
+
+    #[test]
+    fn proof_that_the_old_way_was_too_early() {
+        let root = std::env::var_os("SYSTEMROOT").unwrap();
+        let ping = std::path::Path::new(&root).join("System32/ping.exe");
+        let mut early = 0;
+        for _ in 0..30 {
+            let job = Job::new().unwrap();
+            let mut all: Vec<Child> = (0..40).map(|_| {
+                let child = Command::new(&ping).args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null())
+                    .creation_flags(CREATE_NO_WINDOW).spawn().unwrap();
+                job.hold(&child).unwrap();
+                child
+            }).collect();
+            while !job.members().unwrap().is_empty() { job.terminate(); }
+            early += usize::from(all.iter_mut().any(|c| c.try_wait().unwrap().is_none()));
+        }
+        panic!("PROOF: with only TerminateJobObject, the job was empty while a process was not over in {early} of 30");
     }
 }
