@@ -1,13 +1,14 @@
 import { Button, Status } from "@openform/ui";
 import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { Chat } from "./Chat";
 import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
-import { Stages } from "./Stages";
+import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
@@ -40,7 +41,6 @@ export function Workspace({
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
   const dock = useRef<DockviewApi>(undefined);
-  const [ready, setReady] = useState<DockviewApi>();
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
@@ -48,7 +48,10 @@ export function Workspace({
   // A refused close must show why, though the Brief may be behind another tab.
   const seen = useRef(state.refused);
   useEffect(() => {
-    if (state.refused > seen.current && dock.current) show(dock.current, state.refusedBy);
+    if (state.refused > seen.current && dock.current) {
+      // Requirements stand inside the Brief's tab.
+      show(dock.current, "brief", `panel-${state.refusedBy}`);
+    }
     seen.current = state.refused;
   }, [state.refused, state.refusedBy]);
   if (!opened) return null;
@@ -64,7 +67,6 @@ export function Workspace({
               {opened.project.manifest.name}
             </h1>
             {access.mode === "read_only" && <Status tone="locked">Read only</Status>}
-            {ready && <Stages dock={ready} sessions={sessions} />}
             <p role="status" className="text-muted-foreground">
               {state.busy}
             </p>
@@ -82,7 +84,7 @@ export function Workspace({
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
             )}
           </div>
-          {sessions && <Waiting store={sessions} onReview={() => dock.current && show(dock.current, "session")} />}
+          {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
             {/* Said here too, because the Brief may be behind another tab. */}
@@ -127,19 +129,20 @@ export function Workspace({
               <TwinContext.Provider value={twin}>
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
-                    <DockviewReact
-                      theme={{ name: "openform", className: "dockview-theme-openform" }}
-                      components={components}
-                      defaultTabComponent={Tab}
-                      disableFloatingGroups
-                      onReady={({ api }) => {
-                        restore(api, { agents: crew.feed !== undefined, run: true, session: link.runs });
-                        remember(api);
-                        dock.current = api;
-                        setReady(api);
-                        onReady(api);
-                      }}
-                    />
+                    <Split chat={<Chat />}>
+                      <DockviewReact
+                        theme={{ name: "openform", className: "dockview-theme-openform" }}
+                        components={components}
+                        defaultTabComponent={Tab}
+                        disableFloatingGroups
+                        onReady={({ api }) => {
+                          restore(api);
+                          remember(api);
+                          dock.current = api;
+                          onReady(api);
+                        }}
+                      />
+                    </Split>
                   </SessionsContext.Provider>
                 </CrewContext.Provider>
               </TwinContext.Provider>

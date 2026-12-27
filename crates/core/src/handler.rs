@@ -186,6 +186,20 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
+            Command::ReadBuying { project_id } => self.with(&project_id, |store| {
+                store
+                    .read_buying(today())
+                    .map(|buying| Answer::Buying(Box::new(buying)))
+            }),
+            Command::SaveBuying {
+                project_id,
+                list,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .save_buying(&list, based_on.as_ref(), today())
+                    .map(|buying| Answer::Buying(Box::new(buying)))
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
@@ -346,6 +360,13 @@ impl Core {
         let recorder = Recorder::new(&self.histories, new.clone(), Mode::Write, store.revisions());
         Ok(insert(&mut all, new, store, recorder, notices))
     }
+}
+
+/// The day by the clock of the world, which is near enough to say a price is old.
+fn today() -> jiff::civil::Date {
+    jiff::tz::TimeZone::UTC
+        .to_datetime(jiff::Timestamp::now())
+        .date()
 }
 
 /// As text when it is text, because that is shorter and can be read.

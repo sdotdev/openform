@@ -37,9 +37,10 @@ async function open(page: Page, supply?: Supply, core: Core = {}) {
   }
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   return problems;
 }
@@ -61,7 +62,7 @@ test("the 3D view and the simulator load only when opened", async ({ page }) => 
   expect(await loaded(page, "View3d-")).toBe(false);
   expect(await loaded(page, "RunPanel-")).toBe(false);
   expect(await loaded(page, "worker-")).toBe(false);
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect(page.locator("canvas")).toBeVisible();
   expect(await loaded(page, "View3d-")).toBe(true);
   // Looking at the parts needs no simulator.
@@ -70,7 +71,7 @@ test("the 3D view and the simulator load only when opened", async ({ page }) => 
 
 test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await open(page, { shapes: true });
-  await tab(page, "3D");
+  await tab(page, "Model");
   const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
   await expect(pieces.filter({ hasText: "Uno" })).toContainText("no 3D shape yet");
@@ -79,7 +80,7 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
 
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect(
     page.getByText("Nothing to draw: no placed piece has a 3D shape yet. They are listed below."),
   ).toBeVisible();
@@ -96,13 +97,13 @@ test("a part whose shape could not be read says why, and a rough one is not chec
       }),
     shapes.arm,
   );
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => time(page)).toBeGreaterThan(0);
   await expect(page.locator("#panel-run")).toContainText("Contact was not checked for: ");
   await expect(page.locator("#panel-run")).toContainText(/Contact was not checked for: .*Arm/);
   await expect(page.locator("#panel-run")).not.toContainText("None found so far.");
-  await tab(page, "3D");
+  await tab(page, "Model");
   const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
   await expect(pieces.filter({ hasText: "Base" })).toContainText("The shape file is damaged.");
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn, contact not checked");
@@ -111,7 +112,7 @@ test("a part whose shape could not be read says why, and a rough one is not chec
 
 test("the view draws once for each change, and not at all while nothing changes or it is hidden", async ({ page }) => {
   await open(page, { shapes: true });
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   await page.waitForTimeout(300);
   const still = await drawn(page);
@@ -119,13 +120,13 @@ test("the view draws once for each change, and not at all while nothing changes 
   expect(await drawn(page)).toBe(still);
   await page.locator("canvas").press("ArrowLeft");
   await expect.poll(() => drawn(page)).toBe(still + 1);
-  await tab(page, "Tasks");
+  await tab(page, "Team");
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
 test("the view is drawn again after the graphics are taken away and given back", async ({ page }) => {
   await open(page, { shapes: true });
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   const canvas = page.locator("canvas");
   await canvas.evaluate((c: HTMLCanvasElement) => {
@@ -150,8 +151,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
     (shapes) => Object.assign((window as unknown as { openformSupply: object }).openformSupply, { shapes }),
     { arm: box(120, 12, 16, [60, 0, 0]), lid: box(100, 60, 70, [50, 2, 0]) },
   );
-  await tab(page, "3D");
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByText(/ touches /)).toHaveCount(0);
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator("#panel-view3d").getByRole("status").first()).toContainText("Arm touches Lid");
@@ -169,12 +169,12 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
-  await expect(page.locator("#panel-view3d").getByText(/ touches /)).toHaveCount(0);
+  await expect(page.locator("#panel-run").getByText(/ touches /)).toHaveCount(0);
 });
 
 test("the sizes of what is drawn are said in words", async ({ page }) => {
   await open(page, { shapes: true });
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect(
     page.getByText(/^The pieces drawn are [\d.]+ mm wide, [\d.]+ mm deep and [\d.]+ mm high\.$/),
   ).toBeVisible();
@@ -182,8 +182,7 @@ test("the sizes of what is drawn are said in words", async ({ page }) => {
 
 test("Reset clears the paths the pieces took", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
-  await tab(page, "3D");
+  await tab(page, "Model");
   const points = () => page.locator("canvas").getAttribute("data-path").then(Number);
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).click();
@@ -206,7 +205,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
 
 test("a run starts, pauses, steps, resets and changes speed by keyboard", async ({ page }) => {
   const problems = await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByText("Simulated. No real board is used.")).toBeVisible();
   await expect(page.getByTestId("pace")).toHaveText("Not started.");
 
@@ -243,18 +242,18 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
 
 test("a run goes on behind another panel in view, and pauses when none shows it", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByLabel("Speed").selectOption("0.1");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("pace")).toContainText("real time");
-  // The 3D view is in another group, so both are on screen.
-  await tab(page, "3D");
+  // The model alone keeps the run going too.
+  await tab(page, "Model");
   const first = await drawn(page);
   await expect.poll(() => drawn(page)).toBeGreaterThan(first);
-  await tab(page, "Requirements");
-  await tab(page, "Tasks");
+  await tab(page, "Brief");
+  await tab(page, "Team");
   await page.waitForTimeout(400);
-  await tab(page, "Run");
+  await tab(page, "Model");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
 });
 
@@ -263,7 +262,7 @@ test("firmware that cannot be read says why", async ({ page }) => {
   await page.evaluate(() =>
     Object.assign((window as unknown as { openformSupply: object }).openformSupply, { broken: "The file is gone." }),
   );
-  await tab(page, "Run");
+  await tab(page, "Model");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.locator("#panel-run").getByRole("alert")).toHaveText("The file is gone.");
   await expect(page.getByTestId("pace")).toHaveText("Stopped.");
@@ -277,8 +276,8 @@ for (const scheme of ["dark", "light"] as const) {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("html")).toHaveClass(scheme === "dark" ? /dark/ : /^((?!dark).)*$/);
-    await tab(page, "3D");
-    await tab(page, "Run");
+    await tab(page, "Model");
+    await tab(page, "Model");
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByTestId("pace")).toHaveText("Paused.");
     await accessible(page);

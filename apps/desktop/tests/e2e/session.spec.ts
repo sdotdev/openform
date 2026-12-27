@@ -14,9 +14,10 @@ async function open(page: Page, core: Core = {}, agent = true) {
   if (agent) await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   return problems;
 }
@@ -71,7 +72,6 @@ const approval = (id: string, title: string) =>
   ] as [string, object];
 
 async function begin(page: Page) {
-  await tab(page, "Ask an agent");
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
@@ -88,14 +88,14 @@ async function accessible(page: Page) {
 
 const deny = (page: Page) => page.getByRole("button", { name: "Deny" }).first();
 
-test("there is no Session panel while the core starts no agent", async ({ page }) => {
+test("while the core starts no agent, the chat says so and sends nothing", async ({ page }) => {
   await open(page, {}, false);
-  await expect(page.getByRole("tab", { name: "Ask an agent" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("cannot run an agent yet");
+  await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
 });
 
 test("with no session it says what is needed, and the program chosen last stays chosen", async ({ page }) => {
   await open(page);
-  await tab(page, "Ask an agent");
   const panel = page.locator("#panel-session");
   await expect(panel).toContainText("openform does not include an AI.");
   await expect(panel).toContainText("Codex, Claude Code, OpenCode, Gemini (Antigravity), Grok Build");
@@ -107,17 +107,17 @@ test("with no session it says what is needed, and the program chosen last stays 
   // A name that openform does not know must not be chosen.
   await page.evaluate(() => localStorage.setItem("openform.provider", "constructor"));
   await page.reload();
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
-  await tab(page, "Ask an agent");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(program).toHaveValue("codex");
   await program.selectOption("grok");
   await page.reload();
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
-  await tab(page, "Ask an agent");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(program).toHaveValue("grok");
 });
 
@@ -130,7 +130,6 @@ test("storage that is refused costs only the remembered program", async ({ page 
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  await tab(page, "Ask an agent");
   const program = page.getByLabel("Agent program");
   await expect(program).toHaveValue("codex");
   await program.selectOption("claude");
@@ -143,7 +142,6 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await open(page);
   await tab(page, "Brief");
   await page.locator("#panel-brief textarea").first().fill("A desk arm that lifts a lid");
-  await tab(page, "Ask an agent");
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   const box = page.getByRole("textbox", { name: "Request" });
   await expect(box).toHaveValue("A desk arm that lifts a lid");
@@ -235,7 +233,7 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await open(page);
   await begin(page);
   const away = async () => {
-    await tab(page, "Requirements");
+    await tab(page, "Brief");
     await expect(page.getByRole("tab", { name: "Ask an agent", exact: true })).toHaveCount(0);
   };
   await away();
@@ -244,20 +242,10 @@ test("from another panel, the notice and the palette both land on Deny", async (
   await page.getByRole("button", { name: "Review" }).press("Enter");
   await expect(deny(page)).toBeFocused();
 
-  // The stage key says so too, and leads to the card.
-  await away();
-  await page.getByRole("button", { name: "Agents, 1 question" }).press("Enter");
-  await expect(deny(page)).toBeFocused();
-
   await away();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Ask an agent");
   await page.getByRole("option", { name: "Ask an agent", exact: true }).press("Enter");
-  await expect(deny(page)).toBeFocused();
-
-  await away();
-  await tab(page, "Tasks");
-  await tab(page, "Ask an agent");
   await expect(deny(page)).toBeFocused();
 });
 
@@ -307,7 +295,6 @@ test("cut-off work and trouble are said in words, and a failed send keeps the te
 
 test("a read-only project asks no agent for anything", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
-  await tab(page, "Ask an agent");
   await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
 });
 
@@ -377,7 +364,6 @@ test("hidden characters are shown, and long text says it is long", async ({ page
 
 test("each session keeps its own typed text", async ({ page }) => {
   await open(page);
-  await tab(page, "Ask an agent");
   const box = page.getByRole("textbox", { name: "Request" });
   const ready = (id: string) =>
     events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
@@ -415,7 +401,6 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
 
 test("a long session draws the last 50 requests and offers the earlier ones", async ({ page }) => {
   await open(page);
-  await tab(page, "Ask an agent");
   await events(
     page,
     Array.from({ length: 53 }, (_, i) => [

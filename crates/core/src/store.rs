@@ -26,6 +26,7 @@ use crate::mass;
 use crate::rules;
 use crate::upgrade;
 
+mod buying;
 mod results;
 
 const LOCK: &str = ".openform/lock";
@@ -858,7 +859,7 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
 
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]

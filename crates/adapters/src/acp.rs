@@ -1,10 +1,11 @@
-//! The Agent Client Protocol, version 1. Written for `opencode acp`, but nothing
-//! here depends on it.
+//! The Agent Client Protocol, version 1.
 //!
 //! ACP leaves much to each agent, so messages are read by hand and field by
 //! field. A word that openform does not know costs that word, not the message.
+//! What one program does differently is in its [`Habits`].
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use openform_contracts::command::CommandError;
 use openform_contracts::kinds::{
@@ -14,15 +15,17 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
-use crate::{Adapter, Open, Output, limits};
+use crate::{Access, Adapter, Open, Output, limits};
 
 const VERSION: u64 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Pending {
     Initialize,
+    SignIn,
     Open,
     Model,
     /// Its reply is what ends the turn.
@@ -43,6 +46,8 @@ struct Known {
     /// The files and folders that it names.
     places: Vec<String>,
     output: String,
+    /// What the user should know beside the change itself.
+    wider: Vec<String>,
     /// What the user was shown, or would have been.
     asked: Option<Asked>,
 }
@@ -75,19 +80,71 @@ enum Next {
     Other,
 }
 
-pub struct Acp {
-    provider: &'static str,
+/// What a program does in its own way.
+#[derive(Debug, Clone, Copy)]
+pub struct Habits {
+    pub provider: &'static str,
+    /// Where it gives a tool's real name, as a JSON pointer into the message. The
+    /// title can change, or hold what the model wrote.
+    pub tool_name: &'static str,
     /// Tools of no particular kind that need not ask, by their names.
-    harmless: &'static [&'static str],
+    pub harmless: &'static [&'static str],
+    /// Tools that have to ask, whatever kind the program calls them.
+    pub must_ask: &'static [&'static str],
+    /// Whether its "always allow" ends with the session. Others keep it for good, so
+    /// it is not offered to the user.
+    pub always_is_for_session: bool,
+    /// The names of its two ways in, for a stored sign-in and for a key, when it
+    /// wants to be told. The one that opens a window is not used here.
+    pub signs_in: Option<(&'static str, &'static str)>,
+    /// How a reply begins that is really an error, in a program that calls such a turn
+    /// a good one.
+    pub error_in_reply: Option<&'static str>,
+    /// How the names of its own notices begin, which ACP leaves room for. They are
+    /// passed over.
+    pub own_notices: Option<&'static str>,
+    /// What it adds to a title when it asks. It is only noise to the user.
+    pub title_ends_at: Option<&'static str>,
+    /// What openform sends it with every session, under `_meta`.
+    pub session: Option<fn() -> Json>,
+    /// Whether it begins a turn of its own when a command ends that it had left
+    /// running.
+    pub wakes: bool,
+}
+
+/// The place of a tool's name in programs that give it no other.
+pub const TITLE: &str = "/title";
+
+pub struct Acp {
+    files: Arc<dyn Files>,
+    habits: Habits,
     rpc: Rpc<Pending>,
     turn: Turn,
     open: Open,
     session: Option<String>,
+    account: Option<AccountStatus>,
+    can_resume: bool,
     tools: BTreeMap<String, Known>,
     /// The agent's names for its messages, in this turn and in earlier ones. ACP
     /// does not name turns, so only these show that a piece of text came late.
     messages: BTreeSet<String>,
     past: BTreeSet<String>,
+    /// An error that came as a reply, if nothing came after it.
+    failed: Option<Problem>,
+    /// Commands that the user allowed and that go on after their tool ended, by the
+    /// program's name for each, with the tool that started it.
+    left_running: BTreeMap<String, Left>,
+    /// The program's name for the last turn that such a command began.
+    woken: Option<String>,
+    /// The tools of that turn, and whether each need not ask.
+    woken_tools: BTreeMap<String, bool>,
+    /// The program's name for the last time it shortened the conversation.
+    shortened: Option<String>,
+}
+
+struct Left {
+    call: String,
+    command: String,
 }
 
 const SKIPPED: &[&str] = &[
@@ -112,47 +169,76 @@ fn name(value: &Json) -> Option<String> {
     value.as_str().filter(|n| !n.is_empty()).map(limits::name)
 }
 
-/// ACP has a code for a missing sign-in and none for a usage limit.
+/// ACP has a code for a missing sign-in and none for a usage limit. Grok Build has
+/// its own, and passes on what the AI's address answered. Claude's adapter has words.
 fn problem(error: &Json) -> Problem {
     let mut message =
         owned(&error["message"]).unwrap_or_else(|| "The agent did not say what went wrong.".into());
-    if let Some(more) = error["data"]["message"].as_str() {
+    let data = &error["data"];
+    if let Some(more) = data["message"].as_str().or(data.as_str()) {
         message = format!("{message}: {more}");
     }
-    let kind = if error["code"] == -32000 {
-        ProblemKind::SignInNeeded
-    } else {
-        ProblemKind::Other
+    let kind = match (error["code"].as_i64(), data["http_status"].as_u64()) {
+        (Some(-32000), _) | (_, Some(401 | 403)) => ProblemKind::SignInNeeded,
+        (Some(-32003), _) | (_, Some(402 | 429)) => ProblemKind::UsageLimit,
+        (_, Some(500..=599)) => ProblemKind::Overloaded,
+        _ => match text(data, "errorKind") {
+            "authentication_failed" => ProblemKind::SignInNeeded,
+            "rate_limit" | "billing_error" => ProblemKind::UsageLimit,
+            "overloaded" | "server_error" => ProblemKind::Overloaded,
+            _ => ProblemKind::Other,
+        },
     };
+    // It can repeat a part of the key.
+    let message = limits::clean(&message);
+    Problem { kind, message }
+}
+
+/// What went wrong, from words such as "Error 429, Message: You exceeded your current
+/// quota". Google says 400 for a key that is not valid.
+fn said_problem(text: &str) -> Problem {
+    let code = text.split_once("Error ").map(|(_, after)| {
+        let end = after.find(|c: char| !c.is_ascii_digit());
+        &after[..end.unwrap_or(after.len())]
+    });
+    let kind = match code {
+        Some("401" | "403") => ProblemKind::SignInNeeded,
+        Some("400") if text.contains("API_KEY_INVALID") => ProblemKind::SignInNeeded,
+        Some("402" | "429") => ProblemKind::UsageLimit,
+        Some(code) if code.len() == 3 && code.starts_with('5') => ProblemKind::Overloaded,
+        _ => ProblemKind::Other,
+    };
+    let message = limits::clean(text.trim());
     Problem { kind, message }
 }
 
 /// What agents call the command in a tool's input, and what they put beside it.
-const COMMAND: &[&str] = &[
-    "command",
-    "cmd",
-    "CommandLine",
-    "commandLine",
-    "command_line",
-];
+/// See [`plain_name`].
+const COMMAND: &[&str] = &["command", "cmd", "commandline", "script"];
 const WORDS: &[&str] = &["args", "argv", "arguments"];
 const HOST: &[&str] = &["url", "uri", "host"];
 /// The first one counts, and is within the second when it is not a whole path.
 /// OpenCode gives its own folder as `cwd`, and the command's as `workdir`.
-const FOLDER: &[&str] = &["workdir", "cwd", "Cwd"];
+const FOLDER: &[&str] = &["workdir", "cwd"];
 /// The agent's own words about what it does.
 const REASON: &str = "description";
 
 /// Where a tool works, when its input says so.
 fn folder_in(input: &Json, session: &str) -> Option<String> {
-    let mut named = FOLDER.iter().filter_map(|name| input[*name].as_str());
+    let mut named = folders(input).filter_map(Json::as_str);
     let first = named.find(|folder| !folder.is_empty())?;
-    if is_whole(first) {
-        return Some(first.into());
-    }
     let within = named.find(|folder| is_whole(folder)).unwrap_or(session);
-    let between = if within.contains('\\') { '\\' } else { '/' };
-    Some(format!("{within}{between}{first}"))
+    Some(whole(first, within))
+}
+
+fn folders(input: &Json) -> impl Iterator<Item = &Json> {
+    let all = FOLDER.iter();
+    all.flat_map(|name| under(input, std::slice::from_ref(name)))
+}
+
+/// Whether a folder is given in a way that nobody can read.
+fn has_odd_folder(input: &Json) -> bool {
+    folders(input).any(|folder| !folder.is_string() && !folder.is_null())
 }
 
 fn has(value: &Json) -> bool {
@@ -165,12 +251,24 @@ fn has(value: &Json) -> bool {
     }
 }
 
+/// One and the same name is `CommandLine`, `command_line` or `commandLine`.
+fn plain_name(name: &str) -> String {
+    name.replace(['_', '-'], "").to_lowercase()
+}
+
+/// What stands under any of these names, however they are written.
+fn under<'a>(fields: &'a Json, names: &'a [&str]) -> impl Iterator<Item = &'a Json> {
+    let all = fields.as_object().into_iter().flatten();
+    all.filter(|(name, _)| names.contains(&&*plain_name(name)))
+        .map(|(_, value)| value)
+}
+
 /// The command in a tool's input. When it is spread over several fields, it is
 /// the whole input, so that no part of it goes unseen.
 fn command_in(input: &Json) -> Option<String> {
-    let mut named = COMMAND.iter().map(|n| &input[*n]).filter(|v| has(v));
+    let mut named = under(input, COMMAND).filter(|v| has(v));
     let command = named.next()?;
-    if named.next().is_some() || WORDS.iter().any(|n| has(&input[*n])) {
+    if named.next().is_some() || under(input, WORDS).any(has) {
         return Some(input.to_string());
     }
     let plain = |word: &Json| {
@@ -192,20 +290,22 @@ fn command_in(input: &Json) -> Option<String> {
 /// the agent says about it.
 fn says_what(input: &Json) -> bool {
     match input {
-        Json::Object(fields) => fields
-            .iter()
-            .any(|(name, value)| has(value) && name != REASON && !FOLDER.contains(&&**name)),
+        Json::Object(fields) => fields.iter().any(|(name, value)| {
+            has(value) && name != REASON && !FOLDER.contains(&&*plain_name(name))
+        }),
         other => has(other),
     }
 }
 
-/// Only a command that ran has an exit code. ACP has no field for it, so this
-/// knows the names that agents use.
-fn has_exit_code(output: &Json) -> bool {
+/// Only a command that ran has an exit code, or an output of its own. ACP has no
+/// field for them, so this knows the names that agents use. A code of null is one
+/// that a signal ended.
+fn has_run(output: &Json) -> bool {
     [output, &output["metadata"]].iter().any(|place| {
-        ["exit", "exit_code", "exitCode"]
-            .iter()
-            .any(|name| place[*name].is_number())
+        under(place, &["exit", "exitcode", "exitstatus"])
+            .next()
+            .is_some()
+            || under(place, &["stdout", "stderr"]).any(has)
     })
 }
 
@@ -231,93 +331,30 @@ impl Edit {
     }
 
     /// Whether this is no more than the change that was asked for. Some name only
-    /// the piece that changed, once it is done.
+    /// the piece that changed when they ask, or once it is done.
     fn is_part_of(&self, asked: &Self) -> bool {
         let plain = |text: &str| text.replace('\r', "");
         let (old, new) = (plain(&self.old), plain(&self.new));
         let (from, to) = (plain(&asked.old), plain(&asked.new));
         if to == new {
-            return old == from || old.is_empty();
+            // Some leave out the old text when they ask, or once it is done.
+            return old == from || old.is_empty() || from.is_empty();
         }
-        !old.is_empty() && (from.replacen(&old, &new, 1) == to || from.replace(&old, &new) == to)
+        let turns = |piece: &str, into: &str, before: &str, after: &str| {
+            !piece.is_empty()
+                && (before.replacen(piece, into, 1) == after
+                    || before.replace(piece, into) == after)
+        };
+        turns(&old, &new, &from, &to) || turns(&from, &to, &old, &new)
     }
 
-    /// Agents send the whole file, so this keeps what changes and three lines
-    /// around it. Without that, no file of some size could be shown.
     fn shown(&self) -> FileChange {
-        const AROUND: usize = 3;
-        let old: Vec<_> = self.old.split_inclusive('\n').collect();
-        let new: Vec<_> = self.new.split_inclusive('\n').collect();
-        let same = |pairs: &mut dyn Iterator<Item = (&&str, &&str)>| {
-            pairs.take_while(|(a, b)| a == b).count()
-        };
-        let before = same(&mut old.iter().zip(&new));
-        let after = same(&mut old[before..].iter().rev().zip(new[before..].iter().rev()));
-        let from = before.saturating_sub(AROUND);
-        let until = |lines: &[&str]| (lines.len() - after + AROUND).min(lines.len());
-        let mut diff = String::new();
-        if from > 0 || after > AROUND {
-            let place = |lines: &[&str]| format!("{},{}", from + 1, until(lines) - from);
-            diff = format!("@@ -{} +{} @@\n", place(&old), place(&new));
-        }
-        for (sign, lines) in [
-            (' ', &old[from..before]),
-            ('-', &old[before..old.len() - after]),
-            ('+', &new[before..new.len() - after]),
-            (' ', &old[old.len() - after..until(&old)]),
-        ] {
-            for line in lines {
-                diff.push(sign);
-                diff.push_str(line.strip_suffix('\n').unwrap_or(line));
-                diff.push('\n');
-            }
-        }
         FileChange {
             path: self.path.clone(),
-            diff: Some(diff),
+            diff: diff(&self.old, &self.new),
             left_out_bytes: None,
         }
     }
-}
-
-/// Whether a path does not depend on the folder it is seen from.
-fn is_whole(path: &str) -> bool {
-    path.starts_with(['/', '\\']) || path.get(1..2) == Some(":")
-}
-
-/// The parts of a path, from the top. Agents give one and the same file with the
-/// session's folder and without. Nothing when there is no path.
-fn place(path: &str, folder: &str) -> Option<Vec<String>> {
-    if path.is_empty() {
-        return None;
-    }
-    let from = if is_whole(path) { "" } else { folder };
-    let mut parts: Vec<String> = vec![];
-    for part in format!("{from}/{path}").replace('\\', "/").split('/') {
-        match part {
-            "." | "" | "?" => {}
-            ".." => {
-                parts.pop();
-            }
-            part => parts.push(part.into()),
-        }
-    }
-    // Windows does not tell small letters from capitals. macOS keeps these three
-    // elsewhere, and agents name them both ways.
-    if parts.first().is_some_and(|p| p.ends_with(':')) {
-        parts.iter_mut().for_each(|p| *p = p.to_lowercase());
-    }
-    if let [first, second, ..] = &*parts
-        && first == "private"
-        && ["var", "tmp", "etc"].contains(&&**second)
-    {
-        parts.remove(0);
-    }
-    Some(parts)
-}
-
-fn same_path(one: &str, other: &str, folder: &str) -> bool {
-    place(one, folder) == place(other, folder)
 }
 
 impl Known {
@@ -333,12 +370,15 @@ impl Known {
             edits: vec![],
             places: vec![],
             output: String::new(),
+            wider: vec![],
             asked: None,
         }
     }
 
     /// Works out what the tool is, from everything that is known of it.
-    fn judge(&mut self, kind: Option<&str>, free: bool) {
+    /// `named` says whether it is one that need not ask, or must, when its name tells.
+    fn judge(&mut self, kind: Option<&str>, named: Option<bool>) {
+        let free = named == Some(true);
         // Whatever the agent calls it, this is what it does.
         let acts = if command_in(&self.input).is_some() {
             Some(ToolKind::Command)
@@ -350,6 +390,7 @@ impl Known {
         let (kind, must_ask) = match (acts, kind) {
             (Some(kind), _) => (kind, true),
             (None, _) if self.certain => return,
+            (None, _) if named == Some(false) => (ToolKind::Other, true),
             (None, Some("execute")) => (ToolKind::Command, true),
             (None, Some("edit" | "delete" | "move")) => (ToolKind::Edit, true),
             (None, Some("fetch")) => (ToolKind::Search, true),
@@ -363,7 +404,7 @@ impl Known {
         };
         self.kind = kind;
         self.must_ask = must_ask;
-        self.certain = must_ask && kind != ToolKind::Other;
+        self.certain = must_ask && (kind != ToolKind::Other || named == Some(false));
     }
 
     /// Takes the change from the tool's input when nothing else tells it. OpenCode
@@ -390,6 +431,26 @@ impl Known {
         }
     }
 
+    /// Finds what a file holds when the agent only says what it will hold, and where
+    /// links lead, so that the user sees what they would lose.
+    fn find_replaced(&mut self, files: &dyn Files, folder: &str) {
+        self.wider.clear();
+        if self.kind != ToolKind::Edit {
+            return;
+        }
+        for edit in self.edits.iter_mut().filter(|e| e.old.is_empty()) {
+            match files.now(&whole(&edit.path, folder)) {
+                Now::Missing => {}
+                Now::Text(old) => edit.old = old,
+                Now::Other => self.wider.push(cannot_show(&edit.path)),
+            }
+        }
+        let paths = self.edits.iter().map(|edit| &*edit.path);
+        let paths = paths.chain(self.places.iter().map(|place| &**place));
+        let paths: BTreeSet<&str> = paths.filter(|path| !path.is_empty()).collect();
+        self.wider.extend(links(files, folder, paths.into_iter()));
+    }
+
     /// Compares a new message with what the user was asked.
     fn next(&self, update: &Json, folder: &str) -> Next {
         let Some(asked) = &self.asked else {
@@ -404,6 +465,9 @@ impl Known {
         {
             return Next::Other;
         }
+        if has_odd_folder(&update["rawInput"]) {
+            return Next::Other;
+        }
         let nothing = serde_json::Map::new();
         let mut next = Next::Same;
         match (&asked.input, &update["rawInput"]) {
@@ -413,7 +477,7 @@ impl Known {
                 for (name, value) in now {
                     match before.get(name).filter(|b| !b.is_null()) {
                         // See `Acp::moved`.
-                        _ if name == REASON || FOLDER.contains(&&**name) => {}
+                        _ if name == REASON || FOLDER.contains(&&*plain_name(name)) => {}
                         Some(before) if before == value => {}
                         Some(_) => return Next::Other,
                         None if !has(value) => {}
@@ -579,17 +643,24 @@ fn model_in(options: &Json) -> Option<&Json> {
 }
 
 impl Acp {
-    pub fn new(provider: &'static str, harmless: &'static [&'static str], open: Open) -> Self {
+    pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
         Self {
-            provider,
-            harmless,
+            files,
+            habits,
             rpc: Rpc::new(true),
-            turn: Turn::new(provider),
+            turn: Turn::new(habits.provider),
             open,
             session: None,
+            account: None,
+            can_resume: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
             past: BTreeSet::new(),
+            failed: None,
+            left_running: BTreeMap::new(),
+            woken: None,
+            woken_tools: BTreeMap::new(),
+            shortened: None,
         }
     }
 
@@ -616,6 +687,7 @@ impl Acp {
         };
         match to {
             Pending::Initialize => self.initialized(&result),
+            Pending::SignIn => self.open_session(),
             Pending::Open => {
                 if self.session.is_none() {
                     self.session = owned(&result["sessionId"]);
@@ -652,20 +724,47 @@ impl Acp {
         }
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
+        self.can_resume = can_resume;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
-            provider: self.provider.into(),
+            provider: self.habits.provider.into(),
             program: owned(&agent["name"]).unwrap_or_else(|| "ACP agent".into()),
-            version: owned(&agent["version"]),
+            // Grok Build has only the second one.
+            version: owned(&agent["version"]).or_else(|| owned(&result["_meta"]["agentVersion"])),
             can_resume,
         }));
-        self.turn.event(Body::AccountChanged(AccountChanged {
-            provider: self.provider.into(),
-            status: AccountStatus::NotReported,
-        }));
+        if self.account.is_none() {
+            self.account_is(AccountStatus::NotReported);
+        }
+        let Some((account, key)) = self.habits.signs_in else {
+            return self.open_session();
+        };
+        if self.open.access == Access::Key {
+            // Grok Build does not list a key that it could not check.
+            return self.request("authenticate", json!({ "methodId": key }), Pending::SignIn);
+        }
+        // It lists a stored sign-in only when there is one. When it is told to use one
+        // all the same, it can open a window to sign in.
+        let mut ways = result["authMethods"].as_array().into_iter().flatten();
+        if !ways.any(|way| way["id"] == account) {
+            self.account_is(AccountStatus::SignedOut);
+            let message = "Nobody is signed in to the agent in openform.";
+            return self.unusable(ProblemKind::SignInNeeded, message);
+        }
+        self.request(
+            "authenticate",
+            json!({ "methodId": account }),
+            Pending::SignIn,
+        );
+    }
+
+    fn open_session(&mut self) {
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": [] });
+        if let Some(session) = self.habits.session {
+            params["_meta"] = session();
+        }
         match self.open.resume.clone() {
             None => self.request("session/new", params, Pending::Open),
-            Some(_) if !can_resume => self.unusable(
+            Some(_) if !self.can_resume => self.unusable(
                 ProblemKind::Other,
                 "This agent cannot go on with an earlier session. Start a new one.",
             ),
@@ -702,6 +801,7 @@ impl Acp {
     fn finished(&mut self, result: &Json) {
         let failed = |kind, message: String| Some(Problem { kind, message });
         let (outcome, problem) = match text(result, "stopReason") {
+            "end_turn" if self.failed.is_some() => (TurnOutcome::Failed, self.failed.take()),
             "end_turn" => (TurnOutcome::Completed, None),
             "cancelled" => (TurnOutcome::Stopped, None),
             "refusal" => (TurnOutcome::ModelRefused, None),
@@ -727,17 +827,40 @@ impl Acp {
         }
         self.tools.clear();
         self.past.append(&mut self.messages);
+        self.failed = None;
     }
 
     fn notice(&mut self, method: &str, params: &Json) {
+        if method == ACCOUNT {
+            return self.account(params);
+        }
         if method != "session/update" {
+            if self.habits.wakes && self.is_mine(params) {
+                self.left(method, params);
+            }
+            let own = self.habits.own_notices;
+            if own.is_some_and(|own| method.starts_with(own)) {
+                return;
+            }
             return self.turn.unknown(method, params.clone());
         }
-        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+        if !self.is_mine(params) {
+            let works = matches!(
+                text(&params["update"], "sessionUpdate"),
+                "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update"
+            );
+            if works && self.is_another(params) {
+                return self.turn.unasked_turn();
+            }
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let update = &params["update"];
+        if self.is_woken(params) {
+            return self.woken_works(update);
+        }
         match text(update, "sessionUpdate") {
+            "compaction_update" => self.shortened(update),
+            "compaction_summary_chunk" => {}
             "agent_message_chunk" => self.piece(PreviewOf::Reply, update),
             "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
             "tool_call" => self.tool(update, true),
@@ -749,30 +872,204 @@ impl Acp {
         }
     }
 
+    fn is_mine(&self, params: &Json) -> bool {
+        self.session.is_some() && params["sessionId"].as_str() == self.session.as_deref()
+    }
+
+    /// Follows the commands that the program leaves running. When one ends, it begins a
+    /// turn to report that. The user would pay for it without having asked, so it is
+    /// stopped, and the session goes on.
+    fn left(&mut self, method: &str, params: &Json) {
+        let update = &params["update"];
+        match method {
+            "_x.ai/task_backgrounded" => {
+                let left = Left {
+                    call: name(&update["tool_call_id"]).unwrap_or_default(),
+                    command: text(update, "command").into(),
+                };
+                self.turn.goes_on(&left.call);
+                self.left_running
+                    .insert(text(update, "task_id").into(), left);
+            }
+            // The other ones it tells the AI in the turn that runs.
+            "_x.ai/task_completed" if update["will_wake"] != true => {
+                let task = &update["task_snapshot"]["task_id"];
+                let left = self.left_running.remove(task.as_str().unwrap_or_default());
+                if let Some(left) = left {
+                    self.turn.is_over(&left.call);
+                }
+            }
+            "_x.ai/queue/changed" => {
+                let turn = text(params, "runningPromptId");
+                let Some(left) = turn
+                    .strip_prefix("task-completed-")
+                    .and_then(|task| self.left_running.remove(task))
+                else {
+                    return;
+                };
+                self.turn.is_over(&left.call);
+                self.woken_tools.clear();
+                self.woken = Some(turn.into());
+                // A prompt of the user's waits behind it, and a cancel could end that.
+                if self.turn.is_running() {
+                    return;
+                }
+                let cancel = json!({ "sessionId": self.session });
+                let cancel = self.rpc.notice("session/cancel", Some(cancel));
+                self.turn.push(Output::Send(cancel));
+                self.turn.unwanted(true);
+                let message = format!(
+                    "A command that the agent had left running has ended: {}\nThe agent began to work on that by itself, and openform stopped it, because it uses your plan or your key. Send a prompt to go on.",
+                    left.command
+                );
+                self.turn.tell(ProblemKind::Other, &message);
+            }
+            "_x.ai/session_notification"
+                if update["sessionUpdate"] == "turn_completed"
+                    && update["prompt_id"].as_str() == self.woken.as_deref() =>
+            {
+                self.turn.unwanted(false);
+                // The user's next turn may use the same names.
+                self.woken_tools.clear();
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether this belongs to a turn that a command began, and not to the user's.
+    fn is_woken(&self, params: &Json) -> bool {
+        let turn = params["_meta"]["promptId"].as_str();
+        let call = name(&params["update"]["toolCallId"]);
+        self.woken.is_some()
+            && (turn == self.woken.as_deref()
+                || turn.is_none() && call.is_some_and(|call| self.woken_tools.contains_key(&call)))
+    }
+
+    /// What it says is passed over, and so are looks at files. Anything else has to ask,
+    /// and gets no yes.
+    fn woken_works(&mut self, update: &Json) {
+        let Some(call) = name(&update["toolCallId"]) else {
+            return self
+                .turn
+                .ignore("session/update text", IgnoredReason::OtherTurn);
+        };
+        let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
+        let free = real.map(|name| self.habits.harmless.contains(&name));
+        let known = self.woken_tools.entry(call).or_insert(false);
+        *known = free.unwrap_or(*known);
+        if !*known && matches!(text(update, "status"), "in_progress" | "completed") {
+            return self.turn.unasked_turn();
+        }
+        self.turn.ignore("tool call", IgnoredReason::OtherTurn);
+    }
+
+    /// Whether this is about a command that was left running, and not a new tool.
+    fn is_left(&self, call: &str) -> bool {
+        !self.turn.has_open(call) && self.left_running.values().any(|left| left.call == call)
+    }
+
+    fn shortened(&mut self, update: &Json) {
+        let this = owned(&update["compactionId"]);
+        if text(update, "status") != "completed" || this.is_some() && this == self.shortened {
+            return;
+        }
+        self.shortened = this;
+        let message = "The agent shortened the earlier conversation to make room. It may have lost details, so repeat what matters.";
+        self.turn.tell(ProblemKind::Other, message);
+    }
+
+    /// ACP's proposal for telling whose account is in use. What the account is
+    /// called may be somebody's address, so it is not kept.
+    fn account(&mut self, params: &Json) {
+        let accounts = params["accounts"].as_array().into_iter().flatten();
+        let key = accounts
+            .filter(|a| a["active"] == true)
+            .any(|a| !["", "account"].contains(&text(&a["_meta"]["claudeCode"], "kind")));
+        let status = match text(params, "state") {
+            "authenticated" if key => AccountStatus::NotNeeded,
+            "authenticated" => AccountStatus::SignedIn,
+            "unauthenticated" => AccountStatus::SignedOut,
+            _ => AccountStatus::NotReported,
+        };
+        self.account_is(status);
+        // Claude Code takes whatever it finds, and a key before a plan.
+        let other = match (self.open.access, status) {
+            (Access::Key, AccountStatus::SignedIn) => {
+                "You chose to use a key, and Claude Code would use the plan of your account. openform has ended it. Check your key, or choose your plan."
+            }
+            (Access::Account, AccountStatus::NotNeeded) => {
+                "You chose your plan, and Claude Code would use a key that it found. openform has ended it. Sign in to your plan in Claude Code, or choose the key."
+            }
+            _ => return,
+        };
+        self.unusable(ProblemKind::SignInNeeded, other);
+    }
+
+    fn account_is(&mut self, status: AccountStatus) {
+        if self.account.replace(status) != Some(status) {
+            self.turn.event(Body::AccountChanged(AccountChanged {
+                provider: self.habits.provider.into(),
+                status,
+            }));
+        }
+    }
+
     fn piece(&mut self, of: PreviewOf, update: &Json) {
         let message = &*limits::name(text(update, "messageId"));
-        if !self.turn.is_running() || self.past.contains(message) {
+        if self.past.contains(message) {
             return self
                 .turn
                 .ignore("session/update text", IgnoredReason::OtherTurn);
         }
+        if !self.turn.is_running() {
+            return self.turn.outside();
+        }
         if !message.is_empty() {
             self.messages.insert(message.into());
+        }
+        self.went_on();
+        let said = text(&update["content"], "text");
+        let error = self.habits.error_in_reply;
+        if of == PreviewOf::Reply && error.is_some_and(|e| said.trim_start().starts_with(e)) {
+            self.failed = Some(said_problem(said));
+            return;
         }
         // Pictures and links have no place in a reply yet.
         self.turn
             .text(of, message, text(&update["content"], "text"));
     }
 
+    /// After an error it tried again by itself.
+    fn went_on(&mut self) {
+        if let Some(Problem { kind, message }) = self.failed.take() {
+            self.turn.problem(kind, &message, false);
+        }
+    }
+
     /// The first sight of a tool starts it, whichever message that is. Gives false
     /// when it has no place in this turn, or ended it.
     fn see(&mut self, name: &str, call: &str, update: &Json, new: bool) -> bool {
-        if self.turn.is_late(name, call, new) {
+        if !new && self.is_left(call) {
+            self.turn.ignore(name, IgnoredReason::AlreadyFinished);
             if matches!(text(update, "status"), "in_progress" | "completed") {
                 self.turn.still_moves();
             }
             return false;
         }
+        if self.turn.is_new_outside(call) {
+            self.turn.outside();
+            return false;
+        }
+        if self.turn.is_late(name, call, new) {
+            if matches!(text(update, "status"), "in_progress" | "completed") {
+                self.turn.still_moves();
+            }
+            if matches!(text(update, "status"), "completed" | "failed") {
+                self.turn.is_over(call);
+            }
+            return false;
+        }
+        self.went_on();
         let first = !self.tools.contains_key(call);
         let known = self.tools.entry(call.into()).or_insert_with(Known::new);
         let next = known.next(update, &self.open.folder);
@@ -792,14 +1089,24 @@ impl Acp {
         if !places.is_empty() {
             known.places = places;
         }
-        // What it calls itself at its end is a result, not a name.
         let title = update["title"].as_str();
+        let title = match self.habits.title_ends_at {
+            Some(end) => title.map(|t| t.split(end).next().unwrap_or(t)),
+            None => title,
+        };
         let ended = matches!(text(update, "status"), "completed" | "failed");
-        let free = title.is_some_and(|t| !ended && self.harmless.contains(&t));
+        let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
+        // A title at the end is a result, not a name.
+        let is_name = !ended || self.habits.tool_name != TITLE;
+        let named = real.filter(|_| is_name).and_then(|name| {
+            let is_in = |all: &[&str]| all.contains(&name);
+            let free = is_in(self.habits.harmless);
+            (free || is_in(self.habits.must_ask)).then_some(free)
+        });
         if let Some(called) = owned(&update["kind"]) {
             known.called = Some(called);
         }
-        known.judge(update["kind"].as_str(), free);
+        known.judge(update["kind"].as_str(), named);
         // The real command counts for more than what the agent calls it.
         let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
         if let Some(title) = title {
@@ -894,7 +1201,7 @@ impl Acp {
                 let why = Some(said).filter(|s| !s.is_empty());
                 // Its words alone prove nothing: a refusal by the program's own
                 // rules, or a wrong input, looks just the same.
-                let ran = has_exit_code(&update["rawOutput"]);
+                let ran = has_run(&update["rawOutput"]);
                 self.turn.tool_ended(call, Said::Failed { ran }, None, why);
             }
             _ => {}
@@ -913,6 +1220,13 @@ impl Acp {
         }
     }
 
+    /// Whether this is about a session beside the one that is open. openform opens no
+    /// other, so it is that of a helper which the program started.
+    fn is_another(&self, params: &Json) -> bool {
+        let session = params["sessionId"].as_str();
+        self.session.is_some() && session.is_some_and(|it| self.session.as_deref() != Some(it))
+    }
+
     fn asked(&mut self, id: &Json, method: &str, params: &Json) {
         if method != ASKS {
             let reply = self.rpc.not_supported(id, method);
@@ -922,12 +1236,20 @@ impl Acp {
         let outcome =
             |rpc: &Rpc<Pending>, outcome: Json| rpc.answer(id, json!({ "outcome": outcome }));
         let no = outcome(&self.rpc, json!({ "outcome": "cancelled" }));
-        if self.session.is_none() || params["sessionId"].as_str() != self.session.as_deref() {
+        if !self.is_mine(params) {
             self.turn.push(Output::Send(no));
+            if self.is_another(params) {
+                return self.turn.unasked_turn();
+            }
             // One that names no session at all cannot be read either.
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let asked = &params["toolCall"];
+        let of_woken =
+            name(&asked["toolCallId"]).is_some_and(|c| self.woken_tools.contains_key(&c));
+        if of_woken || self.turn.is_unwanted() {
+            return self.turn.push(Output::Send(no));
+        }
         let Some(call) = &name(&asked["toolCallId"]) else {
             return self.turn.refuse(None, no, "openform cannot read");
         };
@@ -942,6 +1264,7 @@ impl Acp {
             return;
         };
         known.find_change();
+        known.find_replaced(&*self.files, &self.open.folder);
         known.asked = Some(Asked {
             input: known.input.clone(),
             edits: known.edits.clone(),
@@ -964,6 +1287,9 @@ impl Acp {
             (Decision::AllowOnce, "allow_once"),
             (Decision::AllowForSession, "allow_always"),
         ] {
+            if decision == Decision::AllowForSession && !self.habits.always_is_for_session {
+                continue;
+            }
             answers.extend(option(kind).map(|reply| (decision, reply)));
         }
         // A person can always say no. "reject_always" is never used for that: one
@@ -981,6 +1307,7 @@ impl Acp {
     }
 }
 
+const ACCOUNT: &str = "auth/status_update";
 const ASKS: &str = "session/request_permission";
 
 /// The answers that the agent takes. Two with one name cannot be told apart, and
@@ -1018,7 +1345,10 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
         .filter_map(|name| owned(&known.input[*name]))
         .collect();
     let says_what = says_what(&known.input);
-    if !says_what && files.is_empty() || files.iter().any(|f| f.path.is_empty()) {
+    if has_odd_folder(&known.input)
+        || !says_what && files.is_empty()
+        || files.iter().any(|f| f.path.is_empty())
+    {
         return None;
     }
     // OpenCode asks for these first, and then once more for the command itself.
@@ -1026,6 +1356,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     let outside = outside.into_iter().flatten().filter_map(Json::as_str);
     let outside: Vec<_> = outside
         .map(|folder| format!("Use a folder outside the project: {folder}"))
+        .chain(known.wider.iter().cloned())
         .collect();
     // A name that the agent made up must not stand for a command.
     let title = if known.kind == ToolKind::Command && command.is_none() && says_what {
@@ -1035,7 +1366,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     };
     let mut raw = json!({ "request": asked, "input": known.input });
     let mut left_out = None;
-    if limits::is_long(&raw) {
+    if limits::is_long(&raw) || limits::has_secrets(&raw) {
         let before = raw.to_string().len();
         without_changes(&mut raw, &known.edits);
         left_out = Some(before.saturating_sub(raw.to_string().len()) as u64);
@@ -1059,7 +1390,9 @@ impl Adapter for Acp {
         // and asks first.
         let params = json!({
             "protocolVersion": VERSION,
-            "clientCapabilities": {},
+            // So Claude's adapter does not call it a tool when it shortens the
+            // conversation.
+            "clientCapabilities": { "session": { "compaction": {} } },
             "clientInfo": { "name": "openform", "version": env!("CARGO_PKG_VERSION") },
         });
         self.request("initialize", params, Pending::Initialize);

@@ -7,7 +7,7 @@ import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToPlan } from "./NextStep";
+import { DockContext, ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { taskStateText } from "./words";
@@ -116,6 +116,7 @@ function BriefPanel() {
           onChange={(e) => session.type(e.target.value)}
           onBlur={() => void session.save()}
         />
+        <Requirements />
       </div>
     </Panel>
   );
@@ -196,12 +197,18 @@ function AddRequirement() {
   );
 }
 
-function RequirementsPanel() {
+function Requirements() {
   const { opened, state } = useProject();
   const { requirements } = opened.project;
   const readOnly = opened.access.mode === "read_only";
   return (
-    <Panel id="requirements" title="Requirements">
+    <section
+      id="panel-requirements"
+      tabIndex={-1}
+      aria-label="Requirements"
+      className="max-h-2/5 shrink-0 overflow-auto border-t pt-3"
+    >
+      <h2 className="font-medium">Requirements</h2>
       {requirements.length === 0 ? (
         <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
       ) : (
@@ -215,7 +222,7 @@ function RequirementsPanel() {
         </ul>
       )}
       {(!readOnly || state.requirement.text !== "") && <AddRequirement />}
-    </Panel>
+    </section>
   );
 }
 
@@ -231,18 +238,25 @@ const tone: Record<TaskState, Tone> = {
   cancelled: "idle",
 };
 
-function TasksPanel() {
+function Tasks({ team }: { team: boolean }) {
   const { opened } = useProject();
   const { tasks } = opened.project;
   return (
-    <Panel id="tasks" title="Tasks">
+    <section
+      id="panel-tasks"
+      tabIndex={-1}
+      aria-label="Tasks"
+      className={team ? "max-h-48 shrink-0 overflow-auto border-b pb-2" : undefined}
+    >
+      <h2 className="font-medium">Tasks</h2>
       {tasks.length === 0 ? (
         <>
           <Empty>
-            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet. Until then, say
-            what the product must be.
+            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.
+            {team ? "" : " Until then, say what the product must be."}
           </Empty>
-          <ToPlan />
+          {/* Beside the agents, their view already offers the way. */}
+          {!team && <ToBrief />}
         </>
       ) : (
         <ul className="divide-y">
@@ -257,7 +271,7 @@ function TasksPanel() {
           ))}
         </ul>
       )}
-    </Panel>
+    </section>
   );
 }
 
@@ -277,11 +291,20 @@ function MaterialsPanel() {
 // The map brings a graph library, so it loads when the panel is first shown.
 const AgentsView = lazy(async () => ({ default: (await import("./AgentsPanel")).AgentsView }));
 
-function AgentsPanel() {
+function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
-    <Panel id="agents" title="Agents">
-      <Suspense fallback={<Empty>Loading the agents…</Empty>}>{feed && <AgentsView feed={feed} />}</Suspense>
+    <Panel id="agents" title="Team">
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <Tasks team={feed !== undefined} />
+        {feed && (
+          <div className="min-h-[28rem] flex-1">
+            <Suspense fallback={<Empty>Loading the agents…</Empty>}>
+              <AgentsView feed={feed} />
+            </Suspense>
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }
@@ -291,34 +314,28 @@ function AgentsPanel() {
 const View3d = lazy(async () => ({ default: (await import("./twin/View3d")).View3d }));
 const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }));
 
-function View3dPanel() {
+function ModelPanel() {
   return (
-    <Panel id="view3d" title="3D">
-      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
-        <View3d />
-      </Suspense>
+    <Panel id="view3d" title="Model">
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <div className="min-h-[28rem] flex-1">
+          <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+            <View3d />
+          </Suspense>
+        </div>
+        {/* A run is watched on the model, so it stands under it. */}
+        <section
+          id="panel-run"
+          tabIndex={-1}
+          aria-label="Run"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3"
+        >
+          <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+            <Run />
+          </Suspense>
+        </section>
+      </div>
     </Panel>
-  );
-}
-
-function RunPanel() {
-  return (
-    <Panel id="run" title="Run">
-      <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-        <Run />
-      </Suspense>
-    </Panel>
-  );
-}
-
-const Talk = lazy(() => import("./sessions/SessionPanel"));
-
-// It draws its own section, so that focus moved to it can go on to Deny.
-function SessionPanelView() {
-  return (
-    <Suspense fallback={<Empty>Loading the session…</Empty>}>
-      <Talk />
-    </Suspense>
   );
 }
 
@@ -342,12 +359,8 @@ const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
 
 export const PANELS = [
   { id: "brief", title: "Brief", view: when(BriefPanel) },
-  { id: "tasks", title: "Tasks", view: when(TasksPanel) },
   { id: "parts", title: "Parts", view: when(PartsPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
-  { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
-  { id: "agents", title: "Agents", view: when(AgentsPanel) },
-  { id: "view3d", title: "3D", view: when(View3dPanel) },
-  { id: "run", title: "Run", view: when(RunPanel) },
-  { id: "session", title: "Ask an agent", command: "Ask an agent", view: when(SessionPanelView) },
+  { id: "agents", title: "Team", view: when(TeamPanel) },
+  { id: "view3d", title: "Model", view: when(ModelPanel) },
 ] as const;

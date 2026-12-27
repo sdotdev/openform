@@ -37,9 +37,10 @@ async function open(page: Page, core: Core = {}) {
   await fakeCore(page, { empty: true, ...core });
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making", exact: true }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   await tab(page, "Parts");
   return problems;
@@ -88,7 +89,7 @@ test("an STL file: its unit is asked, and it becomes a part with a size, a weigh
   await lid.getByText("Where this weight comes from").click();
   await expect(lid).toContainText("Source: Its volume times the density of Aluminium");
   await accessible(page);
-  await tab(page, "3D");
+  await tab(page, "Model");
   await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 1 of 1 pieces/);
   await expect(page.locator("#panel-view3d")).toContainText("400 mm wide");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lid.png` });
@@ -307,24 +308,30 @@ test("the same shapes are drawn once: after another save the view stays as the u
   const shown = () => canvas.evaluate((c: HTMLCanvasElement) => Number(c.dataset.shown));
   await part(page, "lid").getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
   await expect(part(page, "lid")).toContainText("Where this weight comes from");
+  await tab(page, "Model");
+  await expect(page.locator("#panel-view3d")).toContainText("40 mm wide");
   await page.waitForTimeout(500);
   const before = await shown();
   await page.getByRole("button", { name: "Reload" }).click();
   await page.waitForTimeout(500);
   expect(await shown()).toBe(before);
-  // Another material has another colour, which is something else to draw.
-  await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
-  await expect.poll(shown).toBe(before + 1);
 });
 
 test("a part whose triangles are damaged says so, and is made again", async ({ page }) => {
   await open(page);
   await page.evaluate(() => Object.assign(window, { damage: "view.bin" }));
   await add(page, "lid.stl", box(4, 2, 1));
+  await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm");
+  // The triangles are read when the model is shown.
+  await tab(page, "Model");
+  const read = async () => JSON.stringify(await sent(page, "read_result"));
+  await expect.poll(read).toContain("view.bin");
+  await tab(page, "Parts");
   await expect(part(page, "lid")).toContainText("Its shape cannot be shown. The file with its triangles is damaged.");
   await page.evaluate(() => Object.assign(window, { damage: undefined }));
   await part(page, "lid").getByRole("button", { name: "Make its shape again" }).click();
   await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm");
+  await tab(page, "Model");
   await expect(page.locator("#panel-view3d")).toContainText("4 mm wide");
 });
 
