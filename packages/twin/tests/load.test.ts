@@ -167,14 +167,81 @@ describe("the load at which a servo stalls", () => {
     expect(stalls(rack)).toHaveLength(1);
   });
 
-  it("a servo without a dead band in its record says which figure it uses", () => {
-    const actuator = b.servoActuator();
-    if (actuator.control.control !== "pulse") throw new Error("Not a servo.");
-    const servo = { ...b.servo, actuator: { ...actuator, control: { ...actuator.control, dead_band: b.nobodyKnows } } };
-    const arm = armOf(0.5 * HOLDS, [0, 100, 0]);
-    const twin = runFor(withServo(arm, turning(drives("servo", 1, b.is(0.4, "1"))), [0, 1, 0], {}, servo), 3);
-    expect(stalls(twin)).toEqual([]);
-    expect(limits(twin)).toContain("rests within 0.1 degrees of its target. That is a figure of openform");
+  describe("at its target with the pulses of a real sketch, which are never quite the same", () => {
+    const resting = (deadBand: Quantity) => {
+      const actuator = b.servoActuator();
+      if (actuator.control.control !== "pulse") throw new Error("Not a servo.");
+      return { ...b.servo, actuator: { ...actuator, control: { ...actuator.control, dead_band: deadBand } } };
+    };
+    const rack = (load: number, efficiency: number, servo: Part, most = load) => {
+      const kg = (load * 150 * Math.PI) / 180 / G;
+      const arm = armOf(kg, [0, 0, 0]);
+      if (arm.mass.from !== "supplied") throw new Error("No mass.");
+      arm.mass = { ...arm.mass, mass: b.is(kg, "kg", kg, (kg * most) / load) };
+      const joint = lifting(drives("servo", 1, b.is(efficiency, "1")));
+      return withServo(arm, joint, [0, 0, -1], {}, servo);
+    };
+
+    it("the pulses differ by more than a millionth of a second, and by less than openform's own figures", () => {
+      const twin = b.twin(rack(0.1, 1, resting(b.nobodyKnows)));
+      const seen: number[] = [];
+      for (let n = 60; n < 200; n++) {
+        twin.runTo(n / 100);
+        const pulse = reading(twin, "servo", "servo").pulse_seconds;
+        if (pulse !== undefined) seen.push(pulse * 1e6);
+      }
+      const spread = Math.max(...seen) - Math.min(...seen);
+      expect(spread).toBeGreaterThan(1);
+      expect(spread).toBeLessThan(2);
+    });
+
+    it.each([
+      ["unknown", b.nobodyKnows],
+      ["0 µs", b.is(0, "s")],
+      ["1 µs", b.is(1e-6, "s")],
+      ["5 µs", b.is(5e-6, "s")],
+    ])("a dead band of %s lets a load down and rests, without a false stall", (_, deadBand) => {
+      const wrong: string[] = [];
+      const servo = resting(deadBand);
+      for (const load of [0.8, 0.95]) {
+        for (const efficiency of [0.4, 0.7, 0.9]) {
+          const arm = armOf(load * HOLDS, [0, 100, 0]);
+          const plans = {
+            rack: rack(load, efficiency, servo),
+            arm: withServo(arm, turning(drives("servo", 1, b.is(efficiency, "1"))), [0, 1, 0], {}, servo),
+          };
+          for (const [name, plan] of Object.entries(plans)) {
+            const twin = runFor(plan, 1.2);
+            const { position, effort, amps = 1 } = reading(twin, "servo", "servo");
+            const holds = load * efficiency * (name === "arm" ? Math.sin((position * Math.PI) / 180) : 1);
+            const what = `${name} ${load} ${efficiency}`;
+            if (stalls(twin).length > 0) wrong.push(`${what}: ${stalls(twin)[0]?.text}`);
+            if (Math.abs(position - 135) > 0.6) wrong.push(`${what} is at ${position}`);
+            if (Math.abs((effort?.needs ?? 0) - 150 * holds) > 1e-6) wrong.push(`${what} needs ${effort?.needs}`);
+            if (Math.abs(amps - 0.01 - 0.2 * holds) > 1e-6) wrong.push(`${what} takes ${amps} A`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it("a mass with a range may stall only if letting it down needs too much", () => {
+      const spread = (most: number) => runFor(rack(0.5, 0.6, resting(b.is(5e-6, "s")), most), 1.5);
+      // Lifting 0.8 through these gears would take 1.33 of its strength, but it only lets it down.
+      expect(stalls(spread(0.8))).toEqual([]);
+      expect(stalls(spread(1.8))[0]?.text).toContain("servo may stall");
+    });
+
+    it("says which figure it uses when the record gives none, or one that no board can keep to", () => {
+      const said = (deadBand: Quantity) => limits(runFor(rack(0.5, 1, resting(deadBand)), 0.1));
+      expect(said(b.nobodyKnows)).toContain(
+        "rests within 5 µs of its target, which is 0.48 degrees. That is a figure of openform",
+      );
+      expect(said(b.is(1e-6, "s"))).toContain(
+        "gives a dead band of 1 µs. In the twin it rests within 2 µs of its target, which is 0.19 degrees",
+      );
+      expect(said(b.is(2e-6, "s"))).not.toContain("dead band");
+    });
   });
 
   it("a plain motor that lets a load down is no trouble until the load is above its strength", () => {
@@ -213,6 +280,10 @@ describe("the load at which a servo stalls", () => {
         expect(effort(twin)).toMatchObject({ needs: expect.closeTo(1500 * efficiency, 6), stalled: true });
       }
     });
+    it("a load of exactly its strength stalls it, and 1% less does not", () => {
+      expect(effort(held(1, 1))?.stalled).toBe(true);
+      expect(stalls(held(0.99, 1))).toEqual([]);
+    });
     it("a load that only the gears hold is said to be so", () => {
       const twin = held(1.2, 0.8);
       expect(effort(twin)).toMatchObject({
@@ -225,6 +296,50 @@ describe("the load at which a servo stalls", () => {
       const light = held(0.99, 0.8);
       expect(effort(light)).toMatchObject({ needs: expect.closeTo(0.99 * 0.8 * 150, 6), sure: true, stalled: false });
       expect(stalls(light)).toEqual([]);
+    });
+  });
+
+  it("an arm that falls past its target never says that it can fall there", () => {
+    // It starts upright, and is far too heavy from 50 degrees on.
+    const twin = b.twin(withServo(armOf(1.3 * HOLDS, [0, 100, 0]), turning(drives("servo"))));
+    for (let n = 1; n <= 3000; n++) {
+      twin.runTo(n / 1000);
+      const { position, effort } = reading(twin, "servo", "servo");
+      if (Math.abs(position - 135) < 0.4) expect(effort?.runs_away).toBeUndefined();
+    }
+  });
+
+  describe("a load that only gears hold while it goes down", () => {
+    /** Friction and what it takes to start are shares of its strength. */
+    const lowered = (load: number, efficiency: number, friction: number, toStart: number) => {
+      const strength = (150 * Math.PI) / 180;
+      const joint = lifting(drives("servo", 1, b.is(efficiency, "1")));
+      if (joint.moves.motion !== "slides") throw new Error("It must slide.");
+      joint.moves.friction = b.is(friction * strength, "N");
+      joint.moves.to_start = b.is(toStart * strength, "N");
+      const twin = b.twin(withServo(armOf((load * strength) / G, [0, 0, 0]), joint, [0, 0, -1]));
+      const moving = [];
+      for (let n = 500; n < 1500; n++) {
+        twin.runTo(n / 1000);
+        const now = reading(twin, "servo", "servo");
+        if ((now.speed ?? 0) > 1 && Math.abs(now.position - 135) > 1) moving.push(now.effort);
+      }
+      expect(moving.length).toBeGreaterThan(20);
+      return { twin, moving };
+    };
+    it.each([
+      ["what it takes to start does not count while it moves", 1.3, 0.6, 0, 0.5],
+      ["a load of exactly its strength counts", 1, 0.6, 0, 0],
+      ["a load that it must push down against heavy friction counts", 3, 0.5, 0.9, 0.9],
+    ])("%s", (_, load, efficiency, friction, toStart) => {
+      const { twin, moving } = lowered(load, efficiency, friction, toStart);
+      expect(moving.every((effort) => effort?.gears_hold)).toBe(true);
+      expect(stalls(twin)[0]?.text).toContain("holds its load only because of the friction in its gears");
+    });
+    it("a load just below its strength does not", () => {
+      const { twin, moving } = lowered(0.99, 0.6, 0, 0);
+      expect(moving.some((effort) => effort?.gears_hold)).toBe(false);
+      expect(stalls(twin)).toEqual([]);
     });
   });
 

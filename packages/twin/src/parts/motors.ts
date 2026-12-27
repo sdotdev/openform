@@ -60,8 +60,17 @@ const FULL = 0.999;
 /** Below this share of its free speed, it hardly moves. */
 const CREEPS = 0.001;
 
-/** How far from its target a servo rests, in degrees or mm, when its record gives no dead band. This figure is openform's own. */
-const REST = 0.1;
+/** From here on, a load is as much as a motor gives. The difference is only what rounding does. */
+const ALL = 1 - 1e-9;
+
+/**
+ * How far from its target a servo rests, as a length of its pulse, when its
+ * record gives no dead band. An Uno's own pulses differ by up to 1.2 µs from one
+ * to the next, and a servo that followed those would keep correcting itself.
+ */
+const REST = 5e-6;
+/** A dead band below this counts as this, for the same reason. Both figures are openform's own. */
+const LEAST_REST = 2e-6;
 
 /** What a motor needs to go on this way, or to hold its load when it wants to go nowhere. In the unit of a load. */
 function needsFor(load: Load, way: number) {
@@ -131,14 +140,17 @@ export const servo: PartModel = {
     }
     const degreesOrMm = around.part.actuator?.moves === "slides" ? "mm" : "degrees";
     /** Within this of its target it does not start to move again. */
+    const restsWithin = deadBand === undefined ? REST : Math.max(LEAST_REST, deadBand);
     const band =
-      deadBand === undefined ||
-      shortest === undefined ||
-      longest === undefined ||
-      from === undefined ||
-      to === undefined
-        ? REST
-        : (deadBand * Math.abs(to - from)) / (longest - shortest);
+      shortest === undefined || longest === undefined || from === undefined || to === undefined
+        ? 0
+        : (restsWithin * Math.abs(to - from)) / (longest - shortest);
+    const restsAt = `rests within ${Number((restsWithin * 1e6).toPrecision(3))} µs of its target, which is ${Number(band.toPrecision(2))} ${degreesOrMm}`;
+    if (deadBand !== undefined && deadBand < LEAST_REST) {
+      around.unsure(
+        `The record of ${around.name} gives a dead band of ${Number((deadBand * 1e6).toPrecision(3))} µs. In the twin it ${restsAt}, because the pulses of a board differ a little from one to the next. That is a figure of openform, not of the maker.`,
+      );
+    }
     const missing = [
       [accepted[0], "the shortest pulse it accepts", "a shorter one is followed too"],
       [accepted[1], "the longest pulse it accepts", "a longer one is followed too"],
@@ -146,7 +158,7 @@ export const servo: PartModel = {
       [
         deadBand,
         "its dead band",
-        `it follows the smallest change and rests within ${REST} ${degreesOrMm} of its target. That is a figure of openform, not of the maker`,
+        `it follows the smallest change and ${restsAt}. That is a figure of openform, not of the maker`,
       ],
     ] as const;
     for (const [value, what, so] of missing) {
@@ -267,13 +279,16 @@ export const servo: PartModel = {
             speed = Math.min(most, Math.max(least, way * Math.min(Math.abs(wanted), inTime)));
             // Never backwards from a standstill, however heavy the load.
             if (before * way >= 0 && speed * way <= 0) speed = 0;
-            const { needs, most: needsMost, lowers } = needsFor(load, way);
+            // Around its target it holds, also in the step in which it goes a hair too far and comes back.
+            const doing = near ? 0 : way;
+            const { needs, most: needsMost, lowers } = needsFor(load, doing);
             const rubs = speed === 0 ? 0 : Math.sign(speed) * towards(speed, load.friction);
             const used = (all.inertia * (speed - before)) / seconds + load.hold + rubs;
-            const creeps = !near && speed * way <= CREEPS * free;
-            const runsAway = lowers && needs >= push * (1 - 1e-9);
-            const stalled = way === 0 ? needs > push : creeps && !lowers && needs >= FULL * push;
-            const gearsHold = (way === 0 || lowers) && !stalled && !runsAway && load.bare > push;
+            const creeps = speed * way <= CREEPS * free;
+            const runsAway = lowers && needs >= push * ALL;
+            const stalled = doing === 0 ? needs >= push * ALL : creeps && !lowers && needs >= FULL * push;
+            const bare = speed === 0 ? load.bare.still : load.bare.moving;
+            const gearsHold = load.hold * doing <= 0 && !stalled && !runsAway && bare >= push * ALL;
             share =
               stalled || runsAway
                 ? 1
@@ -502,14 +517,15 @@ export const motor: PartModel = {
               // A load that goes the same way turns it faster, until its own voltage holds it back. Its strength is the limit.
               const gives = lowers ? strength * own.perUnit : Math.max(0, Math.abs(push) - rubs);
               const moved = recent.reduce((sum_, r) => sum_ + r.moved, 0) + speed * seconds;
+              const bare = speed === 0 ? load.bare.still : load.bare.moving;
               effort = {
                 needs: needs / own.perUnit,
                 gives: gives / own.perUnit,
                 sure: load.sure,
                 stalled: !lowers && needs >= FULL * gives && (moved * way) / lately.seconds <= CREEPS * first.speed,
                 ...(needsMost !== undefined && { needs_most: needsMost / own.perUnit }),
-                ...(lowers && needs >= gives * (1 - 1e-9) && { runs_away: true as const }),
-                ...(lowers && needs < gives && load.bare > gives && { gears_hold: true as const, sure: false }),
+                ...(lowers && needs >= gives * ALL && { runs_away: true as const }),
+                ...(lowers && needs < gives * ALL && bare >= gives * ALL && { gears_hold: true as const, sure: false }),
               };
             }
           }
