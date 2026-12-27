@@ -1,4 +1,4 @@
-# 0005: Each stream's history is one SQLite file outside the project folder
+# 0007: Each stream's history is one SQLite file outside the project folder
 
 **Date:** 27 December 2026. **Status:** decided.
 
