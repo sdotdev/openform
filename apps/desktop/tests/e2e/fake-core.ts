@@ -135,7 +135,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
-            const lists: Record<string, "materials" | "parts"> = { material: "materials", part: "parts" };
+            const lists: Record<string, "materials" | "parts" | "instances" | "joints"> = {
+              material: "materials",
+              part: "parts",
+              instance: "instances",
+              joint: "joints",
+            };
             if (lists[edit.record.record]) {
               for (const { record } of request.args.edits) {
                 // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.

@@ -1,6 +1,7 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
+import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
 import { Cursors } from "./Cursors";
 import { useChosen } from "./chosen";
@@ -39,13 +40,22 @@ export function View3d() {
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
-  const up = project.manifest.up;
+  // Its figures, because every reading of the project gives a new list. A view made
+  // again on the same canvas cannot draw.
+  const up = (project.manifest.up ?? [0, 1, 0]).join(" ");
 
   useEffect(() => {
     if (!canvas.current || !pixel.current || !labels.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, labels.current, up ?? [0, 1, 0], setLost, setSizes);
+      made = new View(
+        canvas.current,
+        pixel.current,
+        labels.current,
+        up.split(" ").map(Number) as [number, number, number],
+        setLost,
+        setSizes,
+      );
     } catch {
       setFailed(true);
       return;
@@ -63,6 +73,8 @@ export function View3d() {
   }, [up]);
 
   const { shapes } = state;
+  // A change that somebody looks at before saying yes to it.
+  const { preview } = useFixes(store).state;
   useEffect(() => {
     if (!view) return;
     const colour = (partId: string) => {
@@ -89,6 +101,12 @@ export function View3d() {
       const seconds = frame?.seconds ?? 0;
       const again = !frame || seconds < last;
       last = seconds;
+      if (preview) {
+        view.place({ ...recorded, ...preview.places }, false, true);
+        view.touching(new Set());
+        touched = "";
+        return;
+      }
       view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
@@ -97,13 +115,16 @@ export function View3d() {
     };
     place();
     return store.onFrame(place);
-  }, [view, store, project, shapes]);
+  }, [view, store, project, shapes, preview]);
 
   const [chosen] = useChosen(store);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
-  useEffect(() => view?.light(new Set(run ? chosen : [])), [view, chosen, run, shapes]);
+  useEffect(
+    () => view?.light(new Set(preview ? Object.keys(preview.places) : run ? chosen : [])),
+    [view, chosen, run, shapes, preview],
+  );
 
   const press = (key: string) => {
     const by = KEYS[key];
@@ -114,7 +135,9 @@ export function View3d() {
   };
 
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
-  const clashes = (state.frame?.touches ?? []).filter((t) => t.now).map((t) => t.pieces.map(name).join(" touches "));
+  const clashes = (preview ? [] : (state.frame?.touches ?? []))
+    .filter((t) => t.now)
+    .map((t) => t.pieces.map(name).join(" touches "));
 
   const unsure = new Set(state.frame?.contact_unsure);
   const drawn = project.instances.filter((i) => shapes[i.part_id] && i.place.state === "known").length;
@@ -124,9 +147,11 @@ export function View3d() {
       <div className="flex flex-wrap items-center gap-2">
         <Status tone="info">Simulation, not the real thing</Status>
         <span className="text-muted-foreground">
-          {state.frame
-            ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
-            : "Shown as designed. Nothing has run yet."}
+          {preview
+            ? `As it would be at the start. Not applied: ${preview.fix.text}`
+            : state.frame
+              ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
+              : "Shown as designed. Nothing has run yet."}
         </span>
       </div>
       {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}

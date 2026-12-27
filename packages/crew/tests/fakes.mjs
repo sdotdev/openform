@@ -329,6 +329,13 @@ const fakes = [
     "return { ...crew, ...more };",
   ],
   ["approvals: the own answer is called yours", "src/crew.ts", "byYou: decision !== undefined", "byYou: true"],
+  ["outline: of a shape that changed, the old one stays", "src/parts/three.ts", "known?.version === version", "known"],
+  [
+    "outline: a point that is not the furthest",
+    "src/parts/three.ts",
+    "far > (best[d] as number)",
+    "best[d] === -Infinity",
+  ],
   ["files: one that changes again stays where it was", "src/AgentDetails.tsx", "last(y) - last(x)", "0"],
   ["stop: offered for a replay", "src/AgentDetails.tsx", 'crew.source === "live" && !crew.runEnded', "!crew.runEnded"],
   [

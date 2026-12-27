@@ -287,6 +287,11 @@ export class Twin {
     this.#giveDue();
   }
 
+  /** Where a joint is now, in degrees or mm. */
+  position(joint: JointId): number {
+    return this.#mechanism.position(joint);
+  }
+
   /** Something that a person does now. It is kept, so that a saved run repeats it. */
   give(input: Input) {
     const { instance } = this.#target(input);
