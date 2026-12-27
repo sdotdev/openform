@@ -78,7 +78,8 @@ try {
 
   await setLid('0');
   await page.selectOption('#firmware', 'desk-arm-limited');
-  await waitFor('serial', /top[^]*bottom/);
+  // Anchored, so the previous firmware's output cannot match.
+  await waitFor('serial', /^desk arm ready\s+top\s+bottom/);
   assert.equal(await text('log'), '');
 
   await page.selectOption('#firmware', 'wrong-pin');
