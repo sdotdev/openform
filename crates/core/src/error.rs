@@ -28,6 +28,9 @@ pub enum ProjectError {
     ReadOnly(ReadOnlyReason),
     #[error("Someone else changed this first.")]
     Conflict(Vec<Conflict>),
+    /// Such as a version of a result.
+    #[error("{0}.")]
+    Missing(String),
     #[error("That change cannot be saved: {0}.")]
     Invalid(String),
     #[error("An agent may not {0}.")]
@@ -57,7 +60,7 @@ impl ProjectError {
 
     fn code(&self) -> ErrorCode {
         match self {
-            Self::NoFolder(_) => ErrorCode::NotFound,
+            Self::NoFolder(_) | Self::Missing(_) => ErrorCode::NotFound,
             Self::NotAProject(_) => ErrorCode::NotAProject,
             Self::AlreadyExists(_) => ErrorCode::AlreadyExists,
             Self::Damaged { .. } | Self::UnknownField { .. } | Self::Link(_) => ErrorCode::Damaged,
@@ -106,6 +109,7 @@ impl ProjectError {
                 "Copy the project to a folder you can change, and open it there."
             }
             Self::Conflict(_) => "Compare your change with what is there now, then save it again.",
+            Self::Missing(_) => "It may have been removed. Choose another one.",
             Self::Invalid(_) => "Correct it and save again. Nothing was changed.",
             Self::NotForAgents(_) => "Ask the user, or the lead agent, to make this change.",
             Self::Busy => "Try again.",

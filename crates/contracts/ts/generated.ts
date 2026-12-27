@@ -51,6 +51,8 @@ export const TIME_LIMITS_MS = {
   read_records: 15000,
   make_independent: 15000,
   close_project: 15000,
+  read_result: 60000,
+  read_shapes: 60000,
   read_events: 15000,
   connect: 60000,
   start_session: 60000,
@@ -99,7 +101,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -300,7 +302,7 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -353,6 +355,11 @@ provider: string, program: string,
 version?: string, can_resume: boolean, };
 
 export type Contact = "blocks" | "is_reported";
+
+/**
+ * What a file holds, for the way to the screen and back.
+ */
+export type Content = { "as": "text", "content": string } | { "as": "base64", "content": string };
 
 export type Control = { "control": "voltage" } | { "control": "pulse", 
 /**
@@ -823,6 +830,11 @@ twin_model?: string, };
 
 export type PartId = string;
 
+/**
+ * The shape of one part, as the current version of a result gives it.
+ */
+export type PartShape = { part_id: PartId, shape: ShapeRead, };
+
 export type PassCondition = { 
 /**
  * In plain words, such as "The lid clears the arm by 1 mm".
@@ -1044,7 +1056,7 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "connect", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -1119,6 +1131,16 @@ export type SessionReady = { provider: string, resumed: boolean, model?: string,
  */
 export type Setting = { "kind": "measured", value: Quantity, } | { "kind": "whole", value: number, } | { "kind": "word", value: string, } | { "kind": "yes", value: boolean, };
 
+export type ShapeRead = { "read": "done", result: ArtifactRef, solids: Array<Solid>, 
+/**
+ * How far they reach past it at most, which makes contact seem early.
+ */
+past_mm?: number, 
+/**
+ * How far they may stay inside it, which makes contact seem late.
+ */
+mesh_mm?: number, } | { "read": "failed", why: string, };
+
 /**
  * Pins that share a limit, such as all of a chip's, or everything on its 5 V.
  */
@@ -1156,6 +1178,39 @@ inputs: Array<TimedInput>, seconds: number, };
  * One saved run of the digital twin.
  */
 export type SimulationId = string;
+
+/**
+ * A solid without dents, in its part's own space. A part with dents is several.
+ */
+export type Solid = { "solid": "box", 
+/**
+ * From the middle to each side.
+ */
+half_mm: [number, number, number], at_mm: [number, number, number], 
+/**
+ * A unit quaternion: x, y, z, w.
+ */
+turn?: [number, number, number, number], } | { "solid": "hull", points_mm: Array<[number, number, number]>, };
+
+/**
+ * The shape of a part, made of solids without dents, for the 3D view and for
+ * finding out what touches. One result of kind `shape`, about its part, holds it in
+ * one file whose name ends in [`SOLIDS`]. The user's own CAD file is in another
+ * result about the same part, without such a file.
+ */
+export type Solids = { solids: Array<Solid>, 
+/**
+ * Why there are none, for the user. Only when `solids` is empty.
+ */
+why_none?: string, 
+/**
+ * How far they reach past it at most, which makes contact seem early.
+ */
+past_mm?: number, 
+/**
+ * How far they may stay inside it, which makes contact seem late.
+ */
+mesh_mm?: number, };
 
 /**
  * Where an event came from, so that no view can mistake a sample for real work.

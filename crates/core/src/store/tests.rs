@@ -3,33 +3,22 @@ use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use openform_contracts::artifact::{Artifact, SourceRef};
+use openform_contracts::artifact::{Artifact, ArtifactRef, PartShape, ShapeRead, Solid, SourceRef};
 use openform_contracts::kinds::TaskState;
 use openform_contracts::material::{MassProperties, Process, Property};
 use openform_contracts::project::{Part, Task};
 use openform_contracts::value::{Obtained, Quantity, Supplier};
 use serde_json::Value as Json;
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::*;
 use crate::files::fault::{self, DIED, Then};
 use crate::folder::BRIEF;
+use crate::folder::tests::copy;
 use crate::mass;
 
 // Helpers --------------------------------------------------------------------
-
-fn copy(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let to = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy(&entry.path(), &to);
-        } else {
-            fs::copy(entry.path(), to).unwrap();
-        }
-    }
-}
 
 /// A copy of the example project, beside a file of the user's own.
 fn fixture() -> TempDir {
@@ -2190,4 +2179,236 @@ fn a_damaged_journal_stops_the_repair() {
         Err(ProjectError::Damaged { .. })
     ));
     assert_eq!(folder::read_all(dir.path()).unwrap().0, before);
+}
+
+// Reading results ------------------------------------------------------------
+
+/// Puts a result straight into the folder, with its contents kept.
+fn put_result(root: &Path, name: &str, kind: &str, about: Option<&str>, files: &[(&str, &[u8])]) {
+    let files: Vec<Json> = files
+        .iter()
+        .map(|(path, bytes)| {
+            let digest = Sha256::digest(bytes);
+            let sha256: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            fs::write(root.join("artifacts/files").join(&sha256), bytes).unwrap();
+            serde_json::json!({ "path": path, "bytes": bytes.len(), "sha256": sha256 })
+        })
+        .collect();
+    let mut artifact = serde_json::json!({
+        "id": name, "name": name, "kind": kind,
+        "versions": [{
+            "version": 1, "made_at": "2026-12-27T00:00:00Z", "made_by": { "who": "user" },
+            "sources": [], "files": files,
+        }],
+    });
+    if let Some(part) = about {
+        artifact["about"] = serde_json::to_value(RecordRef::Part(id(part))).unwrap();
+    }
+    let to = root.join(format!("artifacts/{name}.json"));
+    fs::write(to, folder::json(&artifact).unwrap()).unwrap();
+}
+
+fn version_of(name: &str, version: u32) -> ArtifactRef {
+    ArtifactRef {
+        artifact_id: id(name),
+        version,
+    }
+}
+
+const BOX: &str =
+    r#"{"solids":[{"solid":"box","half_mm":[60,6,8],"at_mm":[60,0,0],"turn":[0,0,0,1]}]}"#;
+
+#[test]
+fn a_firmware_is_read_as_it_was_built() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let hex = fs::read(dir.path().join("firmware/arm.hex")).unwrap();
+    let path = id("firmware/arm.hex");
+    let newest = result(&store, "firmware");
+    let at = version_of("firmware", newest.versions.last().unwrap().version);
+    // What is in the readable place does not matter: this version is asked for.
+    fs::write(dir.path().join("firmware/arm.hex"), "by hand").unwrap();
+    assert_eq!(store.read_result(&at, &path).unwrap(), hex);
+
+    for (at, path, says) in [
+        (version_of("nothing", 1), "firmware/arm.hex", "no result"),
+        (
+            version_of("firmware", 99),
+            "firmware/arm.hex",
+            "no version 99",
+        ),
+        (at, "firmware/arm.ino", "no file"),
+    ] {
+        let error = store.read_result(&at, &id(path)).unwrap_err();
+        assert!(error.to_string().contains(says), "{error}");
+        assert!(matches!(error, ProjectError::Missing(_)), "{error}");
+    }
+}
+
+#[test]
+fn a_kept_file_that_was_changed_is_never_handed_out() {
+    let dir = fixture();
+    put_result(
+        dir.path(),
+        "doc",
+        "document",
+        None,
+        &[("out/x.txt", b"one")],
+    );
+    let mut store = open(dir.path());
+    let sha256 = result(&store, "doc").versions[0].files[0].sha256.clone();
+    let kept = dir.path().join("artifacts/files").join(sha256);
+    let mut read = || store.read_result(&version_of("doc", 1), &id("out/x.txt"));
+    assert_eq!(read().unwrap(), b"one");
+    for wrong in ["two", "longer", ""] {
+        fs::write(&kept, wrong).unwrap();
+        assert!(
+            matches!(read(), Err(ProjectError::Damaged { .. })),
+            "{wrong}"
+        );
+    }
+    fs::remove_file(&kept).unwrap();
+    assert!(matches!(read(), Err(ProjectError::Damaged { .. })));
+    #[cfg(unix)]
+    {
+        fs::write(dir.path().join("secret"), "one").unwrap();
+        std::os::unix::fs::symlink(dir.path().join("secret"), &kept).unwrap();
+        read().unwrap_err();
+    }
+}
+
+#[test]
+fn one_bad_shape_does_not_hide_the_others() {
+    let dir = fixture();
+    let root = dir.path();
+    let shape = |name: &str, part: &str, files: &[(&str, &[u8])]| {
+        put_result(root, name, "shape", Some(part), files);
+    };
+    let good = BOX.as_bytes();
+    shape(
+        "arm-s",
+        "arm",
+        &[("s/arm.step", b"exact"), ("s/arm.solids.json", good)],
+    );
+    shape(
+        "base-s",
+        "base",
+        &[("s/base.solids.json", br#"{"solids":[]}"#)],
+    );
+    shape("lid-s", "lid", &[("s/lid.step", b"exact")]);
+    // Beside it is the user's own file, which was made into it.
+    shape(
+        "arm-own",
+        "arm",
+        &[("c/arm.step", b"exact"), ("c/source.json", b"{}")],
+    );
+    let none = br#"{"solids":[],"why_none":"Two bodies overlap."}"#;
+    shape(
+        "resistor-s",
+        "resistor",
+        &[("s/resistor.solids.json", none)],
+    );
+    shape("light-1", "light", &[("s/one.solids.json", good)]);
+    shape("light-2", "light", &[("s/two.solids.json", good)]);
+    shape("servo-s", "servo", &[("s/servo.solids.json", b"{ half")]);
+    // A picture of a part is not its shape.
+    put_result(
+        root,
+        "pic",
+        "image",
+        Some("board"),
+        &[("p.solids.json", good)],
+    );
+
+    let read = open(root).read_shapes().unwrap();
+    let mut seen: Vec<(&str, &str)> = vec![];
+    for one in &read {
+        let says = match &one.shape {
+            ShapeRead::Done {
+                result: at, solids, ..
+            } => {
+                assert_eq!((at, solids.len()), (&version_of("arm-s", 1), 1));
+                "done"
+            }
+            ShapeRead::Failed { why } => why,
+        };
+        seen.push((one.part_id.as_str(), says));
+    }
+    seen.sort_unstable();
+    let expected = [
+        ("arm", "done"),
+        ("base", "no solids"),
+        ("lid", "Nothing has been made from \"lid-s\""),
+        ("light", "Both \"light-1\" and \"light-2\""),
+        ("resistor", "Two bodies overlap."),
+        ("servo", "s/servo.solids.json"),
+    ];
+    assert_eq!(seen.len(), expected.len(), "{seen:?}");
+    for ((part, says), (expected_part, words)) in seen.iter().zip(expected) {
+        assert_eq!(*part, expected_part);
+        assert!(says.contains(words), "{part}: {says}");
+        assert_eq!(
+            says.contains("could not be read"),
+            ["base", "servo"].contains(part)
+        );
+    }
+}
+
+/// The screen may ask again at any time, and an agent may have written meanwhile.
+#[test]
+fn a_shape_is_read_as_the_folder_is_now() {
+    let dir = fixture();
+    let root = dir.path();
+    let mut store = open(root);
+    assert_eq!(store.read_shapes().unwrap(), []);
+    let files: [(&str, &[u8]); 2] = [("s/arm.solids.json", BOX.as_bytes()), ("s/arm.json", b"{}")];
+    put_result(root, "arm-s", "shape", Some("arm"), &files);
+    let read = store.read_result(&version_of("arm-s", 1), &id("s/arm.json"));
+    assert_eq!(read.unwrap(), b"{}");
+
+    // A second version, beside the first.
+    let long = BOX.replace("60,6,8", "70,6,8");
+    let long = long.replacen('{', r#"{"past_mm":0.5,"mesh_mm":0.02,"#, 1);
+    let record = root.join("artifacts/arm-s.json");
+    let first = fs::read(&record).unwrap();
+    let files: [(&str, &[u8]); 2] = [("s/arm.solids.json", long.as_bytes()), files[1]];
+    put_result(root, "arm-s", "shape", Some("arm"), &files);
+    let [mut both, second] =
+        [first, fs::read(&record).unwrap()].map(|b| folder::parse::<Json>(&b).unwrap());
+    let mut second = second["versions"][0].clone();
+    second["version"] = 2.into();
+    both["versions"].as_array_mut().unwrap().push(second);
+    fs::write(&record, folder::json(&both).unwrap()).unwrap();
+    let read = store.read_shapes().unwrap();
+    let [
+        PartShape {
+            shape:
+                ShapeRead::Done {
+                    result,
+                    solids,
+                    off,
+                },
+            ..
+        },
+    ] = &read[..]
+    else {
+        panic!("{read:?}");
+    };
+    assert_eq!(*result, version_of("arm-s", 2));
+    assert_eq!((off.past_mm, off.mesh_mm), (Some(0.5), Some(0.02)));
+    assert!(matches!(
+        solids[0],
+        Solid::Box {
+            half_mm: [70.0, ..],
+            ..
+        }
+    ));
+
+    // Two of them in one version would be a guess.
+    let good = BOX.as_bytes();
+    let files = [("s/a.solids.json", good), ("s/b.solids.json", good)];
+    put_result(root, "lid-s", "shape", Some("lid"), &files);
+    let read = store.read_shapes().unwrap();
+    let lid = read.iter().find(|s| s.part_id == id("lid")).unwrap();
+    assert!(matches!(&lid.shape, ShapeRead::Failed { why } if why.contains("one file")));
 }
