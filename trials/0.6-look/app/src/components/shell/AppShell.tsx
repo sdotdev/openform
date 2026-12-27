@@ -63,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { setTheme } = useTheme()
   const main = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
+  const navigated = useRef(false)
 
   // Tell screen-reader and keyboard users that the screen changed.
   useEffect(() => {
@@ -71,13 +72,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       firstRender.current = false
       return
     }
-    main.current?.focus()
+    // A screen may already have put focus where it belongs (the Deny button).
+    if (!main.current?.contains(document.activeElement)) main.current?.focus()
   }, [pathname])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
+        navigated.current = false
         setOpen((v) => !v)
       }
     }
@@ -85,7 +88,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => removeEventListener("keydown", onKey)
   }, [])
 
-  const run = (fn: () => void) => () => {
+  // After the palette closes, it would otherwise hand focus back to its button.
+  const finalFocus = () =>
+    navigated.current
+      ? (main.current?.querySelector<HTMLElement>("[data-autofocus]") ??
+        main.current)
+      : true
+
+  function run(fn: () => void, goes = false) {
+    navigated.current = goes
     setOpen(false)
     fn()
   }
@@ -134,7 +145,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
           <Button
             variant="outline"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              navigated.current = false
+              setOpen(true)
+            }}
             aria-keyshortcuts="Control+K Meta+K"
           >
             <SearchIcon aria-hidden data-icon="inline-start" />
@@ -157,6 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <CommandDialog
         open={open}
+        finalFocus={finalFocus}
         onOpenChange={setOpen}
         title="Commands"
         description="Go to a screen or change the theme"
@@ -169,24 +184,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           <CommandList>
             <CommandEmpty>Nothing matches.</CommandEmpty>
             <CommandGroup heading="Go to">
-              <CommandItem onSelect={run(() => navigate("/welcome"))}>
+              <CommandItem
+                onSelect={() => run(() => navigate("/welcome"), true)}
+              >
                 First launch
               </CommandItem>
               {SCREENS.map((s) => (
-                <CommandItem key={s.to} onSelect={run(() => navigate(s.to))}>
+                <CommandItem
+                  key={s.to}
+                  onSelect={() => run(() => navigate(s.to), true)}
+                >
                   <s.icon aria-hidden />
                   {s.label}
                 </CommandItem>
               ))}
             </CommandGroup>
             <CommandGroup heading="Theme">
-              <CommandItem onSelect={run(() => setTheme("dark"))}>
+              <CommandItem onSelect={() => run(() => setTheme("dark"))}>
                 Use dark theme
               </CommandItem>
-              <CommandItem onSelect={run(() => setTheme("light"))}>
+              <CommandItem onSelect={() => run(() => setTheme("light"))}>
                 Use light theme
               </CommandItem>
-              <CommandItem onSelect={run(() => setTheme("system"))}>
+              <CommandItem onSelect={() => run(() => setTheme("system"))}>
                 Match the system theme
               </CommandItem>
             </CommandGroup>

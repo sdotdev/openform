@@ -73,7 +73,12 @@
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
 }
+/* In the command palette the ring goes round the whole rounded field. */
 [cmdk-input]:focus-visible {
+  outline: none !important;
+}
+[data-slot="command-input-wrapper"] [data-slot="input-group"]:focus-within {
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 

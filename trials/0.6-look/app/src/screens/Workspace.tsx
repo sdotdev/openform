@@ -4,7 +4,6 @@ import {
   ArrowUpIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  PauseIcon,
   PlayIcon,
 } from "lucide-react"
 
@@ -150,6 +149,7 @@ function SidePanel() {
         </p>
         <pre
           tabIndex={0}
+          role="region"
           aria-label="firmware/arm.ino"
           className="p-3 font-mono text-xs leading-relaxed focus-visible:-outline-offset-2"
         >
@@ -199,7 +199,7 @@ export default function Workspace({
   approval?: boolean
 }) {
   const [angle, setAngle] = useState(20)
-  const [running, setRunning] = useState(false)
+  const [crewNote, setCrewNote] = useState(false)
   const [logOpen, setLogOpen] = useState(true)
   const clash = armTouchesLid(angle, LID.longLength)
 
@@ -221,17 +221,20 @@ export default function Workspace({
             variant="outline"
             size="sm"
             className="ml-auto"
-            aria-pressed={running}
-            onClick={() => setRunning((r) => !r)}
+            aria-describedby="crew-note"
+            onClick={() => setCrewNote(true)}
           >
-            {running ? (
-              <PauseIcon aria-hidden data-icon="inline-start" />
-            ) : (
-              <PlayIcon aria-hidden data-icon="inline-start" />
-            )}
-            {running ? "Pause crew" : "Run crew"}
+            <PlayIcon aria-hidden data-icon="inline-start" />
+            Run crew
           </Button>
         </div>
+        <p
+          id="crew-note"
+          role="status"
+          className="border-b px-3 py-1.5 text-status-warn empty:hidden"
+        >
+          {crewNote ? "No crew runs in this prototype." : ""}
+        </p>
         <TwinView angle={angle} lidLength={LID.longLength} className="flex-1" />
         <div className="shrink-0 border-t bg-surface px-3 py-2">
           <label className="flex items-center gap-3">
@@ -270,8 +273,9 @@ export default function Workspace({
           <div id="log" hidden={!logOpen} className="border-t">
             <pre
               tabIndex={0}
+              role="region"
               aria-label="Sample activity log"
-              className="max-h-20 overflow-auto px-3 py-1.5 font-mono text-xs leading-relaxed text-muted-foreground focus-visible:-outline-offset-2"
+              className="max-h-28 overflow-auto px-3 py-1.5 font-mono text-xs leading-relaxed text-muted-foreground focus-visible:-outline-offset-2"
             >
               {`10:04  code        wrote firmware/arm.ino
 10:05  code        servo sweep 0° to 90° (sample result)

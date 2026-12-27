@@ -25,7 +25,7 @@ const CHOICES = [
     id: "demo",
     icon: PlayIcon,
     title: "Try the desk arm demo",
-    text: "Press a button, watch the arm hit its lid, and see it get fixed. No account, no internet.",
+    text: "Move the arm by hand, find where it hits its lid, and review the fix. No account, no internet.",
   },
   {
     id: "new",

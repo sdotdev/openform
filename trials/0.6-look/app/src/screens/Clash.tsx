@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CheckIcon, XIcon } from "lucide-react"
 
 import { AgentName } from "@/components/AgentMark"
@@ -37,6 +37,19 @@ export default function Clash() {
   const [angle, setAngle] = useState(POSE)
   const clash = armTouchesLid(angle, lidLength)
   const decided = CHANGES.every((c) => decisions[c.id])
+  const allAccepted = CHANGES.every((c) => decisions[c.id] === "accepted")
+
+  // Choosing removes the buttons just pressed, so move focus to what is next.
+  const panel = useRef<HTMLDivElement>(null)
+  const undo = useRef<HTMLButtonElement>(null)
+  const chosen = useRef(false)
+  useEffect(() => {
+    // Not on first load, but again after "Undo choices".
+    if (!chosen.current && Object.keys(decisions).length === 0) return
+    chosen.current = true
+    const next = panel.current?.querySelector<HTMLElement>("[data-decide]")
+    ;(next ?? undo.current)?.focus()
+  }, [decisions])
 
   return (
     <div className="grid h-full min-h-[520px] min-w-[880px] grid-cols-[1fr_minmax(380px,460px)]">
@@ -74,7 +87,7 @@ export default function Clash() {
         <p className="border-t bg-surface px-3 py-2 text-xs text-muted-foreground">
           {fixed
             ? "Showing the accepted lid."
-            : "Red is today's lid. Blue is the proposed, shorter one."}{" "}
+            : `${clash ? "Red" : "Grey"} is today's lid. Blue is the proposed, shorter one.`}{" "}
           Sample model, not a simulation result.
         </p>
       </section>
@@ -84,12 +97,18 @@ export default function Clash() {
         className="flex min-h-0 flex-col border-l bg-surface"
       >
         <div
+          ref={panel}
           tabIndex={0}
+          role="region"
           aria-label="Proposed fix"
           className="min-h-0 flex-1 overflow-auto p-4 focus-visible:-outline-offset-2"
         >
           <h1 id="clash-title" className="text-lg font-semibold text-balance">
-            The arm hits its lid at {CONTACT}°
+            {allAccepted
+              ? "Fix accepted, not retested yet"
+              : fixed
+                ? "Lid shortened, not retested yet"
+                : `The arm hits its lid at ${CONTACT}°`}
           </h1>
           <p className="mt-1">
             <AgentName id="mechanical" /> suggests shortening the lid, so the
@@ -132,30 +151,34 @@ export default function Clash() {
                   <p className="min-w-0 flex-1 text-muted-foreground">
                     {c.why}
                   </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={decisions[c.id] === "rejected"}
-                    aria-label={`Reject change to ${c.file}`}
-                    onClick={() =>
-                      setDecisions((d) => ({ ...d, [c.id]: "rejected" }))
-                    }
-                  >
-                    <XIcon aria-hidden data-icon="inline-start" />
-                    Reject
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={decisions[c.id] === "accepted"}
-                    aria-label={`Accept change to ${c.file}`}
-                    onClick={() =>
-                      setDecisions((d) => ({ ...d, [c.id]: "accepted" }))
-                    }
-                  >
-                    <CheckIcon aria-hidden data-icon="inline-start" />
-                    Accept
-                  </Button>
+                  {!decisions[c.id] && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-decide
+                        aria-label={`Reject change to ${c.file}`}
+                        onClick={() =>
+                          setDecisions((d) => ({ ...d, [c.id]: "rejected" }))
+                        }
+                      >
+                        <XIcon aria-hidden data-icon="inline-start" />
+                        Reject
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-decide
+                        aria-label={`Accept change to ${c.file}`}
+                        onClick={() =>
+                          setDecisions((d) => ({ ...d, [c.id]: "accepted" }))
+                        }
+                      >
+                        <CheckIcon aria-hidden data-icon="inline-start" />
+                        Accept
+                      </Button>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -171,27 +194,32 @@ export default function Clash() {
           </p>
           <div className="flex justify-end gap-2">
             <Button
+              ref={undo}
               variant="ghost"
               disabled={Object.keys(decisions).length === 0}
               onClick={() => setDecisions({})}
             >
               Undo choices
             </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                setDecisions({ lid: "rejected", test: "rejected" })
-              }
-            >
-              Reject all
-            </Button>
-            <Button
-              onClick={() =>
-                setDecisions({ lid: "accepted", test: "accepted" })
-              }
-            >
-              Accept all
-            </Button>
+            {!decided && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setDecisions({ lid: "rejected", test: "rejected" })
+                  }
+                >
+                  Reject all
+                </Button>
+                <Button
+                  onClick={() =>
+                    setDecisions({ lid: "accepted", test: "accepted" })
+                  }
+                >
+                  Accept all
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </section>

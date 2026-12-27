@@ -28,6 +28,8 @@ type Extra = {
   size: string
   licence: string
   when: string
+  /* No size, no consent: Download stays off until it has been measured. */
+  unmeasured?: boolean
   installed: boolean
 }
 
@@ -44,6 +46,7 @@ const EXTRAS: Extra[] = [
     id: "kicad",
     name: "KiCad engine",
     size: "Size not measured yet",
+    unmeasured: true,
     licence: "GPL-3.0, run separately",
     when: "Arrives with your first board project",
     installed: false,
@@ -52,6 +55,7 @@ const EXTRAS: Extra[] = [
     id: "web",
     name: "Web app tools",
     size: "Size not measured yet",
+    unmeasured: true,
     licence: "MIT and others",
     when: "Arrives with your first software project",
     installed: false,
@@ -187,6 +191,11 @@ export default function Storage() {
             <dt className="text-muted-foreground">Licence</dt>
             <dd>{ask?.licence}</dd>
           </dl>
+          {!removing && ask?.unmeasured && (
+            <p id="no-size" className="text-status-warn">
+              Download is off until the size has been measured.
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setAsk(null)}>
               Cancel
@@ -194,6 +203,10 @@ export default function Storage() {
             <Button
               variant={removing ? "destructive" : "default"}
               onClick={confirm}
+              disabled={!removing && ask?.unmeasured}
+              aria-describedby={
+                !removing && ask?.unmeasured ? "no-size" : undefined
+              }
             >
               {removing ? "Remove" : "Download"}
             </Button>

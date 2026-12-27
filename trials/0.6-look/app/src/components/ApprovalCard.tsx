@@ -15,8 +15,13 @@ export function ApprovalCard() {
   const [answer, setAnswer] = useState<"allowed" | "refused" | null>(null)
   const deny = useRef<HTMLButtonElement>(null)
 
-  // Refusing is the safe default, so it takes focus first.
-  useEffect(() => deny.current?.focus(), [])
+  const again = useRef<HTMLButtonElement>(null)
+
+  // Refusing is the safe default, so it takes focus first. Answering swaps the
+  // buttons, so focus follows to whatever replaced them.
+  useEffect(() => {
+    ;(answer === null ? deny : again).current?.focus()
+  }, [answer])
 
   return (
     <section
@@ -39,6 +44,7 @@ export function ApprovalCard() {
       </p>
       <pre
         tabIndex={0}
+        role="region"
         aria-label="Command"
         className="mt-2 rounded-lg bg-muted p-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap"
       >
@@ -70,6 +76,7 @@ export function ApprovalCard() {
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button
             ref={deny}
+            data-autofocus
             variant="outline"
             onClick={() => setAnswer("refused")}
           >
@@ -79,7 +86,7 @@ export function ApprovalCard() {
         </div>
       ) : (
         <div className="mt-3 flex justify-end">
-          <Button variant="ghost" onClick={() => setAnswer(null)}>
+          <Button ref={again} variant="ghost" onClick={() => setAnswer(null)}>
             Show the request again
           </Button>
         </div>

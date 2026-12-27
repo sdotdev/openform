@@ -21,6 +21,10 @@ type Account = {
   plan: string
   state: "connected" | "off" | "download"
   download?: string
+  /* What the connect dialog says about using a plan instead of a key. */
+  planHelp: string
+  planButton?: string
+  planResult?: string
 }
 
 const ACCOUNTS: Account[] = [
@@ -31,6 +35,10 @@ const ACCOUNTS: Account[] = [
     plan: "Plus or Pro plan, or API key",
     note: "Uses OpenAI's own sign-in.",
     state: "connected",
+    planHelp:
+      "Prefer your plan? Sign in with ChatGPT and finish in your browser.",
+    planButton: "Sign in with ChatGPT",
+    planResult: "This prototype opens no sign-in page.",
   },
   {
     id: "claude",
@@ -39,6 +47,9 @@ const ACCOUNTS: Account[] = [
     plan: "API key is the safest choice",
     note: "openform cannot offer a Claude login. You sign in inside Claude Code.",
     state: "off",
+    planHelp: "To use your plan, open your own Claude Code and sign in there.",
+    planButton: "Open Claude Code",
+    planResult: "This prototype opens no other program.",
   },
   {
     id: "gemini",
@@ -48,6 +59,10 @@ const ACCOUNTS: Account[] = [
     note: "Personal plans are for your own interactive work. Agent crews need a key.",
     state: "download",
     download: "108 MB",
+    planHelp:
+      "A personal plan works through Google's sign-in, for your own interactive work only. Agent crews use a key.",
+    planButton: "Sign in with Google",
+    planResult: "This prototype opens no sign-in page.",
   },
   {
     id: "grok",
@@ -56,6 +71,9 @@ const ACCOUNTS: Account[] = [
     plan: "Browser sign-in or API key",
     note: "xAI has not published a rule on using a plan from other apps.",
     state: "off",
+    planHelp: "Prefer your plan? Sign in to Grok Build in your browser.",
+    planButton: "Sign in with Grok",
+    planResult: "This prototype opens no sign-in page.",
   },
   {
     id: "opencode",
@@ -65,6 +83,10 @@ const ACCOUNTS: Account[] = [
     note: "Also the way to use local models.",
     state: "download",
     download: "125 MB",
+    planHelp:
+      "openform uses whatever you connected in OpenCode. To change that, open OpenCode.",
+    planButton: "Open OpenCode",
+    planResult: "This prototype opens no other program.",
   },
 ]
 
@@ -136,6 +158,7 @@ export default function Accounts() {
               plan: "Depends on the maker",
               note: "",
               state: "off",
+              planHelp: "Whether a plan can be used depends on the maker.",
             })
           }
         >
@@ -156,6 +179,9 @@ export default function Accounts() {
               A key is kept in your system keychain, not in the project.
             </DialogDescription>
           </DialogHeader>
+          <p className="rounded-lg bg-status-warn-soft px-3 py-2 font-medium text-status-warn">
+            This is a prototype. Do not enter a real key.
+          </p>
           <form
             id="key-form"
             className="grid gap-3"
@@ -175,19 +201,19 @@ export default function Accounts() {
               <Input id="address" type="url" placeholder="https://" />
             </div>
           </form>
-          <p className="text-muted-foreground">
-            Prefer your plan? Choose sign in and finish in your browser.
-          </p>
+          <p className="text-muted-foreground">{open?.planHelp}</p>
           <p role="status" className="text-status-warn empty:hidden">
             {note}
           </p>
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setNote("This prototype opens no sign-in page.")}
-            >
-              Sign in instead
-            </Button>
+            {open?.planButton && (
+              <Button
+                variant="outline"
+                onClick={() => setNote(open.planResult ?? "")}
+              >
+                {open.planButton}
+              </Button>
+            )}
             <Button type="submit" form="key-form">
               Save key
             </Button>
