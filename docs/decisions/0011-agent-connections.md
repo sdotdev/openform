@@ -1,0 +1,50 @@
+# 0011: How openform connects to agent programs
+
+**Date:** 27 December 2026. **Status:** decided.
+
+## Decision
+
+`crates/adapters` drives the unmodified programs of other makers: Codex 0.180.0 through its app-server, and OpenCode 1.19.6 through the Agent Client Protocol (ACP). It has two layers:
+
+- An **adapter** turns one program's messages into openform's events. It holds no process, file or clock, so a recording can stand in for the program.
+- A **connection** starts the program through `openform-processes`, keeps the deadlines, and gives the events to a `Record`. The core will save them in the history.
+
+One program holds one session. Sharing one would save memory (OpenCode uses about 600 MB), but ending a program that ignores Stop would then end another agent's work.
+
+## Rules
+
+- **Nothing happens unrecorded.** The turn is saved before its prompt is sent, and an answer before the agent hears it. If saving fails, the agent is ended.
+- **Asking is forced at every start,** over the user's own settings and the project's. Codex reads its settings back, and a looser answer means that it is not used. OpenCode does not, so its asking counts as unproven, and the user has to agree to that first (0010).
+- **A tool that acts without asking ends the agent.** The proof is its output or its result, or that it says it works for 5 seconds without a question. The user is told what it did.
+- **Only what the agent offers is offered,** and never a yes that its program keeps for good, such as Codex's "always allow commands like this".
+- **An approval that is unreadable, or too long to show whole, is refused.**
+- **Stop is not believed.** Questions are withdrawn first. When a tool was at work, or the turn does not end in 10 seconds, the whole program is ended and its session opened again. No prompt is sent then.
+- **Late messages change nothing.** Whatever belongs to another session, an earlier turn or a finished tool is noted and passed over, and a late question is refused.
+- **Messages are read field by field.** Codex's published schema is strict, and one new word in a message could make a turn that never ends.
+- **OpenCode's download of its plugin kit is switched off.** At its first start in a user account, version 1.19.6 fetches about 140 MB from npm and can hang for good while it unpacks them, at full load and in the middle of a turn. Only packages under `@opencode-ai` are affected, also for the commands that the agent runs.
+- **An unknown message is kept** as `provider.unknown`, with what looks like a key or an address removed. The program's log is not kept at all.
+
+## Files in a project that run programs or widen permissions
+
+A project can come from anyone. What openform does, and what the permission gate must not let an agent write:
+
+| Program | Files, in the project or any folder above it | What happens at start |
+| --- | --- | --- |
+| Codex 0.180.0, tested | `.codex/config.toml` (MCP servers, `notify`), `.codex/hooks.json`, `.codex/rules/` | Opening a project to write marks it as trusted **for good, in the user's own settings**. Its MCP servers then run at once, and its rules allow commands without asking. openform marks every folder as not trusted on the command line, and then none of this happens, even for a project that the user trusted before. |
+| OpenCode 1.19.6, tested | `.opencode/plugin/`, `.opencode/plugins/`, `opencode.json`, `opencode.jsonc`, the same two in `.opencode/` | Plugins run at once, and no setting stops them. openform looks for them right before every start, and does not start OpenCode if there are any. Other project settings are switched off. |
+| Claude Code, from its [documentation](https://code.claude.com/docs/en/permissions.md) | `.claude/` (settings, hooks, skills, agents), `.mcp.json` | Without a screen it runs a project's hooks and MCP servers, also in a folder that nobody trusted. `--setting-sources user` leaves them out. |
+| Grok Build, from its [documentation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md) | `.grok/` (hooks, plugins, settings), `.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`, `.cursor/hooks.json` | They wait until the folder is trusted. Never pass `--trust`, which is kept for good. |
+
+`.git/hooks/` and `.git/config` belong on the gate's list as well, because every program that uses Git runs what they name. The last two rows are not tested. That belongs to the packages that add those programs.
+
+## Limits
+
+- After "allow for this session", tools of the same kind that do not ask are accepted, because the program keeps the exact rule to itself.
+- A user's own rules can still allow something: `~/.codex/rules` for Codex, and rules for their own MCP tools in OpenCode. A command that then runs unasked ends the agent.
+- MCP tools and searches that do not ask are shown, and do not end the agent.
+- OpenCode's helpers of its own are switched off, because openform would not see what they do. It probably does not read a project's `AGENTS.md` either, because the switch for project settings covers it.
+- A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
+
+## Licences
+
+Nothing of the programs is in the repository. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.

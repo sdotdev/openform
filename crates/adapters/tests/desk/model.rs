@@ -1,0 +1,288 @@
+//! A stand-in for a model, on this computer only. It is not an AI.
+//!
+//! The real Codex and OpenCode can be pointed at any address, so this drives them
+//! without an account or the internet. A prompt holds the steps to take, as JSON.
+
+use std::io::{BufRead as _, BufReader, Read as _, Result, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+pub const NAME: &str = "scripted-model";
+
+/// Starts a prompt that holds steps: `{"run": command}`, `{"write": [file, text]}`,
+/// `{"fetch": address}`, `{"say": text}`, `"count"` or `"limit"`.
+const STEPS: &str = "Take these steps: ";
+
+pub fn steps(steps: &Value) -> String {
+    format!("{STEPS}{steps}")
+}
+
+pub struct Model {
+    pub address: String,
+    /// Every request about a prompt, for tests that ask what a program sent.
+    pub asked: Arc<Mutex<Vec<Value>>>,
+}
+
+impl Model {
+    pub fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/v1", listener.local_addr().unwrap());
+        let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let kept = asked.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let kept = kept.clone();
+                // An error means that the program hung up, as after a Stop.
+                thread::spawn(move || serve(stream, &kept));
+            }
+        });
+        Self { address, asked }
+    }
+}
+
+fn serve(mut stream: TcpStream, asked: &Mutex<Vec<Value>>) -> Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut first = String::new();
+    reader.read_line(&mut first)?;
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let line = line.trim().to_lowercase();
+        if line.is_empty() {
+            break;
+        }
+        if let Some(n) = line.strip_prefix("content-length:") {
+            length = n.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body)?;
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let has_tools = body["tools"].as_array().is_some_and(|t| !t.is_empty());
+    if has_tools {
+        asked.lock().unwrap().push(body.clone());
+    }
+    if first.contains("/responses") {
+        responses(&mut stream, &body)
+    } else if first.contains("/chat/completions") {
+        chat(&mut stream, &body)
+    } else {
+        stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+    }
+}
+
+fn text_of(message: &Value) -> String {
+    match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect(),
+        _ => String::new(),
+    }
+}
+
+/// The step that comes now: the program sends the whole conversation each time,
+/// so the tools that answered since the prompt give its number.
+fn step(body: &Value) -> Value {
+    if body["tools"].as_array().is_none_or(Vec::is_empty) {
+        // OpenCode asks for a title of its own beside the real work.
+        return json!({ "say": "A title" });
+    }
+    let all = body["input"].as_array().or(body["messages"].as_array());
+    let mut done = 0;
+    for message in all.into_iter().flatten().rev() {
+        let kind = message["type"].as_str().unwrap_or_default();
+        if kind.ends_with("_output") || message["role"] == "tool" {
+            done += 1;
+        } else if message["role"] == "user" {
+            let text = text_of(message);
+            if let Some((_, steps)) = text.split_once(STEPS) {
+                let mut steps = serde_json::Deserializer::from_str(steps).into_iter::<Value>();
+                let steps = steps.next().unwrap().unwrap();
+                return steps
+                    .get(done)
+                    .cloned()
+                    .unwrap_or(json!({ "say": "Done." }));
+            }
+        }
+    }
+    json!({ "say": "Ok." })
+}
+
+fn usage_limit(out: &mut TcpStream) -> Result<()> {
+    let body = json!({ "error": {
+        "type": "usage_limit_reached", "code": "usage_limit_reached", "plan_type": "plus",
+        "message": "The usage limit has been reached", "resets_in_seconds": 3600,
+    }})
+    .to_string();
+    let length = body.len();
+    write!(
+        out,
+        "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+    )
+}
+
+/// The pieces of a spoken step, and the time between them.
+fn spoken(step: &Value) -> Option<(Vec<String>, Duration)> {
+    if step == "count" {
+        let lines = (1..=600).map(|n| format!("{n}\n")).collect();
+        return Some((lines, Duration::from_millis(50)));
+    }
+    let words = step["say"].as_str()?.split_inclusive(' ');
+    Some((words.map(str::to_owned).collect(), Duration::from_millis(2)))
+}
+
+/// Names go by program, so this takes whichever tool the program offers.
+fn tool(body: &Value, step: &Value) -> (String, Value) {
+    let offered: Vec<String> = body["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["name"].as_str().or(t["function"]["name"].as_str()))
+        .map(str::to_owned)
+        .collect();
+    let has = |name: &str| offered.iter().any(|n| n == name);
+    if let Some(command) = step["run"].as_str() {
+        for (name, field) in [
+            ("exec_command", "cmd"),
+            ("shell_command", "command"),
+            ("bash", "command"),
+        ] {
+            if has(name) {
+                let mut input = json!({ field: command });
+                if name == "bash" {
+                    input["description"] = json!("Runs the command");
+                }
+                return (name.into(), input);
+            }
+        }
+    }
+    if let (Some(file), Some(text)) = (step["write"][0].as_str(), step["write"][1].as_str()) {
+        if has("exec_command") {
+            // Codex takes this for an edit, not for a command.
+            let patch = format!("*** Begin Patch\n*** Add File: {file}\n+{text}\n*** End Patch");
+            let command = format!("apply_patch <<'EOF'\n{patch}\nEOF\n");
+            return ("exec_command".into(), json!({ "cmd": command }));
+        }
+        if has("write") {
+            return ("write".into(), json!({ "filePath": file, "content": text }));
+        }
+    }
+    if let Some(address) = step["fetch"].as_str()
+        && has("webfetch")
+    {
+        return (
+            "webfetch".into(),
+            json!({ "url": address, "format": "text" }),
+        );
+    }
+    panic!("nothing among {offered:?} can do {step}");
+}
+
+/// A new name for each call, as real models give.
+fn call_name(body: &Value) -> String {
+    let all = body["input"].as_array().or(body["messages"].as_array());
+    format!("call_{}", all.map_or(0, Vec::len))
+}
+
+fn begin(out: &mut TcpStream) -> Result<()> {
+    out.write_all(
+        b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+    )
+}
+
+/// OpenAI's Responses format, which Codex uses.
+fn responses(out: &mut TcpStream, body: &Value) -> Result<()> {
+    fn send(out: &mut TcpStream, value: &Value) -> Result<()> {
+        let kind = value["type"].as_str().unwrap();
+        write!(out, "event: {kind}\ndata: {value}\n\n")?;
+        out.flush()
+    }
+    let step = step(body);
+    if step == "limit" {
+        return usage_limit(out);
+    }
+    begin(out)?;
+    let id = json!({ "id": "resp_scripted" });
+    send(out, &json!({ "type": "response.created", "response": id }))?;
+    let item = if let Some((parts, gap)) = spoken(&step) {
+        let empty =
+            json!({ "type": "message", "role": "assistant", "id": "msg_scripted", "content": [] });
+        send(
+            out,
+            &json!({ "type": "response.output_item.added", "output_index": 0, "item": empty }),
+        )?;
+        for part in &parts {
+            let delta = json!({
+                "type": "response.output_text.delta", "item_id": "msg_scripted",
+                "output_index": 0, "content_index": 0, "delta": part,
+            });
+            send(out, &delta)?;
+            thread::sleep(gap);
+        }
+        let whole = json!({ "type": "output_text", "text": parts.concat(), "annotations": [] });
+        json!({ "type": "message", "role": "assistant", "id": "msg_scripted", "content": [whole] })
+    } else {
+        let (name, input) = tool(body, &step);
+        let call = call_name(body);
+        json!({
+            "type": "function_call", "id": "fc_scripted", "call_id": call,
+            "name": name, "arguments": input.to_string(),
+        })
+    };
+    send(
+        out,
+        &json!({ "type": "response.output_item.done", "output_index": 0, "item": item }),
+    )?;
+    let usage = json!({
+        "input_tokens": 1, "input_tokens_details": null, "output_tokens": 1,
+        "output_tokens_details": null, "total_tokens": 2,
+    });
+    let done = json!({ "id": "resp_scripted", "usage": usage });
+    send(
+        out,
+        &json!({ "type": "response.completed", "response": done }),
+    )
+}
+
+/// The older chat format, which OpenCode uses for addresses of one's own.
+fn chat(out: &mut TcpStream, body: &Value) -> Result<()> {
+    fn send(out: &mut TcpStream, delta: &Value, finish: Option<&str>) -> Result<()> {
+        let choice = json!({ "index": 0, "delta": delta, "finish_reason": finish });
+        let chunk = json!({
+            "id": "scripted", "object": "chat.completion.chunk", "created": 0,
+            "model": NAME, "choices": [choice],
+        });
+        write!(out, "data: {chunk}\n\n")?;
+        out.flush()
+    }
+    let step = step(body);
+    if step == "limit" {
+        return usage_limit(out);
+    }
+    begin(out)?;
+    if let Some((parts, gap)) = spoken(&step) {
+        for part in parts {
+            send(out, &json!({ "role": "assistant", "content": part }), None)?;
+            thread::sleep(gap);
+        }
+        send(out, &json!({}), Some("stop"))?;
+    } else {
+        let (name, input) = tool(body, &step);
+        let call = json!({
+            "index": 0, "id": call_name(body), "type": "function",
+            "function": { "name": name, "arguments": input.to_string() },
+        });
+        send(
+            out,
+            &json!({ "role": "assistant", "tool_calls": [call] }),
+            None,
+        )?;
+        send(out, &json!({}), Some("tool_calls"))?;
+    }
+    out.write_all(b"data: [DONE]\n\n")
+}

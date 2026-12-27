@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 openform-contracts = { path = "crates/contracts" }
 openform-core = { path = "crates/core" }
+openform-processes = { path = "crates/processes" }
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, a number can come back one step different.
 serde_json = { version = "1", features = ["float_roundtrip"] }

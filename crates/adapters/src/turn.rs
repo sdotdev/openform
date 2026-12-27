@@ -1,0 +1,670 @@
+//! The bookkeeping of a turn, the same for every program: which tools run, which
+//! questions are open, and how each of them ends.
+//!
+//! An agent's own word is only one part of the evidence. Whatever it says, every
+//! tool ends and every question closes before the turn ends, and the turn ends
+//! once.
+
+use std::collections::BTreeSet;
+
+use openform_contracts::command::{CommandError, ErrorCode};
+use openform_contracts::event::{ProviderKey, ProviderKeyParts};
+use openform_contracts::id::ApprovalId;
+use openform_contracts::kinds::{
+    ApprovalAsker, ApprovalClosed, ApprovalDetails, ApprovalOutcome, ApprovalRequested, Body,
+    Decision, FileChange, IgnoredReason, Problem, ProblemKind, ProblemReported, ProviderIgnored,
+    ProviderUnknown, ToolEnded, ToolKind, ToolOutcome, ToolRenamed, ToolStarted, TurnEnded,
+    TurnOutcome,
+};
+use openform_contracts::stream::PreviewOf;
+use serde_json::Value as Json;
+
+use crate::Output;
+use crate::limits;
+
+/// A program that sends rubbish could fill the history with complaints.
+const DIFFERENT_PROBLEMS: usize = 50;
+
+/// A tool as the program first tells of it.
+pub struct NewTool {
+    pub call: String,
+    pub kind: ToolKind,
+    pub label: String,
+    /// The program was told to ask before it uses this one.
+    pub must_ask: bool,
+}
+
+/// How a program says that a tool ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    Completed,
+    /// It did not run, because somebody or something said no.
+    Declined,
+    /// It went wrong. `ran` when there is proof that it had begun.
+    Failed {
+        ran: bool,
+    },
+}
+
+/// A question from the program.
+pub struct Question {
+    pub call: String,
+    pub title: String,
+    pub details: ApprovalDetails,
+    /// The message to send for each choice that is offered.
+    pub answers: Vec<(Decision, Json)>,
+    /// The message that says nobody will answer. It must never allow anything.
+    pub withdraw: Json,
+}
+
+struct Open {
+    id: ApprovalId,
+    question: Question,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    No,
+    Waiting,
+    Allowed,
+    Refused,
+    Withdrawn,
+}
+
+struct Tool {
+    call: String,
+    kind: ToolKind,
+    label: String,
+    must_ask: bool,
+    /// About the last question, because a tool can ask more than once, such as
+    /// for the network while it runs.
+    asked: Asked,
+    /// It was allowed at least once, so it may have run in part.
+    allowed: bool,
+    /// The program says that it works on it.
+    working: bool,
+}
+
+impl Tool {
+    fn asked(&self) -> Asked {
+        if self.allowed {
+            Asked::Allowed
+        } else {
+            self.asked
+        }
+    }
+}
+
+pub struct Turn {
+    provider: &'static str,
+    /// The program's own names for the session and the turn, where it has both.
+    names: Option<(String, String)>,
+    running: bool,
+    stopping: bool,
+    /// The last turn ended by Stop, so nothing should move any more.
+    stopped: bool,
+    /// Something ran while or after the turn was stopped.
+    busy: bool,
+    tools: Vec<Tool>,
+    questions: Vec<Open>,
+    /// Tools that ended in this turn, or in the last one when none runs.
+    finished: BTreeSet<String>,
+    before: BTreeSet<String>,
+    /// Kinds of tools that the user allowed for the whole session. The program
+    /// remembers that itself, and does not ask for them any more.
+    remembered: Vec<ToolKind>,
+    /// What the last piece of text belonged to, and the number of its block.
+    block: Option<(PreviewOf, String)>,
+    blocks: u32,
+    ignored: Vec<(String, IgnoredReason)>,
+    unknown: BTreeSet<String>,
+    problems: BTreeSet<String>,
+    out: Vec<Output>,
+}
+
+impl Turn {
+    pub(crate) fn new(provider: &'static str) -> Self {
+        Self {
+            provider,
+            names: None,
+            running: false,
+            stopping: false,
+            stopped: false,
+            busy: false,
+            tools: vec![],
+            questions: vec![],
+            finished: BTreeSet::new(),
+            before: BTreeSet::new(),
+            remembered: vec![],
+            block: None,
+            blocks: 0,
+            ignored: vec![],
+            unknown: BTreeSet::new(),
+            problems: BTreeSet::new(),
+            out: vec![],
+        }
+    }
+
+    /// What is to be done, oldest first.
+    pub fn take(&mut self) -> Vec<Output> {
+        std::mem::take(&mut self.out)
+    }
+
+    pub(crate) fn push(&mut self, output: Output) {
+        self.out.push(output);
+    }
+
+    pub(crate) fn event(&mut self, body: Body) {
+        self.out.push(Output::Event(body, None));
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
+
+    pub fn is_stopping(&self) -> bool {
+        self.stopping
+    }
+
+    /// Whether the user is being asked something.
+    pub fn is_asking(&self) -> bool {
+        !self.questions.is_empty()
+    }
+
+    /// Whether a tool may be at work, whatever the program says. After a Stop
+    /// only the end of the program proves that it is not.
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    pub(crate) fn begin(&mut self) {
+        self.names = None;
+        self.running = true;
+        self.stopping = false;
+        self.stopped = false;
+        self.busy = false;
+        self.before = std::mem::take(&mut self.finished);
+        self.block = None;
+        self.blocks = 0;
+    }
+
+    /// The program's own names, once they are known.
+    pub(crate) fn named(&mut self, session: &str, turn: &str) {
+        self.names = Some((session.into(), turn.into()));
+    }
+
+    fn key(&self, kind: &str, item: &str) -> Option<ProviderKey> {
+        let (session, turn) = self.names.as_ref()?;
+        ProviderKey::new(ProviderKeyParts {
+            provider: self.provider,
+            session,
+            turn: Some(turn),
+            kind,
+            item: Some(item),
+            position: 0,
+        })
+    }
+
+    /// Notes a message that is passed over, once for each name and reason.
+    pub(crate) fn ignore(&mut self, name: &str, reason: IgnoredReason) {
+        let this = (name.to_owned(), reason);
+        if self.ignored.len() < DIFFERENT_PROBLEMS && !self.ignored.contains(&this) {
+            self.ignored.push(this);
+            self.event(Body::ProviderIgnored(ProviderIgnored {
+                provider: self.provider.into(),
+                name: name.into(),
+                reason,
+            }));
+        }
+    }
+
+    /// Shows a message that openform does not know, once for each name.
+    pub(crate) fn unknown(&mut self, name: &str, details: Json) {
+        let name = limits::label(name);
+        if self.unknown.len() < DIFFERENT_PROBLEMS && self.unknown.insert(name.clone()) {
+            self.event(Body::ProviderUnknown(ProviderUnknown {
+                provider: self.provider.into(),
+                name,
+                details: limits::unknown(details),
+            }));
+        }
+    }
+
+    /// Tells the user of trouble that does not end the turn, once for each.
+    pub(crate) fn problem(&mut self, kind: ProblemKind, message: &str, retrying: bool) {
+        let message = limits::words(message);
+        if self.problems.len() < DIFFERENT_PROBLEMS && self.problems.insert(message.clone()) {
+            let problem = Problem { kind, message };
+            self.event(Body::ProblemReported(ProblemReported { problem, retrying }));
+        }
+    }
+
+    /// `name` is the program's own name for the message it belongs to, if any.
+    pub(crate) fn text(&mut self, of: PreviewOf, name: &str, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self
+            .block
+            .as_ref()
+            .is_none_or(|b| (b.0, &*b.1) != (of, name))
+        {
+            self.block = Some((of, name.into()));
+            self.blocks += 1;
+        }
+        self.out.push(Output::Text {
+            of,
+            block: self.blocks.to_string(),
+            text: text.into(),
+        });
+    }
+
+    fn find(&mut self, call: &str) -> Option<&mut Tool> {
+        self.tools.iter_mut().find(|t| t.call == call)
+    }
+
+    pub(crate) fn has_open(&self, call: &str) -> bool {
+        self.tools.iter().any(|t| t.call == call)
+    }
+
+    /// Whether this tool belongs to the past, in which case it is noted and must
+    /// be passed over. `new` when the message says that the tool starts.
+    pub(crate) fn is_late(&mut self, name: &str, call: &str, new: bool) -> bool {
+        let reason = if !self.running {
+            IgnoredReason::OtherTurn
+        } else if self.has_open(call) {
+            return false;
+        } else if self.finished.contains(call) {
+            IgnoredReason::AlreadyFinished
+        } else if !new && self.before.contains(call) {
+            IgnoredReason::OtherTurn
+        } else {
+            return false;
+        };
+        self.ignore(name, reason);
+        true
+    }
+
+    /// Something of a turn that ended still moves. After a Stop that means that
+    /// the program did not really stop.
+    pub(crate) fn still_moves(&mut self) {
+        if self.stopped && !self.running {
+            self.stopped = false;
+            self.out.push(Output::StillBusy);
+        }
+    }
+
+    pub(crate) fn tool_started(&mut self, tool: NewTool) {
+        // What is said after a tool is a new stretch of text.
+        self.block = None;
+        let label = limits::label(&tool.label);
+        let key = self.key("tool.started", &tool.call);
+        let body = Body::ToolStarted(ToolStarted {
+            call: tool.call.clone(),
+            tool: tool.kind,
+            label: label.clone(),
+            part_id: None,
+        });
+        self.out.push(Output::Event(body, key));
+        self.tools.push(Tool {
+            call: tool.call,
+            kind: tool.kind,
+            label,
+            must_ask: tool.must_ask,
+            asked: Asked::No,
+            allowed: false,
+            working: false,
+        });
+    }
+
+    pub(crate) fn tool_renamed(&mut self, call: &str, label: &str) {
+        let label = limits::label(label);
+        let Some(tool) = self.find(call).filter(|t| t.label != label) else {
+            return;
+        };
+        tool.label.clone_from(&label);
+        self.event(Body::ToolRenamed(ToolRenamed {
+            call: call.into(),
+            label,
+        }));
+    }
+
+    /// What it turns out to be. That can only add the duty to ask.
+    pub(crate) fn tool_is(&mut self, call: &str, kind: ToolKind, must_ask: bool) {
+        if let Some(tool) = self.find(call).filter(|_| must_ask) {
+            tool.kind = kind;
+            tool.must_ask = true;
+        }
+    }
+
+    pub(crate) fn tool_works(&mut self, call: &str) {
+        if let Some(tool) = self.find(call) {
+            tool.working = true;
+        }
+    }
+
+    /// Output is proof that a tool runs.
+    pub(crate) fn tool_output(&mut self, call: &str, text: &str) {
+        if text.is_empty() || !self.has_open(call) || self.ran(call) {
+            return;
+        }
+        self.out.push(Output::Text {
+            of: PreviewOf::ToolOutput,
+            block: call.into(),
+            text: text.into(),
+        });
+    }
+
+    /// A tool ran for certain. Gives true when it had no right to, and then the
+    /// turn is over.
+    fn ran(&mut self, call: &str) -> bool {
+        let remembered = self.remembered.clone();
+        let stopping = self.stopping;
+        let Some(tool) = self.find(call) else {
+            return false;
+        };
+        let free = !tool.must_ask || remembered.contains(&tool.kind);
+        match tool.asked() {
+            Asked::Allowed => {}
+            Asked::No if free => {}
+            // The program is ended after this Stop in any case.
+            Asked::Withdrawn => self.busy = true,
+            Asked::No if stopping => self.busy = true,
+            Asked::No => {
+                self.unasked(call);
+                return true;
+            }
+            Asked::Waiting | Asked::Refused => {
+                self.overstepped(call);
+                return true;
+            }
+        }
+        if stopping {
+            self.busy = true;
+        }
+        false
+    }
+
+    pub(crate) fn tool_ended(
+        &mut self,
+        call: &str,
+        said: Said,
+        files: Option<Vec<FileChange>>,
+        summary: Option<String>,
+    ) {
+        if matches!(said, Said::Completed | Said::Failed { ran: true }) && self.ran(call) {
+            return;
+        }
+        let Some(tool) = self.find(call) else {
+            return;
+        };
+        let outcome = match (tool.asked(), said) {
+            (Asked::Refused, _) => ToolOutcome::Refused,
+            (Asked::Waiting | Asked::Withdrawn, _) => ToolOutcome::Withdrawn,
+            // After Stop some programs call a cut-off tool "completed", and
+            // others "failed". Nobody knows how far it got.
+            _ if self.stopping => ToolOutcome::Stopped,
+            (_, Said::Completed) => ToolOutcome::Completed,
+            // Nobody was asked, so it was the program itself that said no.
+            (_, Said::Declined | Said::Failed { .. }) => ToolOutcome::Failed,
+        };
+        self.close_questions(Some(call));
+        self.end_tool(call, outcome, files, summary);
+    }
+
+    fn end_tool(
+        &mut self,
+        call: &str,
+        outcome: ToolOutcome,
+        files: Option<Vec<FileChange>>,
+        summary: Option<String>,
+    ) {
+        self.tools.retain(|t| t.call != call);
+        self.finished.insert(call.into());
+        let key = self.key("tool.ended", call);
+        let body = Body::ToolEnded(ToolEnded {
+            call: call.into(),
+            outcome,
+            summary: summary.map(|s| limits::words(&s)),
+            files: files.and_then(limits::files),
+            interrupted: false,
+        });
+        self.out.push(Output::Event(body, key));
+    }
+
+    /// The program asks before it uses a tool. After Stop the question is turned
+    /// down at once, and nobody is shown it.
+    pub(crate) fn asked(&mut self, question: Question) {
+        if self.stopping {
+            return self.push(Output::Send(question.withdraw));
+        }
+        let Some(details) = limits::details(question.details.clone()) else {
+            self.push(Output::Send(question.withdraw));
+            let message = "The agent asked to do something that is too long to show whole, so nobody could check it. openform refused it.";
+            if let Some(tool) = self.find(&question.call) {
+                tool.asked = Asked::Refused;
+            }
+            return self.problem(ProblemKind::Protocol, message, false);
+        };
+        let id = ApprovalId::new();
+        self.event(Body::ApprovalRequested(ApprovalRequested {
+            approval_id: id.clone(),
+            asked_by: ApprovalAsker::Agent,
+            call: Some(question.call.clone()),
+            title: limits::label(&question.title),
+            details,
+            choices: question.answers.iter().map(|(d, _)| *d).collect(),
+            for_run: None,
+        }));
+        if let Some(tool) = self.find(&question.call) {
+            tool.asked = Asked::Waiting;
+        }
+        self.questions.push(Open { id, question });
+    }
+
+    /// Answers a question. The answer is an event before it is sent, so that a
+    /// crash in between cannot hide what was allowed.
+    pub fn answer(
+        &mut self,
+        approval: &ApprovalId,
+        decision: Decision,
+    ) -> Result<Vec<Output>, CommandError> {
+        let at = self.questions.iter().position(|q| q.id == *approval);
+        let Some(at) = at else {
+            return Err(error(
+                ErrorCode::NotFound,
+                "That question is no longer open.",
+                "Nothing was allowed. If the agent still needs it, it will ask again.",
+            ));
+        };
+        let answers = &self.questions[at].question.answers;
+        let Some((_, reply)) = answers.iter().find(|(d, _)| *d == decision) else {
+            return Err(error(
+                ErrorCode::Invalid,
+                "The agent does not offer that choice.",
+                "Pick one of the choices that it offers.",
+            ));
+        };
+        let reply = reply.clone();
+        let call = self.questions.remove(at).question.call;
+        let (asked, outcome) = match decision {
+            Decision::Refuse => (Asked::Refused, ApprovalOutcome::Refused),
+            _ => (Asked::Allowed, ApprovalOutcome::Allowed),
+        };
+        if let Some(tool) = self.find(&call) {
+            tool.asked = asked;
+            tool.allowed |= asked == Asked::Allowed;
+            let kind = tool.kind;
+            if decision == Decision::AllowForSession {
+                self.remembered.push(kind);
+            }
+        }
+        self.closed(approval.clone(), outcome, Some(decision));
+        self.push(Output::Send(reply));
+        Ok(self.take())
+    }
+
+    fn closed(&mut self, id: ApprovalId, outcome: ApprovalOutcome, decision: Option<Decision>) {
+        self.event(Body::ApprovalClosed(ApprovalClosed {
+            approval_id: id,
+            asked_by: ApprovalAsker::Agent,
+            outcome,
+            decision,
+            interrupted: false,
+        }));
+    }
+
+    /// Withdraws the questions about one tool, or all of them, and gives what to
+    /// tell the program.
+    fn close_questions(&mut self, call: Option<&str>) -> Vec<Json> {
+        let all = std::mem::take(&mut self.questions);
+        let (close, keep) = all
+            .into_iter()
+            .partition(|q| call.is_none_or(|call| q.question.call == call));
+        self.questions = keep;
+        let mut replies = vec![];
+        for Open { id, question } in close {
+            if let Some(tool) = self.find(&question.call) {
+                tool.asked = Asked::Withdrawn;
+            }
+            self.closed(id, ApprovalOutcome::Withdrawn, None);
+            replies.push(question.withdraw);
+        }
+        replies
+    }
+
+    /// The program closed a question itself, because it moved on.
+    pub(crate) fn withdrawn(&mut self, is: impl Fn(&Json) -> bool) {
+        let found = self
+            .questions
+            .iter()
+            .find(|q| is(&q.question.withdraw))
+            .map(|q| q.question.call.clone());
+        if let Some(call) = found {
+            self.close_questions(Some(&call));
+        }
+    }
+
+    /// Begins a Stop: withdraws every question, and gives what to tell the
+    /// program about them.
+    pub(crate) fn stop(&mut self) -> Vec<Json> {
+        self.stopping = true;
+        self.busy = self
+            .tools
+            .iter()
+            .any(|t| matches!(t.asked(), Asked::No | Asked::Allowed));
+        self.close_questions(None)
+    }
+
+    /// Ends the turn, whatever is still open. Gives what to tell the program
+    /// about questions that nobody answered.
+    pub(crate) fn end(&mut self, outcome: TurnOutcome, problem: Option<Problem>) -> Vec<Json> {
+        if !self.running {
+            return vec![];
+        }
+        // It may say that all is well and leave out that a tool ran unasked.
+        if outcome == TurnOutcome::Completed
+            && let Some(call) = self.suspect().map(str::to_owned)
+        {
+            self.unasked(&call);
+            return vec![];
+        }
+        // Whatever the program calls it, the user pressed Stop.
+        let stopped = self.stopping;
+        let outcome = if stopped {
+            TurnOutcome::Stopped
+        } else {
+            outcome
+        };
+        let replies = self.close_questions(None);
+        for tool in std::mem::take(&mut self.tools) {
+            let outcome = match (tool.asked(), outcome) {
+                (Asked::Refused, _) => ToolOutcome::Refused,
+                (Asked::Waiting | Asked::Withdrawn, _) => ToolOutcome::Withdrawn,
+                (_, TurnOutcome::Stopped) => ToolOutcome::Stopped,
+                _ => ToolOutcome::Failed,
+            };
+            self.end_tool(&tool.call, outcome, None, None);
+        }
+        self.running = false;
+        self.stopping = false;
+        self.stopped = outcome == TurnOutcome::Stopped;
+        self.event(Body::TurnEnded(TurnEnded {
+            outcome,
+            // What a program says about being stopped is no news.
+            problem: problem.filter(|_| !stopped).map(|p| Problem {
+                kind: p.kind,
+                message: limits::words(&p.message),
+            }),
+            interrupted: false,
+        }));
+        replies
+    }
+
+    /// The program is gone, so nothing in the turn can go on.
+    pub fn gone(&mut self, problem: Option<Problem>) -> Vec<Output> {
+        // There is nobody left to tell.
+        let _ = self.end(TurnOutcome::Failed, problem);
+        self.stopped = false;
+        self.take()
+    }
+
+    /// A tool that says it works, had to ask first and did not. Many programs say
+    /// so just before they ask, so it only counts when no question follows.
+    ///
+    /// Nothing while any question is open, because a program may ask one by one.
+    pub fn suspect(&self) -> Option<&str> {
+        if self.stopping || !self.questions.is_empty() {
+            return None;
+        }
+        self.tools
+            .iter()
+            .find(|t| {
+                t.working
+                    && t.must_ask
+                    && t.asked() == Asked::No
+                    && !self.remembered.contains(&t.kind)
+            })
+            .map(|t| t.call.as_str())
+    }
+
+    /// A tool ran, or runs, without having asked.
+    pub fn unasked(&mut self, call: &str) {
+        self.breach(
+            call,
+            "did this without asking first",
+            "openform had told it to ask.",
+        );
+    }
+
+    fn overstepped(&mut self, call: &str) {
+        self.breach(
+            call,
+            "did this although nobody had allowed it",
+            "It asked, and did not wait for a yes.",
+        );
+    }
+
+    fn breach(&mut self, call: &str, what: &str, why: &str) {
+        let label = self.find(call).map_or(String::new(), |t| t.label.clone());
+        let problem = Problem {
+            kind: ProblemKind::Other,
+            message: limits::words(&format!(
+                "The agent {what}: {label}\n{why} openform has ended the agent. Check what it changed before you go on, and check the permission settings of its program."
+            )),
+        };
+        self.push(Output::EndProgram(problem.clone()));
+        self.close_questions(None);
+        self.end_tool(call, ToolOutcome::Failed, None, None);
+        let _ = self.end(TurnOutcome::Failed, Some(problem));
+    }
+}
+
+pub(crate) fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
+    CommandError {
+        code,
+        message: message.into(),
+        next_step: next_step.into(),
+        conflicts: vec![],
+    }
+}
