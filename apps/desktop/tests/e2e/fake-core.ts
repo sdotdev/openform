@@ -31,6 +31,8 @@ export interface Switches {
   outside: Notice | undefined;
   /** Makes the sample events happen now, and tells the page in batches. */
   happen: () => void;
+  /** Sends the page a batch that a test made up. */
+  tell: (batch: unknown) => void;
 }
 
 export async function fakeCore(page: Page, core: Core = {}) {
@@ -45,7 +47,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
   await page.addInitScript(
     ({ opened, events, live, diskFull }) => {
       const sent: { command: string; args?: unknown }[] = [];
-      const fake: Switches = { locked: false, loseReplies: false, outside: undefined, happen: () => {} };
+      const fake: Switches = {
+        locked: false,
+        loseReplies: false,
+        outside: undefined,
+        happen: () => {},
+        tell: () => {},
+      };
+      let index = 0;
       let kept = live ? 0 : (events?.length ?? 0);
       const callbacks = new Map<number, (message: unknown) => void>();
       const transformCallback = (callback: (message: unknown) => void) => {
@@ -58,8 +67,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name === "pick_folder") return "/work/chosen";
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
-          let index = 0;
           const heard = callbacks.get(args.batches.id);
+          fake.tell = (batch) => heard?.({ index: index++, message: batch });
           fake.happen = () => {
             if (!events) return;
             const stream = { stream: "project", project_id: opened.project.manifest.id };
@@ -159,6 +168,25 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 notices: notice ? [notice] : [],
               },
             });
+          }
+          case "start_session":
+          case "resume_session":
+          case "prompt":
+          case "answer":
+          case "stop": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that wants agents.
+            const agent = (window as any).openformAgent;
+            if (!agent) break;
+            if (agent.hang === request.command) return new Promise(() => {});
+            if (agent.refuse === request.command)
+              return failed({
+                code: "internal",
+                message: "The agent program did not answer.",
+                next_step: "Try again.",
+              });
+            if (request.command === "start_session") return done({ answer: "session", value: "ses-1" });
+            if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
+            return done({ answer: "done" });
           }
           case "close_project":
             return done({ answer: "done" });
