@@ -250,9 +250,25 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
 }
 
 const fit = { padding: 0.06, maxZoom: 1.15 };
+/** The smallest words on the map are 12 px, so below this they are too small to read. */
+const readable = { ...fit, minZoom: 1 };
 
-/** Zoom buttons, and refitting when the crew or the panel changes size. */
+/** How far to move so that a stretch comes into view. One that is too long shows its start. */
+const shift = (lo: number, hi: number, min: number, max: number) =>
+  hi - lo > max - min || lo < min ? min - lo : hi > max ? max - hi : 0;
+
+/**
+ * Zoom buttons, and refitting when the crew or the panel changes size. A crew
+ * that does not fit at a readable size is not shrunk: the chosen agent, or else
+ * the lead, is in view and the rest can be reached by panning or with the arrow
+ * keys. Only the person can make it smaller, with the buttons.
+ */
 function Camera({ roster }: { roster: string }) {
+  const { tabStop, placeOf } = useShared();
+  const first = useRef(placeOf(tabStop));
+  useEffect(() => {
+    first.current = placeOf(tabStop);
+  });
   const flow = useReactFlow();
   const still = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
@@ -261,7 +277,15 @@ function Camera({ roster }: { roster: string }) {
   useEffect(() => {
     const pane = ref.current?.closest(".react-flow");
     if (!pane) return;
-    const ro = new ResizeObserver(() => void flow.fitView(fit));
+    const ro = new ResizeObserver(async () => {
+      await flow.fitView(readable);
+      const { x, y, zoom } = flow.getViewport();
+      const [cx, cy] = [first.current.x * zoom + x, first.current.y * zoom + y];
+      const [w, h] = [(NODE.width / 2) * zoom, (NODE.height / 2) * zoom];
+      const dx = shift(cx - w, cx + w, 12, pane.clientWidth - 12);
+      const dy = shift(cy - h, cy + h, 12, pane.clientHeight - 12);
+      if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom });
+    });
     ro.observe(pane);
     return () => ro.disconnect();
   }, [flow, roster]);
@@ -271,8 +295,6 @@ function Camera({ roster }: { roster: string }) {
     const show = (e: FocusEvent) => {
       if (!pane || !(e.target instanceof HTMLElement) || !e.target.dataset.agent) return;
       const [p, n] = [pane.getBoundingClientRect(), e.target.getBoundingClientRect()];
-      const shift = (lo: number, hi: number, min: number, max: number) =>
-        hi - lo > max - min ? min - lo : lo < min ? min - lo : hi > max ? max - hi : 0;
       const dx = shift(n.left, n.right, p.left + 12, p.right - 12);
       const dy = shift(n.top, n.bottom, p.top + 12, p.bottom - 12);
       const v = flow.getViewport();
