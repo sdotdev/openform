@@ -1,8 +1,10 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useMeshes } from "../cad/use-meshes";
 import { useFixes } from "../clash/use-fixes";
+import { CrewContext } from "../crew";
+import { Cursors } from "./Cursors";
 import { useChosen } from "./chosen";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
@@ -31,6 +33,7 @@ const MOVES = [
 
 export function View3d() {
   const { store, state, project } = useTwin();
+  const feed = useContext(CrewContext);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pixel = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -185,6 +188,7 @@ export function View3d() {
         <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
           <Vector from={[6, 2]} to={[6, 32]} label="g" />
         </svg>
+        {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
         {/* Named in words too, so that the tint is not the only sign. */}
         <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
           {clashes.map((text) => (

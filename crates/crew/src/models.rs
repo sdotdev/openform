@@ -324,11 +324,27 @@ pub fn believed(cost: Cost, model: &Model, rate: Option<&Rate>, tokens: &Tokens)
     }
 }
 
+/// Which of two reports on the same prompt counts. One without a cost never replaces
+/// one with a cost, and of two costs the higher counts.
+pub fn more(before: Cost, now: Cost) -> Cost {
+    match (&before, &now) {
+        (Cost::Known { money: a }, Cost::Known { money: b })
+            if a.currency == b.currency && a.millionths > b.millionths =>
+        {
+            before
+        }
+        (_, Cost::Known { .. }) => now,
+        (Cost::Known { .. }, _) => before,
+        _ => now,
+    }
+}
+
 /// Finds a usage limit in what a program wrote to its log, for one that says
 /// nothing about it to openform. Pass only what it wrote since the prompt began.
 ///
 /// Logs also hold healthy reports on limits, and text of the project. So only an
-/// error counts, and only when nothing but errors and new tries came after it.
+/// error counts, and only when nothing but errors and new tries came after it. The
+/// lines that belong to an error, such as where in the program it was, change nothing.
 pub fn limit_in_log(log: &str, now: jiff::Timestamp) -> Option<Refusal> {
     let mut found = None;
     for line in log.lines() {
@@ -336,7 +352,7 @@ pub fn limit_in_log(log: &str, now: jiff::Timestamp) -> Option<Refusal> {
         let error = is_error(&lower);
         if error && names_a_limit(&lower) {
             found = Some((line, lower));
-        } else if !error && !lower.trim().is_empty() && !lower.contains("retrying") {
+        } else if !error && !belongs_to_an_error(&lower) && !lower.contains("retrying") {
             found = None;
         }
     }
@@ -352,6 +368,15 @@ pub fn limit_in_log(log: &str, now: jiff::Timestamp) -> Option<Refusal> {
 
 fn words(line: &str) -> impl Iterator<Item = &str> {
     line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// Nothing, or a line that goes on from the one before it.
+fn belongs_to_an_error(line: &str) -> bool {
+    line.trim().is_empty()
+        || line.starts_with([' ', '\t', '}'])
+        || ["at ", "stack", "caused by", "note:"]
+            .iter()
+            .any(|start| line.starts_with(start))
 }
 
 /// By the first word that names a level.
@@ -381,8 +406,36 @@ fn names_a_limit(line: &str) -> bool {
                 Some(c) => c.is_ascii_alphanumeric() || c == '_' || c == '-',
                 None => false,
             };
-            !before.ends_with(inside) && !place(before) && !goes_on
+            !before.ends_with(inside) && !place(before) && !goes_on && is_status(before, rest)
         })
+}
+
+/// Whether a number is what a server answered, by the words around it. "took 429 ms" is
+/// something else.
+fn is_status(before: &str, rest: &str) -> bool {
+    let mut after = words(rest).filter(|w| !w.is_empty());
+    if matches!(after.next(), Some("too" | "rate" | "quota")) {
+        return true;
+    }
+    // After a comma it is one of several values, as in `equal(status, 429)`.
+    let last = before.rsplit(',').next().unwrap_or(before);
+    let word = words(last)
+        .filter(|w| w.contains(|c: char| c.is_ascii_alphabetic()))
+        .last();
+    matches!(
+        word,
+        Some(
+            "http"
+                | "https"
+                | "status"
+                | "status_code"
+                | "statuscode"
+                | "code"
+                | "error"
+                | "fatal"
+                | "critical"
+        )
+    )
 }
 
 fn reset_in(line: &str, now: jiff::Timestamp) -> Option<jiff::Timestamp> {

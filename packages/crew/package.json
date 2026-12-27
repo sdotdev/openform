@@ -26,6 +26,7 @@
     "test:browser": "vite build && playwright test --trace off",
     "fakes": "node tests/fakes.mjs",
     "bench": "BENCH=1 vitest run --disable-console-intercept tests/bench.test.ts",
+    "speed": "vite build && SPEED=1 playwright test --trace off tests/e2e/crowd.spec.ts -g within",
     "shots": "vite build && SHOTS=1 playwright test --trace off tests/e2e/shots.spec.ts"
   },
   "dependencies": {

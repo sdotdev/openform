@@ -916,10 +916,16 @@ fn in_every_order(runs: u64) {
             }
             if calm {
                 // Whoever took over may have found it all done, and then the user agrees.
+                // An agent that said so with nothing there has to do it.
                 for row in stage.bench.crew.attempts().unwrap() {
                     if row.nothing_done && row.attempt.state == AttemptState::Submitted {
                         let Bench { crew, project, .. } = &mut stage.bench;
-                        crew.merge(project, &row.attempt.id, at(stage.now)).unwrap();
+                        let (id, now) = (&row.attempt.id, at(stage.now));
+                        if crew.changes(id).unwrap().is_empty() {
+                            crew.send_back(project, id, "Do it.", true, now).unwrap();
+                        } else {
+                            crew.merge(project, id, now).unwrap();
+                        }
                     }
                 }
                 for task in ["a", "b", "c"] {
@@ -1010,7 +1016,9 @@ fn in_every_order(runs: u64) {
         stage.quiet();
         for task in ["a", "b", "c"] {
             assert_eq!(stage.bench.state(task), TaskState::Accepted, "{seed}");
-            let text = stage.bench.read(&format!("notes/{task}.txt"));
+            let file = stage.bench.root().join(format!("notes/{task}.txt"));
+            assert!(file.exists(), "{seed}: {task} was accepted without work");
+            let text = std::fs::read_to_string(file).unwrap();
             assert_eq!(text, "done", "{seed}");
             accepted += 1;
         }
