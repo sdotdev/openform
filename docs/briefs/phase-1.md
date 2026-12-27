@@ -57,6 +57,7 @@ Root files belong to Foundation until 1.1 merges. After that, an agent may add i
 - `event_id`, `sequence`, `timestamp` (UTC), `source` (`live`, `replay`, `sample` or `test`), `kind`, `payload` and `schema_version` are always present.
 - `project_id`, `run_id`, `task_id`, `attempt_id`, `agent_id`, `session_id`, `turn_id` and `provider_key` are optional. Define which kinds need which.
 - There are two streams: one for each project, and one for the app (accounts, connections, engines). Each has its own gap-free `sequence`. The core sends a whole stream, never one filtered by run. A view checks gaps on the stream first, then picks its run by `run_id`.
+- Events cross to the screen in batches, about every 8 ms, never one at a time ([decision 0001](../decisions/0001-desktop-shell.md)). Every command has a time limit, so a lost reply shows an error instead of a hang.
 - `sequence` is given only when the event is committed. A reader that sees a gap asks again. A repeated `event_id` is ignored.
 - The adapter builds `provider_key` from provider, session, turn, event kind, the provider's item id and a position for repeated pieces. It is unique within a stream, and a repeat is ignored. Where the provider gives no stable identity, leave it empty and never remove repeats by guessing. Test the same tool id used in two turns.
 - Commands carry a `command_id`, so a retried prompt, answer or action runs once.

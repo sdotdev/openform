@@ -10,7 +10,7 @@ The plan settles these:
 
 - **UI library:** shadcn/ui on Base UI, with Tailwind.
 - **AI connections:** one shared protocol (ACP) for Claude, Gemini, Grok, OpenCode and the rest, plus a direct Codex connection for ChatGPT.
-- **Desktop:** Tauri with a Rust core, as your documents chose. Phase 0 measures it before we commit.
+- **Desktop:** Tauri with a Rust core, as your documents chose. Phase 0 chose it [provisionally](decisions/0001-desktop-shell.md), with a macOS slowdown still to explain.
 - **First proof of the idea:** a desk arm whose firmware moves its 3D parts, hits its own lid, and gets fixed by agents.
 - **One install:** common tools ship inside openform, and large engines arrive automatically when a project first needs them. Users never install KiCad or a compiler themselves.
 
