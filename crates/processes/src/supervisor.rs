@@ -262,10 +262,13 @@ impl Watch {
         let over = left.is_some_and(|l| l.is_zero());
         let left = left.and_then(|l| Timespec::try_from(l).ok());
         let mut on = vec![
-            PollFd::new(&self.line, PollFlags::IN),
             PollFd::new(&self.children, PollFlags::IN),
             PollFd::new(&self.asked, PollFlags::IN),
         ];
+        // Once it is closed it would never let this wait again.
+        if !self.alone {
+            on.push(PollFd::new(&self.line, PollFlags::IN));
+        }
         on.extend(
             self.family
                 .events()
@@ -320,25 +323,33 @@ impl Watch {
     /// it calls `say` with what is left, and then goes on for as long as it takes.
     fn end_everything(&mut self, mut say: impl FnMut(Ended)) {
         let end = Instant::now() + FORCE;
-        let mut late = false;
+        // How long to wait before looking again, once time has run out.
+        let mut late = None;
         loop {
-            // Each step gives up in time to say what is left.
+            // Each step gives up in time to say what is left. Once that is said,
+            // each does its work once, because it may never succeed.
             let now = Instant::now();
-            tree::end_round(|| self.family.members(), now + FORCE / 4);
-            let rest = self.end_children(now + FORCE / 2);
+            let spare = if late.is_some() {
+                Duration::ZERO
+            } else {
+                FORCE
+            };
+            tree::end_round(|| self.family.members(), now + spare / 4);
+            let rest = self.end_children(now + spare / 2);
             let code = self.code.flatten();
             if let Some(rest) = rest {
                 return say(Ended { code, rest });
             }
-            if !late && Instant::now() > end {
-                late = true;
+            if late.is_none() && Instant::now() > end {
+                late = Some(LATE);
                 let left = self.family.members();
                 let left = left.iter().map(|p| p.pid.unsigned_abs()).collect();
                 let rest = Rest::Left(left);
                 say(Ended { code, rest });
             }
-            let pause = if late { LATE } else { SOON };
-            self.look(Some(Instant::now() + pause));
+            // The end of a child cuts this short.
+            self.look(Some(Instant::now() + late.unwrap_or(SOON)));
+            late = late.map(|pause| LATEST.min(pause * 2));
         }
     }
 
@@ -353,13 +364,13 @@ impl Watch {
             if self.reap() {
                 return Some(Rest::Gone);
             }
-            // It may be something that cannot be ended. Then look at all of it again.
-            if Instant::now() > until {
-                return None;
-            }
             for child in tree::children() {
                 // Nobody else can get its id before `reap` takes it in.
                 let _ = rustix::process::kill_process(child, Signal::KILL);
+            }
+            // It may be something that cannot be ended. Then look at all of it again.
+            if Instant::now() > until {
+                return None;
             }
         }
     }
@@ -378,9 +389,11 @@ impl Watch {
     }
 }
 
-/// How long to wait before looking again, and how long once time has run out.
+/// How long to wait before looking again.
 const SOON: Duration = Duration::from_millis(5);
+/// The same once time has run out, at first and at most.
 const LATE: Duration = Duration::from_millis(250);
+const LATEST: Duration = Duration::from_secs(30);
 
 fn code(status: WaitStatus) -> Option<i32> {
     status.exit_status()
@@ -395,7 +408,7 @@ mod family {
     /// program does to hide, it stays below this one. The notes are only for the
     /// case that this one is killed as well.
     pub struct Family {
-        noted: Vec<(i32, u64)>,
+        noted: Vec<(i32, Option<u64>)>,
         next: Instant,
     }
 
@@ -476,7 +489,9 @@ mod family {
                 EventFlags::ADD | EventFlags::CLEAR,
                 std::ptr::null_mut(),
             );
-            self.known.insert(process.pid, process.start);
+            // Without a start it could turn into another process later.
+            let (_, start) = process.name().ok_or(io::ErrorKind::Unsupported)?;
+            self.known.insert(process.pid, start);
             let none: &mut [Event] = &mut [];
             // SAFETY: the event names a process, and no handle.
             unsafe { kevent(&self.queue, &[change], none, None)? };
@@ -518,7 +533,7 @@ mod family {
                 let all = tree::all();
                 // Ids that ended may be given out again, so forget them.
                 self.known
-                    .retain(|pid, start| all.iter().any(|p| p.pid == *pid && p.start == *start));
+                    .retain(|pid, start| all.iter().any(|p| p.name() == Some((*pid, *start))));
                 let known = &self.known;
                 let unknown: Vec<Process> = tree::below(&all, |p| {
                     // Orphans that stayed in this session are found by that.
@@ -529,7 +544,7 @@ mod family {
                                 == Some(me))
                 })
                 .into_iter()
-                .filter(|p| !known.contains_key(&p.pid))
+                .filter(|p| !known.contains_key(&p.pid) && p.start.is_some())
                 .collect();
                 if unknown.is_empty() {
                     return new;
@@ -555,7 +570,9 @@ mod family {
             }
             self.known
                 .iter()
-                .filter_map(|(pid, start)| tree::one(*pid).filter(|p| p.start == *start))
+                .filter_map(|(pid, start)| {
+                    tree::one(*pid).filter(|p| p.name() == Some((*pid, *start)))
+                })
                 .filter(|p| !p.over)
                 .collect()
         }

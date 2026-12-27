@@ -435,9 +435,14 @@ fn what_will_not_end_is_named() {
     let begun = Instant::now();
     let ended = running.stop();
     let took = begun.elapsed();
-    // The supervisor stays for as long as there is something to end.
+    // The supervisor stays for as long as there is something to end, and it must
+    // not keep the computer busy with that, also not when openform is gone.
     let notes = || fs::read_dir(dir.path().join("notes")).unwrap().count();
     let kept = notes();
+    drop(running);
+    let before = work_of_the_supervisor(dir.path());
+    sleep(Duration::from_secs(5));
+    let worked = work_of_the_supervisor(dir.path()) - before;
     let killed = Command::new("sudo")
         .args(["-n", "kill", "-9", &sleeps.to_string()])
         .status();
@@ -445,6 +450,62 @@ fn what_will_not_end_is_named() {
     assert_eq!((ended.rest, kept), (Rest::Left(vec![sleeps]), 1));
     wait_for(|| notes() == 0);
     assert!(took < LIMIT, "{took:?}");
+    assert!(worked <= 1.0, "it used {worked} s of 5");
+}
+
+/// How many seconds of a processor it has used.
+#[cfg(unix)]
+fn work_of_the_supervisor(place: &Path) -> f64 {
+    let ps = Command::new("ps")
+        .args(["-o", "time=", "-p", &supervisor_in_note(place).to_string()])
+        .output();
+    let time = String::from_utf8(ps.unwrap().stdout).unwrap();
+    // Such as 00:00:01 on Linux and 0:01.25 on macOS.
+    let parts = time.trim().split(':').map(|p| p.parse::<f64>().unwrap());
+    parts.fold(0.0, |all, part| all * 60.0 + part)
+}
+
+#[cfg(unix)]
+fn supervisor_in_note(place: &Path) -> i32 {
+    let note = fs::read_dir(place.join("notes")).unwrap().next().unwrap();
+    let note = fs::read_to_string(note.unwrap().path()).unwrap();
+    let line = note.lines().find(|l| l.contains("\"supervisor\"")).unwrap();
+    let pid = line.split_once("\"pid\":").unwrap().1;
+    pid.split_once(',').unwrap().0.parse().unwrap()
+}
+
+/// The supervisor is killed, and something else holds its note. Nobody can finish,
+/// and everything still runs, so a stop must not say that nothing was found.
+#[cfg(unix)]
+#[test]
+fn a_stop_that_nobody_could_finish_says_so() {
+    let dir = TempDir::new().unwrap();
+    let running = start(dir.path(), "hides a command");
+    wait_for_notes(dir.path());
+    let note = fs::read_dir(dir.path().join("notes")).unwrap().next();
+    let note = fs::File::open(note.unwrap().unwrap().path()).unwrap();
+    let supervisor = rustix::process::Pid::from_raw(supervisor_in_note(dir.path())).unwrap();
+    std::thread::scope(|scope| {
+        // It waits in line, and comes before anyone who only tries.
+        let held = scope.spawn(|| note.lock().unwrap());
+        sleep(Duration::from_millis(300));
+        rustix::process::kill_process(supervisor, rustix::process::Signal::KILL).unwrap();
+        held.join().unwrap();
+    });
+    let begun = Instant::now();
+    let ended = running.stop();
+    assert!(begun.elapsed() < LIMIT + Duration::from_secs(1));
+    let before = ticks(dir.path());
+    wait_for(|| ticks(dir.path()) != before);
+    assert!(
+        matches!(&ended.rest, Rest::Left(left) if !left.is_empty()),
+        "{ended:?}"
+    );
+    assert!(matches!(running.wait().rest, Rest::Left(_)));
+    note.unlock().unwrap();
+    let swept = launcher(dir.path()).sweep();
+    assert!(swept.left.is_empty() && swept.problems.is_empty());
+    nothing_runs(dir.path());
 }
 
 #[test]

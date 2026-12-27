@@ -8,7 +8,7 @@
 
 - **Windows:** a job object. The program is started suspended, put in the job, and only then allowed to run. Windows closes the job when openform ends, however that happens.
 - **macOS and Linux:** a small program of our own, `openform-supervisor`, one for each program. It notices when openform is gone, because a line between them closes. openform cannot tidy up after its own crash, so this cannot be a thread.
-- **Leftovers:** the supervisor notes what it looks after, by process id and start time together. When it was killed as well, the next start of openform reads the notes and ends what is left. It never touches a program that only has the same id. A supervisor that something has frozen is woken first.
+- **Leftovers:** the supervisor notes what it looks after, by process id and start time together. When it was killed as well, the next start of openform reads the notes and ends what is left. It never touches a program that only has the same id, and a process whose start time the system does not give is never noted or ended by id. A supervisor that something has frozen is woken first.
 
 A stop first closes the program's input and asks it to end (on Windows, only the input). After 1.5 seconds it is ended by force.
 
@@ -18,7 +18,7 @@ A stop first closes the program's input and asks it to end (on Windows, only the
 
 - **`Gone`:** the system itself says that nothing is left. On Windows the job is empty. On Linux every orphan becomes a child of the supervisor, and the supervisor has no children any more.
 - **`NotFound`:** nothing more was found, but nobody can vouch for it. This is always so on macOS, and on Linux when the supervisor was lost.
-- **`Left`:** something is still running after 5 seconds, with the process ids that could be seen. Whoever stops a program shows it. The supervisor goes on ending it for as long as it takes.
+- **`Left`:** something is still running after 5 seconds, with the process ids that could be seen. Whoever stops a program shows it. The supervisor goes on ending it for as long as it takes, looking less and less often. If the supervisor was lost, the next start does it.
 
 ## Rules
 
@@ -29,11 +29,11 @@ A stop first closes the program's input and asks it to end (on Windows, only the
 
 ## What can still escape
 
-**A hostile program of the same user cannot be fully contained this way.** It has the same rights as openform, so it can end or freeze the supervisor, or change the notes. The sandbox of the agent's maker or of the system is the answer to that (0009 and package 1.8). This is for programs that are careless, broken or slow to end.
+**A hostile program of the same user cannot be fully contained this way.** It has the same rights as openform, so it can end or freeze the supervisor, or change the notes. The sandbox of the agent's maker or of the system is the answer to that (0010 and package 1.8). This is for programs that are careless, broken or slow to end.
 
 - **Through another service, on every system.** A program can ask something that already runs to start another for it, such as the task scheduler, `launchd`, `systemd` or a container engine. That is not its child.
 - **macOS:** a process that leaves its session and loses its parent between two looks, and that also wiped its environment or is one of the system's own programs. macOS says that a process started another, but not which one.
-- **Linux, when the supervisor is killed:** a process that wiped its environment and is less than 2 seconds old, or whose noted parent has ended. The same holds for a chain of processes that each start the next and end.
+- **Linux, when the supervisor is killed:** a process whose environment openform cannot read, because it was wiped or because the process has more rights (such as through `sudo`), and that is less than 2 seconds old or whose noted parent has ended. A stop then says `NotFound`. The same holds for a chain of processes that each start the next and end.
 - **When openform is killed while the supervisor is frozen,** everything goes on until the next start.
 - **A program with more rights than openform**, such as one started through `sudo`. The system does not let openform end it. `Left` names it.
 - **Windows:** if openform dies in the instant between creating a program and putting it in the job, the program stays. It is suspended, and has not run.
@@ -42,7 +42,7 @@ This holds programs together. It does not limit what they do while they run: tha
 
 ## For App shell
 
-Bundle `openform-supervisor` beside openform on macOS and Linux, signed like the rest, and give its path in `Launcher::supervisor`. Windows does not need it. Call `Launcher::sweep` once at the start, and show what it says is left. An agent that opens the browser to sign in starts it as its own child when none is running, and the browser would end with the agent. So let openform open links.
+Bundle `openform-supervisor` beside openform on macOS and Linux, signed like the rest, and give its path in `Launcher::supervisor`. Windows does not need it. Call `Launcher::sweep` once at the start, in the background because it can take 5 seconds for each note, and show what it says is left. An agent that opens the browser to sign in starts it as its own child when none is running, and the browser would end with the agent. So let openform open links.
 
 ## Why not something else
 

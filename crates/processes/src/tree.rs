@@ -9,13 +9,27 @@ use rustix::process::{Pid, Signal};
 pub struct Process {
     pub pid: i32,
     pub parent: i32,
-    /// When it started, in a unit of the system's own. With the process id it
-    /// names one process for as long as the computer runs.
-    pub start: u64,
+    /// When it started, in a unit of the system's own. None when the system does
+    /// not say.
+    pub start: Option<u64>,
     /// All of it has ended, and only its entry is left.
     pub over: bool,
     /// Something froze it.
     pub stopped: bool,
+}
+
+impl Process {
+    /// Names one process for as long as the computer runs. An id alone does not,
+    /// because it is given out again. Whatever has no name is never ended.
+    pub fn name(&self) -> Option<(i32, u64)> {
+        Some((self.pid, self.start?))
+    }
+
+    /// The same process as it is now, if it is still there.
+    pub fn now(&self) -> Option<Process> {
+        let name = self.name()?;
+        one(self.pid).filter(|now| now.name() == Some(name))
+    }
 }
 
 pub fn all() -> Vec<Process> {
@@ -31,7 +45,7 @@ pub fn signal(process: &Process, signal: Signal) {
     let Some(pid) = Pid::from_raw(process.pid) else {
         return;
     };
-    let still = || one(process.pid).is_some_and(|now| now.start == process.start);
+    let still = || process.now().is_some();
     // Once it is open, a handle stays with one process.
     #[cfg(target_os = "linux")]
     if let Ok(handle) = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()) {
@@ -47,8 +61,10 @@ pub fn signal(process: &Process, signal: Signal) {
 
 /// Ends everything that `find` finds. It holds them still first: a program that
 /// starts others as fast as they are ended could otherwise go on for ever.
+///
+/// Returns all that it found, also what it could not end.
 pub fn end_round(mut find: impl FnMut() -> Vec<Process>, until: Instant) -> Vec<Process> {
-    let mut held: BTreeMap<(i32, u64), Process> = BTreeMap::new();
+    let mut held: BTreeMap<(i32, Option<u64>), Process> = BTreeMap::new();
     loop {
         let mut new = find();
         new.retain(|p| !held.contains_key(&(p.pid, p.start)));
@@ -93,10 +109,10 @@ pub fn has(pid: i32, setting: &str) -> bool {
         .is_some_and(|all| all.split(|b| *b == 0).any(|v| v == setting.as_bytes()))
 }
 
-/// A name for the time since the computer was last started. Process ids and start
-/// times mean nothing after a restart.
-pub fn boot() -> String {
-    system::boot()
+/// A name for the time since the computer was last started, when the system has
+/// one. Process ids and start times mean nothing after a restart.
+pub fn boot() -> Option<String> {
+    system::boot().filter(|name| !name.is_empty())
 }
 
 /// The children of this very program, which must have only one thread.
@@ -140,7 +156,7 @@ mod system {
         let parent = rest.next()?.parse().ok()?;
         // The 20th and 22nd fields, and the third was the first here.
         let threads: u32 = rest.nth(15)?.parse().ok()?;
-        let start = rest.nth(1)?.parse().ok()?;
+        let start = rest.nth(1)?.parse().ok();
         Some(Process {
             pid,
             parent,
@@ -155,11 +171,9 @@ mod system {
         fs::read(format!("/proc/{pid}/environ")).ok()
     }
 
-    pub fn boot() -> String {
-        fs::read_to_string("/proc/sys/kernel/random/boot_id")
-            .unwrap_or_default()
-            .trim()
-            .into()
+    pub fn boot() -> Option<String> {
+        let name = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+        Some(name.trim().into())
     }
 }
 
@@ -195,13 +209,13 @@ mod system {
                 return Some(Process {
                     pid,
                     parent: info.pbi_ppid as i32,
-                    start: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+                    start: Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec),
                     over: info.pbi_status == libc::SZOMB,
                     stopped: info.pbi_status == libc::SSTOP,
                 });
             }
             // About another user's process, such as one started through `sudo`, it
-            // says less. openform may not end it either, so the start can be missing.
+            // says less, and the start comes from elsewhere.
             let mut info: libc::proc_bsdshortinfo = zeroed();
             let size = size_of::<libc::proc_bsdshortinfo>() as i32;
             let at = (&raw mut info).cast();
@@ -209,18 +223,38 @@ mod system {
             (got == size).then_some(Process {
                 pid,
                 parent: info.pbsi_ppid as i32,
-                start: 0,
+                start: started(pid),
                 over: info.pbsi_status == libc::SZOMB,
                 stopped: info.pbsi_status == libc::SSTOP,
             })
         }
     }
 
+    /// When any user's process started, as `ps` shows it.
+    fn started(pid: i32) -> Option<u64> {
+        // `kinfo_proc` in `sys/sysctl.h`. It begins with the start time, as 8 bytes
+        // of seconds and 4 of microseconds, and has the process id at byte 40.
+        const SIZE: usize = 648;
+        let what = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+        let info = ask(what, SIZE).filter(|info| info.len() == SIZE)?;
+        let four = |at| Some(i32::from_ne_bytes(info.get(at..at + 4)?.try_into().ok()?));
+        if four(40)? != pid {
+            return None;
+        }
+        let seconds = i64::from_ne_bytes(info.get(..8)?.try_into().ok()?);
+        let start = u64::try_from(seconds).ok()? * 1_000_000 + u64::try_from(four(8)?).ok()?;
+        (start > 0).then_some(start)
+    }
+
     /// Its arguments, and then its environment.
     pub fn environment(pid: i32) -> Option<Vec<u8>> {
-        let mut what = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
         // As much as the system lets a program start with.
-        let mut all = vec![0_u8; 1024 * 1024];
+        ask([libc::CTL_KERN, libc::KERN_PROCARGS2, pid], 1024 * 1024)
+    }
+
+    /// Asks the system for at most `longest` bytes.
+    fn ask<const N: usize>(mut what: [i32; N], longest: usize) -> Option<Vec<u8>> {
+        let mut all = vec![0_u8; longest];
         let mut size = all.len();
         // SAFETY: the system writes at most `size` bytes, and then sets it to how
         // many there were.
@@ -238,9 +272,22 @@ mod system {
         (failed == 0).then_some(all)
     }
 
-    /// Start times are times of day here, so they stay true after a restart.
-    pub fn boot() -> String {
-        String::new()
+    pub fn boot() -> Option<String> {
+        let mut name = [0_u8; 64];
+        let mut size = name.len();
+        // SAFETY: the system writes at most `size` bytes, and then sets it to how
+        // many there were.
+        let failed = unsafe {
+            libc::sysctlbyname(
+                c"kern.bootsessionuuid".as_ptr(),
+                name.as_mut_ptr().cast(),
+                &raw mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        let name = std::ffi::CStr::from_bytes_until_nul(&name).ok()?;
+        (failed == 0).then(|| name.to_str().map(str::to_owned).ok())?
     }
 }
 
@@ -297,8 +344,22 @@ mod tests {
         };
         for (state, threads, over) in [("Z", 1, true), ("Z", 2, false), ("S", 1, false)] {
             let process = system::read(7, &stat(state, threads)).unwrap();
-            assert_eq!((process.over, process.parent, process.start), (over, 1, 99));
+            assert_eq!(
+                (process.over, process.parent, process.start),
+                (over, 1, Some(99))
+            );
         }
+    }
+
+    /// The first process of all belongs to another user, unless the tests are root.
+    #[test]
+    fn every_process_has_a_name_that_lasts() {
+        let first = one(1).unwrap();
+        assert!(first.start.is_some_and(|s| s > 0) || cfg!(target_os = "linux"));
+        assert!(first.now().is_some());
+        let boot = boot().unwrap();
+        assert!(boot.len() > 30, "{boot}");
+        assert_eq!(super::boot(), Some(boot));
     }
 
     #[test]
@@ -309,9 +370,13 @@ mod tests {
             .spawn()
             .unwrap();
         let mut old = one(child.id() as i32).unwrap();
-        old.start -= 1;
-        signal(&old, Signal::KILL);
-        old.start += 1;
+        let start = old.start;
+        for wrong in [None, start.map(|s| s - 1)] {
+            old.start = wrong;
+            assert_eq!(old.name().is_none(), wrong.is_none());
+            signal(&old, Signal::KILL);
+        }
+        old.start = start;
         signal(&old, Signal::TERM);
         // The first of the two that arrived is what ended it.
         let begun = std::time::Instant::now();

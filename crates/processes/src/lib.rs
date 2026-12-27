@@ -187,8 +187,9 @@ impl Launcher {
         system::start(self, program)
     }
 
-    /// Ends what an earlier openform left running. Call it once, when openform
-    /// starts. It takes at most [`LIMIT`] for each program that was left.
+    /// Ends what an earlier openform left running. Call it once when openform
+    /// starts, from a thread of its own, because it can take [`LIMIT`] for each
+    /// program that was left. Other programs can start meanwhile.
     ///
     /// It goes by process id and start time together, so it never touches a
     /// program that happens to have the same id by now.

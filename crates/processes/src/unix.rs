@@ -55,19 +55,32 @@ impl Supervisor {
             || tree::one(child.id().cast_signed()).is_none_or(|p| p.stopped)
     }
 
-    /// Ends it, and does its work from here. Without it nothing is certain.
+    fn end(&self) {
+        let mut child = self.child();
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    /// Ends it, and does its work from here. Without it nothing is certain. Only one
+    /// thread may do this, or the others would find the note held and learn nothing.
     fn replace(&self, until: Instant) -> Ended {
-        {
-            let mut child = self.child();
-            let _ = child.kill();
-            let _ = child.wait();
+        self.end();
+        match sweep::one(&self.note, until, true) {
+            Ok(swept) if swept.left.is_empty() => Ended {
+                code: None,
+                rest: Rest::NotFound,
+            },
+            _ => self.not_over(),
         }
-        let rest = match sweep::one(&self.note, until) {
-            Ok(swept) if swept.left.is_empty() => Rest::NotFound,
-            Ok(swept) => Rest::Left(swept.left),
-            Err(_) => Rest::Left(vec![]),
-        };
-        Ended { code: None, rest }
+    }
+
+    /// What to say when nobody finished in time.
+    fn not_over(&self) -> Ended {
+        let left = sweep::look(&self.note).unwrap_or_default();
+        Ended {
+            code: None,
+            rest: Rest::Left(left.iter().map(|p| p.pid.unsigned_abs()).collect()),
+        }
     }
 }
 
@@ -198,18 +211,17 @@ impl Handle {
                 return ended;
             }
         }
-        let ended = if self.supervisor.is_stuck() {
-            self.supervisor.replace(until)
-        } else {
-            // The computer is very busy. The supervisor goes on, and it is better at
-            // this than anyone who takes its place.
-            let left = sweep::look(&self.supervisor.note).unwrap_or_default();
-            let left = left.iter().map(|p| p.pid.unsigned_abs()).collect();
-            Ended {
-                code: None,
-                rest: Rest::Left(left),
+        // A supervisor that is only slow goes on, because it is better at this than
+        // anyone who takes its place. When it ends, the thread that listens to it
+        // does its work, and says how that went.
+        if self.supervisor.is_stuck() {
+            self.supervisor.end();
+            let left = until.saturating_duration_since(Instant::now());
+            if let Some(ended) = state.wait(Some(left)) {
+                return ended;
             }
-        };
+        }
+        let ended = self.supervisor.not_over();
         // The other thread may know more by now.
         state.get().unwrap_or(ended)
     }

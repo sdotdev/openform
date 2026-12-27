@@ -40,8 +40,13 @@ struct Line {
 
 impl Line {
     /// The process it names, if that is still running.
-    fn alive(&self, boot: &str) -> Option<Process> {
-        tree::one(self.pid).filter(|p| self.boot == boot && p.start == self.start && !p.over)
+    fn alive(&self, boot: Option<&str>) -> Option<Process> {
+        tree::one(self.pid).filter(|p| self.names(p, boot) && !p.over)
+    }
+
+    /// Without a name for this start of the computer, it names nothing.
+    fn names(&self, process: &Process, boot: Option<&str>) -> bool {
+        boot == Some(&self.boot) && process.name() == Some((self.pid, self.start))
     }
 }
 
@@ -62,12 +67,17 @@ impl Note {
         }
     }
 
+    /// Leaves out what the system gives no lasting name to. A note that could name
+    /// another process later would be worse than none.
     pub fn add(&mut self, who: Who, process: &Process) -> io::Result<()> {
+        let (Some(boot), Some((pid, start))) = (tree::boot(), process.name()) else {
+            return Ok(());
+        };
         let mut line = serde_json::to_vec(&Line {
             who,
-            boot: tree::boot(),
-            pid: process.pid,
-            start: process.start,
+            boot,
+            pid,
+            start,
         })?;
         line.push(b'\n');
         self.0.write_all(&line)
@@ -90,7 +100,7 @@ pub fn all(notes: &Path) -> Swept {
             if path.extension().is_none_or(|e| e != "run") {
                 return Ok(Swept::default());
             }
-            one(&path, Instant::now() + LIMIT)
+            one(&path, Instant::now() + LIMIT, false)
                 .map_err(|e| io::Error::other(format!("{}: {e}", path.display())))
         });
         match one {
@@ -130,12 +140,16 @@ fn lines(file: &File) -> io::Result<Vec<Line>> {
 }
 
 /// Ends what one note names, unless an openform that still runs looks after it.
-pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
+///
+/// With `mine`, that openform is this very one, and its supervisor is lost. Then
+/// whoever holds the note is another one that sweeps, so wait for it.
+pub fn one(path: &Path, until: Instant, mine: bool) -> io::Result<Swept> {
     let mut swept = Swept::default();
     let Some(file) = open(path)? else {
         return Ok(swept);
     };
     let boot = tree::boot();
+    let boot = boot.as_deref();
     let mark = mark(path);
     let mut noted = lines(&file)?;
     match file.try_lock() {
@@ -143,14 +157,14 @@ pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
         Err(TryLockError::Error(e)) => return Err(e),
         Err(TryLockError::WouldBlock) => {
             let find = |who| noted.iter().find(|l| l.who == who);
-            let gone = find(Who::Openform).is_some_and(|l| l.alive(&boot).is_none());
-            let (true, Some(supervisor)) = (gone, find(Who::Supervisor)) else {
+            let gone = find(Who::Openform).is_some_and(|l| l.alive(boot).is_none());
+            if !gone && !mine {
                 return Ok(swept);
-            };
+            }
             // Its openform is gone, and yet it has not finished. Something may have
             // frozen it. Let it finish, and if it cannot, do its work.
-            swept.ended = found(&noted, &boot, &mark).len();
-            if let Some(supervisor) = supervisor.alive(&boot) {
+            swept.ended = found(&noted, boot, &mark).len();
+            if let Some(supervisor) = find(Who::Supervisor).and_then(|l| l.alive(boot)) {
                 tree::signal(&supervisor, Signal::CONT);
                 if !locked(&file, until - LIMIT / 4)? {
                     tree::signal(&supervisor, Signal::KILL);
@@ -170,7 +184,7 @@ pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
     let mut ended = Vec::new();
     let mut empty = 0;
     loop {
-        let round = tree::end_round(|| found(&noted, &boot, &mark), until);
+        let round = tree::end_round(|| found(&noted, boot, &mark), until);
         // The list of processes is read one by one, so something new can be missed
         // once. It is not proof, and nobody is told that it is.
         empty = if round.is_empty() { empty + 1 } else { 0 };
@@ -184,7 +198,7 @@ pub fn one(path: &Path, until: Instant) -> io::Result<Swept> {
         }
         if Instant::now() > until {
             // Keep the note, so that the next start tries again.
-            let left = found(&noted, &boot, &mark);
+            let left = found(&noted, boot, &mark);
             if left.is_empty() {
                 break;
             }
@@ -213,7 +227,7 @@ fn locked(file: &File, until: Instant) -> io::Result<bool> {
 /// What is left of what one note names. It ends nothing.
 pub fn look(path: &Path) -> io::Result<Vec<Process>> {
     let noted = open(path)?.map_or(Ok(vec![]), |file| lines(&file))?;
-    Ok(found(&noted, &tree::boot(), &mark(path)))
+    Ok(found(&noted, tree::boot().as_deref(), &mark(path)))
 }
 
 fn mark(path: &Path) -> String {
@@ -221,12 +235,11 @@ fn mark(path: &Path) -> String {
     format!("{MARK}={name}")
 }
 
-fn found(noted: &[Line], boot: &str, mark: &str) -> Vec<Process> {
+fn found(noted: &[Line], boot: Option<&str>, mark: &str) -> Vec<Process> {
     let me = std::process::id().cast_signed();
     let named = |p: &Process| {
-        noted.iter().any(|l| {
-            l.who == Who::Program && l.boot == boot && (l.pid, l.start) == (p.pid, p.start)
-        })
+        let mut programs = noted.iter().filter(|l| l.who == Who::Program);
+        programs.any(|l| l.names(p, boot))
     };
     let mut found = tree::below(&tree::all(), |p| named(p) || tree::has(p.pid, mark));
     found.retain(|p| !p.over && p.pid != me);
@@ -257,22 +270,20 @@ mod tests {
             pid: process.pid,
             start,
         };
-        let now = tree::boot();
-        let mut lines = vec![
-            (line(Who::Program, now.clone(), process.start - 1), 0),
-            (line(Who::Openform, now.clone(), process.start), 0),
-            (line(Who::Supervisor, now.clone(), process.start), 0),
-            (line(Who::Program, now, process.start), 1),
+        let (now, start) = (tree::boot().unwrap(), process.start.unwrap());
+        let lines = [
+            (line(Who::Program, "another".into(), start), 0),
+            (line(Who::Program, String::new(), start), 0),
+            (line(Who::Program, now.clone(), start - 1), 0),
+            (line(Who::Openform, now.clone(), start), 0),
+            (line(Who::Supervisor, now.clone(), start), 0),
+            (line(Who::Program, now, start), 1),
         ];
-        // macOS needs no name for a start, because its start times are dates.
-        if cfg!(target_os = "linux") {
-            lines.insert(0, (line(Who::Program, "another".into(), process.start), 0));
-        }
         for (line, ends) in lines {
             // A line that was cut short comes after it.
             let text = serde_json::to_string(&line).unwrap();
             fs::write(&path, format!("{text}\n{{\"boot\":")).unwrap();
-            let swept = one(&path, soon()).unwrap();
+            let swept = one(&path, soon(), false).unwrap();
             assert_eq!((swept.ended, swept.left), (ends, vec![]), "{line:?}");
             assert!(!path.exists());
         }
