@@ -2,13 +2,13 @@
 
 The owner asked for this phase on 27 December 2026: a full audit of the interface, the experience and the animation, so that openform looks remarkable, stays simple and is easy to understand.
 
-It is **Phase D**, outside the 0 to 6 order. It may start whenever a builder slot is free, and it is repeated after any phase that adds screens. Release (Phase 6) needs one full pass on the release build. It blocks no other work: a screen is audited as it stands on main.
+It is **Phase D**, outside the 0 to 6 order. It started the same day, runs beside the other phases, and is repeated after any phase that adds screens. Release (Phase 6) needs one full pass on the release build. It blocks no other work: a screen is audited as it stands on main.
 
 The [Phase 1 rules](phase-1.md#rules-for-every-agent) apply.
 
 ## Who does what
 
-No new agents. The design reviewer audits and passes. The owner of each folder makes the changes in it: App shell (`packages/ui/`, `apps/desktop/`), Crew visuals (`packages/crew/`), Living twin (`packages/twin/`). The auditor never approves its own fix. A new colour, type, spacing or motion value goes into the shared tokens first.
+The design lead audits, sets the drawing language and changes the look: `packages/ui/`, the screens in `apps/desktop/` and, until package 2.5 starts, `packages/crew/`. What a screen does stays with its owner. App shell keeps the approval, session, engine and storage screens of package 1.9, and applies the audit’s findings there itself. The design lead never approves its own work: the lead or a separate reviewer does. A new colour, type, spacing or motion value goes into the shared tokens first.
 
 ## The direction: a drawing that runs
 
@@ -55,11 +55,11 @@ Every screen must pass these:
 
 | ID | Package | Done when |
 | --- | --- | --- |
-| D.1 | Audit every screen and movement | Each screen and state is captured from the real app, in both themes, at 1280×800 and at the smallest window size, with a recording of each movement. Each finding has a picture, a reason, a severity and an owner. |
+| D.1 | Audit every screen and movement | Five newcomer jobs are walked through with their steps and moments of doubt counted: make a project, add a requirement, give a part a material, run the arm and find the clash, answer an agent. Each screen and state is captured from the real app, in both themes, at 1280×800 and at the smallest window size, with a recording of each movement. Each finding has a picture, a reason, a severity and an owner. |
 | D.2 | The direction, shown | Mock-ups of first launch, the workspace, the 3D and run view and the agent map, and a moving sketch of one run. The lead picks unless the owner has replied. |
 | D.3 | Shared tokens and parts | Line, type, spacing and motion tokens, and the drawing parts (dimension, label, joint mark, ground, trail) are in `packages/ui`, with contrast tests |
-| D.4 | Fix the screens | Every blocker and major finding is fixed, one pull request per folder |
-| D.5 | Check it with fresh eyes | The design reviewer passes new captures, journeys 1 to 3 work by keyboard and with reduced motion, and the speed and idle limits are measured |
+| D.4 | Fix the screens | Every blocker and major finding is fixed, in small pull requests that start with the 3D and run view and first launch |
+| D.5 | Check it with fresh eyes | A separate reviewer passes new captures, the five jobs take fewer steps and doubts than in D.1, journeys 1 to 3 work by keyboard and with reduced motion, and the speed and idle limits are measured |
 
 Whether the app looks good and makes sense is for a person to say. D.5 ends with a short list for the owner to try, and that item stays pending until they record it.
 
