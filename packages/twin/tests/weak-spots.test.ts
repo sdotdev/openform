@@ -119,6 +119,11 @@ describe("a figure that nobody knows", () => {
     expect(r).toEqual({ kind: "resistor" });
     expect(problems(twin)).toEqual([["unknown_value", expect.stringContaining("The voltage that battery PLUS gives")]]);
   });
+  it("is named when it is what a supply can give", () => {
+    const wires = ["battery.plus r.a", "r.b battery.minus"];
+    const twin = run({ pieces: { battery: batteryOf(b.is(12, "V"), b.nobodyKnows), r: b.resistor(1000) }, wires });
+    expect(twin.frame().limits).toContain("How much current battery PLUS can give is not known.");
+  });
   it("does not hide that nothing limits a current", () => {
     const pins = b.uno.pins.map((p) => ({ ...p, max_amps: b.nobodyKnows }));
     const { max_current: _, ...settings } = b.light.settings;
