@@ -11,7 +11,13 @@ test("documents and trials run nothing", () => {
 });
 
 test("a change to the screen alone leaves the Rust tests and the Mac out", () => {
-  const files = ["apps/desktop/src/main.ts", "packages/ui/button.tsx", "docs/README.md"];
+  const files = [
+    "apps/desktop/src/main.ts",
+    "apps/desktop/tests/e2e/twin.spec.ts",
+    "apps/desktop/vite.config.ts",
+    "packages/ui/button.tsx",
+    "docs/README.md",
+  ];
   assert.deepEqual(affected(files), { code: true, rust: false, systems: withoutMac });
 });
 
