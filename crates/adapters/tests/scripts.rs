@@ -118,6 +118,8 @@ fn play(script: &Script, provider: Provider, action: UserAction) {
                 Some(&[format!("https://{}", tool.target)][..]),
                 "{case}"
             ),
+            // It asks for nothing.
+            ToolKindName::Search => unreachable!("{case}: a look through files asked"),
         }
         // Only OpenCode offers a yes that ends with the session.
         let lasting = provider == Provider::OpenCode && tool.choices.is_none();

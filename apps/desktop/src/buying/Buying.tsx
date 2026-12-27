@@ -405,6 +405,8 @@ function Line({
             {/* A proposal is taken first, so that changing it cannot be what takes it. */}
             {(o.brought_by.who === "user" || item.chosen === o.id) && (
               <SeenAgain
+                // Made anew when another program changes what it starts from.
+                key={`${o.seen}:${o.price.millionths}:${o.delivery ?? ""}`}
                 old={o}
                 locked={locked}
                 put={(made) =>

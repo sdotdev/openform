@@ -264,7 +264,8 @@ pub struct Said {
 }
 
 /// Reads a turn from the history. It has to be one that openform asked for, has
-/// ended well, and searched the web: an answer from memory is not a price.
+/// ended well, and went to the web: an answer from memory, or from a look through local
+/// files, is not a price.
 pub fn said(history: &Stream, session: &SessionId, turn: &TurnId) -> Result<Said, CommandError> {
     let (mut agent, mut reply, mut after) = (None, String::new(), 0);
     let (mut asked, mut ended, mut searches, mut searched) = (false, None, BTreeSet::new(), false);
@@ -287,7 +288,7 @@ pub fn said(history: &Stream, session: &SessionId, turn: &TurnId) -> Result<Said
             match body {
                 Body::TurnStarted(started) => asked = started.prompt.starts_with(ASKED),
                 Body::ReplyText(said) => reply.push_str(&said.text),
-                Body::ToolStarted(tool) if tool.tool == ToolKind::Search => {
+                Body::ToolStarted(tool) if tool.tool == ToolKind::Web => {
                     searches.insert(tool.call.clone());
                 }
                 Body::ToolEnded(tool) if tool.outcome == ToolOutcome::Completed => {

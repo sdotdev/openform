@@ -1769,7 +1769,7 @@ export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string,
  */
 files?: Array<FileChange>, interrupted: boolean, };
 
-export type ToolKind = "command" | "edit" | "read" | "search" | "other";
+export type ToolKind = "command" | "edit" | "read" | "search" | "web" | "other";
 
 export type ToolOutcome = "completed" | "refused" | "stopped" | "withdrawn" | "failed";
 

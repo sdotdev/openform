@@ -49,7 +49,8 @@ through the core and mark them there, and decide what a merge of an agent's work
 The user asks from the Buy tab, and the agent of the open session searches. openform writes the
 request, with the names of the parts that have no current price and the country and currency, and
 reads the answer from its own history. It takes a list of offers only from a search that openform
-asked for, that ended well and in which the agent used a search tool, because an answer from memory
+asked for, that ended well and in which the agent searched the web or fetched a page from it (a look through local files does
+not count), because an answer from memory
 is not a price. openform cannot tell that a price was on the page: that is why each offer stays a
 proposal, with the shop, the link and the day, until the user takes it.
 

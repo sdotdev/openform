@@ -6,6 +6,7 @@
       "id": "search",
       "kind": "network",
       "ask": true,
+      "writes": "searched.txt",
       "target": "shop.example"
     },
     {

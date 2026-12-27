@@ -1673,4 +1673,36 @@ fn offers_that_an_agent_looks_for_come_in_as_proposals() {
     );
     // A proposal: the line still has no price.
     assert_eq!(taken.buying.tally.unpriced, 1);
+
+    // A list of prices after a look through local files only is not one.
+    let project_id = project.clone();
+    let Ok(Answer::Buying(mut now)) = ask(&core, Command::ReadBuying { project_id }) else {
+        panic!("no list")
+    };
+    let mut list = now.list.take().unwrap();
+    list.items[0].name = "Screws fake:offers_local".into();
+    let save = Command::SaveBuying {
+        project_id: project.clone(),
+        list: Box::new(list),
+        based_on: now.revision,
+    };
+    ask(&core, save).unwrap();
+    let find = Command::FindOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+    };
+    let Ok(Answer::Turn(turn)) = ask(&core, find) else {
+        panic!("not sent")
+    };
+    assert_eq!(end(&core, &project, 2).outcome, TurnOutcome::Completed);
+    let take = Command::TakeOffers {
+        project_id: project.clone(),
+        session_id: session,
+        turn_id: turn,
+    };
+    let refused = ask(&core, take).unwrap_err();
+    assert!(
+        refused.message.contains("did not search the web"),
+        "{refused:?}"
+    );
 }

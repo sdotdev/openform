@@ -144,6 +144,24 @@ test("a price seen again is changed where it is", async ({ page }) => {
   expect(found.violations).toEqual([]);
 });
 
+test("a price that another program changed is what the form starts from", async ({ page }) => {
+  await open(page, { buying });
+  await page.getByText("Seen it again at Example shop").click();
+  const price = page.getByLabel("Price of a pack today (GBP)");
+  await expect(price).toHaveValue("3.50");
+  const outside = structuredClone(buying);
+  const offer = outside.list?.items[0]?.offers[0];
+  if (offer) offer.price.millionths = 5_000_000;
+  await page.evaluate((found) => {
+    const w = window as unknown as { fake: { bought?: unknown } };
+    w.fake.bought = found;
+    dispatchEvent(new Event("focus"));
+  }, outside);
+  await expect(page.getByText("£5.00 for 10")).toBeVisible();
+  await page.getByText("Seen it again at Example shop").click();
+  await expect(price).toHaveValue("5");
+});
+
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
   await page.getByLabel("Currency", { exact: true }).fill("EUR");
@@ -209,7 +227,7 @@ test("an agent is asked for prices, and its answer is taken when the turn ends",
   await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await open(page, { buying, events: "live" });
   const look = page.getByRole("region", { name: "Look for prices" });
-  await expect(look).toContainText("start one under Team");
+  await expect(look).toContainText("start one in the chat");
   await tab(page, "Team");
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
   await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);

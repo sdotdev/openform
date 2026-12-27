@@ -80,13 +80,14 @@ function Ask({ store, projectId, locked, read }: Props & { store: SessionStore }
           Ask {providerName(session.provider) || "the agent"} to look for prices
         </Button>
       ) : (
-        <p>To have an agent look for prices, start one under Team.</p>
+        <p>To have an agent look for prices, start one in the chat.</p>
       )}
       <p className="text-xs text-muted-foreground">
-        It searches for what has no current price. What it brings counts only once you take it.
+        It searches for what has no current price, on the same plan or key as the chat. What it brings counts only once
+        you take it.
       </p>
       <p role="status">
-        {looking && "It is looking. It may ask before it searches, and you answer under Team."}
+        {looking && "It is looking. It may ask before it searches, and you answer in the chat."}
         {!looking &&
           looked &&
           (looked.added === 1 ? "1 offer was added. " : `${looked.added} offers were added. `) +

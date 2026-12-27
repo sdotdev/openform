@@ -276,7 +276,10 @@ pub enum ToolKind {
     Command,
     Edit,
     Read,
+    /// A look through the project's own files.
     Search,
+    /// A search of the web, or a page fetched from it.
+    Web,
     Other,
 }
 

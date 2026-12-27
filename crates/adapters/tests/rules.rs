@@ -8,7 +8,7 @@ use openform_adapters::{Access, Adapter, Files, NoFiles, Now, Open, Output, Prov
 use openform_contracts::command::CommandError;
 use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, IgnoredReason, ProblemKind,
-    ToolOutcome, TurnOutcome,
+    ToolKind, ToolOutcome, TurnOutcome,
 };
 use serde_json::{Value, json};
 
@@ -2537,4 +2537,41 @@ fn codex_names_first_what_is_taken_away() {
             .iter()
             .any(|f| f.path == "/w/old" && f.diff.as_deref() == Some("-mine\n"))
     );
+}
+
+/// Offers are taken only after the agent went to the web, so a look through local
+/// files must never read as that. OpenCode calls its web search's kind "other",
+/// and puts the query in the title once it runs.
+#[test]
+fn a_web_tool_is_told_from_a_look_through_files() {
+    for (provider, name, kind, told) in [
+        (Provider::OpenCode, "websearch", "other", ToolKind::Web),
+        (Provider::OpenCode, "webfetch", "fetch", ToolKind::Web),
+        (Provider::OpenCode, "grep", "search", ToolKind::Search),
+        (
+            Provider::Claude,
+            "Search \"m3 screws\"",
+            "fetch",
+            ToolKind::Web,
+        ),
+    ] {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let mut outputs = talk.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "status": "pending",
+            "kind": kind, "title": name,
+        }));
+        outputs.extend(talk.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+            "status": "in_progress", "kind": kind, "title": "m3 screws",
+        })));
+        let kinds: Vec<_> = outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Event(Body::ToolStarted(tool), _) => Some(tool.tool),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [told], "{provider:?} {name}: {outputs:?}");
+    }
 }
