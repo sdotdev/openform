@@ -1,0 +1,14 @@
+{
+  "about": "The word that a test of the connection asks for.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Rea", "dy."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

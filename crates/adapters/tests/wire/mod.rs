@@ -57,15 +57,16 @@ pub fn check_sent(provider: Provider, message: &Value, answers: Option<&str>) {
         (Provider::Codex, "item/fileChange/requestApproval") => {
             codex("FileChangeRequestApprovalResponse", &message["result"]);
         }
-        (Provider::OpenCode, "initialize") => acp::<acp::InitializeRequest>(params),
-        (Provider::OpenCode, "session/new") => acp::<acp::NewSessionRequest>(params),
-        (Provider::OpenCode, "session/resume") => acp::<acp::ResumeSessionRequest>(params),
-        (Provider::OpenCode, "session/set_config_option") => {
+        (_, "initialize") => acp::<acp::InitializeRequest>(params),
+        (_, "authenticate") => acp::<acp::AuthenticateRequest>(params),
+        (_, "session/new") => acp::<acp::NewSessionRequest>(params),
+        (_, "session/resume") => acp::<acp::ResumeSessionRequest>(params),
+        (_, "session/set_config_option") => {
             acp::<acp::SetSessionConfigOptionRequest>(params);
         }
-        (Provider::OpenCode, "session/prompt") => acp::<acp::PromptRequest>(params),
-        (Provider::OpenCode, "session/cancel") => acp::<acp::CancelNotification>(params),
-        (Provider::OpenCode, "session/request_permission") => {
+        (_, "session/prompt") => acp::<acp::PromptRequest>(params),
+        (_, "session/cancel") => acp::<acp::CancelNotification>(params),
+        (_, "session/request_permission") => {
             acp::<acp::RequestPermissionResponse>(&message["result"]);
         }
         (_, other) => panic!("openform sent something that nobody checks: {other}"),

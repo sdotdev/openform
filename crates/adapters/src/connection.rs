@@ -27,7 +27,7 @@ use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
 use crate::provider::{Asks, Provider};
 use crate::turn::error;
-use crate::{Adapter, Open, Output, limits};
+use crate::{Access, Adapter, Files, Open, Output, limits, paths};
 
 /// Where events go. The history does this in openform.
 pub trait Record: Send + Sync + 'static {
@@ -48,7 +48,9 @@ pub trait Record: Send + Sync + 'static {
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// For the program to open its session, once it runs. The time that the user
-    /// takes to allow the start does not count.
+    /// takes to allow the start does not count. The first start is by far the longest:
+    /// Windows looks through a program of some hundred megabytes first, which took
+    /// Grok Build more than 50 seconds on a slow computer.
     pub start: Duration,
     /// For the program to end its turn after Stop, before it is ended.
     pub stop: Duration,
@@ -62,7 +64,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            start: Duration::from_secs(50),
+            start: Duration::from_secs(120),
             stop: Duration::from_secs(10),
             ask: Duration::from_secs(5),
             silence: Duration::from_secs(120),
@@ -78,11 +80,16 @@ pub struct Start {
     pub gate: Arc<Gate>,
     pub launcher: Launcher,
     pub program: Program,
+    /// openform's own settings folder for this provider, the same one that the
+    /// program was made with.
+    pub own: PathBuf,
     pub open: Open,
     /// The project, the session, and whose session it is.
     pub context: Context,
     pub source: Source,
     pub record: Arc<dyn Record>,
+    /// How a question learns what a change replaces. It only reads.
+    pub files: Arc<dyn Files>,
     pub limits: Limits,
 }
 
@@ -317,15 +324,19 @@ fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
 
 /// Where a folder behind a link really is. The system tells a program that name of
 /// the folder it is started in, and an agent that was given the other one takes its
-/// own project for a place outside. On Windows a program keeps the name it was given.
-/// A folder that is not there is reported when the program starts.
+/// own project for a place outside. Windows also has short names, such as `ANNEMA~1`,
+/// and Claude asks before it even reads a file under one. A folder that is not there
+/// is reported when the program starts.
 fn real_folder(folder: &Path) -> Option<(PathBuf, String)> {
-    if cfg!(windows) {
+    let real = std::fs::canonicalize(folder).ok()?;
+    real.to_str()?;
+    let name = paths::known(&real);
+    // On a network drive this is a name that few programs can work in. Then the
+    // user's own name of it stays.
+    if name.starts_with(r"\\?\") {
         return None;
     }
-    let real = std::fs::canonicalize(folder).ok()?;
-    let name = real.to_str()?.to_owned();
-    Some((real, name))
+    Some((PathBuf::from(&name), name))
 }
 
 /// One start of the program, on a thread of its own, because the user may take
@@ -336,6 +347,8 @@ struct Launch {
     launcher: Launcher,
     context: Context,
     agent: Agent,
+    own: PathBuf,
+    access: Access,
     why: String,
     asking: Asking,
 }
@@ -345,11 +358,24 @@ impl Launch {
         // Nobody is asked about a program that will not be started. And a file can
         // be put there while the user thinks, so it looks again after that.
         self.check_folder()?;
+        let environment = &self.agent.program.environment;
+        if let Some(why) = self.provider.refuses(self.access, environment, &self.own) {
+            let name = self.provider.title();
+            let message = format!("{name} was not started. {}", why.message);
+            return Err(error(ErrorCode::NotAllowed, &message, why.next));
+        }
         let permit = self
             .gate
             .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
         let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
         self.check_folder()?;
+        self.provider.prepare(&self.own, self.access).map_err(|why| {
+            self.not_started(
+                ErrorCode::Internal,
+                &format!("because openform could not write its rules for it: {why}"),
+                "Check that the disk has room and that openform may write to its own folder, then try again.",
+            )
+        })?;
         let started = permit.start(&self.launcher, &self.agent.program);
         started.map_err(|why| match why {
             NotAllowed::Refused(why) => self.not_allowed(&why),
@@ -491,6 +517,8 @@ struct Worker {
     state: State,
     turn: Option<TurnId>,
     stopping: Option<Stopping>,
+    /// Until when the program must have stopped a turn that it began by itself.
+    unwanted: Option<Instant>,
     /// A tool that may not have asked, and since when.
     suspect: Option<(String, Instant)>,
     /// Prompts that came while the session was being opened again.
@@ -522,7 +550,9 @@ impl Worker {
             let _ = quiet.try_send((0, Input::Quiet(time)));
         });
         Self {
-            adapter: start.provider.adapter(start.open.clone()),
+            adapter: start
+                .provider
+                .adapter(start.open.clone(), start.files.clone()),
             start,
             calls,
             input,
@@ -533,6 +563,7 @@ impl Worker {
             state: State::Closed,
             turn: None,
             stopping: None,
+            unwanted: None,
             suspect: None,
             waiting: VecDeque::new(),
             silence,
@@ -586,6 +617,8 @@ impl Worker {
             gate: self.start.gate.clone(),
             launcher: self.start.launcher.clone(),
             context: self.start.context.clone(),
+            own: self.start.own.clone(),
+            access: self.start.open.access,
             agent: Agent {
                 name: provider.title().into(),
                 program: self.start.program.clone(),
@@ -603,7 +636,7 @@ impl Worker {
         };
         self.starting = Some(Starting { asking, result });
         if let Err(why) = spawn("agent-starts", work) {
-            self.not_opened(&why);
+            self.not_opened(&why, ProblemKind::Other);
         }
     }
 
@@ -619,7 +652,7 @@ impl Worker {
                 let outputs = self.adapter.connect();
                 let _ = self.perform(outputs);
             }
-            Err(why) => self.not_opened(&why),
+            Err(why) => self.not_opened(&why, ProblemKind::Other),
         }
     }
 
@@ -633,7 +666,10 @@ impl Worker {
             .suspect
             .as_ref()
             .map(|(_, since)| *since + self.start.limits.ask);
-        [opening, stop, suspect].into_iter().flatten().min()
+        [opening, stop, self.unwanted, suspect]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     fn check_deadlines(&mut self) {
@@ -643,9 +679,19 @@ impl Worker {
             let message = format!("{name} did not open its session in time.");
             let next =
                 "Try again. If it happens again, start the program by itself to see what it says.";
-            self.not_opened(&error(ErrorCode::NoReply, &message, next));
+            self.not_opened(
+                &error(ErrorCode::NoReply, &message, next),
+                ProblemKind::Other,
+            );
         }
         if self.stopping.as_ref().is_some_and(|s| now >= s.until) {
+            self.cut_off();
+        }
+        if !self.adapter.turn().is_unwanted() {
+            self.unwanted = None;
+        } else if self.unwanted.is_none() {
+            self.unwanted = Some(now + self.start.limits.stop);
+        } else if self.unwanted.is_some_and(|until| now >= until) {
             self.cut_off();
         }
         let suspect = self.adapter.turn().suspect().map(str::to_owned);
@@ -777,7 +823,11 @@ impl Worker {
             return stopping.done.push(done);
         }
         if !self.adapter.turn().is_running() {
-            // It ended just before, which is as good.
+            // The turn ended just before, which is as good, unless something that it
+            // began goes on.
+            if self.adapter.turn().has_left() {
+                self.reopen();
+            }
             let _ = done.send(Ok(()));
             return;
         }
@@ -835,7 +885,7 @@ impl Worker {
                     model,
                 } => self.ready(session, resumed, model)?,
                 Output::Unusable(problem) => {
-                    self.not_opened(&unusable(&problem));
+                    self.not_opened(&unusable(&problem), problem.kind);
                     return Ok(());
                 }
                 Output::EndProgram(problem) => {
@@ -850,8 +900,12 @@ impl Worker {
             return Ok(());
         }
         self.turn = None;
-        if broke.is_some() {
-            self.finish(CloseReason::Ended, broke);
+        if let Some(problem) = broke {
+            // It may have begun to work before its session was open.
+            if self.tell.is_some() {
+                self.not_opened(&unusable(&problem), problem.kind);
+            }
+            self.finish(CloseReason::Ended, Some(problem));
         } else if reopen {
             self.reopen();
         }
@@ -924,8 +978,7 @@ impl Worker {
         Ok(())
     }
 
-    fn not_opened(&mut self, why: &CommandError) {
-        let kind = ProblemKind::Other;
+    fn not_opened(&mut self, why: &CommandError, kind: ProblemKind) {
         let message = why.message.clone();
         let problem = Problem { kind, message };
         if let Some(tell) = self.tell.take() {
@@ -983,7 +1036,8 @@ impl Worker {
         });
         if self.save(vec![(closed, None)]).is_ok() {
             self.connected = false;
-            self.adapter = self.start.provider.adapter(self.start.open.clone());
+            let Start { open, files, .. } = &self.start;
+            self.adapter = self.start.provider.adapter(open.clone(), files.clone());
             let name = self.start.provider.title();
             self.launch(format!(
                 "openform ended {name}'s program, so that nothing from the last turn goes on running. It has to start again to go on with this session. No prompt is sent to it."
@@ -1003,7 +1057,7 @@ impl Worker {
         };
         if matches!(self.state, State::Opening(_)) {
             let next = "Start the program by itself to see what it says, then try again.";
-            return self.not_opened(&error(ErrorCode::Internal, &how, next));
+            return self.not_opened(&error(ErrorCode::Internal, &how, next), ProblemKind::Other);
         }
         let problem = Problem {
             kind: ProblemKind::Other,
@@ -1139,7 +1193,13 @@ mod tests {
     #[test]
     fn a_prompt_that_waits_is_not_sent_after_a_stop() {
         let provider = Provider::OpenCode;
-        let program = provider.program("x".into(), vec![], "x".into(), Environment::default());
+        let program = provider.program(
+            "x".into(),
+            vec![],
+            "x".into(),
+            ("x".as_ref(), Access::AsSetUp),
+            Environment::default(),
+        );
         let start = Start {
             provider,
             gate: Arc::new(Gate::new(Arc::new(Nothing))),
@@ -1148,10 +1208,17 @@ mod tests {
                 notes: "x".into(),
             },
             program,
-            open: Open::default(),
+            own: "x".into(),
+            open: Open {
+                folder: "x".into(),
+                model: None,
+                access: Access::AsSetUp,
+                resume: None,
+            },
             context: Context::default(),
             source: Source::Test,
             record: Arc::new(Nothing),
+            files: Arc::new(crate::NoFiles),
             limits: Limits::default(),
         };
         let (calls, input) = sync_channel(1);

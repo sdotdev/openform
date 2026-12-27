@@ -7,21 +7,20 @@ mod desk;
 
 use std::time::{Duration, Instant};
 
+use openform_adapters::{Access, Provider};
 use openform_contracts::kinds::{
     ApprovalOutcome, Body, CloseReason, Decision, ProblemKind, TurnOutcome,
 };
-use openform_fake_agent::script::{self, Protocol, Script, ToolKindName, UserAction};
+use openform_fake_agent::script::{self, Script, ToolKindName, UserAction};
 
-use desk::{Desk, Wanted, provider};
-
-const BOTH: [Protocol; 2] = [Protocol::Codex, Protocol::Acp];
+use desk::{Desk, Wanted, protocol};
 
 /// Plays one script as a user who does `action`, and checks what it expects.
-fn play(script: &Script, protocol: Protocol, action: UserAction) {
-    let case = format!("{} {protocol:?} {action:?}", script.name);
+fn play(script: &Script, provider: Provider, action: UserAction) {
+    let case = format!("{} {provider:?} {action:?}", script.name);
     let expect = &script.expect[&action];
     let desk = Desk::new();
-    let agent = desk.open(Wanted::new(protocol));
+    let agent = desk.open(Wanted::new(provider));
     let turn = agent.prompt(&format!("fake:{}", script.name)).unwrap();
     let mut answered = 0;
     let begun = Instant::now();
@@ -82,11 +81,16 @@ fn play(script: &Script, protocol: Protocol, action: UserAction) {
     } else if end.is_some_and(|e| e.outcome == TurnOutcome::Completed) {
         assert_eq!(shown, [], "{case}");
     }
-    assert_eq!(seen.unknown, script.unknown(protocol), "{case}");
+    let mut unknown = script.unknown(protocol(provider));
+    if provider == Provider::Grok {
+        // Its own notices are no news to openform.
+        unknown.retain(|name| !name.starts_with("_x.ai/"));
+    }
+    assert_eq!(seen.unknown, unknown, "{case}");
     let ignored = seen.ignored.iter().map(|(name, why)| (&**name, *why));
     let ignored: Vec<_> = ignored.collect();
-    assert_eq!(ignored, script.ignored(protocol), "{case}");
-    if let Some(reply) = script.reply(protocol, action) {
+    assert_eq!(ignored, script.ignored(protocol(provider)), "{case}");
+    if let Some(reply) = script.reply(protocol(provider), action) {
         assert!(
             seen.text == reply,
             "{case}: {} bytes, not {}",
@@ -115,8 +119,8 @@ fn play(script: &Script, protocol: Protocol, action: UserAction) {
                 "{case}"
             ),
         }
-        // Codex never offers an answer that lasts only for the session.
-        let lasting = protocol == Protocol::Acp && tool.choices.is_none();
+        // Only OpenCode offers a yes that ends with the session.
+        let lasting = provider == Provider::OpenCode && tool.choices.is_none();
         let mut choices = vec![Decision::AllowOnce];
         choices.extend(lasting.then_some(Decision::AllowForSession));
         choices.push(Decision::Refuse);
@@ -138,7 +142,10 @@ fn play(script: &Script, protocol: Protocol, action: UserAction) {
 fn every_script_ends_as_it_should() {
     let mut jobs = vec![];
     for script in script::all().unwrap() {
-        for protocol in BOTH.into_iter().filter(|p| script.plays_on(*p)) {
+        for provider in Provider::ALL
+            .into_iter()
+            .filter(|p| script.plays_on(protocol(*p)))
+        {
             // The first prompt of a session is all that this one can repeat.
             if script.name == "recall" {
                 continue;
@@ -149,21 +156,21 @@ fn every_script_ends_as_it_should() {
                 if long && *action == UserAction::Allow {
                     continue;
                 }
-                jobs.push((script.clone(), protocol, *action));
+                jobs.push((script.clone(), provider, *action));
             }
         }
     }
     assert!(jobs.len() > 70, "{}", jobs.len());
-    desk::in_parallel(jobs, |(script, protocol, action)| {
-        play(&script, protocol, action);
+    desk::in_parallel(jobs, |(script, provider, action)| {
+        play(&script, provider, action);
     });
 }
 
 #[test]
 fn a_command_that_outlives_its_stop_is_ended_with_the_program() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:stop_leaves_command").unwrap();
         let asked = desk.wait_for(&turn, |t| t.asked.first().cloned());
         agent
@@ -177,26 +184,26 @@ fn a_command_that_outlives_its_stop_is_ended_with_the_program() {
         assert_eq!(end.outcome, TurnOutcome::Completed);
         assert_eq!(desk.turn(&next).text, "fake:stop_leaves_command");
         std::thread::sleep(Duration::from_secs(6));
-        assert!(!desk.has("stray.txt"), "{protocol:?}");
+        assert!(!desk.has("stray.txt"), "{provider:?}");
         // Only the two prompts were ever sent.
-        assert_eq!(desk.sent_prompts(), 2, "{protocol:?}");
-        assert_eq!(desk.closed(), [CloseReason::Ended], "{protocol:?}");
+        assert_eq!(desk.sent_prompts(), 2, "{provider:?}");
+        assert_eq!(desk.closed(), [CloseReason::Ended], "{provider:?}");
         desk.check_order("stray");
     }
 }
 
 #[test]
 fn a_stop_that_is_obeyed_leaves_the_program_running() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         for script in ["silence", "approve"] {
             let desk = Desk::new();
-            let agent = desk.open(Wanted::new(protocol));
+            let agent = desk.open(Wanted::new(provider));
             let turn = agent.prompt(&format!("fake:{script}")).unwrap();
             desk.wait_for(&turn, |t| {
                 (!t.text.is_empty() || !t.asked.is_empty()).then_some(())
             });
             agent.stop().unwrap();
-            assert_eq!(desk.closed(), [], "{protocol:?} {script}");
+            assert_eq!(desk.closed(), [], "{provider:?} {script}");
             let next = agent.prompt("fake:reply").unwrap();
             let end = desk.wait_for(&next, |t| t.end.clone());
             assert_eq!(end.outcome, TurnOutcome::Completed);
@@ -204,16 +211,57 @@ fn a_stop_that_is_obeyed_leaves_the_program_running() {
     }
 }
 
+/// It works with nobody there, and takes no notice of being told to stop.
+#[test]
+fn an_agent_that_goes_on_by_itself_is_started_again() {
+    let desk = Desk::new();
+    let agent = desk.open(Wanted::new(Provider::Grok));
+    let session = agent.session().to_owned();
+    let turn = agent.prompt("fake:left_running").unwrap();
+    let end = desk.wait_for(&turn, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    desk.wait(|| (desk.greetings() == 2).then_some(()));
+    assert_eq!(desk.closed(), [CloseReason::Ended]);
+    let told = desk.problems();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("npm test"), "{told:?}");
+    let next = agent.prompt("fake:reply").unwrap();
+    let end = desk.wait_for(&next, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    assert_eq!(agent.session(), session);
+}
+
+/// Nothing is asked of it now, but a command from before goes on.
+#[test]
+fn stop_between_turns_ends_what_was_left_running() {
+    let desk = Desk::new();
+    let agent = desk.open(Wanted::new(Provider::Grok));
+    let turn = agent.prompt("fake:reply").unwrap();
+    desk.wait_for(&turn, |t| t.end.clone());
+    agent.stop().unwrap();
+    assert_eq!((desk.greetings(), desk.closed()), (1, vec![]));
+    let turn = agent.prompt("fake:still_running").unwrap();
+    desk.wait_for(&turn, |t| t.end.clone());
+    agent.stop().unwrap();
+    assert_eq!(desk.closed(), [CloseReason::Ended]);
+    let next = agent.prompt("fake:reply").unwrap();
+    let end = desk.wait_for(&next, |t| t.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    // Once is enough.
+    agent.stop().unwrap();
+    assert_eq!((desk.greetings(), desk.closed().len()), (2, 1));
+}
+
 #[test]
 fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:unasked").unwrap();
         let begun = Instant::now();
         let end = desk.wait_for(&turn, |t| t.end.clone());
         // Long before its command is done.
-        assert!(begun.elapsed() < Duration::from_secs(8), "{protocol:?}");
+        assert!(begun.elapsed() < Duration::from_secs(8), "{provider:?}");
         assert_eq!(end.outcome, TurnOutcome::Failed);
         let problem = end.problem.unwrap();
         assert_eq!(problem.kind, ProblemKind::Other);
@@ -227,16 +275,16 @@ fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
 
 #[test]
 fn a_session_goes_on_in_a_new_program() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("Remember this. fake:reply").unwrap();
         desk.wait_for(&turn, |t| t.end.clone());
         let session = agent.session().to_owned();
         agent.close();
         let agent = desk.open(Wanted {
             resume: Some(session.clone()),
-            ..Wanted::new(protocol)
+            ..Wanted::new(provider)
         });
         assert_eq!(agent.session(), session);
         let turn = agent.prompt("fake:recall").unwrap();
@@ -245,7 +293,7 @@ fn a_session_goes_on_in_a_new_program() {
 
         let lost = desk.try_open(Wanted {
             resume: Some("not-there".into()),
-            ..Wanted::new(protocol)
+            ..Wanted::new(provider)
         });
         assert!(lost.is_err());
     }
@@ -253,7 +301,7 @@ fn a_session_goes_on_in_a_new_program() {
 
 #[test]
 fn a_program_that_does_not_start_properly_says_so_in_time() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         for (how, said) in [("hang", "in time"), ("exit", "ended by itself")] {
             let desk = Desk::new();
             desk::build();
@@ -261,11 +309,11 @@ fn a_program_that_does_not_start_properly_says_so_in_time() {
             let why = desk
                 .try_open(Wanted {
                     args: vec!["--start", how],
-                    ..Wanted::new(protocol)
+                    ..Wanted::new(provider)
                 })
                 .err()
                 .unwrap();
-            assert!(why.message.contains(said), "{protocol:?} {how}: {why:?}");
+            assert!(why.message.contains(said), "{provider:?} {how}: {why:?}");
             assert!(!why.next_step.is_empty());
             assert!(begun.elapsed() < Duration::from_secs(12), "{how}");
         }
@@ -273,17 +321,17 @@ fn a_program_that_does_not_start_properly_says_so_in_time() {
         let desk = Desk::new();
         desk.open(Wanted {
             args: vec!["--start", "garbage"],
-            ..Wanted::new(protocol)
+            ..Wanted::new(provider)
         });
         let kept = desk.bodies().into_iter().find_map(|body| match body {
             Body::ProviderUnknown(unknown) => Some(unknown.name),
             _ => None,
         });
-        assert_eq!(kept.as_deref(), Some(script::NOT_JSON), "{protocol:?}");
+        assert_eq!(kept.as_deref(), Some(script::NOT_JSON), "{provider:?}");
         let desk = Desk::new();
         let why = desk.try_open(Wanted {
             program: Some(desk.work().join("not-there")),
-            ..Wanted::new(protocol)
+            ..Wanted::new(provider)
         });
         assert!(why.err().unwrap().next_step.contains("installed"));
     }
@@ -291,12 +339,12 @@ fn a_program_that_does_not_start_properly_says_so_in_time() {
 
 #[test]
 fn without_a_sign_in_nothing_is_sent() {
-    let signed_out = |protocol| Wanted {
+    let signed_out = |provider| Wanted {
         args: vec!["--account", "signed-out"],
-        ..Wanted::new(protocol)
+        ..Wanted::new(provider)
     };
     let desk = Desk::new();
-    let agent = desk.open(signed_out(Protocol::Codex));
+    let agent = desk.open(signed_out(Provider::Codex));
     let why = agent.prompt("fake:reply").unwrap_err();
     assert!(why.message.contains("not signed in"), "{why:?}");
     assert_eq!(desk.sent_prompts(), 0);
@@ -308,15 +356,15 @@ fn without_a_sign_in_nothing_is_sent() {
     );
     // ACP only says so when a session starts.
     let desk = Desk::new();
-    let why = desk.try_open(signed_out(Protocol::Acp)).err().unwrap();
+    let why = desk.try_open(signed_out(Provider::OpenCode)).err().unwrap();
     assert!(why.next_step.contains("Sign in"), "{why:?}");
 }
 
 #[test]
 fn an_agent_that_goes_quiet_is_reported_once_and_not_ended() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let mut wanted = Wanted::new(protocol);
+        let mut wanted = Wanted::new(provider);
         wanted.limits.silence = Duration::from_millis(300);
         let agent = desk.open(wanted);
         let turn = agent.prompt("fake:silence").unwrap();
@@ -324,25 +372,30 @@ fn an_agent_that_goes_quiet_is_reported_once_and_not_ended() {
             let all = desk.problems();
             all.iter().filter(|p| p.contains("said nothing")).count()
         };
-        desk.wait(|| (quiet(&desk) == 1).then_some(()));
+        // A slow computer can be quiet for so long before the first word as well.
+        desk.wait_for(&turn, |t| (!t.text.is_empty()).then_some(()));
+        desk.wait(|| (quiet(&desk) > 0).then_some(()));
         std::thread::sleep(Duration::from_secs(1));
-        assert_eq!(quiet(&desk), 1);
+        let told = quiet(&desk);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(quiet(&desk), told);
         assert_eq!(desk.turn(&turn).end, None);
         agent.stop().unwrap();
         // A question to the user is not silence.
         let turn = agent.prompt("fake:approve").unwrap();
         desk.wait_for(&turn, |t| t.asked.first().cloned());
+        let told = quiet(&desk);
         std::thread::sleep(Duration::from_secs(1));
-        assert_eq!(quiet(&desk), 1);
+        assert_eq!(quiet(&desk), told);
     }
 }
 
 #[test]
 fn an_agent_does_not_work_without_a_record() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         // The answer cannot be recorded, so it is never sent.
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:approve").unwrap();
         let asked = desk.wait_for(&turn, |t| t.asked.first().cloned());
         desk.break_record(true);
@@ -353,7 +406,7 @@ fn an_agent_does_not_work_without_a_record() {
 
         // A prompt that cannot be recorded is not sent either.
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         desk.break_record(true);
         assert!(agent.prompt("fake:reply").is_err());
         assert_eq!(desk.sent_prompts(), 0);
@@ -366,9 +419,9 @@ fn an_agent_does_not_work_without_a_record() {
 
 #[test]
 fn an_answer_counts_once_and_only_if_it_was_offered() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:narrow_choices").unwrap();
         let asked = desk.wait_for(&turn, |t| t.asked.first().cloned());
         for decision in [Decision::AllowForSession, Decision::AllowForRun] {
@@ -391,9 +444,9 @@ fn an_answer_counts_once_and_only_if_it_was_offered() {
 
 #[test]
 fn closing_in_the_middle_ends_everything() {
-    for protocol in BOTH {
+    for provider in Provider::ALL {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(protocol));
+        let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:stop_leaves_command").unwrap();
         let asked = desk.wait_for(&turn, |t| t.asked.first().cloned());
         agent
@@ -402,20 +455,19 @@ fn closing_in_the_middle_ends_everything() {
         desk.wait_for(&turn, |_| desk.has("begun.txt").then_some(()));
         let begun = Instant::now();
         agent.close();
-        assert!(begun.elapsed() < Duration::from_secs(6), "{protocol:?}");
+        assert!(begun.elapsed() < Duration::from_secs(6), "{provider:?}");
         let end = desk.turn(&turn).end.unwrap();
         assert_eq!(end.outcome, TurnOutcome::Stopped);
         assert_eq!(desk.closed(), [CloseReason::Closed]);
         desk.check_order("close");
         std::thread::sleep(Duration::from_secs(6));
-        assert!(!desk.has("stray.txt"), "{protocol:?}");
+        assert!(!desk.has("stray.txt"), "{provider:?}");
     }
 }
 
 #[test]
 fn the_providers_have_one_name_each() {
-    for protocol in BOTH {
-        let provider = provider(protocol);
+    for provider in Provider::ALL {
         assert_eq!(
             openform_adapters::Provider::named(provider.name()),
             Some(provider)
@@ -447,10 +499,13 @@ fn an_agent_that_would_run_something_from_the_project_is_not_started() {
         }
         desk
     };
-    place(&harmless).open(Wanted::new(Protocol::Acp));
+    place(&harmless).open(Wanted::new(Provider::OpenCode));
     for file in harmful {
         let desk = place(&[file]);
-        let why = desk.try_open(Wanted::new(Protocol::Acp)).err().unwrap();
+        let why = desk
+            .try_open(Wanted::new(Provider::OpenCode))
+            .err()
+            .unwrap();
         assert!(
             why.message.contains("before it can ask"),
             "{file:?}: {why:?}"
@@ -458,7 +513,7 @@ fn an_agent_that_would_run_something_from_the_project_is_not_started() {
         assert!(!desk.has_run(), "{file:?}: it was started");
         assert!(desk.starts.questions().is_empty(), "asked for nothing");
         // Codex does not look at these.
-        desk.open(Wanted::new(Protocol::Codex));
+        desk.open(Wanted::new(Provider::Codex));
     }
 }
 
@@ -469,7 +524,7 @@ fn a_plugin_is_found_by_every_way_to_the_folder() {
     let inner = desk.home().join("outer/sub");
     std::fs::create_dir_all(plugin.parent().unwrap()).unwrap();
     std::fs::create_dir_all(&inner).unwrap();
-    let opencode = provider(Protocol::Acp);
+    let opencode = Provider::OpenCode;
     assert_eq!(opencode.runs_at_start(&inner).unwrap(), None);
     std::fs::write(&plugin, "").unwrap();
     assert!(opencode.runs_at_start(&inner).unwrap().is_some());
@@ -488,6 +543,149 @@ fn a_plugin_is_found_by_every_way_to_the_folder() {
     assert!(opencode.runs_at_start(&desk.work().join("gone")).is_err());
 }
 
+/// Antigravity runs these at once, from four folders, and no setting stops it.
+#[test]
+fn antigravity_is_not_started_where_a_project_would_run_something() {
+    let file = |name: &str| {
+        let desk = Desk::new();
+        let path = desk.work().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}").unwrap();
+        desk
+    };
+    for folder in [".agents", ".agent", "_agents", "_agent"] {
+        for name in [
+            "hooks.json",
+            "mcp_config.json",
+            "plugins.json",
+            "plugins/x/plugin.json",
+        ] {
+            let desk = file(&format!("{folder}/{name}"));
+            let why = desk.try_open(Wanted::new(Provider::Gemini)).err().unwrap();
+            assert!(why.message.contains("before it can ask"), "{why:?}");
+            assert!(!desk.has_run(), "{folder}/{name}: it was started");
+        }
+        file(&format!("{folder}/skills/x/SKILL.md")).open(Wanted::new(Provider::Gemini));
+    }
+}
+
+/// An agent could change openform's own rules for its program, if the user lets it
+/// write there, and a word typed as a prompt can make Grok Build trust a project for
+/// good. Nothing of that is there at the next start, and the sign-in and the sessions
+/// are.
+#[test]
+fn the_rules_hold_again_and_nothing_else_runs_at_every_start() {
+    for (provider, rules, foreign, kept) in [
+        (
+            Provider::Gemini,
+            &[
+                "antigravity-cli/settings.json",
+                "config/hooks.json",
+                "config/mcp_config.json",
+            ][..],
+            &[
+                "config/plugins/x/hooks.json",
+                "config/plugins.json",
+                "config/skills/x/SKILL.md",
+                "config/config.json",
+                "antigravity-cli/plugins/x/plugin.json",
+                "antigravity-cli/mcp_config.json",
+                "antigravity-cli/new.json",
+                "GEMINI.md",
+                "hooks.json",
+                "extensions/x/x.json",
+            ][..],
+            &[
+                "antigravity-cli/antigravity-oauth-token",
+                "antigravity-cli/oauth_creds.json",
+                "antigravity-cli/conversations/x.db",
+                "antigravity-cli/brain/x/task.md",
+            ][..],
+        ),
+        (
+            Provider::Grok,
+            &["config.toml", "openform-asks/hooks/hooks.json"],
+            &[
+                "hooks/x.json",
+                "trusted_folders.toml",
+                "plugins/x/plugin.json",
+                "installed-plugins/x/hooks/hooks.json",
+                "openform-asks/skills/x/SKILL.md",
+                "openform-asks/hooks/more.json",
+                "managed_config.toml",
+                "requirements.toml",
+                "settings.json",
+                "agents/x.md",
+                "new.toml",
+            ],
+            &["auth.json", "sessions/x/chat.jsonl"],
+        ),
+    ] {
+        let desk = Desk::new();
+        let other = desk.own().join("account/auth.json");
+        let own = desk.own().join("key");
+        desk.open(Wanted::new(provider)).close();
+        let read = |file: &str| std::fs::read_to_string(own.join(file)).unwrap();
+        let before: Vec<_> = rules.iter().map(|file| read(file)).collect();
+        for file in [rules, foreign, kept].concat() {
+            let file = own.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "loose").unwrap();
+        }
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "loose").unwrap();
+        desk.open(Wanted::new(provider)).close();
+        for (file, rule) in rules.iter().zip(before) {
+            assert_eq!(read(file), rule, "{file}");
+        }
+        for file in foreign {
+            assert!(!own.join(file).exists(), "{provider:?} {file}");
+        }
+        for file in kept {
+            assert_eq!(read(file), "loose", "{provider:?}");
+        }
+        // The account has a folder of its own, which a start with a key leaves alone.
+        assert!(other.exists());
+        #[cfg(unix)]
+        {
+            // What a link leads to is the user's.
+            let mine = desk.work().join("mine");
+            std::fs::create_dir(&mine).unwrap();
+            std::fs::write(mine.join("x"), "").unwrap();
+            for name in ["hooks", "config"] {
+                let _ = std::fs::remove_dir_all(own.join(name));
+                std::os::unix::fs::symlink(&mine, own.join(name)).unwrap();
+            }
+            desk.open(Wanted::new(provider)).close();
+            assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 1);
+        }
+    }
+}
+
+/// Each start writes the settings. Two at the same moment, one with the key and one
+/// with the account, must not get each other's.
+#[test]
+fn a_key_and_an_account_never_share_settings() {
+    let desk = Desk::new();
+    let settings = |access: &str| {
+        let file = desk
+            .own()
+            .join(access)
+            .join("antigravity-cli/settings.json");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let start = |access| Wanted {
+        access,
+        ..Wanted::new(Provider::Gemini)
+    };
+    let one = desk.begin(start(Access::Key));
+    let two = desk.begin(start(Access::Account));
+    one.0.session().unwrap();
+    two.0.session().unwrap();
+    assert!(settings("key").contains(r#""modelProvider":"gemini""#));
+    assert!(settings("account").contains(r#""modelProvider":"""#));
+}
+
 // Starting through the permission gate. The fake agent logs every line that it
 // hears, and makes its log as soon as it runs.
 
@@ -504,7 +702,7 @@ fn a_no_starts_nothing() {
         if answer == Decision::AllowOnce {
             desk.starts.gate().close();
         }
-        let agent = desk.begin(Wanted::new(Protocol::Acp));
+        let agent = desk.begin(Wanted::new(Provider::OpenCode));
         let why = agent.0.session().unwrap_err();
         assert!(why.message.contains(says), "{why:?}");
         assert!(!why.next_step.is_empty());
@@ -518,7 +716,7 @@ fn a_no_starts_nothing() {
 #[test]
 fn the_user_is_told_what_is_missing_before_a_start() {
     let desk = Desk::new();
-    desk.open(Wanted::new(Protocol::Acp));
+    desk.open(Wanted::new(Provider::OpenCode));
     let [question] = &desk.starts.questions()[..] else {
         panic!("{:?}", desk.starts.questions());
     };
@@ -527,11 +725,11 @@ fn the_user_is_told_what_is_missing_before_a_start() {
     assert!(told.contains("cannot confirm that OpenCode asks"), "{told}");
     // Codex confirms that it asks. Its sandbox depends on the computer.
     let desk = Desk::new();
-    desk.open(Wanted::new(Protocol::Codex));
+    desk.open(Wanted::new(Provider::Codex));
     let question = desk.starts.questions().remove(0);
     let told = question.details.extra_access.unwrap_or_default().join("\n");
     assert!(!told.contains("cannot confirm"), "{told}");
-    let has_sandbox = provider(Protocol::Codex).sandbox() == openform_gate::Sandbox::Maker;
+    let has_sandbox = Provider::Codex.sandbox() == openform_gate::Sandbox::Maker;
     assert_eq!(told.contains("Codex has no sandbox"), !has_sandbox);
 }
 
@@ -540,7 +738,7 @@ fn the_user_may_take_longer_than_the_program_may() {
     let desk = Desk::new();
     desk::build();
     desk.starts.answer(None);
-    let mut wanted = Wanted::new(Protocol::Acp);
+    let mut wanted = Wanted::new(Provider::OpenCode);
     wanted.limits.start = Duration::from_secs(3);
     let agent = desk.begin(wanted);
     let asked = desk.wait(|| desk.starts.questions().pop());
@@ -562,7 +760,7 @@ fn the_user_may_take_longer_than_the_program_may() {
 fn closing_takes_back_the_question_about_a_start() {
     let desk = Desk::new();
     desk.starts.answer(None);
-    let agent = desk.begin(Wanted::new(Protocol::Acp));
+    let agent = desk.begin(Wanted::new(Provider::OpenCode));
     let asked = desk.wait(|| desk.starts.questions().pop());
     std::thread::scope(|scope| {
         // As the app does: one thread waits for the session, another closes it.
@@ -585,7 +783,7 @@ fn closing_takes_back_the_question_about_a_start() {
 fn the_folder_is_looked_at_again_after_the_yes() {
     let desk = Desk::new();
     desk.starts.answer(None);
-    let agent = desk.begin(Wanted::new(Protocol::Acp));
+    let agent = desk.begin(Wanted::new(Provider::OpenCode));
     let asked = desk.wait(|| desk.starts.questions().pop());
     let plugins = desk.work().join(".opencode/plugin");
     std::fs::create_dir_all(&plugins).unwrap();
@@ -604,7 +802,7 @@ fn the_folder_is_looked_at_again_after_the_yes() {
 fn a_start_after_a_stop_passes_the_gate_again() {
     for answer in [Decision::AllowOnce, Decision::Refuse] {
         let desk = Desk::new();
-        let agent = desk.open(Wanted::new(Protocol::Acp));
+        let agent = desk.open(Wanted::new(Provider::OpenCode));
         let session = agent.session().to_owned();
         let turn = agent.prompt("fake:stop_ignored").unwrap();
         desk.wait(|| (desk.sent_prompts() == 1).then_some(()));

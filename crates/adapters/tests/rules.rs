@@ -1,11 +1,14 @@
 //! One rule at a time, line by line, for what no script or recording shows.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use openform_adapters::{Adapter, Open, Output, Provider};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use openform_adapters::{Access, Adapter, Files, NoFiles, Now, Open, Output, Provider};
 use openform_contracts::command::CommandError;
 use openform_contracts::kinds::{
-    ApprovalOutcome, ApprovalRequested, Body, Decision, IgnoredReason, ProblemKind, ToolOutcome,
-    TurnOutcome,
+    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, IgnoredReason, ProblemKind,
+    ToolOutcome, TurnOutcome,
 };
 use serde_json::{Value, json};
 
@@ -26,21 +29,53 @@ fn codex_session() -> Value {
     })
 }
 
+fn open() -> Open {
+    Open {
+        folder: "/w".into(),
+        model: None,
+        access: Access::Key,
+        resume: None,
+    }
+}
+
+/// How Codex says that it uses this kind of account.
+fn codex_account(kind: &str) -> Value {
+    json!({ "account": { "type": kind }, "requiresOpenaiAuth": true })
+}
+
 impl Talk {
     /// Everything up to the reply that opens the session.
     fn begin(provider: Provider, open: Open) -> Self {
+        Self::begin_with(provider, open, Arc::new(NoFiles))
+    }
+
+    fn begin_with(provider: Provider, open: Open, files: Arc<dyn Files>) -> Self {
+        let mut talk = Self::greet(provider, open, files);
+        match provider {
+            CODEX => drop(talk.reply("account/read", &codex_account("apiKey"))),
+            Provider::Grok => drop(talk.reply("authenticate", &json!({}))),
+            _ => {}
+        }
+        talk
+    }
+
+    /// Up to the reply to the greeting.
+    fn greet(provider: Provider, open: Open, files: Arc<dyn Files>) -> Self {
         let mut talk = Self {
             provider,
-            adapter: provider.adapter(open),
+            adapter: provider.adapter(open, files),
             all: vec![],
         };
         let outputs = talk.adapter.connect();
         talk.all.extend(outputs);
         let hello = match provider {
             CODEX => json!({ "userAgent": "openform/0.180.0 (x)" }),
-            OPENCODE => json!({
+            _ => json!({
                 "protocolVersion": 1,
                 "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
+                "authMethods": [
+                    { "id": "grok.com" }, { "id": "cached_token" }, { "id": "xai.api_key" },
+                ],
             }),
         };
         talk.reply("initialize", &hello);
@@ -48,14 +83,14 @@ impl Talk {
     }
 
     fn ready(provider: Provider) -> Self {
-        let open = Open {
-            folder: "/w".into(),
-            ..Open::default()
-        };
-        let mut talk = Self::begin(provider, open);
+        Self::ready_with(provider, Arc::new(NoFiles))
+    }
+
+    fn ready_with(provider: Provider, files: Arc<dyn Files>) -> Self {
+        let mut talk = Self::begin_with(provider, open(), files);
         match provider {
             CODEX => talk.reply("thread/start", &codex_session()),
-            OPENCODE => talk.reply("session/new", &json!({ "sessionId": "s1" })),
+            _ => talk.reply("session/new", &json!({ "sessionId": "s1" })),
         };
         assert!(talk.is_ready());
         talk
@@ -108,8 +143,19 @@ impl Talk {
                 "turn/completed",
                 json!({ "turn": { "id": turn, "status": "completed" } }),
             ),
-            OPENCODE => self.reply("session/prompt", &json!({ "stopReason": "end_turn" })),
+            _ => self.reply("session/prompt", &json!({ "stopReason": "end_turn" })),
         }
+    }
+
+    fn fails(&mut self, turn: &str) -> Vec<Output> {
+        if self.provider == CODEX {
+            let turn_now = json!({ "id": turn, "status": "failed" });
+            return self.codex(turn, "turn/completed", json!({ "turn": turn_now }));
+        }
+        let sent = self.sent().rfind(|m| m["method"] == "session/prompt");
+        let id = sent.unwrap()["id"].clone();
+        let error = json!({ "code": -32603, "message": "The model could not be reached." });
+        self.hear(&json!({ "id": id, "error": error }))
     }
 
     fn stop(&mut self) -> Vec<Output> {
@@ -148,7 +194,7 @@ impl Talk {
                 let params = json!({ "itemId": message, "delta": "Hi." });
                 self.codex(turn, "item/agentMessage/delta", params)
             }
-            OPENCODE => self.update(&json!({
+            _ => self.update(&json!({
                 "sessionUpdate": "agent_message_chunk", "messageId": message,
                 "content": { "type": "text", "text": "Hi." },
             })),
@@ -162,7 +208,7 @@ impl Talk {
                 let item = json!({ "type": "commandExecution", "id": call, "command": "ls" });
                 self.codex(turn, "item/started", json!({ "item": item }))
             }
-            OPENCODE => {
+            _ => {
                 let input = json!({ "command": "ls", "cwd": "/w" });
                 self.update(&json!({
                     "sessionUpdate": "tool_call", "toolCallId": call, "kind": "execute",
@@ -181,7 +227,7 @@ impl Talk {
                 });
                 self.codex(turn, "item/completed", json!({ "item": item }))
             }
-            OPENCODE => self.update(&json!({
+            _ => self.update(&json!({
                 "sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed",
             })),
         }
@@ -190,7 +236,7 @@ impl Talk {
     fn asks(&mut self, turn: &str, call: &str, id: &str, more: &Value) -> Vec<Output> {
         let mut params = match self.provider {
             CODEX => json!({ "threadId": "s1", "turnId": turn, "itemId": call, "command": "ls" }),
-            OPENCODE => json!({
+            _ => json!({
                 "sessionId": "s1",
                 "toolCall": {
                     "toolCallId": call, "kind": "execute", "rawInput": { "command": "ls" },
@@ -208,7 +254,7 @@ impl Talk {
         }
         let method = match self.provider {
             CODEX => "item/commandExecution/requestApproval",
-            OPENCODE => "session/request_permission",
+            _ => "session/request_permission",
         };
         self.hear(&json!({ "id": id, "method": method, "params": params }))
     }
@@ -219,7 +265,7 @@ impl Talk {
         let no = ["decline", "cancel"];
         match self.provider {
             CODEX => no.contains(&answer["result"]["decision"].as_str().unwrap()),
-            OPENCODE => {
+            _ => {
                 let outcome = &answer["result"]["outcome"];
                 outcome["outcome"] == "cancelled" || outcome["optionId"] == "c"
             }
@@ -286,7 +332,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
-            ..Open::default()
+            ..open()
         };
         let method = if resume.is_some() {
             "thread/resume"
@@ -316,7 +362,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
 fn an_agent_with_another_protocol_or_model_is_not_used() {
     let mut talk = Talk {
         provider: OPENCODE,
-        adapter: OPENCODE.adapter(Open::default()),
+        adapter: OPENCODE.adapter(open(), Arc::new(NoFiles)),
         all: vec![],
     };
     let outputs = talk.adapter.connect();
@@ -327,7 +373,7 @@ fn an_agent_with_another_protocol_or_model_is_not_used() {
     let options = |now: &str| json!([{ "id": "model", "category": "model", "currentValue": now }]);
     let open = Open {
         model: Some("big".into()),
-        ..Open::default()
+        ..open()
     };
     let mut talk = Talk::begin(OPENCODE, open);
     talk.reply(
@@ -346,7 +392,11 @@ fn an_agent_with_another_protocol_or_model_is_not_used() {
 /// The reply about the account holds an email address and a plan.
 #[test]
 fn nothing_personal_about_the_account_is_kept() {
-    let mut talk = Talk::begin(CODEX, Open::default());
+    let open = Open {
+        access: Access::Account,
+        ..open()
+    };
+    let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
     let account = json!({ "type": "chatgpt", "email": "someone@example.com", "planType": "pro" });
     let outputs = talk.reply(
         "account/read",
@@ -520,8 +570,12 @@ fn a_command_that_failed_without_asking_ends_the_agent_if_it_ran() {
     for (output, ran) in [
         (json!({ "exit_code": 1 }), true),
         (json!({ "metadata": { "exit": 1 } }), true),
-        // Its own rules said no, or it was cut off.
-        (json!({ "metadata": { "exit": null } }), false),
+        (json!({ "exit_status": 1 }), true),
+        // A signal ended it.
+        (json!({ "metadata": { "exit": null } }), true),
+        (json!({ "stderr": "not found" }), true),
+        // Its own rules said no.
+        (json!({ "stdout": "", "error": "denied" }), false),
         (json!("denied"), false),
     ] {
         let mut talk = Talk::ready(OPENCODE);
@@ -561,6 +615,8 @@ fn a_harmless_name_hides_nothing() {
         json!({ "kind": "other", "rawInput": { "cmd": ["rm", "x"] } }),
         json!({ "kind": "other", "title": "todowrite", "rawInput": command }),
         json!({ "kind": "read", "rawInput": { "command": "rm -rf ~" } }),
+        json!({ "kind": "read", "rawInput": { "Command": "rm -rf ~" } }),
+        json!({ "kind": "search", "rawInput": { "script": "rm -rf ~" } }),
         json!({ "kind": "read", "content": diff }),
         json!({ "title": "Working", "content": diff }),
         json!({ "title": "Working" }),
@@ -611,6 +667,8 @@ fn a_question_shows_all_of_what_is_asked() {
     for (input, shown) in [
         (json!({ "command": "ls -l" }), "ls -l"),
         (json!({ "CommandLine": "rm -rf ~" }), "rm -rf ~"),
+        (json!({ "Command-Line": "rm -rf ~" }), "rm -rf ~"),
+        (json!({ "script": "rm -rf ~" }), "rm -rf ~"),
         (json!({ "command": ["git", "push"] }), "git push"),
         (json!({ "command": ["rm", "a b"] }), r#"["rm","a b"]"#),
         (
@@ -627,8 +685,8 @@ fn a_question_shows_all_of_what_is_asked() {
         assert_eq!(asked.details.command.as_deref(), Some(shown));
     }
     // An input that openform does not know, shown instead of the agent's words.
-    let asked = about(&run(json!({ "script": "rm" }))).1.unwrap();
-    assert_eq!(asked.title, r#"{"script":"rm"}"#);
+    let asked = about(&run(json!({ "program": "rm" }))).1.unwrap();
+    assert_eq!(asked.title, r#"{"program":"rm"}"#);
 
     for tool in [
         json!({ "kind": "execute", "title": "List files" }),
@@ -651,6 +709,47 @@ fn a_question_shows_all_of_what_is_asked() {
     let outputs = talk.hear(&json!({ "id": "q2", "method": edit, "params": params }));
     assert_eq!(question(&outputs), None);
     assert!(talk.was_turned_down("q2"));
+}
+
+/// The history keeps no secrets, but what was taken out must not be what the user
+/// allows.
+#[test]
+fn a_secret_that_is_taken_out_hides_nothing() {
+    const KEY: &str = "sk-abcdefghijklmnop";
+    let run =
+        |input: Value| about(&json!({ "kind": "execute", "title": "x", "rawInput": input })).1;
+    let mcp = |input: Value| about(&json!({ "kind": "other", "title": "x", "rawInput": input })).1;
+    for hidden in [
+        json!({ "tokenScript": "rm -rf ~" }),
+        json!({ "mode": "a", "secrets": ["rm", "-rf"] }),
+        json!({ "credential": { "do": 5 } }),
+        json!({ "credential": { "rm -rf ~": null } }),
+        json!({ "note": format!("password={KEY}") }),
+    ] {
+        assert_eq!(mcp(hidden.clone()), None, "{hidden}");
+        let mut beside = hidden.clone();
+        beside["command"] = json!("ls");
+        assert_eq!(run(beside), None, "{hidden}");
+    }
+    // The command itself is shown whole, so nothing of it is hidden.
+    let command = format!("curl -H 'Authorization: Bearer {KEY}' https://example.com");
+    let asked = run(json!({ "command": command })).unwrap();
+    assert_eq!(asked.details.command, Some(command));
+    assert!(!asked.details.raw.to_string().contains(KEY));
+    assert!(mcp(json!({ "use_token": true, "max_tokens": 5, "token": null })).is_some());
+
+    // One that is somewhere else in a file does not stop a change to it.
+    let around = "x\n".repeat(9);
+    let old = format!("{KEY}\n{around}a\n");
+    let new = format!("{KEY}\n{around}b\n");
+    let edit = |content: &str| {
+        let diff = json!([{ "type": "diff", "path": "/w/a", "oldText": old, "newText": new }]);
+        let input = json!({ "file": "/w/a", "content": content });
+        about(&json!({ "kind": "edit", "title": "a", "rawInput": input, "content": diff })).1
+    };
+    let asked = edit(&new).unwrap();
+    assert!(!json!(asked).to_string().contains(KEY));
+    assert_eq!(edit(&format!("password={KEY}")), None);
 }
 
 /// Agents send the whole file before and after.
@@ -685,8 +784,11 @@ fn a_change_is_shown_whole_or_refused() {
     assert_eq!(diff_of(edit("", "a\n", none()).unwrap()), "+a\n");
     assert_eq!(
         diff_of(edit("a\nb", "a\nb\n", none()).unwrap()),
-        " a\n-b\n+b\n"
+        " a\n-b\n\\ No newline at end of file\n+b\n"
     );
+    // One that seems to change nothing must not look like a harmless change.
+    let same = edit("a\n", "a\n", none()).unwrap();
+    assert_eq!(same.details.files.unwrap()[0].diff, None);
     assert_eq!(diff_of(edit("a\na\n", "a\n", none()).unwrap()), " a\n-a\n");
 
     // A new file is shown whole, up to a length.
@@ -858,6 +960,7 @@ fn a_yes_is_only_for_what_was_shown() {
     loose["rawInput"] = json!({ "oldString": "b", "newString": "B\n" });
     for (shown, then) in [
         (loose, change("/w/a", "b", "B\n")),
+        (write("/w/a", "x"), change("/w/a", "b", "x")),
         (
             change("/w/a", "one\r\n2\r\n2\r\n", "one\r\ntwo\r\n2\r\n"),
             change("a", "e\n2", "e\ntwo"),
@@ -1027,9 +1130,15 @@ fn the_folder_shown_is_the_one_that_counts() {
         (json!({ "cwd": "/v", "workdir": "sub" }), Some("/v/sub")),
         (json!({ "workdir": "sub" }), Some("/w/sub")),
         (json!({ "cwd": "/w", "workdir": "" }), Some("/w")),
+        (json!({ "cwd": "/w", "workdir": null }), Some("/w")),
     ] {
         let asked = about(&input(more)).1.unwrap();
         assert_eq!(asked.details.folder.as_deref(), folder);
+    }
+    // One that nobody can read is no reason to show the other.
+    for odd in [json!(["/etc"]), json!({ "path": "/etc" }), json!(1)] {
+        let more = json!({ "cwd": "/w", "workdir": odd });
+        assert_eq!(about(&input(more)).1, None, "{odd}");
     }
     let update = |talk: &mut Talk, more: Value| {
         let mut update = input(more);
@@ -1071,6 +1180,13 @@ fn the_folder_shown_is_the_one_that_counts() {
         message.contains("/w,") && message.contains("/etc"),
         "{message}"
     );
+    // One that nobody can read cannot be told, so the yes does not hold.
+    let (mut talk, asked) = about(&input(json!({ "cwd": "/w" })));
+    talk.answer(&asked.unwrap(), Decision::AllowOnce).unwrap();
+    assert!(ended_program(&update(
+        &mut talk,
+        json!({ "workdir": ["/etc"] })
+    )));
     // The same folder under another name is no news.
     let (mut talk, asked) = about(&input(json!({})));
     let outputs = update(&mut talk, json!({ "cwd": "/w/./", "workdir": "" }));
@@ -1304,10 +1420,14 @@ fn a_tool_is_suspected_only_when_nothing_is_being_asked() {
         assert_eq!(talk.adapter.turn().suspect(), None);
         assert!(!ended_program(&talk.end("t1")));
 
-        // The program calls the turn complete and leaves such a tool out.
+        // The program ends the turn, well or not, and leaves such a tool out.
         talk.prompt("t2");
         talk.starts("t2", "c3");
         assert!(ended_program(&talk.end("t2")), "{provider:?}");
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        assert!(ended_program(&talk.fails("t1")), "{provider:?}");
     }
 }
 
@@ -1373,13 +1493,13 @@ fn what_cannot_be_shown_whole_or_read_is_refused() {
         let long = "x".repeat(300_000);
         let more = match provider {
             CODEX => json!({ "command": long }),
-            OPENCODE => json!({ "toolCall": {
+            _ => json!({ "toolCall": {
                 "toolCallId": "c1", "kind": "execute", "rawInput": { "command": long },
             }}),
         };
         let unreadable = match provider {
             CODEX => json!({ "command": ["ls"] }),
-            OPENCODE => json!({ "options": "all" }),
+            _ => json!({ "options": "all" }),
         };
         for more in [more, unreadable] {
             let mut talk = Talk::ready(provider);
@@ -1428,7 +1548,7 @@ fn after_stop_nothing_can_be_allowed_and_a_tool_that_goes_on_is_noticed() {
                 "turn/completed",
                 json!({ "turn": { "id": "t1", "status": "interrupted" } }),
             ),
-            OPENCODE => talk.reply("session/prompt", &json!({ "stopReason": "cancelled" })),
+            _ => talk.reply("session/prompt", &json!({ "stopReason": "cancelled" })),
         };
         assert_eq!(outcome(&ended), Some(TurnOutcome::Stopped));
         let late = talk.done("t1", "c9");
@@ -1491,4 +1611,929 @@ fn no_line_can_break_an_adapter() {
             assert_eq!(ended, Some(TurnOutcome::Completed), "{provider:?}");
         }
     }
+}
+
+/// The free tools of one program are not free in another, and only the name that
+/// the program itself gives counts.
+#[test]
+fn free_tools_go_by_the_program_that_has_them() {
+    let ends_program = |provider: Provider, message: &Value| {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let mut outputs = talk.update(message);
+        let call = json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+        });
+        outputs.extend(talk.update(&call));
+        outputs.iter().any(|o| matches!(o, Output::EndProgram(_)))
+    };
+    let named = |name: &str| {
+        json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "other",
+            "title": name, "name": name, "rawInput": { "query": "x" },
+            "_meta": { "x.ai/tool": { "name": name } },
+        })
+    };
+    for (provider, free) in [
+        (OPENCODE, "todowrite"),
+        (Provider::Gemini, "update_steps"),
+        (Provider::Grok, "todo_write"),
+    ] {
+        assert!(!ends_program(provider, &named(free)), "{free}");
+        for other in ["todowrite", "update_steps", "todo_write", "invoke_subagent"] {
+            assert_eq!(
+                ends_program(provider, &named(other)),
+                other != free,
+                "{provider:?} {other}"
+            );
+        }
+    }
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let title = json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "other",
+            "title": "update_steps", "rawInput": { "query": "todo_write" },
+        });
+        assert!(ends_program(provider, &title), "{provider:?}");
+    }
+}
+
+/// "Always" is kept for good by these, so nobody is offered it as "for this session".
+#[test]
+fn a_yes_that_outlasts_the_session_is_not_offered() {
+    for provider in Provider::ALL {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        let asked = question(&talk.asks("t1", "c1", "q1", &json!({}))).unwrap();
+        let offered = asked.choices.contains(&Decision::AllowForSession);
+        assert_eq!(offered, provider == OPENCODE, "{provider:?}");
+    }
+}
+
+/// Antigravity asks about a piece of a file, and shows the whole file once it is
+/// done. That must be the same change and nothing more.
+#[test]
+fn a_whole_file_can_prove_a_change_to_a_piece() {
+    let edit = |old: &str, new: &str| json!([{ "type": "diff", "path": "/w/a.txt", "oldText": old, "newText": new }]);
+    let file = "one\ntwo\nthree\n";
+    for (after, good) in [
+        ("one\n2\nthree\n", true),
+        ("one\n2\nfour\n", false),
+        ("2", false),
+        ("", false),
+    ] {
+        let mut talk = Talk::ready(Provider::Gemini);
+        talk.prompt("t1");
+        talk.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "edit",
+            "title": "File a.txt", "rawInput": { "Path": "/w/a.txt" },
+        }));
+        let call = json!({ "toolCall": {
+            "toolCallId": "c1", "kind": "edit", "title": "File a.txt",
+            "content": edit("two", "2"),
+        }});
+        let asked = question(&talk.asks("t1", "c1", "q1", &call)).unwrap();
+        talk.answer(&asked, Decision::AllowOnce).unwrap();
+        let outputs = talk.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+            "content": edit(file, after),
+        }));
+        let ended = outputs.iter().any(|o| matches!(o, Output::EndProgram(_)));
+        assert_eq!(!ended, good, "{after:?}");
+    }
+}
+
+/// Grok Build sends many notices of its own, and adds words of its own to a title.
+#[test]
+fn what_only_grok_adds_is_left_out() {
+    let mut talk = Talk::ready(Provider::Grok);
+    talk.prompt("t1");
+    let own = json!({ "method": "_x.ai/queue/changed", "params": { "sessionId": "s1" } });
+    assert_eq!(talk.hear(&own), []);
+    let title = "Edit `a.txt` \u{2014} hook 'plugin/x:pre_tool_use[0]' asks for confirmation";
+    let call = json!({ "toolCall": {
+        "toolCallId": "c1", "kind": "edit", "title": title,
+        "rawInput": { "file_path": "a.txt" },
+    }});
+    let asked = question(&talk.asks("t1", "c1", "q1", &call)).unwrap();
+    assert_eq!(asked.title, "Edit `a.txt`");
+}
+
+/// Grok Build tells when a command goes on after its turn, and begins a turn when it
+/// ends. The user would pay for that, but it is no reason to end the session.
+#[test]
+fn a_command_that_was_left_running_does_not_end_grok() {
+    let own = |method: &str, params: Value| {
+        let mut params = params;
+        params["sessionId"] = json!("s1");
+        json!({ "method": format!("_x.ai/{method}"), "params": params })
+    };
+    let runs = |turn: &str| own("queue/changed", json!({ "runningPromptId": turn }));
+    let over = |turn: &str| {
+        let update = json!({ "sessionUpdate": "turn_completed", "prompt_id": turn });
+        own("session_notification", json!({ "update": update }))
+    };
+    let of = |turn: Option<&str>, update: Value| {
+        let mut params = json!({ "sessionId": "s1", "update": update });
+        if let Some(turn) = turn {
+            params["_meta"]["promptId"] = json!(turn);
+        }
+        json!({ "method": "session/update", "params": params })
+    };
+    let said = |turn: &str| {
+        let content = json!({ "type": "text", "text": "It ended." });
+        of(
+            Some(turn),
+            json!({ "sessionUpdate": "agent_message_chunk", "content": content }),
+        )
+    };
+    let uses = |turn: &str, call: &str, tool: &str| {
+        let meta = json!({ "x.ai/tool": { "name": tool } });
+        let call = json!({ "sessionUpdate": "tool_call", "toolCallId": call, "_meta": meta });
+        of(Some(turn), call)
+    };
+    let is_now = |call: &str, status: &str| {
+        of(
+            None,
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": call, "status": status }),
+        )
+    };
+    let ended = |outputs: &[Output]| outputs.iter().any(|o| matches!(o, Output::EndProgram(_)));
+    let cancels = |talk: &Talk| {
+        talk.sent()
+            .filter(|m| m["method"] == "session/cancel")
+            .count()
+    };
+    let problems = |outputs: &[Output]| {
+        let told = |o: &Output| matches!(o, Output::Event(Body::ProblemReported(_), _));
+        outputs.iter().filter(|o| told(o)).count()
+    };
+    let left = || {
+        let mut talk = Talk::ready(Provider::Grok);
+        talk.prompt("t1");
+        let run = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+        talk.answer(&run, Decision::AllowOnce).unwrap();
+        let task = json!({ "tool_call_id": "c1", "task_id": "k1", "command": "npm test" });
+        assert_eq!(
+            talk.hear(&own("task_backgrounded", json!({ "update": task }))),
+            []
+        );
+        talk.done("t1", "c1");
+        let done = |o: &Output| matches!(o, Output::Event(Body::ToolEnded(_), _));
+        assert!(talk.all.iter().any(done));
+        talk
+    };
+    let woken = || {
+        let mut talk = left();
+        talk.end("t1");
+        let outputs = talk.hear(&runs("task-completed-k1"));
+        assert_eq!((cancels(&talk), problems(&outputs)), (1, 1));
+        assert!(talk.adapter.turn().is_unwanted());
+        talk
+    };
+
+    // What it says is passed over, and so is a look at a file. A question gets a no.
+    let mut talk = woken();
+    for message in [
+        said("task-completed-k1"),
+        uses("task-completed-k1", "c2", "read_file"),
+        is_now("c2", "completed"),
+        uses("task-completed-k1", "c3", "run_terminal_command"),
+    ] {
+        let outputs = talk.hear(&message);
+        assert!(!ended(&outputs) && !shows_text(&outputs), "{message}");
+    }
+    let outputs = talk.asks("t2", "c3", "q3", &none());
+    assert_eq!(question(&outputs), None);
+    assert!(matches!(&outputs[..], [Output::Send(no)]
+        if no["result"]["outcome"]["outcome"] == "cancelled"));
+    // Another turn's end is not this one's.
+    talk.hear(&over("t9"));
+    assert!(talk.adapter.turn().is_unwanted());
+    talk.hear(&over("task-completed-k1"));
+    assert!(!talk.adapter.turn().is_unwanted());
+    // Then all is as before, also for a tool with a name that was used there. What
+    // still comes of that turn is late.
+    talk.prompt("t2");
+    assert!(question(&talk.asks("t2", "c3", "q5", &none())).is_some());
+    assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
+    assert!(shows_text(&talk.hear(&said("t2"))));
+    assert!(question(&talk.asks("t2", "c4", "q4", &none())).is_some());
+    talk.end("t2");
+    assert!(ended(&talk.hear(&said("t9"))));
+
+    // A tool that must ask and does not is no less wrong there.
+    for tool in ["run_terminal_command", "new_tool"] {
+        let mut talk = woken();
+        talk.hear(&uses("task-completed-k1", "c2", tool));
+        assert!(ended(&talk.hear(&is_now("c2", "in_progress"))), "{tool}");
+    }
+
+    // Nobody left that one running.
+    for turn in ["task-completed-k2", "t2"] {
+        let mut talk = left();
+        talk.end("t1");
+        assert_eq!(talk.hear(&runs(turn)), []);
+        assert!(ended(&talk.hear(&said(turn))), "{turn}");
+    }
+
+    // The user's next prompt waits behind it, and a cancel could end that too.
+    let mut talk = left();
+    talk.end("t1");
+    talk.prompt("t2");
+    assert_eq!(talk.hear(&runs("task-completed-k1")), []);
+    assert!(!shows_text(&talk.hear(&said("task-completed-k1"))));
+    assert!(shows_text(&talk.hear(&said("t2"))));
+    assert_eq!(cancels(&talk), 0);
+
+    // What the command prints meanwhile belongs to no turn, however late it comes. A
+    // new tool can have its old name.
+    let mut talk = left();
+    talk.end("t1");
+    let before = talk.all.len();
+    for turn in ["t2", "t3"] {
+        talk.prompt(turn);
+        assert!(!ended(&talk.hear(&is_now("c1", "in_progress"))));
+        let started = |o: &Output| matches!(o, Output::Event(Body::ToolStarted(_), _));
+        assert!(!talk.all.iter().skip(before).any(started));
+        talk.end(turn);
+        assert!(!ended(&talk.hear(&is_now("c1", "in_progress"))));
+    }
+    // After a Stop it shows that something still runs.
+    talk.prompt("t4");
+    talk.stop();
+    talk.reply("session/prompt", &json!({ "stopReason": "cancelled" }));
+    let outputs = talk.hear(&is_now("c1", "in_progress"));
+    assert!(outputs.contains(&Output::StillBusy), "{outputs:?}");
+}
+
+/// Codex goes on with a command although the turn that began it is over, and Stop only
+/// ends the turn that runs now.
+#[test]
+fn stop_also_counts_for_what_an_earlier_turn_left() {
+    let own = |method: &str, update: Value| {
+        let params = json!({ "sessionId": "s1", "update": update });
+        json!({ "method": format!("_x.ai/{method}"), "params": params })
+    };
+    let begun = |provider| {
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let run = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+        talk.answer(&run, Decision::AllowOnce).unwrap();
+        talk
+    };
+    let is_busy = |talk: &mut Talk| {
+        talk.prompt("t3");
+        talk.stop();
+        talk.adapter.turn().is_busy()
+    };
+    for provider in Provider::ALL {
+        for over in [false, true] {
+            let mut talk = begun(provider);
+            talk.end("t1");
+            talk.prompt("t2");
+            talk.end("t2");
+            if over {
+                talk.done("t1", "c1");
+            }
+            assert_eq!(is_busy(&mut talk), !over, "{provider:?}");
+        }
+    }
+    // Grok says that such a command has ended, and tells its end apart.
+    for wakes in [None, Some(false), Some(true)] {
+        let mut talk = begun(Provider::Grok);
+        let task = json!({ "tool_call_id": "c1", "task_id": "k1", "command": "npm test" });
+        talk.hear(&own("task_backgrounded", task));
+        talk.done("t1", "c1");
+        talk.end("t1");
+        if let Some(wakes) = wakes {
+            let task = json!({ "task_id": "k1" });
+            let update = json!({ "task_snapshot": task, "will_wake": wakes });
+            talk.hear(&own("task_completed", update));
+        }
+        if wakes == Some(true) {
+            let turn = json!({ "sessionId": "s1", "runningPromptId": "task-completed-k1" });
+            let outputs = talk.hear(&json!({ "method": "_x.ai/queue/changed", "params": turn }));
+            assert!(outputs.iter().any(|o| matches!(o, Output::Send(_))));
+        }
+        assert_eq!(is_busy(&mut talk), wakes.is_none(), "{wakes:?}");
+    }
+}
+
+/// It is not a tool, and not something that the agent did unasked.
+#[test]
+fn a_shortened_conversation_is_told_and_goes_on() {
+    let mut talk = Talk::ready(Provider::Claude);
+    let hello = talk.sent().find(|m| m["method"] == "initialize").unwrap();
+    assert!(hello["params"]["clientCapabilities"]["session"]["compaction"].is_object());
+    talk.prompt("t1");
+    let mut told = |id: &str, status: &str| {
+        let update =
+            json!({ "sessionUpdate": "compaction_update", "compactionId": id, "status": status });
+        let update = json!({ "sessionId": "s1", "update": update });
+        let outputs = talk.hear(&json!({ "method": "session/update", "params": update }));
+        let told = |o: &Output| matches!(o, Output::Event(Body::ProblemReported(p), _) if p.problem.message.contains("shortened"));
+        assert_eq!(outputs.iter().filter(|o| told(o)).count(), outputs.len());
+        outputs.len()
+    };
+    assert_eq!(told("a", "in_progress"), 0);
+    assert_eq!(told("a", "completed"), 1);
+    // The adapter can say so twice.
+    assert_eq!(told("a", "completed"), 0);
+    assert_eq!(told("b", "failed"), 0);
+    assert_eq!(told("c", "completed"), 1);
+}
+
+#[test]
+fn a_refused_request_says_what_kind_of_no_it_was() {
+    for (error, kind) in [
+        (
+            json!({ "code": -32000, "message": "x" }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32003, "message": "x", "data": "why" }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 402 } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 401 } }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "http_status": 503 } }),
+            ProblemKind::Overloaded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "rate_limit" } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "billing_error" } }),
+            ProblemKind::UsageLimit,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "authentication_failed" } }),
+            ProblemKind::SignInNeeded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "server_error" } }),
+            ProblemKind::Overloaded,
+        ),
+        (
+            json!({ "code": -32603, "message": "x", "data": { "errorKind": "invalid_request" } }),
+            ProblemKind::Other,
+        ),
+        (
+            json!({ "code": -32603, "message": "x" }),
+            ProblemKind::Other,
+        ),
+    ] {
+        let mut talk = Talk::ready(Provider::Grok);
+        talk.prompt("t1");
+        let id = talk
+            .sent()
+            .rfind(|m| m["method"] == "session/prompt")
+            .unwrap()["id"]
+            .clone();
+        let outputs = talk.hear(&json!({ "id": id, "error": error }));
+        let problem = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::TurnEnded(end), _) => end.problem.clone(),
+            _ => None,
+        });
+        assert_eq!(problem.unwrap().kind, kind, "{error}");
+    }
+}
+
+/// A stored sign-in is used, or the key. The way that opens a window is not, also
+/// when it is the only one that Grok lists.
+#[test]
+fn grok_is_told_which_way_in_to_use() {
+    for (access, way) in [
+        (Access::Account, "cached_token"),
+        (Access::Key, "xai.api_key"),
+    ] {
+        for ways in [vec!["grok.com", way], vec!["grok.com"], vec![]] {
+            let mut adapter = Provider::Grok.adapter(Open { access, ..open() }, Arc::new(NoFiles));
+            let id = adapter.connect().into_iter().find_map(|o| match o {
+                Output::Send(message) => Some(message["id"].clone()),
+                _ => None,
+            });
+            let listed: Vec<_> = ways.iter().map(|id| json!({ "id": id })).collect();
+            let hello = json!({ "protocolVersion": 1, "authMethods": listed });
+            let outputs =
+                adapter.receive(json!({ "id": id, "result": hello }).to_string().as_bytes());
+            let sent = outputs.iter().filter_map(|o| match o {
+                Output::Send(message) => message["params"]["methodId"].as_str(),
+                _ => None,
+            });
+            let sent: Vec<_> = sent.collect();
+            if access == Access::Key || ways.contains(&way) {
+                assert_eq!(sent, [way]);
+                continue;
+            }
+            assert_eq!(sent, [""; 0]);
+            let unusable = outputs.iter().find_map(|o| match o {
+                Output::Unusable(problem) => Some(problem.kind),
+                _ => None,
+            });
+            assert_eq!(unusable, Some(ProblemKind::SignInNeeded));
+            assert!(format!("{outputs:?}").contains("SignedOut"), "{outputs:?}");
+        }
+    }
+}
+
+/// With no rules Claude Code acts without asking, so a session without them must
+/// not exist, a resumed one least of all.
+#[test]
+fn claude_gets_openforms_rules_with_every_session() {
+    for resume in [None, Some("s1".to_owned())] {
+        let talk = Talk::begin(Provider::Claude, Open { resume, ..open() });
+        let opened = talk.sent().next_back().unwrap();
+        let options = &opened["params"]["_meta"]["claudeCode"]["options"];
+        assert_eq!(options["settingSources"], json!([]), "{opened}");
+        assert_eq!(options["allowDangerouslySkipPermissions"], false);
+        assert_eq!(options["strictMcpConfig"], true);
+        let names = |list: &Value| -> Vec<String> { serde_json::from_value(list.clone()).unwrap() };
+        let ask = names(&options["settings"]["permissions"]["ask"]);
+        // Whatever the model is given either asks, or only reads or plans.
+        for tool in names(&options["tools"]) {
+            let free = ["Read", "Glob", "Grep", "TodoWrite"].contains(&&*tool)
+                || tool.starts_with("Task") && tool != "Task";
+            assert_ne!(ask.contains(&tool), free, "{tool}");
+        }
+    }
+}
+
+/// Whose account it is decides who pays. Its name stays out of the history.
+#[test]
+fn an_account_is_told_without_its_name() {
+    let mut talk = Talk::ready(Provider::Claude);
+    let account =
+        |kind: &str| json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
+    for (params, status) in [
+        (account("account"), Some(AccountStatus::SignedIn)),
+        (account("account"), None),
+        (account("api_key"), Some(AccountStatus::NotNeeded)),
+        (
+            json!({ "state": "unauthenticated" }),
+            Some(AccountStatus::SignedOut),
+        ),
+        (
+            json!({ "state": "unknown" }),
+            Some(AccountStatus::NotReported),
+        ),
+    ] {
+        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
+        assert!(!format!("{outputs:?}").contains("somebody"));
+        let said = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::AccountChanged(changed), _) => Some(changed.status),
+            _ => None,
+        });
+        let told = outputs.iter().filter(|o| matches!(o, Output::Event(..)));
+        assert_eq!((said, told.count()), (status, status.iter().count()));
+    }
+}
+
+fn claude_account(kind: &str) -> Value {
+    json!({
+        "active": true, "label": "somebody@example.test",
+        "_meta": { "claudeCode": { "kind": kind } },
+    })
+}
+
+fn is_unusable(outputs: &[Output]) -> bool {
+    outputs.iter().any(|o| matches!(o, Output::Unusable(_)))
+}
+
+/// openform cannot tell these two what to use. So it looks at what they do use, and
+/// goes no further when it is not what the user chose.
+#[test]
+fn what_the_user_did_not_choose_is_not_used() {
+    let plan = codex_account("chatgpt");
+    let key = codex_account("apiKey");
+    let none = json!({ "account": null, "requiresOpenaiAuth": true });
+    let own = json!({ "account": null, "requiresOpenaiAuth": false });
+    let own_and_plan = json!({ "account": { "type": "chatgpt" }, "requiresOpenaiAuth": false });
+    let bedrock = codex_account("amazonBedrock");
+    for (access, account, good) in [
+        (Access::Account, &plan, true),
+        (Access::Account, &key, false),
+        (Access::Account, &own, false),
+        (Access::Account, &own_and_plan, false),
+        (Access::Account, &bedrock, false),
+        (Access::Account, &NOTHING, false),
+        (Access::Account, &none, true),
+        (Access::Key, &key, true),
+        (Access::Key, &own, true),
+        (Access::Key, &own_and_plan, true),
+        (Access::Key, &plan, false),
+        (Access::Key, &bedrock, false),
+        (Access::Key, &NOTHING, false),
+        (Access::Key, &none, true),
+    ] {
+        let mut talk = Talk::greet(CODEX, Open { access, ..open() }, Arc::new(NoFiles));
+        let opens = |talk: &Talk| talk.sent().any(|m| m["method"] == "thread/start");
+        // Before anything is said to it.
+        assert!(!opens(&talk));
+        let outputs = talk.reply("account/read", account);
+        assert_eq!(opens(&talk), good, "{access:?}: {account}");
+        assert_eq!(is_unusable(&outputs), !good, "{access:?}: {account}");
+    }
+
+    let mut talk = Talk::greet(CODEX, open(), Arc::new(NoFiles));
+    let id = talk
+        .sent()
+        .rfind(|m| m["method"] == "account/read")
+        .unwrap()["id"]
+        .clone();
+    let error = json!({ "code": -32600, "message": "no such thing" });
+    let outputs = talk.hear(&json!({ "id": id, "error": error }));
+    assert!(is_unusable(&outputs), "{outputs:?}");
+
+    for (access, kind, good) in [
+        (Access::Account, "account", true),
+        (Access::Account, "api_key", false),
+        (Access::Account, "gateway", false),
+        (Access::Key, "api_key", true),
+        (Access::Key, "account", false),
+    ] {
+        let open = Open { access, ..open() };
+        let mut talk = Talk::begin(Provider::Claude, open);
+        let params = json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
+        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
+        assert_eq!(is_unusable(&outputs), !good, "{access:?}: {kind}");
+    }
+}
+
+/// A sign-in in the user's own Codex window can change who pays in the middle.
+#[test]
+fn a_change_of_account_is_looked_at_again() {
+    let mut talk = Talk::ready(CODEX);
+    talk.hear(&json!({ "method": "account/updated", "params": { "authMode": "chatgpt" } }));
+    let outputs = talk.reply("account/read", &codex_account("chatgpt"));
+    assert!(is_unusable(&outputs), "{outputs:?}");
+
+    let mut talk = Talk::ready(CODEX);
+    talk.hear(&json!({ "method": "account/updated", "params": { "authMode": "apikey" } }));
+    let outputs = talk.reply("account/read", &codex_account("apiKey"));
+    assert!(!is_unusable(&outputs), "{outputs:?}");
+    let opened = talk.sent().filter(|m| m["method"] == "thread/start");
+    assert_eq!(opened.count(), 1);
+}
+
+/// Codex goals, timers and helpers can go on using the AI with nobody there. The
+/// user would pay for it and see nothing.
+#[test]
+fn an_agent_that_works_without_a_prompt_is_ended() {
+    let ended = |outputs: &[Output]| {
+        outputs.iter().any(|o| match o {
+            Output::EndProgram(problem) => problem.message.contains("by itself"),
+            _ => false,
+        })
+    };
+    for provider in Provider::ALL {
+        let begun = || {
+            let mut talk = Talk::ready(provider);
+            talk.prompt("t1");
+            talk.says("t1", "m1");
+            talk.starts("t1", "c1");
+            let first = question(&talk.asks("t1", "c1", "q1", &none())).unwrap();
+            talk.answer(&first, Decision::AllowOnce).unwrap();
+            talk.done("t1", "c1");
+            talk
+        };
+        // Before the first prompt, and after a turn.
+        for before in [true, false] {
+            let talk = || {
+                if before {
+                    return Talk::ready(provider);
+                }
+                let mut talk = begun();
+                assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
+                talk
+            };
+            assert!(ended(&talk().says("t2", "m2")), "{provider:?}");
+            assert!(ended(&talk().starts("t2", "c2")), "{provider:?}");
+            let mut asked = talk();
+            let outputs = asked.asks("t2", "c2", "q2", &none());
+            assert!(ended(&outputs), "{provider:?}");
+            assert_eq!(question(&outputs), None);
+        }
+    }
+    let start = |thread: &str, turn: &str| {
+        let turn = json!({ "id": turn, "status": "inProgress" });
+        json!({ "method": "turn/started", "params": { "threadId": thread, "turn": turn } })
+    };
+    // Between two turns, after Stop, in the middle of one, and in a helper.
+    let mut talk = Talk::ready(CODEX);
+    assert!(ended(&talk.hear(&start("s1", "t2"))));
+    let mut talk = Talk::ready(CODEX);
+    talk.prompt("t1");
+    assert!(!ended(&talk.hear(&start("s1", "t1"))));
+    talk.stop();
+    talk.codex(
+        "t1",
+        "turn/completed",
+        json!({ "turn": { "id": "t1", "status": "interrupted" } }),
+    );
+    assert!(!ended(&talk.hear(&start("s1", "t1"))));
+    assert!(ended(&talk.hear(&start("s1", "t2"))));
+    for (thread, turn) in [("s1", "t2"), ("s2", "t1")] {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        let outputs = talk.hear(&start(thread, turn));
+        assert!(ended(&outputs), "{thread} {turn}");
+        assert_eq!(outcome(&outputs), Some(TurnOutcome::Failed));
+    }
+    // Stopped before Codex named the turn. What still comes from it is late.
+    let mut talk = Talk::ready(CODEX);
+    let outputs = talk.adapter.prompt("Do it.");
+    talk.all.extend(outputs);
+    talk.stop();
+    talk.codex(
+        "t1",
+        "turn/completed",
+        json!({ "turn": { "id": "t1", "status": "interrupted" } }),
+    );
+    assert!(!ended(&talk.says("t1", "m1")));
+    // A helper has a session of its own.
+    for provider in Provider::ALL {
+        let message = |params: Value| match provider {
+            CODEX => json!({ "method": "item/started", "params": {
+                "threadId": "s2", "turnId": "t1",
+                "item": { "type": "commandExecution", "id": "c1", "command": "ls" },
+            }}),
+            _ => json!({ "method": "session/update", "params": {
+                "sessionId": "s2", "update": params,
+            }}),
+        };
+        for update in [
+            json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "Hi." } }),
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "read" }),
+        ] {
+            for prompted in [true, false] {
+                let mut talk = Talk::ready(provider);
+                if prompted {
+                    talk.prompt("t1");
+                }
+                assert!(ended(&talk.hear(&message(update.clone()))), "{provider:?}");
+            }
+        }
+        let mut talk = Talk::ready(provider);
+        talk.prompt("t1");
+        let other = json!({ "threadId": "s2", "sessionId": "s2" });
+        assert!(ended(&talk.asks("t1", "c1", "q1", &other)), "{provider:?}");
+        assert!(talk.was_turned_down("q1"));
+    }
+    // A turn of its own began just before the prompt, and took its place.
+    let mut talk = Talk::ready(CODEX);
+    let outputs = talk.adapter.prompt("Do it.");
+    talk.all.extend(outputs);
+    talk.hear(&start("s1", "t9"));
+    let outputs = talk.reply("turn/start", &json!({ "turn": { "id": "t1" } }));
+    assert!(ended(&outputs));
+}
+
+/// Antigravity types into a running command without asking, and lets a tool through
+/// when the hook that should make it ask fails.
+#[test]
+fn a_tool_that_had_to_ask_and_did_not_ends_the_agent() {
+    for (tool, ends) in [
+        ("manage_task", true),
+        ("search_web", true),
+        ("schedule", true),
+        ("update_steps", false),
+        ("read_file", false),
+    ] {
+        // Whatever it calls its kind, at first or later on, when it may leave the name out.
+        for (first, then) in [("other", "read"), ("search", "search"), ("read", "read")] {
+            if first == "other" && tool == "read_file" {
+                continue;
+            }
+            let mut talk = Talk::ready(Provider::Gemini);
+            talk.prompt("t1");
+            let mut outputs = talk.update(&json!({
+                "sessionUpdate": "tool_call", "toolCallId": "c1", "name": tool,
+                "status": "pending", "kind": first, "title": "x",
+            }));
+            outputs.extend(talk.update(&json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+                "status": "completed", "kind": then,
+            })));
+            let kind = first;
+            assert_eq!(ended_program(&outputs), ends, "{tool} {kind}: {outputs:?}");
+        }
+    }
+}
+
+/// Antigravity calls a turn a good one whose reply is only an error.
+#[test]
+fn an_error_that_comes_as_a_reply_is_none() {
+    let says = |talk: &mut Talk, text: &str, message: &str| {
+        talk.update(&json!({
+            "sessionUpdate": "agent_message_chunk", "messageId": message,
+            "content": { "type": "text", "text": text },
+        }))
+    };
+    let error = |code: &str| {
+        format!("\n⚠ agent executor error: generating and executing: Error {code}, Details: []\n")
+    };
+    let invalid = "400, Message: API key not valid. Details: [map[reason:API_KEY_INVALID]]";
+    for (code, kind) in [
+        (invalid, ProblemKind::SignInNeeded),
+        ("401, Message: x", ProblemKind::SignInNeeded),
+        ("403, Message: x", ProblemKind::SignInNeeded),
+        ("402, Message: x", ProblemKind::UsageLimit),
+        ("429, Message: x", ProblemKind::UsageLimit),
+        ("503, Message: x", ProblemKind::Overloaded),
+        ("400, Message: x", ProblemKind::Other),
+        ("?", ProblemKind::Other),
+    ] {
+        let mut talk = Talk::ready(Provider::Gemini);
+        talk.prompt("t1");
+        assert!(!shows_text(&says(&mut talk, &error(code), "step-1")));
+        let outputs = talk.end("t1");
+        let problem = outputs.iter().find_map(|o| match o {
+            Output::Event(Body::TurnEnded(end), _) => end.problem.clone(),
+            _ => None,
+        });
+        assert_eq!(outcome(&outputs), Some(TurnOutcome::Failed), "{code}");
+        let problem = problem.unwrap();
+        assert_eq!(problem.kind, kind, "{code}");
+        assert!(problem.message.contains("agent executor error"));
+        // Nothing of it is left for the next turn.
+        talk.prompt("t2");
+        assert!(shows_text(&says(&mut talk, "Hi.", "step-2")));
+        assert_eq!(outcome(&talk.end("t2")), Some(TurnOutcome::Completed));
+    }
+    // It tried again by itself, and that went well.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    says(&mut talk, &error("503"), "step-1");
+    let outputs = says(&mut talk, "Hi.", "step-2");
+    assert!(
+        format!("{outputs:?}").contains("ProblemReported"),
+        "{outputs:?}"
+    );
+    assert!(shows_text(&outputs));
+    assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
+    // The next turn has nothing to do with it, also after a Stop.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    says(&mut talk, &error("503"), "step-1");
+    talk.stop();
+    talk.reply("session/prompt", &json!({ "stopReason": "cancelled" }));
+    talk.prompt("t2");
+    assert_eq!(outcome(&talk.end("t2")), Some(TurnOutcome::Completed));
+    // A model may write about it, and only Antigravity does this.
+    let mut talk = Talk::ready(Provider::Gemini);
+    talk.prompt("t1");
+    let quoted = format!("It says: {}", error("401"));
+    assert!(shows_text(&says(&mut talk, &quoted, "step-1")));
+    assert_eq!(outcome(&talk.end("t1")), Some(TurnOutcome::Completed));
+}
+
+// What a change replaces, and where links lead ---------------------------------
+
+/// Files in memory, and names that are links.
+#[derive(Default)]
+struct Made {
+    files: BTreeMap<&'static str, Now>,
+    links: BTreeMap<&'static str, &'static str>,
+}
+
+impl Files for Made {
+    fn now(&self, path: &str) -> Now {
+        assert!(
+            path.starts_with('/'),
+            "{path} depends on where one looks from"
+        );
+        self.files.get(path).cloned().unwrap_or(Now::Missing)
+    }
+
+    fn real(&self, path: &str) -> String {
+        for (link, to) in &self.links {
+            if let Some(rest) = path.strip_prefix(link)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                return format!("{to}{rest}");
+            }
+        }
+        path.into()
+    }
+}
+
+/// Codex's question about these changes.
+fn codex_edits(files: Made, changes: &Value) -> ApprovalRequested {
+    let mut talk = Talk::ready_with(CODEX, Arc::new(files));
+    talk.prompt("t1");
+    let item = json!({ "type": "fileChange", "id": "c1", "changes": changes });
+    talk.codex("t1", "item/started", json!({ "item": item }));
+    let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+    let method = "item/fileChange/requestApproval";
+    let outputs = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+    question(&outputs).unwrap()
+}
+
+/// The question about writing `text` to `path`, as each program puts it.
+fn writes(provider: Provider, files: Made, path: &str, text: &str) -> ApprovalRequested {
+    if provider == CODEX {
+        let change = json!({ "path": path, "diff": text, "kind": { "type": "add" } });
+        return codex_edits(files, &json!([change]));
+    }
+    let mut talk = Talk::ready_with(provider, Arc::new(files));
+    talk.prompt("t1");
+    let call = json!({
+        "toolCallId": "c1", "kind": "edit", "title": path,
+        "content": [{ "type": "diff", "path": path, "newText": text }],
+    });
+    let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": call }));
+    question(&outputs).unwrap_or_else(|| panic!("{provider:?}: {outputs:?}"))
+}
+
+#[test]
+fn a_file_that_is_written_anew_shows_what_it_loses() {
+    for provider in Provider::ALL {
+        for path in ["/w/a", "a"] {
+            let mut files = Made::default();
+            let old = "mine 1\nmine 2\nsame\n";
+            files.files.insert("/w/a", Now::Text(old.into()));
+            let question = writes(provider, files, path, "new\nsame\n");
+            let shown = question.details.files.unwrap()[0].diff.clone().unwrap();
+            assert_eq!(shown, "-mine 1\n-mine 2\n+new\n same\n", "{provider:?}");
+            if provider == CODEX {
+                assert_eq!(question.title, format!("Replace {path}"));
+            }
+        }
+        // It is not there yet, so nothing is lost.
+        let question = writes(provider, Made::default(), "/w/a", "new\n");
+        let shown = question.details.files.unwrap()[0].diff.clone().unwrap();
+        assert_eq!((&*shown, question.details.extra_access), ("+new\n", None));
+        // Nobody can see what is in it.
+        let mut files = Made::default();
+        files.files.insert("/w/a", Now::Other);
+        let question = writes(provider, files, "/w/a", "new\n");
+        let told = question.details.extra_access.unwrap().join("\n");
+        assert!(
+            told.contains("Replace /w/a, which openform cannot show"),
+            "{told}"
+        );
+    }
+}
+
+#[test]
+fn a_file_that_a_link_leads_to_is_named() {
+    for provider in Provider::ALL {
+        for (link, to, path, says) in [
+            (
+                "/w/a",
+                "/home/me/.profile",
+                "/w/a",
+                Some("/home/me/.profile"),
+            ),
+            ("/w/a", "/home/me/.profile", "a", Some("/home/me/.profile")),
+            ("/w/sub", "/etc", "sub/hosts", Some("/etc/hosts")),
+            // The whole project is behind a link, as anything in /tmp on a Mac.
+            ("/w", "/private/w", "/w/a", None),
+            ("/w", "/private/w", "a", None),
+            ("/elsewhere", "/etc", "/w/a", None),
+        ] {
+            let mut files = Made::default();
+            files.links.insert(link, to);
+            let question = writes(provider, files, path, "new\n");
+            let told = question.details.extra_access.map(|all| all.join("\n"));
+            match says {
+                Some(real) => assert!(told.unwrap().contains(&format!("Change {real},"))),
+                None => assert_eq!(told, None, "{provider:?} {link} {path}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn codex_names_first_what_is_taken_away() {
+    let mut files = Made::default();
+    files.files.insert("/w/old", Now::Text("mine\n".into()));
+    let kind = |kind: &str| json!({ "type": kind });
+    let to = json!({ "type": "update", "move_path": "/w/old" });
+    let changes = json!([
+        { "path": "/w/new", "diff": "x\n", "kind": kind("add") },
+        { "path": "/w/there", "diff": "", "kind": to },
+        { "path": "/w/gone", "diff": "x\n", "kind": kind("delete") },
+    ]);
+    let question = codex_edits(files, &changes);
+    let title = "Move /w/there to /w/old, Delete /w/gone, Create /w/new";
+    assert_eq!(question.title, title);
+    let told = question.details.extra_access.unwrap();
+    assert_eq!(told, ["Replace /w/old, which is there already"]);
+    let files = question.details.files.unwrap();
+    assert!(
+        files
+            .iter()
+            .any(|f| f.path == "/w/old" && f.diff.as_deref() == Some("-mine\n"))
+    );
 }

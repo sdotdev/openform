@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::LazyLock;
 
 use openform_contracts::kinds::{ApprovalDetails, FileChange};
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde_json::Value as Json;
 
 /// A label is only a label. The exact command is in the approval's details.
@@ -59,8 +59,10 @@ pub fn prompt(text: &str) -> String {
     text.to_owned()
 }
 
-/// Leaves out the longest diffs, and says how long they were.
+/// Leaves out the longest diffs, and says how long they were. What looks like a
+/// secret in the old text is hidden.
 pub fn files(mut files: Vec<FileChange>) -> Option<Vec<FileChange>> {
+    hide_old(&mut files);
     let mut total: usize = files.iter().map(size).sum();
     while total > DIFF_BYTES {
         // Only names are left when there is none, and they alone are too long.
@@ -75,6 +77,37 @@ pub fn files(mut files: Vec<FileChange>) -> Option<Vec<FileChange>> {
     Some(files)
 }
 
+/// The old text is the user's own, and may be a file with a key in it that the agent
+/// never read. What the agent writes stays, because the user has to check it.
+fn hide_old<'a>(files: impl IntoIterator<Item = &'a mut FileChange>) {
+    for diff in files.into_iter().filter_map(|file| file.diff.as_mut()) {
+        let is_old = |line: &&str| line.starts_with(['-', ' ']);
+        let old: Vec<_> = diff.lines().filter(is_old).map(|line| &line[1..]).collect();
+        let old = old.join("\n");
+        // A piece that goes over several lines leaves as many.
+        let clean = clean_as(&old, &mut vec![], |piece, new| {
+            let lines = |text: &str| text.matches('\n').count();
+            let gone = lines(piece).saturating_sub(lines(new));
+            new.push_str(&format!("\n{REMOVED}").repeat(gone));
+        });
+        if clean == old {
+            continue;
+        }
+        let mut clean = clean.split('\n');
+        let mut new = String::with_capacity(diff.len());
+        for line in diff.split_inclusive('\n') {
+            if is_old(&line) {
+                new.push_str(&line[..1]);
+                new.push_str(clean.next().unwrap_or(REMOVED));
+                new.push('\n');
+            } else {
+                new.push_str(line);
+            }
+        }
+        *diff = new;
+    }
+}
+
 /// Whether the whole of a request is too long to keep beside what it asks for.
 pub fn is_long(raw: &Json) -> bool {
     size(raw) > RAW_BYTES
@@ -87,8 +120,36 @@ pub fn details(mut details: ApprovalDetails) -> Option<ApprovalDetails> {
         return None;
     }
     details.reason = details.reason.map(|r| words(&r));
-    clean_all(&mut details.raw);
+    // What is taken out must be shown in another place. A name such as
+    // "tokenScript" could else hide what the user allows.
+    let removed = clean_all(&mut details.raw);
+    let shown = shown(&details);
+    let hidden = |piece: &String| piece.lines().any(|line| !shown.contains(line));
+    if removed.iter().any(hidden) {
+        return None;
+    }
+    hide_old(details.files.iter_mut().flatten());
     (size(&details) <= DETAILS_BYTES).then_some(details)
+}
+
+/// Everything that the user sees word for word.
+fn shown(details: &ApprovalDetails) -> String {
+    let files = details.files.iter().flatten();
+    let files = files.flat_map(|file| [Some(&file.path), file.diff.as_ref()]);
+    let lists = [&details.hosts, &details.extra_access];
+    [&details.command, &details.folder, &details.reason]
+        .into_iter()
+        .map(Option::as_ref)
+        .chain(files)
+        .chain(lists.into_iter().flatten().flatten().map(Some))
+        .flatten()
+        .map(|text| format!("{text}\n"))
+        .collect()
+}
+
+/// Whether something would be taken out of it.
+pub fn has_secrets(raw: &Json) -> bool {
+    !clean_all(&mut raw.clone()).is_empty()
 }
 
 /// What came with a message that we do not know, to look into later.
@@ -121,7 +182,7 @@ static SECRETS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         (r"(?i)\b(bearer\s+)[\w.~+/-]{16,}=*", "${1}[removed]"),
         // How well-known keys begin.
         (
-            r"\b(?:sk[-_]|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|A[KS]IA|AIza|npm_|hf_|eyJ)[\w.-]{12,}",
+            r"\b(?:sk[-_]|xai-|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|A[KS]IA|AIza|npm_|hf_|eyJ)[\w.-]{12,}",
             REMOVED,
         ),
         (r"[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b", REMOVED),
@@ -134,29 +195,76 @@ static SECRETS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
 /// Takes out what looks like a key, a password or an email address. It cannot
 /// know them all.
 pub fn clean(text: &str) -> String {
+    clean_text(text, &mut vec![])
+}
+
+/// Adds each piece that it takes out to `removed`.
+fn clean_text(text: &str, removed: &mut Vec<String>) -> String {
+    clean_as(text, removed, |_, _| {})
+}
+
+/// The same. `finish` is given each piece and what takes its place, to add to that.
+fn clean_as(text: &str, removed: &mut Vec<String>, finish: impl Fn(&str, &mut String)) -> String {
     let mut text = text.to_owned();
     for (find, instead) in SECRETS.iter() {
-        text = find.replace_all(&text, *instead).into_owned();
+        let cleaned = find.replace_all(&text, |found: &Captures| {
+            let mut new = String::new();
+            found.expand(instead, &mut new);
+            // The first group is the name in front, which stays.
+            let piece = &found[0][found.get(1).map_or(0, |name| name.len())..];
+            if !piece.contains(REMOVED) {
+                removed.push(piece.to_owned());
+            }
+            finish(&found[0], &mut new);
+            new
+        });
+        text = cleaned.into_owned();
     }
     text
 }
 
-fn clean_all(value: &mut Json) {
+/// Everything in it, down to the last text and number.
+fn pieces(value: &Json, all: &mut Vec<String>) {
+    match value {
+        Json::Object(fields) => {
+            for (name, value) in fields {
+                all.push(name.clone());
+                pieces(value, all);
+            }
+        }
+        Json::Array(values) => values.iter().for_each(|value| pieces(value, all)),
+        Json::String(text) => all.push(text.clone()),
+        Json::Null => {}
+        other => all.push(other.to_string()),
+    }
+}
+
+/// Gives the pieces that it took out.
+fn clean_all(value: &mut Json) -> Vec<String> {
+    let mut removed = vec![];
+    clean_into(value, &mut removed);
+    removed
+}
+
+fn clean_into(value: &mut Json, removed: &mut Vec<String>) {
     match value {
         Json::Object(fields) => {
             for (name, value) in fields {
                 let secret = SECRET_NAME.as_ref().is_none_or(|s| s.is_match(name));
                 // "inputTokens": 5 is a count.
                 let count = value.is_number() && name.to_lowercase().ends_with("tokens");
-                if secret && !count && !value.is_null() {
+                // Yes or no is not a secret.
+                let told = count || value.is_null() || value.is_boolean();
+                if secret && !told {
+                    pieces(value, removed);
                     *value = REMOVED.into();
                 } else {
-                    clean_all(value);
+                    clean_into(value, removed);
                 }
             }
         }
-        Json::Array(all) => all.iter_mut().for_each(clean_all),
-        Json::String(text) => *text = clean(text),
+        Json::Array(all) => all.iter_mut().for_each(|value| clean_into(value, removed)),
+        Json::String(text) => *text = clean_text(text, removed),
         _ => {}
     }
 }
@@ -182,6 +290,7 @@ mod tests {
             "inner": "{\"password\": \"hunter2\", \"a\": 1}",
             "pem": pem,
             "keys": "xapp-1-aaaaaaaaaaaaaaaa ASIAABCDEFGHIJKLMNOP",
+            "error": "Incorrect API key provided: xai-abcdefghijklmnop.",
             "plain": "git push git@github.com --force; npm i @scope/name@1.2.3 && echo basic",
         });
         clean_all(&mut value);
@@ -200,9 +309,40 @@ mod tests {
                 "inner": "{\"password\": \"[removed]\", \"a\": 1}",
                 "pem": "[removed] after",
                 "keys": "[removed] [removed]",
+                "error": "Incorrect API key provided: [removed]",
                 "plain": "git push [removed] --force; npm i @scope/name@1.2.3 && echo basic",
             })
         );
+    }
+
+    /// The history keeps what a change replaces, and the agent may never have read it.
+    #[test]
+    fn a_secret_in_the_old_text_of_a_change_is_not_shown() {
+        let with = |diff: &str| FileChange {
+            diff: Some(diff.into()),
+            ..change(0)
+        };
+        let old = "@@ -1,9 +1,5 @@\n a = 1\n-password=hunter2\n token: abcdefghijkl\n\
+            +password=other\n+-password=third\n\
+            ------BEGIN PRIVATE KEY-----\n-MIIabc\n-MIIdef\n------END PRIVATE KEY-----\n-b\n";
+        let new = "@@ -1,9 +1,5 @@\n a = 1\n-password=[removed]\n token: [removed]\n\
+            +password=other\n+-password=third\n\
+            -[removed]\n-[removed]\n-[removed]\n-[removed]\n-b\n";
+        assert_eq!(files(vec![with(old)]).unwrap()[0], with(new));
+        // The same in a question, where it was also in what the agent sent.
+        let asked = ApprovalDetails {
+            files: Some(vec![with("-password=hunter2\n+x\n")]),
+            raw: json!({ "old": "password=hunter2", "new": "x" }),
+            ..ApprovalDetails::default()
+        };
+        let shown = format!("{:?}", details(asked).unwrap());
+        assert!(
+            shown.contains("[removed]") && !shown.contains("hunter2"),
+            "{shown}"
+        );
+        // What has none stays to the letter, also without an end of line.
+        let plain = "@@ -1 +1 @@\n-one\n+two\n\\ No newline at end of file";
+        assert_eq!(files(vec![with(plain)]).unwrap()[0], with(plain));
     }
 
     fn change(diff: usize) -> FileChange {

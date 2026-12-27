@@ -15,8 +15,8 @@ use crate::sweep::{self, MARK};
 use crate::tree;
 use crate::{Ended, LIMIT, Launcher, Program, Rest, Running, StartError, State, WORD};
 
-/// More than enough, also on a computer that is very busy.
-const START: Duration = Duration::from_secs(30);
+/// A Mac with too much to do has taken more than 30 seconds.
+const START: Duration = Duration::from_secs(60);
 
 /// How many times to wake the supervisor while waiting for its word.
 const WAKES: u32 = 6;
@@ -150,6 +150,13 @@ pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartErr
                     why,
                 },
                 Ok(_) => unwatched(io::Error::other("it answered out of turn")),
+                // What the system says of it is "Resource temporarily unavailable".
+                Err(why) if why.kind() == io::ErrorKind::WouldBlock => {
+                    let seconds = START.as_secs();
+                    unwatched(io::Error::other(format!(
+                        "openform-supervisor did not answer in {seconds} seconds"
+                    )))
+                }
                 Err(why) => unwatched(why),
             });
         }
