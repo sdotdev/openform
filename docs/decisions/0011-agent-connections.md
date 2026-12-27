@@ -18,12 +18,15 @@ One program holds one session. Sharing one would save memory (OpenCode uses abou
 - **A tool that acts without asking ends the agent.** The proof is its output or its result, or that it says it works for 5 seconds without a question. The user is told what it did.
 - **Only what the agent offers is offered,** and never a yes that its program keeps for good, such as Codex's "always allow commands like this".
 - **Leaving Codex's sandbox is shown as wider access.** On some computers its sandbox cannot start, Ubuntu 24.04 among them unless it is set up for it. Codex then asks for each command a second time, to run it without.
-- **An approval that is unreadable, or too long to show whole, is refused.**
+- **An approval is refused when nobody could check it:** it is unreadable, does not say what it is for, is too long to show whole, or offers two answers under one name. A change is shown with three lines around it, because agents send the whole file.
+- **What the agent calls a tool proves nothing.** One with a command or a change in its input has to ask, whatever its kind. So has one of an unknown kind, or of none. Of the kind "other", only tools that openform knows by name are free: OpenCode's `todowrite` and `invalid`.
+- **A yes is only for what was shown.** When the agent changes it while asking, the question is withdrawn and refused. When it changes it after the yes, the agent is ended. When it only adds a command or an address, it has to ask again.
+- **Two open questions under one number end the agent,** because a yes to one would be a yes to the other.
 - **Stop is not believed.** Questions are withdrawn first. When a tool was at work, or the turn does not end in 10 seconds, the whole program is ended and its session opened again. No prompt is sent then.
 - **Late messages change nothing.** Whatever belongs to another session, an earlier turn or a finished tool is noted and passed over, and a late question is refused.
 - **Messages are read field by field.** Codex's published schema is strict, and one new word in a message could make a turn that never ends.
 - **OpenCode's download of its plugin kit is switched off.** At its first start in a user account, version 1.19.6 fetches about 140 MB from npm and can hang for good while it unpacks them, at full load and in the middle of a turn. Only packages under `@opencode-ai` are affected, also for the commands that the agent runs.
-- **An unknown message is kept** as `provider.unknown`, with what looks like a key or an address removed. The program's log is not kept at all.
+- **An unknown message is kept** as `provider.unknown`, without what looks like a key, a password or an email address. This goes by names and shapes, so it cannot find them all. The program's log is not kept at all.
 
 ## Files in a project that run programs or widen permissions
 
@@ -32,7 +35,7 @@ A project can come from anyone. What openform does, and what the permission gate
 | Program | Files, in the project or any folder above it | What happens at start |
 | --- | --- | --- |
 | Codex 0.180.0, tested | `.codex/config.toml` (MCP servers, `notify`), `.codex/hooks.json`, `.codex/rules/` | Opening a project to write marks it as trusted **for good, in the user's own settings**. Its MCP servers then run at once, and its rules allow commands without asking. openform marks every folder as not trusted on the command line, and then none of this happens, even for a project that the user trusted before. |
-| OpenCode 1.19.6, tested | `.opencode/plugin/`, `.opencode/plugins/`, `opencode.json`, `opencode.jsonc`, the same two in `.opencode/` | Plugins run at once, and no setting stops them. openform looks for them right before every start, and does not start OpenCode if there are any. Other project settings are switched off. |
+| OpenCode 1.19.6, tested | `.opencode/plugin/`, `.opencode/plugins/`, `opencode.json`, `opencode.jsonc`, the same two in `.opencode/` | Plugins run at once, and no setting stops them. openform looks for them right before every start, also in the folders above the place that a link leads to, and does not start OpenCode if there are any. Other project settings are switched off. |
 | Claude Code, from its [documentation](https://code.claude.com/docs/en/permissions.md) | `.claude/` (settings, hooks, skills, agents), `.mcp.json` | Without a screen it runs a project's hooks and MCP servers, also in a folder that nobody trusted. `--setting-sources user` leaves them out. |
 | Grok Build, from its [documentation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md) | `.grok/` (hooks, plugins, settings), `.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`, `.cursor/hooks.json` | They wait until the folder is trusted. Never pass `--trust`, which is kept for good. |
 
@@ -42,10 +45,13 @@ A project can come from anyone. What openform does, and what the permission gate
 
 - After "allow for this session", tools of the same kind that do not ask are accepted, because the program keeps the exact rule to itself.
 - A user's own rules can still allow something: `~/.codex/rules` for Codex, and rules for their own MCP tools in OpenCode. A command that then runs unasked ends the agent.
-- MCP tools and searches that do not ask are shown, and do not end the agent.
+- Codex's MCP tools and web searches that do not ask are shown, and do not end the agent. In ACP that holds for reading and searching.
+- An ACP agent that calls something "read" and shows neither a command nor a change is believed. So is one that calls a tool "failed" without an exit code: the program's own refusal looks the same.
+- A folder that the agent names only after the question was shown is not part of the question.
+- A plugin that is put in the project between the check and the start is not seen.
 - OpenCode's helpers of its own are switched off, because openform would not see what they do. It probably does not read a project's `AGENTS.md` either, because the switch for project settings covers it.
 - A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
 
 ## Licences
 
-Nothing of the programs is in the repository. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.
+Nothing of the programs is in the repository. In openform: `regex` (MIT or Apache-2.0), which Tauri brings in any case. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.

@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::io::{self, BufRead as _, BufReader, Read as _};
 use std::process::ChildStdout;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -101,7 +102,7 @@ enum Call {
 
 enum Input {
     Call(Call),
-    Line(Vec<u8>),
+    Line(Vec<u8>, Room),
     /// A line that is longer than any message can be.
     TooLong,
     /// The program closed its output.
@@ -114,8 +115,41 @@ enum Input {
 type Numbered = (u32, Input);
 
 const LINE_LIMIT: u64 = 64 * 1024 * 1024;
-/// Lines that wait to be read. A program that writes faster has to wait.
+/// Lines that wait to be read. A program that writes faster has to wait, also
+/// when the ones that wait are longer together than one may be.
 const LINES_WAITING: usize = 256;
+
+/// The room that a line takes up until it was read.
+struct Room {
+    used: Arc<AtomicU64>,
+    size: u64,
+}
+
+impl Room {
+    /// Waits until there is room. A line that is alone always has it.
+    fn wait(used: &Arc<AtomicU64>, line: &[u8]) -> Self {
+        let size = line.len() as u64;
+        // Only this thread adds to it.
+        while used
+            .load(Ordering::Acquire)
+            .checked_add(size)
+            .is_none_or(|all| all > LINE_LIMIT.max(size))
+        {
+            thread::sleep(Duration::from_millis(2));
+        }
+        used.fetch_add(size, Ordering::AcqRel);
+        Self {
+            used: used.clone(),
+            size,
+        }
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.size, Ordering::AcqRel);
+    }
+}
 
 /// One agent program and its one session. Dropping it ends the program.
 pub struct Connection {
@@ -237,6 +271,7 @@ struct Live {
 
 fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
     let mut from = BufReader::new(from);
+    let used = Arc::new(AtomicU64::new(0));
     loop {
         let mut line = vec![];
         let read = from.by_ref().take(LINE_LIMIT).read_until(b'\n', &mut line);
@@ -247,9 +282,12 @@ fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
             // A program that died in the middle may leave half a line. It is kept
             // like any other, and the end follows.
             Ok(_) if line.trim_ascii().is_empty() => continue,
-            Ok(_) => Input::Line(line),
+            Ok(_) => {
+                let room = Room::wait(&used, &line);
+                Input::Line(line, room)
+            }
         };
-        let last = !matches!(input, Input::Line(_));
+        let last = !matches!(input, Input::Line(..));
         if to.send((number, input)).is_err() || last {
             return;
         }
@@ -257,8 +295,14 @@ fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
 }
 
 fn launch(start: &Start, number: u32, to: &SyncSender<Numbered>) -> Result<Live, CommandError> {
-    if let Some(path) = start.provider.runs_at_start(&start.program.folder) {
-        let name = start.provider.title();
+    let name = start.provider.title();
+    let runs = start.provider.runs_at_start(&start.program.folder);
+    let runs = runs.map_err(|why| {
+        let message = format!("{name} was not started, because openform could not check what is in this project's folder: {why}.");
+        let next = "Check that the folder is still there and that you may open it, then try again.";
+        error(ErrorCode::NotFound, &message, next)
+    })?;
+    if let Some(path) = runs {
         let message = format!(
             "{name} was not started, because it would run a program from this project's folder at once, before it can ask you: {}.",
             path.display()
@@ -461,7 +505,7 @@ impl Worker {
 
     fn take(&mut self, input: Input) {
         match input {
-            Input::Line(line) => {
+            Input::Line(line, _room) => {
                 self.silence.heard();
                 let outputs = self.adapter.receive(&line);
                 let _ = self.perform(outputs);
@@ -553,6 +597,16 @@ impl Worker {
     }
 
     fn stop(&mut self, done: Done<()>) {
+        // Nothing that was sent before a Stop may begin after it.
+        for call in self.waiting.drain(..) {
+            if let Call::Prompt { done, .. } = call {
+                let _ = done.send(Err(error(
+                    ErrorCode::Invalid,
+                    "The prompt was not sent, because you pressed Stop first.",
+                    "Send it again if you still want it.",
+                )));
+            }
+        }
         if let Some(stopping) = &mut self.stopping {
             return stopping.done.push(done);
         }
@@ -619,8 +673,8 @@ impl Worker {
                     return Ok(());
                 }
                 Output::EndProgram(problem) => {
-                    self.end_program();
-                    broke = Some(problem);
+                    let left = self.end_program().and_then(|e| still_runs(&e));
+                    broke = Some(joined(problem, left));
                 }
                 Output::StillBusy => reopen = true,
             }
@@ -735,11 +789,11 @@ impl Worker {
 
     /// Starts the program again and opens the same session. No prompt is sent.
     fn reopen(&mut self) {
-        self.end_program();
+        let problem = self.end_program().and_then(|e| still_runs(&e));
         let closed = Body::ConnectionClosed(ConnectionClosed {
             provider: self.start.provider.name().into(),
             reason: CloseReason::Ended,
-            problem: None,
+            problem,
         });
         if self.save(vec![(closed, None)]).is_ok() {
             self.connected = false;
@@ -762,13 +816,12 @@ impl Worker {
             let next = "Start the program by itself to see what it says, then try again.";
             return self.not_opened(&error(ErrorCode::Internal, &how, next));
         }
-        let left = ended.and_then(|e| still_runs(&e));
-        let left = left.map_or(String::new(), |p| format!(" {}", p.message));
         let problem = Problem {
             kind: ProblemKind::Other,
-            message: format!("{how} Open the session again to go on with it.{left}"),
+            message: format!("{how} Open the session again to go on with it."),
         };
-        self.finish(CloseReason::ProgramEnded, Some(problem));
+        let left = ended.and_then(|e| still_runs(&e));
+        self.finish(CloseReason::ProgramEnded, Some(joined(problem, left)));
     }
 
     /// Ends everything: the program, the turn, and the connection.
@@ -777,7 +830,11 @@ impl Worker {
             return;
         }
         self.state = State::Closed;
-        self.end_program();
+        let left = self.end_program().and_then(|e| still_runs(&e));
+        let problem = match problem {
+            Some(problem) => Some(joined(problem, left)),
+            None => left,
+        };
         let outputs = self.adapter.turn().gone(problem.clone());
         let mut events: Vec<Event> = vec![];
         for output in outputs {
@@ -834,6 +891,14 @@ fn still_runs(ended: &Ended) -> Option<Problem> {
     })
 }
 
+/// Says both in one message.
+fn joined(mut problem: Problem, more: Option<Problem>) -> Problem {
+    if let Some(more) = more {
+        problem.message = format!("{} {}", problem.message, more.message);
+    }
+    problem
+}
+
 fn with_problem(mut body: Body, problem: Option<Problem>) -> Body {
     if let Body::TurnEnded(TurnEnded { problem: of, .. }) = &mut body
         && problem.is_some()
@@ -851,4 +916,94 @@ fn refuse(call: Call) {
         Call::Stop { done } => done.send(Ok(())).is_ok(),
         Call::Close => true,
     };
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use openform_processes::Environment;
+
+    struct Nothing;
+    impl Record for Nothing {
+        fn add(&self, _: Vec<Draft>) -> Result<(), CommandError> {
+            Ok(())
+        }
+        fn text(
+            &self,
+            _: Source,
+            _: &Context,
+            _: PreviewOf,
+            _: &str,
+            _: &str,
+        ) -> Result<(), CommandError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_prompt_that_waits_is_not_sent_after_a_stop() {
+        let provider = Provider::OpenCode;
+        let program = provider.program("x".into(), vec![], "x".into(), Environment::default());
+        let start = Start {
+            provider,
+            launcher: Launcher {
+                supervisor: "x".into(),
+                notes: "x".into(),
+            },
+            program,
+            open: Open::default(),
+            context: Context::default(),
+            source: Source::Test,
+            record: Arc::new(Nothing),
+            limits: Limits::default(),
+        };
+        let (calls, input) = sync_channel(1);
+        let mut worker = Worker::new(start, calls, input, channel().0);
+        worker.state = State::Opening(Instant::now() + Duration::from_secs(60));
+        let (done, prompted) = channel();
+        worker.serve(Call::Prompt {
+            text: "Do it.".into(),
+            asked_by: Asker::User,
+            done,
+        });
+        let (done, stopped) = channel();
+        worker.serve(Call::Stop { done });
+        assert!(stopped.try_recv().unwrap().is_ok());
+        let why = prompted.try_recv().unwrap().unwrap_err();
+        assert!(why.message.contains("not sent"), "{why:?}");
+        assert!(worker.waiting.is_empty());
+    }
+
+    #[test]
+    fn long_lines_wait_for_each_other() {
+        let used = Arc::new(AtomicU64::new(0));
+        let line = vec![0; usize::try_from(LINE_LIMIT).unwrap() / 2 + 1];
+        let first = Room::wait(&used, &line);
+        let (tell, told) = channel();
+        let second = thread::spawn(move || {
+            let _room = Room::wait(&used, &line);
+            tell.send(()).unwrap();
+        });
+        assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(first);
+        told.recv_timeout(Duration::from_secs(10)).unwrap();
+        second.join().unwrap();
+    }
+
+    #[test]
+    fn what_still_runs_is_told_next_to_the_reason() {
+        let left = still_runs(&Ended {
+            code: None,
+            rest: Rest::Left(vec![7]),
+        });
+        let problem = Problem {
+            kind: ProblemKind::Protocol,
+            message: "It broke.".into(),
+        };
+        let both = joined(problem.clone(), left);
+        assert!(both.message.starts_with("It broke. "));
+        assert!(both.message.contains("process number is 7"));
+        assert_eq!(joined(problem.clone(), None), problem);
+    }
 }

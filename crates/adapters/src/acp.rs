@@ -16,7 +16,7 @@ use serde_json::{Value as Json, json};
 
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{NewTool, Question, Said, Turn};
-use crate::{Adapter, Open, Output};
+use crate::{Adapter, Open, Output, limits};
 
 const VERSION: u64 = 1;
 
@@ -30,17 +30,45 @@ enum Pending {
 }
 
 /// What is known of a tool so far. Agents tell it bit by bit.
-#[derive(Default)]
 struct Known {
     title: String,
-    kind: String,
+    kind: ToolKind,
+    /// Whether it has to ask, and whether that is certain by now.
+    must_ask: bool,
+    certain: bool,
     input: Json,
-    files: Vec<FileChange>,
+    edits: Vec<Edit>,
     output: String,
+    /// What the user was shown, or would have been.
+    asked: Option<Asked>,
+}
+
+/// A change to a file, as ACP sends it: the text before and after.
+#[derive(Clone)]
+struct Edit {
+    path: String,
+    old: String,
+    new: String,
+}
+
+struct Asked {
+    input: Json,
+    edits: Vec<Edit>,
+}
+
+/// What an agent says about a tool, next to what it had asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Next {
+    Same,
+    /// It adds something that the question did not say.
+    More,
+    Other,
 }
 
 pub struct Acp {
     provider: &'static str,
+    /// Tools of no particular kind that need not ask, by their names.
+    harmless: &'static [&'static str],
     rpc: Rpc<Pending>,
     turn: Turn,
     open: Open,
@@ -70,16 +98,8 @@ fn owned(value: &Json) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
-/// What a kind of tool is to openform, and whether the agent has to ask for it.
-fn kind(word: &str) -> (ToolKind, bool) {
-    match word {
-        "execute" => (ToolKind::Command, true),
-        "edit" | "delete" | "move" => (ToolKind::Edit, true),
-        "fetch" => (ToolKind::Search, true),
-        "search" => (ToolKind::Search, false),
-        "read" => (ToolKind::Read, false),
-        _ => (ToolKind::Other, false),
-    }
+fn name(value: &Json) -> Option<String> {
+    value.as_str().filter(|n| !n.is_empty()).map(limits::name)
 }
 
 /// ACP has a code for a missing sign-in and none for a usage limit.
@@ -97,19 +117,65 @@ fn problem(error: &Json) -> Problem {
     Problem { kind, message }
 }
 
-/// The command in a tool's input. Each agent names it as it likes, so this knows
-/// the common names. The whole input is kept beside it.
+/// What agents call the command in a tool's input, and what they put beside it.
+const COMMAND: &[&str] = &[
+    "command",
+    "cmd",
+    "CommandLine",
+    "commandLine",
+    "command_line",
+];
+const WORDS: &[&str] = &["args", "argv", "arguments"];
+const HOST: &[&str] = &["url", "uri", "host"];
+const FOLDER: &[&str] = &["cwd", "workdir", "Cwd"];
+/// The agent's own words about what it does.
+const REASON: &str = "description";
+
+fn has(value: &Json) -> bool {
+    match value {
+        Json::Null => false,
+        Json::String(text) => !text.is_empty(),
+        Json::Array(all) => !all.is_empty(),
+        Json::Object(fields) => !fields.is_empty(),
+        _ => true,
+    }
+}
+
+fn first(input: &Json, names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| owned(&input[*name]))
+}
+
+/// The command in a tool's input. When it is spread over several fields, it is
+/// the whole input, so that no part of it goes unseen.
 fn command_in(input: &Json) -> Option<String> {
-    let command = input.get("command").or_else(|| input.get("cmd"))?;
-    match command {
-        Json::String(command) => Some(command.clone()),
+    let mut named = COMMAND.iter().map(|n| &input[*n]).filter(|v| has(v));
+    let command = named.next()?;
+    if named.next().is_some() || WORDS.iter().any(|n| has(&input[*n])) {
+        return Some(input.to_string());
+    }
+    let plain = |word: &Json| {
+        let word = word.as_str()?;
+        let odd = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\\');
+        (!word.is_empty() && !word.contains(odd)).then(|| word.to_owned())
+    };
+    Some(match command {
+        Json::String(command) => command.clone(),
         Json::Array(words) => {
-            let words = words
-                .iter()
-                .map(|w| w.as_str().map_or_else(|| w.to_string(), str::to_owned));
-            Some(words.collect::<Vec<_>>().join(" "))
+            let words: Option<Vec<_>> = words.iter().map(plain).collect();
+            words.map_or_else(|| command.to_string(), |words| words.join(" "))
         }
-        _ => None,
+        _ => input.to_string(),
+    })
+}
+
+/// Whether the input says what the tool is for, apart from its folder and what
+/// the agent says about it.
+fn says_what(input: &Json) -> bool {
+    match input {
+        Json::Object(fields) => fields
+            .iter()
+            .any(|(name, value)| has(value) && name != REASON && !FOLDER.contains(&&**name)),
+        other => has(other),
     }
 }
 
@@ -123,20 +189,192 @@ fn has_exit_code(output: &Json) -> bool {
     })
 }
 
-/// ACP sends the text before and after, not a diff.
-fn diff(content: &Json) -> FileChange {
-    let mut diff = String::new();
-    for (sign, name) in [('-', "oldText"), ('+', "newText")] {
-        for line in text(content, name).lines() {
-            diff.extend([sign]);
-            diff.push_str(line);
-            diff.push('\n');
+impl Edit {
+    fn read(content: &Json) -> Self {
+        Self {
+            path: text(content, "path").into(),
+            old: text(content, "oldText").into(),
+            new: text(content, "newText").into(),
         }
     }
-    FileChange {
-        path: text(content, "path").into(),
-        diff: Some(diff),
-        left_out_bytes: None,
+
+    /// Agents send the whole file, so this keeps what changes and three lines
+    /// around it. Without that, no file of some size could be shown.
+    fn shown(&self) -> FileChange {
+        const AROUND: usize = 3;
+        let old: Vec<_> = self.old.split_inclusive('\n').collect();
+        let new: Vec<_> = self.new.split_inclusive('\n').collect();
+        let same = |pairs: &mut dyn Iterator<Item = (&&str, &&str)>| {
+            pairs.take_while(|(a, b)| a == b).count()
+        };
+        let before = same(&mut old.iter().zip(&new));
+        let after = same(&mut old[before..].iter().rev().zip(new[before..].iter().rev()));
+        let from = before.saturating_sub(AROUND);
+        let until = |lines: &[&str]| (lines.len() - after + AROUND).min(lines.len());
+        let mut diff = String::new();
+        if from > 0 || after > AROUND {
+            let place = |lines: &[&str]| format!("{},{}", from + 1, until(lines) - from);
+            diff = format!("@@ -{} +{} @@\n", place(&old), place(&new));
+        }
+        for (sign, lines) in [
+            (' ', &old[from..before]),
+            ('-', &old[before..old.len() - after]),
+            ('+', &new[before..new.len() - after]),
+            (' ', &old[old.len() - after..until(&old)]),
+        ] {
+            for line in lines {
+                diff.push(sign);
+                diff.push_str(line.strip_suffix('\n').unwrap_or(line));
+                diff.push('\n');
+            }
+        }
+        FileChange {
+            path: self.path.clone(),
+            diff: Some(diff),
+            left_out_bytes: None,
+        }
+    }
+}
+
+/// Whether two paths can be the same one. Agents give one and the same file with
+/// its folder and without.
+fn same_path(one: &str, other: &str) -> bool {
+    let parts = |path: &str| -> Vec<String> {
+        let mut parts: Vec<String> = vec![];
+        for part in path.replace('\\', "/").split('/') {
+            match part {
+                "." | "" => {}
+                ".." if parts.last().is_some_and(|p| p != "..") => {
+                    parts.pop();
+                }
+                part => parts.push(part.into()),
+            }
+        }
+        parts
+    };
+    let full = |path: &str| path.starts_with(['/', '\\']) || path.contains(':');
+    let (a, b) = (parts(one), parts(other));
+    match (full(one), full(other)) {
+        (false, true) => b.ends_with(&a),
+        (true, false) => a.ends_with(&b),
+        _ => a == b,
+    }
+}
+
+impl Known {
+    /// Until it says what it is, it has to ask.
+    fn new() -> Self {
+        Self {
+            title: String::new(),
+            kind: ToolKind::Other,
+            must_ask: true,
+            certain: false,
+            input: Json::Null,
+            edits: vec![],
+            output: String::new(),
+            asked: None,
+        }
+    }
+
+    /// Works out what the tool is, from everything that is known of it.
+    fn judge(&mut self, kind: Option<&str>, free: bool) {
+        // Whatever the agent calls it, this is what it does.
+        let acts = if command_in(&self.input).is_some() {
+            Some(ToolKind::Command)
+        } else if self.edits.is_empty() {
+            None
+        } else {
+            Some(ToolKind::Edit)
+        };
+        let (kind, must_ask) = match (acts, kind) {
+            (Some(kind), _) => (kind, true),
+            (None, _) if self.certain => return,
+            (None, Some("execute")) => (ToolKind::Command, true),
+            (None, Some("edit" | "delete" | "move")) => (ToolKind::Edit, true),
+            (None, Some("fetch")) => (ToolKind::Search, true),
+            // From here on, a later message can change it. Grok Build says what
+            // kind it is only after the first one.
+            (None, Some("search")) => (ToolKind::Search, false),
+            (None, Some("read")) => (ToolKind::Read, false),
+            (None, Some(_)) => (ToolKind::Other, !free),
+            (None, None) if free => (ToolKind::Other, false),
+            (None, None) => return,
+        };
+        self.kind = kind;
+        self.must_ask = must_ask;
+        self.certain = must_ask && kind != ToolKind::Other;
+    }
+
+    /// Compares a new message with what the user was asked.
+    fn next(&self, update: &Json) -> Next {
+        let Some(asked) = &self.asked else {
+            return Next::Same;
+        };
+        let mut next = Next::Same;
+        for (name, value) in update["rawInput"].as_object().into_iter().flatten() {
+            let before = &asked.input[name.as_str()];
+            let acts = [COMMAND, WORDS, HOST].iter().any(|n| n.contains(&&**name));
+            if name == REASON || before == value || !has(value) {
+                continue;
+            }
+            if has(before) {
+                return Next::Other;
+            }
+            if acts {
+                next = Next::More;
+            }
+        }
+        for edit in content(update, "diff").map(Edit::read) {
+            let mut files = asked
+                .edits
+                .iter()
+                .filter(|e| same_path(&e.path, &edit.path));
+            // Some name only the piece that changed, once it is done.
+            let plain = |text: &str| text.replace('\r', "");
+            if asked.edits.is_empty() {
+                next = Next::More;
+            } else if !files.any(|e| plain(&e.new).contains(&plain(&edit.new))) {
+                return Next::Other;
+            }
+        }
+        next
+    }
+}
+
+/// Takes the parts out of a long request that only repeat the changes, which are
+/// shown whole beside it.
+fn without_changes(raw: &mut Json, edits: &[Edit]) {
+    const SHOWN: &str = "[shown as the change]";
+    let shown: BTreeSet<&str> = edits
+        .iter()
+        .flat_map(|e| e.old.lines().chain(e.new.lines()))
+        .collect();
+    let repeats = |name: &str, text: &str| {
+        text.lines().all(|line| match name {
+            "content" | "oldString" | "newString" => shown.contains(line),
+            "diff" => {
+                let head = ["Index: ", "====", "--- ", "+++ ", "@@ ", "\\ "];
+                head.iter().any(|h| line.starts_with(h))
+                    || line.get(1..).is_some_and(|line| shown.contains(line))
+            }
+            _ => false,
+        })
+    };
+    for part in ["/input", "/request/rawInput"] {
+        let fields = raw.pointer_mut(part).and_then(Json::as_object_mut);
+        for (name, value) in fields.into_iter().flatten() {
+            if value.as_str().is_some_and(|text| repeats(name, text)) {
+                *value = SHOWN.into();
+            }
+        }
+    }
+    let content = raw.pointer_mut("/request/content");
+    for item in content.and_then(Json::as_array_mut).into_iter().flatten() {
+        if item["type"] == "diff" {
+            for name in ["oldText", "newText"] {
+                item[name] = SHOWN.into();
+            }
+        }
     }
 }
 
@@ -159,9 +397,10 @@ fn model_in(options: &Json) -> Option<&Json> {
 }
 
 impl Acp {
-    pub fn new(provider: &'static str, open: Open) -> Self {
+    pub fn new(provider: &'static str, harmless: &'static [&'static str], open: Open) -> Self {
         Self {
             provider,
+            harmless,
             rpc: Rpc::new(true),
             turn: Turn::new(provider),
             open,
@@ -329,7 +568,7 @@ impl Acp {
     }
 
     fn piece(&mut self, of: PreviewOf, update: &Json) {
-        let message = text(update, "messageId");
+        let message = &*limits::name(text(update, "messageId"));
         if !self.turn.is_running() || self.past.contains(message) {
             return self
                 .turn
@@ -344,7 +583,7 @@ impl Acp {
     }
 
     /// The first sight of a tool starts it, whichever message that is. Gives false
-    /// when it has no place in this turn.
+    /// when it has no place in this turn, or ended it.
     fn see(&mut self, name: &str, call: &str, update: &Json, new: bool) -> bool {
         if self.turn.is_late(name, call, new) {
             if matches!(text(update, "status"), "in_progress" | "completed") {
@@ -353,7 +592,8 @@ impl Acp {
             return false;
         }
         let first = !self.tools.contains_key(call);
-        let known = self.tools.entry(call.into()).or_default();
+        let known = self.tools.entry(call.into()).or_insert_with(Known::new);
+        let next = known.next(update);
         if let Some(input) = update.get("rawInput").filter(|i| !i.is_null()) {
             // Later messages often repeat only a part. OpenCode's question leaves
             // out the folder, for example. The newest value of each field counts.
@@ -362,12 +602,17 @@ impl Acp {
                 (old, new) => *old = new.clone(),
             }
         }
-        let files: Vec<_> = content(update, "diff").map(diff).collect();
-        if !files.is_empty() {
-            known.files = files;
+        let edits: Vec<_> = content(update, "diff").map(Edit::read).collect();
+        if !edits.is_empty() {
+            known.edits = edits;
         }
+        // What it calls itself at its end is a result, not a name.
+        let title = update["title"].as_str();
+        let ended = matches!(text(update, "status"), "completed" | "failed");
+        let free = title.is_some_and(|t| !ended && self.harmless.contains(&t));
+        known.judge(update["kind"].as_str(), free);
         // The real command counts for more than what the agent calls it.
-        let title = command_in(&known.input).or_else(|| owned(&update["title"]));
+        let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
         if let Some(title) = title {
             known.title = title;
         }
@@ -376,14 +621,7 @@ impl Acp {
         } else {
             known.title.clone()
         };
-        if let Some(kind) = update["kind"].as_str() {
-            known.kind = kind.into();
-        }
-        // Grok Build says what kind it is only after the first message.
-        let (kind, must_ask) = kind(match &*known.kind {
-            "" if command_in(&known.input).is_some() => "execute",
-            known => known,
-        });
+        let (kind, must_ask) = (known.kind, known.must_ask);
         if first {
             self.turn.tool_started(NewTool {
                 call: call.into(),
@@ -395,11 +633,19 @@ impl Acp {
             self.turn.tool_renamed(call, &title);
             self.turn.tool_is(call, kind, must_ask);
         }
+        let asks = name == ASKS;
+        match next {
+            Next::Same => {}
+            // It asks for the new thing, which is as it should be.
+            Next::More | Next::Other if asks => self.turn.replaced(call),
+            Next::More => self.turn.uncovered(call),
+            Next::Other => return !self.turn.changed(call),
+        }
         true
     }
 
     fn tool(&mut self, update: &Json, new: bool) {
-        let Some(call) = update["toolCallId"].as_str().filter(|c| !c.is_empty()) else {
+        let Some(call) = &name(&update["toolCallId"]) else {
             let message = "The agent used a tool without giving it a name.";
             return self.turn.problem(ProblemKind::Protocol, message, false);
         };
@@ -418,14 +664,16 @@ impl Acp {
         match status {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
-                let files = self.tools.remove(call).map(|k| k.files);
-                let files = files.filter(|f| !f.is_empty());
+                let edits = self.tools.remove(call).map(|k| k.edits);
+                let files = edits.filter(|e| !e.is_empty());
+                let files = files.map(|e| e.iter().map(Edit::shown).collect());
                 self.turn.tool_ended(call, Said::Completed, files, None);
             }
             "failed" => {
                 self.tools.remove(call);
                 let why = Some(said).filter(|s| !s.is_empty());
-                // Without a sign that it ran, the program itself may have said no.
+                // Its words alone prove nothing: a refusal by the program's own
+                // rules, or a wrong input, looks just the same.
                 let ran = has_exit_code(&update["rawOutput"]);
                 self.turn.tool_ended(call, Said::Failed { ran }, None, why);
             }
@@ -446,7 +694,7 @@ impl Acp {
     }
 
     fn asked(&mut self, id: &Json, method: &str, params: &Json) {
-        if method != "session/request_permission" {
+        if method != ASKS {
             let reply = self.rpc.not_supported(id, method);
             self.turn.push(Output::Send(reply));
             return self.turn.unknown(method, params.clone());
@@ -460,48 +708,26 @@ impl Acp {
             return self.turn.ignore(method, IgnoredReason::OtherSession);
         }
         let asked = &params["toolCall"];
-        let call = asked["toolCallId"].as_str().filter(|c| !c.is_empty());
-        let (Some(call), Some(options)) = (call, params["options"].as_array()) else {
-            self.turn.push(Output::Send(no));
-            let message =
-                "The agent asked something that openform cannot read. openform refused it.";
-            return self.turn.problem(ProblemKind::Protocol, message, false);
+        let Some(call) = &name(&asked["toolCallId"]) else {
+            return self.turn.refuse(None, no, "openform cannot read");
         };
         if !self.see(method, call, asked, false) {
             self.turn.push(Output::Send(no));
             return self.turn.still_moves();
         }
-        let Some(known) = self.tools.get(call) else {
+        let Some(options) = options_in(params) else {
+            return self.turn.refuse(Some(call), no, "openform cannot read");
+        };
+        let Some(known) = self.tools.get_mut(call) else {
             return;
         };
-        let command = command_in(&known.input);
-        let mut files = known.files.clone();
-        // For a command, a location is only the folder that it runs in.
-        if command.is_none() && asked["kind"] != "execute" {
-            for place in asked["locations"].as_array().into_iter().flatten() {
-                let path = text(place, "path");
-                if !files.iter().any(|f| f.path == path) {
-                    files.push(FileChange {
-                        path: path.into(),
-                        diff: None,
-                        left_out_bytes: None,
-                    });
-                }
-            }
-        }
-        let hosts: Vec<_> = ["url", "uri", "host"]
-            .iter()
-            .filter_map(|name| owned(&known.input[*name]))
-            .collect();
-        let details = ApprovalDetails {
-            command,
-            folder: owned(&known.input["cwd"]),
-            reason: owned(&known.input["description"]),
-            hosts: (!hosts.is_empty()).then_some(hosts),
-            files: (!files.is_empty()).then_some(files),
-            extra_access: None,
-            raw: json!({ "request": asked, "input": known.input }),
-            raw_left_out_bytes: None,
+        known.asked = Some(Asked {
+            input: known.input.clone(),
+            edits: known.edits.clone(),
+        });
+        let Some((title, details)) = question(known, asked) else {
+            let why = "does not say what it wants to do";
+            return self.turn.refuse(Some(call), no, why);
         };
         let option = |kind: &str| {
             let option = options.iter().find(|o| o["kind"] == kind)?;
@@ -520,13 +746,86 @@ impl Acp {
         let refuse = option("reject_once").unwrap_or_else(|| no.clone());
         answers.push((Decision::Refuse, refuse));
         self.turn.asked(Question {
-            call: call.into(),
-            title: known.title.clone(),
+            call: call.clone(),
+            title,
             details,
+            extra: false,
             answers,
             withdraw: no,
         });
     }
+}
+
+const ASKS: &str = "session/request_permission";
+
+/// The answers that the agent takes. Two with one name cannot be told apart, and
+/// a no could be taken for a yes.
+fn options_in(params: &Json) -> Option<&[Json]> {
+    let options = params["options"].as_array()?;
+    let mut names = BTreeSet::new();
+    let clear = options.iter().all(|o| {
+        o["optionId"]
+            .as_str()
+            .is_some_and(|name| names.insert(name))
+    });
+    clear.then_some(options)
+}
+
+/// What to show the user, or nothing when the agent does not say what it wants.
+fn question(known: &Known, asked: &Json) -> Option<(String, ApprovalDetails)> {
+    let command = command_in(&known.input);
+    let mut files: Vec<_> = known.edits.iter().map(Edit::shown).collect();
+    // For a command, a location is only the folder that it runs in.
+    if known.kind != ToolKind::Command {
+        for place in asked["locations"].as_array().into_iter().flatten() {
+            let path = text(place, "path");
+            if !path.is_empty() && !files.iter().any(|f| f.path == path) {
+                files.push(FileChange {
+                    path: path.into(),
+                    diff: None,
+                    left_out_bytes: None,
+                });
+            }
+        }
+    }
+    let hosts: Vec<_> = HOST
+        .iter()
+        .filter_map(|name| owned(&known.input[*name]))
+        .collect();
+    let says_what = says_what(&known.input);
+    if !says_what && files.is_empty() {
+        return None;
+    }
+    // OpenCode asks for these first, and then once more for the command itself.
+    let outside = asked["rawInput"]["directories"].as_array();
+    let outside = outside.into_iter().flatten().filter_map(Json::as_str);
+    let outside: Vec<_> = outside
+        .map(|folder| format!("Use a folder outside the project: {folder}"))
+        .collect();
+    // A name that the agent made up must not stand for a command.
+    let title = if known.kind == ToolKind::Command && command.is_none() && says_what {
+        known.input.to_string()
+    } else {
+        known.title.clone()
+    };
+    let mut raw = json!({ "request": asked, "input": known.input });
+    let mut left_out = None;
+    if limits::is_long(&raw) {
+        let before = raw.to_string().len();
+        without_changes(&mut raw, &known.edits);
+        left_out = Some(before.saturating_sub(raw.to_string().len()) as u64);
+    }
+    let details = ApprovalDetails {
+        command,
+        folder: first(&known.input, FOLDER),
+        reason: owned(&known.input[REASON]),
+        hosts: (!hosts.is_empty()).then_some(hosts),
+        files: (!files.is_empty()).then_some(files),
+        extra_access: (!outside.is_empty()).then_some(outside),
+        raw,
+        raw_left_out_bytes: left_out,
+    };
+    Some((title, details))
 }
 
 impl Adapter for Acp {

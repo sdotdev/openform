@@ -1,13 +1,19 @@
 //! Keeps what an agent says within the size of an event, and keeps secrets out
 //! of the parts that are stored word for word.
 
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::sync::LazyLock;
+
 use openform_contracts::kinds::{ApprovalDetails, FileChange};
+use regex::Regex;
 use serde_json::Value as Json;
 
 /// A label is only a label. The exact command is in the approval's details.
 const LABEL: usize = 500;
 /// The agent's own words, such as its reason or an error.
 const WORDS: usize = 4_000;
+/// Names that a program gives to its tools and messages.
+const NAME: usize = 200;
 const RAW_BYTES: usize = 48 * 1024;
 const DIFF_BYTES: usize = 96 * 1024;
 /// Over this, an approval cannot be shown whole, so nobody could check it. It
@@ -34,6 +40,17 @@ pub fn words(text: &str) -> String {
     cut(text, WORDS)
 }
 
+/// A program's own name for something. One that is far too long gets another,
+/// which is the same each time.
+pub fn name(text: &str) -> String {
+    if text.len() <= NAME {
+        return text.to_owned();
+    }
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    format!("{}{:x}", cut(text, NAME / 4), hash.finish())
+}
+
 /// A prompt as it is recorded. It is always sent whole.
 pub fn prompt(text: &str) -> String {
     if size(&text) > DETAILS_BYTES {
@@ -58,21 +75,19 @@ pub fn files(mut files: Vec<FileChange>) -> Option<Vec<FileChange>> {
     Some(files)
 }
 
-/// The details of an approval, ready to keep. Nothing when they are too long to
-/// show whole: then the answer is no.
+/// Whether the whole of a request is too long to keep beside what it asks for.
+pub fn is_long(raw: &Json) -> bool {
+    size(raw) > RAW_BYTES
+}
+
+/// The details of an approval, ready to keep. Nothing when a part would have to
+/// be left out: nobody could check it, so then the answer is no.
 pub fn details(mut details: ApprovalDetails) -> Option<ApprovalDetails> {
-    details.reason = details.reason.map(|r| words(&r));
-    details.files = match details.files {
-        Some(list) => Some(files(list)?),
-        None => None,
-    };
-    let raw = size(&details.raw);
-    if raw > RAW_BYTES {
-        details.raw = Json::Null;
-        details.raw_left_out_bytes = Some(raw as u64);
-    } else {
-        clean(&mut details.raw);
+    if is_long(&details.raw) {
+        return None;
     }
+    details.reason = details.reason.map(|r| words(&r));
+    clean_all(&mut details.raw);
     (size(&details) <= DETAILS_BYTES).then_some(details)
 }
 
@@ -81,85 +96,69 @@ pub fn unknown(mut details: Json) -> Json {
     if size(&details) > RAW_BYTES {
         return Json::Null;
     }
-    clean(&mut details);
+    clean_all(&mut details);
     details
 }
 
 const REMOVED: &str = "[removed]";
-/// Text under a name with one of these in it is taken for a secret.
-const NAMES: &[&str] = &[
-    "token",
-    "secret",
-    "password",
-    "passwd",
-    "apikey",
-    "api_key",
-    "api-key",
-    "authorization",
-    "credential",
-    "cookie",
-    "privatekey",
-    "private_key",
-    "email",
-];
-/// How well-known keys begin.
-const STARTS: &[&str] = &[
-    "sk-",
-    "sk_",
-    "ghp_",
-    "gho_",
-    "ghs_",
-    "github_pat_",
-    "glpat-",
-    "xoxb-",
-    "xoxp-",
-    "AKIA",
-    "AIza",
-    "npm_",
-    "hf_",
-    "eyJ",
-];
-const KEY_LENGTH: usize = 16;
+/// What stands under a name with one of these in it is taken for a secret.
+const SECRET: &str = "token|secret|passw|pwd|api[-_]?key|private[-_]?key|access[-_]?key|authorization|credential|cookie|email";
 
-/// Takes out what looks like a key or a password. It cannot know them all.
-fn clean(value: &mut Json) {
+static SECRET_NAME: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(&format!("(?i){SECRET}")).ok());
+/// What to look for in text, and what takes its place.
+static SECRETS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
+    let named = format!(
+        r#"(?i)((?:[\w-]*(?:{SECRET})[\w-]*["'\\]*\s*[=:]|--[\w-]*(?:{SECRET})[\w-]*\s)[\s"'\\]*(?:(?:bearer|basic)\s+)?)[^\s"'\\&,;]+"#
+    );
+    [
+        (
+            r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+            REMOVED,
+        ),
+        (r#"://[^/\s@"']+@"#, "://[removed]@"),
+        (&named, "${1}[removed]"),
+        (r"(?i)\b(bearer\s+)[\w.~+/-]{16,}=*", "${1}[removed]"),
+        // How well-known keys begin.
+        (
+            r"\b(?:sk[-_]|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|A[KS]IA|AIza|npm_|hf_|eyJ)[\w.-]{12,}",
+            REMOVED,
+        ),
+        (r"[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b", REMOVED),
+    ]
+    .into_iter()
+    .filter_map(|(find, instead)| Some((Regex::new(find).ok()?, instead)))
+    .collect()
+});
+
+/// Takes out what looks like a key, a password or an email address. It cannot
+/// know them all.
+pub fn clean(text: &str) -> String {
+    let mut text = text.to_owned();
+    for (find, instead) in SECRETS.iter() {
+        text = find.replace_all(&text, *instead).into_owned();
+    }
+    text
+}
+
+fn clean_all(value: &mut Json) {
     match value {
         Json::Object(fields) => {
             for (name, value) in fields {
-                let name = name.to_ascii_lowercase();
-                if value.is_string() && NAMES.iter().any(|n| name.contains(n)) {
+                let secret = SECRET_NAME.as_ref().is_none_or(|s| s.is_match(name));
+                // "inputTokens": 5 is a count.
+                let count = value.is_number() && name.to_lowercase().ends_with("tokens");
+                if secret && !count && !value.is_null() {
                     *value = REMOVED.into();
                 } else {
-                    clean(value);
+                    clean_all(value);
                 }
             }
         }
-        Json::Array(all) => all.iter_mut().for_each(clean),
-        Json::String(text) => *text = clean_text(text),
+        Json::Array(all) => all.iter_mut().for_each(clean_all),
+        Json::String(text) => *text = clean(text),
         _ => {}
     }
-}
-
-fn clean_text(text: &str) -> String {
-    let in_key = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-    let mut out = String::with_capacity(text.len());
-    let mut after_bearer = false;
-    let mut rest = text;
-    while !rest.is_empty() {
-        let word = rest.find(|c| !in_key(c)).unwrap_or(rest.len());
-        let (now, later) = rest.split_at(word);
-        let known = STARTS.iter().any(|s| now.starts_with(s));
-        out.push_str(if now.len() >= KEY_LENGTH && (known || after_bearer) {
-            REMOVED
-        } else {
-            now
-        });
-        let between = later.find(in_key).unwrap_or(later.len());
-        after_bearer = now.eq_ignore_ascii_case("bearer");
-        out.push_str(&later[..between]);
-        rest = &later[between..];
-    }
-    out
 }
 
 #[cfg(test)]
@@ -169,13 +168,23 @@ mod tests {
 
     #[test]
     fn secrets_are_taken_out_and_the_rest_stays() {
+        let pem = "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY----- after";
         let mut value = json!({
             "command": "curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwx' https://example.com",
             "env": { "OPENAI_API_KEY": "short", "PATH": "/bin" },
             "list": ["x=sk-abcdefghijklmnop,y", "sk-short", "é ghp_0123456789abcdefghij"],
             "inputTokens": 5,
+            "tokens": ["abcd"],
+            "password": { "value": "hunter2" },
+            "apiKey": 12_345_678,
+            "token": null,
+            "text": "password=hunter2 mail me@example.com https://u:pw@host/ --token abc -v",
+            "inner": "{\"password\": \"hunter2\", \"a\": 1}",
+            "pem": pem,
+            "keys": "xapp-1-aaaaaaaaaaaaaaaa ASIAABCDEFGHIJKLMNOP",
+            "plain": "git push git@github.com --force; npm i @scope/name@1.2.3 && echo basic",
         });
-        clean(&mut value);
+        clean_all(&mut value);
         assert_eq!(
             value,
             json!({
@@ -183,6 +192,15 @@ mod tests {
                 "env": { "OPENAI_API_KEY": REMOVED, "PATH": "/bin" },
                 "list": ["x=[removed],y", "sk-short", "é [removed]"],
                 "inputTokens": 5,
+                "tokens": REMOVED,
+                "password": REMOVED,
+                "apiKey": REMOVED,
+                "token": null,
+                "text": "password=[removed] mail [removed] https://[removed]@host/ --token [removed] -v",
+                "inner": "{\"password\": \"[removed]\", \"a\": 1}",
+                "pem": "[removed] after",
+                "keys": "[removed] [removed]",
+                "plain": "git push [removed] --force; npm i @scope/name@1.2.3 && echo basic",
             })
         );
     }
@@ -203,16 +221,21 @@ mod tests {
         let names = vec![change(0); DIFF_BYTES / 10];
         assert_eq!(files(names), None);
 
-        let of = |command: usize, raw: usize| ApprovalDetails {
+        let of = |command: usize, raw: usize, diff: usize| ApprovalDetails {
             command: Some("x".repeat(command)),
+            files: Some(vec![change(diff)]),
             raw: json!("y".repeat(raw)),
             ..ApprovalDetails::default()
         };
-        let kept = details(of(10_000, RAW_BYTES)).unwrap();
-        assert_eq!(kept.command.unwrap().len(), 10_000);
-        assert_eq!(kept.raw, Json::Null);
-        assert!(kept.raw_left_out_bytes.unwrap() > RAW_BYTES as u64);
-        assert_eq!(details(of(DETAILS_BYTES, 0)), None);
+        let whole = of(10_000, 10_000, DIFF_BYTES);
+        assert_eq!(details(whole.clone()), Some(whole));
+        assert_eq!(details(of(DETAILS_BYTES, 0, 0)), None);
+        assert_eq!(details(of(0, RAW_BYTES, 0)), None);
+        assert_eq!(details(of(0, 0, DETAILS_BYTES)), None);
         assert_eq!(label(&"é".repeat(LABEL + 1)), "é".repeat(LABEL) + "…");
+        let long = "n".repeat(NAME + 1);
+        assert!(name(&long).len() < NAME);
+        assert_eq!(name(&long), name(&long));
+        assert_ne!(name(&long), name(&(long.clone() + "n")));
     }
 }

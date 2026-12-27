@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use openform_processes::{Environment, Program};
 use serde_json::json;
@@ -101,18 +101,23 @@ impl Provider {
     ///
     /// Codex runs nothing in a folder that is not trusted, and openform tells it
     /// that none is. OpenCode 1.19.6 always runs its plugins, and no setting stops
-    /// it.
-    pub fn runs_at_start(self, folder: &Path) -> Option<PathBuf> {
+    /// it. Fails when the folder cannot be followed to where it really is.
+    pub fn runs_at_start(self, folder: &Path) -> io::Result<Option<PathBuf>> {
         match self {
-            Self::Codex => None,
+            Self::Codex => Ok(None),
             Self::OpenCode => {
-                // It looks in the folders above as well. The user's own folder is
-                // where their own plugins are.
+                // A link leads to a folder with others above it, and the program
+                // can go by either way.
+                let ways = [std::path::absolute(folder)?, fs::canonicalize(folder)?];
+                // The user's own folder is where their own plugins are.
                 let home = std::env::home_dir();
-                folder
-                    .ancestors()
-                    .take_while(|above| home.as_deref() != Some(above))
-                    .find_map(plugin_in)
+                let real = home.as_ref().and_then(|home| fs::canonicalize(home).ok());
+                let homes: Vec<_> = [home, real].into_iter().flatten().collect();
+                Ok(ways.iter().find_map(|way| {
+                    way.ancestors()
+                        .take_while(|above| !homes.iter().any(|home| home == above))
+                        .find_map(plugin_in)
+                }))
             }
         }
     }
@@ -120,7 +125,8 @@ impl Provider {
     pub fn adapter(self, open: Open) -> Box<dyn Adapter> {
         match self {
             Self::Codex => Box::new(codex::Codex::new(open)),
-            Self::OpenCode => Box::new(acp::Acp::new(self.name(), open)),
+            // Its list of steps, and its answer to a model that names no real tool.
+            Self::OpenCode => Box::new(acp::Acp::new(self.name(), &["todowrite", "invalid"], open)),
         }
     }
 }
@@ -145,8 +151,9 @@ fn codex_trust(folder: &Path) -> String {
         }
         names.insert(name);
     }
+    // JSON's way of writing text is also good TOML, but for one character.
     let all = names.iter().map(|name| json!(name).to_string());
-    // JSON's way of writing text is also good TOML.
+    let all = all.map(|name| name.replace('\u{7f}', "\\u007f"));
     let all = all.map(|name| format!("{name}={{trust_level=\"untrusted\"}}"));
     format!("projects={{{}}}", all.collect::<Vec<_>>().join(","))
 }
@@ -208,4 +215,16 @@ fn opencode_settings() -> serde_json::Value {
         "default_agent": "build",
         "agent": { "build": { "permission": permission, "disable": false } },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_folder_name_is_good_toml() {
+        let trust = codex_trust(Path::new("/w/a\u{7f}\"b"));
+        assert!(trust.contains(r#""/w/a\u007f\"b"={trust_level"#), "{trust}");
+        assert!(trust.contains(r#""/w"={trust_level"#), "{trust}");
+    }
 }

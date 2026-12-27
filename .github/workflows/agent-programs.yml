@@ -47,5 +47,5 @@ jobs:
           save-if: false
       - run: npm ci --no-audit --no-fund
         working-directory: crates/adapters/programs
-      # One at a time, because each starts programs of several hundred MB.
+      # Only two at a time, because each starts programs of several hundred MB.
       - run: cargo test --locked -p openform-adapters --test programs -- --ignored --test-threads 2

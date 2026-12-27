@@ -455,3 +455,29 @@ fn an_agent_that_would_run_something_from_the_project_is_not_started() {
         desk.open(Wanted::new(Protocol::Codex));
     }
 }
+
+#[test]
+fn a_plugin_is_found_by_every_way_to_the_folder() {
+    let desk = Desk::new();
+    let plugin = desk.home().join("outer/.opencode/plugin/a.js");
+    let inner = desk.home().join("outer/sub");
+    std::fs::create_dir_all(plugin.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&inner).unwrap();
+    let opencode = provider(Protocol::Acp);
+    assert_eq!(opencode.runs_at_start(&inner).unwrap(), None);
+    std::fs::write(&plugin, "").unwrap();
+    assert!(opencode.runs_at_start(&inner).unwrap().is_some());
+    #[cfg(unix)]
+    {
+        use std::path::Path;
+        let link = desk.work().join("link");
+        std::os::unix::fs::symlink(&inner, &link).unwrap();
+        assert!(opencode.runs_at_start(&link).unwrap().is_some());
+        // As it is written, a relative path has nothing above it.
+        let here = std::env::current_dir().unwrap();
+        let up = "../".repeat(here.components().count());
+        let relative = Path::new(&up).join(link.strip_prefix("/").unwrap());
+        assert!(opencode.runs_at_start(&relative).unwrap().is_some());
+    }
+    assert!(opencode.runs_at_start(&desk.work().join("gone")).is_err());
+}

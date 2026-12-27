@@ -21,7 +21,8 @@ use std::time::Duration;
 use openform_adapters::{Limits, Provider};
 use openform_contracts::id::TurnId;
 use openform_contracts::kinds::{
-    ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome, TurnOutcome,
+    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, Decision, ProblemKind, ToolOutcome,
+    TurnOutcome,
 };
 use openform_fake_agent::script::Protocol;
 use openform_processes::Environment;
@@ -122,6 +123,13 @@ impl Place {
         ] {
             environment = environment.with(name, home.join(place));
         }
+        if self.protocol == Protocol::Codex {
+            // Codex goes by this folder. With another one it would use the account
+            // of whoever runs these tests.
+            let settings = home.join(".codex/config.toml");
+            let own = fs::read_to_string(&settings).unwrap();
+            assert!(own.contains("scripted") && settings.starts_with(std::env::temp_dir()));
+        }
         let (path, before, model) = match self.protocol {
             Protocol::Codex => {
                 let script = modules.join("@openai/codex/bin/codex.js");
@@ -142,7 +150,14 @@ impl Place {
             environment,
             model,
         });
-        self.desk.open(wanted)
+        let agent = self.desk.open(wanted);
+        // The same once more, by the program's own word, before any prompt.
+        let signed_in =
+            self.desk.bodies().iter().any(
+                |b| matches!(b, Body::AccountChanged(a) if a.status == AccountStatus::SignedIn),
+            );
+        assert!(!signed_in, "this is somebody's real account");
+        agent
     }
 
     fn name(&self) -> &'static str {
@@ -253,6 +268,64 @@ fn every_action_waits_for_an_answer() {
         }
         place.desk.check_order(place.name());
     }
+}
+
+/// Being strict about tools that do not ask must not end an agent that does
+/// nothing wrong, also when its model makes mistakes.
+#[test]
+#[ignore = "needs the real programs"]
+fn opencode_may_read_and_make_mistakes_without_asking() {
+    let place = Place::new(Protocol::Acp);
+    fs::write(place.desk.work().join("note.txt"), "a note").unwrap();
+    let agent = place.open(None);
+    let file = place.desk.work().join("note.txt");
+    let todo = json!({ "content": "x", "status": "pending", "priority": "high" });
+    let steps = json!([
+        { "use": ["read", { "filePath": file }] },
+        { "use": ["glob", { "pattern": "*" }] },
+        { "use": ["grep", { "pattern": "note" }] },
+        { "use": ["todowrite", { "todos": [todo] }] },
+        { "use": ["no_such_tool", {}] },
+        { "use": ["bash", { "wrong": 1 }] },
+        { "say": "Done." },
+    ]);
+    let turn = agent.prompt(&model::steps(&steps)).unwrap();
+    let seen = place.desk.wait_for(&turn, |seen| {
+        assert!(seen.asked.is_empty(), "{:?}", seen.asked);
+        let end = seen.end.clone()?;
+        Some((end, seen.tools.len(), seen.text.clone()))
+    });
+    assert_eq!(seen.0.outcome, TurnOutcome::Completed, "{seen:?}");
+    assert_eq!((seen.1, &*seen.2), (6, "Done."));
+}
+
+/// OpenCode sends the whole file with its question.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_change_in_a_long_file_can_be_shown_and_allowed() {
+    let place = Place::new(Protocol::Acp);
+    let file = place.desk.work().join("long.txt");
+    let text: String = (0..20_000).map(|n| format!("line {n}\n")).collect();
+    fs::write(&file, &text).unwrap();
+    let agent = place.open(None);
+    let edit = json!({ "filePath": file, "oldString": "line 777\n", "newString": "changed\n" });
+    let steps = json!([{ "use": ["read", { "filePath": file }] }, { "use": ["edit", edit] }]);
+    let turn = agent.prompt(&model::steps(&steps)).unwrap();
+    let question = place.desk.wait_for(&turn, |seen| {
+        assert!(seen.end.is_none(), "{:?}", seen.end);
+        seen.asked.first().cloned()
+    });
+    let files = question.details.files.unwrap();
+    let diff = files[0].diff.as_deref().unwrap();
+    assert!(diff.contains("-line 777\n+changed\n"), "{diff}");
+    assert!(diff.lines().count() < 12, "{diff}");
+    agent
+        .answer(&question.approval_id, Decision::AllowOnce)
+        .unwrap();
+    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+    let now = fs::read_to_string(&file).unwrap();
+    assert_eq!(now, text.replace("line 777\n", "changed\n"));
 }
 
 /// Stop ends the command as well, and the session goes on where it was.

@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 pub const NAME: &str = "scripted-model";
 
 /// Starts a prompt that holds steps: `{"run": command}`, `{"write": [file, text]}`,
-/// `{"fetch": address}`, `{"say": text}`, `"count"` or `"limit"`.
+/// `{"fetch": address}`, `{"use": [tool, input]}`, `{"say": text}`, `"count"` or
+/// `"limit"`.
 const STEPS: &str = "Take these steps: ";
 
 pub fn steps(steps: &Value) -> String {
@@ -171,6 +172,9 @@ fn tool(body: &Value, step: &Value) -> (String, Value) {
         if has("write") {
             return ("write".into(), json!({ "filePath": file, "content": text }));
         }
+    }
+    if let Some(name) = step["use"][0].as_str() {
+        return (name.into(), step["use"][1].clone());
     }
     if let Some(address) = step["fetch"].as_str()
         && has("webfetch")

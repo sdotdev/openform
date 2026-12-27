@@ -16,7 +16,7 @@ use serde_json::{Value as Json, json};
 
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{NewTool, Question, Said, Turn, error};
-use crate::{Adapter, Open, Output};
+use crate::{Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
 
@@ -44,6 +44,8 @@ pub struct Codex {
     stop_when_known: bool,
     /// What each open edit would change. The question itself does not say.
     edits: BTreeMap<String, Vec<FileChange>>,
+    /// The command of each open tool.
+    commands: BTreeMap<String, String>,
 }
 
 /// Messages that openform has no use for yet.
@@ -126,6 +128,10 @@ fn problem(error: &Json) -> Problem {
     }
 }
 
+fn name(value: &Json) -> Option<String> {
+    value.as_str().filter(|n| !n.is_empty()).map(limits::name)
+}
+
 fn protocol(message: String) -> Problem {
     Problem {
         kind: ProblemKind::Protocol,
@@ -145,6 +151,7 @@ impl Codex {
             past: BTreeSet::new(),
             stop_when_known: false,
             edits: BTreeMap::new(),
+            commands: BTreeMap::new(),
         }
     }
 
@@ -217,6 +224,7 @@ impl Codex {
         self.past.extend(self.current.take());
         self.stop_when_known = false;
         self.edits.clear();
+        self.commands.clear();
     }
 
     fn unusable(&mut self, kind: ProblemKind, message: impl Into<String>) {
@@ -331,7 +339,7 @@ impl Codex {
             return;
         }
         let delta = text(params, "delta");
-        let item = text(params, "itemId");
+        let item = &*limits::name(text(params, "itemId"));
         match method {
             "account/updated" => self.request("account/read", json!({}), Pending::Account),
             "turn/started" => {
@@ -409,28 +417,44 @@ impl Codex {
             "webSearch" => (ToolKind::Search, text(item, "query").to_owned(), false),
             other => return self.turn.unknown(&format!("item {other}"), item.clone()),
         };
-        let Some(call) = item["id"].as_str().filter(|id| !id.is_empty()) else {
+        let Some(call) = &name(&item["id"]) else {
             let message = "Codex used a tool without giving it a name.";
             return self.turn.problem(ProblemKind::Protocol, message, false);
         };
-        let name = if ended {
+        let message = if ended {
             "item/completed"
         } else {
             "item/started"
         };
-        if self.turn.is_late(name, call, !ended) {
+        if self.turn.is_late(message, call, !ended) {
             return;
         }
         if !self.turn.has_open(call) {
+            // An old name can be used again.
+            self.edits.remove(call);
+            self.commands.remove(call);
             self.turn.tool_started(NewTool {
-                call: call.into(),
+                call: call.clone(),
                 kind: tool,
                 label,
                 must_ask,
             });
         }
-        if tool == ToolKind::Edit {
-            self.edits.insert(call.into(), files());
+        let changed = match tool {
+            ToolKind::Edit => {
+                let now = files();
+                let before = self.edits.insert(call.clone(), now.clone());
+                before.is_some_and(|before| before != now)
+            }
+            ToolKind::Command => {
+                let now = text(item, "command").to_owned();
+                let before = self.commands.insert(call.clone(), now.clone());
+                before.is_some_and(|before| before != now)
+            }
+            _ => false,
+        };
+        if changed && self.turn.changed(call) {
+            return;
         }
         if !ended {
             return self.turn.tool_works(call);
@@ -450,6 +474,7 @@ impl Codex {
             .filter(|code| *code != 0)
             .map(|c| format!("Exit code {c}"));
         self.edits.remove(call);
+        self.commands.remove(call);
         self.turn.tool_ended(call, said, changed, summary);
     }
 
@@ -473,36 +498,43 @@ impl Codex {
             }
             return;
         }
-        let read = params["itemId"].as_str().filter(|call| !call.is_empty());
-        let Some((call, (title, details))) = read.and_then(|call| {
-            let read = if edit {
-                self.edit(call, params)
-            } else {
-                command(params)
-            };
-            Some((call, read?))
-        }) else {
-            // Nobody can safely answer a question that cannot be read.
-            self.turn.push(Output::Send(no));
-            let message = "Codex asked something that openform cannot read. openform refused it.";
-            return self.turn.problem(ProblemKind::Protocol, message, false);
+        let Some(call) = &name(&params["itemId"]) else {
+            return self.turn.refuse(None, no, "openform cannot read");
         };
         if self.turn.is_late(method, call, false) {
             return self.turn.push(Output::Send(no));
         }
+        let read = if edit {
+            self.edit(call, params)
+        } else {
+            command(params)
+        };
+        let Some((title, details)) = read else {
+            let why = "does not say what it wants to do";
+            return self.turn.refuse(Some(call), no, why);
+        };
+        if let Some(command) = &details.command {
+            let known = self.commands.entry(call.clone());
+            if known.or_insert_with(|| command.clone()) != command {
+                let why = "is not what it had said it would run";
+                return self.turn.refuse(Some(call), no, why);
+            }
+        }
         if !self.turn.has_open(call) {
-            let (kind, label) = if edit {
-                (ToolKind::Edit, title.clone())
+            let kind = if edit {
+                ToolKind::Edit
             } else {
-                (ToolKind::Command, title.clone())
+                ToolKind::Command
             };
             self.turn.tool_started(NewTool {
-                call: call.into(),
+                call: call.clone(),
                 kind,
-                label,
+                label: title.clone(),
                 must_ask: true,
             });
         }
+        // Both come while the command runs, or after its first try.
+        let extra = details.hosts.is_some() || is_retry(params);
         // Codex lists the answers that it takes, in a field that its schema leaves
         // out. Without the list only the narrowest are offered. "decline" is never
         // listed, but it is documented and works.
@@ -525,9 +557,10 @@ impl Codex {
         }
         answers.push((Decision::Refuse, no));
         self.turn.asked(Question {
-            call: call.into(),
+            call: call.clone(),
             title,
             details,
+            extra,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
@@ -539,7 +572,7 @@ impl Codex {
         let root = owned(&params["grantRoot"]);
         let title = match (&root, files.as_deref().unwrap_or_default()) {
             (Some(root), _) => format!("Write anywhere in {root}"),
-            (None, []) => "Change files, without saying which".into(),
+            (None, []) => return None,
             (None, [one]) => format!("Edit {}", one.path),
             (None, many) => format!("Edit {} files", many.len()),
         };
@@ -556,6 +589,11 @@ impl Codex {
     }
 }
 
+/// Where Codex's sandbox does not work, it asks for the same command again.
+fn is_retry(params: &Json) -> bool {
+    text(params, "approvalId").starts_with("sandbox-retry")
+}
+
 fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
     let command = match &params["command"] {
         Json::Null => None,
@@ -569,9 +607,8 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
     });
     let permissions = &params["additionalPermissions"];
     let mut extra = vec![];
-    // Where Codex's sandbox does not work, it asks for the same command again.
     // Nothing else in the question would show that this yes means much more.
-    if text(params, "approvalId").starts_with("sandbox-retry") {
+    if is_retry(params) {
         extra.push(
             "Run it outside Codex's sandbox, where it can change any of your files and use the network"
                 .into(),
@@ -583,7 +620,7 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
     let title = match (&hosts, &command) {
         (Some(hosts), _) => format!("Connect to {}", hosts.join(", ")),
         (None, Some(command)) => command.clone(),
-        (None, None) => "Run something, without saying what".into(),
+        (None, None) => return None,
     };
     let details = ApprovalDetails {
         command,
