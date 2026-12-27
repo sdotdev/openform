@@ -11,9 +11,14 @@ export interface Has {
   agents: boolean;
   /** It can supply firmware. */
   run: boolean;
+  /** It can start an agent. */
+  session: boolean;
 }
 
-const panelsFor = (has: Has) => PANELS.filter((p) => (has.agents || p.id !== "agents") && (has.run || p.id !== "run"));
+const panelsFor = (has: Has) =>
+  PANELS.filter(
+    (p) => (has.agents || p.id !== "agents") && (has.run || p.id !== "run") && (has.session || p.id !== "session"),
+  );
 
 export function arrange(api: DockviewApi, has: Has) {
   api.clear();
@@ -29,6 +34,7 @@ export function arrange(api: DockviewApi, has: Has) {
   if (has.agents) add("agents", { referencePanel: "tasks", direction: "within" });
   add("view3d", { referencePanel: "tasks", direction: "within" });
   if (has.run) add("run", { referencePanel: "requirements", direction: "within" });
+  if (has.session) add("session", { referencePanel: "requirements", direction: "within" });
   api.getPanel("requirements")?.api.setActive();
   api.getPanel("tasks")?.api.setActive();
 }
@@ -52,7 +58,8 @@ export function restore(api: DockviewApi, has: Has) {
 export const remember = (api: DockviewApi) => api.onDidLayoutChange(() => writeLayout(api.toJSON()));
 
 export function reset(api: DockviewApi) {
-  const has = { agents: api.getPanel("agents") !== undefined, run: api.getPanel("run") !== undefined };
+  const there = (id: string) => api.getPanel(id) !== undefined;
+  const has = { agents: there("agents"), run: there("run"), session: there("session") };
   forgetLayout();
   arrange(api, has);
 }

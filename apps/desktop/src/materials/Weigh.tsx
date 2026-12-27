@@ -21,7 +21,7 @@ export function Weigh({
   const [step, setStep] = useState("1");
   const [pieces, setPieces] = useState("1");
   const [copy, setCopy] = useState(false);
-  const [moisture, setMoisture] = useState("12");
+  const [moisture, setMoisture] = useState("");
   const [problem, setProblem] = useState<string>();
   const part = parts.find((p) => p.id === partId) ?? parts[0];
   if (!part) return null;
@@ -48,7 +48,7 @@ export function Weigh({
             mass,
             now.mass.geometry.volume,
             // Wood weighs more when damp, so its figure says how damp it was.
-            old.family === "wood" ? Number(moisture) / 100 : undefined,
+            old.family === "wood" && moisture.trim() ? Number(moisture) / 100 : undefined,
           );
           records.push({ record: "material", value: made });
           materialId = id;
@@ -111,7 +111,13 @@ export function Weigh({
       {solid && copy && from?.family === "wood" && (
         <div className="grid w-48 gap-1.5">
           <Label htmlFor="moisture">Moisture in the wood, %</Label>
-          <Input id="moisture" inputMode="decimal" value={moisture} onChange={(e) => setMoisture(e.target.value)} />
+          <Input
+            id="moisture"
+            inputMode="decimal"
+            required
+            value={moisture}
+            onChange={(e) => setMoisture(e.target.value)}
+          />
         </div>
       )}
       {problem && (

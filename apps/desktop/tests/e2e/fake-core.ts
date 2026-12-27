@@ -137,6 +137,24 @@ export async function fakeCore(page: Page, core: Core = {}) {
               },
             });
           }
+          case "start_session":
+          case "resume_session":
+          case "prompt":
+          case "answer":
+          case "stop": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that wants agents.
+            const agent = (window as any).openformAgent;
+            if (!agent) break;
+            if (agent.refuse === request.command)
+              return failed({
+                code: "internal",
+                message: "The agent program did not answer.",
+                next_step: "Try again.",
+              });
+            if (request.command === "start_session") return done({ answer: "session", value: "ses-1" });
+            if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
+            return done({ answer: "done" });
+          }
           case "close_project":
             return done({ answer: "done" });
           case "read_events":

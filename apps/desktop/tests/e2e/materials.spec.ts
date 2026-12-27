@@ -108,8 +108,13 @@ test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await made.getByLabel("Base").selectOption({ label: wood ?? "" });
   await page.getByLabel("Part", { exact: true }).selectOption({ label: "Base" });
   await page.getByRole("checkbox", { name: /Also keep a copy/ }).check();
-  await expect(page.getByLabel("Moisture in the wood, %")).toHaveValue("12");
+  // A figure that nobody gave must not become a measurement, so it starts empty and is needed.
+  await expect(page.getByLabel("Moisture in the wood, %")).toHaveValue("");
   await page.getByLabel("Grams shown").fill("25");
+  const before = (await sent(page, "change_project")).length;
+  await page.getByRole("button", { name: "Save the weight" }).click();
+  expect(await sent(page, "change_project")).toHaveLength(before);
+  await page.getByLabel("Moisture in the wood, %").fill("9");
   await page.getByRole("button", { name: "Save the weight" }).click();
   await expect(page.getByRole("list", { name: "Materials in this project" })).toContainText("(weighed)");
 });
