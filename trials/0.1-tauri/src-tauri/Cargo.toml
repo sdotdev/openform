@@ -20,8 +20,13 @@ tauri-plugin-wdio-webdriver = { version = "2", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-quartz-core = "0.3"
 
 [features]
+# Finds out why macOS halves the frame rate. Uses undocumented calls. Never for release.
+probe = []
 # Adds a WebDriver server to the app. Test builds only.
 e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]

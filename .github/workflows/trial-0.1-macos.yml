@@ -1,0 +1,68 @@
+name: Trial 0.1 (macOS frame rate)
+
+# Finds what halves WebKit's frame rate on macOS and tests ways to stop it.
+on:
+  push:
+    branches: [claude/project-thread-dsfcej]
+    paths:
+      - "trials/0.1-tauri/**"
+      - ".github/workflows/trial-0.1-macos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-0.1-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: trials/0.1-tauri
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  frame-rate:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: trials/0.1-tauri/package-lock.json
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustc -V && sw_vers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: trials/0.1-tauri
+          shared-key: mac-probe
+      - run: npm ci
+      - run: npx tauri build --no-bundle --features probe && mkdir -p results
+      - name: What drops the rate, and what brings it back
+        run: |
+          target/release/openform-trial --bench --only probe --label probe --out results/probe.json > /dev/null || true
+          node scripts/show-mac.mjs results/probe.json
+      - name: The same page in Safari
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node scripts/safari.mjs results/safari.json; osascript -e 'quit app "Safari"' || true
+      - name: Hold full speed for five minutes, then rest with and without the fix
+        if: ${{ !cancelled() }}
+        run: |
+          how=$(node -p 'const w = JSON.parse(require("fs").readFileSync("results/probe.json")).probe.page.tries.filter((t) => t.recovered).map((t) => t.how); ["layer", "shadow", "title", "alpha"].find((h) => w.includes(h)) ?? "layer"')
+          echo "using: $how"
+          OPENFORM_BENCH_KEEP=$how:20000 target/release/openform-trial --bench --only hold,idle --label "fixed by $how" --out results/hold.json > /dev/null || true
+          target/release/openform-trial --bench --only idle --label "no fix" --out results/idle.json > /dev/null || true
+          node scripts/show-mac.mjs results/hold.json results/idle.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-frame-rate
+          path: trials/0.1-tauri/results/
+          retention-days: 30

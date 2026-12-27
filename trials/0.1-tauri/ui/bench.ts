@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import type { BenchConfig, Host, Transport } from "./host";
 import type { ArmView } from "./scene";
 import { frameStats, judge, Ledger, mean, percentile, round } from "./stats";
@@ -190,7 +191,10 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     visibility: document.visibilityState,
   };
 
-  if (scenario === "idle") await restAndMeasure(host, quick);
+  if (scenario === "idle") {
+    if (config.keep) await invoke("keep_drawing", { on: true, ...config.keep });
+    await restAndMeasure(host, quick);
+  }
 
   if (scenario === "active") {
     const live = host.stream;

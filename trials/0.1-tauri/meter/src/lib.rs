@@ -273,10 +273,11 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
             continue;
         }
         // Working off a queue that built up can take minutes on a slow machine.
-        let limit = Duration::from_secs(if scenario.starts_with("events") {
-            420
-        } else {
-            240
+        let limit = Duration::from_secs(match scenario.as_str() {
+            "probe" => 1500,
+            "hold" => 420,
+            s if s.starts_with("events") => 420,
+            _ => 240,
         });
         let l = launch(opts, scenario, limit)?;
         ok &= l.error.is_none();

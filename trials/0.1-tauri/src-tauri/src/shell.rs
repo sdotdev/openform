@@ -6,12 +6,13 @@ use openform_trial_core::{run_stream, Clock, JointEvent, StreamReport, StreamSpe
 use openform_trial_meter as meter;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 struct Shell {
     clock: Clock,
     cancel: Mutex<Arc<AtomicBool>>,
     bench_dir: Option<PathBuf>,
+    keeper: Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 /// Asks macOS not to slow the app down while a stream runs. Without it the
@@ -64,6 +65,24 @@ struct BenchConfig {
     quick: bool,
     shell_version: String,
     webview_version: Option<String>,
+    keep: Option<Keep>,
+}
+
+/// From `OPENFORM_BENCH_KEEP`, such as `layer:20000`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Keep {
+    how: String,
+    every_ms: u64,
+}
+
+fn keep_from_env() -> Option<Keep> {
+    let text = std::env::var("OPENFORM_BENCH_KEEP").ok()?;
+    let (how, every) = text.split_once(':')?;
+    Some(Keep {
+        how: how.into(),
+        every_ms: every.parse().ok()?,
+    })
 }
 
 #[tauri::command]
@@ -115,6 +134,7 @@ fn bench_config(state: State<'_, Shell>) -> Option<BenchConfig> {
         quick: std::env::var_os(meter::ENV_QUICK).is_some(),
         shell_version: format!("Tauri {}", tauri::VERSION),
         webview_version: tauri::webview_version().ok(),
+        keep: keep_from_env(),
     })
 }
 
@@ -155,6 +175,77 @@ fn bench_finish(
     Ok(())
 }
 
+/// Keeps WebKit at full speed on macOS while something on screen is moving. See `mac.rs`.
+/// Needed only while drawing, so an idle app costs nothing.
+#[tauri::command]
+fn keep_drawing(window: WebviewWindow, state: State<'_, Shell>, on: bool, how: String, every_ms: u64) {
+    let mut keeper = state.keeper.lock().unwrap();
+    // Dropping the sender ends the thread that was running.
+    *keeper = None;
+    if !on || !cfg!(target_os = "macos") {
+        return;
+    }
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    *keeper = Some(stop);
+    std::thread::spawn(move || {
+        let mut odd = false;
+        loop {
+            odd = !odd;
+            if mac_try(window.clone(), how.clone(), odd).is_err() {
+                return;
+            }
+            let wait = std::time::Duration::from_millis(every_ms);
+            if stopped.recv_timeout(wait) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                return;
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn mac_try(window: WebviewWindow, how: String, odd: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    window
+        .with_webview(move |view| {
+            // SAFETY: Tauri hands over a live window on the main thread.
+            let Some(window) = (unsafe { crate::mac::window(view.ns_window()) }) else {
+                return;
+            };
+            match how.as_str() {
+                #[cfg(feature = "probe")]
+                "mouse move" => crate::mac::probe::mouse(window, false),
+                #[cfg(feature = "probe")]
+                "mouse click" => crate::mac::probe::mouse(window, true),
+                #[cfg(feature = "probe")]
+                "private setting" => crate::mac::probe::ignore_covering(view.inner()),
+                "activity" => std::mem::forget(Awake::hold()),
+                other => crate::mac::nudge(window, other, odd),
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, how, odd);
+    Ok(())
+}
+
+/// What macOS says about power, heat and the window. Null elsewhere.
+#[tauri::command]
+async fn mac_state(window: WebviewWindow) -> Result<serde_json::Value, String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |view| {
+            #[cfg(target_os = "macos")]
+            // SAFETY: Tauri hands over a live window on the main thread.
+            if let Some(window) = unsafe { crate::mac::window(view.ns_window()) } {
+                let _ = send.send(crate::mac::state(window));
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (view, send);
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(receive.recv().unwrap_or_default())
+}
+
 /// Notes a moment during start, when being measured.
 pub fn note(name: &str) {
     if let Some(dir) = std::env::var_os(meter::ENV_DIR) {
@@ -176,6 +267,7 @@ pub fn run() {
             clock: Clock::start(),
             cancel: Mutex::default(),
             bench_dir,
+            keeper: Mutex::default(),
         })
         .invoke_handler(tauri::generate_handler![
             now_ns,
@@ -184,10 +276,17 @@ pub fn run() {
             bench_config,
             bench_mark,
             bench_save,
-            bench_finish
+            bench_finish,
+            keep_drawing,
+            mac_try,
+            mac_state
         ])
         .setup(move |app| {
             note("window-created");
+            #[cfg(all(target_os = "macos", feature = "probe"))]
+            if !crate::mac::probe::listen() {
+                eprintln!("could not listen for window server notices");
+            }
             if benching {
                 // Web views stop drawing when their window is covered.
                 if let Some(w) = app.get_webview_window("main") {
