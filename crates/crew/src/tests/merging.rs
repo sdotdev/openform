@@ -1,5 +1,6 @@
 use std::fs;
 
+use openform_contracts::artifact::{ArtifactKind, Content, NewFile, NewResult, Tool};
 use openform_contracts::id::AgentId;
 use openform_contracts::kinds::{Body, ChangedBy, TaskState};
 use openform_contracts::project::{Checker, PassCondition};
@@ -64,6 +65,65 @@ fn work_on_different_things_is_joined() {
             .count(|_, b| matches!(b, Body::MergeFinished(_))),
         2
     );
+}
+
+/// The agent's work is tried on copies that hold no contents of results. They sign
+/// a figure as the project would.
+#[test]
+fn figures_that_openform_measured_stay_its_own_in_an_agents_work() {
+    let volume = |number: f64| {
+        serde_json::json!({
+            "state": "known", "number": number, "unit": "mm3",
+            "evidence": {
+                "supplied_by": "openform", "obtained": "calculated",
+                "source": "The shape of the part", "date": "2026-12-27",
+            },
+        })
+    };
+    for (claimed, expected) in [(7.5, "openform"), (7.6, "agent")] {
+        let mut bench = Bench::new();
+        let arm: serde_json::Value = serde_json::from_str(&bench.read("parts/arm.json")).unwrap();
+        let mut geometry = arm["mass"]["geometry"].clone();
+        geometry["volume"] = volume(7.5);
+        let shape = NewResult {
+            id: "made".parse().unwrap(),
+            name: "made".into(),
+            kind: ArtifactKind::Shape,
+            about: Some(RecordRef::Part("arm".parse().unwrap())),
+            tool: Some(Tool {
+                name: "openform CAD".into(),
+                version: "1".into(),
+            }),
+            sources: vec![],
+            files: vec![NewFile {
+                path: "cad/shape.json".parse().unwrap(),
+                content: Content::Text(serde_json::json!({ "geometry": geometry }).to_string()),
+            }],
+        };
+        bench
+            .project
+            .save_result(shape, &ChangedBy::User, at(1))
+            .unwrap();
+        let run = bench.start();
+        let one = bench.begin(&run, "a");
+        let file = one.folder.join("parts/arm.json");
+        let mut arm: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        arm["mass"]["geometry"]["volume"] = volume(claimed);
+        fs::write(&file, arm.to_string()).unwrap();
+        bench.finish(&one);
+        let arm: serde_json::Value = serde_json::from_str(&bench.read("parts/arm.json")).unwrap();
+        let found = &arm["mass"]["geometry"]["volume"];
+        assert_eq!(found["number"], claimed);
+        assert_eq!(found["evidence"]["supplied_by"], expected);
+        // What the history says of the merge is what is in the project.
+        let target = RecordRef::Part("arm".parse().unwrap());
+        let now = bench.project.read(&[target]).unwrap().records.remove(0);
+        let merged = bench.history.count(|_, b| {
+            matches!(b, Body::MergeFinished(m)
+                if m.changes.iter().any(|c| c.revision.as_ref() == Some(&now.revision)))
+        });
+        assert_eq!(merged, 1, "{claimed}");
+    }
 }
 
 #[test]

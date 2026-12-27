@@ -56,6 +56,10 @@ const MB: u64 = 1024 * 1024;
 /// A file that was changed this recently can change again with the same date.
 const SETTLED: Duration = Duration::from_secs(3);
 
+/// See [`ProjectStore::figures`].
+#[derive(Debug, Clone, Default)]
+pub struct Figures(BTreeMap<PartId, Vec<Geometry>>);
+
 /// The fingerprints of files in the folder, and what they looked like then.
 #[derive(Default)]
 pub struct Known(HashMap<ProjectPath, (Looks, String)>);
@@ -118,6 +122,13 @@ impl Copies {
         let version = artifact.versions.len() as u32;
         let since = self.waiting.entry(artifact.id.clone()).or_insert(version);
         *since = version.min(*since);
+    }
+
+    /// Forgets the results that are gone. One that comes back, as when the user goes
+    /// to another branch and back again, is new.
+    fn keep_only(&mut self, project: &Project) {
+        let there: BTreeSet<_> = project.artifacts.iter().map(|a| &a.id).collect();
+        self.placed.retain(|id, _| there.contains(id));
     }
 
     /// Whether the current version of a result waits. A note can also be left over
@@ -462,25 +473,63 @@ impl ProjectStore {
         })
     }
 
-    /// What openform's own tools worked out from the shape of a part, as the current
-    /// results say. An agent cannot save one in their name. One that cannot be read
+    /// The figures of every part that openform's own tools worked out from its shape,
+    /// for a copy of this project that has the records alone.
+    pub fn figures(&mut self) -> Result<Figures, ProjectError> {
+        self.catch_up(false)?;
+        Ok(self.measured(None))
+    }
+
+    /// Signs figures as the project that these come from would. A copy without the
+    /// contents of results cannot tell by itself which ones are openform's.
+    pub fn sign_like(&mut self, figures: Figures) {
+        self.signs_like = Some(figures);
+    }
+
+    /// Whether openform's own tools worked these figures out from the shape of a part.
+    pub(super) fn is_measured(&mut self, part_id: &PartId, geometry: &Geometry) -> bool {
+        let is_there = |f: &Figures| f.0.get(part_id).is_some_and(|all| all.contains(geometry));
+        match &self.signs_like {
+            Some(figures) => is_there(figures),
+            None => is_there(&self.measured(Some(part_id))),
+        }
+    }
+
+    /// The figures of one part or of all, as the current results say that are not out
+    /// of date. An agent cannot save one in openform's name. One that cannot be read
     /// proves nothing.
-    pub(super) fn measured(&self, part_id: &PartId) -> Vec<Geometry> {
+    fn measured(&mut self, only: Option<&PartId>) -> Figures {
         #[derive(Deserialize)]
         struct Measured {
             geometry: Geometry,
         }
-        let about = Some(RecordRef::Part(part_id.clone()));
-        let all = self.project.artifacts.iter();
-        all.filter(|a| a.kind == ArtifactKind::Shape && a.about == about)
-            .filter_map(Artifact::current)
-            .filter(|v| v.tool.as_ref().is_some_and(rules::is_ours))
-            .flat_map(|v| &v.files)
-            .filter(|f| f.path.as_str().rsplit('/').next() == Some(MEASURED) && f.bytes <= MB)
-            .filter_map(|f| self.read_kept(f).ok())
-            .filter_map(|bytes| folder::parse::<Measured>(&bytes).ok())
-            .map(|read| read.geometry)
-            .collect()
+        fn shape_of(artifact: &Artifact) -> Option<(&PartId, &ArtifactVersion)> {
+            let Some(RecordRef::Part(part_id)) = &artifact.about else {
+                return None;
+            };
+            let version = artifact.current()?;
+            let ours = version.tool.as_ref().is_some_and(rules::is_ours);
+            (artifact.kind == ArtifactKind::Shape && ours).then_some((part_id, version))
+        }
+        let wanted = |a: &Artifact| {
+            shape_of(a).is_some_and(|(part_id, _)| only.is_none_or(|only| only == part_id))
+        };
+        let mut all = Figures::default();
+        if !self.project.artifacts.iter().any(wanted) {
+            return all;
+        }
+        let late: BTreeSet<ArtifactId> = self.late().into_iter().map(|l| l.artifact_id).collect();
+        let shapes = self.project.artifacts.iter();
+        let shapes = shapes.filter(|a| wanted(a) && !late.contains(&a.id));
+        for (part_id, version) in shapes.filter_map(shape_of) {
+            let is_it = |f: &&StoredFile| f.path.as_str().rsplit('/').next() == Some(MEASURED);
+            let files = version.files.iter().filter(is_it).filter(|f| f.bytes <= MB);
+            let read = files.filter_map(|f| self.read_kept(f).ok());
+            let read = read.filter_map(|bytes| folder::parse::<Measured>(&bytes).ok());
+            let figures = all.0.entry(part_id.clone()).or_default();
+            figures.extend(read.map(|read| read.geometry));
+        }
+        all
     }
 
     /// Fails with a sentence for the user.
@@ -708,7 +757,7 @@ impl ProjectStore {
             let is_new = last.map(|last| *last != now).or(changed.map(|_| true));
             let mut files = current.files.iter();
             if files.any(|f| self.is_behind(artifact, f, is_new))
-                || (is_new != Some(false) && self.leaves_a_file(artifact, &makers))
+                || (is_new == Some(true) && self.leaves_a_file(artifact, &makers))
             {
                 all.wait_for(artifact);
             } else {
@@ -716,10 +765,7 @@ impl ProjectStore {
                 all.placed.insert(artifact.id.clone(), now);
             }
         }
-        if changed.is_none() {
-            let there: BTreeSet<_> = self.project.artifacts.iter().map(|a| &a.id).collect();
-            all.placed.retain(|id, _| there.contains(id));
-        }
+        all.keep_only(&self.project);
         self.put_copies(&old, &all)
     }
 
@@ -743,18 +789,32 @@ impl ProjectStore {
             .filter(|o| o.path.folded() == file.path.folded())
             .map(|o| &*o.sha256)
             .collect();
-        !older.is_empty() && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
+        if older.is_empty() && is_new.is_some() {
+            return false;
+        }
+        let Ok(Some(there)) = look(&self.root, path) else {
+            return false;
+        };
+        // Or it is what another result had here.
+        let is_kept = || matches!(look(&self.root, &kept(&there)), Ok(Some(t)) if t == there);
+        older.contains(&*there) || (is_new.is_none() && !is_current(&there) && is_kept())
     }
 
     /// Whether a file of an older version is still there, at a place that no current
     /// version uses.
     fn leaves_a_file<T>(&self, artifact: &Artifact, makers: &BTreeMap<String, T>) -> bool {
-        artifact.versions.iter().flat_map(|v| &v.files).any(|file| {
+        let mut older: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for file in artifact.versions.iter().flat_map(|v| &v.files) {
             let path = file.path.as_str();
-            // By size first, so that few are read.
-            fs::symlink_metadata(locate(&self.root, path)).is_ok_and(|m| m.len() == file.bytes)
+            // By size first, so that few are read, and each only once.
+            if fs::symlink_metadata(locate(&self.root, path)).is_ok_and(|m| m.len() == file.bytes)
                 && !makers.contains_key(&file.path.folded())
-                && matches!(look(&self.root, path), Ok(Some(t)) if t == file.sha256)
+            {
+                older.entry(path).or_default().insert(&file.sha256);
+            }
+        }
+        older.iter().any(|(path, ours)| {
+            matches!(look(&self.root, path), Ok(Some(there)) if ours.contains(&*there))
         })
     }
 
@@ -779,9 +839,9 @@ impl ProjectStore {
                 there.insert(&file.sha256);
             }
         }
+        after.keep_only(&project);
         for (id, since) in &noted.waiting {
             let Ok(artifact) = find(&project, id) else {
-                after.placed.remove(id);
                 continue;
             };
             if !noted.waits(artifact) {
@@ -1079,6 +1139,10 @@ impl ProjectStore {
     /// Every result whose sources have changed, and which change did it.
     pub fn out_of_date(&mut self) -> Result<Vec<OutOfDate>, ProjectError> {
         self.catch_up(false)?;
+        Ok(self.late())
+    }
+
+    fn late(&mut self) -> Vec<OutOfDate> {
         let project = self.project.clone();
         let mut now: HashMap<&SourceRef, Result<Option<Revision>, String>> = HashMap::new();
         for artifact in &project.artifacts {
@@ -1171,15 +1235,14 @@ impl ProjectStore {
             }
         }
         let all = project.artifacts.iter().zip(causes);
-        Ok(all
-            .filter_map(|(artifact, because)| {
-                let because = because.filter(|b| !b.is_empty())?;
-                Some(OutOfDate {
-                    artifact_id: artifact.id.clone(),
-                    because,
-                })
+        all.filter_map(|(artifact, because)| {
+            let because = because.filter(|b| !b.is_empty())?;
+            Some(OutOfDate {
+                artifact_id: artifact.id.clone(),
+                because,
             })
-            .collect())
+        })
+        .collect()
     }
 
     /// What differs between two versions of a result.

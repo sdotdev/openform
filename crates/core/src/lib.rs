@@ -17,7 +17,7 @@ mod upgrade;
 
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::ProjectStore;
+pub use store::{Figures, ProjectStore};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

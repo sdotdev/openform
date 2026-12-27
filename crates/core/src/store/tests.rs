@@ -1912,6 +1912,7 @@ fn start(job: Job) -> TempDir {
             });
             let dir = start(Job::Save);
             crash(Job::Save, *step, dir.path());
+            assert!(dir.path().join(".openform/journal/plan.json").exists());
             dir
         }
     }

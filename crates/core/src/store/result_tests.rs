@@ -10,10 +10,11 @@ use openform_contracts::artifact::{
 use openform_contracts::command::SavedResult;
 use openform_contracts::id::{AgentId, ArtifactId, MaterialId, PartId};
 use openform_contracts::kinds::ChangedBy;
-use openform_contracts::material::Property;
+use openform_contracts::material::{Geometry, Location, MassProperties, Property, VolumeInertia};
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Notice, Part};
 use openform_contracts::record::{ProjectRecord, RecordField, RecordRef};
+use openform_contracts::value::{Evidence, Obtained, Quantity, Supplier, Unit};
 
 use super::tests::{fixture, id, open, part, write};
 use super::*;
@@ -1288,6 +1289,66 @@ fn a_new_name_from_outside_leaves_the_users_files_alone() {
     assert_eq!(text(dir.path(), "out/b"), "b");
 }
 
+/// The user goes to another git branch and back. There, another result has the place,
+/// or they delete the file.
+#[test]
+fn a_result_that_goes_and_comes_back_gets_its_copy() {
+    for (closed, away) in [
+        (false, "gone"),
+        (false, "removed"),
+        (false, "taken"),
+        (true, "taken"),
+    ] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let kind = ArtifactKind::Document;
+        let record = dir.path().join("artifacts/parts.json");
+        make(&mut store, "parts", kind, &[], &[("out/a", "a")]).unwrap();
+        let parts = fs::read(&record).unwrap();
+        if away == "removed" {
+            // In openform, and then git brings it back.
+            let target = RecordRef::Artifact(id("parts"));
+            let based_on = store.records[&target].revision.clone();
+            let edit = Edit::Remove { target, based_on };
+            store.change(&[edit], &USER).unwrap();
+        } else {
+            fs::remove_file(&record).unwrap();
+            old(&mut store);
+        }
+        if away == "taken" {
+            make(&mut store, "other", kind, &[], &[("out/a", "other")]).unwrap();
+            fs::remove_file(dir.path().join("artifacts/other.json")).unwrap();
+        } else {
+            fs::remove_file(dir.path().join("out/a")).unwrap();
+        }
+        if closed {
+            store = open_again(store, dir.path());
+        }
+        let mut still_open = (!closed).then_some(store);
+        fs::write(&record, &parts).unwrap();
+        let open_now = || ProjectStore::open(dir.path()).unwrap().0;
+        let mut store = still_open.take().unwrap_or_else(open_now);
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert_eq!(text(dir.path(), "out/a"), "a", "{closed} {away}");
+    }
+}
+
+/// git holds a file that a result had once, and the clone has no memory of it.
+#[test]
+fn a_clone_keeps_an_old_file_that_was_put_back() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    let both = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "parts", kind, &[], &both).unwrap();
+    make(&mut store, "parts", kind, &[], &both[..1]).unwrap();
+    drop(store);
+    fs::write(dir.path().join("out/b"), "b").unwrap();
+    fs::remove_dir_all(dir.path().join(".openform")).unwrap();
+    open(dir.path());
+    assert_eq!(text(dir.path(), "out/b"), "b");
+}
+
 /// Two results change places in one change. Nobody edited anything.
 #[test]
 fn two_results_that_change_places_set_nothing_aside() {
@@ -2013,40 +2074,84 @@ fn a_shape_of_an_older_file_says_so() {
     assert!(arm(&mut store).unwrap_err().contains("Remove one"));
 }
 
+/// A volume that openform worked out from a shape.
+fn geometry(number: f64) -> Geometry {
+    let evidence: Evidence = serde_json::from_value(serde_json::json!({
+        "supplied_by": "openform", "obtained": "calculated",
+        "source": "The shape of the part", "date": "2026-12-27",
+    }))
+    .unwrap();
+    let unknown = || "not needed here".to_owned();
+    Geometry {
+        volume: Quantity::Known {
+            number,
+            unit: Unit::CubicMillimetre,
+            range: None,
+            evidence,
+        },
+        centre: Location::Unknown { reason: unknown() },
+        volume_inertia: VolumeInertia::Unknown { reason: unknown() },
+    }
+}
+
+/// Who brought the volume of the arm.
+fn supplier(store: &ProjectStore) -> Supplier {
+    let MassProperties::Calculated { geometry, .. } = part(store.project(), "arm").mass else {
+        panic!("it is calculated");
+    };
+    let Quantity::Known { evidence, .. } = geometry.volume else {
+        panic!("it is known");
+    };
+    assert_eq!(evidence.obtained, Obtained::Calculated);
+    evidence.supplied_by
+}
+
+/// Saves the shape of a part with this volume.
+fn measured(
+    store: &mut ProjectStore,
+    name: &str,
+    about: &str,
+    tool: &str,
+    sources: Vec<SourceAt>,
+    volume: f64,
+) {
+    let text = serde_json::json!({"format": 1, "geometry": geometry(volume)}).to_string();
+    let new = NewResult {
+        id: id(name),
+        name: name.into(),
+        kind: ArtifactKind::Shape,
+        about: Some(RecordRef::Part(id(about))),
+        tool: Some(Tool {
+            name: tool.into(),
+            version: "1".into(),
+        }),
+        sources,
+        files: vec![NewFile {
+            path: path(&format!("cad/{name}/shape.json")),
+            content: Content::Text(text),
+        }],
+    };
+    store
+        .save_result(new, &USER, jiff::Timestamp::now())
+        .unwrap();
+}
+
+/// Gives the arm this volume, as openform's.
+fn claim(store: &mut ProjectStore, volume: f64, by: &ChangedBy) -> Supplier {
+    let mut arm = part(store.project(), "arm");
+    let MassProperties::Calculated { geometry: g, .. } = &mut arm.mass else {
+        panic!("{:?}", arm.mass);
+    };
+    *g = geometry(volume);
+    let edit = write(store, ProjectRecord::Part(arm));
+    store.change(&[edit], by).unwrap();
+    supplier(store)
+}
+
 /// The weight of an opened CAD file comes from openform's own figures, and they say
 /// so. Nobody else's do.
 #[test]
 fn figures_from_the_shape_stay_openforms() {
-    use openform_contracts::material::{Geometry, Location, MassProperties, VolumeInertia};
-    use openform_contracts::value::{Evidence, Obtained, Quantity, Supplier, Unit};
-    let geometry = |number: f64| {
-        let evidence: Evidence = serde_json::from_value(serde_json::json!({
-            "supplied_by": "openform", "obtained": "calculated",
-            "source": "The shape of the part", "date": "2026-12-27",
-        }))
-        .unwrap();
-        let unknown = || "not needed here".to_owned();
-        Geometry {
-            volume: Quantity::Known {
-                number,
-                unit: Unit::CubicMillimetre,
-                range: None,
-                evidence,
-            },
-            centre: Location::Unknown { reason: unknown() },
-            volume_inertia: VolumeInertia::Unknown { reason: unknown() },
-        }
-    };
-    let supplier = |store: &ProjectStore| {
-        let MassProperties::Calculated { geometry, .. } = part(store.project(), "arm").mass else {
-            panic!("it is calculated");
-        };
-        let Quantity::Known { evidence, .. } = geometry.volume else {
-            panic!("it is known");
-        };
-        assert_eq!(evidence.obtained, Obtained::Calculated);
-        evidence.supplied_by
-    };
     let mara = ChangedBy::Agent {
         agent_id: id::<AgentId>("mara"),
     };
@@ -2062,37 +2167,63 @@ fn figures_from_the_shape_stay_openforms() {
     ] {
         let dir = fixture();
         let mut store = open(dir.path());
-        let text = serde_json::json!({"format": 1, "geometry": geometry(7.5)}).to_string();
-        let new = NewResult {
-            id: id("made"),
-            name: "made".into(),
-            kind: ArtifactKind::Shape,
-            about: Some(RecordRef::Part(id(about))),
-            tool: Some(Tool {
-                name: tool.into(),
-                version: "1".into(),
-            }),
-            sources: vec![],
-            files: vec![NewFile {
-                path: path("cad/made/shape.json"),
-                content: Content::Text(text),
-            }],
-        };
-        store
-            .save_result(new, &USER, jiff::Timestamp::now())
-            .unwrap();
-        let mut arm = part(store.project(), "arm");
-        let MassProperties::Calculated { geometry: g, .. } = &mut arm.mass else {
-            panic!("{:?}", arm.mass);
-        };
-        *g = geometry(claimed);
-        let edit = write(&store, ProjectRecord::Part(arm));
-        store.change(&[edit], by).unwrap();
+        measured(&mut store, "made", about, tool, vec![], 7.5);
+        claim(&mut store, claimed, by);
         assert_eq!(
             supplier(&store),
             expected,
             "{tool}, {about}, {claimed}, {by:?}"
         );
+    }
+}
+
+/// The part has another shape by now, so the old figures are no longer openform's.
+#[test]
+fn figures_of_a_shape_that_is_out_of_date_are_not_openforms() {
+    let mara = ChangedBy::Agent {
+        agent_id: id::<AgentId>("mara"),
+    };
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let cad = dir.path().join("arm.step");
+    let make = |store: &mut ProjectStore, name: &str, says: &str, volume: f64| {
+        fs::write(&cad, says).unwrap();
+        let sources = store.look_up_sources(&[file("arm.step")]).unwrap();
+        measured(store, name, "arm", "openform CAD", sources, volume);
+    };
+    make(&mut store, "first", "one", 7.5);
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Openform);
+    // Of two shapes, only the one of today's file counts.
+    make(&mut store, "second", "two", 15.0);
+    assert_eq!(claim(&mut store, 15.0, &mara), Supplier::Openform);
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Agent);
+    // Nor does an old version count that the agent brings back.
+    make(&mut store, "first", "three", 30.0);
+    assert_eq!(claim(&mut store, 30.0, &mara), Supplier::Openform);
+    let now = jiff::Timestamp::now();
+    store.restore_result(&at("first", 1), &mara, now).unwrap();
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Agent);
+}
+
+/// The crew tries work on a copy that has the records alone.
+#[test]
+fn a_copy_without_contents_signs_like_the_project() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    measured(&mut store, "made", "arm", "openform CAD", vec![], 7.5);
+    let copied = tempfile::TempDir::new().unwrap();
+    copy(dir.path(), copied.path());
+    fs::remove_dir_all(copied.path().join("artifacts/files")).unwrap();
+    fs::remove_dir_all(copied.path().join(".openform")).unwrap();
+    let mut trial = open(copied.path());
+    trial.sign_like(store.figures().unwrap());
+    let arm = RecordRef::Part(id("arm"));
+    for (volume, expected) in [(7.5, Supplier::Openform), (7.6, Supplier::User)] {
+        for store in [&mut store, &mut trial] {
+            assert_eq!(claim(store, volume, &USER), expected);
+        }
+        let revision = |store: &ProjectStore| store.records[&arm].revision.clone();
+        assert_eq!(revision(&store), revision(&trial));
     }
 }
 

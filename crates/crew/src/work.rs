@@ -551,6 +551,7 @@ impl Crew {
         // As the files say now, which the user may just have changed.
         self.deliver(project)?;
         self.note(project.read(&[])?.notices);
+        let figures = project.figures()?;
         let conditions = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
@@ -584,6 +585,7 @@ impl Crew {
                 None => &base,
             };
             let mut old = Rehearsal::new(self.stage("base"), vetted, &self.store)?;
+            old.sign_like(figures);
             let mut new = Rehearsal::new(self.stage("work"), &tree, &self.store)?;
             let same = |a: &Rehearsal, b: &Rehearsal| {
                 let (a, b) = (&a.project().manifest, &b.project().manifest);
@@ -717,6 +719,7 @@ impl Crew {
             },
         )?;
         let mut trial = Rehearsal::new(self.stage("project"), &today, &self.store)?;
+        trial.sign_like(project.figures()?);
         let today_records = trial.records()?;
         let merged = {
             let mut old = Rehearsal::new(self.stage("base"), &base, &self.store)?;

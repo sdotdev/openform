@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use openform_contracts::artifact::{Artifact, ArtifactVersion, Tool};
+use openform_contracts::id::PartId;
 use openform_contracts::kinds::ChangedBy;
 use openform_contracts::material::{Geometry, MassProperties};
 use openform_contracts::project::{Part, Project, Task};
@@ -152,15 +153,20 @@ fn looks_like_ours(tool: &Tool) -> bool {
     !tool.name.chars().all(plain) || tool.name.to_lowercase().contains("openform")
 }
 
-/// Lets the figures of a part's shape stay openform's, when they are exactly those
-/// that its own tool worked out from the shape.
-pub fn keep_measured(signed: &mut ProjectRecord, asked: &ProjectRecord, measured: &[Geometry]) {
+/// Lets the figures of a part's shape stay openform's, when `is_measured` says that
+/// its own tool worked out exactly those from the shape.
+pub fn keep_measured(
+    signed: &mut ProjectRecord,
+    asked: &ProjectRecord,
+    is_measured: impl FnOnce(&PartId, &Geometry) -> bool,
+) {
     if let (ProjectRecord::Part(signed), ProjectRecord::Part(asked)) = (signed, asked)
         && let MassProperties::Calculated { geometry, .. } = &mut signed.mass
         && let MassProperties::Calculated {
             geometry: asked, ..
         } = &asked.mass
-        && measured.contains(asked)
+        && geometry != asked
+        && is_measured(&signed.id, asked)
     {
         geometry.clone_from(asked);
     }
