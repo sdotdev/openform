@@ -166,5 +166,5 @@ describe("credits", () => {
 
 test("a source that is not on the list stops the build", () => {
   const [first] = entries as Parameters<typeof build>[0];
-  expect(() => build([first as never], [])).toThrow('steel-structural, density: There is no source "nist-1681".');
+  expect(() => build([first as never], [])).toThrow('steel-structural, density: There is no source "nbsir-3223".');
 });

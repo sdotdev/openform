@@ -5,7 +5,7 @@
     "by": "US Department of Defense",
     "year": 2003,
     "url": "https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/",
-    "licence": "US government work, approved for public release",
+    "licence": "Approved for public release, distribution unlimited",
     "credit": "U.S. Department of Defense, MIL-HDBK-5J, 2003. Only plain figures for density and stiffness are used, converted to openform's units."
   },
   {
@@ -14,7 +14,7 @@
     "by": "NASA",
     "year": 2024,
     "url": "https://ntrs.nasa.gov/citations/20240004217",
-    "licence": "US government work, public use permitted",
+    "licence": "Public use permitted, by NASA's own record",
     "credit": "National Aeronautics and Space Administration, SNP-HDBK-0008. NASA does not endorse openform."
   },
   {
@@ -25,15 +25,6 @@
     "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular447.pdf",
     "licence": "US government work",
     "credit": "National Bureau of Standards, now the National Institute of Standards and Technology, Circular 447."
-  },
-  {
-    "id": "nist-1681",
-    "title": "Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings, NIST Technical Note 1681",
-    "by": "US National Institute of Standards and Technology",
-    "year": 2010,
-    "url": "https://nvlpubs.nist.gov/nistpubs/technicalnotes/nist.tn.1681.pdf",
-    "licence": "US government work",
-    "credit": "National Institute of Standards and Technology, Technical Note 1681."
   },
   {
     "id": "nist-1907",
@@ -85,7 +76,7 @@
     "title": "Wood Handbook: Wood as an Engineering Material, FPL-GTR-190, 2010 edition",
     "by": "US Department of Agriculture, Forest Service, Forest Products Laboratory",
     "year": 2010,
-    "url": "https://research.fs.usda.gov/treesearch/37427",
+    "url": "https://research.fs.usda.gov/treesearch/37440",
     "licence": "US government work",
     "credit": "U.S. Department of Agriculture, Forest Service, Forest Products Laboratory. Densities are worked out from its specific gravities, and ranges from its table of variation."
   },

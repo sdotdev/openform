@@ -1,6 +1,6 @@
 # Materials
 
-What things are made of, and what they weigh. The library has 109 materials: 89 with a density from an approved source, and 20 that say plainly that nothing is known yet.
+What things are made of, and what they weigh. The library has 109 materials: 88 with a density from an approved source, and 21 that say plainly that nothing is known yet.
 
 ## For the screens
 

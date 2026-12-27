@@ -7,11 +7,11 @@
     "properties": {
       "density": [
         {
-          "source": "nist-1681",
+          "source": "nbsir-3223",
           "number": "7850",
           "unit": "kg/m³",
-          "at": "section 5.2.1, page 122",
-          "conditions": "Room temperature."
+          "at": "table 2, page 16",
+          "conditions": "At 20 °C. The source collected it from another work (its reference 22)."
         }
       ],
       "stiffness": [
@@ -25,11 +25,11 @@
       ],
       "poissons_ratio": [
         {
-          "source": "nist-1681",
+          "source": "nist-1907",
           "number": "0.3",
           "unit": "",
-          "at": "section 5.2.1, page 122",
-          "conditions": "Room temperature."
+          "at": "chapter 3, page 52",
+          "conditions": "The figure NIST used in its calculations, not a new measurement."
         }
       ]
     }
@@ -239,7 +239,7 @@
           "number": "0.100",
           "unit": "lb/in³",
           "at": "table 3.2.3.0(b1), page 3-71",
-          "conditions": "Room temperature, sheet and plate. The range covers the thicknesses listed."
+          "conditions": "Room temperature, sheet and plate."
         }
       ],
       "stiffness": [
@@ -649,7 +649,7 @@
           "number": "8.96",
           "unit": "g/cm³",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity."
+          "conditions": "20 °C."
         }
       ],
       "stiffness": [
@@ -658,7 +658,7 @@
           "number": "16,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
         }
       ]
     }
@@ -675,7 +675,7 @@
           "number": "8.9",
           "unit": "g/cm³",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity."
+          "conditions": "20 °C."
         }
       ],
       "stiffness": [
@@ -684,7 +684,7 @@
           "number": "30,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
         }
       ]
     }
@@ -701,7 +701,7 @@
           "number": "7.14",
           "unit": "g/cm³",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity."
+          "conditions": "20 °C."
         }
       ],
       "stiffness": [
@@ -710,7 +710,7 @@
           "number": "12,000",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
         }
       ]
     }
@@ -727,7 +727,7 @@
           "number": "7.30",
           "unit": "g/cm³",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity."
+          "conditions": "20 °C."
         }
       ],
       "stiffness": [
@@ -736,7 +736,7 @@
           "number": "5,900",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
         }
       ]
     }
@@ -753,7 +753,7 @@
           "number": "11.34",
           "unit": "g/cm³",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity."
+          "conditions": "20 °C."
         }
       ],
       "stiffness": [
@@ -762,7 +762,7 @@
           "number": "2,600",
           "unit": "kips/in²",
           "at": "table 67, pages 459–460",
-          "conditions": "20 °C, high purity. It varies with how the metal was worked."
+          "conditions": "The table gives no temperature for stiffness. It varies with how the metal was worked."
         }
       ]
     }
@@ -781,7 +781,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -793,7 +793,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -805,7 +805,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -817,7 +817,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -836,7 +836,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -848,7 +848,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -860,7 +860,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -872,7 +872,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -891,7 +891,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -903,7 +903,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -915,7 +915,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -927,7 +927,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -946,7 +946,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -958,7 +958,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -970,7 +970,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -982,7 +982,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1001,7 +1001,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1013,7 +1013,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1025,7 +1025,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1037,7 +1037,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1056,7 +1056,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1068,7 +1068,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1080,7 +1080,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1092,7 +1092,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1111,7 +1111,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1123,7 +1123,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1135,7 +1135,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1147,7 +1147,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1166,7 +1166,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1178,7 +1178,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1190,7 +1190,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1202,7 +1202,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1221,7 +1221,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1233,7 +1233,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1245,7 +1245,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1257,7 +1257,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1276,7 +1276,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1288,7 +1288,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1300,7 +1300,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1312,7 +1312,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1331,7 +1331,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1343,7 +1343,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1355,7 +1355,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1367,7 +1367,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1386,7 +1386,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1398,7 +1398,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1410,7 +1410,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1422,7 +1422,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1441,7 +1441,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1453,7 +1453,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1465,7 +1465,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1477,7 +1477,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1496,7 +1496,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1508,7 +1508,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1520,7 +1520,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1532,7 +1532,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1551,7 +1551,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1563,7 +1563,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1575,7 +1575,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1587,7 +1587,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1606,7 +1606,7 @@
           "at": "table 5–3a, pages 5–4 to 5–8",
           "moisture": 0.12,
           "spread": 0.2,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range holds about 95 of 100 pieces, from a spread of 10% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Worked out as specific gravity × 1000 kg/m³ × 1.12, because the source gives dry weight over volume at 12% moisture. The range is two standard deviations either side, from a spread of 10% (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1618,7 +1618,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.44,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range holds about 95 of 100 pieces, from a spread of 22% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. From a bending test, so it is about 10% low, by the source's own note. The range is two standard deviations either side, from a spread of 22% (table 5–6)."
         }
       ],
       "bending_strength": [
@@ -1630,7 +1630,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.32,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range holds about 95 of 100 pieces, from a spread of 16% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Modulus of rupture. The range is two standard deviations either side, from a spread of 16% (table 5–6)."
         }
       ],
       "compressive_strength": [
@@ -1642,7 +1642,7 @@
           "direction": "along_grain",
           "moisture": 0.12,
           "spread": 0.36,
-          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range holds about 95 of 100 pieces, from a spread of 18% (table 5–6)."
+          "conditions": "Air dry at 12% moisture, straight grain without knots. Maximum crushing strength. The range is two standard deviations either side, from a spread of 18% (table 5–6)."
         }
       ]
     }
@@ -1661,7 +1661,7 @@
           "at": "table 5–5a, page 5–18",
           "moisture": 0,
           "spread": 0.2,
-          "conditions": "Oven dry. The source divides by the volume of wet wood, and wood shrinks as it dries, so dry balsa is a little denser than this. Balsa varies a great deal: weigh yours. The range is the spread for woods in general (table 5–6)."
+          "conditions": "Oven dry. The source divides by the volume of wet wood, and wood shrinks as it dries, so dry balsa is a little denser than this. Weigh yours for a better figure. The range is the spread for woods in general (table 5–6)."
         }
       ],
       "stiffness": [
@@ -1715,7 +1715,7 @@
           "unit": "specific gravity, dry",
           "at": "table 12–1, page 12–2",
           "moisture": 0,
-          "conditions": "Dry weight, without the moisture in it, so a real panel is a few percent heavier. The range covers the boards in the source."
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
         }
       ],
       "stiffness": "The source does not say which way the panel was bent, and it matters.",
@@ -1735,7 +1735,7 @@
           "unit": "specific gravity, dry",
           "at": "table 12–1, page 12–2",
           "moisture": 0,
-          "conditions": "Dry weight, without the moisture in it, so a real panel is a few percent heavier. The range covers the boards in the source."
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
         }
       ],
       "stiffness": "The source does not say which way the panel was bent, and it matters.",
@@ -1755,7 +1755,7 @@
           "unit": "specific gravity, dry",
           "at": "table 12–1, page 12–2",
           "moisture": 0,
-          "conditions": "Dry weight, without the moisture in it, so a real panel is a few percent heavier. The range covers the boards in the source."
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
         }
       ],
       "stiffness": [
@@ -1791,7 +1791,7 @@
           "unit": "specific gravity, dry",
           "at": "table 12–1, page 12–2",
           "moisture": 0,
-          "conditions": "Dry weight, without the moisture in it, so a real panel is a few percent heavier. The range covers the boards in the source."
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
         }
       ],
       "stiffness": [
@@ -1827,7 +1827,7 @@
           "unit": "specific gravity, dry",
           "at": "table 12–1, page 12–2",
           "moisture": 0,
-          "conditions": "Dry weight, without the moisture in it, so a real panel is a few percent heavier. The range covers the boards in the source."
+          "conditions": "Counted as dry weight, by the handbook's usual rule (table 4–5), so a real panel weighs a little more. The range covers the boards in the source."
         }
       ],
       "stiffness": [
@@ -1858,11 +1858,11 @@
     "properties": {
       "density": [
         {
-          "source": "nist-1681",
-          "number": "2330",
+          "source": "nbsir-3223",
+          "number": "2200",
           "unit": "kg/m³",
-          "at": "section 4.2.1.1.3, page 66",
-          "conditions": "A usual figure, without steel bars, which add weight."
+          "at": "table 2, page 10",
+          "conditions": "Normal weight. Steel bars add weight and are not mentioned. The source collected it from other works (its references 17 and 18)."
         }
       ]
     }
@@ -1873,15 +1873,7 @@
     "family": "masonry",
     "also": ["cement"],
     "properties": {
-      "density": [
-        {
-          "source": "nist-1681",
-          "number": "1760",
-          "unit": "kg/m³",
-          "at": "section 4.2.1.1.3, page 65",
-          "conditions": "Without steel bars, which add weight."
-        }
-      ]
+      "density": "No source that openform may reuse gives it yet. Weigh a part, or import a datasheet."
     }
   },
   {
@@ -1946,7 +1938,7 @@
           "number": "1700",
           "unit": "kg/m³",
           "at": "table 3, page 21",
-          "conditions": "Room temperature. The source collected it from another work."
+          "conditions": "Room temperature. The source does not say where the figure is from."
         }
       ]
     }
@@ -1963,7 +1955,7 @@
           "number": "50",
           "unit": "kg/m³",
           "at": "table 3, page 21",
-          "conditions": "Room temperature. The source collected it from another work. Insulation is sold in many densities, so weigh yours."
+          "conditions": "Room temperature. The source does not say where the figure is from. Insulation is sold in many densities, so weigh yours."
         }
       ]
     }
@@ -1980,7 +1972,7 @@
           "number": "240",
           "unit": "kg/m³",
           "at": "table 3, page 21",
-          "conditions": "Room temperature. The source collected it from another work."
+          "conditions": "Room temperature. The source does not say where the figure is from."
         }
       ]
     }
@@ -1997,7 +1989,7 @@
           "number": "2500",
           "unit": "kg/m³",
           "at": "table 3, page 21",
-          "conditions": "Room temperature. The source collected it from another work."
+          "conditions": "Room temperature. The source does not say where the figure is from."
         }
       ]
     }
@@ -2172,7 +2164,7 @@
           "number": "1.14",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ],
       "stiffness": [
@@ -2181,7 +2173,7 @@
           "number": "3.1",
           "unit": "GPa",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2198,7 +2190,7 @@
           "number": "1.15",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ],
       "stiffness": [
@@ -2207,7 +2199,7 @@
           "number": "3.2",
           "unit": "GPa",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2224,7 +2216,7 @@
           "number": "1.38",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2240,7 +2232,7 @@
           "number": "1.6",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ],
       "stiffness": [
@@ -2249,7 +2241,7 @@
           "number": "3.2",
           "unit": "GPa",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2266,7 +2258,7 @@
           "number": "3.8",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2283,7 +2275,7 @@
           "number": "2.15",
           "unit": "g/cm³",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ],
       "stiffness": [
@@ -2292,7 +2284,7 @@
           "number": "0.72",
           "unit": "GPa",
           "at": "table 1",
-          "conditions": "Room temperature. One product, from the maker's figure quoted in the paper."
+          "conditions": "One product. The paper lists it as a basic property and does not say who measured it, or how."
         }
       ]
     }
@@ -2308,7 +2300,7 @@
           "number": "1.05",
           "unit": "g/cm³",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as NR. The supplier's figure, quoted in the paper."
         }
       ],
       "tensile_strength": [
@@ -2317,7 +2309,7 @@
           "number": "16.0",
           "unit": "MPa",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as NR. The supplier's figure, quoted in the paper."
         }
       ]
     }
@@ -2333,7 +2325,7 @@
           "number": "1.6",
           "unit": "g/cm³",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as SBR. The supplier's figure, quoted in the paper."
         }
       ],
       "tensile_strength": [
@@ -2342,7 +2334,7 @@
           "number": "3.0",
           "unit": "MPa",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as SBR. The supplier's figure, quoted in the paper."
         }
       ]
     }
@@ -2359,7 +2351,7 @@
           "number": "1.5",
           "unit": "g/cm³",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as CR. The supplier's figure, quoted in the paper."
         }
       ],
       "tensile_strength": [
@@ -2368,7 +2360,7 @@
           "number": "4.0",
           "unit": "MPa",
           "at": "table 3",
-          "conditions": "One plate, 11 mm thick. The supplier's figure, quoted in the paper."
+          "conditions": "One plate, 11 mm thick, listed as CR. The supplier's figure, quoted in the paper."
         }
       ]
     }
@@ -2386,7 +2378,7 @@
           "unit": "g/cm³",
           "at": "density of 1,005 filaments from 160 brands",
           "range": "1.20–1.31",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2403,7 +2395,7 @@
           "unit": "g/cm³",
           "at": "density of 342 filaments from 118 brands",
           "range": "1.23–1.32",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2420,7 +2412,7 @@
           "unit": "g/cm³",
           "at": "density of 172 filaments from 82 brands",
           "range": "1.03–1.15",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2437,7 +2429,7 @@
           "unit": "g/cm³",
           "at": "density of 132 filaments from 75 brands",
           "range": "1.04–1.16",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2455,7 +2447,7 @@
           "unit": "g/cm³",
           "at": "density of 209 filaments from 77 brands",
           "range": "1.09–1.25",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2473,7 +2465,7 @@
           "unit": "g/cm³",
           "at": "density of 58 filaments from 31 brands",
           "range": "1.08–1.32",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2491,7 +2483,7 @@
           "unit": "g/cm³",
           "at": "density of 54 filaments from 26 brands",
           "range": "1.01–1.24",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2509,7 +2501,7 @@
           "unit": "g/cm³",
           "at": "density of 80 filaments from 32 brands",
           "range": "1.03–1.34",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2527,7 +2519,7 @@
           "unit": "g/cm³",
           "at": "density of 32 filaments from 21 brands",
           "range": "0.89–1.12",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2545,7 +2537,7 @@
           "unit": "g/cm³",
           "at": "density of 22 filaments from 16 brands",
           "range": "1.02–1.05",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2562,7 +2554,7 @@
           "unit": "g/cm³",
           "at": "density of 28 filaments from 15 brands",
           "range": "1.23–1.31",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2580,7 +2572,7 @@
           "unit": "g/cm³",
           "at": "density of 25 filaments from 15 brands",
           "range": "1.16–1.29",
-          "conditions": "Makers' own figures for solid plastic. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
         }
       ]
     }
@@ -2607,10 +2599,10 @@
           "source": "vieweger",
           "number": "2.54",
           "unit": "GPa",
-          "at": "table 5, rows F, I, J, L and M",
+          "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "2.328–2.845",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The middle of five settings, three pieces each, and the range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five. The source prints it in MPa with a dot for thousands, such as 2.845.",
           "measured": true
         }
       ],
@@ -2619,10 +2611,10 @@
           "source": "vieweger",
           "number": "64.1",
           "unit": "MPa",
-          "at": "table 5, rows F, I, J, L and M",
+          "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "63.3–65.0",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The middle of five settings, three pieces each, and the range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ],
@@ -2631,10 +2623,10 @@
           "source": "vieweger",
           "number": "63.5",
           "unit": "MPa",
-          "at": "table 5, rows F, I, J, L and M",
+          "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "61.9–65.0",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The middle of five settings, three pieces each, and the range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ],
@@ -2643,10 +2635,10 @@
           "source": "vieweger",
           "number": "2.65",
           "unit": "%",
-          "at": "table 5, rows F, I, J, L and M",
+          "at": "averaged from table 5, rows F, I, J, L and M",
           "range": "2.48–2.76",
           "direction": "along_layers",
-          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The middle of five settings, three pieces each, and the range covers all five.",
+          "conditions": "Printed flat with 100% filling and pulled along the lines, to ISO 527-2. The average of five rows of three pieces each, two of them at the same settings. The range covers all five.",
           "measured": true
         }
       ]
@@ -2722,7 +2714,7 @@
           "source": "hard-resin",
           "number": "1.209 ± 0.001",
           "unit": "g/cm³",
-          "at": "page 8, post-cured samples",
+          "at": "page 7, post-cured samples",
           "conditions": "One product, printed and cured again after printing.",
           "measured": true
         }

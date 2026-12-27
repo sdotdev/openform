@@ -1,6 +1,6 @@
 # Sources for the materials library
 
-**We can cover 60 materials from sources we may reuse, across all ten groups in the brief. Resin and rubber are thin, and some everyday materials have no source yet: brass, cast iron, plain nylon, polypropylene, polyethylene and silicone rubber.**
+**We can cover 59 materials from sources we may reuse, across all ten groups in the brief. Resin and rubber are thin, and some everyday materials have no source yet: brass, cast iron, plain nylon, polypropylene, polyethylene and silicone rubber.**
 
 This is the list for package 2.8, for the lead to approve. It holds no values. Every link was read on 27 December 2026 unless a row says otherwise. This is a reading of the terms, not legal advice.
 
@@ -11,11 +11,11 @@ This is the list for package 2.8, for the lead to approve. It holds no values. E
 | `dod-5j` | [MIL-HDBK-5J](https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/), US Department of Defense, 2003 | Density, stiffness and strength of dozens of metals | [A](#a-us-military-handbook) |
 | `nasa-snp` | [SNP-HDBK-0008 rev. 3.1](https://ntrs.nasa.gov/citations/20240004217), NASA | Aluminium 7075, stainless 304, titanium and others | [B](#b-nasa) |
 | `nbs-447` | [NBS Circular 447](https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular447.pdf), 1943, table 67 | Density of pure metals, and stiffness of some | [C](#c-us-standards-bureau-nist-formerly-nbs) |
-| `nist-1681`, `nist-1907` | NIST Technical Notes [1681](https://nvlpubs.nist.gov/nistpubs/technicalnotes/nist.tn.1681.pdf) and [1907](https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1907.pdf) | Structural steel and concrete | C |
-| `nbsir-3223` | [NBSIR 85-3223](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir85-3223.pdf), 1985 | Density of brick, plasterboard, plaster, glass and some plastics | C |
+| `nist-1907` | NIST Technical Note [1907](https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1907.pdf) | Stiffness of structural steel | C |
+| `nbsir-3223` | [NBSIR 85-3223](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir85-3223.pdf), 1985 | Density of steel, concrete, brick, plasterboard, plaster, glass and some plastics | C |
 | `nbs-132` | [NBS Monograph 132](https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph132.pdf), 1973 | Density and other properties of six kinds of plastic | C |
 | `srm-1826b`, `srm-1827b` | NIST certificates for [soda-lime](https://tsapps.nist.gov/srmext/certificates/archives/1826b.pdf) and [lead silica](https://tsapps.nist.gov/srmext/certificates/archives/1827b.pdf) glass | Very accurate density of one batch of each | C |
-| `fpl-190` | [Wood Handbook, 2010](https://research.fs.usda.gov/treesearch/37427), FPL-GTR-190, chapters 5 and 12 | Specific gravity, stiffness and strength of woods and wood panels | [D](#d-wood-handbook) |
+| `fpl-190` | [Wood Handbook, 2010](https://research.fs.usda.gov/treesearch/37440), FPL-GTR-190, chapters 5 and 12 | Specific gravity, stiffness and strength of woods and wood panels | [D](#d-wood-handbook) |
 | `ofd` | [Open Filament Database](https://openfilamentdatabase.org), version 2026.12.26 | Density of over 2,300 filaments | [E](#e-open-filament-database) |
 | `vieweger` | [Vieweger and others, 2024](https://doi.org/10.3390/polym16111576) | Stiffness and strength of one brand of printed PLA | [F](#f-creative-commons-papers) |
 | `da2-resin` | [Tu and others, 2020](https://doi.org/10.3390/ma13184109) | Measured density, stiffness and strength of one laboratory resin, DA-2 | F |
@@ -41,13 +41,13 @@ This is the list for package 2.8, for the lead to approve. It holds no values. E
 
 | Group | Materials | Count | Source |
 | --- | --- | --- | --- |
-| Steel | Structural; 1025 carbon; 4130 alloy; stainless 301; stainless 304; stainless 17-4PH | 6 | `nist-1681`, `dod-5j`, `nasa-snp` |
+| Steel | Structural; 1025 carbon; 4130 alloy; stainless 301; stainless 304; stainless 17-4PH | 6 | `nbsir-3223`, `nist-1907`, `dod-5j`, `nasa-snp` |
 | Aluminium | 2024; 5052; 5083; 6061; 7075; cast 356 | 6 | `dod-5j` |
 | Other metals | Magnesium AZ31B; pure titanium; titanium 6Al-4V; Inconel 718; manganese bronze C86500; beryllium copper C17200 | 6 | `dod-5j` |
 | Pure metals | Copper; nickel; zinc; tin; lead (no strength) | 5 | `nbs-447` |
 | Timber | Red alder; white ash; American beech; yellow birch; Douglas-fir; eastern white pine; redwood; balsa | 8 | `fpl-190` |
 | Sheet | Plywood; oriented strandboard; MDF; particleboard; hardboard; plasterboard (density only) | 6 | `fpl-190`, `nbsir-3223` |
-| Concrete | Normal weight; lightweight (density only) | 2 | `nist-1681` |
+| Concrete | Normal weight (density only) | 1 | `nbsir-3223` |
 | Brick | Common clay brick (density only) | 1 | `nbsir-3223` |
 | Glass | Soda-lime; lead silica (density only) | 2 | `srm-1826b`, `srm-1827b`, `nbsir-3223` |
 | Plastics | Acrylic; PVC; solid polystyrene; polycarbonate; PTFE; PET | 6 | `nbsir-3223`, `nbs-132` |
@@ -55,7 +55,7 @@ This is the list for package 2.8, for the lead to approve. It holds no values. E
 | Filament | PLA; PETG; ABS; ASA; TPU 95A; polycarbonate; nylon 12 (PA12) | 7 | `ofd`, and `vieweger` for one PLA |
 | Resin | DA-2 laboratory resin; one ABS-like resin (density only) | 2 | `da2-resin`, `hard-resin` |
 
-That makes 60. The metals handbook and the Wood Handbook hold many more if we want them.
+That makes 59. The metals handbook and the Wood Handbook hold many more if we want them.
 
 Be careful with these when the library is built:
 
@@ -71,7 +71,7 @@ Be careful with these when the library is built:
 - **Plastics:** plain nylon, acetal, polypropylene, polyethylene (HDPE and LDPE), and ABS sheet. ABS and nylon 12 are covered only as filament. `filled-plastics` has oil-filled nylon and aluminium-filled acetal, but those are different materials.
 - **Rubber:** silicone, EPDM and nitrile. No general figure for any rubber.
 - **Resin:** no big-brand printing resin. Formlabs publishes densities but gives no permission to reuse them.
-- **Building:** concrete blocks, aerated concrete, engineering brick, stone, fibre-cement and borosilicate glass.
+- **Building:** lightweight concrete, concrete blocks, aerated concrete, engineering brick, stone, fibre-cement and borosilicate glass.
 
 A user can still type a value from the label or data sheet, or weigh a part. openform marks it as theirs.
 
@@ -82,6 +82,7 @@ A user can still type a value from the label or data sheet, or weigh a part. ope
 | [Australia's building code, NCC 2022](https://abcb.gov.au/editions/ncc-2022/adopted/volume-two/preface/copyright-and-licence-notice) | It has the best building materials table, but its licence is CC BY-ND: "You may not make derivatives of this publication, but may only use a verbatim copy." We read the notice in Volume Two and the table in Volume One |
 | [Formlabs resin densities](https://formlabs.com/support/Density-of-selected-Formlabs-SLA-resins/) | Marked "© Formlabs 2026", with no reuse terms. Asking them is an option for S |
 | [PNNL-15870 Rev. 2](https://www.pnnl.gov/main/publications/external/technical_reports/PNNL-15870Rev2.pdf), hundreds of materials | Written by Battelle under a US government contract, not by government staff. It has no reuse statement. Useful to check our figures against |
+| [NIST Technical Note 1681](https://nvlpubs.nist.gov/nistpubs/technicalnotes/nist.tn.1681.pdf) | First approved, then taken out. The chapters with the figures for steel and concrete have authors from universities and a trade body, so they are not wholly government work |
 | Wood Handbook 2021 (FPL-GTR-282) | One author is from a university. See above |
 | [EPDM rubber paper](https://doi.org/10.1039/d4ra00733f) | CC BY-NC bans commercial use |
 | [Review of common plastics](https://pmc.ncbi.nlm.nih.gov/articles/PMC9088909/) | CC BY-NC-ND |
@@ -100,7 +101,7 @@ That allows anyone to have the document. It is not a copyright licence. We found
 
 ### B. NASA
 
-NASA's record for this document says `PUBLIC_USE_PERMITTED` and `containsThirdPartyMaterial: false` ([record](https://ntrs.nasa.gov/api/citations/20240004217)). Use its room temperature tables, not its comparison curves, which cite a paid handbook.
+NASA's record for this document says `PUBLIC_USE_PERMITTED` and `containsThirdPartyMaterial: false` ([record](https://ntrs.nasa.gov/api/citations/20240004217)). The same record says `belongsToUsGov: false`, and company staff are among its authors, so we rely on the public use permission and do not call it a government work. Use its room temperature tables, not its comparison curves, which cite a paid handbook.
 
 ### C. US standards bureau (NIST, formerly NBS)
 
