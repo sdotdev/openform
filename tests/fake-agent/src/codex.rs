@@ -39,6 +39,9 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             "platformOs": std::env::consts::OS,
         })),
         "account/read" => reply(match host.account {
+            Account::Plan => {
+                json!({ "account": { "type": "chatgpt" }, "requiresOpenaiAuth": true })
+            }
             Account::SignedIn => {
                 json!({ "account": { "type": "apiKey" }, "requiresOpenaiAuth": true })
             }

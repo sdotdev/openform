@@ -81,7 +81,7 @@ impl Wanted {
     /// Only until [`crate::Gate::withdraw`] is called with the same one. A permit
     /// looks at it when it starts a program, and at nothing else.
     #[must_use]
-    pub(crate) fn while_wanted(mut self, asking: &Asking) -> Self {
+    pub fn while_wanted(mut self, asking: &Asking) -> Self {
         self.asking = asking.clone();
         self
     }
@@ -105,7 +105,7 @@ impl Wanted {
 
     /// Only the program as it is now. Reading a big one takes a moment.
     #[must_use]
-    pub(crate) fn with_these_contents(mut self) -> Self {
+    pub fn with_these_contents(mut self) -> Self {
         self.what = self.what.and_then(|mut what| {
             if let Some(behind) = what.behind.first() {
                 let failed = |e| format!("{}: {e}", behind.real.display());

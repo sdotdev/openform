@@ -404,8 +404,25 @@ impl Core {
                 self.agents.stop(&project_id, &session_id)?;
                 Ok(Answer::Done)
             }
-            Command::Connect { .. }
-            | Command::StartRun { .. }
+            Command::ReadConnections => self.agents.connections().map(Answer::Connections),
+            Command::CheckConnection { provider, ask_ai } => {
+                self.agents.check(&provider, ask_ai)?;
+                Ok(Answer::Done)
+            }
+            Command::SignIn { provider } => {
+                self.agents.sign_in(&provider)?;
+                Ok(Answer::Done)
+            }
+            Command::SignOut { provider } => {
+                self.agents.sign_out(&provider)?;
+                Ok(Answer::Done)
+            }
+            Command::ChooseConnection { provider, choice } => {
+                // Agents do not come this way, so this is the user.
+                self.agents.choose(&provider, choice)?;
+                Ok(Answer::Done)
+            }
+            Command::StartRun { .. }
             | Command::PauseRun { .. }
             | Command::ResumeRun { .. }
             | Command::StopRun { .. }
@@ -866,8 +883,9 @@ mod tests {
         assert_eq!(
             ask(
                 &core,
-                Command::Connect {
-                    provider: "x".into()
+                Command::CheckConnection {
+                    provider: "x".into(),
+                    ask_ai: false
                 }
             )
             .unwrap_err()

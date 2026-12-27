@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use openform_contracts::artifact::*;
 use openform_contracts::assembly::*;
 use openform_contracts::command::*;
+use openform_contracts::connection::*;
 use openform_contracts::event::*;
 use openform_contracts::kinds::*;
 use openform_contracts::material::*;
@@ -61,6 +62,9 @@ pub fn bodies() -> Vec<Body> {
         Body::AccountChanged(AccountChanged {
             provider: "opencode".into(),
             status: AccountStatus::NotReported,
+        }),
+        Body::ConnectionChanged(ConnectionChanged {
+            provider: "codex".into(),
         }),
         Body::SessionReady(SessionReady {
             provider: "codex".into(),
@@ -948,6 +952,65 @@ pub fn records() -> Vec<ProjectRecord> {
     ]
 }
 
+fn checked() -> ConnectionSetup {
+    ConnectionSetup {
+        provider: "codex".into(),
+        title: "Codex".into(),
+        state: ConnectionState::Ready,
+        says: None,
+        busy: None,
+        check: Some(ConnectionCheck {
+            at: jiff::Timestamp::UNIX_EPOCH,
+            version: Some("0.180.0".into()),
+            tested: true,
+            account: AccountStatus::SignedIn,
+            reply: Some("ready".into()),
+        }),
+        choice: ConnectionChoice {
+            on: true,
+            pays: Some(Pays::Plan),
+            crew_on_plan: false,
+        },
+        facts: ConnectionFacts {
+            needs: "An account".into(),
+            costs: "Counts towards your plan".into(),
+            data: "The provider gets your prompts".into(),
+            links: vec!["https://example.com/terms".into()],
+            at_start: "It can change the project's parts and goals.".into(),
+            terms_read: Some("2026-12-27".into()),
+            asks_who_pays: true,
+            takes_key: false,
+            crew_warning: Some("The risk is yours".into()),
+            can_sign_in: true,
+            sign_in: "The browser opens".into(),
+            can_sign_out: false,
+            sign_out: "Sign out in the program itself".into(),
+        },
+    }
+}
+
+/// With nothing in it that can be absent.
+fn unknown() -> ConnectionSetup {
+    let checked = checked();
+    ConnectionSetup {
+        state: ConnectionState::Off,
+        says: Some("You turned it off".into()),
+        busy: Some(ConnectionWork::SigningIn),
+        check: None,
+        choice: ConnectionChoice {
+            on: false,
+            pays: None,
+            crew_on_plan: false,
+        },
+        facts: ConnectionFacts {
+            terms_read: None,
+            crew_warning: None,
+            ..checked.facts
+        },
+        ..checked
+    }
+}
+
 fn current() -> CurrentRecord {
     CurrentRecord {
         record: ProjectRecord::Requirement(project().requirements[0].clone()),
@@ -994,8 +1057,24 @@ pub fn requests() -> Vec<Request> {
             stream: StreamId::App,
             after: 0,
         },
-        Command::Connect {
+        Command::ReadConnections,
+        Command::CheckConnection {
             provider: "codex".into(),
+            ask_ai: true,
+        },
+        Command::SignIn {
+            provider: "codex".into(),
+        },
+        Command::SignOut {
+            provider: "grok".into(),
+        },
+        Command::ChooseConnection {
+            provider: "codex".into(),
+            choice: ConnectionChoice {
+                on: true,
+                pays: Some(Pays::Plan),
+                crew_on_plan: false,
+            },
         },
         Command::StartSession {
             project_id: project_id(),
@@ -1178,6 +1257,7 @@ pub fn replies() -> Vec<Reply> {
         Answer::Events(batch()),
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),
+        Answer::Connections(vec![checked(), unknown()]),
         Answer::Run(None),
         Answer::Run(Some(Box::new(RunNow {
             run_id: id("run-1"),

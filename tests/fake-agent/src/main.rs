@@ -32,6 +32,7 @@ fn main() {
     let protocol = match mode.to_str() {
         Some("acp") => Protocol::Acp,
         Some("app-server") => Protocol::Codex,
+        Some("login") => return login(),
         Some("__linger") => return linger(args),
         Some("--version") => {
             let _ = writeln!(
@@ -82,13 +83,47 @@ fn linger(mut args: impl Iterator<Item = std::ffi::OsString>) {
     }
 }
 
+/// Beside the program, under its own name: "plan", "key" or "signed-out". Before a
+/// sign-in it can also be "fails" or "waits", and "hangs" for a program that never
+/// answers.
+fn account_file() -> Option<PathBuf> {
+    let mut name = std::env::args_os().next()?;
+    name.push(".account");
+    Some(name.into())
+}
+
+/// The sign-in of the real one opens a browser. This one takes what the file says.
+fn login() {
+    let Some(file) = account_file() else {
+        return fail("no name");
+    };
+    match std::fs::read_to_string(&file).unwrap_or_default().trim() {
+        "fails" => fail("https://example.com/secret-link"),
+        "waits" => std::thread::sleep(std::time::Duration::from_secs(600)),
+        _ => {
+            if std::fs::write(file, "plan").is_err() {
+                fail("could not write");
+            }
+        }
+    }
+}
+
 /// Unknown options are passed over, because openform may add the real
 /// program's own.
 fn settings(
     protocol: Protocol,
     mut args: impl Iterator<Item = std::ffi::OsString>,
 ) -> Result<(Host, Option<String>), String> {
-    let mut account = Account::NotNeeded;
+    let said = account_file().and_then(|file| std::fs::read_to_string(file).ok());
+    let mut account = match said.as_deref().map(str::trim) {
+        Some("plan") => Account::Plan,
+        Some("key") => Account::SignedIn,
+        Some("hangs") => loop {
+            std::thread::sleep(Duration::from_secs(600));
+        },
+        Some(_) => Account::SignedOut,
+        None => Account::NotNeeded,
+    };
     let mut state = std::env::temp_dir().join("openform-fake-agent");
     let mut chosen: Option<Script> = None;
     let mut log = None;
