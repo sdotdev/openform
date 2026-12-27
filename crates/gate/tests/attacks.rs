@@ -382,6 +382,21 @@ fn a_second_stop_does_not_wait() {
     });
 }
 
+/// Also when it is reached by another name.
+#[cfg(unix)]
+#[test]
+fn the_whole_disk_is_not_given_out() {
+    let desk = Desk::new();
+    let way = desk.path("way");
+    std::os::unix::fs::symlink("/", &way).unwrap();
+    for name in [std::path::Path::new("/"), &way] {
+        let wanted = Wanted::write("Save", &[name]);
+        let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+        let why = refused.unwrap_err().to_string();
+        assert!(why.contains("whole disk"), "{why}");
+    }
+}
+
 /// The name leads to one folder when it is asked about, and to another a moment
 /// later. What is shown has to be what is held.
 #[cfg(unix)]
@@ -409,16 +424,22 @@ fn a_folder_is_swapped_while_it_is_asked_about() {
         let begun = std::time::Instant::now();
         while begun.elapsed().as_millis() < 1500 {
             let wanted = Wanted::write("Save", &[&way]);
-            // Before the link is there for the first time.
+            // Before the link is there for the first time. Linux seems to clear a short link
+            // when it is replaced, and whoever reads it then can also end up at `/`,
+            // which is refused, or in the folder that the link is in.
             let Ok(permit) = desk.ask(&Context::default(), wanted, Decision::AllowOnce) else {
                 continue;
             };
             let access = desk.last_question().details.extra_access.unwrap();
             permit.folders()[0].write(&path("file"), b"x").unwrap();
-            let name = access[0].rsplit('/').next().unwrap().to_owned();
-            // Fails when it was written in the other one.
-            fs::remove_file(desk.path(&name).join("file")).unwrap();
-            seen.insert(name);
+            let shown = std::path::PathBuf::from(&access[0][access[0].find('/').unwrap()..]);
+            // Fails when it was written in another one than the user was shown.
+            fs::remove_file(shown.join("file")).unwrap();
+            seen.extend(
+                [&one, &two]
+                    .into_iter()
+                    .find(|f| shown.ends_with(f.file_name().unwrap())),
+            );
         }
     });
     assert_eq!(seen.len(), 2, "the link never moved: {seen:?}");
