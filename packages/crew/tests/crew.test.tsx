@@ -10,8 +10,10 @@ import {
   CrewList,
   CrewNotes,
   emptyCrew,
+  indented,
   lineText,
   replay,
+  waitingFirst,
 } from "../src/index";
 import { artifactName, lid, type Run, run } from "./run";
 
@@ -435,4 +437,31 @@ it("keeps who gave the task, and what was handed over, in the details", () => {
   const shown = details(r.crew());
   expect(shown).toContain("From you");
   expect(shown).toMatch(/Handed over .+ to Bo/);
+});
+
+it("sets a row in only under its own lead, and names the lead of one that stands apart", () => {
+  const under = { reports_to: "lena" };
+  const r = run().join("lena", "Lena").join("bo", "Bo").join("cy", "Cy");
+  for (const e of r.events) {
+    if (e.kind === "agent.joined" && (e.agent_id === "bo" || e.agent_id === "cy"))
+      Object.assign(e.payload as object, under);
+  }
+  const shown = (crew: Crew) => indented(waitingFirst(crew)).map((r) => [r.agent.id, r.depth, r.apart]);
+  expect(shown(r.crew())).toEqual([
+    ["ann", 0, false],
+    ["lena", 0, false],
+    ["bo", 1, false],
+    ["cy", 1, false],
+  ]);
+  // The lead waits and moves up: those under it are not left set in below someone else.
+  r.task("Cut the lid", { agent_id: "lena" }).state("awaiting_approval", [], { agent_id: "lena" });
+  expect(shown(r.crew())).toEqual([
+    ["lena", 0, false],
+    ["ann", 0, false],
+    ["bo", 0, true],
+    ["cy", 0, true],
+  ]);
+  const html = renderToStaticMarkup(<CrewList crew={r.crew()} onSelect={() => {}} />);
+  expect(html).toContain("1 waits for you");
+  expect(html.match(/reports to Lena<\/em>/g)).toHaveLength(2);
 });
