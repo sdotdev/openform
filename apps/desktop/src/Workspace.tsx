@@ -7,6 +7,9 @@ import { remember, restore, show } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import type { Ask, Session, SessionState } from "./session";
+import { SessionsContext, useSessionStore } from "./sessions/context";
+import { link } from "./sessions/link";
+import { Waiting } from "./sessions/Waiting";
 import { TwinContext, type TwinHolder } from "./twin/context";
 import { supply } from "./twin/supply";
 import { noticeText, readOnlyText } from "./words";
@@ -31,6 +34,7 @@ export function Workspace({
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
+  const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   // Tells screen-reader and keyboard users that the screen changed.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
@@ -73,6 +77,7 @@ export function Workspace({
             <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
           )}
         </div>
+        {sessions && <Waiting store={sessions} onReview={() => dock.current && show(dock.current, "session")} />}
         <div className="px-3 empty:hidden">
           <Problem error={state.error} />
           {/* Said here too, because the Brief may be behind another tab. */}
@@ -113,21 +118,23 @@ export function Workspace({
         </div>
         {/* In a very small window the page scrolls, rather than the panels vanishing. */}
         <div className="isolate min-h-48 flex-1">
-          {crew.known ? (
+          {crew.known && (sessions || !link.runs) ? (
             <TwinContext.Provider value={twin}>
               <CrewContext.Provider value={crew.feed}>
-                <DockviewReact
-                  theme={{ name: "openform", className: "dockview-theme-openform" }}
-                  components={components}
-                  defaultTabComponent={Tab}
-                  disableFloatingGroups
-                  onReady={({ api }) => {
-                    restore(api, { agents: crew.feed !== undefined, run: supply.runs });
-                    remember(api);
-                    dock.current = api;
-                    onReady(api);
-                  }}
-                />
+                <SessionsContext.Provider value={sessions}>
+                  <DockviewReact
+                    theme={{ name: "openform", className: "dockview-theme-openform" }}
+                    components={components}
+                    defaultTabComponent={Tab}
+                    disableFloatingGroups
+                    onReady={({ api }) => {
+                      restore(api, { agents: crew.feed !== undefined, run: supply.runs, session: link.runs });
+                      remember(api);
+                      dock.current = api;
+                      onReady(api);
+                    }}
+                  />
+                </SessionsContext.Provider>
               </CrewContext.Provider>
             </TwinContext.Provider>
           ) : (
