@@ -109,7 +109,7 @@ def traces():
 
 
 def may_remain(path):
-    allowed = json.loads((HERE / "remaining-paths.json").read_text())[S.SYSTEM]
+    allowed = json.loads((HERE / "remaining-paths.json").read_text(encoding="utf-8"))[S.SYSTEM]
     variables = {"HOME": str(S.HOME), "APPDATA": os.environ.get("APPDATA", ""),
                  "LOCALAPPDATA": os.environ.get("LOCALAPPDATA", "")}
     for pattern in allowed:

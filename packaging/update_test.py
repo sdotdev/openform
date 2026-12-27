@@ -106,7 +106,7 @@ def run_app(program, log):
     log.unlink(missing_ok=True)
     # Its result is not the answer: on Windows the installer ends the app.
     subprocess.run(args, env={**os.environ, "OPENFORM_UPDATE_LOG": str(log)}, timeout=300, check=False)
-    lines = log.read_text().splitlines() if log.exists() else []
+    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     print(f"the app said: {lines}")
     return lines
 

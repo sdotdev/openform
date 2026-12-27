@@ -51,13 +51,13 @@ def shipped_crates():
 
 def in_sources(maps, names):
     """The packages in `names` that any of these source maps was made from."""
-    sources = [s.replace("\\", "/") for path in maps for s in json.loads(Path(path).read_text()).get("sources", [])]
+    sources = [s.replace("\\", "/") for path in maps for s in json.loads(Path(path).read_text(encoding="utf-8")).get("sources", [])]
     return sorted(n for n in names if any(f"node_modules/{n}/" in s for s in sources))
 
 
 def shipped_packages():
     """No test-only npm package is bundled into the page that gets installed."""
-    names = json.loads((ROOT / "packaging/test-only-licences.json").read_text())["packages"]
+    names = json.loads((ROOT / "packaging/test-only-licences.json").read_text(encoding="utf-8"))["packages"]
     with tempfile.TemporaryDirectory() as out:
         subprocess.run(
             [shutil.which("pnpm"), "exec", "vite", "build", "--sourcemap", "--outDir", out, "--emptyOutDir"],
