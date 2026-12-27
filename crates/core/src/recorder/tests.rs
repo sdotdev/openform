@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use openform_contracts::command::{Answer, Command, CommandError, CommandResult, Request};
 use openform_contracts::event::{Context, Draft, Event, Source, StreamId};
@@ -166,6 +167,16 @@ fn started(id: &ProjectId) -> Draft {
 fn close(core: &Core, id: &ProjectId) {
     let project_id = id.clone();
     ask(core, Command::CloseProject { project_id }).unwrap();
+}
+
+/// Whoever still listens lets go of a closed history a moment later, and Windows
+/// moves no folder that has an open file.
+fn move_aside(from: &Path, to: &Path) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while let Err(why) = fs::rename(from, to) {
+        assert!(Instant::now() < until, "{why}");
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
@@ -366,7 +377,7 @@ fn a_project_opens_without_a_history_and_gets_it_back() {
     close(&core, &id);
     // A file is where the folder should be.
     let away = desk.dir.path().join("away");
-    fs::rename(desk.histories(), &away).unwrap();
+    move_aside(&desk.histories(), &away);
     fs::write(desk.histories(), "").unwrap();
 
     let arm = desk.open(&core);
@@ -416,7 +427,8 @@ fn the_user_is_told_of_interrupted_work_and_of_damage() {
     let [Notice::HistoryRepaired { kept_at, .. }] = &notices[..] else {
         panic!("{notices:?}")
     };
-    assert_eq!(*kept_at, file.display().to_string());
+    // As paths, because Windows takes both kinds of slash.
+    assert_eq!(Path::new(kept_at), file);
     assert!(file.exists());
     core.history_for_work(&id).unwrap();
     // From here on, everything is noticed again.
