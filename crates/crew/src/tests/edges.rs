@@ -292,6 +292,36 @@ fn a_damaged_plan_is_told_and_the_rest_goes_on() {
     assert_eq!(bench.read("code/one.h"), "one");
 }
 
+/// They made one file alike, so the second is compared with the project again.
+#[test]
+fn two_unfinished_merges_at_one_start_are_both_told_of() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let all = [bench.begin(&run, "a"), bench.begin(&run, "b")];
+    for (begun, file) in all.iter().zip(["code/one.h", "code/two.h"]) {
+        put(&begun.folder, file, "new");
+        put(&begun.folder, "code/both.h", "new");
+        bench.hand_in(begun);
+        bench
+            .crew
+            .planned(&mut bench.project, &begun.attempt.id, at(2))
+            .unwrap();
+    }
+    let mut bench = bench.restart();
+    let [first, second] = &all;
+    assert_eq!(
+        bench.recovered.merged.as_slice(),
+        std::slice::from_ref(&first.attempt.id)
+    );
+    assert_eq!(bench.recovered.problems.len(), 1);
+    assert!(bench.recovered.problems[0].contains("Task b"));
+    assert_eq!(bench.merge(&second.attempt.id), Outcome::Merged);
+    assert_eq!(
+        bench.read("code/one.h") + &bench.read("code/two.h"),
+        "newnew"
+    );
+}
+
 #[test]
 fn what_other_programs_obey_waits_for_the_users_own_yes() {
     for path in [
@@ -518,7 +548,11 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     let fits = bench.fits(attempt);
     assert_eq!(fits.left_out, asked);
     // A check would not find in the project what it found here.
-    let folder = bench.crew.to_check(attempt, &build(), &fits.seen).unwrap();
+    let folder = bench
+        .crew
+        .to_check(attempt, &build(), &fits.seen)
+        .unwrap()
+        .folder;
     assert!(folder.join("src/credentials.ts").is_file());
     assert!(!folder.join("server").exists());
     let pass = |bench: &mut Bench| {
@@ -540,7 +574,11 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     // It is part of the work now, so the check has to be done again.
     let fits = bench.fits(attempt);
     assert_eq!((fits.unmet.len(), fits.left_out.len()), (1, 0));
-    let folder = bench.crew.to_check(attempt, &build(), &fits.seen).unwrap();
+    let folder = bench
+        .crew
+        .to_check(attempt, &build(), &fits.seen)
+        .unwrap()
+        .folder;
     assert!(folder.join("server/.env").is_file());
     pass(&mut bench);
     assert_eq!(bench.merge(attempt), Outcome::Merged);
@@ -750,7 +788,7 @@ fn a_check_counts_only_for_what_was_checked() {
     assert_ne!(first.seen, second.seen);
     let folder = |seen: &str| bench.crew.to_check(attempt, &build(), seen);
     assert!(folder(&first.seen).is_err());
-    let second_one = folder(&second.seen).unwrap();
+    let second_one = folder(&second.seen).unwrap().folder;
     assert!(second_one.join("code/broken.ino").is_file());
     let mut check = |seen: &str| {
         let (crew, store) = (&bench.crew, &mut bench.project);
@@ -792,7 +830,7 @@ fn no_command_finds_what_another_left() {
     let attempt = &begun.attempt.id;
     bench.hand_in(&begun);
     let seen = bench.fits(attempt).seen;
-    let folder = |of: &PassCondition| bench.crew.to_check(attempt, of, &seen).unwrap();
+    let folder = |of: &PassCondition| bench.crew.to_check(attempt, of, &seen).unwrap().folder;
     let first = folder(&build());
     put(&first, "made.txt", "made");
     fs::write(first.join("code/arm.ino"), "changed").unwrap();
@@ -1132,4 +1170,85 @@ fn a_folder_can_become_a_file_and_a_file_a_folder() {
         // To keep the agent's file is not yet to lose the user's that is in its place.
         assert!(!theirs || asked > 1, "{n}");
     }
+}
+
+/// Nothing of the work is placed, however late in it the trouble is.
+#[test]
+fn what_is_in_the_way_is_known_before_anything_is_placed() {
+    type Before = fn(&Path);
+    let ways: [(&str, Before); 4] = [
+        ("a folder", |root| {
+            fs::remove_file(root.join("zz/old.h")).unwrap();
+            fs::create_dir_all(root.join("zz/old.h/mine.log")).unwrap();
+            fs::write(root.join("zz/old.h/mine.log/a.log"), "mine").unwrap();
+        }),
+        ("a file", |root| {
+            fs::remove_dir_all(root.join("zz")).unwrap();
+            fs::write(root.join("zz"), token()).unwrap();
+        }),
+        #[cfg(unix)]
+        ("a link", |root| {
+            fs::remove_dir_all(root.join("zz")).unwrap();
+            std::os::unix::fs::symlink(root.join("code"), root.join("zz")).unwrap();
+        }),
+        #[cfg(not(unix))]
+        ("nothing", |_| {}),
+        ("nothing", |_| {}),
+    ];
+    for (what, before) in ways {
+        let mut bench = Bench::with(|root| {
+            put(root, "zz/old.h", "old");
+            put(root, ".gitignore", "*.log\n");
+        });
+        let run = bench.start();
+        let begun = bench.begin(&run, "a");
+        let attempt = &begun.attempt.id;
+        put(&begun.folder, "aa.h", "new");
+        put(&begun.folder, "zz/new.h", "new");
+        edit(&begun.folder, "zz/old.h", "old", "changed");
+        bench.hand_in(&begun);
+        before(bench.root());
+        if what == "nothing" {
+            assert_eq!(bench.merge(attempt), Outcome::Merged);
+            continue;
+        }
+        // The user removed what the agent changed, and wants the agent's.
+        if let Ok(Prepared::Conflicts(all)) = bench.crew.prepare(&mut bench.project, attempt, at(2))
+        {
+            for one in all {
+                let (crew, store) = (&bench.crew, &mut bench.project);
+                let mine = crate::Answer::Attempt;
+                crew.resolve(store, &one.id, mine, &ChangedBy::User, at(2))
+                    .unwrap();
+            }
+        }
+        let refused = bench.crew.merge(&mut bench.project, attempt, at(3));
+        assert!(refused.is_err(), "{what}: {refused:?}");
+        assert!(!bench.root().join("aa.h").exists(), "{what}");
+        assert!(bench.crew.placed(attempt).unwrap().is_empty(), "{what}");
+    }
+}
+
+/// A reviewer is an agent. A command is the user's own and gets everything.
+#[test]
+fn a_reviewer_gets_no_secret_and_is_told() {
+    let mut bench = Bench::with(|root| put(root, "config.yaml", "speed: 1\n"));
+    let review = PassCondition {
+        text: "It reads well.".into(),
+        checked_by: openform_contracts::project::Checker::Reviewer,
+    };
+    bench.conditions("a", vec![build(), review.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    bench.hand_in(&begun);
+    put(bench.root(), "config.yaml", &format!("a: {}\n", token()));
+    let seen = bench.fits(attempt).seen;
+    let given = bench.crew.to_check(attempt, &review, &seen).unwrap();
+    holds_no_token(&given.folder);
+    assert_eq!(given.left_out, ["config.yaml".parse().unwrap()]);
+    assert!(given.folder.join("code/arm.ino").is_file());
+    let given = bench.crew.to_check(attempt, &build(), &seen).unwrap();
+    assert!(given.folder.join("config.yaml").is_file());
+    assert!(given.left_out.is_empty());
 }
