@@ -1,0 +1,120 @@
+// The arm hits the lid in a run, a change is tried and applied, and the new run is clean.
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { type Core, fakeCore, sent, set } from "./fake-core";
+import { tab } from "./panel";
+
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
+const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
+  { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },
+];
+const shapes = { arm: box(120, 12, 16, [60, 0, 0]), lid: box(100, 4, 70, [0, 20, 0]), base: box(40, 20, 40) };
+
+/** Opens the example, and runs it until the arm has hit the lid. */
+async function clash(page: Page, core: Core = {}, rough: string[] = []) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await fakeCore(page, { example: true, ...core });
+  await page.addInitScript((supply) => Object.assign(window, { openformSupply: supply }), { hex, shapes, rough });
+  await page.goto("/");
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await tab(page, "3D");
+  await tab(page, "Run");
+  await page.getByLabel("Step length").selectOption("1");
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(run(page)).toContainText(/Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
+  return problems;
+}
+const run = (page: Page) => page.locator("#panel-run");
+const look = async (page: Page) => {
+  await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+  await expect(page.getByRole("list", { name: "Changes that were tried" })).toBeVisible({ timeout: 60_000 });
+};
+const changes = (page: Page) => page.getByRole("list", { name: "Changes that were tried" }).locator("> li");
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+// Each run of the example takes a while on a slow machine, and a search takes several.
+test.setTimeout(150_000);
+
+test("a clash is explained, fixed with one yes, and tested again", async ({ page }) => {
+  const problems = await clash(page);
+  await expect(run(page)).toContainText(/They meet at x [\d.-]+, y 7\d(\.\d)?, z [\d.-]+ mm\./);
+  await look(page);
+  const [move, stop] = [changes(page).nth(0), changes(page).nth(1)];
+  await expect(move).toContainText("Move Lid 44.5 mm in the +z direction.");
+  await expect(move).toContainText("x 0, y 60, z 0 mm");
+  await expect(move).toContainText("x 0, y 60, z 44.5 mm");
+  await expect(move).toContainText("the two stay apart, and there is no new problem");
+  await expect(move).toContainText("does not check whether it still fits there");
+  // A stop that the servo pushes against is not offered.
+  await expect(stop).toContainText("Not enough by itself.");
+  await expect(stop.getByRole("button", { name: /Apply/ })).toHaveCount(0);
+  await accessible(page);
+  // Nothing is written before the yes, also when it is looked at.
+  const view = page.locator("#panel-view3d");
+  await move.getByRole("button", { name: /^Show after in 3D/ }).click();
+  await expect(view).toContainText("Not applied: Move Lid 44.5 mm in the +z direction.");
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", "lid");
+  await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
+  expect(await sent(page, "change_project")).toEqual([]);
+
+  await move.getByRole("button", { name: /^Apply and run again/ }).click();
+  const applied = page.getByRole("region", { name: "Applied change" });
+  // The key that was pressed is gone, and a keyboard goes on from what came of it.
+  await expect(applied).toBeFocused();
+  await expect(applied).toContainText("Applied: Move Lid 44.5 mm in the +z direction.");
+  await expect(view).not.toContainText("Not applied");
+  // The new run starts by itself and goes to its end.
+  await expect(applied).toContainText("The new run found no contact between the two.", { timeout: 60_000 });
+  await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
+  await expect(run(page)).not.toContainText("Arm hits Lid");
+  // The 3D view goes on drawing with the project that was read again.
+  await expect(view.getByRole("listitem").filter({ hasText: "Lid" })).toContainText("drawn");
+  const written = (await sent(page, "change_project")) as { args: { edits: { record: unknown }[] } }[];
+  expect(written).toHaveLength(1);
+  expect(written[0]?.args.edits).toMatchObject([
+    { edit: "write", record: { record: "instance", value: { id: "lid", place: { at_mm: [0, 60, 44.5] } } } },
+  ]);
+  await accessible(page);
+
+  await applied.getByRole("button", { name: "Undo this change" }).click();
+  await expect(applied).toHaveCount(0);
+  const undone = (await sent(page, "change_project")) as typeof written;
+  expect(undone[1]?.args.edits).toMatchObject([{ record: { value: { place: { at_mm: [0, 60, 0] } } } }]);
+  expect(problems).toEqual([]);
+});
+
+test("a search can be stopped, and a change that cannot be saved is not called applied", async ({ page }) => {
+  await clash(page, {}, ["lid"]);
+  await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
+  await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+  await page.getByRole("button", { name: "Stop looking" }).click();
+  await expect(run(page)).not.toContainText("Trying changes");
+  await look(page);
+  await set(page, { locked: true });
+  await changes(page)
+    .nth(0)
+    .getByRole("button", { name: /^Apply and run again/ })
+    .click();
+  await expect(run(page).getByRole("alert")).toContainText("Another window has this project.");
+  await expect(page.getByRole("region", { name: "Applied change" })).toHaveCount(0);
+});
+
+test("a project that is open for reading only offers no yes", async ({ page }) => {
+  await clash(page, { readOnly: { reason: "open_elsewhere" } });
+  await look(page);
+  await expect(changes(page).getByRole("button", { name: /^Apply and run again/ })).toBeDisabled();
+  await expect(run(page)).toContainText("open for reading only");
+});

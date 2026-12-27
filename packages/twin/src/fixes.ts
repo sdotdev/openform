@@ -20,7 +20,7 @@ export interface Tried {
 
 export interface Fix {
   kind: "move_piece" | "stop_joint";
-  /** What it does, such as "Move Lid 12.5 mm up along y." */
+  /** What it does, such as "Move Lid 12.5 mm in the +y direction." */
   text: string;
   /** What to look at for each thing it changes, in words. */
   changes: { what: string; before: string; after: string }[];
@@ -262,8 +262,13 @@ function moved(project: Project, id: InstanceId, way: Vector, axis: "x" | "y" | 
       value: { ...joint, moves: { ...joint.moves, about_mm: shift(joint.moves.about_mm) } },
     });
   }
-  const more = way.some((n) => n < 0) ? "less" : "more";
-  return { kind: "move_piece" as const, text: `Move ${name} by ${inMm(by)}, to ${more} ${axis}.`, changes, records };
+  const sign = way.some((n) => n < 0) ? "-" : "+";
+  return {
+    kind: "move_piece" as const,
+    text: `Move ${name} ${inMm(by)} in the ${sign}${axis} direction.`,
+    changes,
+    records,
+  };
 }
 
 function lookAtMove(project: Project, id: InstanceId): string[] {

@@ -52,7 +52,7 @@ describe("the desk arm and its lid", () => {
     // Sideways is the shortest: half of 70 mm and half of 16, and 1 mm of room.
     expect(fix).toMatchObject({
       kind: "move_piece",
-      text: "Move Lid by 44 mm, to more z.",
+      text: "Move Lid 44 mm in the +z direction.",
       changes: [{ what: "Place of Lid", before: "x 0, y 60, z 0 mm", after: "x 0, y 60, z 44 mm" }],
       tried: { clashes: [], new_problems: [], contact_unsure: expect.not.arrayContaining(["arm", "lid"]) },
     });
@@ -88,7 +88,7 @@ describe("the desk arm and its lid", () => {
     const blocks = { ...first, simulation: { ...first.simulation, contact: "blocks" as const } };
     const { fixes } = findFixes(blocks, ["arm", "lid"], DAY);
     expect(fixes.map((f) => [f.text, f.works])).toEqual([
-      ["Move Lid by 44 mm, to more z.", true],
+      ["Move Lid 44 mm in the +z direction.", true],
       [expect.stringMatching(/^Stop Shoulder at 3\d(\.5)? degrees\.$/), false],
     ]);
   });
@@ -97,7 +97,7 @@ describe("the desk arm and its lid", () => {
     const first = setup();
     const lid = { past_mm: 0, mesh_mm: 0.6 };
     const { fixes } = findFixes({ ...first, closeness: { ...first.closeness, lid } }, ["arm", "lid"], DAY);
-    expect(fixes[0]?.text).toBe("Move Lid by 45 mm, to more z.");
+    expect(fixes[0]?.text).toBe("Move Lid 45 mm in the +z direction.");
     expect(fixes[0]?.look_at.join()).toContain("This may be wrong, because the shape that openform uses for Lid");
   });
 });
@@ -137,9 +137,37 @@ describe("a fix", () => {
   it("goes the shortest way that has room for the whole run, not only for the clash", () => {
     // Up and down take 16 mm. To more x it takes 18 (the box ends at 55, and the wall begins at 38), and to less x more.
     const { fixes } = findFixes(rail(), ["box", "wall"], DAY);
-    expect(fixes.map((f) => f.text)).toEqual(["Move wall by 16 mm, to more y.", "Stop rail at 32 mm."]);
+    expect(fixes.map((f) => f.text)).toEqual(["Move wall 16 mm in the +y direction.", "Stop rail at 32 mm."]);
     // No motor pushes against this stop, so it is a fix too.
     expect(fixes.every((f) => f.works)).toBe(true);
+  });
+
+  it("says first which one moves, whatever their ids are", () => {
+    const setup = rail({
+      pieces: { base: b.plain("base"), truck: b.plain("truck"), pole: b.plain("pole") },
+      at: { base: [0, 0, 0], truck: [0, 0, 0], pole: [40, 0, 0] },
+      joints: [slides("rail", "base", "truck"), fixed("base", "pole")],
+      shapes: { truck: b.box(10, 10, 10), pole: b.box(4, 20, 60) },
+    });
+    expect(run(setup)[0]?.text).toBe("truck hits pole after 0.5 s, when rail is at 33 mm.");
+  });
+
+  it("is not one while the two still meet later in the run", () => {
+    // First the box goes to the wall, and then the wall comes to the box.
+    const back = slides("push", "base", "wall");
+    if (back.moves.motion === "slides") back.moves.axis = [-1, 0, 0];
+    const hand = (at_seconds: number, joint_id: string, position: number) => ({
+      at_seconds,
+      input: { input: "move_joint" as const, joint: { joint_id, position } },
+    });
+    const setup = rail({
+      joints: [slides("rail", "base", "box"), back],
+      run: { seconds: 1, inputs: [hand(0.2, "rail", 50), hand(0.6, "push", 20)] },
+    });
+    const { fixes, none } = findFixes(setup, ["box", "wall"], DAY);
+    expect(fixes).toMatchObject([{ text: "Stop rail at 32 mm.", works: false }]);
+    expect(fixes[0]?.why_not).toMatch(/^wall hits box after 0\.6 s/);
+    expect(none).toContain("found no change that fixes this by itself");
   });
 
   it("is not one that makes another clash", () => {
@@ -151,7 +179,7 @@ describe("a fix", () => {
       joints: [slides("rail", "base", "box"), fixed("base", "wall"), slides("other", "base", "post")],
       shapes,
     });
-    expect(works(findFixes(crowded, ["box", "wall"], DAY))[0]?.text).toBe("Move wall by 16 mm, to less y.");
+    expect(works(findFixes(crowded, ["box", "wall"], DAY))[0]?.text).toBe("Move wall 16 mm in the -y direction.");
   });
 
   it("takes along what hangs on the piece, and the line that it turns about", () => {
