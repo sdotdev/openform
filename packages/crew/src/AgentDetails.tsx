@@ -53,8 +53,14 @@ export function AgentDetails({
     .filter((line) => line.agentId === a.id)
     .slice(-8)
     .reverse();
+  // The narrow list leaves these two out, so they must be whole here.
+  const from = a.task && (a.task.from.who === "user" ? "you" : nameOf(crew, a.task.from.agent_id));
+  const sent = crew.handoffs
+    .filter((h) => h.from === a.id)
+    .map((h) => `${artifactWords(h.artifact, artifactName)} to ${nameOf(crew, h.to)}`);
   const rows: [string, string | undefined][] = [
     ["Task", a.task?.title],
+    ["From", from],
     ["Now", activityOf(crew, a)],
     ["Why", a.questions[0]?.reason ?? a.task?.reason],
     ["Pointing at", a.pointingAt && (partName?.(a.pointingAt) ?? a.pointingAt)],
@@ -65,6 +71,7 @@ export function AgentDetails({
         ? few(a.artifacts, (key) => artifactWords(a.artifacts.get(key) as ArtifactRef, artifactName))
         : undefined,
     ],
+    ["Handed over", sent.length ? list(sent) : undefined],
     ["Reports to", a.reportsTo && nameOf(crew, a.reportsTo)],
     ["Usage", a.usage ? usageWords(a.usage) : "Not reported"],
   ];

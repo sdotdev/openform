@@ -427,3 +427,12 @@ it("lists the agent that waits for the user first", () => {
   const html = renderToStaticMarkup(<CrewList crew={crew} onSelect={() => {}} />);
   expect([...html.matchAll(/data-row="(\w+)"/g)].map((m) => m[1])).toEqual(["bo", "ann"]);
 });
+
+it("keeps who gave the task, and what was handed over, in the details", () => {
+  const r = run().join("bo", "Bo").task().published();
+  r.add("handoff.sent", { to: "bo", artifact: lid(), summary: "The lid" }, { agent_id: "ann" });
+  for (let at = 0; at < 9; at++) r.say(`Note ${at}`);
+  const shown = details(r.crew());
+  expect(shown).toContain("From you");
+  expect(shown).toMatch(/Handed over .+ to Bo/);
+});
