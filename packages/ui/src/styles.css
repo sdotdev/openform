@@ -68,11 +68,6 @@
   }
 }
 
-/* A raised sheet, such as the title bar. */
-.glass {
-  background: var(--card);
-}
-
 /* Progress as a measured line, in the drawing's ink and not the system's colour. */
 progress {
   appearance: none;
@@ -96,6 +91,11 @@ progress::-moz-progress-bar {
 :focus-visible {
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
+}
+
+/* A field inside a rounded box of its own: the box shows the ring. */
+[data-ring="outer"]:focus-visible {
+  outline: none !important;
 }
 
 /* In the command palette the ring goes round the whole rounded field. */

@@ -3,6 +3,9 @@
 
 import { Button, Label, Status, Textarea } from "@openform/ui";
 import { memo, useContext, useLayoutEffect, useRef, useState } from "react";
+import { OpenConnections } from "../connections/open";
+import { useConnections } from "../connections/store";
+import { whyNot } from "../connections/words";
 import { useProject } from "../context";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
@@ -10,7 +13,7 @@ import { SessionsContext, useSessions } from "./context";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore, Turn } from "./store";
 import { visible } from "./visible";
-import { providerName, providers, startable, toolState, turnEndText } from "./words";
+import { providerName, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
@@ -18,12 +21,11 @@ const SHOWN = 50;
 const PROVIDER_KEY = "openform.provider";
 const lastProvider = () => {
   try {
-    const saved = localStorage.getItem(PROVIDER_KEY);
-    if (saved !== null && startable.includes(saved)) return saved;
+    return localStorage.getItem(PROVIDER_KEY);
   } catch {
     // Storage is refused, so nothing is remembered.
+    return null;
   }
-  return "opencode";
 };
 const keepProvider = (provider: string) => {
   try {
@@ -112,7 +114,13 @@ function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
   const { approvals, sessions, drafts, stopping, starting, answering, busy, problem } = useSessions(store);
-  const [provider, setProvider] = useState(lastProvider);
+  const [picked, setPicked] = useState(lastProvider);
+  const connections = useConnections(store.ask, store.batches);
+  const connect = useContext(OpenConnections);
+  const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
+  // The one picked before, while it can still be started. None of these asks who pays any more.
+  const chosen =
+    startable.find((c) => c.provider === picked) ?? startable.find((c) => c.provider === "opencode") ?? startable[0];
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
@@ -131,7 +139,8 @@ function Sessions({ store }: { store: SessionStore }) {
   };
   const start = async () => {
     const first = sessions.length === 0;
-    await store.start(provider);
+    if (!chosen) return;
+    await store.start(chosen.provider);
     // What the user came to make waits in the box, to send or to change.
     if (first && idea) store.type(idea);
   };
@@ -149,7 +158,7 @@ function Sessions({ store }: { store: SessionStore }) {
     >
       {/* Above the conversation, where new words cannot move an answer under the pointer. */}
       {approvals.length > 0 && (
-        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto">
+        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto [@media(max-height:600px)]:max-h-none">
           {approvals.map((approval, at) => (
             <ApprovalCard
               key={approval.id}
@@ -190,32 +199,44 @@ function Sessions({ store }: { store: SessionStore }) {
         <select
           id="provider"
           className={select}
-          value={provider}
+          value={chosen?.provider ?? ""}
           onChange={(e) => {
-            setProvider(e.target.value);
+            setPicked(e.target.value);
             keepProvider(e.target.value);
           }}
         >
-          {Object.entries(providers).map(([key, name]) => (
-            <option key={key} value={key} disabled={!startable.includes(key)}>
-              {startable.includes(key) ? name : `${name} (not yet)`}
-            </option>
-          ))}
+          {!chosen && <option value="">{connections.list ? "None is set up" : "Looking…"}</option>}
+          {connections.list?.map((c) => {
+            const why = whyNot(c);
+            return (
+              <option key={c.provider} value={c.provider} disabled={why !== undefined}>
+                {why ? `${providerName(c.provider)} (${why})` : providerName(c.provider)}
+              </option>
+            );
+          })}
         </select>
         <Button
           variant="outline"
-          disabled={busy || readOnly}
+          disabled={busy || readOnly || !chosen}
           aria-describedby="start-note"
           onClick={() => void start()}
         >
           Start a session
         </Button>
+        <Button variant="ghost" size="sm" onClick={connect}>
+          AI connections
+        </Button>
       </div>
-      {/* In the words of the question that the core asks before the program starts. */}
+      {/* The core's words for what an agent can do, so that they follow the core. */}
       <p id="start-note" className="text-xs text-muted-foreground">
-        An agent works in the project's own folder, so it can also change the project's files. openform puts your goals
-        back and shows you what was changed, also when you change them by hand meanwhile.
+        {chosen?.facts.at_start}
       </p>
+      <Problem error={connections.problem} />
+      {connections.problem && (
+        <Button variant="outline" className="self-start" onClick={() => void connections.store?.read()}>
+          Look for agent programs again
+        </Button>
+      )}
       <Problem error={problem} />
       {session?.trouble && (
         <p role="alert" className="text-status-warn">
@@ -240,8 +261,8 @@ function Sessions({ store }: { store: SessionStore }) {
             <div className="grid max-w-prose gap-2 text-muted-foreground">
               <p>No session yet. Start one to send a request to an agent.</p>
               <p>
-                openform does not include an AI. It works with one that is on your computer, for now with{" "}
-                {startable.map(providerName).join(" or ")}. If you do not have it, install it first.
+                openform does not include an AI. It works with one that is on your computer.
+                {connections.list && !chosen && " None is set up yet. Open AI connections to set one up."}
               </p>
             </div>
           ) : session.turns.length === 0 ? (

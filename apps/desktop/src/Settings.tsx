@@ -2,12 +2,13 @@ import type { About } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { lazy, Suspense } from "react";
-import { link as connections } from "./connections/core";
+import type { OnBatch } from "./crew";
 import { reset } from "./dock";
 import { link as engines } from "./engines/manager";
 import { Licences } from "./Licences";
 import { forgetLayout } from "./layout";
 import { CHAT_WIDTH, forget, IDEA } from "./own";
+import type { Ask } from "./session";
 
 const Connections = lazy(() => import("./connections/Connections"));
 const Storage = lazy(() => import("./engines/Storage"));
@@ -23,11 +24,15 @@ export function Settings({
   onOpenChange,
   about,
   dock,
+  ask,
+  onBatch,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   about: About | undefined;
   dock: DockviewApi | undefined;
+  ask: Ask;
+  onBatch: OnBatch;
 }) {
   const { theme, setTheme } = useTheme();
   return (
@@ -67,11 +72,9 @@ export function Settings({
             Reset the layout
           </Button>
         </div>
-        {connections.runs && (
-          <Suspense fallback={<p>Loading…</p>}>
-            <Connections />
-          </Suspense>
-        )}
+        <Suspense fallback={<p>Loading…</p>}>
+          <Connections ask={ask} onBatch={onBatch} />
+        </Suspense>
         {engines.runs && (
           <Suspense fallback={<p>Loading…</p>}>
             <Storage

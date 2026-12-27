@@ -1,23 +1,31 @@
 // The "AI connections" section of Settings: which programs openform can drive,
 // whether each one works, and how it is paid for. Every choice is a press.
 
+import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@openform/contracts";
 import { Button, Status } from "@openform/ui";
-import { useEffect, useState } from "react";
-import { type Choice, type Connection, link } from "./core";
-import { accounts, states, when } from "./words";
+import { useEffect, useRef, useState } from "react";
+import type { OnBatch } from "../crew";
+import { Problem } from "../Problem";
+import type { Ask } from "../session";
+import { ApprovalCard } from "../sessions/ApprovalCard";
+import { visible } from "../sessions/visible";
+import { type ConnectionsStore, useConnections } from "./store";
+import { accounts, states, testCost, unpaid, when, works } from "./words";
 
-function Facts({ of }: { of: Connection }) {
+function Facts({ of }: { of: ConnectionSetup }) {
+  const { facts } = of;
   return (
     <details>
       <summary className="cursor-pointer text-muted-foreground">What it needs, costs and who sees your data</summary>
       <dl className="mt-1 grid gap-1">
         {[
-          ["Needs", of.needs],
-          ["Costs", of.costs],
-          ["Who sees your data", of.data],
-          ["Signing out", of.signOut],
-          ["Terms", of.termsRead ? `Read on ${of.termsRead}.` : "openform's makers have not read them."],
-          ["Pages", of.links.join("\n")],
+          ["Needs", facts.needs],
+          ["Costs", facts.costs],
+          ["Who sees your data", facts.data],
+          ["What an agent can do", facts.at_start],
+          ["Signing out", facts.sign_out],
+          ["Terms", facts.terms_read ? `Read on ${facts.terms_read}.` : "openform's makers have not read them."],
+          ["Pages", facts.links.join("\n")],
         ].map(([name, text]) => (
           <div key={name}>
             <dt className="font-medium">{name}</dt>
@@ -29,28 +37,25 @@ function Facts({ of }: { of: Connection }) {
   );
 }
 
-function Card({ of, changed }: { of: Connection; changed: (next: Connection) => void }) {
-  const [doing, setDoing] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-  const run = async (what: string, call: () => Promise<Connection>) => {
-    setDoing(what);
+function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<CommandError>();
+  const run = async (command: Command) => {
+    setSending(true);
     setProblem(undefined);
-    try {
-      changed(await call());
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
-    }
-    setDoing(undefined);
+    setProblem(await store.act(command));
+    setSending(false);
   };
-  const choose = (change: Partial<Choice>) =>
-    run("Saving…", () =>
-      link.choose(of.provider, { on: of.on, access: of.access, crewPlan: of.crew?.plan ?? false, ...change }),
-    );
-  const busy = doing !== undefined;
+  const { provider, facts, choice, check } = of;
+  const choose = (change: Partial<ConnectionChoice>) =>
+    void run({ command: "choose_connection", args: { provider, choice: { ...choice, ...change } } });
+  const busy = sending || of.busy !== undefined;
+  const supported = of.state !== "not_supported";
+  const installed = supported && of.state !== "not_installed";
   // A connection that is off must not look ready.
-  const [tone, state] = of.on ? states[of.state] : (["idle", "Off"] as const);
-  const button = (words: string, act: () => void) => (
-    <Button variant="outline" size="sm" disabled={busy} aria-label={`${words}: ${of.title}`} onClick={act}>
+  const [tone, state] = installed && !choice.on ? states.off : states[of.state];
+  const button = (words: string, act: () => void, disabled = busy) => (
+    <Button variant="outline" size="sm" disabled={disabled} aria-label={`${words}: ${of.title}`} onClick={act}>
       {words}
     </Button>
   );
@@ -61,109 +66,149 @@ function Card({ of, changed }: { of: Connection; changed: (next: Connection) => 
         {of.title}
         <Status tone={tone}>{state}</Status>
       </h4>
-      {!of.on && of.offWhy && <p className="text-muted-foreground">{of.offWhy}</p>}
-      {of.on && (
+      {of.says && (
+        <p className={`break-words ${tone === "idle" ? "text-muted-foreground" : "text-status-warn"}`}>
+          {visible(of.says)}
+        </p>
+      )}
+      {check && (
+        <p className="text-muted-foreground">
+          Checked {when(check.at)}. {accounts[check.account]}
+          {check.version &&
+            ` Version ${visible(check.version)}${check.tested ? "" : ", which openform was not tested with"}.`}
+        </p>
+      )}
+      {check?.reply && <p className="break-words">Its answer: {visible(check.reply)}</p>}
+      {supported && choice.on && (
         <>
-          <p className="text-muted-foreground">
-            {of.checkedAt ? `Checked ${when(of.checkedAt)}. ` : ""}
-            {of.state === "not_installed" ? "" : accounts[of.account]}
-            {of.version && ` Version ${of.version}${of.tested ? "" : ", which openform was not tested with"}.`}
-          </p>
-          {of.says && <p className="break-words text-status-warn">{of.says}</p>}
-          {of.reply && <p className="break-words">Its answer: {of.reply}</p>}
-          <fieldset className="flex flex-wrap items-center gap-3">
-            <legend className="sr-only">How {of.title} is paid for</legend>
-            <span aria-hidden>Paid with</span>
-            {(
-              [
-                ["account", "My plan"],
-                ["key", "An API key"],
-              ] as const
-            ).map(([access, words]) => (
-              <label key={access} className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name={`access-${of.provider}`}
-                  checked={of.access === access}
-                  disabled={busy}
-                  onChange={() => void choose({ access })}
-                />
-                {words}
-              </label>
-            ))}
-          </fieldset>
-          {of.crew && (
+          {facts.asks_who_pays ? (
+            <fieldset className="grid gap-1">
+              <legend className="sr-only">How {of.title} is paid for</legend>
+              <div className="flex flex-wrap items-center gap-3">
+                <span aria-hidden>Paid with</span>
+                {(
+                  [
+                    ["plan", "My plan", true],
+                    ["key", "An API key", facts.takes_key],
+                  ] as const
+                ).map(([pays, words, can]) => (
+                  <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
+                    <input
+                      type="radio"
+                      name={`pays-${provider}`}
+                      checked={choice.pays === pays}
+                      disabled={sending || !can}
+                      onChange={() => choose({ pays })}
+                    />
+                    {words}
+                  </label>
+                ))}
+              </div>
+              {!choice.pays && <p className="text-status-warn">Choose how it is paid for.</p>}
+              {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
+            </fieldset>
+          ) : (
+            <p className="text-muted-foreground">
+              Each of its models has its own way of being paid for, which you set up in {of.title}.
+            </p>
+          )}
+          {facts.crew_warning && (
             <label className="flex items-start gap-1.5">
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={of.crew.plan}
-                disabled={busy}
-                onChange={(e) => void choose({ crewPlan: e.target.checked })}
+                checked={choice.crew_on_plan}
+                disabled={sending}
+                onChange={(e) => choose({ crew_on_plan: e.target.checked })}
               />
               <span>
                 A crew may use my plan.
-                <span className="block text-muted-foreground">{of.crew.why}</span>
+                <span className="block text-muted-foreground">{facts.crew_warning}</span>
               </span>
             </label>
           )}
+          {installed && !facts.can_sign_in && <p className="text-muted-foreground">{facts.sign_in}</p>}
+          {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
         </>
       )}
       <div className="flex flex-wrap gap-2">
-        {of.on ? (
+        {!installed && supported && button("Look again", () => void store.read())}
+        {installed && choice.on && (
           <>
-            {button("Check", () => void run("Checking…", () => link.check(of.provider, false)))}
-            {of.state !== "not_installed" &&
-              button("Test with a short request", () => void run("Testing…", () => link.check(of.provider, true)))}
-            {of.canSignIn &&
-              of.state !== "not_installed" &&
-              (of.account === "signed_in"
-                ? button("Sign out", () => void run("Signing out…", () => link.signOut(of.provider)))
-                : button("Sign in", () => void run("Signing in in its own window…", () => link.signIn(of.provider))))}
-            {button("Turn off", () => void choose({ on: false }))}
+            {button(
+              "Check",
+              () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
+              busy || unpaid(of),
+            )}
+            {button(
+              "Test with a short request",
+              () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
+              busy || unpaid(of),
+            )}
+            {facts.can_sign_in &&
+              choice.pays === "plan" &&
+              check?.account !== "signed_in" &&
+              button("Sign in", () => void run({ command: "sign_in", args: { provider } }))}
+            {facts.can_sign_out && button("Sign out", () => void run({ command: "sign_out", args: { provider } }))}
           </>
-        ) : (
-          button("Turn on", () => void choose({ on: true }))
         )}
+        {/* Turning it off also ends a check or a sign-in that waits. */}
+        {supported &&
+          (choice.on
+            ? button("Turn off", () => choose({ on: false }), sending)
+            : button("Turn on", () => choose({ on: true }), sending))}
       </div>
       <p role="status" className="text-muted-foreground empty:hidden">
-        {doing}
+        {of.busy ? works[of.busy] : sending ? "Saving…" : ""}
       </p>
-      {problem && (
-        <p role="alert" className="text-status-warn">
-          {problem}
-        </p>
-      )}
+      <Problem error={problem} />
       <Facts of={of} />
     </li>
   );
 }
 
-export default function Connections() {
-  const [list, setList] = useState<Connection[]>();
-  const [problem, setProblem] = useState<string>();
+export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBatch }) {
+  const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
+  const deny = useRef<HTMLButtonElement>(null);
+  const first = questions[0]?.id;
+  // The question blocks what was just pressed, so it takes the focus, on Deny.
   useEffect(() => {
-    link.read().then(setList, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)));
-  }, []);
-  const changed = (next: Connection) => setList((now) => now?.map((c) => (c.provider === next.provider ? next : c)));
+    if (first) deny.current?.focus();
+  }, [first]);
   return (
-    <section aria-labelledby="connections">
+    <section aria-labelledby="connections" className="border-t pt-4">
       <h3 id="connections" className="mb-1 font-medium">
         AI connections
       </h3>
       <p className="mb-2 text-muted-foreground">
         openform drives AI programs that you already use. It never sees your password.
       </p>
+      {questions.length > 0 && (
+        <div className="mb-2 grid gap-2">
+          {questions.map((question, at) => (
+            <ApprovalCard
+              key={question.id}
+              approval={question}
+              at={at}
+              {...(at === 0 && { denyRef: deny })}
+              stopping={false}
+              answering={answering.has(question.id)}
+              onAnswer={(decision) => void store?.answer(question.id, decision)}
+            />
+          ))}
+        </div>
+      )}
+      <Problem error={problem} />
       {problem && (
-        <p role="alert" className="text-status-warn">
-          {problem}
-        </p>
+        <Button variant="outline" size="sm" className="mb-2" onClick={() => void store?.read()}>
+          Look again
+        </Button>
       )}
       {!list && !problem && <p role="status">Looking…</p>}
-      {list && (
+      {list && store && (
         <ul aria-label="Connections" className="grid gap-2">
           {list.map((c) => (
-            <Card key={c.provider} of={c} changed={changed} />
+            <Card key={c.provider} of={c} store={store} />
           ))}
         </ul>
       )}
