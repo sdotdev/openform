@@ -1,0 +1,35 @@
+{
+  "about": "Text, a tool and a question still arrive after Stop, as OpenCode's updates do. The question is cancelled without being shown.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Working."]
+    },
+    {
+      "do": "silence"
+    }
+  ],
+  "after_stop": [
+    {
+      "do": "say",
+      "pieces": ["Still talking."]
+    },
+    {
+      "do": "tool",
+      "id": "late",
+      "kind": "command",
+      "target": "echo late > late.txt",
+      "ask": true,
+      "writes": "late.txt"
+    }
+  ],
+  "expect": {
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "late": "stopped"
+      },
+      "approvals": []
+    }
+  }
+}

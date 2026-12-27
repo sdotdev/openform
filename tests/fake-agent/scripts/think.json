@@ -1,0 +1,18 @@
+{
+  "about": "Thinking, then a reply.",
+  "steps": [
+    {
+      "do": "think",
+      "pieces": ["Let me ", "think."]
+    },
+    {
+      "do": "say",
+      "pieces": ["Here is the answer."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

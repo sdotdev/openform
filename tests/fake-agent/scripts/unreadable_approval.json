@@ -1,0 +1,19 @@
+{
+  "about": "A question too broken to read. It must be refused, never allowed.",
+  "steps": [
+    {
+      "do": "bad",
+      "what": "unreadable_approval"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed",
+      "problem": "protocol"
+    }
+  }
+}

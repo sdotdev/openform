@@ -134,6 +134,8 @@ def wait_for_installer(program):
         if process.info["exe"] and os.path.normcase(process.info["exe"]) == os.path.normcase(program):
             process.kill()
             reopened.append(process)
+    if not reopened:
+        raise SystemExit("the installer did not start openform again")
     print(f"closed {len(reopened)} copy the installer reopened")
     psutil.wait_procs(reopened, timeout=30)
 

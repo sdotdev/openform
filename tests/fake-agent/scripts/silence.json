@@ -1,0 +1,18 @@
+{
+  "about": "Goes quiet, but obeys Stop.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["One moment."]
+    },
+    {
+      "do": "silence"
+    }
+  ],
+  "expect": {
+    "wait": {},
+    "stop": {
+      "turn": "stopped"
+    }
+  }
+}

@@ -9,6 +9,8 @@ mod close;
 mod no_gpu;
 #[cfg(feature = "smoke")]
 mod smoke;
+#[cfg(any(feature = "smoke", feature = "e2e"))]
+mod test_data;
 mod transport;
 #[cfg(feature = "update-test")]
 mod update_test;
@@ -27,10 +29,10 @@ fn main() -> Result<(), tauri::Error> {
         .manage(close::Closing::default())
         .on_window_event(close::on_window_event)
         .setup(|app| {
-            #[cfg(not(feature = "smoke"))]
+            #[cfg(not(any(feature = "smoke", feature = "e2e")))]
             let data = app.path().app_data_dir()?;
-            #[cfg(feature = "smoke")]
-            let data = smoke::data_folder()?;
+            #[cfg(any(feature = "smoke", feature = "e2e"))]
+            let data = test_data::data_folder()?;
             app.manage(Arc::new(Core::new(data)));
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
@@ -47,6 +49,12 @@ fn main() -> Result<(), tauri::Error> {
     #[cfg(feature = "update-test")]
     {
         shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    // Lets a test drive the window over WebDriver. It listens on this computer
+    // only, and only when TAURI_WEBDRIVER_PORT is set.
+    #[cfg(feature = "e2e")]
+    {
+        shell = shell.plugin(tauri_plugin_wdio_webdriver::init());
     }
     // Elsewhere there is no menu, and quitting is closing the window.
     if cfg!(target_os = "macos") {

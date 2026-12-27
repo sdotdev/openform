@@ -99,6 +99,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
+            const lists: Record<string, "materials" | "parts"> = { material: "materials", part: "parts" };
+            if (lists[edit.record.record]) {
+              for (const { record } of request.args.edits) {
+                // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+                const list = opened.project[lists[record.record] as "parts"] as any[];
+                const at = list.findIndex((r) => r.id === record.value.id);
+                if (at < 0) list.push(record.value);
+                else list[at] = record.value;
+              }
+            }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)
                 return failed({

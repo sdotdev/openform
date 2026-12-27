@@ -1,0 +1,23 @@
+{
+  "about": "The program dies while its question is open.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo never > never.txt",
+      "ask": true,
+      "writes": "never.txt",
+      "die_while_asking_ms": 200
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "failed",
+      "tools": {
+        "run": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}
