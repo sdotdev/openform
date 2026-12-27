@@ -24,4 +24,6 @@ if (!process.env.OPENFORM_E2E_NO_BUILD) {
 rmSync(fileURLToPath(new URL("./results/", import.meta.url)), { recursive: true, force: true });
 const headless = process.platform === "linux" && !process.env.DISPLAY;
 const wdio = "pnpm --filter @openform/app-tests exec wdio run wdio.conf.mjs";
-runAll([headless ? `xvfb-run -a ${wdio}` : wdio]);
+// With no desktop, GTK can wait half a minute at every start of the app for a
+// desktop service that never answers. With no session bus there is none to ask.
+runAll([headless ? `xvfb-run -a ${wdio}` : wdio], headless ? { DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" } : {});
