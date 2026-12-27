@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import type { BenchConfig, Host, Transport } from "./host";
 import type { ArmView } from "./scene";
 import { frameStats, judge, Ledger, mean, percentile, round } from "./stats";
@@ -192,7 +191,7 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
   };
 
   if (scenario === "idle") {
-    if (config.keep) await invoke("keep_drawing", { on: true, ...config.keep });
+    if (config.keep) await (await import("./macos")).keepDrawing(config.keep);
     await restAndMeasure(host, quick);
   }
 

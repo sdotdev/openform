@@ -46,12 +46,31 @@ export function watch(arm: ArmView) {
   };
 }
 
+/** A one-pixel HTML element in the corner, in a barely different colour each time. No native code. */
+let dot: HTMLElement | undefined;
+let odd = false;
+function pageDot() {
+  if (!dot) {
+    dot = document.body.appendChild(document.createElement("div"));
+    dot.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px";
+  }
+  odd = !odd;
+  dot.style.background = odd ? "#111316" : "#121417";
+}
+
+/** Tells macOS the window is still changing. Needed only while something on screen moves. */
+export async function keepDrawing(keep: { how: string; everyMs: number }) {
+  if (keep.how !== "page dot") return invoke("keep_drawing", { on: true, ...keep });
+  pageDot();
+  setInterval(pageDot, keep.everyMs);
+}
+
 const slow = (s: Second | undefined) => s !== undefined && s.fps < 40;
 const recent = (list: Second[], n: number, test: (s: Second) => boolean) => list.length >= n && list.slice(-n).every(test);
 
 /** Things that might bring back full speed, tried one at a time each time it drops. */
 const TRIES = [
-  "nothing", "page change", "activity", "private setting", "mouse move", "mouse click", "shadow", "title", "layer", "alpha",
+  "nothing", "mouse move", "mouse click", "activity", "page dot", "shadow", "title", "layer", "alpha", "private setting",
 ];
 
 export async function runMac(arm: ArmView, host: Host, config: BenchConfig) {
@@ -71,7 +90,7 @@ export async function runMac(arm: ArmView, host: Host, config: BenchConfig) {
   await note("start");
 
   if (config.scenario === "hold") {
-    if (config.keep) await invoke("keep_drawing", { on: true, ...config.keep });
+    if (config.keep) await keepDrawing(config.keep);
     for (let i = 1; i <= 300; i++) {
       await rates.next();
       if (i % 20 === 0) await note("every 20 s");
@@ -95,7 +114,7 @@ export async function runMac(arm: ArmView, host: Host, config: BenchConfig) {
   await note("first drop");
   for (const how of first === null ? [] : TRIES) {
     const before = { ...events };
-    if (how === "page change") document.getElementById("status")!.textContent = `Changed at ${performance.now()}`;
+    if (how === "page dot") pageDot();
     else if (how !== "nothing") await invoke("mac_try", { how, odd: true });
     const at = rates.seconds.at(-1)!.t;
     const after: number[] = [];

@@ -178,7 +178,13 @@ fn bench_finish(
 /// Keeps WebKit at full speed on macOS while something on screen is moving. See `mac.rs`.
 /// Needed only while drawing, so an idle app costs nothing.
 #[tauri::command]
-fn keep_drawing(window: WebviewWindow, state: State<'_, Shell>, on: bool, how: String, every_ms: u64) {
+fn keep_drawing(
+    window: WebviewWindow,
+    state: State<'_, Shell>,
+    on: bool,
+    how: String,
+    every_ms: u64,
+) {
     let mut keeper = state.keeper.lock().unwrap();
     // Dropping the sender ends the thread that was running.
     *keeper = None;

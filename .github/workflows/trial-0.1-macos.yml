@@ -43,23 +43,17 @@ jobs:
           workspaces: trials/0.1-tauri
           shared-key: mac-probe
       - run: npm ci
-      - run: npx tauri build --no-bundle --features probe && mkdir -p results
+      # A normal build, so nothing undocumented can be what holds the rate.
+      - run: npx tauri build --no-bundle && mkdir -p results
+      - name: Hold full speed for five minutes with a dot in the page
+        run: |
+          OPENFORM_BENCH_KEEP="page dot:20000" target/release/openform-trial --bench --only hold,idle --label "fixed by page dot" --out results/hold-page.json > /dev/null || true
+          node scripts/show-mac.mjs results/hold-page.json
+      - run: npx tauri build --no-bundle --features probe
       - name: What drops the rate, and what brings it back
         run: |
           target/release/openform-trial --bench --only probe --label probe --out results/probe.json > /dev/null || true
           node scripts/show-mac.mjs results/probe.json
-      - name: The same page in Safari
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node scripts/safari.mjs results/safari.json; osascript -e 'quit app "Safari"' || true
-      - name: Hold full speed for five minutes, then rest with and without the fix
-        if: ${{ !cancelled() }}
-        run: |
-          how=$(node -p 'const w = JSON.parse(require("fs").readFileSync("results/probe.json")).probe.page.tries.filter((t) => t.recovered).map((t) => t.how); ["layer", "shadow", "title", "alpha"].find((h) => w.includes(h)) ?? "layer"')
-          echo "using: $how"
-          OPENFORM_BENCH_KEEP=$how:20000 target/release/openform-trial --bench --only hold,idle --label "fixed by $how" --out results/hold.json > /dev/null || true
-          target/release/openform-trial --bench --only idle --label "no fix" --out results/idle.json > /dev/null || true
-          node scripts/show-mac.mjs results/hold.json results/idle.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:

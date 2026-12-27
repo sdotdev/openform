@@ -21,7 +21,11 @@ pub fn nudge(window: &NSWindow, how: &str, odd: bool) {
             window.setAlphaValue(1.0);
         }
         "title" => {
-            let title = if odd { "openform trial " } else { "openform trial" };
+            let title = if odd {
+                "openform trial "
+            } else {
+                "openform trial"
+            };
             window.setTitle(&NSString::from_str(title));
         }
         "layer" => corner(window, odd),
@@ -32,7 +36,9 @@ pub fn nudge(window: &NSWindow, how: &str, odd: bool) {
 /// A one-point view of our own in the corner, redrawn in a barely different colour.
 fn corner(window: &NSWindow, odd: bool) {
     thread_local!(static VIEW: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) });
-    let Some(main) = MainThreadMarker::new() else { return };
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
     VIEW.with_borrow_mut(|view| {
         let view = view.get_or_insert_with(|| {
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
@@ -73,8 +79,12 @@ pub fn state(window: &NSWindow) -> Value {
 
 #[cfg(not(feature = "probe"))]
 mod probe {
-    pub fn seconds_since_input() -> Option<f64> { None }
-    pub fn changes_stopped() -> Option<bool> { None }
+    pub fn seconds_since_input() -> Option<f64> {
+        None
+    }
+    pub fn changes_stopped() -> Option<bool> {
+        None
+    }
 }
 
 /// Diagnosis only, never in a release: it listens to the same undocumented notice WebKit does.
@@ -85,7 +95,7 @@ pub mod probe {
 
     use objc2_app_kit::NSWindow;
     use objc2_core_foundation::CGPoint;
-    use objc2_foundation::{ns_string, NSNumber, NSObjectNSKeyValueCoding};
+    use objc2_foundation::NSObjectProtocol;
 
     static STOPPED: AtomicI8 = AtomicI8::new(-1);
     const STARTED_NOTICE: u32 = 906;
@@ -94,7 +104,12 @@ pub mod probe {
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
-        fn CGEventCreateMouseEvent(source: *const c_void, kind: u32, at: CGPoint, button: u32) -> *mut c_void;
+        fn CGEventCreateMouseEvent(
+            source: *const c_void,
+            kind: u32,
+            at: CGPoint,
+            button: u32,
+        ) -> *mut c_void;
         fn CGEventPost(tap: u32, event: *mut c_void);
         fn CFRelease(object: *const c_void);
     }
@@ -117,17 +132,30 @@ pub mod probe {
         type Main = extern "C" fn() -> u32;
         type Handler = extern "C" fn(u32, *mut c_void, u32, *mut c_void, u32);
         type Register = extern "C" fn(u32, Handler, u32, *mut c_void) -> i32;
-        let (Some(main), Some(register)) = (private(c"CGSMainConnectionID"), private(c"CGSRegisterConnectionNotifyProc"))
-        else { return false };
+        let (Some(main), Some(register)) = (
+            private(c"CGSMainConnectionID"),
+            private(c"CGSRegisterConnectionNotifyProc"),
+        ) else {
+            return false;
+        };
         // SAFETY: signatures as declared in WebKit's CoreGraphicsSPI.h.
         let (main, register) = unsafe {
-            (std::mem::transmute::<*mut c_void, Main>(main), std::mem::transmute::<*mut c_void, Register>(register))
+            (
+                std::mem::transmute::<*mut c_void, Main>(main),
+                std::mem::transmute::<*mut c_void, Register>(register),
+            )
         };
-        [STARTED_NOTICE, STOPPED_NOTICE].iter().all(|&kind| register(main(), heard, kind, std::ptr::null_mut()) == 0)
+        [STARTED_NOTICE, STOPPED_NOTICE]
+            .iter()
+            .all(|&kind| register(main(), heard, kind, std::ptr::null_mut()) == 0)
     }
 
     pub fn changes_stopped() -> Option<bool> {
-        match STOPPED.load(Ordering::Relaxed) { 0 => Some(false), 1 => Some(true), _ => None }
+        match STOPPED.load(Ordering::Relaxed) {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn seconds_since_input() -> Option<f64> {
@@ -140,20 +168,43 @@ pub mod probe {
         let frame = window.frame();
         let screen = window.screen().map_or(0.0, |s| s.frame().size.height);
         let post = |kind, dx: f64| {
-            let at = CGPoint { x: frame.origin.x + frame.size.width / 2.0 + dx, y: screen - frame.origin.y - frame.size.height / 2.0 };
+            let at = CGPoint {
+                x: frame.origin.x + frame.size.width / 2.0 + dx,
+                y: screen - frame.origin.y - frame.size.height / 2.0,
+            };
             unsafe {
                 let event = CGEventCreateMouseEvent(std::ptr::null(), kind, at, 0);
-                if !event.is_null() { CGEventPost(0, event); CFRelease(event); }
+                if !event.is_null() {
+                    CGEventPost(0, event);
+                    CFRelease(event);
+                }
             }
         };
-        if click { post(1, 0.0); post(2, 0.0); } else { for i in 0..20 { post(5, f64::from(i)); } }
+        if click {
+            post(1, 0.0);
+            post(2, 0.0);
+        } else {
+            for i in 0..20 {
+                post(5, f64::from(i));
+            }
+        }
     }
 
     /// WebKit's undocumented switch for ignoring covered windows.
     pub fn ignore_covering(web_view: *mut c_void) {
-        let Some(view) = std::ptr::NonNull::new(web_view.cast::<objc2_foundation::NSObject>()) else { return };
+        let Some(view) = std::ptr::NonNull::new(web_view.cast::<objc2_foundation::NSObject>())
+        else {
+            return;
+        };
+        let setter = objc2::sel!(_setWindowOcclusionDetectionEnabled:);
+        // SAFETY: a live WKWebView, and the setter's one argument is a BOOL.
         unsafe {
-            view.as_ref().setValue_forKey(Some(&NSNumber::new_bool(false)), ns_string!("_windowOcclusionDetectionEnabled"));
+            let view = view.as_ref();
+            if view.respondsToSelector(setter) {
+                let _: () = objc2::msg_send![view, _setWindowOcclusionDetectionEnabled: false];
+            } else {
+                eprintln!("this WebKit has no such setting");
+            }
         }
     }
 }
