@@ -1,0 +1,8 @@
+{
+  "comment": "From the disk and memory limits in docs/build-plan.md. MB is 1,000,000 bytes.",
+  "download_mb": 150,
+  "installed_mb": 400,
+  "idle_memory_mb": 350,
+  "idle_cpu_percent": 1,
+  "start_seconds": 3
+}

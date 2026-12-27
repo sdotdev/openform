@@ -13,7 +13,6 @@ import { SessionsContext, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { TwinContext, type TwinHolder } from "./twin/context";
-import { supply } from "./twin/supply";
 import { noticeText, readOnlyText } from "./words";
 
 // Panels are not closed, so a tab has no button inside it.
@@ -42,7 +41,7 @@ export function Workspace({
   useEffect(() => () => onReady(undefined), [onReady]);
   const dock = useRef<DockviewApi>(undefined);
   const [ready, setReady] = useState<DockviewApi>();
-  const twin = useRef<TwinHolder>({}).current;
+  const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
@@ -134,7 +133,7 @@ export function Workspace({
                       defaultTabComponent={Tab}
                       disableFloatingGroups
                       onReady={({ api }) => {
-                        restore(api, { agents: crew.feed !== undefined, run: supply.runs, session: link.runs });
+                        restore(api, { agents: crew.feed !== undefined, run: true, session: link.runs });
                         remember(api);
                         dock.current = api;
                         setReady(api);

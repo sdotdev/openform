@@ -5,11 +5,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // The browser tests run under the app's real content policy, and put their own
-// firmware and shapes where the app has none.
+// stand-ins where the app has nothing yet.
 const { csp } = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security;
 const testFile = (name: string) => fileURLToPath(new URL(`./tests/e2e/${name}.ts`, import.meta.url));
 const standIns = [
-  { find: /^(\.\/twin|\.)\/supply$/, replacement: testFile("twin-supply") },
   // Only the sessions folder and the screens above it have a file of this name.
   { find: /^(\.\/sessions|\.)\/link$/, replacement: testFile("session-link") },
   { find: /^(\.\/engines|\.)\/manager$/, replacement: testFile("engines") },

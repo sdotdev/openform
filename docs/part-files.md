@@ -73,4 +73,4 @@ Make the second artifact again when the source has a new version, when the unit,
 ## What is still open
 
 - **Assemblies.** A part that is used twice is there twice, and nothing says yet where each copy stands. Importing a whole assembly as a product needs that.
-- **Very detailed parts.** On four NIST test parts, contact can seem to start 7 to 33 mm too early. The user has to be told, and `notes` does.
+- **Very detailed parts.** All 11 NIST test parts are too detailed. Contact can seem to start up to 3 to 35 mm too early on five of them, up to 100 to 400 mm on four, and up to 0.8 and 1 m on the two largest. So a contact shape that is far off must never pass for a finding. `notes` tells the user, and the twin has to say the same.

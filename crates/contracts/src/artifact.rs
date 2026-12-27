@@ -19,7 +19,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::id::ArtifactId;
+use crate::id::{ArtifactId, PartId};
 use crate::kinds::ChangedBy;
 use crate::obeyed;
 use crate::path::ProjectPath;
@@ -129,6 +129,185 @@ pub struct ArtifactRef {
     pub version: u32,
 }
 
+/// What a file holds, for the way to the screen and back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "as", content = "content", rename_all = "snake_case")]
+pub enum Content {
+    Text(String),
+    Base64(String),
+}
+
+/// The end of the name of a file that holds [`Solids`].
+pub const SOLIDS: &str = ".solids.json";
+
+/// The shape of a part, made of solids without dents, for the 3D view and for
+/// finding out what touches. One result of kind `shape`, about its part, holds it in
+/// one file whose name ends in [`SOLIDS`]. The user's own CAD file is in another
+/// result about the same part, without such a file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Solids {
+    pub solids: Vec<Solid>,
+    #[serde(flatten)]
+    pub off: Off,
+    /// Why there are none, for the user. Only when `solids` is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_none: Option<String>,
+}
+
+/// How far solids may be from the true surface. Absent when nobody measured it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Off {
+    /// How far they reach past it at most, which makes contact seem early.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past_mm: Option<f64>,
+    /// How far they may stay inside it, which makes contact seem late.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh_mm: Option<f64>,
+}
+
+/// A solid without dents, in its part's own space. A part with dents is several.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "solid", rename_all = "snake_case")]
+#[ts(optional_fields)]
+pub enum Solid {
+    Box {
+        /// From the middle to each side.
+        half_mm: [f64; 3],
+        at_mm: [f64; 3],
+        /// A unit quaternion: x, y, z, w.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn: Option<[f64; 4]>,
+    },
+    /// The smallest solid without dents around these points.
+    Hull { points_mm: Vec<[f64; 3]> },
+}
+
+/// The shape of one part, as the current version of a result gives it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PartShape {
+    pub part_id: PartId,
+    pub shape: ShapeRead,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "read", rename_all = "snake_case")]
+pub enum ShapeRead {
+    Done {
+        result: ArtifactRef,
+        solids: Vec<Solid>,
+        #[serde(flatten)]
+        off: Off,
+    },
+    /// Why there is a shape and it cannot be used, for the user.
+    Failed { why: String },
+}
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum BadSolid {
+    #[error("{}", .0.as_deref().unwrap_or("it has no solids"))]
+    None(Option<String>),
+    #[error("it has solids, and also a reason why there are none")]
+    Both,
+    #[error("it says it is off by {0} mm, which is not a distance")]
+    Off(f64),
+    #[error("solid {0} has a number that is too large")]
+    Number(usize),
+    #[error("solid {0} has a side without length")]
+    Side(usize),
+    #[error("solid {0} is turned by something other than a unit quaternion")]
+    Turn(usize),
+    #[error("solid {0} is flat, or has fewer than 4 corners")]
+    Flat(usize),
+}
+
+impl Solids {
+    /// Solids are counted from 1 in what this says.
+    pub fn check(&self) -> Result<(), BadSolid> {
+        if self.solids.is_empty() {
+            return Err(BadSolid::None(self.why_none.clone()));
+        }
+        if self.why_none.is_some() {
+            return Err(BadSolid::Both);
+        }
+        let mut off = [self.off.past_mm, self.off.mesh_mm].into_iter().flatten();
+        if let Some(bad) = off.find(|mm| !(0.0..=FARTHEST_MM).contains(mm)) {
+            return Err(BadSolid::Off(bad));
+        }
+        for (solid, n) in self.solids.iter().zip(1..) {
+            solid.check(n)?;
+        }
+        Ok(())
+    }
+}
+
+/// A kilometre. The twin counts shapes in single precision.
+const FARTHEST_MM: f64 = 1e6;
+/// Thinner than this, in mm, is flat.
+const FLAT_MM: f64 = 1e-6;
+
+impl Solid {
+    fn check(&self, n: usize) -> Result<(), BadSolid> {
+        let near = |p: &[f64; 3]| p.iter().all(|x| x.abs() <= FARTHEST_MM);
+        match self {
+            Self::Box {
+                half_mm,
+                at_mm,
+                turn,
+            } => {
+                if !near(half_mm) || !near(at_mm) {
+                    return Err(BadSolid::Number(n));
+                }
+                if half_mm.iter().any(|x| *x < FLAT_MM) {
+                    return Err(BadSolid::Side(n));
+                }
+                let long = |t: &[f64; 4]| t.iter().map(|x| x * x).sum::<f64>().sqrt();
+                if turn.as_ref().is_some_and(|t| (long(t) - 1.0).abs() > 1e-6) {
+                    return Err(BadSolid::Turn(n));
+                }
+            }
+            Self::Hull { points_mm } => {
+                if !points_mm.iter().all(near) {
+                    return Err(BadSolid::Number(n));
+                }
+                if is_flat(points_mm) {
+                    return Err(BadSolid::Flat(n));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether all points lie in one plane, or nearly.
+fn is_flat(points: &[[f64; 3]]) -> bool {
+    let Some(first) = points.first() else {
+        return true;
+    };
+    let from = |p: &[f64; 3]| [p[0] - first[0], p[1] - first[1], p[2] - first[2]];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let long = |a: [f64; 3]| dot(a, a).sqrt();
+    // The farthest point, then the farthest from that line, then from that plane.
+    let farthest = |by: &dyn Fn([f64; 3]) -> [f64; 3]| {
+        let all = points.iter().map(|p| by(from(p)));
+        all.max_by(|a, b| long(*a).total_cmp(&long(*b)))
+            .unwrap_or_default()
+    };
+    let along = farthest(&|p| p);
+    let across = farthest(&|p| cross(along, p));
+    let off = |p: &[f64; 3]| (dot(across, from(p)) / long(across)).abs();
+    // Points in one line give no number here, which `max` passes over.
+    points.iter().map(off).fold(0.0, f64::max) < FLAT_MM
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BadArtifact {
     #[error("its versions must be numbered 1, 2, 3 and so on, and there must be at least one")]
@@ -214,5 +393,81 @@ impl Artifact {
 
     pub fn current(&self) -> Option<&ArtifactVersion> {
         self.versions.last()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_solid_that_the_twin_cannot_use_is_refused() {
+        let check = |json: &str| {
+            let one: Solid = serde_json::from_str(json).unwrap();
+            let good = Solid::Hull {
+                points_mm: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+            };
+            Solids {
+                solids: vec![good, one],
+                off: Off::default(),
+                why_none: None,
+            }
+            .check()
+        };
+        let cube = |half: &str, more: &str| {
+            check(&format!(
+                r#"{{"solid":"box","half_mm":{half},"at_mm":[0,0,0]{more}}}"#
+            ))
+        };
+        let hull = |points: &str| check(&format!(r#"{{"solid":"hull","points_mm":{points}}}"#));
+        assert_eq!(cube("[1,2,3]", ""), Ok(()));
+        assert_eq!(cube("[1,2,3]", r#","turn":[0,0.6,0,0.8]"#), Ok(()));
+        assert_eq!(
+            cube("[1,2,3]", r#","turn":[0,1,0,1]"#),
+            Err(BadSolid::Turn(2))
+        );
+        assert_eq!(cube("[1,0,3]", ""), Err(BadSolid::Side(2)));
+        assert_eq!(cube("[1,-2,3]", ""), Err(BadSolid::Side(2)));
+        assert_eq!(cube("[1,2,1e39]", ""), Err(BadSolid::Number(2)));
+        // A plate of 0.1 mm, far from the middle, is not flat.
+        let plate = "[[900,0,0],[900,50,0],[950,0,0],[900,0,0.1]]";
+        assert_eq!(hull(plate), Ok(()));
+        // A corner may be given twice.
+        let twice = "[[0,0,0],[1,0,0],[0,1,0],[0,0,1],[0,0,0]]";
+        assert_eq!(hull(twice), Ok(()));
+        for flat in [
+            "[]",
+            "[[1,1,1],[1,1,1],[1,1,1],[1,1,1]]",
+            "[[0,0,0],[1,1,1],[2,2,2],[3,3,3]]",
+            "[[0,0,5],[1,0,5],[0,1,5],[1,1,5],[3,4,5]]",
+        ] {
+            assert_eq!(hull(flat), Err(BadSolid::Flat(2)), "{flat}");
+        }
+        // A thin needle is no solid, however long: this one is 0.000,000,5 mm wide.
+        let needle = "[[0,0,0],[1000,0,0],[500,5e-7,0],[500,0,5e-7]]";
+        assert_eq!(hull(needle), Err(BadSolid::Flat(2)));
+        assert_eq!(hull("[[0,0,1e7]]"), Err(BadSolid::Number(2)));
+    }
+
+    #[test]
+    fn a_shape_says_how_exact_it_is_or_why_there_is_none() {
+        let check = |more: &str| {
+            let read: Solids = serde_json::from_str(&format!("{{{more}}}")).unwrap();
+            read.check()
+        };
+        let cube = r#""solids":[{"solid":"box","half_mm":[1,2,3],"at_mm":[0,0,0]}]"#;
+        assert_eq!(check(cube), Ok(()));
+        let exact =
+            |past: &str, mesh: &str| check(&format!(r#"{cube},"past_mm":{past},"mesh_mm":{mesh}"#));
+        assert_eq!(exact("0", "0.02"), Ok(()));
+        assert_eq!(exact("-1", "0"), Err(BadSolid::Off(-1.0)));
+        assert_eq!(exact("0", "1e7"), Err(BadSolid::Off(1e7)));
+        assert_eq!(check(r#""solids":[]"#), Err(BadSolid::None(None)));
+        let why = "Two bodies overlap.";
+        let none = check(&format!(r#""solids":[],"why_none":"{why}""#)).unwrap_err();
+        assert_eq!(none, BadSolid::None(Some(why.into())));
+        assert_eq!(none.to_string(), why);
+        let both = check(&format!(r#"{cube},"why_none":"{why}""#));
+        assert_eq!(both, Err(BadSolid::Both));
     }
 }

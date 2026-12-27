@@ -66,7 +66,7 @@ export function Palette({
               <CommandGroup heading="Show">
                 {PANELS.filter((p) => offers(dock, p.id)).map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
-                    Show {p.title}
+                    {"command" in p ? p.command : `Show ${p.title}`}
                   </CommandItem>
                 ))}
               </CommandGroup>
