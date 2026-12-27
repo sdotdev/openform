@@ -209,6 +209,26 @@ describe("a product adds up", () => {
     expect(inertia).toMatchObject({ state: "unknown", reason: expect.stringContaining("motor") });
   });
 
+  test("nor is one that is only impossible along a slant", () => {
+    const wrong = bought(known(1, "kg"), {
+      centre_of_gravity: { state: "known", at_mm: [1, 1, 0], evidence },
+      // Moved to the centre this is [1, 1, 0] with a product of -1, which is negative along x = -y.
+      inertia: {
+        state: "known",
+        moments: [2, 2, 2],
+        products: [0, 0, 0],
+        about_mm: [0, 0, 0],
+        axes: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        evidence,
+      },
+    });
+    expect(weigh(product([cube("motor", wrong)])).inertia.state).toBe("unknown");
+  });
+
   test("an unknown centre of one part leaves the mass known and says which part", () => {
     const motor = bought(known(0.05, "kg"), { centre_of_gravity: { state: "unknown", reason: "Not measured." } });
     const report = weigh(product([cube("a"), cube("motor", motor)]));

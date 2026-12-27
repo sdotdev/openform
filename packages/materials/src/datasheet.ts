@@ -33,9 +33,13 @@ const NOT_THESE = /bulk density|flexural modulus|density of (water|the solution)
 
 /** The test method, whose number is not a figure. */
 const STANDARD = /\b(?:ISO|ASTM|DIN|EN|IEC|UL|GB\/T|JIS)(?:[ -]+(?:ISO|EN))*[ -]*[A-Z]?[ -]?\d+(?:[-/:.]\w+)*/g;
-const NUMBER = String.raw`(?<![\w.,])\d+(?:[.,]\d+)?(?![\w.,]*\d)`;
+/** The properties that may really be negative. */
+const BELOW_ZERO: Property[] = ["poissons_ratio", "thermal_expansion", "softening_temperature"];
+const DIGITS = String.raw`\d+(?:[.,]\d+)?(?![\w.,]*\d)`;
+/** A sign counts, but the dash of "10-20" does not, and its far end is no figure by itself. */
+const NUMBER = String.raw`(?<![\w.,±–−-]|\d\s{0,3}[–−-]\s{0,3}|±\s{0,3})[−-]?${DIGITS}`;
 const UNIT = String.raw`(?:g/cm(?:3|³|\^3)|g/cc|kg/m(?:3|³|\^3)|g/ml|lb/in(?:3|³)|N/mm(?:2|²)|GPa|MPa|kPa|ksi|psi|°\s?C|degC|%|1/K|ppm/°C|ppm/K)`;
-const PAIR = new RegExp(`(${NUMBER})\\s*(${UNIT})(?![\\w/])`, "g");
+const PAIR = new RegExp(`(${NUMBER})(?:\\s{0,3}±\\s{0,3}${DIGITS})?\\s*(${UNIT})(?![\\w/])`, "g");
 const UNIT_FIRST = new RegExp(`(?<![\\w/])(${UNIT})(?![\\w/])\\s*[|:;]?\\s*(${NUMBER})`, "g");
 
 /**
@@ -67,7 +71,8 @@ export function readDatasheet(text: string): Proposal[] {
     return pairs.flatMap(([number = "", unit = "", printed = ""]): Proposal[] => {
       const name = unit.replace("^", "").replace("g/cc", "g/cm3").replace(/\s/g, "");
       try {
-        const stored = toStored(Number(number.replace(",", ".")), name, unitOf[property]);
+        const stored = toStored(Number(number.replace(",", ".").replace("−", "-")), name, unitOf[property]);
+        if (stored < 0 && !BELOW_ZERO.includes(property)) return [];
         const direction = directionIn(line);
         return [{ property, number: stored, printed, line, line_number: at + 1, ...(direction && { direction }) }];
       } catch {

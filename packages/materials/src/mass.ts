@@ -174,10 +174,18 @@ function shift({ moments: m, products: p }: Tensor, kg: number, [x, y, z]: Point
   };
 }
 
-/** No real object resists turning about one axis more than about the other two together. */
-function possible({ moments: [a, b, c] }: Tensor): boolean {
-  const slack = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(c));
-  return Math.min(a, b, c) >= -slack && a + b - c >= -slack && b + c - a >= -slack && a + c - b >= -slack;
+/**
+ * Whether anything real can have this tensor, as `possible` in crates/contracts
+ * tests it: the matrix of its second moments must not be negative in any direction.
+ */
+function possible({ moments, products }: Tensor): boolean {
+  const size = moments[0] + moments[1] + moments[2];
+  if (!(size > 0)) return false;
+  const [xy, xz, yz] = products.map((p) => p / size) as Point;
+  const [xx, yy, zz] = moments.map((m) => 0.5 - m / size) as Point;
+  const whole = xx * (yy * zz - yz * yz) - xy * (xy * zz - yz * xz) + xz * (xy * yz - yy * xz);
+  const minors = [xx, yy, zz, xx * yy - xy * xy, xx * zz - xz * xz, yy * zz - yz * yz, whole];
+  return minors.every((m) => m >= -1e-6);
 }
 
 function matrixOf([x, y, z, w]: [number, number, number, number]): Matrix {

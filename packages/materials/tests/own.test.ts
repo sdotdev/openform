@@ -91,6 +91,18 @@ describe("importing a datasheet", () => {
     expect(found).toHaveLength(7);
   });
 
+  test("signs, tolerances and ranges keep their meaning", () => {
+    const one = (line: string) => readDatasheet(line).map((p) => p.number);
+    expect(one("Softening temperature -20 °C")).toEqual([-20]);
+    expect(one("Softening temperature −20 °C")).toEqual([-20]);
+    expect(one("Poisson's ratio -0.2")).toEqual([-0.2]);
+    expect(one("Tensile strength - 50 MPa")).toEqual([50]);
+    expect(one("Tensile strength 50 ± 3 MPa")).toEqual([50]);
+    // Which end of a range to use is for the user to say, and strength is never negative.
+    for (const line of ["10-20 MPa", "10 – 20 MPa", "-20 MPa"])
+      expect(one(`Tensile strength ${line}`), line).toEqual([]);
+  });
+
   test("what it says is never obeyed, and nothing counts until it is accepted", () => {
     expect(JSON.stringify(found)).not.toMatch(/confirmed|Ignore/);
     for (const p of found) expect(p).not.toHaveProperty("value");
