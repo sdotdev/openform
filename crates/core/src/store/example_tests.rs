@@ -147,6 +147,9 @@ fn a_copy_that_was_cut_short_is_finished_or_made_again() {
         let seen = fault::seen();
         if seen.count < n {
             assert_eq!(seen.too_early, Vec::<PathBuf>::new());
+            // The names of the contents too, which nothing else waits for.
+            let contents = Path::new("artifacts/files");
+            assert!(seen.flushed.iter().any(|path| path.ends_with(contents)));
             assert!(n > 60, "{n}");
             break;
         }
