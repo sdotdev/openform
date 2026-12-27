@@ -235,6 +235,10 @@ impl Session {
     /// A plain stop is a request. Codex sometimes leaves the command running, and OpenCode
     /// may not answer at all while it waits out a usage limit.
     pub fn stop_for_sure(&mut self, command_running: bool) -> Result<(bool, Vec<Event>), String> {
+        // Listed before the stop. Afterwards a command may have lost its parent, and with it
+        // the only trace that it was ours.
+        #[cfg(unix)]
+        let family = descendants(self.child.id());
         let mut seen = self.command(Command::Stop)?;
         let ended = self.until(Duration::from_secs(10), |e| matches!(e, Event::TurnEnded { .. }));
         let trusted = !(command_running && self.program.provider == Provider::Codex);
@@ -242,11 +246,16 @@ impl Session {
             Ok(rest) => seen.extend(rest),
             Err(_) => {
                 self.kill();
+                #[cfg(unix)]
+                end_all(&family);
                 self.restart()?;
                 return Ok((true, seen));
             }
         }
         if !trusted {
+            self.close();
+            #[cfg(unix)]
+            end_all(&family);
             self.restart()?;
         }
         Ok((!trusted, seen))
