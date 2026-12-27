@@ -1367,10 +1367,7 @@ fn every_new_folder_is_flushed_into_the_one_above() {
     fault::watch(None);
     files::make_folder(&dir.path().join("a/b/c")).unwrap();
     let seen = fault::seen();
-    assert_eq!(
-        (seen.flushes, seen.names),
-        (3 * usize::from(cfg!(unix)), vec![])
-    );
+    assert_eq!((seen.flushes, seen.names), (3, vec![]));
 }
 
 #[test]
