@@ -330,8 +330,11 @@ export class Cad {
       changed: said.sizes ?? {},
       make: async (changed: Record<string, number>, stop: AbortSignal): Promise<Made> => {
         const date = today();
-        const { step } = await this.#client.run({ job: "build", code, sizes: changed, date }, BUILD_S, stop);
-        return this.#client.run({ job: "make", bytes: step, date }, MAKE_S, stop);
+        // The limit of one change, for each size that is looked at. What the user is changing meanwhile has its own.
+        const start = performance.now();
+        const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
+        const { step } = await this.#client.run({ job: "build", code, sizes: changed, date }, left(), stop, SLOW);
+        return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
     };
   }
