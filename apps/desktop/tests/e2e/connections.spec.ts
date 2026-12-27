@@ -91,6 +91,9 @@ test("how it is paid for, and whether a crew may use the plan, are the user's ch
 
 test("a program that signs in only by itself has no key for it, and failures are said", async ({ page }) => {
   await open(page);
+  // The list is there first, or a count of nothing would say nothing.
+  await expect(card(page, "Claude Code")).toContainText("Signed out");
+  await expect(card(page, "OpenCode")).toContainText("Not installed");
   await expect(card(page, "Claude Code").getByRole("button", { name: /Sign in/ })).toHaveCount(0);
   await expect(card(page, "OpenCode").getByRole("button", { name: /Sign in|Test with/ })).toHaveCount(0);
   await page.evaluate(() => Object.assign(window.openformConnections ?? {}, { refuse: "signIn" }));
