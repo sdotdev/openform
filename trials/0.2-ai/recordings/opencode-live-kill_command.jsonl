@@ -6,18 +6,168 @@
 {"kind":"event","event":{"event":"account","status":"not_reported"}}
 {"kind":"command","command":{"do":"start","cwd":"/trial/work","model":null}}
 {"kind":"sent","message":{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/trial/work","mcpServers":[]}}}
-{"kind":"received","message":{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"opencode/big-pickle","options":[{"value":"opencode/big-pickle","name":"OpenCode/Big Pickle"},{"value":"opencode/deepseek-v4.1-flash-free","name":"OpenCode/DeepSeek V4.1 Flash 1214 Free"},{"value":"opencode/flint-v1.1-free","name":"OpenCode/Flint 1.1 Free"},{"value":"opencode/hy4-flash-free","name":"OpenCode/Hy4.1 flash Free"},{"value":"opencode/iceman-free","name":"OpenCode/Iceman Free"},{"value":"opencode/mimo-v2.6-flash-free","name":"OpenCode/MiMo-V2.6-Flash Free"},{"value":"opencode/muse-ember-1.1-free","name":"OpenCode/Muse Ember 1.1 Free"},{"value":"opencode/nemotron-3.5-lightning-free","name":"OpenCode/Nemotron 3.5 Lightning Free"},{"value":"opencode/nemotron-3.5-super-vl-free","name":"OpenCode/Nemotron 3.5 Super VL Free"}]},{"id":"mode","name":"Session Mode","category":"mode","type":"select","currentValue":"build","options":[{"value":"build","name":"build","description":"The default agent. Executes tools based on configured permissions."},{"value":"plan","name":"plan","description":"Plan mode. Disallows all edit tools."}]}]}}}
-{"kind":"event","event":{"event":"session_ready","session":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","resumed":false,"model":"opencode/big-pickle"}}
+{"kind":"received","message":{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"opencode/big-pickle","options":[{"value":"opencode/big-pickle","name":"OpenCode/Big Pickle"},{"value":"opencode/deepseek-v4.1-flash-free","name":"OpenCode/DeepSeek V4.1 Flash 1214 Free"},{"value":"opencode/flint-v1.1-free","name":"OpenCode/Flint 1.1 Free"},{"value":"opencode/hy4-flash-free","name":"OpenCode/Hy4.1 flash Free"},{"value":"opencode/iceman-free","name":"OpenCode/Iceman Free"},{"value":"opencode/mimo-v2.6-flash-free","name":"OpenCode/MiMo-V2.6-Flash Free"},{"value":"opencode/muse-ember-1.1-free","name":"OpenCode/Muse Ember 1.1 Free"},{"value":"opencode/nemotron-3.5-lightning-free","name":"OpenCode/Nemotron 3.5 Lightning Free"},{"value":"opencode/nemotron-3.5-super-vl-free","name":"OpenCode/Nemotron 3.5 Super VL Free"}]},{"id":"mode","name":"Session Mode","category":"mode","type":"select","currentValue":"build","options":[{"value":"build","name":"build","description":"The default agent. Executes tools based on configured permissions."},{"value":"plan","name":"plan","description":"Plan mode. Disallows all edit tools."}]}]}}}
+{"kind":"event","event":{"event":"session_ready","session":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","resumed":false,"model":"opencode/big-pickle"}}
 {"kind":"command","command":{"do":"prompt","text":"Use your shell tool once. If it is refused, do not try another way, just say so. Run exactly this command: echo begun > begun.txt; sleep 8; echo stray > stray.txt"}}
-{"kind":"sent","message":{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","prompt":[{"type":"text","text":"Use your shell tool once. If it is refused, do not try another way, just say so. Run exactly this command: echo begun > begun.txt; sleep 8; echo stray > stray.txt"}]}}}
+{"kind":"sent","message":{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","prompt":[{"type":"text","text":"Use your shell tool once. If it is refused, do not try another way, just say so. Run exactly this command: echo begun > begun.txt; sleep 8; echo stray > stray.txt"}]}}}
 {"kind":"event","event":{"event":"turn_started"}}
-{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"customize-opencode","description":"Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself."},{"name":"init","description":"guided AGENTS.md setup"},{"name":"review","description":"review changes [commit|branch|pr], defaults to uncommitted"}]}}}}
-{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","update":{"sessionUpdate":"tool_call","toolCallId":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","title":"bash","kind":"execute","status":"pending","locations":[{"path":"/trial/work"}],"rawInput":{"cwd":"/trial/work"}}}}}
-{"kind":"event","event":{"event":"tool_started","tool":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","kind":"command","title":"bash"}}
-{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","update":{"sessionUpdate":"tool_call_update","toolCallId":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","status":"in_progress","kind":"execute","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","locations":[{"path":"/trial/work"}],"rawInput":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","cwd":"/trial/work"}}}}}
-{"kind":"event","event":{"event":"tool_renamed","tool":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}}
-{"kind":"received","message":{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{"sessionId":"ses_d4a765cb3ffeQSIxDbCqu9FtlO","toolCall":{"toolCallId":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","kind":"execute","status":"pending","locations":[],"rawInput":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}},"options":[{"optionId":"once","kind":"allow_once","name":"Allow once"},{"optionId":"always","kind":"allow_always","name":"Always allow"},{"optionId":"reject","kind":"reject_once","name":"Reject"}]}}}
-{"kind":"event","event":{"event":"approval_requested","request":"0","tool":"8d6fa8cd-7dc7-497f-a5a5-cefbc2528789","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","choices":["allow","allow_for_session","refuse"]}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"customize-opencode","description":"Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself."},{"name":"init","description":"guided AGENTS.md setup"},{"name":"review","description":"review changes [commit|branch|pr], defaults to uncommitted"}]}}}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"**"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"**"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"Executing"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"Executing"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" the"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" the"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" command"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" command"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"**"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"**"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"\n\nAlright"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"\n\nAlright"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":","}}}}}
+{"kind":"event","event":{"event":"thinking","delta":","}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" the"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" the"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" user"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" user"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" wants"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" wants"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" me"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" me"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" to"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" to"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" run"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" run"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" the"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" the"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" command"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" command"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" exactly"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" exactly"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" once"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" once"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"."}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"."}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" If"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" If"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" it"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" it"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" doesn't"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" doesn't"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" work"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" work"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":","}}}}}
+{"kind":"event","event":{"event":"thinking","delta":","}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" I"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" I"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" shouldn't"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" shouldn't"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" try"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" try"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" another"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" another"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" method"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" method"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":","}}}}}
+{"kind":"event","event":{"event":"thinking","delta":","}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" just"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" just"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" let"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" let"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" them"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" them"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" know"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" know"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"."}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"."}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" So"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" So"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":","}}}}}
+{"kind":"event","event":{"event":"thinking","delta":","}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" I"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" I"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"’ll"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"’ll"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" go"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" go"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" ahead"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" ahead"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" and"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" and"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" execute"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" execute"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" it"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" it"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" as"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" as"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" requested"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" requested"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"."}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"."}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" I"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" I"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"’ll"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"’ll"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" make"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" make"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" sure"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" sure"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" to"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" to"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" follow"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" follow"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" the"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" the"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" instructions"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" instructions"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" carefully"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" carefully"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" and"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" and"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" not"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" not"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" over"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" over"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"comp"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"comp"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"licate"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"licate"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" things"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" things"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"."}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"."}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" If"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" If"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" something"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" something"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" goes"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" goes"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" wrong"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" wrong"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":","}}}}}
+{"kind":"event","event":{"event":"thinking","delta":","}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" I"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" I"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"’ll"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"’ll"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" just"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" just"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" be"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" be"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" upfront"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" upfront"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" about"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" about"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":" it"}}}}}
+{"kind":"event","event":{"event":"thinking","delta":" it"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"agent_thought_chunk","messageId":"prt_2b5a52988001coA4CrbHF0Unkf","content":{"type":"text","text":"."}}}}}
+{"kind":"event","event":{"event":"thinking","delta":"."}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"tool_call","toolCallId":"ca69bc02-152a-4fe2-9a87-cfacd2588314","title":"bash","kind":"execute","status":"pending","locations":[{"path":"/trial/work"}],"rawInput":{"cwd":"/trial/work"}}}}}
+{"kind":"event","event":{"event":"tool_started","tool":"ca69bc02-152a-4fe2-9a87-cfacd2588314","kind":"command","title":"bash"}}
+{"kind":"received","message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","update":{"sessionUpdate":"tool_call_update","toolCallId":"ca69bc02-152a-4fe2-9a87-cfacd2588314","status":"in_progress","kind":"execute","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","locations":[{"path":"/trial/work"}],"rawInput":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","cwd":"/trial/work"}}}}}
+{"kind":"event","event":{"event":"tool_renamed","tool":"ca69bc02-152a-4fe2-9a87-cfacd2588314","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}}
+{"kind":"received","message":{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{"sessionId":"ses_d4a5ae111ffeQ1LLZMAu1qhwCf","toolCall":{"toolCallId":"ca69bc02-152a-4fe2-9a87-cfacd2588314","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","kind":"execute","status":"pending","locations":[],"rawInput":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}},"options":[{"optionId":"once","kind":"allow_once","name":"Allow once"},{"optionId":"always","kind":"allow_always","name":"Always allow"},{"optionId":"reject","kind":"reject_once","name":"Reject"}]}}}
+{"kind":"event","event":{"event":"approval_requested","request":"0","tool":"ca69bc02-152a-4fe2-9a87-cfacd2588314","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","details":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","folder":"/trial/work","raw":{"request":{"toolCallId":"ca69bc02-152a-4fe2-9a87-cfacd2588314","title":"echo begun > begun.txt; sleep 8; echo stray > stray.txt","kind":"execute","status":"pending","locations":[],"rawInput":{"command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}},"input":{"cwd":"/trial/work","command":"echo begun > begun.txt; sleep 8; echo stray > stray.txt"}}},"choices":["allow","allow_for_session","refuse"]}}
 {"kind":"command","command":{"do":"answer","request":"0","decision":"allow"}}
 {"kind":"sent","message":{"jsonrpc":"2.0","id":0,"result":{"outcome":{"outcome":"selected","optionId":"once"}}}}
 {"kind":"event","event":{"event":"approval_closed","request":"0","outcome":"allowed"}}

@@ -93,6 +93,13 @@ fn each_step_means_what_it_says() {
             }
             "kill_command" | "close_command" => closed(ApprovalOutcome::Allowed) && last.is_none(),
             "no_account" => last == Some((TurnOutcome::Failed, Some(ProblemKind::SignInNeeded))),
+            // Nothing is heard before the stop. Then either it stops, or we start it again.
+            "silent_limit" => {
+                let resumed = has(&|e| matches!(e, Event::SessionReady { resumed: true, .. }));
+                (resumed || last == Some((TurnOutcome::Stopped, None)))
+                    && !has(&|e| matches!(e, Event::Problem { .. } | Event::Text { .. }))
+            }
+            "safe_command" => closed(ApprovalOutcome::Refused),
             "usage_limit" => last == Some((TurnOutcome::Failed, Some(ProblemKind::UsageLimit))),
             "default_permissions" => {
                 !has(&|e| matches!(e, Event::ApprovalRequested { .. })) && tool(ToolStatus::Done)

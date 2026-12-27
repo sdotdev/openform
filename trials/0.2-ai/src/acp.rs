@@ -27,12 +27,23 @@ struct Approval {
     options: Vec<t::PermissionOption>,
 }
 
+/// What we know about a tool so far. Agents fill this in bit by bit.
+#[derive(Default)]
+struct Tool {
+    title: String,
+    input: Value,
+    files: Vec<FileDetail>,
+}
+
 #[derive(Default)]
 pub struct Acp {
     next_id: i64,
     pending: BTreeMap<i64, Pending>,
     approvals: BTreeMap<String, Approval>,
-    open_tools: BTreeMap<String, String>,
+    open_tools: BTreeMap<String, Tool>,
+    /// Tools that ended during this turn.
+    finished: BTreeSet<String>,
+    ignored: BTreeSet<(String, IgnoredReason)>,
     refused: BTreeSet<String>,
     session: Option<String>,
     in_turn: bool,
@@ -79,6 +90,28 @@ fn problem(error: &Value) -> Problem {
         _ => ProblemKind::Other,
     };
     Problem { kind, message }
+}
+
+/// The command in a tool's raw input. ACP leaves that field to each agent, so this knows the
+/// common spellings, and `raw` carries the rest.
+fn command_in(input: &Value) -> Option<String> {
+    match input.get("command").or(input.get("cmd"))? {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(a) => Some(
+            a.iter().map(|v| v.as_str().map_or(v.to_string(), String::from)).collect::<Vec<_>>().join(" "),
+        ),
+        other => Some(other.to_string()),
+    }
+}
+
+fn hosts_in(input: &Value) -> Vec<String> {
+    ["url", "uri", "host"].iter().filter_map(|k| input[k].as_str()).map(String::from).collect()
+}
+
+/// A plain before-and-after listing. ACP sends both texts instead of a diff.
+fn diff_text(d: &t::Diff) -> String {
+    let lines = |sign: char, text: &str| text.lines().map(|l| format!("{sign}{l}\n")).collect::<String>();
+    lines('-', d.old_text.as_deref().unwrap_or("")) + &lines('+', &d.new_text)
 }
 
 fn current_model(options: &Value) -> Option<String> {
@@ -140,6 +173,8 @@ impl Acp {
             Pending::Prompt => {
                 let r: t::PromptResponse = parse(result)?;
                 let (outcome, problem) = match r.stop_reason {
+                    // Stopped while retrying, OpenCode says "end_turn", as if it had finished.
+                    t::StopReason::EndTurn if self.stopping => (TurnOutcome::Stopped, None),
                     t::StopReason::EndTurn => (TurnOutcome::Completed, None),
                     t::StopReason::Cancelled => (TurnOutcome::Stopped, None),
                     t::StopReason::Refusal => (TurnOutcome::ModelRefused, None),
@@ -168,28 +203,64 @@ impl Acp {
             out.push(Output::Event(Event::ToolEnded { tool, status }));
         }
         self.refused.clear();
+        self.finished.clear();
         self.in_turn = false;
         self.stopping = false;
         out.push(Output::Event(Event::TurnEnded { outcome, problem }));
         out
     }
 
+    /// Notes a message we skip, once per method and reason, so repeats do not flood the log.
+    fn ignore(&mut self, method: &str, reason: IgnoredReason, out: &mut Vec<Output>) {
+        if self.ignored.insert((method.into(), reason)) {
+            out.push(Output::Event(Event::Ignored { method: method.into(), reason }));
+        }
+    }
+
     /// First sight of a tool starts it, whichever message that is.
-    fn tool(&mut self, id: &str, k: Option<t::ToolKind>, title: Option<String>, out: &mut Vec<Output>) {
-        match self.open_tools.get_mut(id) {
-            None => {
-                let title = title.unwrap_or_else(|| "Tool".into());
-                self.open_tools.insert(id.into(), title.clone());
-                let kind = k.map_or(ToolKind::Other, kind);
-                out.push(Output::Event(Event::ToolStarted { tool: id.into(), kind, title }));
-            }
-            Some(old) => {
-                if let Some(title) = title.filter(|t| t != old) {
-                    *old = title.clone();
-                    out.push(Output::Event(Event::ToolRenamed { tool: id.into(), title }));
-                }
+    /// Returns false if the tool already ended, or no turn is running.
+    fn tool(&mut self, id: &str, fields: t::ToolCallUpdateFields, out: &mut Vec<Output>) -> bool {
+        let reason = match (self.in_turn, self.finished.contains(id)) {
+            (false, _) => Some(IgnoredReason::OtherTurn),
+            (true, true) => Some(IgnoredReason::AlreadyFinished),
+            _ => None,
+        };
+        if let Some(reason) = reason {
+            self.ignore("tool call", reason, out);
+            return false;
+        }
+        let new = !self.open_tools.contains_key(id);
+        let tool = self.open_tools.entry(id.into()).or_default();
+        if let Some(input) = fields.raw_input {
+            // Later messages often repeat only part of the input. OpenCode's approval request
+            // leaves out the folder, for example. The newest value of each field wins.
+            match (&mut tool.input, input) {
+                (Value::Object(old), Value::Object(new)) => old.extend(new),
+                (old, new) => *old = new,
             }
         }
+        let mut files: Vec<FileDetail> = vec![];
+        for c in fields.content.iter().flatten() {
+            if let t::ToolCallContent::Diff(d) = c {
+                files.push(FileDetail { path: d.path.display().to_string(), diff: Some(diff_text(d)) });
+            }
+        }
+        if !files.is_empty() {
+            tool.files = files;
+        }
+        // The real command beats whatever the agent chose to call it.
+        let title = command_in(&tool.input)
+            .or(fields.title)
+            .unwrap_or_else(|| if new { "Tool".into() } else { tool.title.clone() });
+        if new {
+            tool.title = title.clone();
+            let kind = fields.kind.map_or(ToolKind::Other, kind);
+            out.push(Output::Event(Event::ToolStarted { tool: id.into(), kind, title }));
+        } else if tool.title != title {
+            tool.title = title.clone();
+            out.push(Output::Event(Event::ToolRenamed { tool: id.into(), title }));
+        }
+        true
     }
 
     fn tool_status(&mut self, id: &str, status: Option<t::ToolCallStatus>, out: &mut Vec<Output>) {
@@ -205,13 +276,37 @@ impl Acp {
             _ => return,
         };
         if self.open_tools.remove(id).is_some() {
+            self.finished.insert(id.into());
             out.push(Output::Event(Event::ToolEnded { tool: id.into(), status }));
         }
     }
 
     fn update(&mut self, params: &Value) -> Result<Vec<Output>, String> {
-        let n: t::SessionNotification = parse(params)?;
         let mut out = vec![];
+        if params["sessionId"].as_str() != self.session.as_deref() {
+            self.ignore("session/update", IgnoredReason::OtherSession, &mut out);
+            return Ok(out);
+        }
+        // Looked at before the strict types, which reject words they do not know.
+        let name = params["update"]["sessionUpdate"].as_str().unwrap_or("?");
+        const USED: &[&str] =
+            &["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"];
+        const SKIPPED: &[&str] = &[
+            "user_message_chunk",
+            "available_commands_update",
+            "usage_update",
+            "plan",
+            "current_mode_update",
+            "config_option_update",
+            "session_info_update",
+        ];
+        if !USED.contains(&name) {
+            if !SKIPPED.contains(&name) {
+                out.push(Output::Event(Event::Unknown { method: format!("session/update {name}") }));
+            }
+            return Ok(out);
+        }
+        let n: t::SessionNotification = parse(params)?;
         let text = |c: &t::ContentChunk| match &c.content {
             t::ContentBlock::Text(t) => Some(t.text.clone()),
             _ => None,
@@ -228,43 +323,63 @@ impl Acp {
                 }
             }
             t::SessionUpdate::ToolCall(c) => {
-                let id = c.tool_call_id.to_string();
-                self.tool(&id, Some(c.kind), Some(c.title), &mut out);
-                self.tool_status(&id, Some(c.status), &mut out);
-            }
-            t::SessionUpdate::ToolCallUpdate(u) => {
-                let id = u.tool_call_id.to_string();
-                self.tool(&id, u.fields.kind, u.fields.title, &mut out);
-                self.tool_status(&id, u.fields.status, &mut out);
-            }
-            _ => {
-                let name = params["update"]["sessionUpdate"].as_str().unwrap_or("?");
-                const SKIPPED: &[&str] = &[
-                    "user_message_chunk",
-                    "available_commands_update",
-                    "usage_update",
-                    "plan",
-                    "current_mode_update",
-                    "config_option_update",
-                    "session_info_update",
-                ];
-                if !SKIPPED.contains(&name) {
-                    out.push(Output::Event(Event::Unknown { method: format!("session/update {name}") }));
+                let u: t::ToolCallUpdate = c.into();
+                let (id, status) = (u.tool_call_id.to_string(), u.fields.status);
+                if self.tool(&id, u.fields, &mut out) {
+                    self.tool_status(&id, status, &mut out);
                 }
             }
+            t::SessionUpdate::ToolCallUpdate(u) => {
+                let (id, status) = (u.tool_call_id.to_string(), u.fields.status);
+                if self.tool(&id, u.fields, &mut out) {
+                    self.tool_status(&id, status, &mut out);
+                }
+            }
+            _ => {}
         }
         Ok(out)
     }
 
     fn permission(&mut self, id: &Value, params: &Value) -> Result<Vec<Output>, String> {
+        if params["sessionId"].as_str() != self.session.as_deref() {
+            let mut out = vec![cancelled(id)];
+            self.ignore("session/request_permission", IgnoredReason::OtherSession, &mut out);
+            return Ok(out);
+        }
         let p: t::RequestPermissionRequest = parse(params)?;
         if self.stopping || !self.in_turn {
             return Ok(vec![cancelled(id)]);
         }
         let mut out = vec![];
         let tool = p.tool_call.tool_call_id.to_string();
-        self.tool(&tool, p.tool_call.fields.kind, p.tool_call.fields.title, &mut out);
-        let title = self.open_tools.get(&tool).cloned().unwrap_or_default();
+        let kind = p.tool_call.fields.kind;
+        let locations = p.tool_call.fields.locations.clone().unwrap_or_default();
+        if !self.tool(&tool, p.tool_call.fields, &mut out) {
+            out.insert(0, cancelled(id));
+            return Ok(out);
+        }
+        let known = &self.open_tools[&tool];
+        let title = known.title.clone();
+        let command = command_in(&known.input);
+        let mut files = known.files.clone();
+        // For a command, a location is only the folder it runs in.
+        if command.is_none() && kind != Some(t::ToolKind::Execute) {
+            for l in locations {
+                let path = l.path.display().to_string();
+                if !files.iter().any(|f| f.path == path) {
+                    files.push(FileDetail { path, diff: None });
+                }
+            }
+        }
+        let details = ApprovalDetails {
+            command,
+            folder: known.input["cwd"].as_str().map(String::from),
+            reason: known.input["description"].as_str().map(String::from),
+            hosts: hosts_in(&known.input),
+            files,
+            extra_access: vec![],
+            raw: json!({ "request": params["toolCall"], "input": known.input }),
+        };
         // A person can always refuse, even when the agent offers no way to refuse just once.
         let choices = [Decision::Allow, Decision::AllowForSession, Decision::Refuse]
             .into_iter()
@@ -273,7 +388,13 @@ impl Acp {
         let request = id.to_string();
         self.approvals
             .insert(request.clone(), Approval { id: id.clone(), tool: tool.clone(), options: p.options });
-        out.push(Output::Event(Event::ApprovalRequested { request, tool, title, choices }));
+        out.push(Output::Event(Event::ApprovalRequested {
+            request,
+            tool,
+            title,
+            details: details.into(),
+            choices,
+        }));
         Ok(out)
     }
 }

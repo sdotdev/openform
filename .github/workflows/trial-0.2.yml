@@ -54,7 +54,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: cargo run --locked -- run ${{ matrix.program }} --scripted --verbose
       # Watches a known fault in Codex 0.180.0: on Windows its own stop leaves the command running.
-      # The step above tests our safeguard for it and must pass. This one only reports.
+      # `stop_command` above tests our safeguard for it and must pass. This one only reports.
       - if: runner.os == 'Windows'
         run: >-
           cargo run --locked -- run ${{ matrix.program }} stop_alone --scripted

@@ -10,6 +10,7 @@ npm ci                                         # download the pinned Codex and O
 cargo run -- run codex --scripted              # the real Codex against a stand-in model
 cargo run -- run opencode --scripted
 cargo run -- run opencode                      # real replies from OpenCode's free models
+python3 scripts/measure.py                     # start time and memory, on Linux
 cargo run -- run codex --own --record recordings   # your own signed-in Codex
 ```
 
@@ -23,6 +24,8 @@ cargo run -- run codex --own --record recordings   # your own signed-in Codex
 | `src/recording.rs` | Removes private data, saves and replays |
 | `src/codex_types.rs` | Generated from the official schema. Do not edit |
 | `recordings/` | `live` means the provider's real service, `scripted` means our stand-in |
+
+After changing the shared shape on purpose, `cargo run -- update-events recordings/*.jsonl` works out the events again and leaves the real messages alone.
 
 To regenerate the Codex types after changing the pinned version (`cargo install cargo-typify@0.11.0 --locked`):
 

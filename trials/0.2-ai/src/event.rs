@@ -1,6 +1,7 @@
 //! The proposed shared shape. docs/findings/0.2-event-shape.md explains it.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// What openform asks an agent to do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -79,7 +80,11 @@ pub enum Event {
     ApprovalRequested {
         request: String,
         tool: String,
+        /// A short label. Built from `details` when they say what will happen, and only
+        /// otherwise taken from the agent, whose own words can be wrong or misleading.
         title: String,
+        /// What is really being allowed. The app must show this next to the buttons.
+        details: Box<ApprovalDetails>,
         choices: Vec<Decision>,
     },
     ApprovalClosed {
@@ -95,10 +100,59 @@ pub enum Event {
         problem: Problem,
         retrying: bool,
     },
+    /// A message we understood but did not act on. For diagnostics, once per method and reason.
+    Ignored {
+        method: String,
+        reason: IgnoredReason,
+    },
     /// A message we do not understand. Shown in diagnostics, never dropped silently.
     Unknown {
         method: String,
     },
+}
+
+/// Everything a person needs to see before they allow something. Empty fields were not
+/// given by the agent, which is not the same as "nothing to worry about".
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApprovalDetails {
+    /// The exact command, never shortened.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The folder it runs in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// The agent's own explanation. A claim, not a fact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Network addresses it wants to reach, such as "https://example.com".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<FileDetail>,
+    /// Access that goes beyond this one action, such as writing anywhere under a folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_access: Vec<String>,
+    /// The agent's request, untouched, for a "show everything" view.
+    pub raw: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FileDetail {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IgnoredReason {
+    /// It belongs to another session, such as a helper the agent started itself.
+    OtherSession,
+    /// It belongs to a turn that is not the current one.
+    OtherTurn,
+    /// It repeats something that already finished.
+    AlreadyFinished,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -156,6 +156,52 @@ pub fn replay(entries: &[Entry]) -> Result<Vec<Event>, String> {
     Ok(events)
 }
 
+/// Works out the events again after a deliberate change to the shared shape.
+///
+/// The real messages are kept as they are. If the adapter would now send anything different,
+/// the recording no longer describes this code and must be made again instead.
+pub fn update_events(entries: &[Entry]) -> Result<Vec<Entry>, String> {
+    let Some(Entry::Header(header)) = entries.first() else {
+        return Err("the first line must be the header".into());
+    };
+    let mut adapter = adapter(header.provider);
+    let mut out = vec![entries[0].clone()];
+    let mut due = std::collections::VecDeque::new();
+    for (n, entry) in entries.iter().enumerate().skip(1) {
+        let line = n + 1;
+        if !matches!(entry, Entry::Sent { .. } | Entry::Event { .. }) && !due.is_empty() {
+            return Err(format!("line {line}: the adapter would now also send {due:?}"));
+        }
+        let outputs = match entry {
+            Entry::Event { .. } => continue,
+            Entry::Sent { message } => match due.pop_front() {
+                Some(new) if new == *message => continue,
+                new => return Err(format!("line {line}: recorded {message}, the adapter now sends {new:?}")),
+            },
+            Entry::Command { command } => {
+                adapter.command(command).map_err(|e| format!("line {line}: {e}"))?
+            }
+            Entry::Received { message } => adapter.receive(message),
+            Entry::Restarted => {
+                adapter = crate::adapter(header.provider);
+                vec![]
+            }
+            Entry::Check { .. } | Entry::Header(_) => vec![],
+        };
+        out.push(entry.clone());
+        for o in outputs {
+            out.push(match o {
+                Output::Send(message) => {
+                    due.push_back(message.clone());
+                    Entry::Sent { message }
+                }
+                Output::Event(event) => Entry::Event { event },
+            });
+        }
+    }
+    if due.is_empty() { Ok(out) } else { Err(format!("the adapter would now also send {due:?}")) }
+}
+
 fn nothing_left(waiting: &std::collections::VecDeque<Output>, line: usize) -> Result<(), String> {
     match waiting.front() {
         None => Ok(()),

@@ -229,6 +229,29 @@ impl Session {
         }
     }
 
+    /// Stops the turn and makes sure of it. Returns true if the program had to be started
+    /// again, in which case the caller must resume the session.
+    ///
+    /// A plain stop is a request. Codex sometimes leaves the command running, and OpenCode
+    /// may not answer at all while it waits out a usage limit.
+    pub fn stop_for_sure(&mut self, command_running: bool) -> Result<(bool, Vec<Event>), String> {
+        let mut seen = self.command(Command::Stop)?;
+        let ended = self.until(Duration::from_secs(10), |e| matches!(e, Event::TurnEnded { .. }));
+        let trusted = !(command_running && self.program.provider == Provider::Codex);
+        match ended {
+            Ok(rest) => seen.extend(rest),
+            Err(_) => {
+                self.kill();
+                self.restart()?;
+                return Ok((true, seen));
+            }
+        }
+        if !trusted {
+            self.restart()?;
+        }
+        Ok((!trusted, seen))
+    }
+
     pub fn check(&mut self, what: &str, passed: bool) -> Result<(), String> {
         self.log.push(Entry::Check { what: what.into(), passed });
         if passed { Ok(()) } else { Err(format!("check failed: {what}")) }

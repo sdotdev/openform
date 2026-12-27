@@ -1,6 +1,6 @@
 //! See README.md for how to run this.
 
-use openform_ai_trial::recording::{Cleaner, Entry, Header, Source, parse, replay};
+use openform_ai_trial::recording::{Cleaner, Entry, Header, Source, parse, replay, update_events};
 use openform_ai_trial::session::{Program, Session};
 use openform_ai_trial::{Provider, scenario, scripted_model};
 use std::path::{Path, PathBuf};
@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 const HELP: &str = "\
 openform-ai-trial run <codex|opencode> [scenario ...] [options]
 openform-ai-trial replay <recording.jsonl ...>
+openform-ai-trial update-events <recording.jsonl ...>   After changing the shared shape on purpose
 
 Options for run:
   --scripted       Use our stand-in model on this computer. No account, no internet, no real replies.
@@ -18,7 +19,7 @@ Options for run:
   --verbose        Print every event.
 Scenarios: reply approve refuse stop stop_waiting stop_command resume kill_command
            close_command (default: all of these)
-           no_account usage_limit stop_alone default_permissions (OpenCode only)";
+           no_account usage_limit silent_limit safe_command stop_alone default_permissions (OpenCode only)";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,6 +30,11 @@ fn main() {
             let events = replay(&parse(&text)?).map_err(|e| format!("{file}: {e}"))?;
             println!("replayed  {file}  ({} events match)", events.len());
             Ok(())
+        }),
+        Some("update-events") => args[1..].iter().try_for_each(|file| {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            let entries = update_events(&parse(&text)?).map_err(|e| format!("{file}: {e}"))?;
+            std::fs::write(file, to_text(&entries)).map_err(|e| format!("{file}: {e}"))
         }),
         _ => Err(HELP.into()),
     };
@@ -92,6 +98,10 @@ fn run(args: &[String]) -> Result<(), String> {
     if failed > 0 { Err(format!("{failed} of {} failed", names.len())) } else { Ok(()) }
 }
 
+fn to_text<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
+    entries.into_iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect()
+}
+
 fn save(dir: &Path, provider: Provider, name: &str, scripted: bool, log: &[Entry]) -> Result<(), String> {
     let program = log
         .iter()
@@ -109,11 +119,7 @@ fn save(dir: &Path, provider: Provider, name: &str, scripted: bool, log: &[Entry
         source: if scripted { Source::ScriptedModel } else { Source::Live },
         system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
     });
-    let mut text = String::new();
-    for e in std::iter::once(&header).chain(log) {
-        text += &serde_json::to_string(e).unwrap();
-        text.push('\n');
-    }
+    let text = to_text(std::iter::once(&header).chain(log));
     // A recording that does not replay is no use, so find out now.
     replay(&parse(&text)?)?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -201,6 +207,8 @@ fn program(
     ]
     .iter()
     .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v)))
+    // A proxy address can carry a name and password. Then the program goes without it.
+    .filter(|(k, v)| k != "HTTPS_PROXY" || !v.contains('@'))
     .collect();
     let mut set = |k: &str, v: String| env.push((k.into(), v));
     if own {
@@ -269,4 +277,23 @@ fn find(name: &str) -> Result<PathBuf, String> {
         .flat_map(|d| endings.iter().map(move |e| d.join(format!("{name}{e}"))))
         .find(|p| p.is_file())
         .ok_or(format!("{name} is not installed"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opencode_is_always_told_to_ask() {
+        let place = Place::new("unit-ask").unwrap();
+        for scripted in [None, Some("http://127.0.0.1:1/v1")] {
+            let p = program(Provider::OpenCode, &place, scripted, false, true).unwrap();
+            let config = &p.env.iter().find(|(k, _)| k == "OPENCODE_CONFIG_CONTENT").unwrap().1;
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            for tool in ["bash", "edit", "webfetch"] {
+                assert_eq!(config["permission"][tool], "ask", "{tool}");
+            }
+            assert!(!p.env.iter().any(|(k, _)| k.starts_with("CARGO")), "our environment leaked");
+        }
+    }
 }

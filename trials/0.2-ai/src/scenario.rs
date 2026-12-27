@@ -152,23 +152,24 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
             s.check("the command never ran", !cwd.join("waiting.txt").exists())
         }
-        // `stop_alone` trusts the program to end its own command. It is not in ALL because
-        // Codex 0.180.0 fails it on Windows. `stop_command` adds our own safeguard.
+        // `stop_alone` trusts the program to end its own command. It is not in ALL because Codex
+        // 0.180.0 fails it on Windows, and now and then on a busy Linux machine.
         "stop_command" | "stop_alone" | "kill_command" | "close_command" => {
             let session = begin(s, cwd, model)?;
             let command = "echo begun > begun.txt; sleep 8; echo stray > stray.txt";
             let (request, _) = ask_to_run(s, command)?;
             answer(s, request, Decision::Allow)?;
             wait_for(&cwd.join("begun.txt"))?;
-            if name.starts_with("stop") {
+            if name == "stop_command" {
+                let (restarted, seen) = s.stop_for_sure(true)?;
+                s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
+                if restarted {
+                    resume(s, cwd, &session)?;
+                }
+            } else if name == "stop_alone" {
                 s.command(Command::Stop)?;
                 let seen = s.until(Duration::from_secs(20), ended)?;
                 s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))?;
-                if cfg!(windows) && name == "stop_command" {
-                    // Ending the whole job is the only sure way to end the command there.
-                    s.restart()?;
-                    resume(s, cwd, &session)?;
-                }
             } else if name == "kill_command" {
                 s.kill();
             } else {
@@ -186,6 +187,28 @@ pub fn run(name: &str, s: &mut Session, cwd: &Path, model: Option<&str>) -> Resu
             s.check("it still knew the word", text(&seen).to_lowercase().contains("marmalade"))
         }
         // Not part of `all`: these are about how a program behaves when things go wrong.
+        "silent_limit" => {
+            // OpenCode only: it retries without telling us, and may then ignore a stop.
+            let session = begin(s, cwd, model)?;
+            s.command(Command::Prompt { text: "Pretend the usage limit is reached.".into() })?;
+            let silent = s.until(Duration::from_secs(20), ended).is_err();
+            s.check("20 seconds passed and the turn had not ended", silent)?;
+            let (restarted, seen) = s.stop_for_sure(false)?;
+            if restarted {
+                resume(s, cwd, &session)
+            } else {
+                s.check("the turn is marked stopped", outcome(&seen) == Some(TurnOutcome::Stopped))
+            }
+        }
+        "safe_command" => {
+            // Codex's "untrusted" policy may let harmless commands through without asking.
+            begin(s, cwd, model)?;
+            std::fs::write(cwd.join("note.txt"), "hello").map_err(|e| e.to_string())?;
+            let (request, _) = ask_to_run(s, "cat note.txt")?;
+            answer(s, request, Decision::Refuse)?;
+            s.until(TURN, ended)?;
+            s.check("it asked even before reading a file", true)
+        }
         "default_permissions" => {
             begin(s, cwd, model)?;
             let text = "Run exactly this command: echo unasked > unasked.txt";
