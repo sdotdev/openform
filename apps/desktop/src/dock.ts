@@ -9,26 +9,24 @@ export type Side = "left" | "right" | "above" | "below" | "within";
 export interface Has {
   /** It keeps events. */
   agents: boolean;
-  /** It can supply firmware. */
-  run: boolean;
 }
 
 /** The views of the product, as tabs, in the order of the work. */
-const ORDER = ["view3d", "brief", "requirements", "parts", "materials", "run", "tasks", "agents"];
+const ORDER = ["view3d", "brief", "requirements", "parts", "materials", "tasks", "agents"];
 
 const has = new WeakMap<DockviewApi, Has>();
 
-const panelsOf = ({ agents, run }: Has) => ORDER.filter((id) => (agents || id !== "agents") && (run || id !== "run"));
+const panelsOf = ({ agents }: Has) => ORDER.filter((id) => agents || id !== "agents");
 
 /** Whether a panel can be shown at all. The chat is beside the panels, and always there. */
 export const offers = (api: DockviewApi, id: string) =>
-  id === "session" || panelsOf(has.get(api) ?? { agents: false, run: false }).includes(id);
+  id === "session" || panelsOf(has.get(api) ?? { agents: false }).includes(id);
 
 export function arrange(api: DockviewApi) {
   api.clear();
   let first: string | undefined;
   // A project starts with words, so those are shown until there is something to see.
-  for (const id of panelsOf(has.get(api) ?? { agents: false, run: false })) {
+  for (const id of panelsOf(has.get(api) ?? { agents: false })) {
     const panel = PANELS.find((p) => p.id === id);
     if (!panel) continue;
     const position = first ? { position: { referencePanel: first, direction: "within" as const } } : {};

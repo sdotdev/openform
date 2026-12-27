@@ -133,7 +133,7 @@ export function Workspace({
                         defaultTabComponent={Tab}
                         disableFloatingGroups
                         onReady={({ api }) => {
-                          restore(api, { agents: crew.feed !== undefined, run: true });
+                          restore(api, { agents: crew.feed !== undefined });
                           remember(api);
                           dock.current = api;
                           onReady(api);
