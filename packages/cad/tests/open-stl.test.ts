@@ -106,6 +106,45 @@ test("a surface with a gap, or a triangle turned round, has no volume", () => {
   expect(openStl(binary([...block, [a, a, b]]), 1).bodies).toMatchObject([{ closed: true, faults: [] }]);
 });
 
+test("a surface that is there twice has no volume, but bodies may touch", () => {
+  const other = block.map((_, i) => {
+    const [[a, b, c], [, , d]] = [block[i - (i % 2)], block[i - (i % 2) + 1]] as [Triangle, Triangle];
+    return (i % 2 ? [b, c, d] : [a, b, d]) as Triangle;
+  });
+  expect(openStl(binary(other), 1).bodies[0]?.volume_mm3).toBeCloseTo(6000, 6);
+  // Twice the same triangles, or the same faces cut the other way.
+  for (const again of [block, other]) {
+    const { bodies } = openStl(binary([...block, ...again]), 1);
+    expect(bodies).toMatchObject([{ closed: true, volume_mm3: null, faults: [expect.stringContaining("twice")] }]);
+  }
+  // A hollow that is there twice is not taken off twice.
+  const hollow = box([2, 2, 2], [6, 6, 6], true);
+  const { bodies } = openStl(binary([...block, ...hollow, ...hollow]), 1);
+  expect(bodies.map((b) => b.volume_mm3 && Math.round(b.volume_mm3))).toEqual([6000, null]);
+  const [edge, wall] = [box([10, 20, 5], [15, 25, 0]), box([10, 20, 30], [15, 5, 5])];
+  for (const [beside, volume] of [
+    [box([10, 20, 30], [15, 25, 5]), 12000],
+    [wall, 12000],
+    [edge, 7000],
+  ] as const) {
+    const { bodies } = openStl(binary([...block, ...beside]), 1);
+    expect(bodies.flatMap((b) => b.faults)).toEqual([]);
+    expect(bodies.reduce((sum, b) => sum + (b.volume_mm3 ?? 0), 0)).toBeCloseTo(volume, 6);
+  }
+});
+
+test("a name can be any words, and a file can be one line", () => {
+  for (const name of ["facet", "vertex of a solid", "endsolid facet vertex 1", "Größe 5"]) {
+    const { bodies } = openStl(text(block, name), 1);
+    expect(bodies).toMatchObject([{ name, volume_mm3: expect.closeTo(6000, 6) }]);
+  }
+  const line = new TextDecoder().decode(text(block, "a facet")).replaceAll("\n", " ");
+  expect(openStl(bytes(line), 1).bodies).toMatchObject([{ name: "a facet", volume_mm3: expect.closeTo(6000, 6) }]);
+  const marked = new Uint8Array([0xef, 0xbb, 0xbf, ...text(block)]);
+  expect(isStl(marked)).toBe(true);
+  expect(openStl(marked, 1).bodies).toMatchObject([{ name: "arm bracket", faults: [] }]);
+});
+
 test("damaged files are refused in plain words", () => {
   const whole = new TextDecoder().decode(text(block));
   const cases: [Uint8Array, string][] = [
