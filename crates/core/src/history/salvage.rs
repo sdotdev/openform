@@ -49,7 +49,13 @@ pub fn salvage(
     let mut to = db::make(&draft)?;
     let change = to.transaction()?;
     let mut head = 0;
-    let size = take_in_journal(&copy, &work.join("empty.db"))?;
+    // Closing it moves what is still in the journal into the file. SQLite does that
+    // even when it cannot read the first page, which a test makes sure of.
+    if let Ok(copy) = db::connect(&copy) {
+        let _ = copy.query_row("SELECT count(*) FROM events", [], |_| Ok(()));
+    }
+    let size: u32 = change.pragma_query_value(None, "page_size", |row| row.get(0))?;
+    let size = size as usize;
     let bytes = fs::read(&copy)?;
     // Only where each one is, so that they are not all in memory twice.
     let mut found = BTreeMap::new();
@@ -118,39 +124,6 @@ pub fn with_ending(path: &Path, ending: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(ending);
     name.into()
-}
-
-/// Moves what is still in the journal into the file, and gives the page size.
-fn take_in_journal(copy: &Path, empty: &Path) -> Result<usize, HistoryError> {
-    let fold = || -> Result<(), HistoryError> {
-        let db = db::connect(copy)?;
-        db.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
-        db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        Ok(())
-    };
-    db::make(empty)?.close().map_err(|(_, e)| e)?;
-    let mut page = fs::read(empty)?;
-    let size = match u16::from_be_bytes([page[16], page[17]]) {
-        1 => 65536,
-        n => n.into(),
-    };
-    if fold().is_ok() {
-        return Ok(size);
-    }
-    // SQLite needs a good first page, and it is the same in every history of this
-    // format. So a lost one can be put back.
-    page.truncate(size);
-    let mut bytes = fs::read(copy)?;
-    let pages = u32::try_from(bytes.len().div_ceil(size).max(1)).unwrap_or(u32::MAX);
-    // 18 and 19 say that a journal may hold newer pages. 28 is the number of pages.
-    page[18..20].copy_from_slice(&[2, 2]);
-    page[28..32].copy_from_slice(&pages.to_be_bytes());
-    bytes.resize(bytes.len().max(size), 0);
-    bytes[..size].copy_from_slice(&page);
-    fs::write(copy, bytes)?;
-    // If this fails too, what is in the file itself still counts.
-    let _ = fold();
-    Ok(size)
 }
 
 fn event_in(row: &Row, stream: &StreamId) -> Option<(Event, String)> {

@@ -1096,11 +1096,9 @@ fn a_damaged_file_of_any_kind_is_kept_and_replaced() {
 fn what_is_still_in_the_journal_is_saved_too() {
     let (place, before) = filled(50);
     let stream = place.fine();
-    // Small enough to need no new page, or the journal would hold a first page too.
-    stream
-        .add(vec![draft(&turn(&place.id), tool("t"))])
-        .unwrap();
-    let before = [before, read_all(&stream)[50..].to_vec()].concat();
+    // Small enough to need no new page. The journal would hold a first page then.
+    let command = CommandId::new();
+    assert_eq!(stream.claim(&command), Ok(Claim::Run));
     // As a crash would leave it, with the first page gone as well.
     for first_page_too in [false, true] {
         let crashed = Place {
@@ -1119,8 +1117,10 @@ fn what_is_still_in_the_journal_is_saved_too() {
         fs::copy(place.folder().join(journal), crashed.folder().join(journal)).unwrap();
         let opened = crashed.open();
         let damage = opened.damage.unwrap();
-        assert_eq!((damage.saved, damage.lost), (51, 0));
-        assert_eq!(read_all(&opened.stream)[..51], before);
+        assert_eq!((damage.saved, damage.lost), (50, 0));
+        assert_eq!(read_all(&opened.stream)[..50], before);
+        // Only the journal knew of it.
+        assert_eq!(opened.stream.claim(&command), Ok(Claim::Unfinished));
     }
 }
 
