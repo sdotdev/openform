@@ -13,6 +13,7 @@ use openform_contracts::event::Context;
 use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
 use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Wanted};
+use openform_processes::Environment;
 
 /// Not a test by itself.
 #[test]
@@ -250,7 +251,8 @@ fn a_link_that_appears_while_openform_writes() {
 #[test]
 fn a_yes_for_a_folder_that_a_program_would_obey() {
     let desk = Desk::new();
-    for name in [".claude", ".git/hooks", "a/.codex/rules"] {
+    let own = [".openform", "b/.OpenForm/journal"];
+    for name in [".claude", ".git/hooks", "a/.codex/rules", own[0], own[1]] {
         let real = desk.folder(name);
         link_folder(&real, &desk.path("harmless"));
         for folder in [&real, &desk.path("harmless")] {
@@ -384,7 +386,12 @@ fn a_command_that_is_not_the_one_shown() {
     elsewhere.folder = desk.folder("elsewhere");
     let mut other = program.clone();
     other.path = desk.launcher().supervisor;
-    for wrong in [&more, &fewer, &elsewhere, &other] {
+    // It would load other code into the same program.
+    let mut loaded = program.clone();
+    loaded.environment = loaded.environment.with("LD_PRELOAD", "/tmp/x.so");
+    let mut bare = program.clone();
+    bare.environment = Environment::default();
+    for wrong in [&more, &fewer, &elsewhere, &other, &loaded, &bare] {
         let error = allow().start(&desk.launcher(), wrong).err().unwrap();
         assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
     }
@@ -396,6 +403,36 @@ fn a_command_that_is_not_the_one_shown() {
     let error = permit.start(&desk.launcher(), &program).err().unwrap();
     assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
     assert!(!desk.ran(), "one yes ran it twice");
+}
+
+/// A yes for a run is not a yes for another key or another library.
+#[test]
+fn a_command_with_other_settings_later_in_the_run() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let with = |value: &str| {
+        let mut program = desk.program();
+        program.environment = program.environment.with("ARM_KEY", value);
+        program
+    };
+    let ask = |value: &str, answer| {
+        let program = with(value);
+        desk.ask(&context, Wanted::run("Check", &program), answer)
+    };
+    let _ = ask("secret-1", Decision::AllowForRun).unwrap();
+    let question = desk.last_question();
+    let access = question.details.extra_access.clone().unwrap().join("\n");
+    assert!(access.contains("ARM_KEY"), "the user is told: {access}");
+    let all = serde_json::to_string(&question).unwrap();
+    assert!(!all.contains("secret-1"), "{all}");
+
+    // The same again needs no answer. Another value does.
+    let same = with("secret-1");
+    let _ = desk
+        .when_asked(&context, Wanted::run("Check", &same), |_| panic!("asked"))
+        .unwrap();
+    let refused = ask("secret-2", Decision::Refuse).unwrap_err();
+    assert_eq!(refused, Refused::ByTheUser);
 }
 
 #[cfg(unix)]

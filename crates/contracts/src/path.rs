@@ -25,6 +25,11 @@ pub struct ProjectPath(String);
 )]
 pub struct BadPath(pub String);
 
+/// Whether a folder of this name is openform's own corner in a project.
+pub fn is_openforms(name: &str) -> bool {
+    is_name(&folded(name), ".openform")
+}
+
 fn part_is_safe(part: &str) -> bool {
     let lower = folded(part);
     let device = lower.split('.').next().unwrap_or_default().trim_end();
@@ -32,7 +37,8 @@ fn part_is_safe(part: &str) -> bool {
         // Covers "." and "..". Windows drops a dot or space at the end.
         && !part.ends_with(['.', ' '])
         && !part.contains(|c: char| c.is_control() || unseen(c) || "\\:<>\"|?*".contains(c))
-        && ![".git", ".openform"].iter().any(|name| is_name(&lower, name))
+        && !is_name(&lower, ".git")
+        && !is_openforms(part)
         && !kept_by_windows(device)
 }
 

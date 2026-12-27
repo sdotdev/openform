@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use openform_contracts::kinds::{Action, ApprovalDetails, ExactCommand, ExactProgram};
-use openform_processes::Program;
+use openform_processes::{Environment, Program};
 
 use crate::folder::Folder;
 
@@ -25,9 +25,18 @@ pub(crate) struct What {
     pub terms: Vec<String>,
     /// For `install` only: where the programs come from.
     pub hosts: Vec<String>,
-    /// Where each program of a command really is, behind any links.
-    pub real: Vec<PathBuf>,
+    /// For each command, what the action does not say of it.
+    pub behind: Vec<Behind>,
     pub folders: Vec<Arc<Folder>>,
+}
+
+/// What a command really runs. It may hold a key, so it is only compared, and its
+/// values never reach the history or the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Behind {
+    /// Where the program is, behind any links.
+    pub real: PathBuf,
+    pub environment: Environment,
 }
 
 impl What {
@@ -36,7 +45,7 @@ impl What {
             action,
             terms: vec![],
             hosts: vec![],
-            real: vec![],
+            behind: vec![],
             folders: vec![],
         }
     }
@@ -68,18 +77,24 @@ impl Wanted {
     }
 
     pub fn run(title: &str, program: &Program) -> Self {
-        let what = exact(program).map(|(command, real)| {
+        let what = exact(program).map(|(command, behind)| {
             let mut what = What::only(Action::RunCommand {
                 commands: vec![command],
             });
-            if real != program.path {
+            if behind.real != program.path {
                 what.terms.push(format!(
                     "{} is a link to {}",
                     plain(&program.path.to_string_lossy()),
-                    plain(&real.to_string_lossy())
+                    plain(&behind.real.to_string_lossy())
                 ));
             }
-            what.real.push(real);
+            let added = program.environment.added();
+            if !added.is_empty() {
+                let names: Vec<_> = added.iter().map(|n| plain(&n.to_string_lossy())).collect();
+                what.terms
+                    .push(format!("It is given its own {}", names.join(", ")));
+            }
+            what.behind.push(behind);
             what
         });
         Self::new(title, what)
@@ -176,8 +191,8 @@ impl Wanted {
     }
 }
 
-/// The command as it will be, and where its program really is.
-pub(crate) fn exact(program: &Program) -> Result<(ExactCommand, PathBuf), String> {
+/// The command as it will be, and what is behind it.
+pub(crate) fn exact(program: &Program) -> Result<(ExactCommand, Behind), String> {
     let name = program.path.display();
     if !program.path.is_absolute() {
         return Err(format!("{name} is not a full path"));
@@ -196,7 +211,11 @@ pub(crate) fn exact(program: &Program) -> Result<(ExactCommand, PathBuf), String
         arguments,
         folder: text(&folder)?,
     };
-    Ok((command, real))
+    let behind = Behind {
+        real,
+        environment: program.environment.clone(),
+    };
+    Ok((command, behind))
 }
 
 fn text(path: &Path) -> Result<String, String> {

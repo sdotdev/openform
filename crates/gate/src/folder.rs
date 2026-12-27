@@ -7,7 +7,7 @@ use cap_fs_ext::DirExt as _;
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use openform_contracts::obeyed;
-use openform_contracts::path::ProjectPath;
+use openform_contracts::path::{ProjectPath, is_openforms};
 
 /// A folder that is held open, so that nobody can put a link in its place.
 ///
@@ -47,6 +47,13 @@ impl Folder {
         let path = std::fs::canonicalize(path).map_err(failed)?;
         if let Some(why) = obeyed::why(&path.to_string_lossy()) {
             return Err(FolderError::Obeyed(path, why));
+        }
+        let mut parts = path.components();
+        if parts.any(|p| is_openforms(&p.as_os_str().to_string_lossy())) {
+            return Err(FolderError::Obeyed(
+                path,
+                "Openform keeps its own files there.",
+            ));
         }
         let dir = Dir::open_ambient_dir(&path, ambient_authority()).map_err(failed)?;
         Ok(Self { dir, path })

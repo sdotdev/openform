@@ -13,7 +13,7 @@ use openform_contracts::stream::EVENT_LIMIT_BYTES;
 use openform_processes::{Launcher, Program, Running, StartError};
 
 use crate::folder::Folder;
-use crate::wanted::{Wanted, What, exact, host};
+use crate::wanted::{Behind, Wanted, What, exact, host};
 
 /// Room for the rest of the event around a question.
 const AROUND: usize = 4 * 1024;
@@ -87,6 +87,7 @@ struct Allowed {
     /// The yes was on these terms, which also name what a link leads to. When they
     /// have changed, the question is a new one.
     terms: Vec<String>,
+    behind: Vec<Behind>,
 }
 
 impl Gate {
@@ -215,6 +216,7 @@ impl Gate {
             state.allowed.entry(run).or_default().push(Allowed {
                 limits,
                 terms: what.terms.clone(),
+                behind: what.behind.clone(),
             });
         }
         Ok(Permit { what })
@@ -306,7 +308,10 @@ impl Gate {
 impl Allowed {
     fn covers(&self, what: &What) -> bool {
         // The gate sets no number of times.
-        self.limits.cover(&what.action, 0) && self.terms == what.terms && what.hosts.is_empty()
+        self.limits.cover(&what.action, 0)
+            && self.terms == what.terms
+            && self.behind == what.behind
+            && what.hosts.is_empty()
     }
 }
 
@@ -323,17 +328,17 @@ impl Permit {
     pub fn start(&mut self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
         let not_covered = || NotAllowed::NotCovered(program.path.display().to_string());
         // Looked at again, because a link can change while the user thinks.
-        let (command, real) = exact(program).map_err(|_| not_covered())?;
+        let (command, behind) = exact(program).map_err(|_| not_covered())?;
         let Action::RunCommand { commands } = &mut self.what.action else {
             return Err(not_covered());
         };
         let at = commands
             .iter()
-            .zip(&self.what.real)
-            .position(|asked| asked == (&command, &real))
+            .zip(&self.what.behind)
+            .position(|asked| asked == (&command, &behind))
             .ok_or_else(not_covered)?;
         commands.remove(at);
-        self.what.real.remove(at);
+        self.what.behind.remove(at);
         Ok(launcher.start(program)?)
     }
 
