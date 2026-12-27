@@ -14,6 +14,7 @@ mod error;
 mod feed;
 #[cfg(test)]
 mod kills;
+mod mark;
 mod pages;
 mod place;
 mod salvage;

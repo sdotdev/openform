@@ -16,13 +16,24 @@ const shellFailed = (cause: unknown): CommandError => ({
 });
 
 /**
+ * An id that starts with the time (a UUID of version 7), as those from Rust do.
+ * After a repair of the history, this tells a new prompt from one that may have
+ * run before, so do not make command ids in any other way.
+ */
+export function newCommandId(now = Date.now()): CommandId {
+  const time = now.toString(16).padStart(12, "0");
+  const random = crypto.randomUUID();
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(15)}`;
+}
+
+/**
  * Sends a command and always settles: with the reply, or with an error once the
  * time limit passes. To retry, pass the same `commandId`, and it runs only once.
  */
 export async function send(
   via: Send,
   command: Command,
-  commandId: CommandId = crypto.randomUUID(),
+  commandId: CommandId = newCommandId(),
   limitMs: number = TIME_LIMITS_MS[command.command],
 ): Promise<Reply> {
   const failed = (error: CommandError): Reply => ({ command_id: commandId, result: "failed", error });

@@ -170,6 +170,26 @@ impl Place {
             .join(self.id.as_str())
     }
 
+    /// The same history somewhere else, as a crash would leave it.
+    pub fn crashed(&self, harm: impl FnOnce(&mut Vec<u8>, &mut Vec<u8>)) -> Self {
+        let copy = Self {
+            dir: TempDir::new().unwrap(),
+            id: self.id.clone(),
+        };
+        fs::create_dir_all(copy.folder()).unwrap();
+        let mut file = fs::read(self.file(1)).unwrap();
+        let mut journal = fs::read(self.journal()).unwrap_or_default();
+        harm(&mut file, &mut journal);
+        fs::write(copy.file(1), file).unwrap();
+        fs::write(copy.journal(), journal).unwrap();
+        fs::copy(mark::place(&self.file(1)), mark::place(&copy.file(1))).unwrap();
+        copy
+    }
+
+    pub fn journal(&self) -> PathBuf {
+        self.folder().join("events-1.db-wal")
+    }
+
     pub fn file(&self, n: u32) -> PathBuf {
         self.folder().join(format!("events-{n}.db"))
     }
@@ -197,7 +217,8 @@ fn events_come_back_as_they_were_saved() {
     let stream = place.fine();
     assert_eq!(read_all(&stream), expected);
     assert_eq!(stream.read(2).unwrap().events, expected[2..]);
-    assert_eq!(stream.read(9).unwrap().events, []);
+    // Numbers change in a repair, so a reader from before it must start again.
+    assert_eq!(stream.read(9), Err(HistoryError::StartAgain(9)));
 }
 
 #[test]
@@ -366,7 +387,7 @@ fn what_a_newer_openform_wrote_is_kept_and_marked() {
     check(&place.fine());
 
     // A repair keeps their exact words, even those this version cannot use.
-    fs::write(place.folder().join("suspect"), "").unwrap();
+    fs::write(place.folder().join("events-1.suspect"), "").unwrap();
     let opened = place.open();
     assert_eq!(opened.damage.unwrap().saved, 3);
     check(&opened.stream);
@@ -495,7 +516,7 @@ fn a_session_says_whom_its_events_are_for() {
 
     // What a crash left open is closed in the same names, and a later window
     // still knows them, even after a repair.
-    fs::write(place.folder().join("suspect"), "").unwrap();
+    fs::write(place.folder().join("events-1.suspect"), "").unwrap();
     let opened = place.open();
     assert_eq!(opened.interrupted, 4);
     let last = read_all(&opened.stream).pop().unwrap();
@@ -592,6 +613,43 @@ fn text_is_saved_before_what_follows_it() {
             "turn.ended"
         ]
     );
+}
+
+#[test]
+fn text_that_comes_after_the_end_of_its_turn_is_refused() {
+    let place = Place::new();
+    let stream = place.fine();
+    let context = turn(&place.id);
+    let late = || stream.text(text(&context, PreviewOf::ToolOutput, "t", "late"));
+    late().unwrap();
+    // As long as its end is not saved, the turn goes on.
+    let block = "CREATE TRIGGER no BEFORE INSERT ON events BEGIN SELECT raise(ABORT, 'no'); END";
+    stream.sql(block).unwrap();
+    assert!(stream.add(vec![draft(&context, ended())]).is_err());
+    late().unwrap();
+    stream.sql("DROP TRIGGER no").unwrap();
+    stream.add(vec![draft(&context, ended())]).unwrap();
+    let mut feed = stream.follow(stream.read(0).unwrap().head);
+    assert_eq!(late(), Err(HistoryError::TurnEnded));
+    assert_eq!(feed.next(Duration::from_millis(400)), Ok(None));
+    let events = read_all(&stream);
+    assert_eq!(events.last().unwrap().known().unwrap().kind(), "turn.ended");
+    let pieces: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e.known() {
+            Some(Body::ToolOutput(x)) => Some((x.first_piece, x.last_piece)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pieces.last().unwrap().1, 1);
+    // Another turn of the same session is not concerned.
+    let next = Context {
+        turn_id: Some(TurnId::new()),
+        ..context.clone()
+    };
+    stream
+        .text(text(&next, PreviewOf::ToolOutput, "t", "new"))
+        .unwrap();
 }
 
 #[test]
@@ -925,17 +983,23 @@ fn a_command_runs_once_even_after_a_restart() {
     drop(stream);
 
     // A repair remembers it too.
-    fs::write(place.dir.path().join("history/app/suspect"), "").unwrap();
+    fs::write(place.dir.path().join("history/app/events-1.suspect"), "").unwrap();
     let stream = app();
     assert_eq!(stream.claim(&done), Ok(Claim::Answered(Box::new(reply))));
     assert_eq!(stream.claim(&cut_short), Ok(Claim::Unfinished));
 
     // After a month nobody asks any more.
-    stream
-        .sql("UPDATE commands SET claimed_at = claimed_at - 31 * 86400")
-        .unwrap();
     drop(stream);
-    assert_eq!(app().claim(&done), Ok(Claim::Run));
+    let place = Place::new();
+    let stream = place.history().app().unwrap().stream;
+    assert_eq!(stream.claim(&done), Ok(Claim::Run));
+    drop(stream);
+    let db = Connection::open(place.dir.path().join("history/app/events-1.db")).unwrap();
+    let long_ago = jiff::Timestamp::now().as_second() - 31 * 86400;
+    db::put_command(&db, done.as_str(), long_ago, None).unwrap();
+    drop(db);
+    let stream = place.history().app().unwrap().stream;
+    assert_eq!(stream.claim(&done), Ok(Claim::Run));
 }
 
 #[test]
@@ -956,6 +1020,142 @@ fn a_snapshot_saves_reading_from_the_start() {
     assert_eq!(stream.read(at).unwrap().events.len(), 4);
     // The view has changed since.
     assert_eq!(stream.snapshot("tests", 2), Ok(None));
+    // A changed digit would give a wrong answer, so it is worked out again.
+    stream
+        .sql("UPDATE snapshots SET state = replace(state, '6', '7')")
+        .unwrap();
+    assert_eq!(stream.snapshot("tests", 1), Ok(None));
+}
+
+#[test]
+fn a_repeat_from_an_earlier_attempt_is_left_out_like_any_other() {
+    let place = Place::new();
+    let stream = place.fine();
+    let plain = turn(&place.id);
+    let attempt = || Context {
+        run_id: Some(RunId::new()),
+        attempt_id: Some(AttemptId::new()),
+        ..plain.clone()
+    };
+    let ready = |context: &Context| {
+        let body = Body::SessionReady(SessionReady {
+            provider: "codex".into(),
+            resumed: false,
+            model: None,
+        });
+        draft(context, body)
+    };
+    let (one, two) = (attempt(), attempt());
+    let old = draft(&one, started());
+    stream.add(vec![ready(&one), old.clone()]).unwrap();
+    stream.add(vec![ready(&two)]).unwrap();
+    let saved = stream
+        .add(vec![
+            old.clone(),
+            note(&place.id, 1),
+            draft(&plain, tool("t")),
+        ])
+        .unwrap();
+    assert_eq!(saved[0], Saved::Repeat(2));
+    let last = read_all(&stream).pop().unwrap();
+    assert_eq!(last.context.attempt_id, two.attempt_id);
+    // A new event for the earlier one is still a mistake.
+    assert!(stream.add(vec![draft(&one, tool("u"))]).is_err());
+
+    // A session that was not told of an attempt does not contradict one.
+    let plain = turn(&place.id);
+    let some = Context {
+        run_id: Some(RunId::new()),
+        ..plain.clone()
+    };
+    let more = Context {
+        attempt_id: Some(AttemptId::new()),
+        ..plain.clone()
+    };
+    stream
+        .add(vec![ready(&some), draft(&more, started())])
+        .unwrap();
+    let last = read_all(&stream).pop().unwrap();
+    assert_eq!(
+        (last.context.run_id, last.context.attempt_id),
+        (some.run_id, more.attempt_id)
+    );
+}
+
+#[test]
+fn what_a_newer_openform_left_open_stays_open_for_it() {
+    let place = Place::new();
+    let stream = place.fine();
+    let context = turn(&place.id);
+    stream
+        .add(vec![draft(&context, started()), draft(&context, tool("t"))])
+        .unwrap();
+    stream.close().unwrap();
+    // As if a newer one had written the first.
+    let edit = |from: &str, to: &str| {
+        let db = Connection::open(place.file(1)).unwrap();
+        let json: String = db
+            .query_row("SELECT event FROM events WHERE sequence = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let new = json.replace(from, to);
+        assert_ne!(new, json);
+        db.execute(
+            "UPDATE events SET event = ?1, checksum = ?2 WHERE sequence = 1",
+            (&new, db::checksum(new.as_bytes())),
+        )
+        .unwrap();
+    };
+    edit("\"schema_version\":1", "\"schema_version\":99");
+    let opened = place.open();
+    assert_eq!((opened.interrupted, opened.damage), (1, None));
+    drop(opened.stream);
+    assert_eq!(place.open().interrupted, 0);
+    edit("\"schema_version\":99", "\"schema_version\":1");
+    let opened = place.open();
+    assert_eq!(opened.interrupted, 1);
+    assert_eq!(
+        kinds(&read_all(&opened.stream)),
+        ["turn.started", "tool.started", "tool.ended", "turn.ended"]
+    );
+}
+
+#[test]
+fn opening_does_not_wait_for_ever() {
+    let place = Place::new();
+    drop(place.fine());
+    let stuck = fs::File::options()
+        .write(true)
+        .open(place.folder().join("opening.lock"))
+        .unwrap();
+    stuck.lock().unwrap();
+    let mut history = place.history();
+    history.patience = Duration::from_millis(100);
+    let opened = history.project(&place.id, Mode::Write);
+    assert_eq!(opened.err(), Some(HistoryError::Busy));
+    drop(stuck);
+    place.fine();
+}
+
+#[test]
+fn a_reader_from_before_a_repair_must_start_again() {
+    let place = Place::new();
+    let stream = place.fine();
+    stream.add(vec![note(&place.id, 1)]).unwrap();
+    let start_again = HistoryError::StartAgain(6);
+    let mut feed = stream.follow(6);
+    assert_eq!(feed.next(Duration::ZERO), Err(start_again));
+    // What another window added is not a repair.
+    let one = place.history().app().unwrap().stream;
+    let two = place.history().app().unwrap().stream;
+    for _ in 0..3 {
+        one.add(vec![draft(&Context::default(), connected())])
+            .unwrap();
+    }
+    let mut feed = two.follow(2);
+    let batch = feed.next(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(batch.events[0].sequence, 3);
 }
 
 #[test]
@@ -1136,14 +1336,7 @@ fn any_one_page_can_be_lost() {
                         return;
                     }
                     let (page, fill) = (n, [0x00, 0xA5][n % 2]);
-                    let harmed = Place {
-                        dir: TempDir::new().unwrap(),
-                        id: place.id.clone(),
-                    };
-                    fs::create_dir_all(harmed.folder()).unwrap();
-                    let mut bytes = whole.clone();
-                    bytes[page * 4096..][..4096].fill(fill);
-                    fs::write(harmed.file(1), bytes).unwrap();
+                    let harmed = place.crashed(|file, _| file[page * 4096..][..4096].fill(fill));
                     let what = format!("page {} filled with {fill:#x}", page + 1);
                     let left = repaired(&harmed, &before, &what);
                     let mut worst = hold(&worst);
@@ -1172,12 +1365,7 @@ fn a_damaged_file_of_any_kind_is_kept_and_replaced() {
         ("cut in half", whole[..half].to_vec(), 150),
         ("cut inside a page", whole[..half + 1000].to_vec(), 150),
     ] {
-        let harmed = Place {
-            dir: TempDir::new().unwrap(),
-            id: place.id.clone(),
-        };
-        fs::create_dir_all(harmed.folder()).unwrap();
-        fs::write(harmed.file(1), bytes).unwrap();
+        let harmed = place.crashed(|file, _| *file = bytes);
         let left = repaired(&harmed, &before, what);
         println!("{what}: {left} of {}", before.len());
         assert!(left >= at_least, "{what}: only {left}");
@@ -1193,26 +1381,255 @@ fn what_is_still_in_the_journal_is_saved_too() {
     assert_eq!(stream.claim(&command), Ok(Claim::Run));
     // As a crash would leave it, with the first page gone as well.
     for first_page_too in [false, true] {
-        let crashed = Place {
-            dir: TempDir::new().unwrap(),
-            id: place.id.clone(),
-        };
-        fs::create_dir_all(crashed.folder()).unwrap();
-        let mut bytes = fs::read(place.file(1)).unwrap();
-        if first_page_too {
-            bytes[..4096].fill(0);
-        }
-        fs::write(crashed.file(1), bytes).unwrap();
+        let crashed = place.crashed(|file, _| {
+            if first_page_too {
+                file[..4096].fill(0);
+            }
+        });
         // Whether SQLite would notice or not, it is repaired.
-        fs::write(crashed.folder().join("suspect"), "").unwrap();
-        let journal = "events-1.db-wal";
-        fs::copy(place.folder().join(journal), crashed.folder().join(journal)).unwrap();
+        fs::write(crashed.folder().join("events-1.suspect"), "").unwrap();
         let opened = crashed.open();
         let damage = opened.damage.unwrap();
         assert_eq!((damage.saved, damage.lost), (50, 0));
         assert_eq!(read_all(&opened.stream)[..50], before);
         // Only the journal knew of it.
         assert_eq!(opened.stream.claim(&command), Ok(Claim::Unfinished));
+    }
+}
+
+/// A history of 100 events, one by one, that is all in the journal.
+fn all_in_the_journal() -> (Place, Stream, Vec<Event>) {
+    let place = Place::new();
+    let stream = place.fine();
+    for n in 0..100 {
+        stream.add(vec![note(&place.id, n)]).unwrap();
+    }
+    let events = read_all(&stream);
+    (place, stream, events)
+}
+
+type Harm = Box<dyn Fn(&mut Vec<u8>, &mut Vec<u8>)>;
+
+#[test]
+fn a_damaged_or_missing_journal_is_noticed_and_kept() {
+    let (place, _stream, before) = all_in_the_journal();
+    assert_eq!(read_all(&place.crashed(|_, _| ()).fine()), before);
+    let harms: Vec<(&str, Harm, usize)> = vec![
+        (
+            "one bit",
+            Box::new(|_, j| {
+                let at = j.len() / 4;
+                j[at] ^= 1;
+            }),
+            100,
+        ),
+        (
+            "a page of zeros",
+            Box::new(|_, j| {
+                let at = j.len() / 4;
+                j[at..at + 4096].fill(0);
+            }),
+            100,
+        ),
+        ("cut in half", Box::new(|_, j| j.truncate(j.len() / 2)), 40),
+        ("one bit in its header", Box::new(|_, j| j[17] ^= 1), 100),
+        ("no journal", Box::new(|_, j| j.clear()), 0),
+        ("no file", Box::new(|f, _| f.clear()), 100),
+        (
+            "one bit in the last saving",
+            Box::new(|_, j| {
+                let at = j.len() - 9;
+                j[at] ^= 1;
+            }),
+            99,
+        ),
+    ];
+    for (what, harm, at_least) in harms {
+        let crashed = place.crashed(harm);
+        let journal = fs::read(crashed.journal()).unwrap();
+        let left = repaired(&crashed, &before, what);
+        println!("{what}: {left} of 100");
+        assert!(left >= at_least, "{what}: {left}");
+        assert!(crashed.file(2).exists(), "{what}: it was not noticed");
+        assert_eq!(fs::read(crashed.journal()).unwrap(), journal, "{what}");
+    }
+}
+
+#[test]
+fn an_old_journal_beside_a_newer_history_is_noticed() {
+    let (place, stream, _) = all_in_the_journal();
+    let old = fs::read(place.journal()).unwrap();
+    let more = (100..2000).map(|n| note(&place.id, n)).collect();
+    stream.add(more).unwrap();
+    let before = read_all(&stream);
+    stream.close().unwrap();
+    let mixed = place.crashed(|_, journal| *journal = old);
+    let kept = fs::read(mixed.file(1)).unwrap();
+    let damage = mixed.open().damage.unwrap();
+    assert_eq!((damage.saved, damage.lost), (2000, 0));
+    assert_eq!(read_all(&mixed.fine())[..2000], before);
+    assert_eq!(fs::read(mixed.file(1)).unwrap(), kept);
+}
+
+#[test]
+fn a_mark_from_before_a_power_cut_hides_nothing_and_alarms_nobody() {
+    let place = Place::new();
+    let stream = place.fine();
+    let old = fs::read(mark::place(&place.file(1))).unwrap();
+    for n in 0..20 {
+        stream.add(vec![note(&place.id, n)]).unwrap();
+    }
+    let with_old_mark = |harm: Harm| {
+        let crashed = place.crashed(harm);
+        fs::write(mark::place(&crashed.file(1)), &old).unwrap();
+        crashed.open()
+    };
+    // The last saving was under way, so nobody was told that it was done.
+    let opened = with_old_mark(Box::new(|_, j| {
+        let at = j.len() - 5000;
+        j[at] ^= 1;
+    }));
+    assert_eq!(opened.damage, None);
+    assert_eq!(read_all(&opened.stream).len(), 19);
+    let opened = with_old_mark(Box::new(|_, j| {
+        let at = j.len() / 2;
+        j[at] ^= 1;
+    }));
+    assert_eq!(opened.damage.unwrap().saved, 20);
+    // Without a mark, nobody can say that it is whole.
+    let crashed = place.crashed(|_, _| ());
+    fs::remove_file(mark::place(&crashed.file(1))).unwrap();
+    assert_eq!(crashed.open().damage.unwrap().saved, 20);
+}
+
+#[test]
+fn a_damaged_file_is_kept_as_it_was_with_its_journal() {
+    let (place, before) = filled(400);
+    let stream = place.fine();
+    stream.add(vec![note(&place.id, 900)]).unwrap();
+    // A page that the journal does not have as well.
+    let id = before[100].event_id.as_str();
+    let crashed = place.crashed(|file, _| {
+        for at in places_of(file, id) {
+            file[at / 4096 * 4096..][..4096].fill(0);
+        }
+    });
+    let both = || {
+        let read = |path| fs::read(path).unwrap();
+        (read(crashed.file(1)), read(crashed.journal()))
+    };
+    let found = both();
+    let damage = crashed.open().damage.unwrap();
+    assert!(damage.saved > before.len() as u64 - 15);
+    assert!(both() == found, "the evidence changed");
+}
+
+#[test]
+fn a_missing_file_is_noticed() {
+    let (place, stream, before) = all_in_the_journal();
+    let crashed = place.crashed(|_, _| ());
+    fs::remove_file(crashed.file(1)).unwrap();
+    let opened = crashed.open();
+    assert_eq!(opened.damage.unwrap().saved, 100);
+    assert_eq!(read_all(&opened.stream)[..100], before);
+    // With nothing left in the journal, at least the user is told.
+    stream.close().unwrap();
+    fs::remove_file(place.file(1)).unwrap();
+    let damage = place.open().damage.unwrap();
+    assert_eq!((damage.saved, damage.lost), (0, 100));
+}
+
+/// Everywhere that these letters are in a file.
+fn places_of(file: &[u8], what: &str) -> Vec<usize> {
+    let what = what.as_bytes();
+    (0..file.len() - what.len())
+        .filter(|at| file[*at..].starts_with(what))
+        .collect()
+}
+
+#[test]
+fn no_changed_bit_makes_a_command_run_twice() {
+    let place = Place::new();
+    let history = place.history();
+    let app = || history.app().unwrap();
+    let file = place.dir.path().join("history/app/events-1.db");
+    let stream = app().stream;
+    let id = CommandId::new();
+    assert_eq!(stream.claim(&id), Ok(Claim::Run));
+    for _ in 0..40 {
+        stream.claim(&CommandId::new()).unwrap();
+    }
+    stream.close().unwrap();
+    let whole = fs::read(&file).unwrap();
+    let mark_then = fs::read(mark::place(&file)).unwrap();
+    let places = places_of(&whole, id.as_str());
+    assert!(places.len() >= 2, "in the table and in its index");
+    let mut harms: Vec<Vec<u8>> = places
+        .iter()
+        .map(|at| {
+            let mut bytes = whole.clone();
+            bytes[at + 35] ^= 1;
+            bytes
+        })
+        .collect();
+    // All of the commands gone.
+    let mut bytes = whole.clone();
+    for at in &places {
+        bytes[at / 4096 * 4096..][..4096].fill(0);
+    }
+    harms.push(bytes);
+    for bytes in harms {
+        fs::write(&file, bytes).unwrap();
+        fs::write(mark::place(&file), &mark_then).unwrap();
+        let _ = fs::remove_file(file.with_file_name("events-2.db"));
+        let opened = app();
+        assert!(opened.damage.is_some());
+        assert_eq!(opened.stream.claim(&id), Ok(Claim::Unfinished));
+        // One made after the repair cannot have run before it.
+        thread::sleep(Duration::from_millis(2));
+        let new = CommandId::new();
+        assert_eq!(opened.stream.claim(&new), Ok(Claim::Run));
+        assert_eq!(opened.stream.claim(&new), Ok(Claim::Unfinished));
+        // Nobody can tell how old this one is.
+        let undated = "7b0ff7a5-2f3c-4c11-9d6e-5b1f0f1f7a10".parse().unwrap();
+        assert_eq!(opened.stream.claim(&undated), Ok(Claim::Unfinished));
+    }
+}
+
+#[test]
+fn a_changed_reply_is_not_given_again() {
+    let place = Place::new();
+    let app = || place.history().app().unwrap();
+    let id = CommandId::new();
+    let turn_id = TurnId::new();
+    let stream = app().stream;
+    assert_eq!(stream.claim(&id), Ok(Claim::Run));
+    let reply = Reply {
+        command_id: id.clone(),
+        result: CommandResult::Done {
+            answer: Answer::Turn(turn_id.clone()),
+        },
+    };
+    stream.answered(&reply).unwrap();
+    stream.close().unwrap();
+    let file = place.dir.path().join("history/app/events-1.db");
+    let mut bytes = fs::read(&file).unwrap();
+    let last = *places_of(&bytes, turn_id.as_str()).last().unwrap();
+    bytes[last + 35] ^= 1;
+    fs::write(&file, bytes).unwrap();
+    let opened = app();
+    assert!(opened.damage.is_some());
+    assert_eq!(opened.stream.claim(&id), Ok(Claim::Unfinished));
+}
+
+#[test]
+fn a_changed_bit_in_an_index_is_noticed() {
+    let (place, before) = filled(50);
+    let id = before[8].event_id.as_str();
+    for at in places_of(&fs::read(place.file(1)).unwrap(), id) {
+        let crashed = place.crashed(|file, _| file[at + 35] ^= 1);
+        let damage = crashed.open().damage.unwrap();
+        assert!(damage.saved >= 49);
     }
 }
 
@@ -1245,16 +1662,19 @@ fn damage_found_while_it_is_open_is_repaired_the_next_time() {
     let error = stream.read(0).unwrap_err();
     assert!(matches!(error, HistoryError::Damaged(_)), "{error}");
     drop(stream);
-    assert!(place.folder().join("suspect").exists());
-    assert_eq!(place.open().damage.unwrap().lost, 1);
-    assert!(!place.folder().join("suspect").exists());
+    assert!(place.folder().join("events-1.suspect").exists());
+    // The bad version is still in the journal, and the good one in the file.
+    assert!(place.journal().exists());
+    let damage = place.open().damage.unwrap();
+    assert_eq!((damage.saved, damage.lost), (100, 0));
+    assert_eq!(read_all(&place.fine()).len(), 101);
 }
 
 #[test]
 fn a_history_in_use_is_not_repaired_under_anyone() {
     let (place, _) = filled(50);
     let window = place.history().project(&place.id, Mode::Read).unwrap();
-    fs::write(place.folder().join("suspect"), "").unwrap();
+    fs::write(place.folder().join("events-1.suspect"), "").unwrap();
     let Err(error) = place.history().project(&place.id, Mode::Write) else {
         panic!()
     };
@@ -1267,7 +1687,7 @@ fn a_history_in_use_is_not_repaired_under_anyone() {
 fn a_repair_also_closes_what_was_open() {
     let place = Place::new();
     leave_open(&place, &turn(&place.id), &ApprovalId::new());
-    fs::write(place.folder().join("suspect"), "").unwrap();
+    fs::write(place.folder().join("events-1.suspect"), "").unwrap();
     let opened = place.open();
     assert_eq!((opened.interrupted, opened.damage.unwrap().saved), (3, 5));
 }

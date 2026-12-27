@@ -19,6 +19,7 @@ use super::db::{self, Ready, Saved};
 use super::error::HistoryError;
 use super::feed::{Feed, Shared};
 use super::hold;
+use super::mark::Mark;
 use super::place::Lock;
 use super::sessions::Sessions;
 use super::text::{Text, Texts};
@@ -104,20 +105,20 @@ enum Done {
 impl Stream {
     pub(super) fn start(
         shared: Shared,
-        writer: Option<(Connection, String, Lock)>,
+        writer: Option<(Connection, String, Lock, Mark)>,
         in_use: Lock,
     ) -> Result<Self, HistoryError> {
         let sessions = Mutex::new(Sessions::load(&hold(&shared.reader))?);
         let shared = Arc::new(shared);
         let writer = match writer {
             None => None,
-            Some((db, id, lock)) => {
+            Some((db, id, lock, mark)) => {
                 let queue = Arc::new(Queue::default());
                 let thread = thread::Builder::new().name("history".into()).spawn({
                     let (queue, shared) = (queue.clone(), shared.clone());
                     move || {
                         let _still_here = lock;
-                        run(&queue, &shared, db, &id);
+                        run(&queue, &shared, db, &id, mark);
                     }
                 })?;
                 Some(Writer {
@@ -164,25 +165,30 @@ impl Stream {
         let mut sessions = None;
         for mut draft in drafts {
             let ready = matches!(draft.body, Body::SessionReady(_));
-            {
+            let filled = {
                 let known = hold(&self.sessions);
                 let known = sessions.as_ref().unwrap_or(&*known);
-                known.fill(&mut draft.context, Some(&draft.body))?;
+                known.fill(&mut draft.context, Some(&draft.body))
+            };
+            // An old one that arrives again counts for nothing, so it may name an
+            // earlier attempt.
+            let repeat = (ready || filled.is_err())
+                && (events.iter().any(|e: &Ready| e.is_same_as(&draft))
+                    || db::is_saved(&hold(&self.shared.reader), &draft)?);
+            if !repeat {
+                filled?;
             }
             self.belongs(&draft.check()?)?;
             let event = Ready::new(draft)?;
-            // It counts for the rest of these, and for others once it is saved. An old
-            // one that arrives again counts for nothing.
-            if ready
-                && !events.iter().any(|e: &Ready| e.is_repeat_of(&event))
-                && !db::is_saved(&hold(&self.shared.reader), &event)?
-            {
+            if ready && !repeat {
+                // It counts for the rest of these, and for others once it is saved.
                 sessions
                     .get_or_insert_with(|| hold(&self.sessions).clone())
                     .learn(&event.event);
             }
             events.push(event);
         }
+        let mut ended = Vec::new();
         let done = self.ask(|texts| {
             let mut text = Vec::new();
             for ready in &events {
@@ -194,11 +200,21 @@ impl Stream {
                 if let (Some(Body::TurnEnded(_)), Some(turn)) =
                     (ready.event.known(), &context.turn_id)
                 {
-                    texts.forget(session, turn);
+                    texts.end(session, turn);
+                    ended.push((session.clone(), turn.clone()));
                 }
             }
             Ok((text, Act::Add(events)))
-        })?;
+        });
+        if !ended.is_empty()
+            && let Ok(queue) = self.queue()
+        {
+            let texts = &mut hold(&queue.waiting).texts;
+            for (session, turn) in &ended {
+                texts.ended(session, turn, done.is_ok());
+            }
+        }
+        let done = done?;
         match done {
             Done::Events(saved) => {
                 if sessions.is_some() {
@@ -310,14 +326,19 @@ impl Stream {
     /// is none for this version, or it cannot be read: start from 0 then.
     pub fn snapshot(&self, view: &str, version: u32) -> Result<Option<(u64, Json)>, HistoryError> {
         let reader = hold(&self.shared.reader);
-        let found: Option<(i64, String)> = reader
+        let found: Option<(i64, i64, String)> = reader
             .prepare_cached(
-                "SELECT sequence, state FROM snapshots WHERE view = ?1 AND version = ?2",
+                "SELECT sequence, checksum, state FROM snapshots WHERE view = ?1 AND version = ?2",
             )?
-            .query_row((view, version), |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_row((view, version), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
             .optional()?;
-        Ok(found
-            .and_then(|(at, state)| Some((db::unsigned(at), serde_json::from_str(&state).ok()?))))
+        Ok(found.and_then(|(at, sum, state)| {
+            let at = db::unsigned(at);
+            let whole = sum == snapshot_sum(at, &state);
+            Some((at, serde_json::from_str(&state).ok().filter(|_| whole)?))
+        }))
     }
 
     #[cfg(test)]
@@ -428,14 +449,14 @@ impl Drop for LetGo<'_> {
 }
 
 /// The thread that saves. It ends when the stream is closed.
-fn run(queue: &Queue, shared: &Shared, mut db: Connection, writer: &str) {
+fn run(queue: &Queue, shared: &Shared, mut db: Connection, writer: &str, mut mark: Mark) {
     let _let_go = LetGo(queue);
     // While the disk refuses: when to try again, and how long to wait after that.
     let mut retry: Option<(Instant, Duration)> = None;
     loop {
         let (jobs, closing) = next(queue, retry.map(|(at, _)| at));
         if !jobs.is_empty() {
-            match save(&mut db, &jobs, writer) {
+            match save(&mut db, &jobs, writer, &mut mark) {
                 Ok((saved, done)) => {
                     retry = None;
                     shared.set_trouble(None);
@@ -470,6 +491,9 @@ fn run(queue: &Queue, shared: &Shared, mut db: Connection, writer: &str) {
             }
         }
         if closing {
+            if shared.is_suspect() {
+                db::leave_the_journal(&db);
+            }
             return;
         }
     }
@@ -518,8 +542,14 @@ type Results = (Vec<(Saved, usize)>, Vec<Done>);
 
 /// Saves everything that waits in one transaction. Whatever this returns, it is
 /// either all on the disk or none of it is.
-fn save(db: &mut Connection, jobs: &[Job], writer: &str) -> Result<Results, HistoryError> {
+fn save(
+    db: &mut Connection,
+    jobs: &[Job],
+    writer: &str,
+    mark: &mut Mark,
+) -> Result<Results, HistoryError> {
     let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let before = change.total_changes();
     #[cfg(test)]
     for job in jobs {
         if let Act::Sql(sql) = &job.act {
@@ -544,10 +574,13 @@ fn save(db: &mut Connection, jobs: &[Job], writer: &str) -> Result<Results, Hist
             }
             Act::Claim(id) => Done::Claim(claim(&change, id)?),
             Act::Answer(id, reply) => {
-                change.execute(
-                    "UPDATE commands SET reply = ?2 WHERE command_id = ?1",
-                    (id.as_str(), reply),
-                )?;
+                let claimed_at = change
+                    .prepare_cached("SELECT claimed_at FROM commands WHERE command_id = ?1")?
+                    .query_row([id.as_str()], |row| row.get(0))
+                    .optional()?;
+                if let Some(claimed_at) = claimed_at {
+                    db::put_command(&change, id.as_str(), claimed_at, Some(reply))?;
+                }
                 Done::Nothing
             }
             #[cfg(test)]
@@ -559,16 +592,34 @@ fn save(db: &mut Connection, jobs: &[Job], writer: &str) -> Result<Results, Hist
                 state,
             } => {
                 change.execute(
-                    "INSERT OR REPLACE INTO snapshots (view, version, sequence, state)
-                     VALUES (?1, ?2, ?3, ?4)",
-                    (view, version, db::signed(*at), state),
+                    "INSERT OR REPLACE INTO snapshots (view, version, sequence, checksum, state)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    (
+                        view,
+                        version,
+                        db::signed(*at),
+                        snapshot_sum(*at, state),
+                        state,
+                    ),
                 )?;
                 Done::Nothing
             }
         });
     }
-    change.commit()?;
+    db::commit(change, before, mark)?;
     Ok((all, done))
+}
+
+fn snapshot_sum(at: u64, state: &str) -> i64 {
+    db::checksum(format!("{at} {state}").as_bytes())
+}
+
+/// When an id was made, in milliseconds. It starts with that, unless it came from
+/// somewhere that makes other ids.
+fn made_at(id: &CommandId) -> Option<i64> {
+    let digits = id.as_str().replace('-', "");
+    let is_dated = digits.len() == 32 && digits.as_bytes()[12] == b'7';
+    is_dated.then(|| i64::from_str_radix(&digits[..12], 16).ok())?
 }
 
 fn claim(db: &Transaction<'_>, id: &CommandId) -> Result<Claim, HistoryError> {
@@ -578,11 +629,15 @@ fn claim(db: &Transaction<'_>, id: &CommandId) -> Result<Claim, HistoryError> {
         .optional()?;
     Ok(match found {
         None => {
-            db.execute(
-                "INSERT INTO commands (command_id, claimed_at) VALUES (?1, ?2)",
-                (id.as_str(), jiff::Timestamp::now().as_second()),
-            )?;
-            Claim::Run
+            let now = jiff::Timestamp::now();
+            db::put_command(db, id.as_str(), now.as_second(), None)?;
+            let repaired: Option<i64> =
+                db.query_row("SELECT repaired_at FROM file", [], |row| row.get(0))?;
+            match repaired {
+                // The repair may have missed it, so nobody knows whether it ran.
+                Some(at) if made_at(id).is_none_or(|made| made <= at) => Claim::Unfinished,
+                _ => Claim::Run,
+            }
         }
         // A reply that this version cannot read still means that it ran.
         Some(reply) => reply

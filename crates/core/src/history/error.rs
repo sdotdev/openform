@@ -32,6 +32,13 @@ pub enum HistoryError {
     Invalid(String),
     #[error("Too much text is waiting to be saved: {0}")]
     TooMuchWaiting(Box<HistoryError>),
+    /// Something came late, such as the output of a command that an agent left
+    /// running. It was not saved and not shown.
+    #[error("That turn has already ended, so nothing can be added to it.")]
+    TurnEnded,
+    /// A repair gives entries new numbers, so an old number means nothing.
+    #[error("The history does not go as far as entry {0}. It was repaired since.")]
+    StartAgain(u64),
     #[error("The history could not be used: {0}.")]
     Other(String),
 }
@@ -44,7 +51,7 @@ impl HistoryError {
             Self::NotAllowed(_) => ErrorCode::NotAllowed,
             Self::Newer { .. } | Self::ReadOnly => ErrorCode::ReadOnly,
             Self::Closed => ErrorCode::NotFound,
-            Self::Invalid(_) => ErrorCode::Invalid,
+            Self::Invalid(_) | Self::TurnEnded | Self::StartAgain(_) => ErrorCode::Invalid,
             Self::TooMuchWaiting(why) => why.code(),
             Self::Busy | Self::Other(_) => ErrorCode::Internal,
         }
@@ -71,6 +78,8 @@ impl HistoryError {
             Self::ReadOnly => "Close the project in the other window, then open it here again.",
             Self::Closed => "Open the project, then try again.",
             Self::Invalid(_) => "This is a fault in openform. Nothing was saved.",
+            Self::TurnEnded => "Nothing. What was saved before is safe.",
+            Self::StartAgain(_) => "Read it again from the start.",
             Self::TooMuchWaiting(why) => why.next_step(),
             Self::Other(_) => "Check that the disk is connected, then try again.",
         }

@@ -1,6 +1,6 @@
 //! Joins streamed text, so that hundreds of tiny pieces become a few events.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use openform_contracts::event::{Context, Draft, Source};
@@ -17,6 +17,9 @@ pub const SAVE_AFTER: Duration = Duration::from_millis(200);
 pub const SAVE_AT_BYTES: usize = 4096;
 /// A longer piece is cut. Written as JSON, one byte can take six.
 const PIECE_LIMIT: usize = 32 * 1024;
+/// How many turns are remembered after their end. A command that an agent left
+/// running can go on for a while, but not for this many turns.
+const TURNS_KEPT: usize = 1000;
 /// The longest name of a block. A provider's own names are far shorter.
 const NAME_LIMIT: usize = 1024;
 
@@ -56,6 +59,8 @@ pub struct Texts {
     /// In the order in which each began.
     waiting: Vec<Waiting>,
     next_piece: HashMap<Key, u32>,
+    /// The turns that ended last. A program can go on talking after that.
+    ended: VecDeque<(SessionId, TurnId)>,
     due: Option<Instant>,
 }
 
@@ -71,6 +76,9 @@ impl Texts {
             return Err(HistoryError::Invalid(
                 "the name of a block of text is too long".into(),
             ));
+        }
+        if self.ended.iter().any(|(s, t)| s == session && t == turn) {
+            return Err(HistoryError::TurnEnded);
         }
         let key = Key {
             session: session.clone(),
@@ -142,10 +150,27 @@ impl Texts {
         self.take_where(|key| key.session == *session)
     }
 
-    /// No more text comes in this turn, so its counters can go.
-    pub fn forget(&mut self, session: &SessionId, turn: &TurnId) {
-        self.next_piece
-            .retain(|key, _| key.session != *session || key.turn != *turn);
+    /// Refuses more text in a turn, from the moment its end waits to be saved.
+    pub fn end(&mut self, session: &SessionId, turn: &TurnId) {
+        if self.ended.len() == TURNS_KEPT {
+            self.ended.pop_front();
+        }
+        self.ended.push_back((session.clone(), turn.clone()));
+    }
+
+    /// Whether its end was saved. If not, the turn goes on.
+    pub fn ended(&mut self, session: &SessionId, turn: &TurnId, saved: bool) {
+        if saved {
+            // No more text comes, so its counters can go.
+            self.next_piece
+                .retain(|key, _| key.session != *session || key.turn != *turn);
+        } else if let Some(at) = self
+            .ended
+            .iter()
+            .rposition(|(s, t)| s == session && t == turn)
+        {
+            self.ended.remove(at);
+        }
     }
 
     fn take_where(&mut self, wanted: impl Fn(&Key) -> bool) -> Result<Vec<Ready>, HistoryError> {

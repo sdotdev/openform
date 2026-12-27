@@ -5,6 +5,7 @@
 //!   app/                    accounts, connections and engines
 //!   projects/<project id>/
 //!     events-1.db           the history, with -wal and -shm beside it
+//!     events-1.confirmed    how much of it was confirmed
 //!     events-2.db           after a repair. The highest number counts, and the
 //!                           others are the damaged files that were kept
 //!     opening.lock          held while someone opens it
@@ -18,22 +19,31 @@
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use openform_contracts::event::StreamId;
 use openform_contracts::id::{EventId, ProjectId};
 use rusqlite::Connection;
+use rusqlite::config::DbConfig;
 
 use super::db;
 use super::error::HistoryError;
 use super::feed::Shared;
+use super::mark::{self, Confirmed, Mark};
+use super::pages;
 use super::salvage::{self, Damage};
 use super::stream::Stream;
 use super::unfinished;
 use crate::files::{self, fingerprint};
 
-/// Left behind when an event turned out to be unreadable, so that the next
-/// opening repairs the file even if SQLite finds nothing wrong with it.
+/// The ending of an empty file, left behind when an event turned out to be
+/// unreadable, so that the next opening repairs the history whatever SQLite says.
 const SUSPECT: &str = "suspect";
+/// How long to wait while another window opens the same history. It may be
+/// repairing a large one. The screen waits 60 seconds for a project.
+const OPENING_PATIENCE: Duration = Duration::from_secs(10);
+/// More unread savings in the journal than one that a power cut can leave there.
+const UNREAD_SAVINGS: usize = 2;
 /// How long a reply is kept for a retry.
 const KEEP_COMMANDS_DAYS: i64 = 30;
 
@@ -48,6 +58,7 @@ pub enum Mode {
 #[derive(Debug, Clone)]
 pub struct History {
     folder: PathBuf,
+    pub(super) patience: Duration,
 }
 
 /// A history that is ready, and what the user should know about it.
@@ -66,6 +77,7 @@ impl History {
     pub fn new(app_data: &Path) -> Self {
         Self {
             folder: app_data.join("history"),
+            patience: OPENING_PATIENCE,
         }
     }
 
@@ -102,10 +114,15 @@ impl History {
         files::make_folder(&folder)?;
         // One at a time, so that nobody repairs or tidies under someone else.
         let opening = lock_file(&folder.join("opening.lock"))?;
-        opening.lock()?;
-        let opened = open_in(&folder, stream, mode);
-        let _ = opening.unlock();
-        opened
+        let opening = Lock::new(opening);
+        let begun = Instant::now();
+        while !opening.take()? {
+            if begun.elapsed() > self.patience {
+                return Err(HistoryError::Busy);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        open_in(&folder, stream, mode)
     }
 }
 
@@ -116,72 +133,118 @@ fn open_in(folder: &Path, stream: StreamId, mode: Mode) -> Result<Opened, Histor
     clear(&work, &draft)?;
 
     let mut number = newest(folder)?;
+    if number == 0 && mark::read(&path(folder, 1)).is_some_and(|m| m.saves > 0) {
+        // Its file is gone, and SQLite would add the old journal to a new one.
+        number = 1;
+    }
     if number == 0 {
         db::make(&draft)?.close().map_err(|(_, e)| e)?;
         number = 1;
+        mark::make(&path(folder, number), Confirmed::default())?;
         files::replace(&draft, &path(folder, number))?;
         files::flush_folder(folder)?;
     }
 
     let in_use = Lock::new(lock_file(&folder.join("use.lock"))?);
-    let suspect = folder.join(SUSPECT);
+    let alone = in_use.take()?;
     let mut damage = None;
-    let mut db = match ready(&path(folder, number), &suspect) {
+    let mut db = match ready(&path(folder, number), alone) {
         Err(HistoryError::Damaged(_)) => {
             // Anyone else would go on writing to the old file.
-            if !in_use.take()? {
+            if !alone {
                 return Err(HistoryError::DamagedInUse);
             }
             let (old, new) = (path(folder, number), path(folder, number + 1));
             damage = Some(salvage::salvage(&old, &new, &work, &stream, now)?);
-            files::remove(&suspect)?;
-            in_use.let_go()?;
-            ready(&new, &suspect)?
+            number += 1;
+            ready(&new, alone)?
         }
         db => db?,
     };
+    if alone {
+        in_use.let_go()?;
+    }
     in_use.share()?;
+    let path = path(folder, number);
 
     let writer = EventId::new().to_string();
     let mut interrupted = 0;
     let own_lock = match mode {
         Mode::Read => None,
         Mode::Write => {
-            interrupted = close_interrupted(folder, &mut db, now)?;
+            let mut mark = Mark::open(&path)?;
+            interrupted = close_interrupted(folder, &mut db, now, &mut mark)?;
             let lock = Lock::new(lock_file(&writer_lock(folder, &writer))?);
             if !lock.take()? {
                 return Err(HistoryError::Busy);
             }
-            Some(lock)
+            Some((lock, mark))
         }
     };
-    let path = path(folder, damage.as_ref().map_or(number, |_| number + 1));
     let head = db::head(&db)?;
     // Another window can write to a project only through a copy of it, or when
     // this one just reads. The app's own history is everyone's.
     let others_write = mode == Mode::Read || stream == StreamId::App;
     let reader = db::connect(&path)?;
     reader.pragma_update(None, "query_only", true)?;
-    let shared = Shared::new(stream, reader, others_write, head, suspect);
+    let shared = Shared::new(
+        stream,
+        reader,
+        others_write,
+        head,
+        path.with_extension(SUSPECT),
+    );
     Ok(Opened {
-        stream: Stream::start(shared, own_lock.map(|lock| (db, writer, lock)), in_use)?,
+        stream: Stream::start(
+            shared,
+            own_lock.map(|(lock, mark)| (db, writer, lock, mark)),
+            in_use,
+        )?,
         damage,
         interrupted,
     })
 }
 
-/// Opens the file and looks for damage.
-fn ready(path: &Path, suspect: &Path) -> Result<Connection, HistoryError> {
-    if suspect.exists() {
-        return Err(HistoryError::Damaged("an event could not be read".into()));
+/// Opens the file and looks for damage. When there is any, this has changed
+/// neither the file nor its journal. `alone` says that nobody else has it open.
+fn ready(path: &Path, alone: bool) -> Result<Connection, HistoryError> {
+    let damaged = |why: &str| Err(HistoryError::Damaged(why.into()));
+    if path.with_extension(SUSPECT).exists() {
+        return damaged("an event could not be read");
     }
     // An empty file would pass for a new database. No file here is ever empty.
-    if fs::metadata(path)?.len() == 0 {
-        return Err(HistoryError::Damaged("its file is empty".into()));
+    match fs::metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return damaged("its file is missing"),
+        found => {
+            if found?.len() == 0 {
+                return damaged("its file is empty");
+            }
+        }
     }
+    // Read before the history, because another window may be adding to both.
+    let Some(confirmed) = mark::read(path) else {
+        return damaged("nothing says how much of it was confirmed");
+    };
     let db = db::connect(path)?;
+    db::leave_the_journal(&db);
     db::check(&db)?;
+    let found = db::confirmed(&db)?;
+    if found.saves < confirmed.saves || found.head < confirmed.head {
+        return damaged("something that was confirmed is missing");
+    }
+    if alone {
+        // After a power cut, the mark can be older than the history. So look at
+        // what the journal holds beyond the point where SQLite stopped reading.
+        let read: i64 = db.query_row("PRAGMA wal_checkpoint(NOOP)", [], |row| row.get(1))?;
+        let size: u32 = db.pragma_query_value(None, "page_size", |row| row.get(0))?;
+        let journal = salvage::journal_of(path)?;
+        let read = usize::try_from(read).unwrap_or(0);
+        if pages::savings_after(&journal, size as usize, read) >= UNREAD_SAVINGS {
+            return damaged("part of its journal cannot be read");
+        }
+    }
     db::use_wal(&db)?;
+    db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
     Ok(db)
 }
 
@@ -190,8 +253,10 @@ fn close_interrupted(
     folder: &Path,
     db: &mut Connection,
     now: jiff::Timestamp,
+    mark: &mut Mark,
 ) -> Result<usize, HistoryError> {
     let change = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let before = change.total_changes();
     let mut count = 0;
     for writer in unfinished::writers(&change)? {
         if is_gone(folder, &writer)? {
@@ -202,7 +267,12 @@ fn close_interrupted(
         "DELETE FROM commands WHERE claimed_at < ?1",
         [now.as_second() - KEEP_COMMANDS_DAYS * 24 * 60 * 60],
     )?;
-    change.commit()?;
+    // Nothing is older than this now, so the repair no longer matters either.
+    change.execute(
+        "UPDATE file SET repaired_at = NULL WHERE repaired_at < ?1",
+        [now.as_millisecond() - KEEP_COMMANDS_DAYS * 24 * 60 * 60 * 1000],
+    )?;
+    db::commit(change, before, mark)?;
     // Their lock files say nothing more.
     for entry in fs::read_dir(folder)? {
         let entry = entry?;

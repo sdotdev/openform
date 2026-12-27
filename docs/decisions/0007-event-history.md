@@ -14,22 +14,31 @@
 - **A session names its crew.** The run, task, attempt and agent in `session.ready` are filled into its later events, and an event that names others is refused.
 - **A lock shows who is alive.** Each writer holds one, and the system lets go of it when the program ends. What a writer that is gone left open is closed as interrupted the next time the history is opened: approvals, tools, turns, attempts, runs and connections, in that order. Nothing is sent again. Package 2.3 decides what happens to the task of an interrupted attempt.
 - **Only the core may add what `is_core_only` names.** `add` refuses it, and adapters use `add`. The core uses `add_as_core`.
-- **`claim` comes before a prompt or an answer.** After a restart it says that the command already ran, or was cut short, and so must not run again.
+- **`claim` comes before a prompt or an answer.** After a restart it says that the command already ran, or was cut short, and so must not run again. A command id starts with the time, in Rust and in TypeScript. After a repair, one made before it is never run, because the repair may have missed it.
+- **Nothing is added to a turn after its end.** Text that comes later, as from a command that an agent left running, is refused with `TurnEnded`.
+- **What this version cannot read stays open.** A newer version closes it.
 - **`approval.closed` is saved before the answer is sent to the agent.** Otherwise a crash in between would show an answered approval as withdrawn.
 
 ## Damage
 
-Opening reads the whole file, with a checksum for each event. If anything is wrong:
+Opening reads the whole file, with a checksum for each event and command. SQLite stops reading its journal at the first bad entry and says nothing, so two more things are checked:
 
-1. The damaged file stays as it was, under its own name.
-2. Every page is searched for whole events, which go into a new file. It counts from the moment it gets its name, so a crash during a repair changes nothing.
-3. The events are numbered again without gaps, so `sequence` can change. Refer to an event by its `event_id`.
+- `events-1.confirmed` beside the file says how much was confirmed. It is written after each saving and not flushed, so it is a lower limit.
+- The journal must not hold more savings after the point where SQLite stopped. One is allowed, because a power cut can leave a last saving half written.
+
+If anything is wrong:
+
+1. The damaged file and its journal stay as they were, under their own names.
+2. Every page of both is searched for whole events, which go into a new file. It counts from the moment it gets its name, so a crash during a repair changes nothing.
+3. The events are numbered again without gaps, so `sequence` can change. Refer to an event by its `event_id`. A reader that asks for more than there is gets `StartAgain`.
 4. A `problem.reported` event tells the user that the history may be incomplete.
 
 ## Limits
 
 - The kill tests show that nothing is lost when openform is ended. They cannot show a power cut. A separate test checks on Linux that each event was flushed before it was confirmed. On a Mac, SQLite is told to ask the drive itself, which we have not tested.
 - A checksum finds accidents, not tampering.
+- After a power cut, damage to the last saving alone looks like a saving that was never finished.
+- If the computer's clock is set back after a repair, new commands are refused until it catches up.
 - Damage to a missing end of a file cannot be counted, so the message says "at least".
 - A history that is damaged while another window uses it is repaired only after that window closes.
 - Damaged files are kept until the user removes them.

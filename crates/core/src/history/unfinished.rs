@@ -159,6 +159,8 @@ pub fn writers(db: &Connection) -> Result<Vec<String>, HistoryError> {
 
 /// Ends what a writer that is gone left open. Call it inside a transaction.
 /// It never asks an agent for anything.
+///
+/// What this version cannot read stays on the list, for a newer one to end.
 pub fn close(db: &Connection, writer: &str, now: jiff::Timestamp) -> Result<usize, HistoryError> {
     let mut query =
         db.prepare("SELECT sequence FROM unfinished WHERE writer = ?1 ORDER BY sequence DESC")?;
@@ -176,9 +178,9 @@ pub fn close(db: &Connection, writer: &str, now: jiff::Timestamp) -> Result<usiz
             // It named the provider's message, and this one is openform's.
             context.provider_key = None;
             endings.push((order, Draft::new(event.source, now, context, body)));
+            db.execute("DELETE FROM unfinished WHERE sequence = ?1", [sequence])?;
         }
     }
-    db.execute("DELETE FROM unfinished WHERE writer = ?1", [writer])?;
     endings.sort_by_key(|(order, _)| *order);
     let mut head = db::head(db)?;
     let count = endings.len();

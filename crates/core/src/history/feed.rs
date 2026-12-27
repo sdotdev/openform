@@ -122,8 +122,13 @@ impl Shared {
 
     /// Has the file repaired the next time it is opened.
     pub fn suspect(&self) {
-        // Without it, SQLite's own check finds most damage anyway.
+        // Without it, the next check finds most damage anyway.
         let _ = std::fs::write(&self.suspect, "");
+        db::leave_the_journal(&hold(&self.reader));
+    }
+
+    pub fn is_suspect(&self) -> bool {
+        self.suspect.exists()
     }
 
     pub fn read(&self, after: u64) -> Result<Batch, HistoryError> {
@@ -138,6 +143,9 @@ impl Shared {
                 self.suspect();
             }
         })?;
+        if after > head {
+            return Err(HistoryError::StartAgain(after));
+        }
         Ok(Batch {
             stream: self.stream.clone(),
             events: events.into_iter().map(|(event, _)| event).collect(),
@@ -202,6 +210,8 @@ pub struct Feed {
     next: Instant,
     /// When it last looked for what another window has saved.
     looked: Instant,
+    /// Whether `after` is known to exist.
+    checked: bool,
 }
 
 impl Feed {
@@ -213,6 +223,7 @@ impl Feed {
             previews_after: 0,
             next: Instant::now(),
             looked: Instant::now(),
+            checked: false,
         }
     }
 
@@ -220,6 +231,11 @@ impl Feed {
     /// apart, unless there is more than one can hold.
     pub fn next(&mut self, wait: Duration) -> Result<Option<Batch>, HistoryError> {
         let shared = self.shared.clone();
+        if !self.checked && self.after > shared.head() {
+            // Another window may have added it, or a repair gave out new numbers.
+            shared.read(self.after)?;
+        }
+        self.checked = true;
         let until = Instant::now() + wait;
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
         loop {

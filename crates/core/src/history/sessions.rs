@@ -47,6 +47,8 @@ impl Sessions {
         ) -> Result<(), HistoryError> {
             match (known, &given) {
                 (_, None) => *given = known.clone(),
+                // What it was not told cannot be contradicted.
+                (None, _) => {}
                 (known, given) if known == *given => {}
                 _ => {
                     return Err(HistoryError::Invalid(format!(

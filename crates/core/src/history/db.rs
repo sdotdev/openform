@@ -3,13 +3,14 @@
 use std::path::Path;
 use std::time::Duration;
 
-use openform_contracts::event::{Draft, Event};
+use openform_contracts::event::{Context, Draft, Event};
 use openform_contracts::stream::{BATCH_LIMIT, BATCH_LIMIT_BYTES, EVENT_LIMIT_BYTES};
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
 use super::error::HistoryError;
+use super::mark::{Confirmed, Mark};
 use super::{sessions, unfinished};
 use crate::files::fingerprint;
 
@@ -51,13 +52,25 @@ const TABLES: &str = "
         view TEXT PRIMARY KEY,
         version INTEGER NOT NULL,
         sequence INTEGER NOT NULL,
+        checksum INTEGER NOT NULL,
         state TEXT NOT NULL
     ) STRICT;
     CREATE TABLE commands (
         command_id TEXT PRIMARY KEY,
         claimed_at INTEGER NOT NULL,
+        checksum INTEGER NOT NULL,
         reply TEXT
     ) STRICT;
+    -- One row about the file itself.
+    CREATE TABLE file (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        -- How often something was saved. See `mark`.
+        saves INTEGER NOT NULL,
+        -- When it was made from a damaged one, in milliseconds. Commands from
+        -- before that may be missing.
+        repaired_at INTEGER
+    ) STRICT;
+    INSERT INTO file (id, saves) VALUES (1, 0);
 ";
 
 /// Opens a file that must exist, ready for use.
@@ -76,6 +89,12 @@ pub fn connect(path: &Path) -> Result<Connection, HistoryError> {
     db.pragma_update(None, "checkpoint_fullfsync", true)?;
     db.pragma_update(None, "journal_size_limit", 4 << 20)?;
     Ok(db)
+}
+
+/// Closing the last connection would put the journal into the file, and take the
+/// journal away. A damaged history is kept as it was found instead.
+pub fn leave_the_journal(db: &Connection) {
+    let _ = db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
 }
 
 pub fn use_wal(db: &Connection) -> Result<(), HistoryError> {
@@ -113,7 +132,8 @@ pub fn check(db: &Connection) -> Result<(), HistoryError> {
             known: FORMAT,
         });
     }
-    let said: String = db.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+    // The quick check would not compare the indexes with the tables.
+    let said: String = db.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
     if said != "ok" {
         return Err(HistoryError::Damaged(said));
     }
@@ -129,6 +149,59 @@ pub fn check(db: &Connection) -> Result<(), HistoryError> {
             )));
         }
     }
+    let mut query = db.prepare("SELECT command_id, claimed_at, checksum, reply FROM commands")?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let reply: Option<String> = row.get(3)?;
+        let id: String = row.get(0)?;
+        if row.get::<_, i64>(2)? != command_checksum(&id, row.get(1)?, reply.as_deref()) {
+            return Err(HistoryError::Damaged("a command has changed".into()));
+        }
+    }
+    Ok(())
+}
+
+/// Keeps a command, and the reply once there is one.
+pub fn put_command(
+    db: &Connection,
+    id: &str,
+    claimed_at: i64,
+    reply: Option<&str>,
+) -> Result<(), HistoryError> {
+    let sum = command_checksum(id, claimed_at, reply);
+    db.prepare_cached(
+        "INSERT OR REPLACE INTO commands (command_id, claimed_at, checksum, reply)
+         VALUES (?1, ?2, ?3, ?4)",
+    )?
+    .execute(params![id, claimed_at, sum, reply])?;
+    Ok(())
+}
+
+pub fn command_checksum(id: &str, claimed_at: i64, reply: Option<&str>) -> i64 {
+    checksum(format!("{id} {claimed_at} {reply:?}").as_bytes())
+}
+
+/// What was saved, as far as this file says.
+pub fn confirmed(db: &Connection) -> Result<Confirmed, HistoryError> {
+    let saves = db.query_row("SELECT saves FROM file", [], |row| row.get(0))?;
+    Ok(Confirmed {
+        saves: unsigned(saves),
+        head: head(db)?,
+    })
+}
+
+/// Saves a transaction and says so in the mark, if anything changed since `before`,
+/// which is what `total_changes` was. Nothing is confirmed until this returns.
+pub fn commit(change: Transaction<'_>, before: u64, mark: &mut Mark) -> Result<(), HistoryError> {
+    if change.total_changes() == before {
+        return Ok(change.commit()?);
+    }
+    change
+        .prepare_cached("UPDATE file SET saves = saves + 1")?
+        .execute([])?;
+    let confirmed = confirmed(&change)?;
+    change.commit()?;
+    mark.write(confirmed);
     Ok(())
 }
 
@@ -165,11 +238,11 @@ impl Ready {
         self.json.len()
     }
 
-    /// Whether only one of the two would be saved.
-    pub fn is_repeat_of(&self, other: &Self) -> bool {
-        let (one, two) = (&self.event, &other.event);
-        let key = &one.context.provider_key;
-        one.event_id == two.event_id || (key.is_some() && *key == two.context.provider_key)
+    /// Whether the other would be left out as a repeat of this one.
+    pub fn is_same_as(&self, other: &Draft) -> bool {
+        let key = &self.event.context.provider_key;
+        self.event.event_id == other.event_id
+            || (key.is_some() && *key == other.context.provider_key)
     }
 }
 
@@ -196,7 +269,7 @@ pub fn add(
     writer: &str,
 ) -> Result<Saved, HistoryError> {
     let event = &ready.event;
-    let key = key_of(event);
+    let key = key_of(&event.context);
     if let Some(sequence) = find(db, event.event_id.as_str(), key.as_deref())? {
         return Ok(Saved::Repeat(sequence));
     }
@@ -216,7 +289,7 @@ pub fn add_rescued(
     event: &Event,
     json: &str,
 ) -> Result<bool, HistoryError> {
-    let key = key_of(event);
+    let key = key_of(&event.context);
     if find(db, event.event_id.as_str(), key.as_deref())?.is_some() {
         return Ok(false);
     }
@@ -229,13 +302,13 @@ pub fn add_rescued(
 }
 
 /// Whether adding it would only be a repeat.
-pub fn is_saved(db: &Connection, ready: &Ready) -> Result<bool, HistoryError> {
-    let key = key_of(&ready.event);
-    Ok(find(db, ready.event.event_id.as_str(), key.as_deref())?.is_some())
+pub fn is_saved(db: &Connection, draft: &Draft) -> Result<bool, HistoryError> {
+    let key = key_of(&draft.context);
+    Ok(find(db, draft.event_id.as_str(), key.as_deref())?.is_some())
 }
 
-fn key_of(event: &Event) -> Option<String> {
-    let key = event.context.provider_key.as_ref()?;
+fn key_of(context: &Context) -> Option<String> {
+    let key = context.provider_key.as_ref()?;
     Some(fingerprint(key.as_str().as_bytes()))
 }
 

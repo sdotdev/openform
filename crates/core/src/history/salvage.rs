@@ -1,26 +1,26 @@
 //! Saves what can still be read from a damaged history.
 //!
-//! The damaged file is never written to. Everything readable goes into a new
+//! The damaged file and its journal are never written to. Everything readable goes into a new
 //! file, which counts from the moment it gets its name.
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use openform_contracts::event::{Context, Draft, Event, Source, StreamId};
-use openform_contracts::id::CommandId;
 use openform_contracts::kinds::{Body, Problem, ProblemKind, ProblemReported};
-use rusqlite::Connection;
 
 use super::db::{self, Ready};
 use super::error::HistoryError;
-use super::pages::{self, Cell, Row};
+use super::mark;
+use super::pages::{Cell, Pages, Row};
 use crate::files;
 
 /// What a repair did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Damage {
-    /// The damaged file, left as it was found.
+    /// The damaged file, left as it was found. Its journal is beside it.
     pub kept: PathBuf,
     pub saved: u64,
     /// How many events are known to be missing. There may be more, when the
@@ -28,8 +28,8 @@ pub struct Damage {
     pub lost: u64,
 }
 
-/// Makes `new` from what can be read in `damaged`. `work` is a folder that may
-/// be filled and thrown away.
+/// Makes `new` from what can be read in `damaged` and its journal. `work` is a
+/// folder that may be filled and thrown away.
 pub fn salvage(
     damaged: &Path,
     new: &Path,
@@ -38,46 +38,38 @@ pub fn salvage(
     now: jiff::Timestamp,
 ) -> Result<Damage, HistoryError> {
     fs::create_dir_all(work)?;
-    let copy = work.join("copy.db");
-    fs::copy(damaged, &copy)?;
-    let journal = with_ending(damaged, "-wal");
-    if journal.exists() {
-        fs::copy(journal, with_ending(&copy, "-wal"))?;
-    }
-
     let draft = work.join("new.db");
     let mut to = db::make(&draft)?;
     let change = to.transaction()?;
     let mut head = 0;
-    // Closing it moves what is still in the journal into the file. SQLite does that
-    // even when it cannot read the first page, which a test makes sure of.
-    if let Ok(copy) = db::connect(&copy) {
-        let _ = copy.query_row("SELECT count(*) FROM events", [], |_| Ok(()));
-    }
     let size: u32 = change.pragma_query_value(None, "page_size", |row| row.get(0))?;
-    let size = size as usize;
-    let bytes = fs::read(&copy)?;
+    let (file, journal) = (read_if_there(damaged)?, journal_of(damaged)?);
+    let pages = Pages::new(&file, &journal, size as usize);
     // Only where each one is, so that they are not all in memory twice.
     let mut found = BTreeMap::new();
-    for place in pages::places(&bytes, size) {
-        let Some(row) = pages::row(&bytes, size, place) else {
-            continue;
-        };
-        if event_in(&row, stream).is_some() {
-            found.entry(row.number).or_insert(place);
-        }
-        if let [Cell::Text(id), Cell::Number(at), reply] = &row.cells[..]
-            && let Ok(id) = CommandId::try_from(id.clone())
-        {
-            rescue_command(&change, &id, *at, reply)?;
+    let mut commands: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
+    for place in pages.places() {
+        // The journal can hold the same page many times.
+        let new = |row: &Row| !found.contains_key(&row.number);
+        if let Some(number) = pages.row(place, |row| {
+            (new(row) && event_in(row, stream).is_some()).then_some(row.number)
+        }) {
+            found.insert(number, place);
+        } else if let Some((id, at, reply)) = pages.row(place, command_in) {
+            // An older copy of the row, from before the reply, can still be about.
+            let known = commands.entry(id).or_insert((at, None));
+            known.1 = known.1.take().or(reply);
         }
     }
+    for (id, (at, reply)) in &commands {
+        db::put_command(&change, id, *at, reply.as_deref())?;
+    }
+    change.execute("UPDATE file SET repaired_at = ?1", [now.as_millisecond()])?;
+    let confirmed = mark::read(damaged).map_or(0, |mark| mark.head);
     let last = found.last_key_value().map_or(0, |(n, _)| db::unsigned(*n));
-    let lost = last.saturating_sub(found.len() as u64);
+    let lost = last.max(confirmed).saturating_sub(found.len() as u64);
     for place in found.into_values() {
-        if let Some(row) = pages::row(&bytes, size, place)
-            && let Some((event, json)) = event_in(&row, stream)
-        {
+        if let Some((event, json)) = pages.row(place, |row| event_in(row, stream)) {
             db::add_rescued(&change, &mut head, &event, &json)?;
         }
     }
@@ -107,7 +99,9 @@ pub fn salvage(
     let told = Ready::new(Draft::new(Source::Live, now, context, told))?;
     db::add(&change, &mut head, &told, "")?;
     change.commit()?;
+    let confirmed = db::confirmed(&to)?;
     to.close().map_err(|(_, e)| e)?;
+    mark::make(new, confirmed)?;
     files::replace(&draft, new)?;
     if let Some(folder) = new.parent() {
         files::flush_folder(folder)?;
@@ -124,6 +118,17 @@ pub fn with_ending(path: &Path, ending: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(ending);
     name.into()
+}
+
+pub fn journal_of(history: &Path) -> io::Result<Vec<u8>> {
+    read_if_there(&with_ending(history, "-wal"))
+}
+
+fn read_if_there(path: &Path) -> io::Result<Vec<u8>> {
+    match fs::read(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+        found => found,
+    }
 }
 
 fn event_in(row: &Row, stream: &StreamId) -> Option<(Event, String)> {
@@ -146,21 +151,19 @@ fn event_in(row: &Row, stream: &StreamId) -> Option<(Event, String)> {
 }
 
 /// Prompts that were sent must not be sent again, so these matter as well.
-fn rescue_command(
-    to: &Connection,
-    id: &CommandId,
-    at: i64,
-    reply: &Cell,
-) -> Result<(), HistoryError> {
+fn command_in(row: &Row) -> Option<(String, i64, Option<String>)> {
+    let [
+        Cell::Text(id),
+        Cell::Number(at),
+        Cell::Number(sum),
+        reply @ (Cell::Null | Cell::Text(_)),
+    ] = &row.cells[..]
+    else {
+        return None;
+    };
     let reply = match reply {
-        Cell::Text(reply) => Some(reply),
+        Cell::Text(reply) => Some(reply.clone()),
         _ => None,
     };
-    // An older copy of the row, from before the reply, can still be about.
-    to.execute(
-        "INSERT INTO commands (command_id, claimed_at, reply) VALUES (?1, ?2, ?3)
-         ON CONFLICT DO UPDATE SET reply = coalesce(reply, excluded.reply)",
-        (id.as_str(), at, reply),
-    )?;
-    Ok(())
+    (db::command_checksum(id, *at, reply.as_deref()) == *sum).then(|| (id.clone(), *at, reply))
 }
