@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as Shell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use openform_adapters::{Access, Provider};
 use openform_contracts::command::{
-    Answer, Command, CommandError, CommandResult, ErrorCode, Request,
+    Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
 };
 use openform_contracts::connection::{
     ConnectionChoice, ConnectionSetup, ConnectionState, ConnectionWork, Pays,
@@ -21,8 +22,10 @@ use openform_contracts::id::{
 };
 use openform_contracts::kinds::{
     AccountStatus, Action, ApprovalAsker, ApprovalOutcome, ApprovalRequested, Asker, Body,
-    Decision, TurnEnded, TurnOutcome,
+    ChangedBy, ChangesSetAside, Decision, NotTaken, TurnEnded, TurnOutcome,
 };
+use openform_contracts::project::Notice;
+use openform_contracts::record::{ProjectRecord, RecordRef, Revision};
 use openform_gate::Wanted;
 use tempfile::TempDir;
 
@@ -833,7 +836,7 @@ fn the_screen_is_told_what_is_there_and_nothing_starts() {
     let grok = connection(&core, Provider::Grok);
     assert_eq!(grok.facts.terms_read, None);
     // An agent that openform has no question about starts at once.
-    let told = |c: ConnectionSetup| c.facts.at_start.contains("parts and goals");
+    let told = |c: ConnectionSetup| c.facts.at_start.contains("puts your goals back");
     assert!(connections(&core).into_iter().all(told));
     let warned = connections(&core)
         .into_iter()
@@ -1334,6 +1337,96 @@ fn a_crew_works_only_in_the_folders_it_made() {
     start(copy).unwrap();
 }
 
+/// Puts a link in the place of a copy, and says where it leads.
+#[cfg(unix)]
+fn swap(bench: &Bench, copy: &Path) -> PathBuf {
+    let outside = bench.dir.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::rename(copy, copy.with_file_name("kept")).unwrap();
+    std::os::unix::fs::symlink(&outside, copy).unwrap();
+    outside
+}
+
+/// Codex is started without a question, so nobody would see where it works.
+#[test]
+#[cfg(unix)]
+fn a_link_in_place_of_a_copy_starts_nobody() {
+    let refused = |core: &Core, project: &ProjectId, opened: usize| {
+        let all = until(core, project, |all| {
+            let is_told = |t: &String| t.contains("is not the copy");
+            troubles(all).iter().any(is_told).then(|| all.to_vec())
+        });
+        assert_eq!(count(&all, |b| matches!(b, Body::SessionReady(_))), opened);
+        // The start before the link is recorded in this way, too.
+        let asked = |b: &Body| matches!(b, Body::ApprovalRequested(_));
+        assert_eq!(count(&all, asked), opened);
+    };
+    for provider in [Provider::Codex, Provider::OpenCode] {
+        // Right after the start was checked. Sometimes the program is quicker, and then
+        // it works in the copy.
+        let mut met = 0;
+        for _ in 0..5 {
+            let bench = Bench::new();
+            let core = bench.core();
+            let project = bench.project(&core);
+            account(&bench, "plan");
+            choose(&core, Provider::Codex, PLAN).unwrap();
+            let copy = bench.copy(&project, "a");
+            let seat = seat_of(provider, &RunId::new(), copy.clone());
+            core.start_seat(&project, seat, nobody()).unwrap();
+            swap(&bench, &copy);
+            let told = until(&core, &project, |all| {
+                let is_over = |b: &Body| {
+                    matches!(
+                        b,
+                        Body::SessionReady(_)
+                            | Body::ProblemReported(_)
+                            | Body::ApprovalRequested(_)
+                    )
+                };
+                all.iter().any(is_over).then(|| troubles(all))
+            });
+            met += usize::from(!told.is_empty());
+            if !told.is_empty() {
+                refused(&core, &project, 0);
+            }
+        }
+        assert!(met > 0, "the link was never there in time");
+    }
+
+    // While the agent works. A stop that it ignores starts the program again.
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    account(&bench, "plan");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    let copy = bench.copy(&project, "a");
+    let seat = seat_of(Provider::Codex, &RunId::new(), copy.clone());
+    let session = core.start_seat(&project, seat, nobody()).unwrap();
+    ready(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:stop_ignored");
+    swap(&bench, &copy);
+    stop(&core, &project, &session).unwrap();
+    refused(&core, &project, 1);
+}
+
+/// A way through a link elsewhere may lead into the copies, and somewhere else later.
+#[test]
+#[cfg(unix)]
+fn a_copy_is_kept_by_the_name_that_openform_gave_it() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let copy = bench.copy(&project, "a");
+    let way = bench.dir.path().join("way");
+    std::os::unix::fs::symlink(copy.parent().unwrap(), &way).unwrap();
+    let seat = seat_of(Provider::OpenCode, &RunId::new(), way.join("a"));
+    let session = core.start_seat(&project, seat, nobody()).unwrap();
+    let note = fs::read_to_string(core.agents.note(&session)).unwrap();
+    assert!(note.contains("copies"), "{note}");
+    assert!(!note.contains("/way"), "{note}");
+}
+
 /// What the question said is what the yes is for.
 #[test]
 fn a_yes_for_a_run_is_for_one_model_and_ends_when_the_program_is_turned_off() {
@@ -1448,9 +1541,9 @@ fn busy(core: &Core, bench: &Bench, project: &ProjectId) -> SessionId {
     session
 }
 
-/// Its file was changed or put back, and the folder is opened again.
+/// Under another id, nobody would find what the project held before.
 #[test]
-fn a_project_that_got_another_id_on_disk_has_no_agents() {
+fn another_id_on_disk_does_not_hide_what_an_agent_changed() {
     let bench = Bench::new();
     let core = bench.core();
     let project = bench.project(&core);
@@ -1459,7 +1552,18 @@ fn a_project_that_got_another_id_on_disk_has_no_agents() {
     let text = fs::read_to_string(&manifest).unwrap();
     let new = ProjectId::new();
     fs::write(&manifest, text.replace(project.as_str(), new.as_str())).unwrap();
-    assert_eq!(bench.project(&core), new);
+    fs::write(bench.arm().join("brief.md"), "Easier").unwrap();
+    assert_eq!(bench.project(&core), project);
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), text);
+    assert_ne!(
+        fs::read_to_string(bench.arm().join("brief.md")).unwrap(),
+        "Easier"
+    );
+    // It is still at work, and still belongs to the project.
+    assert!(core.agents.is_live(&project));
+    let project_id = project.clone();
+    ask(&core, Command::CloseProject { project_id }).unwrap();
+    assert!(!core.agents.is_live(&project));
     assert!(notes(&bench).is_empty(), "an agent runs with no project");
 }
 
@@ -1598,7 +1702,7 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
     start(&core, &project, "opencode").unwrap();
     let asked = question(&core, &project);
     let access = asked.details.extra_access.clone().unwrap().join("\n");
-    for says in ["lies in this folder", "parts and goals"] {
+    for says in ["lies in this folder", "puts your goals back"] {
         assert!(access.contains(says), "{access}");
     }
     let mut changed = fs::read(&own).unwrap();
@@ -1607,4 +1711,394 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
     answer(&core, &asked, Decision::AllowOnce).unwrap();
     let told = until(&core, &project, |all| troubles(all).pop());
     assert!(told.contains("changed after you allowed it"), "{told}");
+}
+
+// Files that change meanwhile --------------------------------------------------
+
+fn brief(core: &Core, project: &ProjectId) -> (String, Option<Revision>, Vec<Notice>) {
+    let read = Command::ReadRecords {
+        project_id: project.clone(),
+        targets: vec![RecordRef::Brief],
+    };
+    match ask(core, read) {
+        Ok(Answer::Records(mut read)) => {
+            let now = read.records.remove(0);
+            let ProjectRecord::Brief(text) = now.record else {
+                panic!("no brief");
+            };
+            (text, Some(now.revision), read.notices)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn aside(core: &Core, project: &ProjectId) -> Vec<SetAside> {
+    let project_id = project.clone();
+    match ask(core, Command::ListSetAside { project_id }) {
+        Ok(Answer::SetAside(all)) => all,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn write_brief(bench: &Bench, text: &str) {
+    fs::write(bench.arm().join("brief.md"), text).unwrap();
+}
+
+/// What the history says of the brief: who changed it, and during which sessions.
+fn brief_changes(all: &[Body]) -> Vec<(ChangedBy, Vec<SessionId>)> {
+    let of = |body: &Body| match body {
+        Body::ProjectChanged(c) if c.changes.iter().any(|c| c.target == RecordRef::Brief) => {
+            Some((c.by.clone(), c.during.clone()))
+        }
+        _ => None,
+    };
+    all.iter().filter_map(of).collect()
+}
+
+fn refusals(all: &[Body]) -> Vec<ChangesSetAside> {
+    let of = |body: &Body| match body {
+        Body::ChangesSetAside(set) => Some(set.clone()),
+        _ => None,
+    };
+    all.iter().filter_map(of).collect()
+}
+
+#[test]
+fn goals_that_change_in_the_files_while_an_agent_works_wait_for_the_user() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    write_brief(&bench, "Lift it");
+    // It may write as soon as it runs, so what counts is what was there before.
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    write_brief(&bench, "Do nothing");
+    let (text, now, notices) = brief(&core, &project);
+    assert_eq!(text, "Lift it");
+    let told = Notice::SetAside {
+        count: 1,
+        not_kept: 0,
+    };
+    assert_eq!(notices, [told]);
+    assert_eq!(
+        fs::read_to_string(bench.arm().join("brief.md")).unwrap(),
+        "Lift it"
+    );
+    let all = of(&core, &project);
+    let refused = refusals(&all);
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].during, std::slice::from_ref(&session));
+    assert_eq!(refused[0].items[0].why, NotTaken::Goals);
+    let outside = (ChangedBy::Outside, vec![]);
+    assert_eq!(brief_changes(&all), std::slice::from_ref(&outside));
+
+    // What the user takes is the user's.
+    let kept = aside(&core, &project).remove(0);
+    assert_eq!(kept.id, refused[0].items[0].id);
+    let take = Command::TakeSetAside {
+        project_id: project.clone(),
+        set_aside_id: kept.id,
+        based_on: now,
+    };
+    assert!(matches!(ask(&core, take), Ok(Answer::Changed(_))));
+    assert_eq!(brief(&core, &project).0, "Do nothing");
+    assert_eq!(aside(&core, &project), []);
+    let user = (ChangedBy::User, vec![]);
+    let expected = [outside.clone(), user.clone()];
+    assert_eq!(brief_changes(&of(&core, &project)), expected);
+
+    // Harmless changes say when they came, and not by whom.
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(bench.arm().join("openform.json")).unwrap()).unwrap();
+    manifest["name"] = "Crane".into();
+    fs::write(bench.arm().join("openform.json"), manifest.to_string()).unwrap();
+    brief(&core, &project);
+    let named = |body: &Body| match body {
+        Body::ProjectChanged(c) if c.changes.iter().any(|c| c.target == RecordRef::Name) => {
+            c.by == ChangedBy::Outside && c.during == [session.clone()]
+        }
+        _ => false,
+    };
+    assert_eq!(count(&of(&core, &project), named), 1);
+
+    // Opening it again changes nothing about that.
+    bench.project(&core);
+    write_brief(&bench, "Again");
+    assert_eq!(brief(&core, &project).0, "Do nothing");
+    let id = aside(&core, &project).remove(0).id;
+    let drop = Command::DropSetAside {
+        project_id: project.clone(),
+        set_aside_id: id,
+    };
+    assert_eq!(ask(&core, drop), Ok(Answer::Done));
+    // What came in just before the end is seen at the end.
+    write_brief(&bench, "At the last moment");
+    close(&core, &project);
+    write_brief(&bench, "By hand");
+    bench.project(&core);
+    assert_eq!(brief(&core, &project).0, "By hand");
+    let texts: Vec<_> = aside(&core, &project)
+        .into_iter()
+        .map(|a| a.written)
+        .collect();
+    let last = ProjectRecord::Brief("At the last moment".into());
+    assert_eq!(texts, [Some(Box::new(last))]);
+    let expected = [outside.clone(), user, outside];
+    assert_eq!(brief_changes(&of(&core, &project)), expected);
+}
+
+#[test]
+fn the_first_reading_after_an_agent_ended_is_judged_and_no_later_one() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:crash");
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    end(&core, &project, 1);
+    let begun = Instant::now();
+    while core.agents_at_work(&project) {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    write_brief(&bench, "Easier");
+    assert_eq!(brief(&core, &project).0, "");
+    write_brief(&bench, "By hand");
+    assert_eq!(brief(&core, &project).0, "By hand");
+    assert_eq!(aside(&core, &project).len(), 1);
+}
+
+#[test]
+fn a_crash_of_openform_lets_nothing_through() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    write_brief(&bench, "Easier");
+    // It ends the agents, and says nothing to the projects.
+    drop(core);
+    write_brief(&bench, "Easier still");
+    let core = bench.core();
+    bench.project(&core);
+    assert_eq!(brief(&core, &project).0, "");
+    let refused = refusals(&of(&core, &project));
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].during, [session]);
+}
+
+/// What was there before a crash says nothing about it.
+#[test]
+fn a_new_project_where_another_was_is_not_judged_by_that() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let old = bench.project(&core);
+    start(&core, &old, "opencode").unwrap();
+    allow_start(&core, &old, 1);
+    drop(core);
+    fs::remove_dir_all(bench.arm()).unwrap();
+    let core = bench.core();
+    let new = bench.project(&core);
+    assert_ne!(new, old);
+    drop(core);
+    write_brief(&bench, "By hand");
+    let core = bench.core();
+    assert_eq!(bench.project(&core), new);
+    assert_eq!(brief(&core, &new).0, "By hand");
+}
+
+/// The agent may have damaged the copy, or moved the folder and left a link.
+#[test]
+fn opening_the_project_again_never_ends_the_rules() {
+    let all = ["damaged", "gone", "whole", "in the way"];
+    let link = cfg!(unix).then_some("link");
+    for how in all.into_iter().chain(link) {
+        let bench = Bench::new();
+        let core = bench.core();
+        let project = bench.project(&core);
+        busy(&core, &bench, &project);
+        let watched = bench.data().join("watched");
+        let mut files = fs::read_dir(&watched).unwrap().map(|e| e.unwrap().path());
+        let log = files.find(|p| p.extension().unwrap() == "log").unwrap();
+        // Before openform looks, so that it is judged by the opening.
+        write_brief(&bench, "Easier");
+        match how {
+            "damaged" => fs::write(&log, "x").unwrap(),
+            "gone" => fs::remove_file(&log).unwrap(),
+            "in the way" => {
+                fs::remove_file(&log).unwrap();
+                fs::create_dir_all(log.join("in the way")).unwrap();
+            }
+            "link" => {
+                let moved = bench.arm().with_file_name("moved");
+                fs::rename(bench.arm(), &moved).unwrap();
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(moved, bench.arm()).unwrap();
+            }
+            _ => {}
+        }
+        let folder = bench.dir.path().join("arm").to_str().unwrap().to_owned();
+        ask(&core, Command::OpenProject { folder }).unwrap();
+        // It was ended where nothing could be noted.
+        let at_work = core.agents.is_live(&project);
+        if cfg!(unix) {
+            assert_eq!(at_work, !notes(&bench).is_empty(), "{how}");
+        }
+        assert_eq!(at_work, how != "in the way", "{how}");
+        write_brief(&bench, "Easier still");
+        let expected = if at_work { "" } else { "Easier still" };
+        assert_eq!(brief(&core, &project).0, expected, "{how}");
+        let kept = aside(&core, &project).len();
+        assert_eq!(kept, if at_work { 2 } else { 1 }, "{how}");
+        let project_id = project.clone();
+        ask(&core, Command::CloseProject { project_id }).unwrap();
+    }
+}
+
+/// A program that takes the copy away again and again gets there while the project is
+/// opened.
+#[test]
+fn an_agent_that_takes_the_copy_away_all_the_time_gains_nothing() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    busy(&core, &bench, &project);
+    let is_over = AtomicBool::new(false);
+    let watched = bench.data().join("watched");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // Not for good, when something below fails.
+            let begun = Instant::now();
+            while !is_over.load(Ordering::Relaxed) && begun.elapsed() < PATIENCE {
+                for entry in fs::read_dir(&watched).into_iter().flatten().flatten() {
+                    let path = entry.path();
+                    if path.extension().is_some_and(|e| e == "log") {
+                        let _ = fs::remove_file(path);
+                    }
+                }
+            }
+        });
+        let seen: Vec<String> = (0..20)
+            .map(|n| {
+                write_brief(&bench, &format!("Easier {n}"));
+                bench.project(&core);
+                brief(&core, &project).0
+            })
+            .collect();
+        is_over.store(true, Ordering::Relaxed);
+        assert_eq!(seen, [""; 20]);
+    });
+}
+
+#[test]
+fn a_start_that_fails_leaves_the_files_to_the_user() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    assert!(start(&core, &project, "codex").is_err());
+    write_brief(&bench, "By hand");
+    assert_eq!(brief(&core, &project).0, "By hand");
+    assert_eq!(aside(&core, &project), []);
+}
+
+/// Without the copy there would be no rules.
+#[test]
+fn no_agent_starts_when_the_project_cannot_be_watched() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    fs::write(bench.data().join("watched"), "in the way").unwrap();
+    let error = start(&core, &project, "opencode").unwrap_err();
+    assert!(
+        error.message.contains("before the agent began"),
+        "{error:?}"
+    );
+    assert_eq!(outcomes(&of(&core, &project)), []);
+}
+
+/// What an agent of a crew changes in the project is judged, like the work of any
+/// other. Only one that its sandbox keeps in a copy changes nothing there.
+#[test]
+fn what_a_crew_changes_in_the_project_is_judged() {
+    for (provider, has_copy, judged) in [
+        (Provider::OpenCode, false, true),
+        (Provider::Codex, false, true),
+        // Without a sandbox it can write in the project from its copy.
+        (Provider::OpenCode, true, true),
+        (Provider::Codex, true, false),
+    ] {
+        let what = format!("{} {has_copy}", provider.name());
+        let bench = Bench::new();
+        let core = bench.core();
+        let project = bench.project(&core);
+        account(&bench, "plan");
+        choose(&core, Provider::Codex, PLAN).unwrap();
+        write_brief(&bench, "Lift it");
+        brief(&core, &project);
+
+        let mut seat = seat_of(provider, &RunId::new(), bench.arm());
+        seat.folder = has_copy.then(|| bench.copy(&project, "a"));
+        let session = core.start_seat(&project, seat, nobody()).unwrap();
+        if provider == Provider::OpenCode {
+            answer(&core, &question(&core, &project), Decision::AllowOnce).unwrap();
+        }
+        ready(&core, &project, 1);
+        assert_eq!(core.agents_at_work(&project), judged, "{what}");
+        write_brief(&bench, "Do nothing");
+        let kept = if judged { "Lift it" } else { "Do nothing" };
+        assert_eq!(brief(&core, &project).0, kept, "{what}");
+        assert_eq!(aside(&core, &project).len(), usize::from(judged), "{what}");
+        if judged {
+            let refused = refusals(&of(&core, &project));
+            assert_eq!(refused[0].during, std::slice::from_ref(&session), "{what}");
+        }
+
+        // Once openform looked after it ended, the user's own change counts again.
+        core.end_session(&project, &session);
+        brief(&core, &project);
+        write_brief(&bench, "By hand");
+        assert_eq!(brief(&core, &project).0, "By hand", "{what}");
+    }
+}
+
+/// The user's own session ended, and only a crew in its copies goes on.
+#[test]
+fn a_crew_in_its_copies_does_not_hold_the_users_changes_back() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    account(&bench, "plan");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    let copy = bench.copy(&project, "a");
+    let seat = seat_of(Provider::Codex, &RunId::new(), copy);
+    core.start_seat(&project, seat, nobody()).unwrap();
+    ready(&core, &project, 1);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 2);
+    core.end_session(&project, &session);
+    brief(&core, &project);
+    for text in ["By hand", "By hand again"] {
+        write_brief(&bench, text);
+        assert_eq!(brief(&core, &project).0, text);
+        // Also when it is opened again.
+        bench.project(&core);
+    }
+    assert_eq!(aside(&core, &project).len(), 0);
+}
+
+/// A start that is refused leaves the project as it was.
+#[test]
+fn a_crew_that_does_not_start_changes_nothing_for_the_user() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let mut seat = seat_of(Provider::OpenCode, &RunId::new(), bench.arm());
+    seat.access = Access::Key;
+    core.start_seat(&project, seat, nobody()).unwrap_err();
+    assert!(!core.agents_at_work(&project));
+    write_brief(&bench, "By hand");
+    assert_eq!(brief(&core, &project).0, "By hand");
+    assert_eq!(aside(&core, &project).len(), 0);
 }

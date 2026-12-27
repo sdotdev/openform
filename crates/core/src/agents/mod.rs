@@ -31,7 +31,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew};
+use openform_gate::{BadAnswer, Gate, InCrew, Sandbox};
 use openform_processes::{Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +91,8 @@ struct Live {
     access: Access,
     /// Set for an agent of a crew.
     run: Option<RunId>,
+    /// See [`Agents::is_apart`].
+    apart: bool,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
@@ -156,6 +158,8 @@ pub struct Agents {
     choosing: Mutex<()>,
     histories: Arc<Histories>,
     source: Source,
+    /// Whether nothing runs any more that an earlier openform left when it crashed.
+    swept: Arc<AtomicBool>,
 }
 
 impl Agents {
@@ -181,6 +185,7 @@ impl Agents {
             choosing: Mutex::default(),
             histories,
             source,
+            swept: Arc::default(),
         }
     }
 
@@ -231,7 +236,12 @@ impl Agents {
     }
 
     /// The same for an agent of a crew. `heard` also learns what comes of it.
-    pub fn seat(&self, place: Place, seat: Seat, heard: Heard) -> Result<SessionId, CommandError> {
+    pub fn seat(
+        &self,
+        place: Place,
+        mut seat: Seat,
+        heard: Heard,
+    ) -> Result<SessionId, CommandError> {
         let known = known(&seat.provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), known, true)?;
@@ -245,11 +255,14 @@ impl Agents {
                 "Look at who pays for it in the settings, then approve the run again.",
             ));
         }
-        let in_crew = seat
+        let made = seat
             .folder
             .as_deref()
             .map(|folder| self.in_crew(&place, &seat, folder, access, known))
             .transpose()?;
+        // By openform's own name for it, because the other can lead elsewhere later.
+        let (folder, in_crew) = made.unzip();
+        seat.folder = folder;
         let of_crew = OfCrew {
             heard: Some(heard),
             in_crew,
@@ -272,6 +285,19 @@ impl Agents {
         Ok(session)
     }
 
+    /// Whether an agent of a crew cannot write in the project itself: it has a copy, and
+    /// a sandbox that keeps it there. Without one it can write anywhere.
+    fn is_apart(provider: Provider, has_copy: bool) -> bool {
+        has_copy && provider.sandbox() == Sandbox::Maker
+    }
+
+    pub fn is_seat_apart(seat: &Seat) -> Result<bool, CommandError> {
+        Ok(Self::is_apart(
+            known(&seat.provider)?,
+            seat.folder.is_some(),
+        ))
+    }
+
     /// Tells the gate that this folder is a copy, which it takes from nobody else.
     fn in_crew(
         &self,
@@ -280,7 +306,7 @@ impl Agents {
         folder: &Path,
         access: Access,
         provider: Provider,
-    ) -> Result<InCrew, CommandError> {
+    ) -> Result<(PathBuf, InCrew), CommandError> {
         let refused = |why: String| {
             error(
                 ErrorCode::Invalid,
@@ -293,23 +319,26 @@ impl Agents {
         // The crew keeps its copies there, and nobody else's. Below openform's own folder
         // no step may be a link, so what it leads to is the path as it is written.
         let real = |path: &Path| fs::canonicalize(path).map_err(|e| refused(e.to_string()));
-        let data = real(self.folder.parent().unwrap_or(&self.folder))?;
-        let inside = data
-            .join("crew")
-            .join(place.project.as_str())
-            .join("copies");
+        let data = self.folder.parent().unwrap_or(&self.folder);
+        let copies = |data: &Path| {
+            data.join("crew")
+                .join(place.project.as_str())
+                .join("copies")
+        };
+        let inside = copies(&real(data)?);
         let name = folder.file_name().unwrap_or_default();
         if name.is_empty() || real(folder)? != inside.join(name) {
             return Err(refused("it lies somewhere else".into()));
         }
+        let folder = copies(data).join(name);
         let context = Context {
             project_id: Some(place.project.clone()),
             run_id: Some(seat.run.clone()),
             ..Context::default()
         };
-        let copy = self.gate.work_copy(&context, folder, &place.root);
+        let copy = self.gate.work_copy(&context, &folder, &place.root);
         let title = provider.title();
-        Ok(InCrew {
+        let in_crew = InCrew {
             copy: copy.map_err(|why| refused(why.to_string()))?,
             inside,
             at_once: seat.at_once,
@@ -320,7 +349,8 @@ impl Agents {
                     format!("what you set up in {title}, which can cost money")
                 }
             },
-        })
+        };
+        Ok((folder, in_crew))
     }
 
     /// Ends all that belongs to one run of a crew, and every yes for it. Work that
@@ -417,6 +447,7 @@ impl Agents {
                 "Rename the folder, then try again.",
             )
         })?;
+        let apart = Self::is_apart(provider, kept.folder.is_some());
         let note = self.note(&session);
         save(&note, &kept)?;
         let context = Context {
@@ -465,6 +496,7 @@ impl Agents {
             provider,
             access,
             run: context.run_id.clone(),
+            apart,
             connection,
             closing: AtomicBool::new(false),
             watch: Mutex::default(),
@@ -777,6 +809,25 @@ impl Agents {
             Some(live) => live.connection.stop(),
             None => Ok(()),
         }
+    }
+
+    /// To set once nothing is left of an earlier openform.
+    pub fn swept(&self) -> &Arc<AtomicBool> {
+        &self.swept
+    }
+
+    /// Whether a program may still write in the project's folder. An agent of a crew that
+    /// is kept in its copy cannot.
+    pub fn at_work(&self, project: &ProjectId) -> bool {
+        !self.swept.load(Ordering::Acquire) || self.is_live(project)
+    }
+
+    /// The same for the programs of this openform alone.
+    pub fn is_live(&self, project: &ProjectId) -> bool {
+        let is_open = |live: &Arc<Live>| {
+            live.project == *project && !live.apart && !live.connection.is_closed()
+        };
+        hold(&self.live).values().any(is_open)
     }
 
     /// Ends every agent of one project, and returns when nothing of them is left.

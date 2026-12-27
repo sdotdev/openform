@@ -18,6 +18,7 @@ use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
 };
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
+use openform_contracts::record::RecordChange;
 use openform_contracts::stream::Batch;
 use openform_gate::Gate;
 use openform_processes::Launcher;
@@ -26,9 +27,9 @@ use crate::agents::{Agents, Computer, Heard, Place, Seat};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
-use crate::recorder::{Histories, Recorder};
+use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
-use crate::store::ProjectStore;
+use crate::store::{Apart, ProjectStore};
 use crate::units;
 
 /// How many replies are kept for a retry. A retry follows within seconds.
@@ -40,7 +41,8 @@ const PATIENCE: Duration = Duration::from_secs(1);
 pub struct Core {
     registry: Registry,
     histories: Arc<Histories>,
-    agents: Agents,
+    pub(crate) agents: Agents,
+    apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
     replies: Mutex<Replies>,
@@ -49,6 +51,44 @@ pub struct Core {
 struct OpenProject {
     store: ProjectStore,
     recorder: Recorder,
+}
+
+impl OpenProject {
+    /// Writes down what is different now, and what the user changed of it.
+    fn record(&mut self, histories: &Histories, mut by_user: Vec<RecordChange>) {
+        by_user.extend(self.store.saved_late());
+        let meanwhile = Meanwhile {
+            during: self.store.during(),
+            set_aside: self.store.set_aside_now(),
+        };
+        let now = self.store.revisions();
+        self.recorder.changed(histories, now, by_user, meanwhile);
+    }
+
+    /// Looks at the files after agents worked here, for the last time when it is over.
+    /// When that fails, openform goes on watching, and says why when the project is
+    /// used.
+    fn settle(&mut self, histories: &Histories, is_over: bool) {
+        if !self.store.is_watched() || *self.store.access() != Access::ReadWrite {
+            return;
+        }
+        let during = self.store.during();
+        let looked = match is_over {
+            true => self.store.last_look(),
+            false => self.store.look(),
+        };
+        if *self.store.access() != Access::ReadWrite {
+            return;
+        }
+        let meanwhile = Meanwhile {
+            during,
+            set_aside: self.store.set_aside_now(),
+        };
+        let now = self.store.revisions();
+        self.recorder.changed(histories, now, vec![], meanwhile);
+        // The next use of the project meets the same trouble, and tells the user.
+        drop(looked);
+    }
 }
 
 #[derive(Default)]
@@ -74,6 +114,7 @@ impl Core {
             registry: Registry::new(&app_data),
             agents: Agents::new(&app_data, histories.clone(), source, computer),
             histories,
+            apart: Apart::new(&app_data),
             open: Mutex::default(),
             closed: AtomicBool::new(false),
             replies: Mutex::default(),
@@ -86,9 +127,11 @@ impl Core {
     /// background, because each program can take some seconds.
     fn sweep(&self, source: Source) {
         let (launcher, histories) = (self.agents.launcher().clone(), self.histories.clone());
+        let swept = self.agents.swept().clone();
         let work = move || {
             let left = launcher.sweep().left;
             if left.is_empty() {
+                swept.store(true, Ordering::Release);
                 return;
             }
             let ids: Vec<_> = left.iter().map(ToString::to_string).collect();
@@ -125,8 +168,10 @@ impl Core {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
             }
         };
-        for (_, OpenProject { recorder, .. }) in all.drain() {
-            recorder.close();
+        for (_, mut project) in all.drain() {
+            let id = project.store.project().manifest.id.clone();
+            project.settle(&self.histories, !self.agents.at_work(&id));
+            project.recorder.close();
         }
     }
 
@@ -143,6 +188,11 @@ impl Core {
     /// without a project and a session is kept in openform's own history.
     pub fn gate(&self) -> &Arc<Gate> {
         self.agents.gate()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn agents_at_work(&self, project: &ProjectId) -> bool {
+        self.agents.at_work(project)
     }
 
     /// What every program is started with.
@@ -167,8 +217,17 @@ impl Core {
     ) -> Result<SessionId, CommandError> {
         // Held until the agent is known, so that closing cannot miss it.
         let mut all = hold(&self.open);
-        let place = self.place(&mut all, project)?;
-        self.agents.seat(place, seat, heard)
+        if Agents::is_seat_apart(&seat)? {
+            let place = self.place(&mut all, project)?;
+            return self.agents.seat(place, seat, heard);
+        }
+        let place = self.place_to_work(&mut all, project)?;
+        let session = self
+            .agents
+            .seat(place, seat, heard)
+            .inspect_err(|_| self.nothing_began(&mut all, project))?;
+        self.work_begins(&mut all, project, &session);
+        Ok(session)
     }
 
     /// Gives an agent of a crew its work. After an error nothing was sent.
@@ -204,9 +263,10 @@ impl Core {
         let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
         // Another window may have taken over since it was last used.
         store.keep_the_lock()?;
-        if let Access::ReadOnly { why } = store.access() {
+        if let Access::ReadOnly { why } = store.access().clone() {
             self.agents.close_project(id);
-            return Err(ProjectError::ReadOnly(why.clone()).into());
+            store.no_agents_left();
+            return Err(ProjectError::ReadOnly(why).into());
         }
         Ok(Place {
             project: id.clone(),
@@ -214,6 +274,43 @@ impl Core {
             history: recorder.for_work(&self.histories)?,
             app: self.histories.app()?,
         })
+    }
+
+    /// The same for a program that is about to start in the folder. From here on, what
+    /// changes in it is judged. No program starts when that cannot be done.
+    fn place_to_work(
+        &self,
+        all: &mut HashMap<ProjectId, OpenProject>,
+        id: &ProjectId,
+    ) -> Result<Place, CommandError> {
+        let place = self.place(all, id)?;
+        let project = all.get_mut(id).ok_or_else(not_open)?;
+        if !self.agents.at_work(id) {
+            project.settle(&self.histories, true);
+        }
+        let watched = project.store.watch();
+        project.record(&self.histories, vec![]);
+        watched?;
+        Ok(place)
+    }
+
+    /// No program started. So what changes from here on is the user's again.
+    fn nothing_began(&self, all: &mut HashMap<ProjectId, OpenProject>, id: &ProjectId) {
+        if let Some(project) = all.get_mut(id) {
+            project.settle(&self.histories, !self.agents.at_work(id));
+        }
+    }
+
+    /// Only names the session. That files are judged is certain already.
+    fn work_begins(
+        &self,
+        all: &mut HashMap<ProjectId, OpenProject>,
+        id: &ProjectId,
+        session: &SessionId,
+    ) {
+        if let Some(project) = all.get_mut(id) {
+            let _ = project.store.watch_during(session);
+        }
     }
 
     /// Does something that must not happen twice, also when openform closed in
@@ -291,6 +388,45 @@ impl Core {
             .clone()
     }
 
+    /// The link of one offer in a project's list, read from the file again and
+    /// checked, for the shell to open. The page names the offer and never the
+    /// address, so it cannot have one of its own choice opened. It also says
+    /// which link it shows, and another in the file by now is not opened.
+    pub fn offer_link(
+        &self,
+        project_id: &ProjectId,
+        offer: &str,
+        shown: &str,
+    ) -> Result<String, CommandError> {
+        let project_id = project_id.clone();
+        let found = self.run(&CommandId::new(), Command::ReadBuying { project_id })?;
+        let Answer::Buying(buying) = found else {
+            unreachable!("read_buying answers with the list");
+        };
+        let link = buying
+            .list
+            .into_iter()
+            .flat_map(|list| list.items)
+            .flat_map(|item| item.offers)
+            .find(|o| o.id == offer)
+            .map(|o| o.link)
+            .ok_or_else(|| CommandError {
+                code: ErrorCode::NotFound,
+                message: "That offer is not in the list any more.".into(),
+                next_step: "Read the list again.".into(),
+                conflicts: vec![],
+            })?;
+        if link != shown {
+            return Err(CommandError {
+                code: ErrorCode::Conflict,
+                message: "The link has changed, so it was not opened.".into(),
+                next_step: "Look at the new one before you open it.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(link)
+    }
+
     fn run(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
         match command {
             Command::About => Ok(Answer::About(About {
@@ -299,7 +435,11 @@ impl Core {
                 event_schema: EVENT_SCHEMA_VERSION,
             })),
             Command::CreateProject { folder, name } => self.opened(full_path(&folder)?, |f| {
-                ProjectStore::create(f, &name, jiff::Timestamp::now())
+                let (mut store, mut notices) =
+                    ProjectStore::create(f, &name, jiff::Timestamp::now())?;
+                store.start_apart(&self.apart);
+                notices.extend(store.untold());
+                Ok((store, notices))
             }),
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
             Command::ChangeProject { project_id, edits } => {
@@ -317,8 +457,9 @@ impl Core {
             Command::MakeIndependent { project_id } => self.make_independent(&project_id),
             Command::CloseProject { project_id } => {
                 let mut all = hold(&self.open);
-                let closed = all.remove(&project_id).ok_or_else(not_open)?;
+                let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.agents.close_project(&project_id);
+                closed.settle(&self.histories, !self.agents.at_work(&project_id));
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
@@ -368,6 +509,26 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
+            Command::ListSetAside { project_id } => self.with(&project_id, |store| {
+                store.look()?;
+                store.list_set_aside().map(Answer::SetAside)
+            }),
+            Command::TakeSetAside {
+                project_id,
+                set_aside_id,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .take_set_aside(&set_aside_id, based_on, &ChangedBy::User)
+                    .map(Answer::Changed)
+            }),
+            Command::DropSetAside {
+                project_id,
+                set_aside_id,
+            } => self.with(&project_id, |store| {
+                store.drop_set_aside(&set_aside_id, &ChangedBy::User)?;
+                Ok(Answer::Done)
+            }),
             Command::ReadBuying { project_id } => self.with(&project_id, |store| {
                 store
                     .read_buying(today())
@@ -395,10 +556,12 @@ impl Core {
             } => {
                 // Held until the agent is known, so that closing cannot miss it.
                 let mut all = hold(&self.open);
-                let place = self.place(&mut all, &project_id)?;
+                let place = self.place_to_work(&mut all, &project_id)?;
                 let session = self
                     .agents
-                    .start(place, &provider, model, run_id, agent_id)?;
+                    .start(place, &provider, model, run_id, agent_id)
+                    .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
+                self.work_begins(&mut all, &project_id, &session);
                 Ok(Answer::Session(session))
             }
             Command::ResumeSession {
@@ -406,8 +569,11 @@ impl Core {
                 session_id,
             } => {
                 let mut all = hold(&self.open);
-                let place = self.place(&mut all, &project_id)?;
-                self.agents.resume(place, &session_id)?;
+                let place = self.place_to_work(&mut all, &project_id)?;
+                self.agents
+                    .resume(place, &session_id)
+                    .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
+                self.work_begins(&mut all, &project_id, &session_id);
                 Ok(Answer::Session(session_id))
             }
             Command::Prompt {
@@ -503,9 +669,16 @@ impl Core {
         // Opening it again here reads it afresh. Our own lock would be in the way.
         let mut old = here.and_then(|id| all.remove(&id));
         if let Some(old) = &mut old {
+            // What is known here must not depend on the copy, which an agent that is at
+            // work may have damaged.
+            let id = old.store.project().manifest.id.clone();
+            if old.store.watch_anew().is_err() {
+                self.agents.close_project(&id);
+                old.settle(&self.histories, true);
+            }
             old.store.let_go();
         }
-        let opened = ProjectStore::open(folder)
+        let opened = ProjectStore::open_with(folder, Some(&self.apart))
             .map_err(CommandError::from)
             .and_then(|(store, notices)| self.keep(&mut all, store, notices, &mut old));
         // A mistake in one file must not close what the user has open.
@@ -543,7 +716,7 @@ impl Core {
     fn keep(
         &self,
         all: &mut HashMap<ProjectId, OpenProject>,
-        store: ProjectStore,
+        mut store: ProjectStore,
         mut notices: Vec<Notice>,
         old: &mut Option<OpenProject>,
     ) -> Result<Answer, CommandError> {
@@ -554,6 +727,17 @@ impl Core {
                     .into(),
             )
             .into());
+        }
+        if self.agents.is_live(&id) && *store.access() == Access::ReadWrite && !store.is_watched() {
+            let watched = match old {
+                Some(old) => store.judge_from(&old.store),
+                None => store.watch(),
+            };
+            if watched.is_err() {
+                // Never without the rules.
+                self.agents.close_project(&id);
+            }
+            notices.extend(store.untold());
         }
         match self.registry.seen(&id, store.root()) {
             Ok(notice) => notices.extend(notice),
@@ -570,11 +754,21 @@ impl Core {
             let was = old.store.project().manifest.id.clone();
             (was, old.recorder)
         });
+        let during = store.during();
+        if store.is_watched() && !self.agents.at_work(&id) {
+            // What changes from here on is the user's. If this fails, the next use of
+            // the project tries again.
+            let _ = store.last_look();
+        }
         let now = store.revisions();
+        let meanwhile = Meanwhile {
+            during,
+            set_aside: store.set_aside_now(),
+        };
         let recorder = match old {
             // Whatever works in this project goes on with the same history.
             Some((_, mut recorder)) if recorder.suits(&id, mode) => {
-                recorder.changed(&self.histories, now, vec![]);
+                recorder.changed(&self.histories, now, vec![], meanwhile);
                 recorder
             }
             old => {
@@ -584,7 +778,7 @@ impl Core {
                     self.agents.close_project(&was);
                     old.close();
                 }
-                Recorder::new(&self.histories, id.clone(), mode, now)
+                Recorder::new(&self.histories, id.clone(), mode, now, meanwhile)
             }
         };
         Ok(insert(all, id, store, recorder, notices))
@@ -596,8 +790,12 @@ impl Core {
         act: impl FnOnce(&mut ProjectStore) -> Result<Answer, ProjectError>,
     ) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
-        let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
-        let mut result = act(store);
+        let project = all.get_mut(id).ok_or_else(not_open)?;
+        // Asked before the files are read, so that nothing can come in between.
+        if project.store.is_watched() && !self.agents.at_work(id) {
+            project.settle(&self.histories, true);
+        }
+        let mut result = act(&mut project.store);
         // Also when it was refused, because it may have noticed someone else's work.
         let by_user = match &result {
             Ok(Answer::Changed(changed) | Answer::Saved(SavedResult { changed, .. })) => {
@@ -606,11 +804,12 @@ impl Core {
             _ => vec![],
         };
         // Another window may have taken over, and then it does the recording.
-        if *store.access() == Access::ReadWrite {
-            recorder.changed(&self.histories, store.revisions(), by_user);
+        if *project.store.access() == Access::ReadWrite {
+            project.record(&self.histories, by_user);
         } else {
             // An agent writes in the folder that is the other window's now.
             self.agents.close_project(id);
+            project.store.no_agents_left();
         }
         if let Ok(
             Answer::Changed(Changed { notices, .. })
@@ -621,14 +820,18 @@ impl Core {
             | Answer::Records(Read { notices, .. }),
         ) = &mut result
         {
-            notices.extend(recorder.untold());
+            notices.extend(project.recorder.untold());
         }
         Ok(result?)
     }
 
     fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
-        let store = &mut all.get_mut(old).ok_or_else(not_open)?.store;
+        // What they do is of the project under its old id.
+        self.agents.close_project(old);
+        let project = all.get_mut(old).ok_or_else(not_open)?;
+        project.settle(&self.histories, true);
+        let store = &mut project.store;
         let new = store.make_independent()?;
         let notices = match self.registry.renamed(old, &new, store.root()) {
             Ok(()) => vec![],
@@ -637,10 +840,14 @@ impl Core {
             }],
         };
         let OpenProject { store, recorder } = all.remove(old).ok_or_else(not_open)?;
-        // What they do is of the project under its old id.
-        self.agents.close_project(old);
         recorder.close();
-        let recorder = Recorder::new(&self.histories, new.clone(), Mode::Write, store.revisions());
+        let recorder = Recorder::new(
+            &self.histories,
+            new.clone(),
+            Mode::Write,
+            store.revisions(),
+            Meanwhile::default(),
+        );
         Ok(insert(&mut all, new, store, recorder, notices))
     }
 }
@@ -741,6 +948,35 @@ mod tests {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
         }
+    }
+
+    #[test]
+    fn only_a_link_that_is_in_the_list_is_given_to_be_opened() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let list = |link: &str| {
+            format!(
+                r#"{{"format":1,"currency":"GBP","units":1,"items":[{{"id":"a","name":"Screws","each":1,"supply":{{"by":"bought"}},"offers":[{{"id":"o1","shop":"A shop","link":"{link}","price":{{"millionths":1000000,"currency":"GBP"}},"pack":1,"min_packs":1,"price_steps":[],"tax":"included","seen":"2026-12-27","brought_by":{{"who":"user"}}}}]}}]}}"#
+            )
+        };
+        let file = folder.join("buying.json");
+        let shown = "https://shop.example/screws";
+        fs::write(&file, list("https://shop.example/screws")).unwrap();
+        assert_eq!(core.offer_link(&id, "o1", shown).unwrap(), shown);
+        let missing = core.offer_link(&id, "o2", shown).unwrap_err();
+        assert_eq!(missing.code, ErrorCode::NotFound);
+        // Changed by someone else since the screen read it: not opened, though
+        // the new one is a good link.
+        fs::write(&file, list("https://other.example/screws")).unwrap();
+        let changed = core.offer_link(&id, "o1", shown).unwrap_err();
+        assert_eq!(changed.code, ErrorCode::Conflict);
+        // And checked again, whatever the screen says it shows.
+        fs::write(&file, list("file:///etc/passwd")).unwrap();
+        assert!(core.offer_link(&id, "o1", "file:///etc/passwd").is_err());
+        fs::remove_file(&file).unwrap();
+        assert!(core.offer_link(&id, "o1", shown).is_err());
     }
 
     #[test]

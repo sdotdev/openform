@@ -99,6 +99,13 @@ impl Gate {
             .with_these_contents()
             .of_agent(agent);
         if warnings.is_empty() {
+            // The others are asked about, and that question names the folder.
+            let crew = agent.in_crew.as_ref();
+            if crew.is_some_and(|crew| !crew.is_at(&agent.program.folder)) {
+                return Err(Refused::Unclear(
+                    "its folder is not the copy that openform made for it any more".into(),
+                ));
+            }
             self.by_hand(context, wanted)
         } else {
             let terms = [warnings, agent.model_note(), agent.notes.clone()].concat();

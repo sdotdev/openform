@@ -56,6 +56,13 @@ impl Copies {
     }
 }
 
+impl InCrew {
+    /// Whether the program would still work in its copy, and not where a link leads.
+    pub fn is_at(&self, folder: &Path) -> bool {
+        fs::canonicalize(folder).is_ok_and(|real| real == *self.copy.0)
+    }
+}
+
 impl Gate {
     /// Only for a folder that openform itself just made for an agent of this run, or
     /// goes on with. `project` is the user's own folder, which is never a copy.

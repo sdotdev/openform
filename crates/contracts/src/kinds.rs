@@ -15,8 +15,10 @@ use serde_json::Value as Json;
 use ts_rs::TS;
 
 use crate::artifact::{ArtifactRef, SourceAt};
-use crate::id::{AgentId, ApprovalId, AttemptId, ConflictId, DrawingId, PartId, TaskId};
-use crate::record::RecordChange;
+use crate::id::{
+    AgentId, ApprovalId, AttemptId, ConflictId, DrawingId, PartId, SessionId, SetAsideId, TaskId,
+};
+use crate::record::{RecordChange, RecordRef};
 use crate::run::{AttemptState, Cost, MergeConflict, Resolution, Tokens};
 
 /// An envelope field that a kind can require.
@@ -140,6 +142,7 @@ kinds! {
     "merge.resolved" MergeResolved(MergeResolved) needs ATTEMPT;
 
     // Results.
+    "changes.set_aside" ChangesSetAside(ChangesSetAside) needs PROJECT;
     "artifact.published" ArtifactPublished(ArtifactPublished) needs PROJECT;
     "test.recorded" TestRecorded(TestRecorded) needs PROJECT;
 
@@ -728,6 +731,46 @@ pub enum Tone {
 pub struct ProjectChanged {
     pub by: ChangedBy,
     pub changes: Vec<RecordChange>,
+    /// The sessions that were open when files changed from outside. It does not say
+    /// that one of them did it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<SessionId>>", optional)]
+    pub during: Vec<SessionId>,
+}
+
+/// Files that changed while an agent was at work said something that openform did
+/// not take over. The user can still take it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ChangesSetAside {
+    pub items: Vec<SetAsideItem>,
+    /// Changes that were not taken over and not kept either, because what is kept
+    /// had reached its limit.
+    #[serde(default)]
+    pub not_kept: u32,
+    pub during: Vec<SessionId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetAsideItem {
+    pub id: SetAsideId,
+    pub target: RecordRef,
+    pub why: NotTaken,
+}
+
+/// Why a change was not taken over as it was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum NotTaken {
+    /// It changes what was asked for: the brief, a requirement or a task.
+    Goals,
+    /// Figures in it said that they came from the user, from openform or from a
+    /// maker. The rest of it was taken, with those marked as from outside.
+    Figures,
+    /// It removes a result, changes an earlier version of one, or says that
+    /// openform made it.
+    Result,
+    /// Without what was not taken, the rest does not fit together.
+    DoesNotFit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -64,7 +64,7 @@ function main(cad, { width, holes }) {
 `build` takes such code and gives its list of sizes and a STEP file. Pass `sizes: { width: 60 }` to change one, and it is built again. The STEP file goes into `make` like any other, and `to_stl` turns any STEP or STL file into an STL file for a printer.
 
 - **`sizes`** needs a value, a min and a max for each. The unit is `mm`, `deg` or `count`, and a value outside its range is refused.
-- **`main`** returns a shape, or a list of `{ shape, name, colour }`.
+- **`main`** returns a shape, or a list of `{ shape, name, colour }`. A shape without a colour has none in the file either.
 - **`cad`** has the drawing and solid functions of [replicad](https://replicad.xyz), as listed at the top of `src/code.ts`. Filters are written as `(e) => e.inDirection("Z")`. Text, fonts and files are left out.
 - **The same code and sizes always give the same file**, so there is no date and no chance in it.
 - **Mistakes come back with their line**, so that an agent can mend them. A shape with no thickness, or with nothing left of it, is a mistake too.

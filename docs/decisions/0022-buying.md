@@ -47,4 +47,6 @@ through the core and mark them there, and decide what a merge of an agent's work
 ## Links
 
 Only `https`, with nothing before the host, no spaces and only ASCII, so that a link cannot pass for
-another. openform opens none by itself.
+another. openform opens none by itself. A click on a button that names the shop opens that offer's link in the
+user's browser without the gate's question, because the click is the yes. The page names the offer
+and the link that it shows, and nothing opens unless the list still holds exactly that link.

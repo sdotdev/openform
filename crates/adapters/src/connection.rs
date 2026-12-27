@@ -30,7 +30,7 @@ use crate::turn::error;
 use crate::{Access, Adapter, Files, Open, Output, limits, paths};
 
 /// What the user should know before an agent starts in their project.
-pub const IN_PROJECT: &str = "It works in the project's own folder, so it can also change the project's parts and goals. openform cannot tell that from what you change by hand";
+pub const IN_PROJECT: &str = "It works in the project's own folder, so it can also change the project's files. openform puts your goals back and shows you what was changed, also when you change them by hand meanwhile";
 
 /// Where events go. The history does this in openform.
 pub trait Record: Send + Sync + 'static {
@@ -406,6 +406,14 @@ impl Launch {
     }
 
     fn check_folder(&self) -> Result<(), CommandError> {
+        let crew = self.agent.in_crew.as_ref();
+        if crew.is_some_and(|crew| !crew.is_at(&self.agent.program.folder)) {
+            return Err(self.not_started(
+                ErrorCode::NotAllowed,
+                "because its folder is not the copy that openform made for it any more",
+                "Start the task again, which gives it a new copy.",
+            ));
+        }
         check_folder(self.provider, &self.agent.program.folder)
     }
 

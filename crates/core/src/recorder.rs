@@ -6,8 +6,8 @@ use std::thread;
 use std::time::Duration;
 
 use openform_contracts::event::{Context, Draft, Source};
-use openform_contracts::id::ProjectId;
-use openform_contracts::kinds::{Body, ChangedBy, ProjectChanged};
+use openform_contracts::id::{ProjectId, SessionId};
+use openform_contracts::kinds::{Body, ChangedBy, ChangesSetAside, ProjectChanged};
 use openform_contracts::project::Notice;
 use openform_contracts::record::{RecordChange, RecordRef, Revision};
 use openform_contracts::stream::Batch;
@@ -80,6 +80,14 @@ impl Histories {
     }
 }
 
+/// What is known of changes from outside while an agent was at work.
+#[derive(Default)]
+pub struct Meanwhile {
+    /// The sessions that were open. Empty when none was.
+    pub during: Vec<SessionId>,
+    pub set_aside: Vec<ChangesSetAside>,
+}
+
 /// Writes down what changes in one open project.
 ///
 /// The project's folder is what counts, so a history that cannot be used never
@@ -110,7 +118,13 @@ struct Known {
 }
 
 impl Recorder {
-    pub fn new(histories: &Histories, id: ProjectId, mode: Mode, now: Vec<RecordChange>) -> Self {
+    pub fn new(
+        histories: &Histories,
+        id: ProjectId,
+        mode: Mode,
+        now: Vec<RecordChange>,
+        meanwhile: Meanwhile,
+    ) -> Self {
         let mut recorder = Self {
             id,
             mode,
@@ -120,7 +134,7 @@ impl Recorder {
             untold: vec![],
             failure: None,
         };
-        recorder.changed(histories, now, vec![]);
+        recorder.changed(histories, now, vec![], meanwhile);
         recorder
     }
 
@@ -182,6 +196,7 @@ impl Recorder {
         histories: &Histories,
         now: Vec<RecordChange>,
         by_user: Vec<RecordChange>,
+        meanwhile: Meanwhile,
     ) {
         let stream = self.stream(histories);
         if self.mode == Mode::Read {
@@ -191,28 +206,34 @@ impl Recorder {
         if stream.is_ok() {
             self.known.take(&by_user);
             let outside = self.known.replace(now);
-            self.note(ChangedBy::Outside, &outside);
+            self.note(ChangedBy::Outside, &outside, &meanwhile.during);
         }
-        self.note(ChangedBy::User, &by_user);
+        for aside in meanwhile.set_aside {
+            self.wait(Body::ChangesSetAside(aside));
+        }
+        self.note(ChangedBy::User, &by_user, &[]);
         let saved = stream.and_then(|stream| self.save(&stream));
         self.heed(saved);
     }
 
-    fn note(&mut self, by: ChangedBy, changes: &[RecordChange]) {
+    fn note(&mut self, by: ChangedBy, changes: &[RecordChange], during: &[SessionId]) {
         for changes in changes.chunks(CHANGES_IN_ONE) {
-            self.waiting.push(Draft::new(
-                Source::Live,
-                jiff::Timestamp::now(),
-                Context {
-                    project_id: Some(self.id.clone()),
-                    ..Context::default()
-                },
-                Body::ProjectChanged(ProjectChanged {
-                    by: by.clone(),
-                    changes: changes.to_vec(),
-                }),
-            ));
+            self.wait(Body::ProjectChanged(ProjectChanged {
+                by: by.clone(),
+                changes: changes.to_vec(),
+                during: during.to_vec(),
+            }));
         }
+    }
+
+    fn wait(&mut self, body: Body) {
+        let context = Context {
+            project_id: Some(self.id.clone()),
+            ..Context::default()
+        };
+        let now = jiff::Timestamp::now();
+        self.waiting
+            .push(Draft::new(Source::Live, now, context, body));
     }
 
     fn save(&mut self, stream: &Stream) -> Result<(), HistoryError> {

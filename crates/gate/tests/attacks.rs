@@ -1261,6 +1261,12 @@ fn a_folder_that_openform_did_not_make() {
         .unwrap();
     assert!(matches!(started, NotAllowed::NotCovered(_)), "{started}");
     crowd.is_asked(context, &second);
+    // One that nobody is asked about is refused, because no question names the folder.
+    let mut trusted = second;
+    (trusted.sandbox, trusted.asks_first) = (Sandbox::Maker, true);
+    let (asked, refused) = crowd.start(context, &trusted, Decision::AllowOnce);
+    assert!(!asked);
+    assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
     assert!(!desk.ran());
 
     // And openform itself takes none of these for a copy.

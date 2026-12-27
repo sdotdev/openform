@@ -60,6 +60,15 @@ describe("the user's own CAD files", () => {
     await expect($("#panel-view3d")).toHaveText(expect.stringContaining("44 mm wide"));
   });
 
+  it("can be code, and then the part follows its sizes", async () => {
+    await tab("Parts");
+    await button("Make a part from code").click();
+    await shows("60 × 40 × 5 mm");
+    await $('//label[text()="Width"]/following::input[1]').setValue("125");
+    await shows("125 × 40 × 5 mm");
+    expect(JSON.parse(onDisk(folder, "cad/Plate/source.json"))).toEqual({ format: 1, sizes: { width: 125 } });
+  });
+
   it("can have many faces", async function () {
     this.timeout(150_000);
     const started = Date.now();

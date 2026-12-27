@@ -7,7 +7,8 @@ import { figureText, whereFrom } from "../materials/words";
 import { massText } from "../words";
 import { Ask } from "./Ask";
 import { useCad, useCadState } from "./context";
-import { filesOf, folderOf, isNeeded, weighsThis } from "./files";
+import { Code, Sizes } from "./FromCode";
+import { filesOf, folderOf, isCode, isNeeded, weighsThis } from "./files";
 import type { Cad, CadState, Shape, Work } from "./store";
 import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 
@@ -71,12 +72,15 @@ function Elapsed({ since }: { since: number }) {
   return seconds < 3 ? null : <span className="font-mono text-xs text-muted-foreground">{seconds} s</span>;
 }
 
-function Progress({ cad, state }: { cad: Cad; state: CadState }) {
-  const { work, waiting, news } = state;
+/** What is being done and what came of it: to the part with this id, or to one that is still to come. */
+function Progress({ cad, state, partId }: { cad: Cad; state: CadState; partId?: string }) {
+  const { waiting } = state;
+  const work = state.work?.partId === partId ? state.work : undefined;
+  const news = state.news?.about === partId ? state.news : undefined;
   return (
     <div className="grid gap-2 empty:hidden">
-      {/* Always there, so that each step is read out as it comes. */}
-      <p role="status" className="empty:hidden">
+      {/* Always there, so that each step is read out as it comes. Above the parts it keeps its line, so that they stay in place. */}
+      <p role="status" className={partId === undefined ? "min-h-lh" : "empty:hidden"}>
         {work
           ? `${STEPS[work.step]} ${work.file}${work.step === "asking" ? "" : "…"}${waiting ? ` (${waiting} more to come)` : ""}`
           : news?.good && news.text}
@@ -145,7 +149,7 @@ function Weight({ project, part, shaped }: { project: Project; part: Part; shape
   );
 }
 
-function ShapeOf({ shape }: { shape: Shape | undefined }) {
+function ShapeOf({ shape, busy }: { shape: Shape | undefined; busy: boolean }) {
   if (!shape) return <p className="text-muted-foreground">Reading its shape…</p>;
   if (shape.read === "failed") {
     return <p className="text-status-warn">Its shape cannot be shown. {shape.why}</p>;
@@ -157,7 +161,7 @@ function ShapeOf({ shape }: { shape: Shape | undefined }) {
       <p className="font-mono text-xs">
         {sizeText(sizeOf(box_mm))}, {volumeText(geometry.volume)}
       </p>
-      {shape.late && <Status tone="warn">Shape out of date</Status>}
+      {shape.late && !busy && <Status tone="warn">Shape out of date</Status>}
       {doubt && (
         <div>
           <Status tone="warn">Contact not to be trusted</Status>
@@ -213,17 +217,24 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
   const { project } = opened;
   const { source, made } = filesOf(project, part.id);
   const shape = state.shapes[part.id];
+  const code = source && isCode(source.cad.path);
   const busy = state.work !== undefined;
-  const read = shape?.read === "done" ? shape : undefined;
+  const mine = state.work?.partId === part.id;
+  // While it is made again it is out of date for a moment, which says nothing new.
+  const read = !mine && shape?.read === "done" ? shape : undefined;
   const oldWeight = read !== undefined && !weighsThis(part.mass, read.shape);
-  const again = source && (!made || shape?.read === "failed" || read?.late || oldWeight);
+  const again = source && !mine && (!made || shape?.read === "failed" || read?.late || oldWeight);
   return (
     <div className="grid gap-2">
       {made ? (
-        <ShapeOf shape={shape} />
+        <ShapeOf shape={shape} busy={mine} />
       ) : (
         <p className="text-status-warn">Its file is in the project, and its shape has not been made yet.</p>
       )}
+      {code && shape?.read === "done" && (
+        <Sizes part={part} sizes={shape.shape.sizes ?? []} cad={cad} state={state} readOnly={readOnly} />
+      )}
+      <Progress cad={cad} state={state} partId={part.id} />
       <Weight project={project} part={part} shaped />
       {oldWeight && (
         <div>
@@ -241,14 +252,15 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
           From <span className="font-mono text-xs">{source.cad.path}</span>
         </p>
       )}
+      {code && <Code part={part} version={source.cad.sha256} cad={cad} readOnly={readOnly} />}
       {!readOnly && !busy && (
         <div className="flex flex-wrap gap-2">
           {again && (
-            <Button size="sm" onClick={() => void cad.again(part.id)}>
+            <Button size="sm" onClick={() => cad.again(part.id)}>
               Make its shape again
             </Button>
           )}
-          <Choose label="Open a newer file" onFiles={(files) => cad.open(files.slice(0, 1), part.id)} />
+          {!code && <Choose label="Open a newer file" onFiles={(files) => cad.open(files.slice(0, 1), part.id)} />}
           {!isNeeded(project, part.id) && <Remove part={part} folder={source && folderOf(source.cad.path)} cad={cad} />}
         </div>
       )}
@@ -262,12 +274,14 @@ export function Parts() {
   const state = useCadState(cad);
   const { project } = opened;
   const readOnly = opened.access.mode === "read_only";
+  // Work on a part that is there shows in that part, and moves nothing up here.
+  const free = !state?.work || state.work.partId !== undefined;
   const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
   return (
     <div className="grid content-start gap-3">
       {!readOnly && cad && state && (
         <div className="flex flex-wrap items-center gap-2">
-          {!state.work && (
+          {free && (
             <Choose
               label="Open a CAD file"
               variant={project.parts.length ? "outline" : "default"}
@@ -275,7 +289,12 @@ export function Parts() {
               onFiles={(files) => cad.open(files)}
             />
           )}
-          {!state.work && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
+          {free && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
+          {free && (
+            <Button size="sm" variant="outline" onClick={() => cad.begin()}>
+              Make a part from code
+            </Button>
+          )}
         </div>
       )}
       {cad && state && <Progress cad={cad} state={state} />}

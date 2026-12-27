@@ -49,6 +49,13 @@ export const pickFolder = () => invoke<string | null>("pick_folder");
 export const projectsFolder = () => invoke<string>("projects_folder");
 
 /**
+ * Opens an offer's link in the user's own browser. The shell reads the address
+ * from the project's list itself, and opens it only if it is the one `shown`.
+ */
+export const openOffer = (projectId: string, offer: string, shown: string) =>
+  invoke<null>("open_offer", { projectId, offer, shown });
+
+/**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.
  * The shell holds the window meanwhile (close.rs).
  */
