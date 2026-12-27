@@ -1,6 +1,6 @@
 // What the page and the worker say to each other.
-import type { Input, Simulation } from "@openform/contracts";
-
+import type { Input, InstanceId, Simulation } from "@openform/contracts";
+import type { Fixes } from "./fixes.ts";
 import type { Frame, Setup } from "./twin.ts";
 
 export type ToTwin =
@@ -11,7 +11,9 @@ export type ToTwin =
   | { say: "speed"; speed: number }
   | { say: "give"; input: Input }
   | { say: "reset" }
-  | { say: "save"; id: string; name: string; answer: number };
+  | { say: "save"; id: string; name: string; answer: number }
+  /** Looks for changes that keep two pieces apart. `today` dates the figures that it works out, as "2026-12-27". */
+  | { say: "fix"; pieces: [InstanceId, InstanceId]; today: string; answer: number };
 
 export interface Pace {
   running: boolean;
@@ -29,4 +31,5 @@ export type FromTwin =
   | { say: "ready" }
   | { say: "frame"; frame: Frame; pace: Pace }
   | { say: "saved"; simulation: Simulation; answer: number }
+  | { say: "fixes"; fixes: Fixes; answer: number }
   | { say: "failed"; message: string; answer?: number };

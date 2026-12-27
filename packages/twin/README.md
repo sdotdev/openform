@@ -33,6 +33,17 @@ twin.run(1); // real time. Then pause, step, setSpeed, give, reset and save
 
 A package that imports this one needs `allowImportingTsExtensions` in its `tsconfig.json`, because it gets the TypeScript source.
 
+## Clashes and fixes
+
+`clashes(project, frame)` says in words what hit what, when, at which angle, where, and how far. `client.findFixes(pieces, today)` then looks for changes that keep the two apart:
+
+- **Moving a piece that stands still,** the shortest way along x, y or z that has 1 mm of room for the whole run.
+- **Stopping the joint** at the last place with that room.
+
+Each change is tried in a whole new run. `works` is true only when the two stay apart and that run has no contact and no problem that was not there before. A change that is not enough stays in the list, with `why_not`. Always show `look_at`: it says what nobody checked, such as whether a moved lid still fits where it is fixed.
+
+It changes nothing. `records` holds the whole records to write, and `withRecords` gives the project as it would be. The search takes a few runs' time and the worker answers nothing else meanwhile, so give it a client of its own. Closing that client stops it. [How it goes](../../docs/findings/3.2.md) has the reasons.
+
 ## Parts
 
 A part model sees the voltage on its own pins, the time, and what a person does to it. It never sees the firmware. The name goes in a part's `twin_model`, and the part's pins must have these ids. A setting that is missing is unknown, and the twin says what it cannot tell without it.

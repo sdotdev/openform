@@ -1,5 +1,6 @@
 // Runs a twin behind messages: at a chosen speed, in small pieces, with honest reports of how fast it really goes.
 import { loadContact } from "./contact.ts";
+import { findFixes } from "./fixes.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -156,6 +157,10 @@ export function serve(host: Host): (message: ToTwin) => void {
       case "save":
         host.send({ say: "saved", simulation: twin.save(message.id, message.name), answer: message.answer });
         break;
+      case "fix":
+        stop();
+        host.send({ say: "fixes", fixes: findFixes(setup, message.pieces, message.today), answer: message.answer });
+        break;
       default:
         throw new Error(NOT_FOR_US);
     }
@@ -165,7 +170,7 @@ export function serve(host: Host): (message: ToTwin) => void {
   return (message) => {
     queue = queue
       .then(() => obey(message))
-      .catch((error) => fail(error, message?.say === "save" ? message.answer : undefined));
+      .catch((error) => fail(error, (message as { answer?: number } | undefined)?.answer));
   };
 }
 

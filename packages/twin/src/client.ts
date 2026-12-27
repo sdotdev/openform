@@ -1,4 +1,5 @@
-import type { Input, Simulation } from "@openform/contracts";
+import type { Input, InstanceId, Simulation } from "@openform/contracts";
+import type { Fixes } from "./fixes.ts";
 import type { Frame, Setup } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -30,7 +31,7 @@ export interface Listener {
 /** A twin in a web worker, seen from the page. */
 export class TwinClient {
   readonly #worker: WorkerLike;
-  readonly #answers = new Map<number, { done(simulation: Simulation): void; failed(error: Error): void }>();
+  readonly #answers = new Map<number, { done(answer: Simulation | Fixes): void; failed(error: Error): void }>();
   readonly #page: PageLike | undefined;
   #count = 0;
   /** What runs, or goes on as soon as the page can be seen again. */
@@ -43,8 +44,8 @@ export class TwinClient {
     page?.addEventListener("visibilitychange", this.#seen);
     worker.onmessage = ({ data }) => {
       if (data.say === "frame") listener.frame(data.frame, data.pace);
-      else if (data.say === "saved") {
-        this.#answers.get(data.answer)?.done(data.simulation);
+      else if (data.say === "saved" || data.say === "fixes") {
+        this.#answers.get(data.answer)?.done(data.say === "saved" ? data.simulation : data.fixes);
         this.#answers.delete(data.answer);
       } else if (data.say === "failed") {
         const waits = data.answer === undefined ? undefined : this.#answers.get(data.answer);
@@ -106,10 +107,25 @@ export class TwinClient {
   }
 
   save(id: string, name: string): Promise<Simulation> {
+    return this.#ask((answer) => ({ say: "save", id, name, answer }));
+  }
+
+  /**
+   * Looks for changes that keep these two pieces apart, and tries each in a run
+   * of its own. It takes some seconds, and the worker answers nothing else
+   * meanwhile. So give it a client of its own, and close that to stop it.
+   */
+  findFixes(pieces: [InstanceId, InstanceId], today: string): Promise<Fixes> {
+    this.#running = undefined;
+    return this.#ask((answer) => ({ say: "fix", pieces, today, answer }));
+  }
+
+  /** The worker answers each question with its own kind of answer. */
+  #ask<Kind extends Simulation | Fixes>(question: (answer: number) => ToTwin): Promise<Kind> {
     const answer = ++this.#count;
     return new Promise((done, failed) => {
-      this.#answers.set(answer, { done, failed });
-      this.#worker.postMessage({ say: "save", id, name, answer });
+      this.#answers.set(answer, { done: done as (answer: Simulation | Fixes) => void, failed });
+      this.#worker.postMessage(question(answer));
     });
   }
 
