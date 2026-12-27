@@ -46,7 +46,7 @@ const LINKS: usize = 40;
 
 /// Windows writes a resolved path as `\\?\C:\`. Without the start it is the same
 /// place, and what the user knows.
-fn known(path: &Path) -> String {
+pub fn known(path: &Path) -> String {
     let name = path.display().to_string();
     let short = name
         .strip_prefix(r"\\?\")

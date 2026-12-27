@@ -27,7 +27,7 @@ use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
 use crate::provider::{Asks, Provider};
 use crate::turn::error;
-use crate::{Access, Adapter, Files, Open, Output, limits};
+use crate::{Access, Adapter, Files, Open, Output, limits, paths};
 
 /// Where events go. The history does this in openform.
 pub trait Record: Send + Sync + 'static {
@@ -322,15 +322,19 @@ fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
 
 /// Where a folder behind a link really is. The system tells a program that name of
 /// the folder it is started in, and an agent that was given the other one takes its
-/// own project for a place outside. On Windows a program keeps the name it was given.
-/// A folder that is not there is reported when the program starts.
+/// own project for a place outside. Windows also has short names, such as `ANNEMA~1`,
+/// and Claude asks before it even reads a file under one. A folder that is not there
+/// is reported when the program starts.
 fn real_folder(folder: &Path) -> Option<(PathBuf, String)> {
-    if cfg!(windows) {
+    let real = std::fs::canonicalize(folder).ok()?;
+    real.to_str()?;
+    let name = paths::known(&real);
+    // On a network drive this is a name that few programs can work in. Then the
+    // user's own name of it stays.
+    if name.starts_with(r"\\?\") {
         return None;
     }
-    let real = std::fs::canonicalize(folder).ok()?;
-    let name = real.to_str()?.to_owned();
-    Some((real, name))
+    Some((PathBuf::from(&name), name))
 }
 
 /// One start of the program, on a thread of its own, because the user may take

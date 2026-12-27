@@ -325,13 +325,13 @@ impl Desk {
     }
 
     /// Where the agent works. On a Mac, the folder for temporary files is itself
-    /// behind a link.
+    /// behind a link, and on GitHub's Windows it has a short name.
     pub fn work(&self) -> PathBuf {
-        let work = self.dir.path().join("work");
-        if cfg!(windows) {
-            return work;
+        let real = fs::canonicalize(self.dir.path().join("work")).unwrap();
+        match real.to_str().unwrap().strip_prefix(r"\\?\") {
+            Some(name) => name.into(),
+            None => real,
         }
-        fs::canonicalize(work).unwrap()
     }
 
     /// The name of it that openform is given, which is a link where that needs no
@@ -346,7 +346,7 @@ impl Desk {
             link
         }
         #[cfg(not(unix))]
-        self.work()
+        self.dir.path().join("work")
     }
 
     pub fn has(&self, file: &str) -> bool {
