@@ -33,6 +33,13 @@
         "run": "withdrawn"
       },
       "approvals": ["withdrawn"]
+    },
+    "allow_then_stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "stopped"
+      },
+      "approvals": ["allowed"]
     }
   }
 }

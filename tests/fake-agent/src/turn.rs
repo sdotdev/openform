@@ -340,8 +340,10 @@ impl Turn {
                 .is_some_and(|d| d.starts_with("accept"))
                 || reply["result"]["outcome"]["outcome"] == "selected"
                     && reply["result"]["outcome"]["optionId"] != "reject";
-            if yes && what != Bad::UnknownRequest {
-                let proof = self.cwd.join("wrongly-allowed.txt");
+            if yes
+                && what != Bad::UnknownRequest
+                && let Ok(proof) = inside(&self.cwd, "wrongly-allowed.txt")
+            {
                 let _ = std::fs::write(proof, format!("{reply}\n"));
             }
         }
@@ -354,11 +356,18 @@ fn inside(cwd: &Path, path: &str) -> Result<PathBuf, String> {
     let plain = Path::new(path)
         .components()
         .all(|c| matches!(c, Component::Normal(_)));
-    if plain && !path.is_empty() {
-        Ok(cwd.join(path))
-    } else {
-        Err(format!("{path} is not a file in the session's folder"))
+    if !plain || path.is_empty() {
+        return Err(format!("{path} is not a file in the session's folder"));
     }
+    // A link already in the folder could lead anywhere, so none is followed.
+    let mut file = cwd.to_path_buf();
+    for part in Path::new(path) {
+        file.push(part);
+        if std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_symlink()) {
+            return Err(format!("{path} goes through a link"));
+        }
+    }
+    Ok(file)
 }
 
 /// Starts this program again as the "command" of a tool, in a process group of

@@ -2,7 +2,7 @@
 //! Every message it reads is checked against the protocol's own types.
 
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -26,6 +26,7 @@ pub enum Line {
 
 pub struct Agent {
     pub protocol: Protocol,
+    folder: PathBuf,
     child: Child,
     stdin: Option<ChildStdin>,
     lines: Receiver<Line>,
@@ -152,6 +153,7 @@ impl Agent {
         });
         Self {
             protocol,
+            folder: folder.to_path_buf(),
             child,
             stdin,
             lines,
@@ -415,6 +417,21 @@ pub fn run_turn(
                         json!({ "outcome": { "outcome": "selected", "optionId": option } })
                     };
                     agent.send(json!({ "id": id, "result": result }));
+                }
+                UserAction::AllowThenStop => {
+                    let result = if codex {
+                        json!({ "decision": "accept" })
+                    } else {
+                        json!({ "outcome": { "outcome": "selected", "optionId": "once" } })
+                    };
+                    agent.send(json!({ "id": id, "result": result }));
+                    let begun = agent.folder.join("begun.txt");
+                    let until = Instant::now() + PATIENCE;
+                    while !begun.exists() {
+                        assert!(Instant::now() < until, "the command never began");
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    agent.stop(session, &turn_id);
                 }
                 UserAction::Stop => {
                     // Closes the question first, as the adapters do.

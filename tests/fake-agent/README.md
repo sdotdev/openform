@@ -31,7 +31,7 @@ for script in openform_fake_agent::script::all()? { … } // every script
 ```
 
 Each script's `expect` says what openform should report for each thing the person
-can do (`wait`, `allow`, `refuse`, `stop`): how the turn ends (absent if it never
+can do (`wait`, `allow`, `refuse`, `stop`, `allow_then_stop`): how the turn ends (absent if it never
 does), each tool's outcome, each approval's outcome and the kind of problem. It is
 written in the contract's own words. Where `agent_lies` is true, the wire says
 something openform must not believe, such as a stopped command that "completed".

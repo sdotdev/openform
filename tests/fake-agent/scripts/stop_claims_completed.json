@@ -24,6 +24,13 @@
         "run": "completed"
       },
       "approvals": ["allowed"]
+    },
+    "allow_then_stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "stopped"
+      },
+      "approvals": ["allowed"]
     }
   }
 }

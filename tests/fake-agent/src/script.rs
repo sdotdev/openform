@@ -25,6 +25,9 @@ pub enum UserAction {
     Refuse,
     /// Presses Stop at the first approval, or once work has begun.
     Stop,
+    /// Allows every approval, then presses Stop once the command has begun,
+    /// which the script shows by writing `begun.txt`.
+    AllowThenStop,
 }
 
 /// What openform should report when the script has run. The agent's own words

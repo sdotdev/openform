@@ -51,7 +51,7 @@ fn exists_within(path: &Path, limit: Duration) -> bool {
 
 /// Long enough that the wire's own end is checked by a test of its own.
 fn too_slow(script: &Script, action: UserAction) -> bool {
-    action != UserAction::Stop
+    !matches!(action, UserAction::Stop | UserAction::AllowThenStop)
         && script.steps.iter().any(|s| {
             matches!(s, Step::Tool(t) if t.runs_ms >= 10_000
                 || t.child.as_ref().is_some_and(|c| c.after_ms >= 10_000))
@@ -121,7 +121,10 @@ fn play(protocol: Protocol, script: &Script, action: UserAction) {
         let (Some(file), true) = (&tool.writes, tool.ask) else {
             continue;
         };
-        let ran = expect.tools.get(&tool.id) == Some(&ToolOutcome::Completed);
+        let ran = matches!(
+            expect.tools.get(&tool.id),
+            Some(ToolOutcome::Completed | ToolOutcome::Stopped)
+        );
         assert_eq!(dir.path().join(file).exists(), ran, "{context}: {file}");
     }
 }
@@ -623,4 +626,32 @@ fn what_openform_sent_is_logged() {
 #[test]
 fn another_package_can_build_and_find_the_program() {
     assert!(openform_fake_agent::build().unwrap().is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_folder_is_not_written_through() {
+    for (path, link) in [("approved.txt", "approved.txt"), ("sub/a.txt", "sub")] {
+        for protocol in BOTH {
+            let outside = tempfile::tempdir().unwrap();
+            let target = outside.path().join("a.txt");
+            std::fs::write(&target, "kept").unwrap();
+            let dir = folder();
+            let to = if link == "sub" {
+                outside.path()
+            } else {
+                target.as_path()
+            };
+            std::os::unix::fs::symlink(to, dir.path().join(link)).unwrap();
+            let script = custom(
+                dir.path(),
+                json!([{ "do": "tool", "id": "t", "kind": "edit", "target": path, "writes": path }]),
+            );
+            let mut agent = Agent::launch(protocol, dir.path(), &["--script-file", &script]);
+            let session = agent.start(dir.path());
+            let turn = run_turn(&mut agent, &session, "go", UserAction::Wait, PATIENCE);
+            assert_eq!(turn.end, Some("failed"), "{protocol:?} {path}: {turn:?}");
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "kept");
+        }
+    }
 }
