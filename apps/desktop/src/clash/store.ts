@@ -67,11 +67,19 @@ export class FixStore {
   #search = 0;
   /** What the project was when the search began. */
   #from: Project | undefined;
+  /** The run that it was tried in. */
+  #run: string | undefined;
 
   constructor(
     readonly twin: TwinStore,
     readonly records: Records,
-  ) {}
+  ) {
+    // What was tried in one run says nothing of another.
+    twin.subscribe(() => {
+      const { looking, found } = this.#state;
+      if ((looking || found) && twin.getState().simulation?.id !== this.#run) this.#throwAway("Another run was chosen");
+    });
+  }
 
   getState = () => this.#state;
 
@@ -94,6 +102,7 @@ export class FixStore {
     const search = this.#search;
     const mine = () => search === this.#search;
     this.#from = project;
+    this.#run = simulation.id;
     // Two runs at once would make both slow.
     this.twin.pause();
     this.#set({ ...nothing, pieces, looking: true });
@@ -127,8 +136,12 @@ export class FixStore {
   changed(project: Project) {
     const { looking, found } = this.#state;
     if (this.#state.writing || !(looking || found) || !this.#from || made(project) === made(this.#from)) return;
+    this.#throwAway("The project changed");
+  }
+
+  #throwAway(why: string) {
     this.stop();
-    this.#set({ problem: "The project changed, so openform threw away the changes that it had tried. Look again." });
+    this.#set({ problem: `${why}, so openform threw away the changes that it had tried. Look again.` });
   }
 
   /** Throws away the search and what it found. A change that was written stays written. */
@@ -189,6 +202,9 @@ export class FixStore {
 }
 
 const all = new WeakMap<TwinStore, FixStore>();
+
+/** Ends a search that is still going when its project is closed. */
+export const stopFixes = (twin: TwinStore) => all.get(twin)?.stop();
 
 export function fixesOf(twin: TwinStore, records: Records) {
   let found = all.get(twin);

@@ -22,6 +22,8 @@ const fix: Fix = {
 /** A project that keeps what is written, and workers that answer when they are told to. */
 function make() {
   let project: Project = structuredClone(example);
+  const [first] = project.simulations;
+  if (first) project.simulations.push({ ...first, id: "other", name: "Another run" });
   const workers: (WorkerLike & { asked: number; ended: boolean })[] = [];
   const twin = new TwinStore(
     { firmware: async () => ({}), shapes: async () => ({ solids: {}, closeness: {}, failed: {} }) },
@@ -54,6 +56,7 @@ function make() {
   });
   const settle = () => new Promise((done) => setTimeout(done));
   return {
+    twin,
     store,
     workers,
     written,
@@ -101,6 +104,21 @@ it("throws away what it found once the product is another one, and not for a mer
   expect(store.getState().found).toBeUndefined();
   expect(store.getState().problem).toContain("The project changed");
   expect(written).toEqual([]);
+});
+
+it("throws away what it found, or stops looking, once another run is chosen", async () => {
+  const { twin, store, workers, settle, answer } = make();
+  void store.look(["arm", "lid"]);
+  await settle();
+  await answer(0);
+  twin.choose("other");
+  expect(store.getState().found).toBeUndefined();
+  expect(store.getState().problem).toContain("Another run was chosen");
+  void store.look(["arm", "lid"]);
+  await settle();
+  twin.choose(example.simulations[0]?.id ?? "");
+  expect(store.getState().looking).toBe(false);
+  expect(workers[1]?.ended).toBe(true);
 });
 
 it("undoes a change, and never one that somebody made after it", async () => {

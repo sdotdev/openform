@@ -242,6 +242,35 @@ describe("a fix", () => {
     expect(works(findFixes(crowded, ["box", "wall"], DAY))[0]?.text).toBe("Move wall 16 mm in the -y direction.");
   });
 
+  it("does not put it inside a piece that stands still too, which no run can see", () => {
+    // Above the wall is a post, and below it a beam that touches it already. The wall is let 2 mm into
+    // a long plate, which is how it is meant to be. All are fixed.
+    const crowded = (post: number) =>
+      rail({
+        pieces: Object.fromEntries(["base", "box", "wall", "post", "beam", "plate"].map((id) => [id, b.plain(id)])),
+        at: {
+          base: [0, 0, 0],
+          box: [0, 0, 0],
+          wall: [40, 0, 0],
+          post: [40, post, 0],
+          beam: [40, -12, 0],
+          plate: [40, 0, -30],
+        },
+        joints: [
+          slides("rail", "base", "box"),
+          fixed("base", "wall"),
+          fixed("base", "post"),
+          fixed("base", "beam"),
+          fixed("base", "plate"),
+        ],
+        shapes: { post: b.box(4, 4, 60), beam: b.box(4, 4, 60), plate: b.box(200, 200, 4) },
+      });
+    const first = (post: number) => works(findFixes(crowded(post), ["box", "wall"], DAY))[0]?.text;
+    expect(first(26)).toBe("Move wall 18 mm in the +x direction.");
+    // Just touching where it ends is no clash.
+    expect(first(28)).toBe("Move wall 16 mm in the +y direction.");
+  });
+
   it("takes along what hangs on the piece, and the line that it turns about", () => {
     const setup = rail({
       pieces: { base: b.plain("base"), box: b.plain("box"), wall: b.plain("wall"), flap: b.plain("flap") },

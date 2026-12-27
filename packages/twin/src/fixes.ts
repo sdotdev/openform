@@ -55,6 +55,8 @@ const TRIES = 3;
 const TICK = 0.001;
 /** The two pieces are looked at this often on the way, in degrees or mm of a joint. The new run looks everywhere. */
 const BETWEEN = 0.25;
+/** Pieces that touch by design may end up this much further into each other after a move, in mm. */
+const PRESSED = 0.1;
 /** Distances are a hair off, so a gap this much smaller than the room is the same, in mm. */
 const NOISE = 1e-3;
 
@@ -85,10 +87,11 @@ export function findFixes(setup: Setup, pieces: readonly [InstanceId, InstanceId
   if (!clash)
     return { fixes: [], none: `${names.join(" and ")} do not touch in this run, so there is nothing to fix.` };
 
-  const outlines = pieces.map((id) => {
+  const shape = (id: InstanceId) => {
     const part = project.instances.find((i) => i.id === id)?.part_id ?? "";
     return outline((shapes[part] ?? []).map((solid) => body(solid, part)));
-  }) as [Outline, Outline];
+  };
+  const outlines = pieces.map(shape) as [Outline, Outline];
   // Where a part's surface lies outside its solids, the room has to be that much more.
   const outside = pieces.map((id) => {
     const part = project.instances.find((i) => i.id === id)?.part_id ?? "";
@@ -124,7 +127,7 @@ export function findFixes(setup: Setup, pieces: readonly [InstanceId, InstanceId
     for (const { way, axis } of WAYS) {
       // One that goes further than the last that would be tried is not worth more time.
       const by = clearedBy(outlines, moments, which, way, room, moves[TRIES - 1]?.by ?? FURTHEST);
-      if (by === undefined) continue;
+      if (by === undefined || endsInside(setup, shape, id, scale(way, by))) continue;
       moves.push({ id, way, axis, by });
       moves.sort((m, n) => m.by - n.by);
       moves.splice(TRIES);
@@ -237,6 +240,37 @@ function clearedBy(
     if (by > furthest) return undefined;
   }
   return by;
+}
+
+/**
+ * Whether a piece, or what hangs on it, would sit in another piece after a
+ * move. A run only looks at pieces that move past each other, so it cannot see
+ * this. What is joined may touch, so only going further in than before counts.
+ */
+function endsInside(
+  { project, simulation }: Setup,
+  shape: (id: InstanceId) => Outline,
+  id: InstanceId,
+  by: Vector,
+): boolean {
+  const mechanism = new Mechanism(project, simulation.start, new Set());
+  const all = carriedBy(project, id);
+  const placed = project.instances.flatMap((i) => {
+    const pose = mechanism.pose(i.id);
+    const solids = pose && shape(i.id);
+    return pose && solids && solids.bodies.length > 0 ? [{ id: i.id, pose, solids }] : [];
+  });
+  return placed.some(
+    (mine) =>
+      all.has(mine.id) &&
+      placed.some((other) => {
+        if (all.has(other.id)) return false;
+        const gap = (at: Vector) =>
+          measure(mine.solids, { ...mine.pose, at }, other.solids, other.pose, undefined, true).distance;
+        const after = gap(add(mine.pose.at, by));
+        return after < -PRESSED && after < gap(mine.pose.at) - PRESSED;
+      }),
+  );
 }
 
 const at = (place: Vector) => place.map((n) => Number(n.toFixed(2)) + 0) as Vector;

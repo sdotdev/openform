@@ -114,6 +114,15 @@ test("a search can be stopped, and a change that cannot be saved is not called a
   await expect(page.getByRole("region", { name: "Applied change" })).toHaveCount(0);
 });
 
+test("closing the project ends a search that is still going", async ({ page }) => {
+  await clash(page);
+  const before = page.workers().length;
+  await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+  await expect.poll(() => page.workers().length).toBe(before + 1);
+  await page.getByRole("button", { name: "Close project" }).click();
+  await expect.poll(() => page.workers().length, { timeout: 2000 }).toBe(0);
+});
+
 test("a project that is open for reading only offers no yes", async ({ page }) => {
   await clash(page, { readOnly: { reason: "open_elsewhere" } });
   await look(page);
