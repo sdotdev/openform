@@ -1,0 +1,22 @@
+[package]
+name = "openform-fake-agent"
+description = "A scripted stand-in for Codex and ACP agents, for tests. It is not an AI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openform-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The official ACP types, so the fake cannot drift from the protocol.
+agent-client-protocol-schema = "=1.26.1"
+jsonschema = { version = "0.67", default-features = false }
+tempfile.workspace = true
+
+[lints]
+workspace = true

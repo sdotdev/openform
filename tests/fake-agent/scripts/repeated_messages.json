@@ -1,0 +1,30 @@
+{
+  "about": "A tool's end is sent twice.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo once > once.txt",
+      "ask": true,
+      "writes": "once.txt"
+    },
+    {
+      "do": "bad",
+      "what": "repeated_tool_end"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    }
+  }
+}

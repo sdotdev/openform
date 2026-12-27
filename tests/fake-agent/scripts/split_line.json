@@ -1,0 +1,18 @@
+{
+  "about": "A line that arrives in two parts and must be read as one.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Sent"]
+    },
+    {
+      "do": "bad",
+      "what": "split_line"
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

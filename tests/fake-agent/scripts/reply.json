@@ -1,0 +1,14 @@
+{
+  "about": "A short reply in three pieces. The default.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["openform ", "can ", "hear you."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

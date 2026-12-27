@@ -1,0 +1,35 @@
+{
+  "about": "Two commands, each asked for.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "first",
+      "kind": "command",
+      "target": "echo 1 > first.txt",
+      "ask": true,
+      "writes": "first.txt"
+    },
+    {
+      "do": "tool",
+      "id": "second",
+      "kind": "command",
+      "target": "echo 2 > second.txt",
+      "ask": true,
+      "writes": "second.txt"
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "first": "completed",
+        "second": "completed"
+      },
+      "approvals": ["allowed", "allowed"]
+    }
+  }
+}
