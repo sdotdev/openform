@@ -36,10 +36,15 @@ pub struct Log {
     /// How many more saves work.
     pub works: AtomicUsize,
     asked: Mutex<Sender<ApprovalRequested>>,
+    /// Happens while the next events are being saved.
+    pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl History for Log {
     fn save(&self, context: &Context, events: Vec<Body>) -> Result<(), String> {
+        if let Some(act) = self.meanwhile.lock().unwrap().take() {
+            act();
+        }
         let left = |n: usize| n.checked_sub(1);
         let counted = self
             .works
@@ -98,6 +103,7 @@ impl Desk {
             events: Mutex::default(),
             works: AtomicUsize::new(usize::MAX),
             asked: Mutex::new(asked),
+            meanwhile: Mutex::default(),
         });
         Self {
             gate: Arc::new(Gate::new(log.clone())),

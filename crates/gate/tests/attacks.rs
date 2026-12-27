@@ -12,7 +12,7 @@ use common::{Desk, in_run, link_folder, part as program_part, unlink_folder};
 use openform_contracts::event::Context;
 use openform_contracts::kinds::{ApprovalOutcome, Decision, ExactProgram};
 use openform_contracts::path::ProjectPath;
-use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Wanted};
+use openform_gate::{Agent, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted};
 use openform_processes::Environment;
 
 /// Not a test by itself.
@@ -96,6 +96,8 @@ fn a_file_that_a_program_would_obey() {
         "OPENCO~1.JSO",
         ".mcp.json",
         "opencode.jsonc",
+        ".agents/hooks.json",
+        "arm.code-workspace",
         ".cur\u{17F}or/hooks.json",
         ".github/workflows/ci.yml",
         ".vscode/tasks.json",
@@ -261,6 +263,120 @@ fn a_yes_for_a_folder_that_a_program_would_obey() {
             assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
         }
         unlink_folder(&desk.path("harmless")).unwrap();
+    }
+}
+
+/// Git obeys any folder that holds these three, whatever its name is.
+#[test]
+fn a_git_repository_under_another_name() {
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let folder = &permit.folders()[0];
+    folder.write(&path("sub/HEAD"), b"x").unwrap();
+    folder.write(&path("sub/objects/a"), b"x").unwrap();
+    folder
+        .write(&path("sub/refs/heads/main"), b"x")
+        .unwrap_err();
+    folder.write(&path("sub/refs"), b"x").unwrap_err();
+    let sub = desk.path("mine/sub");
+    assert!(!sub.join("refs").exists());
+
+    // The user's own one is no place to write either.
+    fs::create_dir_all(sub.join("refs")).unwrap();
+    fs::create_dir_all(sub.join("hooks")).unwrap();
+    for name in ["sub/config", "sub/hooks/post-commit"] {
+        folder.write(&path(name), b"x").unwrap_err();
+        assert!(!desk.path("mine").join(name).exists());
+    }
+    for inside in [&sub, &sub.join("hooks")] {
+        let wanted = Wanted::write("Save", &[inside]);
+        let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+        assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
+    }
+    folder.write(&path("beside/config"), b"x").unwrap();
+}
+
+/// The name leads to one folder when it is asked about, and to another a moment
+/// later. What is shown has to be what is held.
+#[cfg(unix)]
+#[test]
+fn a_folder_is_swapped_while_it_is_asked_about() {
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let desk = Desk::new();
+    let (one, two) = (desk.folder("one"), desk.folder("two"));
+    let way = desk.path("way");
+    let new = desk.path("new");
+    let done = AtomicBool::new(false);
+    let mut seen = std::collections::BTreeSet::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for to in [&one, &two].into_iter().cycle() {
+                if done.load(Ordering::Relaxed) {
+                    break;
+                }
+                symlink(to, &new).unwrap();
+                fs::rename(&new, &way).unwrap();
+            }
+        });
+        let begun = std::time::Instant::now();
+        while begun.elapsed().as_millis() < 1500 {
+            let wanted = Wanted::write("Save", &[&way]);
+            // Before the link is there for the first time.
+            let Ok(permit) = desk.ask(&Context::default(), wanted, Decision::AllowOnce) else {
+                continue;
+            };
+            let access = desk.last_question().details.extra_access.unwrap();
+            permit.folders()[0].write(&path("file"), b"x").unwrap();
+            let name = access[0].rsplit('/').next().unwrap().to_owned();
+            // Fails when it was written in the other one.
+            fs::remove_file(desk.path(&name).join("file")).unwrap();
+            seen.insert(name);
+        }
+        done.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(seen.len(), 2, "the link never moved: {seen:?}");
+}
+
+/// A key file stays a key file.
+#[cfg(unix)]
+#[test]
+fn a_file_that_others_may_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let desk = Desk::new();
+    let permit = writer(&desk);
+    let file = desk.path("mine/key");
+    for (before, after) in [(0o600, 0o600), (0o666, 0o666), (0o4755, 0o755)] {
+        fs::write(&file, "old").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(before)).unwrap();
+        permit.folders()[0].write(&path("key"), b"new").unwrap();
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode, after, "{mode:o}");
+        assert_eq!(fs::read(&file).unwrap(), b"new");
+    }
+}
+
+/// Windows would call that computer, and may sign in, before anyone said yes.
+#[cfg(windows)]
+#[test]
+fn a_folder_on_another_computer() {
+    let desk = Desk::new();
+    for far in [
+        r"\\server\share",
+        "//server/share",
+        r"\\?\UNC\server\share",
+        r"\\.\pipe",
+    ] {
+        let mut program = desk.program();
+        program.folder = far.into();
+        for wanted in [
+            Wanted::write("Save", &[far.as_ref()]),
+            Wanted::run("Check", &program),
+        ] {
+            let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
+            let why = refused.unwrap_err().to_string();
+            assert!(why.contains("another computer"), "{why}");
+        }
     }
 }
 
@@ -465,23 +581,137 @@ fn a_program_is_swapped_after_the_yes() {
 #[test]
 fn a_host_that_only_looks_right() {
     let desk = Desk::new();
-    let wanted = Wanted::network("Look up", &["good.example"]);
+    let wanted = Wanted::network("Look up", &[("good.example", 443)]);
     let permit = desk
         .ask(&Context::default(), wanted, Decision::AllowOnce)
         .unwrap();
-    permit.host("GOOD.example").unwrap();
+    permit.host("GOOD.example", 443).unwrap();
+    permit.host("good.example", 22).unwrap_err();
     for name in [
         "bad.example",
         "good.example.bad.example",
         "sub.good.example",
         "good.example:443",
+        "good.example:443:443",
         "bad.example@good.example",
         "good.example/../bad",
         "good.example\0.bad.example",
         "",
     ] {
-        permit.host(name).unwrap_err();
+        permit.host(name, 443).unwrap_err();
     }
+}
+
+/// Stop means stop, also for a yes that is still being used.
+#[test]
+fn a_yes_is_used_after_the_end() {
+    for close in [false, true] {
+        let desk = Desk::new();
+        let context = in_run("arm", "run-1");
+        let program = desk.program();
+        let engine = ExactProgram {
+            name: "Engine".into(),
+            version: "1".into(),
+            sha256: "0a".repeat(32),
+        };
+        let yes = |wanted| desk.ask(&context, wanted, Decision::AllowOnce).unwrap();
+        let folder = yes(Wanted::write("a", &[&desk.folder("mine")]));
+        let host = yes(Wanted::network("b", &[("x", 443)]));
+        let device = yes(Wanted::device("c", &["x"]));
+        let install = yes(Wanted::install(
+            "d",
+            std::slice::from_ref(&engine),
+            &[("y", 443)],
+        ));
+        let mut run = yes(Wanted::run("e", &program));
+        let folder = &folder.folders()[0];
+        folder.write(&path("old"), b"x").unwrap();
+        // One that belongs to no run ends only with openform.
+        let other = desk
+            .ask(
+                &Context::default(),
+                Wanted::device("f", &["x"]),
+                Decision::AllowOnce,
+            )
+            .unwrap();
+        if close {
+            desk.gate.close();
+        } else {
+            let run = context.run_id.as_ref().unwrap();
+            desk.gate.end_run(context.project_id.as_ref(), run);
+        }
+
+        folder.write(&path("new"), b"x").unwrap_err();
+        folder.remove(&path("old")).unwrap_err();
+        folder.read(&path("old"), 9).unwrap_err();
+        assert!(!desk.path("mine/new").exists() && desk.path("mine/old").exists());
+        host.host("x", 443).unwrap_err();
+        device.device("x").unwrap_err();
+        install.program(&engine).unwrap_err();
+        install.host("y", 443).unwrap_err();
+        let error = run.start(&desk.launcher(), &program).err().unwrap();
+        assert!(matches!(error, NotAllowed::Over(_)), "{error}");
+        assert!(!desk.ran());
+        assert_eq!(other.device("x").is_ok(), !close);
+    }
+}
+
+/// A question that comes after Stop, and a run that ends while a yes is recorded.
+#[test]
+fn a_run_that_ended_gets_a_yes() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let wanted = || Wanted::network("Look up", &[("parts.example", 443)]);
+    let run = context.run_id.as_ref().unwrap();
+    let _ = desk.ask(&context, wanted(), Decision::AllowForRun).unwrap();
+    let gate = desk.gate.clone();
+    let (project, id) = (context.project_id.clone(), run.clone());
+    let stop = move || gate.end_run(project.as_ref(), &id);
+    *desk.log.meanwhile.lock().unwrap() = Some(Box::new(stop));
+    let refused = desk.gate.ask(&context, wanted()).unwrap_err();
+    assert_eq!(refused, Refused::Withdrawn, "it leaned on the earlier yes");
+
+    let refused = desk
+        .when_asked(&context, wanted(), |q| panic!("asked: {q:?}"))
+        .unwrap_err();
+    assert_eq!(refused, Refused::Withdrawn);
+    let _ = desk
+        .ask(&in_run("arm", "run-2"), wanted(), Decision::AllowOnce)
+        .unwrap();
+}
+
+/// Connecting an agent needs no question, but openform must be open and able to
+/// record it.
+#[test]
+fn an_agent_starts_around_the_gate() {
+    let desk = Desk::new();
+    let agent = Agent {
+        name: "Example".into(),
+        program: desk.program(),
+        sandbox: Sandbox::Maker,
+        asks_first: true,
+    };
+    let start = || {
+        let context = Context::default();
+        let started = desk.gate.start_agent(&context, &desk.launcher(), &agent);
+        started.err().unwrap()
+    };
+    desk.log.works.store(0, std::sync::atomic::Ordering::SeqCst);
+    let error = start();
+    assert!(
+        matches!(error, NotAllowed::Refused(Refused::NotRecorded(_))),
+        "{error}"
+    );
+    desk.log
+        .works
+        .store(usize::MAX, std::sync::atomic::Ordering::SeqCst);
+    desk.gate.close();
+    let error = start();
+    assert!(
+        matches!(error, NotAllowed::Refused(Refused::Withdrawn)),
+        "{error}"
+    );
+    assert!(!desk.ran());
 }
 
 /// A yes for one kind of thing is no yes for another.
@@ -497,9 +727,9 @@ fn a_yes_used_for_something_else() {
     };
     let all = [
         Wanted::write("a", &[&mine]),
-        Wanted::network("b", &["x"]),
+        Wanted::network("b", &[("x", 443)]),
         Wanted::device("c", &["x"]),
-        Wanted::install("d", std::slice::from_ref(&engine), &["y"]),
+        Wanted::install("d", std::slice::from_ref(&engine), &[("y", 443)]),
         Wanted::run("e", &desk.program()),
     ];
     let mut allowed = String::new();
@@ -509,7 +739,7 @@ fn a_yes_used_for_something_else() {
             .unwrap();
         for (can, letter) in [
             (!permit.folders().is_empty(), 'w'),
-            (permit.host("x").is_ok(), 'n'),
+            (permit.host("x", 443).is_ok(), 'n'),
             (permit.device("x").is_ok(), 'd'),
             (permit.program(&engine).is_ok(), 'i'),
             (permit.start(&desk.launcher(), &desk.program()).is_ok(), 'r'),
@@ -526,7 +756,7 @@ fn a_yes_used_for_something_else() {
 #[test]
 fn another_run_leans_on_the_yes() {
     let desk = Desk::new();
-    let wanted = || Wanted::network("Look up", &["parts.example"]);
+    let wanted = || Wanted::network("Look up", &[("parts.example", 443)]);
     let mine = in_run("arm", "run-1");
     let _ = desk.ask(&mine, wanted(), Decision::AllowForRun).unwrap();
     let mut nameless = mine.clone();
@@ -548,7 +778,7 @@ fn another_run_leans_on_the_yes() {
 fn an_answer_is_used_again() {
     let desk = Desk::new();
     let context = in_run("arm", "run-1");
-    let wanted = || Wanted::network("Look up", &["parts.example"]);
+    let wanted = || Wanted::network("Look up", &[("parts.example", 443)]);
     desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
     let _ = desk.ask(&context, wanted(), Decision::AllowOnce).unwrap();
     let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
@@ -615,14 +845,15 @@ fn a_question_that_nobody_could_check() {
         Wanted::write("x", &[]),
         Wanted::write("x", &[&desk.path("gone")]),
         Wanted::network("x", &[]),
-        Wanted::network("x", &["*"]),
-        Wanted::network("x", &["good.example", "https://bad.example"]),
+        Wanted::network("x", &[("*", 443)]),
+        Wanted::network("x", &[("good.example", 443), ("https://bad.example", 443)]),
+        Wanted::network("x", &[("2130706433", 443)]),
         Wanted::device("x", &[]),
         Wanted::device("x", &["COM3\u{202E}4MOC"]),
-        Wanted::install("x", &[], &["y"]),
-        Wanted::install("x", &[bad_sha("latest")], &["y"]),
-        Wanted::install("x", &[bad_sha("0a0a")], &["y"]),
-        Wanted::install("x", &[bad_sha(&"0g".repeat(32))], &["y"]),
+        Wanted::install("x", &[], &[("y", 443)]),
+        Wanted::install("x", &[bad_sha("latest")], &[("y", 443)]),
+        Wanted::install("x", &[bad_sha("0a0a")], &[("y", 443)]),
+        Wanted::install("x", &[bad_sha(&"0g".repeat(32))], &[("y", 443)]),
     ];
     #[cfg(unix)]
     {
@@ -642,9 +873,80 @@ fn a_question_that_nobody_could_check() {
     assert_eq!(desk.closed(), vec![(ApprovalOutcome::Refused, None); count]);
 }
 
+/// A key in a command has to be used, and must never be saved.
+#[test]
+fn a_key_reaches_the_history() {
+    let desk = Desk::new();
+    let context = in_run("arm", "run-1");
+    let with = |key: &str| {
+        let mut program = desk.program();
+        program.args.push(format!("--skip={key}").into());
+        program
+    };
+    let key = "sk-\"1\u{E9}";
+    let program = with(key);
+    let ask = |program: &openform_processes::Program, key: &str| {
+        Wanted::run(&format!("Check {key}"), program)
+            .because(&format!("It needs {key}"))
+            .hiding(&[Secret::new(key.into())])
+    };
+    let mut permit = desk
+        .ask(&context, ask(&program, key), Decision::AllowForRun)
+        .unwrap();
+    permit.start(&desk.launcher(), &program).unwrap().wait();
+    assert!(desk.ran(), "the program did not get its real arguments");
+    // One that nobody could check says why, and that is saved too.
+    let mut gone = program.clone();
+    gone.path = desk.path(key).join("gone");
+    desk.gate.ask(&context, ask(&gone, key)).unwrap_err();
+
+    let events = desk.log.events.lock().unwrap();
+    let all: Vec<_> = events.iter().map(|(_, body)| body).collect();
+    let all = serde_json::to_string(&all).unwrap();
+    assert!(!all.contains("sk-"), "{all}");
+    assert!(all.contains("--skip=[hidden]"), "{all}");
+    drop(events);
+
+    // It looks the same with another key, but it is not.
+    let unused = desk
+        .when_asked(&context, ask(&program, key), |_| panic!("asked again"))
+        .unwrap();
+    assert!(!format!("{unused:?}").contains("sk-"));
+    let other = with("sk-2");
+    let refused = desk.ask(&context, ask(&other, "sk-2"), Decision::Refuse);
+    assert_eq!(refused.unwrap_err(), Refused::ByTheUser);
+}
+
+#[test]
+fn a_host_that_is_not_on_the_internet() {
+    let desk = Desk::new();
+    let hosts = [("localhost", 11434), ("192.168.1.9", 80), ("::1", 80)];
+    let wanted = Wanted::network("Look up", &hosts);
+    desk.ask(&Context::default(), wanted, Decision::Refuse)
+        .unwrap_err();
+    let details = desk.last_question().details;
+    let shown = ["localhost:11434", "192.168.1.9:80", "[::1]:80"];
+    assert_eq!(details.hosts.unwrap(), shown);
+    let access = details.extra_access.unwrap();
+    assert_eq!(
+        access,
+        [
+            "localhost is this computer",
+            "192.168.1.9 is in your own network",
+            "::1 is this computer"
+        ]
+    );
+}
+
 #[test]
 fn text_that_cannot_be_seen() {
     let desk = Desk::new();
+    let gone = desk.path("gone\u{202E}");
+    desk.gate
+        .ask(&Context::default(), Wanted::write("Save", &[&gone]))
+        .unwrap_err();
+    let why = desk.last_question().details.reason.unwrap();
+    assert!(why.contains(r"gone\u{202e}"), "{why}");
     let mut program = desk.program();
     program.args.push("safe\u{202E}\u{200B}\n--force".into());
     let wanted = Wanted::run("Check\u{202E}", &program).because("no\u{2066}thing\nmuch");

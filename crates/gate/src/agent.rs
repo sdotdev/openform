@@ -3,7 +3,7 @@
 use openform_contracts::event::Context;
 use openform_processes::{Launcher, Program, Running};
 
-use crate::gate::{Gate, NotAllowed, Refused};
+use crate::gate::{Gate, NotAllowed};
 use crate::wanted::Wanted;
 
 /// What keeps an agent's own commands in check on this computer.
@@ -50,8 +50,8 @@ impl Agent {
 
 impl Gate {
     /// Starts an agent that the user chose to connect. Where something is
-    /// missing it says so, and starts only after a yes.
-    #[allow(clippy::disallowed_methods)]
+    /// missing it says so, and starts only after a yes. Either way it is recorded
+    /// first.
     pub fn start_agent(
         &self,
         context: &Context,
@@ -59,13 +59,13 @@ impl Gate {
         agent: &Agent,
     ) -> Result<Running, NotAllowed> {
         let warnings = agent.warnings();
-        if warnings.is_empty() {
-            return Ok(launcher.start(&agent.program)?);
-        }
         let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program);
-        let mut permit = self
-            .ask(context, wanted.on_terms(warnings))
-            .map_err(|refused: Refused| NotAllowed::Refused(refused))?;
+        let permit = if warnings.is_empty() {
+            self.by_hand(context, wanted.because("You chose to connect it"))
+        } else {
+            self.ask(context, wanted.on_terms(warnings))
+        };
+        let mut permit = permit.map_err(NotAllowed::Refused)?;
         permit.start(launcher, &agent.program)
     }
 }

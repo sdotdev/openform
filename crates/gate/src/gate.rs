@@ -1,7 +1,8 @@
 //! The gate itself: questions, answers, and what a yes lets openform do.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::fmt;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 use openform_contracts::event::Context;
 use openform_contracts::id::{ApprovalId, ProjectId, RunId};
@@ -13,7 +14,7 @@ use openform_contracts::stream::EVENT_LIMIT_BYTES;
 use openform_processes::{Launcher, Program, Running, StartError};
 
 use crate::folder::Folder;
-use crate::wanted::{Behind, Wanted, What, exact, host};
+use crate::wanted::{Behind, Wanted, What, address, exact};
 
 /// Room for the rest of the event around a question.
 const AROUND: usize = 4 * 1024;
@@ -46,6 +47,8 @@ pub enum NotAllowed {
     /// openform tried to go further than the yes. That is a mistake in openform.
     #[error("the user's yes does not cover {0}")]
     NotCovered(String),
+    #[error("the yes for {0} is over, because the work it was for has ended")]
+    Over(String),
     #[error(transparent)]
     NotStarted(#[from] StartError),
 }
@@ -64,11 +67,62 @@ pub struct Gate {
     changed: Condvar,
 }
 
-#[derive(Default)]
+/// Whether a yes still counts. A new one does not.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Live(Arc<RwLock<bool>>);
+
+impl Live {
+    fn now() -> Self {
+        Self(Arc::new(RwLock::new(true)))
+    }
+
+    /// Acts only while the yes counts, and keeps it from ending meanwhile.
+    pub fn during<T>(&self, act: impl FnOnce() -> T) -> Option<T> {
+        let live = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        live.then(act)
+    }
+
+    /// Waits for what is being done right now. After that nothing more happens.
+    fn end(&self) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = false;
+    }
+}
+
 struct State {
     waiting: HashMap<ApprovalId, Waiting>,
-    allowed: HashMap<Run, Vec<Allowed>>,
+    /// Every run that asked for something, also after its end.
+    runs: HashMap<Run, OfRun>,
+    /// For what belongs to no run.
+    live: Live,
     closed: bool,
+}
+
+struct OfRun {
+    allowed: Vec<Allowed>,
+    live: Live,
+    ended: bool,
+}
+
+impl State {
+    fn of(&mut self, run: &Run) -> &mut OfRun {
+        self.runs.entry(run.clone()).or_insert_with(|| OfRun {
+            allowed: vec![],
+            live: Live::now(),
+            ended: false,
+        })
+    }
+
+    /// What a yes would live by now, unless the run or openform ended.
+    fn live(&mut self, run: Option<&Run>) -> Result<Live, Refused> {
+        let live = match run {
+            _ if self.closed => None,
+            None => Some(self.live.clone()),
+            Some(run) => Some(self.of(run))
+                .filter(|r| !r.ended)
+                .map(|r| r.live.clone()),
+        };
+        live.ok_or(Refused::Withdrawn)
+    }
 }
 
 /// Two projects can use the same run id, as after a copy.
@@ -94,7 +148,12 @@ impl Gate {
     pub fn new(history: Arc<dyn History>) -> Self {
         Self {
             history,
-            state: Mutex::default(),
+            state: Mutex::new(State {
+                waiting: HashMap::new(),
+                runs: HashMap::new(),
+                live: Live::now(),
+                closed: false,
+            }),
             changed: Condvar::new(),
         }
     }
@@ -112,29 +171,49 @@ impl Gate {
     /// Asks the user, unless an earlier yes covers it, and waits for as long as
     /// it takes. Call it from a thread that may wait.
     pub fn ask(&self, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        self.ask_unless(false, context, wanted)
+    }
+
+    /// For what the user just did by hand, such as connecting an agent. Nobody is
+    /// asked, but it is recorded, and nothing happens when that fails.
+    pub(crate) fn by_hand(&self, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        self.ask_unless(true, context, wanted)
+    }
+
+    fn ask_unless(
+        &self,
+        by_hand: bool,
+        context: &Context,
+        wanted: Wanted,
+    ) -> Result<Permit, Refused> {
         let run = context
             .run_id
             .clone()
             .map(|run| (context.project_id.clone(), run));
+        self.state().live(run.as_ref())?;
         let approval_id = ApprovalId::new();
+        let ready = wanted.ready();
         let mut request = ApprovalRequested {
             approval_id: approval_id.clone(),
             asked_by: ApprovalAsker::Openform,
             call: None,
-            title: wanted.title.clone(),
-            details: wanted.details(),
+            title: ready.title,
+            details: ready.details,
             choices: vec![Decision::AllowOnce],
             for_run: None,
         };
-        let what = match wanted.what {
-            Ok(what) => what,
-            Err(why) => return Err(self.refuse(context, request, why)),
+        let (what, allows) = match (ready.what, ready.allows) {
+            (Ok(what), Some(allows)) => (what, allows),
+            (what, _) => {
+                let why = what.err().unwrap_or_default();
+                return Err(self.refuse(context, request, why));
+            }
         };
         // Limits for a run cannot name the hosts of an install.
-        if run.is_some() && what.hosts.is_empty() {
+        if run.is_some() && what.hosts.is_empty() && !by_hand {
             request.choices.push(Decision::AllowForRun);
             request.for_run = Some(RunLimits {
-                allows: what.action.clone(),
+                allows,
                 times: None,
             });
         }
@@ -155,13 +234,12 @@ impl Gate {
         };
         let covered = {
             let mut state = self.state();
-            if state.closed {
-                return Err(Refused::Withdrawn);
-            }
-            let covered = run
-                .as_ref()
-                .and_then(|run| state.allowed.get(run))
-                .is_some_and(|all| all.iter().any(|yes| yes.covers(&what)));
+            state.live(run.as_ref())?;
+            let covered = by_hand
+                || run.as_ref().is_some_and(|run| {
+                    let all = &state.of(run).allowed;
+                    all.iter().any(|yes| yes.covers(&what))
+                });
             if !covered {
                 // Before the question is saved, because the answer can be quick.
                 state.waiting.insert(
@@ -178,15 +256,17 @@ impl Gate {
         };
         if covered {
             // The history still shows every use of an earlier yes.
+            let decision = (!by_hand).then_some(Decision::AllowForRun);
             let events = vec![
                 Body::ApprovalRequested(request),
-                closed(ApprovalOutcome::Allowed, Some(Decision::AllowForRun)),
+                closed(ApprovalOutcome::Allowed, decision),
             ];
             self.save(context, events)?;
-            return Ok(Permit { what });
+            // The run may have ended meanwhile.
+            let live = self.state().live(run.as_ref())?;
+            return Ok(Permit::new(what, live));
         }
 
-        let limits = request.for_run.clone();
         if let Err(refused) = self.save(context, vec![Body::ApprovalRequested(request)]) {
             self.state().waiting.remove(&approval_id);
             return Err(refused);
@@ -212,14 +292,19 @@ impl Gate {
             _ if gone => return Err(Refused::Withdrawn),
             _ => {}
         }
-        if let (Some(Decision::AllowForRun), Some(run), Some(limits)) = (decision, run, limits) {
-            state.allowed.entry(run).or_default().push(Allowed {
-                limits,
+        let live = state.live(run.as_ref())?;
+        if let (Some(Decision::AllowForRun), Some(run)) = (decision, run) {
+            state.of(&run).allowed.push(Allowed {
+                // The question went without the secrets in it. This is the whole.
+                limits: RunLimits {
+                    allows: what.action.clone(),
+                    times: None,
+                },
                 terms: what.terms.clone(),
                 behind: what.behind.clone(),
             });
         }
-        Ok(Permit { what })
+        Ok(Permit::new(what, live))
     }
 
     /// Records what was refused without a question.
@@ -281,27 +366,37 @@ impl Gate {
         Ok(())
     }
 
-    /// Forgets every yes for this run, and withdraws its open questions.
+    /// Ends every yes for this run, also one that is being used, and withdraws its
+    /// open questions. Nothing more is allowed in it: work that goes on later is a
+    /// new run. It waits for a start or a write that is happening right now.
     pub fn end_run(&self, project: Option<&ProjectId>, run: &RunId) {
         let run = (project.cloned(), run.clone());
         let mut state = self.state();
-        state.allowed.remove(&run);
+        let of = state.of(&run);
+        of.allowed.clear();
+        of.ended = true;
+        let live = of.live.clone();
         for waiting in state.waiting.values_mut() {
             waiting.withdrawn |= waiting.run.as_ref() == Some(&run);
         }
         self.changed.notify_all();
+        drop(state);
+        live.end();
     }
 
-    /// Withdraws every open question, and refuses new ones. For when openform
-    /// closes.
+    /// Ends every yes, withdraws every open question, and refuses new ones. For when
+    /// openform closes.
     pub fn close(&self) {
         let mut state = self.state();
         state.closed = true;
-        state.allowed.clear();
+        let mut live: Vec<_> = state.runs.drain().map(|(_, of)| of.live).collect();
+        live.push(state.live.clone());
         for waiting in state.waiting.values_mut() {
             waiting.withdrawn = true;
         }
         self.changed.notify_all();
+        drop(state);
+        live.iter().for_each(Live::end);
     }
 }
 
@@ -315,14 +410,33 @@ impl Allowed {
     }
 }
 
-/// A yes from the user. It does what was asked, and nothing more.
-#[derive(Debug)]
+/// A yes from the user. It does what was asked, and nothing more, and ends with the
+/// run at the latest.
+///
+/// Each command starts once. Folders, hosts and devices can be used until the
+/// permit is dropped, because one piece of work needs many writes and connections.
+/// So ask for one piece of work at a time, and drop it afterwards.
 #[must_use = "nothing has happened yet"]
 pub struct Permit {
     what: What,
+    live: Live,
+}
+
+/// Without what was asked, because that can hold a key.
+impl fmt::Debug for Permit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Permit")
+    }
 }
 
 impl Permit {
+    fn new(mut what: What, live: Live) -> Self {
+        for folder in &mut what.folders {
+            folder.live = live.clone();
+        }
+        Self { what, live }
+    }
+
     /// Starts a program, once for each time it was asked for.
     #[allow(clippy::disallowed_methods)]
     pub fn start(&mut self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
@@ -337,39 +451,49 @@ impl Permit {
             .zip(&self.what.behind)
             .position(|asked| asked == (&command, &behind))
             .ok_or_else(not_covered)?;
-        commands.remove(at);
-        self.what.behind.remove(at);
-        Ok(launcher.start(program)?)
+        let start = || {
+            commands.remove(at);
+            self.what.behind.remove(at);
+            launcher.start(program)
+        };
+        let over = || NotAllowed::Over(program.path.display().to_string());
+        Ok(self.live.during(start).ok_or_else(over)??)
     }
 
-    /// The folders that may be written in, in the order they were asked for.
-    pub fn folders(&self) -> &[Arc<Folder>] {
+    /// The folders that may be written in, in the order they were asked for. They go
+    /// with the permit.
+    pub fn folders(&self) -> &[Folder] {
         &self.what.folders
     }
 
     /// Call it before each connection, and again for each host that an answer
-    /// points to.
-    pub fn host(&self, name: &str) -> Result<(), NotAllowed> {
+    /// points to. When a name leads to an address in the user's own network and the
+    /// question did not say so, do not connect.
+    pub fn host(&self, name: &str, port: u16) -> Result<(), NotAllowed> {
         let hosts = match &self.what.action {
             Action::UseNetwork { hosts } => hosts,
             _ => &self.what.hosts,
         };
-        covered(host(name).is_ok_and(|name| hosts.contains(&name)), name)
+        let yes = address(name, port).is_ok_and(|address| hosts.contains(&address));
+        self.covered(yes, name)
     }
 
     pub fn device(&self, name: &str) -> Result<(), NotAllowed> {
         let yes = matches!(&self.what.action, Action::UseDevice { devices } if devices.iter().any(|d| d == name));
-        covered(yes, name)
+        self.covered(yes, name)
     }
 
     pub fn program(&self, program: &ExactProgram) -> Result<(), NotAllowed> {
         let yes =
             matches!(&self.what.action, Action::Install { programs } if programs.contains(program));
-        covered(yes, &program.name)
+        self.covered(yes, &program.name)
     }
-}
 
-fn covered(yes: bool, name: &str) -> Result<(), NotAllowed> {
-    yes.then_some(())
-        .ok_or_else(|| NotAllowed::NotCovered(name.to_owned()))
+    fn covered(&self, yes: bool, name: &str) -> Result<(), NotAllowed> {
+        if !yes {
+            return Err(NotAllowed::NotCovered(name.to_owned()));
+        }
+        let over = || NotAllowed::Over(name.to_owned());
+        self.live.during(|| ()).ok_or_else(over)
+    }
 }

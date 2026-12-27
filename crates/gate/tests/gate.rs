@@ -56,19 +56,21 @@ fn a_yes_does_what_was_asked_and_a_no_does_nothing() {
 fn a_yes_for_the_run_lasts_for_the_run() {
     let desk = Desk::new();
     let context = in_run("arm", "run-1");
-    let wanted = || Wanted::network("Look up a part", &["parts.example"]);
+    let wanted = || Wanted::network("Look up a part", &[("parts.example", 443)]);
     let _ = desk.ask(&context, wanted(), Decision::AllowForRun).unwrap();
     // Nobody is asked now. The history shows it all the same.
     let permit = desk
         .when_asked(&context, wanted(), |_| panic!("asked again"))
         .unwrap();
-    permit.host("Parts.Example").unwrap();
+    permit.host("Parts.Example", 443).unwrap();
     let yes = (ApprovalOutcome::Allowed, Some(Decision::AllowForRun));
     assert_eq!(desk.closed(), [yes, yes]);
 
     let run = context.run_id.as_ref().unwrap();
     desk.gate.end_run(context.project_id.as_ref(), run);
-    let refused = desk.ask(&context, wanted(), Decision::Refuse).unwrap_err();
+    permit.host("parts.example", 443).unwrap_err();
+    let next = in_run("arm", "run-2");
+    let refused = desk.ask(&next, wanted(), Decision::Refuse).unwrap_err();
     assert_eq!(refused, Refused::ByTheUser);
 }
 
@@ -104,21 +106,25 @@ fn an_install_names_every_program_and_host() {
         version: "1.2".into(),
         sha256: "0a".repeat(32),
     };
-    let wanted = Wanted::install("Fetch", std::slice::from_ref(&engine), &["cdn.example"]);
+    let wanted = Wanted::install(
+        "Fetch",
+        std::slice::from_ref(&engine),
+        &[("cdn.example", 443)],
+    );
     let permit = desk
         .ask(&in_run("arm", "run-1"), wanted, Decision::AllowOnce)
         .unwrap();
     permit.program(&engine).unwrap();
-    permit.host("cdn.example").unwrap();
+    permit.host("cdn.example", 443).unwrap();
     let other = ExactProgram {
         sha256: "0b".repeat(32),
         ..engine
     };
     assert!(permit.program(&other).is_err());
-    assert!(permit.host("mirror.example").is_err());
+    assert!(permit.host("mirror.example", 443).is_err());
 
     let asked = desk.last_question();
-    assert_eq!(asked.details.hosts.unwrap(), ["cdn.example"]);
+    assert_eq!(asked.details.hosts.unwrap(), ["cdn.example:443"]);
     let access = asked.details.extra_access.unwrap().join("\n");
     assert!(access.contains(&"0a".repeat(32)), "{access}");
     // Limits for a run could not hold the host.
@@ -138,12 +144,12 @@ fn a_question_nobody_answers_is_withdrawn() {
         .unwrap_err();
     assert_eq!(refused, Refused::Withdrawn);
     let refused = desk
-        .when_asked(&context, wanted(), |_| desk.gate.close())
+        .when_asked(&in_run("arm", "run-2"), wanted(), |_| desk.gate.close())
         .unwrap_err();
     assert_eq!(refused, Refused::Withdrawn);
     assert_eq!(desk.closed(), [(ApprovalOutcome::Withdrawn, None); 2]);
     assert_eq!(
-        desk.gate.ask(&context, wanted()).unwrap_err(),
+        desk.gate.ask(&Context::default(), wanted()).unwrap_err(),
         Refused::Withdrawn
     );
 }
@@ -154,7 +160,7 @@ fn only_the_first_real_answer_counts() {
     let refused = desk
         .when_asked(
             &Context::default(),
-            Wanted::network("Look up a part", &["parts.example"]),
+            Wanted::network("Look up a part", &[("parts.example", 443)]),
             |question| {
                 let answer = |decision| desk.gate.answer(&question.approval_id, decision);
                 assert_eq!(
@@ -178,7 +184,7 @@ fn what_cannot_be_recorded_does_not_happen() {
         desk.log.works.store(works, Ordering::SeqCst);
         let mut was_asked = false;
         let context = in_run("arm", "run-1");
-        let wanted = || Wanted::network("Look up a part", &["parts.example"]);
+        let wanted = || Wanted::network("Look up a part", &[("parts.example", 443)]);
         let refused = desk
             .when_asked(&context, wanted(), |question| {
                 was_asked = true;
@@ -198,7 +204,7 @@ fn what_cannot_be_recorded_does_not_happen() {
     // A yes that is remembered, and a use of it that cannot be recorded.
     let desk = Desk::new();
     let context = in_run("arm", "run-1");
-    let wanted = || Wanted::network("Look up a part", &["parts.example"]);
+    let wanted = || Wanted::network("Look up a part", &[("parts.example", 443)]);
     let _ = desk.ask(&context, wanted(), Decision::AllowForRun).unwrap();
     desk.log.works.store(0, Ordering::SeqCst);
     let refused = desk.gate.ask(&context, wanted()).unwrap_err();
@@ -218,7 +224,9 @@ fn an_agent_without_a_sandbox_starts_only_after_a_warning() {
     let start = |agent: &Agent| desk.gate.start_agent(&context, &desk.launcher(), agent);
     start(&agent).unwrap().wait();
     assert!(desk.ran());
-    assert!(desk.closed().is_empty(), "there was nothing to warn about");
+    // Nobody was asked, because the user had just connected it.
+    assert_eq!(desk.closed(), [(ApprovalOutcome::Allowed, None)]);
+    assert!(desk.last_question().title.contains("Example"));
 
     for (sandbox, asks_first, says) in [
         (Sandbox::None, true, "has no sandbox"),
@@ -319,8 +327,9 @@ fn many_can_ask_at_once() {
                 let gate = desk.gate.clone();
                 scope.spawn(move || {
                     let name = format!("h{n}.example");
-                    let permit = gate.ask(&Context::default(), Wanted::network("x", &[&name]));
-                    (n, permit.is_ok_and(|p| p.host(&name).is_ok()))
+                    let permit =
+                        gate.ask(&Context::default(), Wanted::network("x", &[(&name, 443)]));
+                    (n, permit.is_ok_and(|p| p.host(&name, 443).is_ok()))
                 })
             })
             .collect();

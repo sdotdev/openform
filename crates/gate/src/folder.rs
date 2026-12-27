@@ -1,13 +1,15 @@
 //! One folder, and no way out of it.
 
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use cap_fs_ext::DirExt as _;
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use openform_contracts::obeyed;
 use openform_contracts::path::{ProjectPath, is_openforms};
+
+use crate::gate::Live;
 
 /// A folder that is held open, so that nobody can put a link in its place.
 ///
@@ -18,6 +20,8 @@ use openform_contracts::path::{ProjectPath, is_openforms};
 pub struct Folder {
     dir: Dir,
     path: PathBuf,
+    /// Over until a yes sets it.
+    pub(crate) live: Live,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -27,6 +31,11 @@ pub enum FolderError {
     /// Git or an agent program would obey what is written there.
     #[error("nobody may write in {0}. {1}")]
     Obeyed(PathBuf, &'static str),
+    /// It would only be opened by asking the other computer, before anyone said yes.
+    #[error("{0} is on another computer. Choose a folder on this one")]
+    Elsewhere(PathBuf),
+    #[error("the yes to write in {0} is over, because the work it was for has ended")]
+    Over(PathBuf),
     #[error("{path} in {folder} could not be {what}: {why}")]
     Failed {
         folder: PathBuf,
@@ -43,8 +52,17 @@ impl Folder {
         if !path.is_absolute() {
             return Err(failed(io::ErrorKind::InvalidInput.into()));
         }
-        // The user is shown where it really is, not a link or a short name.
-        let path = std::fs::canonicalize(path).map_err(failed)?;
+        if elsewhere(path) {
+            return Err(FolderError::Elsewhere(path.into()));
+        }
+        // The user is shown where it really is, not a link or a short name. The open
+        // folder says so itself, because its name can lead elsewhere a moment later.
+        let dir = Dir::open_ambient_dir(path, ambient_authority()).map_err(failed)?;
+        let open = dir.try_clone().map_err(failed)?.into_std_file();
+        let path = place(&open).map_err(failed)?;
+        if elsewhere(&path) {
+            return Err(FolderError::Elsewhere(path));
+        }
         if let Some(why) = obeyed::why(&path.to_string_lossy()) {
             return Err(FolderError::Obeyed(path, why));
         }
@@ -55,8 +73,15 @@ impl Folder {
                 "Openform keeps its own files there.",
             ));
         }
-        let dir = Dir::open_ambient_dir(&path, ambient_authority()).map_err(failed)?;
-        Ok(Self { dir, path })
+        let repository = path.ancestors().any(|above| {
+            let mut all = obeyed::REPOSITORY.iter();
+            all.all(|name| std::fs::symlink_metadata(above.join(name)).is_ok())
+        });
+        if repository {
+            return Err(FolderError::Obeyed(path, obeyed::GIT));
+        }
+        let live = Live::default();
+        Ok(Self { dir, path, live })
     }
 
     /// Where it really is.
@@ -86,13 +111,13 @@ impl Folder {
             }
             Ok(bytes)
         };
-        read().map_err(self.failed(path, "read"))
+        self.during(read)?.map_err(self.failed(path, "read"))
     }
 
     /// Writes a whole file, and the folders it needs, or changes nothing.
     ///
     /// The file is new each time. Writing into an old one would also change a
-    /// file outside that is hard-linked to it.
+    /// file outside that is hard-linked to it. Who may use it stays the same.
     pub fn write(&self, path: &ProjectPath, bytes: &[u8]) -> Result<(), FolderError> {
         let write = || {
             let (dir, name) = self.beside(path, true)?;
@@ -100,7 +125,14 @@ impl Folder {
             let saved = (|| {
                 let mut options = OpenOptions::new();
                 options.write(true).create_new(true);
+                #[cfg(unix)]
+                let rights = rights(&dir, name, &mut options);
                 let mut file = dir.open_with(&new, &options)?;
+                #[cfg(unix)]
+                if let Some(rights) = rights {
+                    // The system may have taken some away when it made the file.
+                    file.set_permissions(rights)?;
+                }
                 file.write_all(bytes)?;
                 file.sync_all()?;
                 drop(file);
@@ -112,13 +144,21 @@ impl Folder {
             }
             saved
         };
-        write().map_err(self.failed(path, "written"))
+        self.during(write)?.map_err(self.failed(path, "written"))
     }
 
     pub fn remove(&self, path: &ProjectPath) -> Result<(), FolderError> {
-        self.beside(path, false)
-            .and_then(|(dir, name)| dir.remove_file(name))
-            .map_err(self.failed(path, "removed"))
+        let remove = || {
+            let (dir, name) = self.beside(path, false)?;
+            dir.remove_file(name)
+        };
+        self.during(remove)?.map_err(self.failed(path, "removed"))
+    }
+
+    fn during<T>(&self, act: impl FnOnce() -> T) -> Result<T, FolderError> {
+        self.live
+            .during(act)
+            .ok_or_else(|| FolderError::Over(self.path.clone()))
     }
 
     /// The folder that this file is in, and the file's own name there.
@@ -158,6 +198,12 @@ impl Folder {
         if let Some(why) = obeyed::why(&whole.to_string_lossy()) {
             return refused(why);
         }
+        let parts = real.iter().map(|part| part.to_string_lossy());
+        let inside: Vec<_> = parts.chain([name.into()]).collect();
+        let there = |path: &str| self.dir.symlink_metadata(path).is_ok();
+        if obeyed::in_a_repository(&inside.join("/"), there) {
+            return refused(obeyed::GIT);
+        }
         let mut dir = self.dir.try_clone()?;
         for part in &real {
             let safe = part
@@ -190,4 +236,56 @@ impl Folder {
             why,
         }
     }
+}
+
+/// Where an open folder is, as the system itself says.
+fn place(open: &std::fs::File) -> io::Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd as _;
+        std::fs::read_link(format!("/proc/self/fd/{}", open.as_raw_fd()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStringExt as _;
+        let path = rustix::fs::getpath(open)?;
+        Ok(std::ffi::OsString::from_vec(path.into_bytes()).into())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::{ffi::OsStringExt as _, io::AsRawHandle as _};
+        use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+        // No path is longer than this.
+        let mut path = vec![0u16; 32 * 1024];
+        // SAFETY: the handle is open for as long as `open` lives, and the system
+        // writes no more than the length it is given.
+        #[allow(unsafe_code)]
+        let length = unsafe {
+            let handle = open.as_raw_handle();
+            GetFinalPathNameByHandleW(handle, path.as_mut_ptr(), path.len() as u32, 0)
+        } as usize;
+        if length == 0 || length >= path.len() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(std::ffi::OsString::from_wide(&path[..length]).into())
+    }
+}
+
+/// Whether a path names a shared folder on another computer. Windows calls that
+/// computer, and may sign in there, as soon as anyone looks at such a path.
+pub(crate) fn elsewhere(path: &Path) -> bool {
+    matches!(path.components().next(), Some(Component::Prefix(prefix))
+        if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
+/// What the file that is there now allows, for the one that takes its place. The new
+/// one never allows more, not even before the rest is set.
+#[cfg(unix)]
+fn rights(dir: &Dir, name: &str, options: &mut OpenOptions) -> Option<cap_std::fs::Permissions> {
+    use cap_std::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    let old = dir.symlink_metadata(name).ok().filter(|m| m.is_file())?;
+    // Without the bits that let a program act as someone else.
+    let mode = old.permissions().mode() & 0o777;
+    options.mode(mode);
+    Some(cap_std::fs::Permissions::from_mode(mode))
 }

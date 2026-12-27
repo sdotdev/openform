@@ -1,24 +1,25 @@
 //! One thing that openform wants to do, and how the user is shown it.
 
 use std::fmt::Write as _;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use openform_contracts::kinds::{Action, ApprovalDetails, ExactCommand, ExactProgram};
 use openform_processes::{Environment, Program};
+use serde_json::Value;
 
-use crate::folder::Folder;
+use crate::folder::{Folder, elsewhere};
+use crate::secret::{Secret, hide};
 
 /// Something that needs the user's yes. What cannot be shown whole cannot be
 /// judged, so the gate refuses it without asking.
-#[derive(Debug)]
 pub struct Wanted {
-    pub(crate) title: String,
-    pub(crate) reason: Option<String>,
+    title: String,
+    reason: Option<String>,
+    secrets: Vec<Secret>,
     pub(crate) what: Result<What, String>,
 }
 
-#[derive(Debug, Clone)]
 pub(crate) struct What {
     pub action: Action,
     /// What the action does not say by itself, such as a missing sandbox.
@@ -27,7 +28,7 @@ pub(crate) struct What {
     pub hosts: Vec<String>,
     /// For each command, what the action does not say of it.
     pub behind: Vec<Behind>,
-    pub folders: Vec<Arc<Folder>>,
+    pub folders: Vec<Folder>,
 }
 
 /// What a command really runs. It may hold a key, so it is only compared, and its
@@ -56,6 +57,7 @@ impl Wanted {
         Self {
             title: plain(title),
             reason: None,
+            secrets: vec![],
             what,
         }
     }
@@ -64,6 +66,14 @@ impl Wanted {
     #[must_use]
     pub fn because(mut self, reason: &str) -> Self {
         self.reason = Some(plain(reason));
+        self
+    }
+
+    /// Keys and passwords that are in the command, or anywhere else in this. They
+    /// are shown and recorded as "[hidden]", and still used and compared as they are.
+    #[must_use]
+    pub fn hiding(mut self, secrets: &[Secret]) -> Self {
+        self.secrets.extend_from_slice(secrets);
         self
     }
 
@@ -108,7 +118,7 @@ impl Wanted {
             for folder in some(folders, "folder")? {
                 let folder = Folder::open(folder).map_err(|e| e.to_string())?;
                 names.push(text(folder.path())?);
-                opened.push(Arc::new(folder));
+                opened.push(folder);
             }
             let mut what = What::only(Action::WriteFiles { folders: names });
             what.folders = opened;
@@ -117,8 +127,13 @@ impl Wanted {
         Self::new(title, open())
     }
 
-    pub fn network(title: &str, hosts: &[&str]) -> Self {
-        let what = checked_hosts(hosts).map(|hosts| What::only(Action::UseNetwork { hosts }));
+    /// Each host with its port. They are shown and compared as `example.com:443`.
+    pub fn network(title: &str, hosts: &[(&str, u16)]) -> Self {
+        let what = checked_hosts(hosts).map(|(hosts, terms)| {
+            let mut what = What::only(Action::UseNetwork { hosts });
+            what.terms = terms;
+            what
+        });
         Self::new(title, what)
     }
 
@@ -135,7 +150,7 @@ impl Wanted {
     }
 
     /// To fetch these programs from these hosts, and to run them later.
-    pub fn install(title: &str, programs: &[ExactProgram], hosts: &[&str]) -> Self {
+    pub fn install(title: &str, programs: &[ExactProgram], hosts: &[(&str, u16)]) -> Self {
         let what = || {
             for program in some(programs, "program")? {
                 visible(&program.name)?;
@@ -148,24 +163,41 @@ impl Wanted {
             let mut what = What::only(Action::Install {
                 programs: programs.to_vec(),
             });
-            what.hosts = checked_hosts(hosts)?;
+            (what.hosts, what.terms) = checked_hosts(hosts)?;
             Ok(what)
         };
         Self::new(title, what())
     }
 
-    pub(crate) fn details(&self) -> ApprovalDetails {
-        let mut details = ApprovalDetails {
-            reason: self.reason.clone(),
-            ..Default::default()
+    /// What the user is shown and the history keeps, and what is really wanted.
+    pub(crate) fn ready(self) -> Ready {
+        let hidden = |text: &str| hide(text, &self.secrets);
+        let mut ready = Ready {
+            title: hidden(&self.title),
+            details: ApprovalDetails {
+                reason: self.reason.as_deref().map(hidden),
+                ..Default::default()
+            },
+            allows: None,
+            what: Err(String::new()),
         };
-        let Ok(what) = &self.what else {
-            return details;
+        let shown = self.what.and_then(|what| {
+            let shown = without(&what.action, &self.secrets)
+                .ok_or("a secret in it is a part of every such question")?;
+            Ok((what, shown))
+        });
+        let (what, action) = match shown {
+            Ok(both) => both,
+            Err(why) => {
+                ready.what = Err(hidden(&plain(&why)));
+                return ready;
+            }
         };
-        let mut access = what.terms.clone();
-        match &what.action {
+        let details = &mut ready.details;
+        let mut access: Vec<_> = what.terms.iter().map(|t| hidden(t)).collect();
+        match &action {
             Action::RunCommand { commands } => {
-                let lines: Vec<_> = commands.iter().map(shown).collect();
+                let lines: Vec<_> = commands.iter().map(shown_command).collect();
                 details.command = Some(lines.join("\n"));
                 details.folder = commands.first().map(|c| c.folder.clone());
             }
@@ -187,8 +219,34 @@ impl Wanted {
             }
         }
         details.extra_access = (!access.is_empty()).then_some(access);
-        details
+        ready.allows = Some(action);
+        ready.what = Ok(what);
+        ready
     }
+}
+
+/// A question that can be shown.
+pub(crate) struct Ready {
+    pub title: String,
+    pub details: ApprovalDetails,
+    /// The action without its secrets. Absent when nobody will be asked.
+    pub allows: Option<Action>,
+    pub what: Result<What, String>,
+}
+
+/// The action with every secret taken out. Fails when that breaks its form.
+fn without(action: &Action, secrets: &[Secret]) -> Option<Action> {
+    fn clean(value: &mut Value, secrets: &[Secret]) {
+        match value {
+            Value::String(text) => *text = hide(text, secrets),
+            Value::Array(all) => all.iter_mut().for_each(|v| clean(v, secrets)),
+            Value::Object(all) => all.values_mut().for_each(|v| clean(v, secrets)),
+            _ => {}
+        }
+    }
+    let mut value = serde_json::to_value(action).ok()?;
+    clean(&mut value, secrets);
+    serde_json::from_value(value).ok()
 }
 
 /// The command as it will be, and what is behind it.
@@ -196,6 +254,9 @@ pub(crate) fn exact(program: &Program) -> Result<(ExactCommand, Behind), String>
     let name = program.path.display();
     if !program.path.is_absolute() {
         return Err(format!("{name} is not a full path"));
+    }
+    if elsewhere(&program.path) || elsewhere(&program.folder) {
+        return Err(format!("{name} or its folder is on another computer"));
     }
     let real = std::fs::canonicalize(&program.path).map_err(|e| format!("{name}: {e}"))?;
     let folder = std::fs::canonicalize(&program.folder)
@@ -238,8 +299,8 @@ fn some<'a, T>(all: &'a [T], what: &str) -> Result<&'a [T], String> {
     Ok(all)
 }
 
-/// A name or an address, without a port, a user or anything else around it.
-pub(crate) fn host(name: &str) -> Result<String, String> {
+/// A name or an address, without a user or anything else around it.
+fn host(name: &str) -> Result<String, String> {
     let lower = name.to_ascii_lowercase();
     let part = |p: &str| {
         !p.is_empty()
@@ -249,14 +310,69 @@ pub(crate) fn host(name: &str) -> Result<String, String> {
             && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     };
     let is_name = lower.len() <= 253 && lower.split('.').all(part);
-    if is_name || lower.parse::<std::net::Ipv6Addr>().is_ok() {
+    // "2130706433", "0x7f.1" and "127.1" are all addresses of this computer to most
+    // programs. An address is four plain numbers here.
+    let last = lower.rsplit('.').next().unwrap_or_default();
+    let is_number = last.bytes().all(|b| b.is_ascii_digit())
+        || last
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    if (is_name && !is_number) || lower.parse::<IpAddr>().is_ok() {
         return Ok(lower);
     }
     Err(format!("{:?} is not the name of a host", plain(name)))
 }
 
-fn checked_hosts(hosts: &[&str]) -> Result<Vec<String>, String> {
-    some(hosts, "host")?.iter().map(|h| host(h)).collect()
+/// How a host and a port are shown and compared.
+pub(crate) fn address(name: &str, port: u16) -> Result<String, String> {
+    let name = host(name)?;
+    Ok(match name.contains(':') {
+        true => format!("[{name}]:{port}"),
+        false => format!("{name}:{port}"),
+    })
+}
+
+/// The addresses, and what the user should know of them.
+fn checked_hosts(hosts: &[(&str, u16)]) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut terms = vec![];
+    let mut all = vec![];
+    for (name, port) in some(hosts, "host")? {
+        all.push(address(name, *port)?);
+        let name = host(name)?;
+        if let Some(place) = nearby(&name) {
+            terms.push(format!("{name} is {place}"));
+        }
+    }
+    Ok((all, terms))
+}
+
+/// What a host is when it is not on the internet. A name can still lead to any
+/// address, so whoever connects looks at that too.
+fn nearby(host: &str) -> Option<&'static str> {
+    const THIS: Option<&str> = Some("this computer");
+    const NEAR: Option<&str> = Some("in your own network");
+    let v4 = |ip: Ipv4Addr| match ip.octets() {
+        [0 | 127, ..] => THIS,
+        // 100.64 to 100.127 is what some providers and private networks use.
+        [100, 64..=127, ..] => NEAR,
+        _ if ip.is_private() || ip.is_link_local() || ip.is_broadcast() || ip.is_multicast() => {
+            NEAR
+        }
+        _ => None,
+    };
+    match host.parse() {
+        Ok(IpAddr::V4(ip)) => v4(ip),
+        Ok(IpAddr::V6(ip)) if ip.is_loopback() || ip.is_unspecified() => THIS,
+        Ok(IpAddr::V6(ip)) => match ip.to_ipv4() {
+            Some(ip) => v4(ip),
+            None if ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_multicast() => NEAR,
+            None => None,
+        },
+        Err(_) if host == "localhost" || host.ends_with(".localhost") => THIS,
+        // A name without a dot is only known in the network one is in.
+        Err(_) if !host.contains('.') || host.ends_with(".local") => NEAR,
+        Err(_) => None,
+    }
 }
 
 /// Letters that a reader cannot see, or that turn the text around them.
@@ -292,7 +408,7 @@ fn plain(text: &str) -> String {
 }
 
 /// The command on one line. Two different commands never look the same.
-fn shown(command: &ExactCommand) -> String {
+fn shown_command(command: &ExactCommand) -> String {
     let one = |text: &String| {
         let bare = |c: char| c.is_ascii_alphanumeric() || "_-./:=@%+,\\~".contains(c);
         if !text.is_empty() && text.chars().all(bare) {
@@ -314,7 +430,7 @@ mod tests {
     use super::*;
 
     fn command(arguments: &[&str]) -> String {
-        shown(&ExactCommand {
+        shown_command(&ExactCommand {
             program: "/bin/x".into(),
             arguments: arguments.iter().map(|a| (*a).into()).collect(),
             folder: "/".into(),
@@ -356,6 +472,8 @@ mod tests {
             "127.0.0.1",
             "::1",
             "xn--bcher-kva.example",
+            "3com.example",
+            "a.0xy",
         ] {
             assert_eq!(host(good), Ok(good.to_ascii_lowercase()));
         }
@@ -367,6 +485,12 @@ mod tests {
             "https://example.com",
             "example.com/x",
             "*.example.com",
+            "2130706433",
+            "0x7f.1",
+            "0x7f000001",
+            "127.1",
+            "0177.0.0.1",
+            "1.2.3.4.5",
             "ex\u{E4}mple.com",
             "example.com.",
             "a..b",
@@ -375,5 +499,32 @@ mod tests {
         ] {
             assert!(host(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn the_user_is_told_what_is_not_on_the_internet() {
+        for (host, place) in [
+            ("localhost", "this computer"),
+            ("api.localhost", "this computer"),
+            ("127.8.0.1", "this computer"),
+            ("0.0.0.0", "this computer"),
+            ("::1", "this computer"),
+            ("::", "this computer"),
+            ("::ffff:127.0.0.1", "this computer"),
+            ("10.0.0.1", "in your own network"),
+            ("192.168.1.1", "in your own network"),
+            ("169.254.169.254", "in your own network"),
+            ("100.100.0.1", "in your own network"),
+            ("fd00::1", "in your own network"),
+            ("fe80::1", "in your own network"),
+            ("printer", "in your own network"),
+            ("printer.local", "in your own network"),
+        ] {
+            assert_eq!(nearby(host), Some(place), "{host}");
+        }
+        for host in ["example.com", "8.8.8.8", "100.1.1.1", "2606:4700::1111"] {
+            assert_eq!(nearby(host), None, "{host}");
+        }
+        assert_eq!(address("::1", 80).unwrap(), "[::1]:80");
     }
 }

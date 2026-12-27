@@ -7,37 +7,75 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-/// Each place, with what makes it dangerous. A folder stands for all that is in it.
-const OBEYED: [(&str, &str); 13] = [
-    (".git", "Git reads its settings and hooks there."),
-    (".claude", "Claude Code reads its settings and hooks there."),
-    (
-        ".mcp.json",
-        "Claude Code starts the programs that are named there.",
-    ),
-    (".codex", "Codex reads its settings there."),
-    (
-        ".opencode",
-        "OpenCode reads its settings and plugins there.",
-    ),
-    ("opencode.json", "OpenCode reads its settings there."),
-    ("opencode.jsonc", "OpenCode reads its settings there."),
-    (".grok", "Grok reads its settings and hooks there."),
-    (
-        ".cursor",
-        "Cursor reads its hooks there, and which programs to start.",
-    ),
-    (".envrc", "direnv runs it when a terminal opens the folder."),
-    (
-        ".vscode/tasks.json",
-        "VS Code can run the commands in it when it opens the folder.",
-    ),
+/// Each place, with what makes it dangerous. A folder stands for all that is in it,
+/// and a star for the start of any name.
+///
+/// Files that projects need are left out, though they can run code too:
+/// `package.json`, build files, and `AGENTS.md` and the like. Record 0010 says why.
+const OBEYED: [(&str, &str); 45] = [
+    // Git and what works with it.
+    (".git", GIT),
+    (".gitconfig", GIT),
+    (".gitmodules", GIT),
+    (".config/git", GIT),
     (".husky", "Husky keeps programs there that git runs."),
     (
-        ".github/workflows",
-        "GitHub runs what is there, with the project's own rights.",
+        ".pre-commit-config.yaml",
+        "It names programs that git runs before each commit.",
     ),
+    (".github/workflows", GITHUB),
+    (".github/actions", GITHUB),
+    // Agent programs.
+    (".claude", CLAUDE),
+    (".claude.json", CLAUDE),
+    (".mcp.json", CLAUDE),
+    (".codex", "Codex reads its settings and hooks there."),
+    (".opencode", OPENCODE),
+    ("opencode.json", OPENCODE),
+    ("opencode.jsonc", OPENCODE),
+    (".config/opencode", OPENCODE),
+    (".grok", "Grok reads its settings and hooks there."),
+    (".cursor", "Cursor reads its settings and hooks there."),
+    (".gemini", ANTIGRAVITY),
+    (".agents", ANTIGRAVITY),
+    (".agent", ANTIGRAVITY),
+    ("_agents", ANTIGRAVITY),
+    ("_agent", ANTIGRAVITY),
+    // Editors.
+    (".vscode", VS_CODE),
+    ("*.code-workspace", VS_CODE),
+    (".devcontainer", VS_CODE),
+    (".devcontainer.json", VS_CODE),
+    (".idea", "JetBrains editors read there what to run."),
+    (".zed", "Zed reads there what to run."),
+    // Package managers.
+    (".npmrc", PACKAGES),
+    (".yarnrc.yml", PACKAGES),
+    (".pnpmfile.cjs", PACKAGES),
+    (".cargo", "Cargo reads there which programs to build with."),
+    // Terminals.
+    (".envrc", "direnv runs it when a terminal opens the folder."),
+    (".ssh", "SSH keeps keys there, and who may sign in."),
+    (".bashrc", TERMINAL),
+    (".bash_profile", TERMINAL),
+    (".bash_login", TERMINAL),
+    (".profile", TERMINAL),
+    (".zshrc", TERMINAL),
+    (".zshenv", TERMINAL),
+    (".zprofile", TERMINAL),
+    (".zlogin", TERMINAL),
+    (".config/fish", TERMINAL),
+    (".config/powershell", TERMINAL),
 ];
+
+pub const GIT: &str = "Git reads its settings and hooks there.";
+const GITHUB: &str = "GitHub runs what is there, with the project's own rights.";
+const CLAUDE: &str = "Claude Code reads there what to run and what is allowed.";
+const OPENCODE: &str = "OpenCode reads its settings and plugins there.";
+const ANTIGRAVITY: &str = "Antigravity and other agents read there what to run.";
+const VS_CODE: &str = "VS Code and editors like it read there what to run.";
+const PACKAGES: &str = "A package manager reads there what to run and where to fetch from.";
+const TERMINAL: &str = "A terminal runs it when it opens.";
 
 /// Why nobody may write to this path, in words, or `None` if one may.
 ///
@@ -60,6 +98,28 @@ pub fn why(path: &str) -> Option<&'static str> {
     })
 }
 
+/// What makes a folder a git repository, whatever its name is.
+pub const REPOSITORY: [&str; 3] = ["HEAD", "objects", "refs"];
+
+/// Whether writing this file would put it in a git repository, or make one, without
+/// a `.git` in its path. Git obeys the settings of any folder that holds all of
+/// [`REPOSITORY`].
+///
+/// `there` says whether the project has something at a path. The project's own
+/// folder counts, and so do all the folders on the way to the file.
+pub fn in_a_repository(path: &str, there: impl Fn(&str) -> bool) -> bool {
+    let mut folder = String::new();
+    path.split('/').any(|next| {
+        let next_is = |name: &str| plain(next) == name.to_lowercase();
+        let whole = REPOSITORY
+            .iter()
+            .all(|name| next_is(name) || there(&format!("{folder}{name}")));
+        folder.push_str(next);
+        folder.push('/');
+        whole
+    })
+}
+
 /// The name that a system would really use.
 fn plain(name: &str) -> String {
     let seen: String = name.chars().filter(|c| !unseen(*c)).collect();
@@ -71,6 +131,11 @@ fn plain(name: &str) -> String {
 
 /// Whether a folded name is this one, also as the short name that Windows gives it.
 pub(crate) fn is_name(name: &str, long: &str) -> bool {
+    if let Some(end) = long.strip_prefix('*') {
+        // Its short name keeps three letters of the end.
+        let short = end.get(..4).unwrap_or(end);
+        return name.ends_with(end) || (name.contains('~') && name.ends_with(short));
+    }
     name == long || is_short_for(name, long)
 }
 
@@ -128,16 +193,17 @@ mod tests {
     #[test]
     fn every_place_is_found_in_every_spelling() {
         for (place, reason) in OBEYED {
+            let place = &place.replace('*', "a robot");
             let upper = place.to_uppercase();
             for path in [
-                place.to_owned(),
+                place.clone(),
                 upper.clone(),
                 format!("{upper}. ."),
                 format!("{place}::$DATA"),
                 format!("firmware/deep/{place}"),
                 format!("/home/me/{place}/file"),
                 format!("C:\\me\\{}\\file", place.replace('/', "\\")),
-                place.replacen('o', "o\u{200C}", 1),
+                place.replacen('.', ".\u{200C}", 1),
                 format!("{}\u{200D}", place.replace('/', "\u{2060}/")),
             ] {
                 assert_eq!(why(&path), Some(reason), "{path}");
@@ -154,6 +220,8 @@ mod tests {
             "MCP~1.JSO",
             "OPENCO~1.JSO",
             "VSCODE~1/TASKS~1.JSO",
+            "ROBOT~1.COD",
+            "DEVCON~1.JSO",
             "GITHUB~1/WORKFL~1/ci.yml",
             ".hu\u{17F}ky/pre-commit",
         ] {
@@ -170,13 +238,40 @@ mod tests {
             ".github/ISSUE_TEMPLATE/bug.md",
             "workflows/ci.yml",
             ".github/old/workflows/ci.yml",
-            ".vscode/extensions.json",
             "tasks.json",
+            "package.json",
+            "platformio.ini",
+            "AGENTS.md",
+            "agents/arm.md",
+            ".config/arm.json",
+            "code-workspace",
+            "robot~1.code",
             "claude/notes.md",
             "git~",
             "digit~1",
         ] {
             assert_eq!(why(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_repository_without_its_usual_name_is_found() {
+        let has = |all: &'static [&str]| move |path: &str| all.contains(&path);
+        let two = has(&["a/HEAD", "a/objects"]);
+        for (path, there, found) in [
+            ("a/refs", &two as &dyn Fn(&str) -> bool, true),
+            ("a/refs/heads/main", &two, true),
+            ("a/Refs./x", &two, true),
+            ("a/config", &two, false),
+            ("a/b/refs", &two, false),
+            ("refs", &two, false),
+            ("a/config", &has(&["a/HEAD", "a/objects", "a/refs"]), true),
+            ("a/hooks/x", &has(&["a/HEAD", "a/objects", "a/refs"]), true),
+            ("config", &has(&["HEAD", "objects", "refs"]), true),
+            ("HEAD", &has(&["objects", "refs"]), true),
+            ("b/config", &has(&["a/HEAD", "a/objects", "a/refs"]), false),
+        ] {
+            assert_eq!(in_a_repository(path, there), found, "{path}");
         }
     }
 }
