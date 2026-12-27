@@ -98,21 +98,21 @@ Velxio’s code is AGPL, so no agent may copy from it.
 
 A user installs openform once and never runs another installer. Common tools ship inside it. Large specialist engines arrive by themselves the first time a project needs them, after one prompt showing the name, size and licence, then a progress bar.
 
-Putting literally everything in the first download would break the size goal. KiCad’s Windows installer alone is 876 MB, and the ESP32 toolchain adds about 620 MB of downloads.
+Putting literally everything in the first download would break the size goal. KiCad’s Windows installer alone is 876 MB, and the ESP32 toolchain adds about 420 MB of downloads. Trimmed, they are 44 MB and 94 MB.
 
 | Tool | How it arrives | Measured download | Notes |
 | --- | --- | --- | --- |
 | Uno simulator, 3D and physics | In the app | Under 1 MB for the simulator | Works offline from the first launch |
 | CAD engine | In the app | 7 MB | 22 MB on disk |
-| Arduino Uno compiler | In the app | 15 MB | 102 MB on disk after trimming; see below |
+| Arduino Uno compiler | In the app | 16 MB | About 58 MB on disk; Arduino Uno only for now |
 | Circuit and board design | In the app | 6 MB | tscircuit: layout, routing, checks and KiCad export. MIT |
 | Git features | In the app | Part of the core | Users do not need Git installed |
-| KiCad engine | Automatic, first board project | To be measured in 0.7 | Runs hidden, for final checks and factory files. No 3D model library. |
-| ESP32-S3 tools | Automatic, first ESP32 project | About 620 MB before trimming | Only the S3 parts, not the full 2.3 GB set |
-| Web app tools | Automatic, first software project | To be measured in 0.7 | Node and a package manager, private to openform |
+| KiCad engine | Automatic, first board project | 44 MB trimmed, 168 MB on disk (Windows) | Runs hidden, for final checks and factory files. No 3D model library. |
+| ESP32-S3 tools | Automatic, first ESP32 project | 94 MB trimmed, 355 MB on disk (Windows) | Only the S3 parts, not the full 2.3 GB set |
+| Web app tools | Automatic, first software project | About 30 MB, 121 to 168 MB on disk | Node and a package manager, private to openform |
 | AI programs | One click on Connect | OpenCode 125 MB, Antigravity 108 MB | Only the AIs the user picks. An existing install is reused. |
 
-We tested the compiler trim on Linux. Cutting it from 215 MB to 102 MB produced exactly the same firmware for a small Uno sketch. Windows and larger sketches still need checking.
+[Trial 0.7](findings/0.7.md) built seven Uno sketches with the trimmed compiler on Windows, Intel macOS and Linux, and the firmware was identical to Arduino's own. Our Apple silicon build behaves the same in the simulator. The trimmed KiCad and ESP32-S3 sizes depend on openform hosting those engines, which waits for the owner. Trimming them on a user's computer doesn't work yet.
 
 **Limits that no design can remove:**
 

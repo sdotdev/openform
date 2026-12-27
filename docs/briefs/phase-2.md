@@ -120,7 +120,7 @@ Turn the 1.8 connection layer into five connections a person can set up: ChatGPT
 
 Start from the [0.3 findings](../findings/0.3.md) and rebuild it as a package the app can load. This package owns all motion. 2.6a covers the chip, parts, wiring, contact and runs. 2.6b adds load, current, stall and the real app.
 
-- While anything moves on macOS, change one pixel of the page every 20 seconds, and never use page timers ([decision 0001](../decisions/0001-desktop-shell.md)).
+- While anything moves on macOS, change one pixel of the page every 10 seconds, and never use page timers ([decision 0001](../decisions/0001-desktop-shell.md)).
 - Run the chip in a web worker. Show speed against real time, and never hide a slowdown.
 - **Part models:** servo, push button, light, dial (potentiometer), I2C character screen, SSD1306 screen, and a DC motor through a driver. Electrically, a part sees only its pins and time. A servo or motor also receives load torque and joint speed from the motion model, and a button or dial receives the user's input. No part sees the firmware or its intended angle. State how each current is calculated and what that leaves out. Each part has tests against a hand calculation or its datasheet.
 - **Wiring:** parts connect through named pins. Report missing ground, two outputs driving one wire, wrong voltage and too much current for a pin, in plain words that name both ends.
