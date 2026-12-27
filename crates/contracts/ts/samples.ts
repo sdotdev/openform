@@ -1,5 +1,5 @@
 // Written from crates/contracts by `pnpm contracts`. Do not edit by hand.
-import type { Batch, Event, MassReport, Reply, Request } from "./generated";
+import type { Attempt, Batch, Event, Lease, MassReport, MergeConflict, Reply, Request, Reservation } from "./generated";
 
 export const events: Event[] = [
   {
@@ -323,17 +323,16 @@ export const events: Event[] = [
     "project_id": "desk-arm",
     "run_id": "run-1",
     "task_id": "t1",
+    "attempt_id": "try-1",
     "agent_id": "mara",
-    "kind": "task.assigned",
+    "kind": "attempt.started",
     "payload": {
       "title": "Clear the lid",
       "from": {
         "who": "agent",
         "agent_id": "lead"
       },
-      "waits_for": [
-        "t0"
-      ]
+      "continues": "try-0"
     }
   },
   {
@@ -345,7 +344,137 @@ export const events: Event[] = [
     "project_id": "desk-arm",
     "run_id": "run-1",
     "task_id": "t1",
+    "attempt_id": "try-1",
     "agent_id": "mara",
+    "kind": "attempt.ended",
+    "payload": {
+      "state": "interrupted",
+      "reason": "The program ended",
+      "cost": {
+        "state": "unknown",
+        "reason": "The provider does not say"
+      },
+      "tokens": {
+        "input": 1200
+      }
+    }
+  },
+  {
+    "event_id": "e19",
+    "sequence": 19,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "attempt_id": "try-1",
+    "agent_id": "mara",
+    "kind": "merge.finished",
+    "payload": {
+      "files": [],
+      "changes": [
+        {
+          "target": {
+            "record": "part",
+            "id": "lid"
+          },
+          "revision": "5f1c"
+        },
+        {
+          "target": {
+            "record": "brief"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "event_id": "e20",
+    "sequence": 20,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "attempt_id": "try-1",
+    "agent_id": "mara",
+    "kind": "merge.conflicted",
+    "payload": {
+      "id": "k1",
+      "attempt_id": "try-1",
+      "at": {
+        "at": "record",
+        "target": {
+          "record": "requirement",
+          "id": "r1"
+        }
+      },
+      "base": {
+        "side": "record",
+        "now": {
+          "record": {
+            "record": "requirement",
+            "value": {
+              "id": "r1",
+              "text": "Lifts 200 g",
+              "priority": "must"
+            }
+          },
+          "revision": "5f1c"
+        }
+      },
+      "project": {
+        "side": "record",
+        "now": {
+          "record": {
+            "record": "requirement",
+            "value": {
+              "id": "r1",
+              "text": "Lifts 200 g",
+              "priority": "must"
+            }
+          },
+          "revision": "5f1c"
+        }
+      },
+      "attempt": {
+        "side": "gone"
+      }
+    }
+  },
+  {
+    "event_id": "e21",
+    "sequence": 21,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "attempt_id": "try-1",
+    "agent_id": "mara",
+    "kind": "merge.resolved",
+    "payload": {
+      "conflict_id": "k1",
+      "resolution": {
+        "kept": "neither",
+        "by": {
+          "who": "user"
+        }
+      }
+    }
+  },
+  {
+    "event_id": "e22",
+    "sequence": 22,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "task_id": "t1",
     "kind": "task.state",
     "payload": {
       "state": "blocked",
@@ -354,8 +483,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e19",
-    "sequence": 19,
+    "event_id": "e23",
+    "sequence": 23,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -371,8 +500,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e20",
-    "sequence": 20,
+    "event_id": "e24",
+    "sequence": 24,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -383,15 +512,15 @@ export const events: Event[] = [
     "payload": {
       "to": "firmware",
       "artifact": {
-        "name": "Arm assembly",
-        "revision": 3
+        "artifact_id": "sketch",
+        "version": 2
       },
       "summary": "Lid moved up 2 mm"
     }
   },
   {
-    "event_id": "e21",
-    "sequence": 21,
+    "event_id": "e25",
+    "sequence": 25,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -404,8 +533,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e22",
-    "sequence": 22,
+    "event_id": "e26",
+    "sequence": 26,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -416,8 +545,8 @@ export const events: Event[] = [
     "payload": {}
   },
   {
-    "event_id": "e23",
-    "sequence": 23,
+    "event_id": "e27",
+    "sequence": 27,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -432,8 +561,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e24",
-    "sequence": 24,
+    "event_id": "e28",
+    "sequence": 28,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -441,14 +570,14 @@ export const events: Event[] = [
     "kind": "artifact.published",
     "payload": {
       "artifact": {
-        "name": "Arm assembly",
-        "revision": 3
+        "artifact_id": "sketch",
+        "version": 2
       }
     }
   },
   {
-    "event_id": "e25",
-    "sequence": 25,
+    "event_id": "e29",
+    "sequence": 29,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -457,12 +586,42 @@ export const events: Event[] = [
     "payload": {
       "name": "Lid clearance",
       "passed": true,
-      "evidence": "2.0 mm at 135°"
+      "evidence": "2.0 mm at 135°",
+      "tested": [
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "wire",
+              "id": "w1"
+            },
+            "fields": [
+              "from",
+              "to"
+            ]
+          },
+          "revision": "5f1c"
+        },
+        {
+          "source": {
+            "from": "artifact",
+            "artifact_id": "shape"
+          },
+          "revision": "5f1c"
+        },
+        {
+          "source": {
+            "from": "file",
+            "path": "firmware/arm.ino"
+          },
+          "revision": "5f1c"
+        }
+      ]
     }
   },
   {
-    "event_id": "e26",
-    "sequence": 26,
+    "event_id": "e30",
+    "sequence": 30,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -476,8 +635,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e27",
-    "sequence": 27,
+    "event_id": "e31",
+    "sequence": 31,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -489,8 +648,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e28",
-    "sequence": 28,
+    "event_id": "e32",
+    "sequence": 32,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -507,8 +666,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e29",
-    "sequence": 29,
+    "event_id": "e33",
+    "sequence": 33,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -529,8 +688,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e30",
-    "sequence": 30,
+    "event_id": "e34",
+    "sequence": 34,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -555,8 +714,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e31",
-    "sequence": 31,
+    "event_id": "e35",
+    "sequence": 35,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -586,8 +745,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e32",
-    "sequence": 32,
+    "event_id": "e36",
+    "sequence": 36,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -617,8 +776,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e33",
-    "sequence": 33,
+    "event_id": "e37",
+    "sequence": 37,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -897,17 +1056,16 @@ export const batch: Batch = {
       "project_id": "desk-arm",
       "run_id": "run-1",
       "task_id": "t1",
+      "attempt_id": "try-1",
       "agent_id": "mara",
-      "kind": "task.assigned",
+      "kind": "attempt.started",
       "payload": {
         "title": "Clear the lid",
         "from": {
           "who": "agent",
           "agent_id": "lead"
         },
-        "waits_for": [
-          "t0"
-        ]
+        "continues": "try-0"
       }
     },
     {
@@ -919,7 +1077,137 @@ export const batch: Batch = {
       "project_id": "desk-arm",
       "run_id": "run-1",
       "task_id": "t1",
+      "attempt_id": "try-1",
       "agent_id": "mara",
+      "kind": "attempt.ended",
+      "payload": {
+        "state": "interrupted",
+        "reason": "The program ended",
+        "cost": {
+          "state": "unknown",
+          "reason": "The provider does not say"
+        },
+        "tokens": {
+          "input": 1200
+        }
+      }
+    },
+    {
+      "event_id": "e15",
+      "sequence": 15,
+      "timestamp": "2026-12-27T04:00:00.25Z",
+      "source": "test",
+      "schema_version": 1,
+      "project_id": "desk-arm",
+      "run_id": "run-1",
+      "task_id": "t1",
+      "attempt_id": "try-1",
+      "agent_id": "mara",
+      "kind": "merge.finished",
+      "payload": {
+        "files": [],
+        "changes": [
+          {
+            "target": {
+              "record": "part",
+              "id": "lid"
+            },
+            "revision": "5f1c"
+          },
+          {
+            "target": {
+              "record": "brief"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "event_id": "e16",
+      "sequence": 16,
+      "timestamp": "2026-12-27T04:00:00.25Z",
+      "source": "test",
+      "schema_version": 1,
+      "project_id": "desk-arm",
+      "run_id": "run-1",
+      "task_id": "t1",
+      "attempt_id": "try-1",
+      "agent_id": "mara",
+      "kind": "merge.conflicted",
+      "payload": {
+        "id": "k1",
+        "attempt_id": "try-1",
+        "at": {
+          "at": "record",
+          "target": {
+            "record": "requirement",
+            "id": "r1"
+          }
+        },
+        "base": {
+          "side": "record",
+          "now": {
+            "record": {
+              "record": "requirement",
+              "value": {
+                "id": "r1",
+                "text": "Lifts 200 g",
+                "priority": "must"
+              }
+            },
+            "revision": "5f1c"
+          }
+        },
+        "project": {
+          "side": "record",
+          "now": {
+            "record": {
+              "record": "requirement",
+              "value": {
+                "id": "r1",
+                "text": "Lifts 200 g",
+                "priority": "must"
+              }
+            },
+            "revision": "5f1c"
+          }
+        },
+        "attempt": {
+          "side": "gone"
+        }
+      }
+    },
+    {
+      "event_id": "e17",
+      "sequence": 17,
+      "timestamp": "2026-12-27T04:00:00.25Z",
+      "source": "test",
+      "schema_version": 1,
+      "project_id": "desk-arm",
+      "run_id": "run-1",
+      "task_id": "t1",
+      "attempt_id": "try-1",
+      "agent_id": "mara",
+      "kind": "merge.resolved",
+      "payload": {
+        "conflict_id": "k1",
+        "resolution": {
+          "kept": "neither",
+          "by": {
+            "who": "user"
+          }
+        }
+      }
+    },
+    {
+      "event_id": "e18",
+      "sequence": 18,
+      "timestamp": "2026-12-27T04:00:00.25Z",
+      "source": "test",
+      "schema_version": 1,
+      "project_id": "desk-arm",
+      "run_id": "run-1",
+      "task_id": "t1",
       "kind": "task.state",
       "payload": {
         "state": "blocked",
@@ -928,8 +1216,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e15",
-      "sequence": 15,
+      "event_id": "e19",
+      "sequence": 19,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -945,8 +1233,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e16",
-      "sequence": 16,
+      "event_id": "e20",
+      "sequence": 20,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -957,15 +1245,15 @@ export const batch: Batch = {
       "payload": {
         "to": "firmware",
         "artifact": {
-          "name": "Arm assembly",
-          "revision": 3
+          "artifact_id": "sketch",
+          "version": 2
         },
         "summary": "Lid moved up 2 mm"
       }
     },
     {
-      "event_id": "e17",
-      "sequence": 17,
+      "event_id": "e21",
+      "sequence": 21,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -978,8 +1266,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e18",
-      "sequence": 18,
+      "event_id": "e22",
+      "sequence": 22,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -990,8 +1278,8 @@ export const batch: Batch = {
       "payload": {}
     },
     {
-      "event_id": "e19",
-      "sequence": 19,
+      "event_id": "e23",
+      "sequence": 23,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1006,8 +1294,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e20",
-      "sequence": 20,
+      "event_id": "e24",
+      "sequence": 24,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1015,14 +1303,14 @@ export const batch: Batch = {
       "kind": "artifact.published",
       "payload": {
         "artifact": {
-          "name": "Arm assembly",
-          "revision": 3
+          "artifact_id": "sketch",
+          "version": 2
         }
       }
     },
     {
-      "event_id": "e21",
-      "sequence": 21,
+      "event_id": "e25",
+      "sequence": 25,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1031,12 +1319,42 @@ export const batch: Batch = {
       "payload": {
         "name": "Lid clearance",
         "passed": true,
-        "evidence": "2.0 mm at 135°"
+        "evidence": "2.0 mm at 135°",
+        "tested": [
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "wire",
+                "id": "w1"
+              },
+              "fields": [
+                "from",
+                "to"
+              ]
+            },
+            "revision": "5f1c"
+          },
+          {
+            "source": {
+              "from": "artifact",
+              "artifact_id": "shape"
+            },
+            "revision": "5f1c"
+          },
+          {
+            "source": {
+              "from": "file",
+              "path": "firmware/arm.ino"
+            },
+            "revision": "5f1c"
+          }
+        ]
       }
     },
     {
-      "event_id": "e22",
-      "sequence": 22,
+      "event_id": "e26",
+      "sequence": 26,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1057,8 +1375,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e23",
-      "sequence": 23,
+      "event_id": "e27",
+      "sequence": 27,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1083,8 +1401,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e24",
-      "sequence": 24,
+      "event_id": "e28",
+      "sequence": 28,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1114,8 +1432,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e25",
-      "sequence": 25,
+      "event_id": "e29",
+      "sequence": 29,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1145,8 +1463,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e26",
-      "sequence": 26,
+      "event_id": "e30",
+      "sequence": 30,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1188,7 +1506,7 @@ export const batch: Batch = {
       "text": "Checking the"
     }
   ],
-  "head": 26
+  "head": 30
 };
 
 export const requests: Request[] = [
@@ -1261,9 +1579,52 @@ export const requests: Request[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             }
           }
         },
@@ -1293,7 +1654,8 @@ export const requests: Request[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -1332,6 +1694,377 @@ export const requests: Request[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "instance",
+            "value": {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "joint",
+            "value": {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "wire",
+            "value": {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "friction",
+            "value": {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "up",
+            "value": [
+              0.0,
+              1.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "simulation",
+            "value": {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
+            "record": "artifact",
+            "value": {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
               ]
             }
           }
@@ -1374,6 +2107,33 @@ export const requests: Request[] = [
         {
           "record": "task",
           "id": "t1"
+        },
+        {
+          "record": "instance",
+          "id": "lid-1"
+        },
+        {
+          "record": "joint",
+          "id": "j1"
+        },
+        {
+          "record": "wire",
+          "id": "w1"
+        },
+        {
+          "record": "friction",
+          "id": "f1"
+        },
+        {
+          "record": "up"
+        },
+        {
+          "record": "simulation",
+          "id": "lift"
+        },
+        {
+          "record": "artifact",
+          "id": "sketch"
         }
       ]
     }
@@ -1468,7 +2228,7 @@ export const replies: Reply[] = [
       "answer": "about",
       "value": {
         "version": "0.1.0",
-        "project_schema": 1,
+        "project_schema": 2,
         "event_schema": 1
       }
     }
@@ -1481,10 +2241,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -1514,9 +2279,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -1593,7 +2401,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -1619,7 +2725,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -1632,6 +2739,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -1650,6 +2764,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -1711,10 +3310,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -1744,9 +3348,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -1823,7 +3470,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -1849,7 +3794,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -1862,6 +3808,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -1880,6 +3833,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -1923,10 +4361,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -1956,9 +4399,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -2035,7 +4521,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -2061,7 +4845,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -2074,6 +4859,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -2092,6 +4884,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -2116,7 +5393,7 @@ export const replies: Reply[] = [
           "why": {
             "reason": "newer_version",
             "found": 9,
-            "known": 1
+            "known": 2
           }
         },
         "notices": []
@@ -2131,10 +5408,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -2164,9 +5446,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -2243,7 +5568,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -2269,7 +5892,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -2282,6 +5906,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -2300,6 +5931,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -2337,10 +6453,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -2370,9 +6491,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -2449,7 +6613,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -2475,7 +6937,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -2488,6 +6951,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -2506,6 +6976,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -2545,10 +7500,15 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 1,
+            "schema_version": 2,
             "id": "desk-arm",
             "name": "Desk arm",
-            "created_at": "2026-12-27T04:00:00Z"
+            "created_at": "2026-12-27T04:00:00Z",
+            "up": [
+              0.0,
+              1.0,
+              0.0
+            ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
           "parts": [
@@ -2578,9 +7538,52 @@ export const replies: Reply[] = [
                   "centre": {
                     "state": "unknown",
                     "reason": "Not measured yet"
+                  },
+                  "volume_inertia": {
+                    "state": "known",
+                    "moments": [
+                      20000.0,
+                      20000.0,
+                      30000.0
+                    ],
+                    "products": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "evidence": {
+                      "supplied_by": "openform",
+                      "obtained": "calculated",
+                      "source": "openform's CAD engine",
+                      "date": "2026-12-27",
+                      "conditions": "23 °C"
+                    }
                   }
-                }
-              }
+                },
+                "masses": [
+                  {
+                    "mass": {
+                      "state": "known",
+                      "number": 0.0027,
+                      "unit": "kg",
+                      "evidence": {
+                        "supplied_by": "openform",
+                        "obtained": "sliced",
+                        "source": "Example datasheet",
+                        "source_id": "slicer",
+                        "as_printed": "2.70 g",
+                        "date": "2026-12-27",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "made_for": "5f1c"
+                  }
+                ]
+              },
+              "pins": [],
+              "joined_pins": [],
+              "shared_limits": [],
+              "settings": {}
             },
             {
               "id": "servo",
@@ -2657,7 +7660,305 @@ export const replies: Reply[] = [
                     "conditions": "23 °C"
                   }
                 }
-              }
+              },
+              "pins": [
+                {
+                  "id": "gnd",
+                  "label": "GND",
+                  "role": "ground",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "signal",
+                  "label": "SIGNAL",
+                  "role": "input",
+                  "can": [],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                },
+                {
+                  "id": "spare",
+                  "label": "SPARE",
+                  "role": "input_or_output",
+                  "can": [
+                    "pwm"
+                  ],
+                  "volts": {
+                    "state": "known",
+                    "number": 5.0,
+                    "unit": "V",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "max_amps": {
+                    "state": "unknown",
+                    "reason": "The datasheet does not give it"
+                  },
+                  "place": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              ],
+              "joined_pins": [
+                [
+                  "gnd",
+                  "spare"
+                ]
+              ],
+              "shared_limits": [
+                {
+                  "name": "Both",
+                  "pins": [
+                    "signal",
+                    "spare"
+                  ],
+                  "max_amps": {
+                    "state": "known",
+                    "number": 0.2,
+                    "unit": "A",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                }
+              ],
+              "settings": {
+                "address": {
+                  "kind": "whole",
+                  "value": 60
+                },
+                "common": {
+                  "kind": "word",
+                  "value": "anode"
+                },
+                "inverted": {
+                  "kind": "yes",
+                  "value": false
+                },
+                "resistance": {
+                  "kind": "measured",
+                  "value": {
+                    "state": "unknown",
+                    "reason": "Not measured yet"
+                  }
+                }
+              },
+              "surface": "own-6061",
+              "actuator": {
+                "moves": "turns",
+                "control": {
+                  "control": "pulse",
+                  "shortest": {
+                    "state": "known",
+                    "number": 0.000544,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_shortest": {
+                    "state": "known",
+                    "number": 0.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest": {
+                    "state": "known",
+                    "number": 0.0024,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "position_at_longest": {
+                    "state": "known",
+                    "number": 180.0,
+                    "unit": "deg",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "shortest_accepted": {
+                    "state": "known",
+                    "number": 0.0004,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_accepted": {
+                    "state": "known",
+                    "number": 0.0026,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  },
+                  "longest_gap": {
+                    "state": "unknown",
+                    "reason": "The maker gives no figure"
+                  },
+                  "dead_band": {
+                    "state": "known",
+                    "number": 5e-6,
+                    "unit": "s",
+                    "evidence": {
+                      "supplied_by": "manufacturer",
+                      "obtained": "datasheet",
+                      "source": "Example datasheet",
+                      "date": "2026-01-02",
+                      "conditions": "23 °C"
+                    }
+                  }
+                },
+                "ratings": [
+                  {
+                    "volts": {
+                      "state": "known",
+                      "number": 5.0,
+                      "unit": "V",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_strength": {
+                      "state": "unknown",
+                      "reason": "The maker gives no figure"
+                    },
+                    "free_speed": {
+                      "state": "known",
+                      "number": 600.0,
+                      "unit": "deg/s",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "free_amps": {
+                      "state": "known",
+                      "number": 0.1,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "stall_amps": {
+                      "state": "known",
+                      "number": 0.7,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    },
+                    "idle_amps": {
+                      "state": "known",
+                      "number": 0.01,
+                      "unit": "A",
+                      "evidence": {
+                        "supplied_by": "manufacturer",
+                        "obtained": "datasheet",
+                        "source": "Example datasheet",
+                        "date": "2026-01-02",
+                        "conditions": "23 °C"
+                      }
+                    }
+                  }
+                ],
+                "inertia": {
+                  "state": "unknown",
+                  "reason": "The maker gives no figure"
+                }
+              },
+              "twin_model": "servo"
             }
           ],
           "materials": [
@@ -2683,7 +7984,8 @@ export const replies: Reply[] = [
                         "date": "2026-01-02",
                         "conditions": "23 °C"
                       }
-                    }
+                    },
+                    "moisture": 0.12
                   }
                 ],
                 "friction": [
@@ -2696,6 +7998,13 @@ export const replies: Reply[] = [
                   }
                 ]
               }
+            },
+            {
+              "id": "own-6061",
+              "name": "My aluminium",
+              "family": "metal",
+              "based_on": "al-6061",
+              "properties": {}
             }
           ],
           "requirements": [
@@ -2714,6 +8023,491 @@ export const replies: Reply[] = [
               "waits_for": [],
               "requirements": [
                 "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "The lid clears the arm by 1 mm",
+                  "checked_by": {
+                    "by": "command",
+                    "program": "pnpm",
+                    "arguments": [
+                      "test"
+                    ]
+                  }
+                },
+                {
+                  "text": "Someone else has looked",
+                  "checked_by": {
+                    "by": "reviewer"
+                  }
+                },
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ],
+              "budget": {
+                "money": {
+                  "millionths": 1500000,
+                  "currency": "USD"
+                },
+                "minutes": 30
+              }
+            }
+          ],
+          "instances": [
+            {
+              "id": "lid-1",
+              "part_id": "lid",
+              "name": "Lid",
+              "place": {
+                "state": "unknown",
+                "reason": "Not placed yet"
+              },
+              "held": false
+            },
+            {
+              "id": "shoulder",
+              "part_id": "servo",
+              "name": "Shoulder",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": true
+            },
+            {
+              "id": "wrist",
+              "part_id": "servo",
+              "name": "Wrist",
+              "place": {
+                "state": "known",
+                "at_mm": [
+                  80.0,
+                  40.0,
+                  0.0
+                ],
+                "turn": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "held": false
+            }
+          ],
+          "joints": [
+            {
+              "id": "j1",
+              "name": "Shoulder joint",
+              "parent": "shoulder",
+              "child": "wrist",
+              "moves": {
+                "motion": "turns",
+                "about_mm": [
+                  0.0,
+                  40.0,
+                  0.0
+                ],
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "known",
+                  "number": 150.0,
+                  "unit": "deg",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "friction": {
+                  "state": "unknown",
+                  "reason": "Not measured yet"
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 3.0,
+                  "unit": "N*mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              },
+              "driven_by": {
+                "motor": "shoulder",
+                "ratio": -0.5,
+                "offset": 90.0,
+                "efficiency": {
+                  "state": "known",
+                  "number": 0.9,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            },
+            {
+              "id": "j2",
+              "name": "Lid slide",
+              "parent": "wrist",
+              "child": "lid-1",
+              "moves": {
+                "motion": "slides",
+                "axis": [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                "lowest": {
+                  "state": "known",
+                  "number": 0.0,
+                  "unit": "mm",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "highest": {
+                  "state": "unknown",
+                  "reason": "Not decided yet"
+                },
+                "friction": {
+                  "state": "known",
+                  "number": 0.2,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                },
+                "to_start": {
+                  "state": "known",
+                  "number": 0.3,
+                  "unit": "N",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              }
+            }
+          ],
+          "wires": [
+            {
+              "id": "w1",
+              "from": {
+                "instance_id": "shoulder",
+                "pin_id": "gnd"
+              },
+              "to": {
+                "instance_id": "wrist",
+                "pin_id": "gnd"
+              },
+              "colour": "black"
+            }
+          ],
+          "friction": [
+            {
+              "id": "f1",
+              "materials": [
+                "own-6061",
+                "al-6061"
+              ],
+              "at_rest": [
+                {
+                  "state": "known",
+                  "number": 1.05,
+                  "unit": "1",
+                  "evidence": {
+                    "supplied_by": "manufacturer",
+                    "obtained": "datasheet",
+                    "source": "Example datasheet",
+                    "date": "2026-01-02",
+                    "conditions": "23 °C"
+                  }
+                }
+              ],
+              "sliding": []
+            }
+          ],
+          "simulations": [
+            {
+              "id": "lift",
+              "name": "Lift",
+              "boards": [
+                {
+                  "instance_id": "shoulder",
+                  "firmware": {
+                    "artifact_id": "build",
+                    "version": 1
+                  }
+                }
+              ],
+              "start": [
+                {
+                  "joint_id": "j1",
+                  "position": 10.0
+                }
+              ],
+              "up": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "contact": "is_reported",
+              "inputs": [
+                {
+                  "at_seconds": 0.5,
+                  "input": {
+                    "input": "press",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.0,
+                  "input": {
+                    "input": "let_go",
+                    "instance_id": "wrist"
+                  }
+                },
+                {
+                  "at_seconds": 1.5,
+                  "input": {
+                    "input": "dial",
+                    "instance_id": "wrist",
+                    "share": 0.5
+                  }
+                },
+                {
+                  "at_seconds": 2.0,
+                  "input": {
+                    "input": "move_joint",
+                    "joint": {
+                      "joint_id": "j2",
+                      "position": 4.0
+                    }
+                  }
+                },
+                {
+                  "at_seconds": 2.5,
+                  "input": {
+                    "input": "serial",
+                    "instance_id": "shoulder",
+                    "text": "go"
+                  }
+                }
+              ],
+              "seconds": 5.0
+            }
+          ],
+          "artifacts": [
+            {
+              "id": "sketch",
+              "name": "Arm sketch",
+              "kind": "sketch",
+              "about": {
+                "record": "part",
+                "id": "servo"
+              },
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                },
+                {
+                  "version": 2,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.ino",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ],
+                  "restored_from": 1
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "name": "Arm firmware",
+              "kind": "firmware",
+              "versions": [
+                {
+                  "version": 1,
+                  "made_at": "2026-12-27T04:00:00Z",
+                  "made_by": {
+                    "who": "user"
+                  },
+                  "tool": {
+                    "name": "arduino-cli",
+                    "version": "1.5.1"
+                  },
+                  "sources": [
+                    {
+                      "source": {
+                        "from": "record",
+                        "target": {
+                          "record": "wire",
+                          "id": "w1"
+                        },
+                        "fields": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "artifact",
+                        "artifact_id": "shape"
+                      },
+                      "revision": "5f1c"
+                    },
+                    {
+                      "source": {
+                        "from": "file",
+                        "path": "firmware/arm.ino"
+                      },
+                      "revision": "5f1c"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "path": "firmware/arm.hex",
+                      "bytes": 12,
+                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -3048,17 +8842,16 @@ export const replies: Reply[] = [
             "project_id": "desk-arm",
             "run_id": "run-1",
             "task_id": "t1",
+            "attempt_id": "try-1",
             "agent_id": "mara",
-            "kind": "task.assigned",
+            "kind": "attempt.started",
             "payload": {
               "title": "Clear the lid",
               "from": {
                 "who": "agent",
                 "agent_id": "lead"
               },
-              "waits_for": [
-                "t0"
-              ]
+              "continues": "try-0"
             }
           },
           {
@@ -3070,7 +8863,137 @@ export const replies: Reply[] = [
             "project_id": "desk-arm",
             "run_id": "run-1",
             "task_id": "t1",
+            "attempt_id": "try-1",
             "agent_id": "mara",
+            "kind": "attempt.ended",
+            "payload": {
+              "state": "interrupted",
+              "reason": "The program ended",
+              "cost": {
+                "state": "unknown",
+                "reason": "The provider does not say"
+              },
+              "tokens": {
+                "input": 1200
+              }
+            }
+          },
+          {
+            "event_id": "e15",
+            "sequence": 15,
+            "timestamp": "2026-12-27T04:00:00.25Z",
+            "source": "test",
+            "schema_version": 1,
+            "project_id": "desk-arm",
+            "run_id": "run-1",
+            "task_id": "t1",
+            "attempt_id": "try-1",
+            "agent_id": "mara",
+            "kind": "merge.finished",
+            "payload": {
+              "files": [],
+              "changes": [
+                {
+                  "target": {
+                    "record": "part",
+                    "id": "lid"
+                  },
+                  "revision": "5f1c"
+                },
+                {
+                  "target": {
+                    "record": "brief"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "event_id": "e16",
+            "sequence": 16,
+            "timestamp": "2026-12-27T04:00:00.25Z",
+            "source": "test",
+            "schema_version": 1,
+            "project_id": "desk-arm",
+            "run_id": "run-1",
+            "task_id": "t1",
+            "attempt_id": "try-1",
+            "agent_id": "mara",
+            "kind": "merge.conflicted",
+            "payload": {
+              "id": "k1",
+              "attempt_id": "try-1",
+              "at": {
+                "at": "record",
+                "target": {
+                  "record": "requirement",
+                  "id": "r1"
+                }
+              },
+              "base": {
+                "side": "record",
+                "now": {
+                  "record": {
+                    "record": "requirement",
+                    "value": {
+                      "id": "r1",
+                      "text": "Lifts 200 g",
+                      "priority": "must"
+                    }
+                  },
+                  "revision": "5f1c"
+                }
+              },
+              "project": {
+                "side": "record",
+                "now": {
+                  "record": {
+                    "record": "requirement",
+                    "value": {
+                      "id": "r1",
+                      "text": "Lifts 200 g",
+                      "priority": "must"
+                    }
+                  },
+                  "revision": "5f1c"
+                }
+              },
+              "attempt": {
+                "side": "gone"
+              }
+            }
+          },
+          {
+            "event_id": "e17",
+            "sequence": 17,
+            "timestamp": "2026-12-27T04:00:00.25Z",
+            "source": "test",
+            "schema_version": 1,
+            "project_id": "desk-arm",
+            "run_id": "run-1",
+            "task_id": "t1",
+            "attempt_id": "try-1",
+            "agent_id": "mara",
+            "kind": "merge.resolved",
+            "payload": {
+              "conflict_id": "k1",
+              "resolution": {
+                "kept": "neither",
+                "by": {
+                  "who": "user"
+                }
+              }
+            }
+          },
+          {
+            "event_id": "e18",
+            "sequence": 18,
+            "timestamp": "2026-12-27T04:00:00.25Z",
+            "source": "test",
+            "schema_version": 1,
+            "project_id": "desk-arm",
+            "run_id": "run-1",
+            "task_id": "t1",
             "kind": "task.state",
             "payload": {
               "state": "blocked",
@@ -3079,8 +9002,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e15",
-            "sequence": 15,
+            "event_id": "e19",
+            "sequence": 19,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3096,8 +9019,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e16",
-            "sequence": 16,
+            "event_id": "e20",
+            "sequence": 20,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3108,15 +9031,15 @@ export const replies: Reply[] = [
             "payload": {
               "to": "firmware",
               "artifact": {
-                "name": "Arm assembly",
-                "revision": 3
+                "artifact_id": "sketch",
+                "version": 2
               },
               "summary": "Lid moved up 2 mm"
             }
           },
           {
-            "event_id": "e17",
-            "sequence": 17,
+            "event_id": "e21",
+            "sequence": 21,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3129,8 +9052,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e18",
-            "sequence": 18,
+            "event_id": "e22",
+            "sequence": 22,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3141,8 +9064,8 @@ export const replies: Reply[] = [
             "payload": {}
           },
           {
-            "event_id": "e19",
-            "sequence": 19,
+            "event_id": "e23",
+            "sequence": 23,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3157,8 +9080,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e20",
-            "sequence": 20,
+            "event_id": "e24",
+            "sequence": 24,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3166,14 +9089,14 @@ export const replies: Reply[] = [
             "kind": "artifact.published",
             "payload": {
               "artifact": {
-                "name": "Arm assembly",
-                "revision": 3
+                "artifact_id": "sketch",
+                "version": 2
               }
             }
           },
           {
-            "event_id": "e21",
-            "sequence": 21,
+            "event_id": "e25",
+            "sequence": 25,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3182,12 +9105,42 @@ export const replies: Reply[] = [
             "payload": {
               "name": "Lid clearance",
               "passed": true,
-              "evidence": "2.0 mm at 135°"
+              "evidence": "2.0 mm at 135°",
+              "tested": [
+                {
+                  "source": {
+                    "from": "record",
+                    "target": {
+                      "record": "wire",
+                      "id": "w1"
+                    },
+                    "fields": [
+                      "from",
+                      "to"
+                    ]
+                  },
+                  "revision": "5f1c"
+                },
+                {
+                  "source": {
+                    "from": "artifact",
+                    "artifact_id": "shape"
+                  },
+                  "revision": "5f1c"
+                },
+                {
+                  "source": {
+                    "from": "file",
+                    "path": "firmware/arm.ino"
+                  },
+                  "revision": "5f1c"
+                }
+              ]
             }
           },
           {
-            "event_id": "e22",
-            "sequence": 22,
+            "event_id": "e26",
+            "sequence": 26,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3208,8 +9161,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e23",
-            "sequence": 23,
+            "event_id": "e27",
+            "sequence": 27,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3234,8 +9187,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e24",
-            "sequence": 24,
+            "event_id": "e28",
+            "sequence": 28,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3265,8 +9218,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e25",
-            "sequence": 25,
+            "event_id": "e29",
+            "sequence": 29,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3296,8 +9249,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e26",
-            "sequence": 26,
+            "event_id": "e30",
+            "sequence": 30,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -3339,7 +9292,7 @@ export const replies: Reply[] = [
             "text": "Checking the"
           }
         ],
-        "head": 26
+        "head": 30
       }
     }
   },
@@ -3412,7 +9365,31 @@ export const massReports: MassReport[] = [
       "trust": "published_reference"
     },
     "known_kg": 0.0297,
-    "unknown_parts": []
+    "unknown_parts": [],
+    "unplaced_parts": [],
+    "centre": {
+      "state": "known",
+      "at_mm": [
+        0.0,
+        4.0,
+        0.0
+      ],
+      "trust": "calculated"
+    },
+    "inertia": {
+      "state": "known",
+      "moments": [
+        3.0,
+        4.0,
+        5.0
+      ],
+      "products": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "trust": "estimate"
+    }
   },
   {
     "total": {
@@ -3423,8 +9400,229 @@ export const massReports: MassReport[] = [
     "unknown_parts": [
       {
         "part_id": "lid",
+        "count": 1,
         "reason": "Printed"
       }
-    ]
+    ],
+    "unplaced_parts": [
+      {
+        "part_id": "servo",
+        "count": 6,
+        "reason": "Not placed yet"
+      }
+    ],
+    "centre": {
+      "state": "unknown",
+      "reason": "6 pieces are not placed"
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "6 pieces are not placed"
+    }
+  }
+];
+
+export const attempts: Attempt[] = [
+  {
+    "id": "try-0",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "agent_id": "mara",
+    "state": "interrupted",
+    "prompt_sent": true,
+    "started_at": "2026-12-27T04:00:00Z",
+    "ended_at": "2026-12-27T04:10:00Z"
+  },
+  {
+    "id": "try-1",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "agent_id": "mara",
+    "continues": "try-0",
+    "state": "running",
+    "prompt_sent": false,
+    "started_at": "2026-12-27T04:00:00Z"
+  },
+  {
+    "id": "try-2",
+    "run_id": "run-1",
+    "task_id": "t1",
+    "agent_id": "mara",
+    "helps": "try-1",
+    "state": "submitted",
+    "prompt_sent": true,
+    "started_at": "2026-12-27T04:00:00Z"
+  }
+];
+
+export const leases: Lease[] = [
+  {
+    "task_id": "t1",
+    "attempt_id": "try-1",
+    "number": 2,
+    "until": "2026-12-27T04:12:00Z"
+  }
+];
+
+export const reservations: Reservation[] = [
+  {
+    "id": "hold-1",
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "attempt_id": "try-1",
+    "held": {
+      "millionths": 1500000,
+      "currency": "USD"
+    },
+    "state": {
+      "state": "held"
+    },
+    "made_at": "2026-12-27T04:00:00Z"
+  },
+  {
+    "id": "hold-2",
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "attempt_id": "try-1",
+    "held": {
+      "millionths": 1500000,
+      "currency": "USD"
+    },
+    "state": {
+      "state": "released"
+    },
+    "made_at": "2026-12-27T04:00:00Z"
+  },
+  {
+    "id": "hold-3",
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "attempt_id": "try-1",
+    "held": {
+      "millionths": 1500000,
+      "currency": "USD"
+    },
+    "state": {
+      "state": "settled",
+      "cost": {
+        "state": "included"
+      }
+    },
+    "made_at": "2026-12-27T04:00:00Z"
+  },
+  {
+    "id": "hold-4",
+    "project_id": "desk-arm",
+    "run_id": "run-1",
+    "attempt_id": "try-1",
+    "held": {
+      "millionths": 1500000,
+      "currency": "USD"
+    },
+    "state": {
+      "state": "settled",
+      "cost": {
+        "state": "known",
+        "money": {
+          "millionths": 1500000,
+          "currency": "USD"
+        }
+      }
+    },
+    "made_at": "2026-12-27T04:00:00Z"
+  }
+];
+
+export const conflicts: MergeConflict[] = [
+  {
+    "id": "k1",
+    "attempt_id": "try-1",
+    "at": {
+      "at": "record",
+      "target": {
+        "record": "requirement",
+        "id": "r1"
+      }
+    },
+    "base": {
+      "side": "record",
+      "now": {
+        "record": {
+          "record": "requirement",
+          "value": {
+            "id": "r1",
+            "text": "Lifts 200 g",
+            "priority": "must"
+          }
+        },
+        "revision": "5f1c"
+      }
+    },
+    "project": {
+      "side": "record",
+      "now": {
+        "record": {
+          "record": "requirement",
+          "value": {
+            "id": "r1",
+            "text": "Lifts 200 g",
+            "priority": "must"
+          }
+        },
+        "revision": "5f1c"
+      }
+    },
+    "attempt": {
+      "side": "gone"
+    }
+  },
+  {
+    "id": "k2",
+    "attempt_id": "try-1",
+    "at": {
+      "at": "text",
+      "path": "firmware/arm.ino",
+      "first_line": 3,
+      "last_line": 4
+    },
+    "base": {
+      "side": "text",
+      "text": "a"
+    },
+    "project": {
+      "side": "text",
+      "text": "b"
+    },
+    "attempt": {
+      "side": "text",
+      "text": "c"
+    }
+  },
+  {
+    "id": "k3",
+    "attempt_id": "try-1",
+    "at": {
+      "at": "file",
+      "path": "photo.png"
+    },
+    "base": {
+      "side": "gone"
+    },
+    "project": {
+      "side": "file",
+      "file": {
+        "path": "photo.png",
+        "bytes": 12,
+        "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+      }
+    },
+    "attempt": {
+      "side": "file",
+      "file": {
+        "path": "photo.png",
+        "bytes": 12,
+        "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+      }
+    }
   }
 ];

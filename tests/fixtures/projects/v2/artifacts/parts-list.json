@@ -1,0 +1,131 @@
+{
+  "id": "parts-list",
+  "name": "Parts list",
+  "kind": "parts_list",
+  "versions": [
+    {
+      "version": 1,
+      "made_at": "2026-12-25T11:00:00Z",
+      "made_by": {
+        "who": "openform"
+      },
+      "tool": {
+        "name": "openform",
+        "version": "0.1.0"
+      },
+      "sources": [
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "arm"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "base"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "board"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "button"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "lid"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "light"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "resistor"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+        },
+        {
+          "source": {
+            "from": "record",
+            "target": {
+              "record": "part",
+              "id": "servo"
+            },
+            "fields": [
+              "count"
+            ]
+          },
+          "revision": "7dc24029c919d7d6fbcc60c9ef21d0b4"
+        }
+      ],
+      "files": [
+        {
+          "path": "reports/parts.md",
+          "bytes": 166,
+          "sha256": "9ff93b960ae3dc61e6ee04cce11e3bcab0090508f91179d3f1f744a9b147a0da"
+        }
+      ]
+    }
+  ]
+}

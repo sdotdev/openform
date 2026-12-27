@@ -4,7 +4,7 @@
 
 ## Decision
 
-Each part, material, requirement and task is its own JSON file, named by its id. The brief is Markdown. `openform.json` holds the name, id and format version. openform's own files (lock, journal, backups) are in `.openform/`, which git ignores. Anything else in the folder is the user's and is never touched.
+Each part, material, requirement, task and other record is its own JSON file, named by its id. The brief is Markdown. `openform.json` holds the name, id and format version. openform's own files (lock, journal, backups) are in `.openform/`, which git ignores. Anything else in the folder is the user's and is never touched.
 
 ## How a change is made
 

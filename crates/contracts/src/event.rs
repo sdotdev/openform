@@ -284,6 +284,7 @@ impl Context {
             Field::ProjectId => self.project_id.is_some(),
             Field::RunId => self.run_id.is_some(),
             Field::TaskId => self.task_id.is_some(),
+            Field::AttemptId => self.attempt_id.is_some(),
             Field::AgentId => self.agent_id.is_some(),
             Field::SessionId => self.session_id.is_some(),
             Field::TurnId => self.turn_id.is_some(),

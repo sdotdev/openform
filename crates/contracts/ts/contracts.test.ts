@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { example } from "./example";
 import {
   type Batch,
   isKnown,
@@ -30,6 +31,22 @@ describe("samples from Rust", () => {
     if (event?.kind !== "tool.ended") throw new Error("no sample");
     expectTypeOf(event.payload.outcome).toEqualTypeOf<"completed" | "refused" | "stopped" | "withdrawn" | "failed">();
   });
+});
+
+/** `tsc` checks the types. This checks that the numbers survive JavaScript too. */
+it("the example project comes back the same as its files", () => {
+  // @ts-expect-error: Vitest puts the files in here, and TypeScript does not know.
+  const files: Record<string, unknown> = import.meta.glob("../../../tests/fixtures/projects/v2/*/*.json", {
+    eager: true,
+    import: "default",
+  });
+  const saved: Record<string, unknown> = {};
+  for (const [list, items] of Object.entries(JSON.parse(JSON.stringify(example)))) {
+    if (!Array.isArray(items)) continue;
+    for (const item of items) saved[`../../../tests/fixtures/projects/v2/${list}/${item.id}.json`] = item;
+  }
+  expect(Object.keys(saved).length).toBeGreaterThan(30);
+  expect(saved).toEqual(files);
 });
 
 describe("StreamReader", () => {

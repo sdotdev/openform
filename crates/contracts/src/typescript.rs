@@ -10,6 +10,7 @@ use crate::event::{EVENT_SCHEMA_VERSION, Event};
 use crate::kinds::Body;
 use crate::material::{MassReport, Property, Reading};
 use crate::project::PROJECT_SCHEMA_VERSION;
+use crate::run::{Attempt, Lease, Reservation};
 use crate::stream::{BATCH_EVERY_MS, Batch};
 
 const HEADER: &str = "// Written from crates/contracts by `pnpm contracts`. Do not edit by hand.\n";
@@ -44,6 +45,10 @@ pub fn generate() -> String {
     found.visit::<Property>();
     found.visit::<Reading>();
     found.visit::<MassReport>();
+    // Saved with the events, and shown on the board.
+    found.visit::<Attempt>();
+    found.visit::<Lease>();
+    found.visit::<Reservation>();
 
     let needs: Vec<String> = Body::KINDS
         .iter()

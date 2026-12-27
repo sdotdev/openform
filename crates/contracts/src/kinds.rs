@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use ts_rs::TS;
 
-use crate::id::{AgentId, ApprovalId, DrawingId, PartId, TaskId};
+use crate::artifact::{ArtifactRef, SourceAt};
+use crate::id::{AgentId, ApprovalId, AttemptId, ConflictId, DrawingId, PartId, TaskId};
 use crate::record::RecordChange;
+use crate::run::{AttemptState, Cost, MergeConflict, Resolution, Tokens};
 
 /// An envelope field that a kind can require.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -22,6 +24,7 @@ pub enum Field {
     ProjectId,
     RunId,
     TaskId,
+    AttemptId,
     AgentId,
     SessionId,
     TurnId,
@@ -32,11 +35,14 @@ const PROJECT: &[Field] = &[Field::ProjectId];
 const SESSION: &[Field] = &[Field::ProjectId, Field::SessionId];
 const TURN: &[Field] = &[Field::ProjectId, Field::SessionId, Field::TurnId];
 const CREW: &[Field] = &[Field::ProjectId, Field::RunId, Field::AgentId];
-const TASK: &[Field] = &[
+/// A task can wait without an agent, so its own state does not name one.
+const TASK: &[Field] = &[Field::ProjectId, Field::RunId, Field::TaskId];
+const ATTEMPT: &[Field] = &[
     Field::ProjectId,
     Field::RunId,
-    Field::AgentId,
     Field::TaskId,
+    Field::AttemptId,
+    Field::AgentId,
 ];
 
 /// Declares each kind once: its name, its payload, and the ids it needs.
@@ -103,7 +109,9 @@ kinds! {
 
     // The crew.
     "agent.joined" AgentJoined(AgentJoined) needs CREW;
-    "task.assigned" TaskAssigned(TaskAssigned) needs TASK;
+    /// An agent holds the task from here until `attempt.ended`.
+    "attempt.started" AttemptStarted(AttemptStarted) needs ATTEMPT;
+    "attempt.ended" AttemptEnded(AttemptEnded) needs ATTEMPT;
     "task.state" TaskChanged(TaskChanged) needs TASK;
     /// Said to the crew or the user, unlike `reply.text`, which answers a prompt.
     "message.public" MessagePublic(MessagePublic) needs CREW;
@@ -112,6 +120,12 @@ kinds! {
     "cursor.left" CursorLeft(CursorLeft) needs CREW;
     "drawing.added" DrawingAdded(DrawingAdded) needs CREW;
     "drawing.removed" DrawingRemoved(DrawingRemoved) needs CREW;
+
+    // Bringing the work together.
+    "merge.finished" MergeFinished(MergeFinished) needs ATTEMPT;
+    /// Waits for the user. Both sides are kept until `merge.resolved`.
+    "merge.conflicted" MergeConflicted(MergeConflict) needs ATTEMPT;
+    "merge.resolved" MergeResolved(MergeResolved) needs ATTEMPT;
 
     // Results.
     "artifact.published" ArtifactPublished(ArtifactPublished) needs PROJECT;
@@ -303,6 +317,7 @@ pub enum ToolOutcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct FileChange {
+    /// As the agent said it. It can be anywhere, so never open it without a check.
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
@@ -526,12 +541,40 @@ pub struct AgentJoined {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-pub struct TaskAssigned {
+#[ts(optional_fields)]
+pub struct AttemptStarted {
+    /// As it was then, because the task can be renamed later.
     pub title: String,
     pub from: Asker,
-    /// Tasks that must finish first.
-    #[serde(default)]
-    pub waits_for: Vec<TaskId>,
+    /// The attempt whose agent asked for this helper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helps: Option<AttemptId>,
+    /// The interrupted attempt it carries on from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<AttemptId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct AttemptEnded {
+    /// Never `running`.
+    pub state: AttemptState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub cost: Cost,
+    pub tokens: Tokens,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct MergeFinished {
+    pub files: Vec<FileChange>,
+    pub changes: Vec<RecordChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct MergeResolved {
+    pub conflict_id: ConflictId,
+    pub resolution: Resolution,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -551,6 +594,9 @@ pub enum TaskState {
     Running,
     Blocked,
     AwaitingApproval,
+    /// Its agent died after a prompt was sent. The user chooses to continue,
+    /// restart or drop it, because work may have been done and paid for.
+    Interrupted,
     Submitted,
     Accepted,
     Failed,
@@ -571,13 +617,6 @@ pub struct HandoffSent {
     pub to: AgentId,
     pub artifact: ArtifactRef,
     pub summary: String,
-}
-
-/// Package 2.0 adds the artifact records this points to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct ArtifactRef {
-    pub name: String,
-    pub revision: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -648,6 +687,8 @@ pub enum ChangedBy {
     Agent {
         agent_id: AgentId,
     },
+    /// openform itself, such as when it works out a volume again.
+    Openform,
     /// Another program, or a person with a text editor.
     Outside,
 }
@@ -663,6 +704,8 @@ pub struct TestRecorded {
     pub passed: bool,
     /// What was seen, with the command or file that shows it.
     pub evidence: String,
+    /// Exactly what was tested. The result says nothing about any other version.
+    pub tested: Vec<SourceAt>,
 }
 
 // Trouble --------------------------------------------------------------------

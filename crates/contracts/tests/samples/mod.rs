@@ -3,12 +3,16 @@
 
 use std::collections::BTreeMap;
 
+use openform_contracts::artifact::*;
+use openform_contracts::assembly::*;
 use openform_contracts::command::*;
 use openform_contracts::event::*;
 use openform_contracts::kinds::*;
 use openform_contracts::material::*;
 use openform_contracts::project::*;
 use openform_contracts::record::*;
+use openform_contracts::run::*;
+use openform_contracts::simulation::*;
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use serde_json::json;
@@ -163,12 +167,36 @@ pub fn bodies() -> Vec<Body> {
             provider: "codex".into(),
             model: None,
         }),
-        Body::TaskAssigned(TaskAssigned {
+        Body::AttemptStarted(AttemptStarted {
             title: "Clear the lid".into(),
             from: Asker::Agent {
                 agent_id: id("lead"),
             },
-            waits_for: vec![id("t0")],
+            helps: None,
+            continues: Some(id("try-0")),
+        }),
+        Body::AttemptEnded(AttemptEnded {
+            state: AttemptState::Interrupted,
+            reason: Some("The program ended".into()),
+            cost: Cost::Unknown {
+                reason: "The provider does not say".into(),
+            },
+            tokens: Tokens {
+                input: Some(1200),
+                output: None,
+            },
+        }),
+        Body::MergeFinished(MergeFinished {
+            files: vec![],
+            changes: revisions(),
+        }),
+        Body::MergeConflicted(conflicts().remove(0)),
+        Body::MergeResolved(MergeResolved {
+            conflict_id: id("k1"),
+            resolution: Resolution {
+                kept: Kept::Neither,
+                by: ChangedBy::User,
+            },
         }),
         Body::TaskChanged(TaskChanged {
             state: TaskState::Blocked,
@@ -182,8 +210,8 @@ pub fn bodies() -> Vec<Body> {
         Body::HandoffSent(HandoffSent {
             to: id("firmware"),
             artifact: ArtifactRef {
-                name: "Arm assembly".into(),
-                revision: 3,
+                artifact_id: id("sketch"),
+                version: 2,
             },
             summary: "Lid moved up 2 mm".into(),
         }),
@@ -194,14 +222,15 @@ pub fn bodies() -> Vec<Body> {
         }),
         Body::ArtifactPublished(ArtifactPublished {
             artifact: ArtifactRef {
-                name: "Arm assembly".into(),
-                revision: 3,
+                artifact_id: id("sketch"),
+                version: 2,
             },
         }),
         Body::TestRecorded(TestRecorded {
             name: "Lid clearance".into(),
             passed: true,
             evidence: "2.0 mm at 135°".into(),
+            tested: sources(),
         }),
         Body::ProblemReported(ProblemReported {
             problem: problem(),
@@ -256,6 +285,7 @@ pub fn context(body: &Body) -> Context {
             Field::ProjectId => c.project_id = Some(id("desk-arm")),
             Field::RunId => c.run_id = Some(id("run-1")),
             Field::TaskId => c.task_id = Some(id("t1")),
+            Field::AttemptId => c.attempt_id = Some(id("try-1")),
             Field::AgentId => c.agent_id = Some(id("mara")),
             Field::SessionId => c.session_id = Some(id("s1")),
             Field::TurnId => c.turn_id = Some(id("turn-1")),
@@ -314,6 +344,8 @@ pub fn batch() -> Batch {
 pub fn evidence(supplied_by: Supplier, obtained: Obtained, date: &str) -> Evidence {
     Evidence {
         supplied_by,
+        source_id: None,
+        as_printed: None,
         obtained,
         source: Some("Example datasheet".into()),
         date: date.parse().unwrap(),
@@ -332,6 +364,263 @@ pub fn known(number: f64, unit: Unit) -> Quantity {
     }
 }
 
+fn pin(name: &str, role: PinRole, can: Vec<PinAbility>, volts: f64) -> Pin {
+    Pin {
+        id: id(name),
+        label: name.to_uppercase(),
+        role,
+        can,
+        volts: known(volts, Unit::Volt),
+        max_amps: Quantity::unknown("The datasheet does not give it"),
+        place: Location::Unknown {
+            reason: "Not measured yet".into(),
+        },
+    }
+}
+
+fn actuator() -> Actuator {
+    Actuator {
+        moves: ActuatorMotion::Turns,
+        control: Control::Pulse {
+            shortest: known(0.000_544, Unit::Second),
+            position_at_shortest: known(0.0, Unit::Degree),
+            longest: known(0.0024, Unit::Second),
+            position_at_longest: known(180.0, Unit::Degree),
+            shortest_accepted: known(0.0004, Unit::Second),
+            longest_accepted: known(0.0026, Unit::Second),
+            longest_gap: Quantity::unknown("The maker gives no figure"),
+            dead_band: known(0.000_005, Unit::Second),
+        },
+        ratings: vec![Rating {
+            volts: known(5.0, Unit::Volt),
+            stall_strength: Quantity::unknown("The maker gives no figure"),
+            free_speed: known(600.0, Unit::DegreePerSecond),
+            free_amps: known(0.1, Unit::Ampere),
+            stall_amps: known(0.7, Unit::Ampere),
+            idle_amps: known(0.01, Unit::Ampere),
+        }],
+        inertia: Quantity::unknown("The maker gives no figure"),
+    }
+}
+
+fn simulation() -> Simulation {
+    let inputs = [
+        Input::Press {
+            instance_id: id("wrist"),
+        },
+        Input::LetGo {
+            instance_id: id("wrist"),
+        },
+        Input::Dial {
+            instance_id: id("wrist"),
+            share: 0.5,
+        },
+        Input::MoveJoint {
+            joint: JointAt {
+                joint_id: id("j2"),
+                position: 4.0,
+            },
+        },
+        Input::Serial {
+            instance_id: id("shoulder"),
+            text: "go".into(),
+        },
+    ];
+    Simulation {
+        id: id("lift"),
+        name: "Lift".into(),
+        boards: vec![LoadedBoard {
+            instance_id: id("shoulder"),
+            firmware: ArtifactRef {
+                artifact_id: id("build"),
+                version: 1,
+            },
+        }],
+        start: vec![JointAt {
+            joint_id: id("j1"),
+            position: 10.0,
+        }],
+        up: Some([0.0, 0.0, -1.0]),
+        contact: Contact::IsReported,
+        inputs: inputs
+            .into_iter()
+            .zip(1..)
+            .map(|(input, n)| TimedInput {
+                at_seconds: f64::from(n) / 2.0,
+                input,
+            })
+            .collect(),
+        seconds: 5.0,
+    }
+}
+
+fn money() -> Money {
+    Money {
+        millionths: 1_500_000,
+        currency: "USD".into(),
+    }
+}
+
+fn file(path: &str) -> StoredFile {
+    StoredFile {
+        path: id(path),
+        bytes: 12,
+        sha256: "5f1c".repeat(16),
+    }
+}
+
+fn sources() -> Vec<SourceAt> {
+    [
+        SourceRef::Record {
+            target: RecordRef::Wire(id("w1")),
+            fields: vec![RecordField::From, RecordField::To],
+        },
+        SourceRef::Artifact {
+            artifact_id: id("shape"),
+        },
+        SourceRef::File {
+            path: id("firmware/arm.ino"),
+        },
+    ]
+    .into_iter()
+    .map(|source| SourceAt {
+        source,
+        revision: Revision("5f1c".into()),
+    })
+    .collect()
+}
+
+fn version(version: u32, restored_from: Option<u32>) -> ArtifactVersion {
+    ArtifactVersion {
+        version,
+        made_at: "2026-12-27T04:00:00Z".parse().unwrap(),
+        made_by: ChangedBy::User,
+        tool: restored_from.is_none().then(|| Tool {
+            name: "arduino-cli".into(),
+            version: "1.5.1".into(),
+        }),
+        sources: sources(),
+        files: vec![file("firmware/arm.ino")],
+        restored_from,
+    }
+}
+
+pub fn conflicts() -> Vec<MergeConflict> {
+    let record = || Side::Record {
+        now: Box::new(current()),
+    };
+    let text = |text: &str| Side::Text { text: text.into() };
+    let conflict = |n, at, base, project, attempt| MergeConflict {
+        id: id(&format!("k{n}")),
+        attempt_id: id("try-1"),
+        at,
+        base,
+        project,
+        attempt,
+        resolved: None,
+    };
+    vec![
+        conflict(
+            1,
+            ConflictAt::Record {
+                target: RecordRef::Requirement(id("r1")),
+                field: None,
+            },
+            record(),
+            record(),
+            Side::Gone,
+        ),
+        conflict(
+            2,
+            ConflictAt::Text {
+                path: id("firmware/arm.ino"),
+                first_line: 3,
+                last_line: 4,
+            },
+            text("a"),
+            text("b"),
+            text("c"),
+        ),
+        conflict(
+            3,
+            ConflictAt::File {
+                path: id("photo.png"),
+            },
+            Side::Gone,
+            Side::File {
+                file: file("photo.png"),
+            },
+            Side::File {
+                file: file("photo.png"),
+            },
+        ),
+    ]
+}
+
+pub fn attempts() -> Vec<Attempt> {
+    let at = |text: &str| text.parse::<jiff::Timestamp>().unwrap();
+    let attempt = |name: &str, state, prompt_sent| Attempt {
+        id: id(name),
+        run_id: id("run-1"),
+        task_id: id("t1"),
+        agent_id: id("mara"),
+        helps: None,
+        continues: None,
+        state,
+        prompt_sent,
+        started_at: at("2026-12-27T04:00:00Z"),
+        ended_at: None,
+    };
+    vec![
+        Attempt {
+            ended_at: Some(at("2026-12-27T04:10:00Z")),
+            ..attempt("try-0", AttemptState::Interrupted, true)
+        },
+        Attempt {
+            continues: Some(id("try-0")),
+            ..attempt("try-1", AttemptState::Running, false)
+        },
+        Attempt {
+            helps: Some(id("try-1")),
+            ..attempt("try-2", AttemptState::Submitted, true)
+        },
+    ]
+}
+
+pub fn leases() -> Vec<Lease> {
+    vec![Lease {
+        task_id: id("t1"),
+        attempt_id: id("try-1"),
+        number: 2,
+        until: "2026-12-27T04:12:00Z".parse().unwrap(),
+    }]
+}
+
+pub fn reservations() -> Vec<Reservation> {
+    [
+        ReservationState::Held,
+        ReservationState::Released,
+        ReservationState::Settled {
+            cost: Cost::Included,
+        },
+        ReservationState::Settled {
+            cost: Cost::Known { money: money() },
+        },
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(state, n)| Reservation {
+        id: id(&format!("hold-{n}")),
+        project_id: id("desk-arm"),
+        run_id: id("run-1"),
+        attempt_id: id("try-1"),
+        held: money(),
+        state,
+        made_at: "2026-12-27T04:00:00Z".parse().unwrap(),
+    })
+    .collect()
+}
+
 pub fn project() -> Project {
     let e = || evidence(Supplier::User, Obtained::Measured, "2026-12-27");
     Project {
@@ -340,6 +629,7 @@ pub fn project() -> Project {
             id: id("desk-arm"),
             name: "Desk arm".into(),
             created_at: "2026-12-27T04:00:00Z".parse().unwrap(),
+            up: [0.0, 1.0, 0.0],
         },
         brief: "# Desk arm\n\nHolds a lamp – and *moves*.\n".into(),
         parts: vec![
@@ -355,8 +645,36 @@ pub fn project() -> Project {
                         centre: Location::Unknown {
                             reason: "Not measured yet".into(),
                         },
+                        volume_inertia: VolumeInertia::Known {
+                            moments: [2.0e4, 2.0e4, 3.0e4],
+                            products: [0.0; 3],
+                            evidence: Evidence {
+                                source: Some("openform's CAD engine".into()),
+                                ..evidence(Supplier::Openform, Obtained::Calculated, "2026-12-27")
+                            },
+                        },
                     },
+                    masses: vec![MassOnRecord {
+                        made_for: Revision("5f1c".into()),
+                        mass: Quantity::Known {
+                            number: 0.0027,
+                            unit: Unit::Kilogram,
+                            range: None,
+                            evidence: Evidence {
+                                source_id: Some(id("slicer")),
+                                as_printed: Some("2.70 g".into()),
+                                ..evidence(Supplier::Openform, Obtained::Sliced, "2026-12-27")
+                            },
+                        },
+                    }],
                 },
+                pins: vec![],
+                joined_pins: vec![],
+                shared_limits: vec![],
+                settings: BTreeMap::new(),
+                surface: None,
+                actuator: None,
+                twin_model: None,
             },
             Part {
                 id: id("servo"),
@@ -376,42 +694,85 @@ pub fn project() -> Project {
                         evidence: e(),
                     },
                 },
+                pins: vec![
+                    pin("gnd", PinRole::Ground, vec![], 0.0),
+                    pin("signal", PinRole::Input, vec![], 5.0),
+                    pin("spare", PinRole::InputOrOutput, vec![PinAbility::Pwm], 5.0),
+                ],
+                joined_pins: vec![vec![id("gnd"), id("spare")]],
+                shared_limits: vec![SharedLimit {
+                    name: "Both".into(),
+                    pins: vec![id("signal"), id("spare")],
+                    max_amps: known(0.2, Unit::Ampere),
+                }],
+                settings: BTreeMap::from([
+                    (
+                        "resistance".into(),
+                        Setting::Measured {
+                            value: Quantity::unknown("Not measured yet"),
+                        },
+                    ),
+                    ("address".into(), Setting::Whole { value: 0x3C }),
+                    (
+                        "common".into(),
+                        Setting::Word {
+                            value: "anode".into(),
+                        },
+                    ),
+                    ("inverted".into(), Setting::Yes { value: false }),
+                ]),
+                surface: Some(id("own-6061")),
+                actuator: Some(actuator()),
+                twin_model: Some("servo".into()),
             },
         ],
-        materials: vec![Material {
-            id: id("al-6061"),
-            name: "Aluminium 6061".into(),
-            family: MaterialFamily::Metal,
-            maker: None,
-            properties: BTreeMap::from([
-                (
-                    Property::Density,
-                    vec![Reading {
-                        value: Quantity::Known {
-                            number: 2.7e-6,
-                            unit: Unit::KilogramPerCubicMillimetre,
-                            range: Some(Range {
-                                low: 2.68e-6,
-                                high: 2.72e-6,
-                            }),
-                            evidence: evidence(
-                                Supplier::PublishedReference,
-                                Obtained::Reference,
-                                "2026-01-02",
-                            ),
-                        },
-                        direction: None,
-                    }],
-                ),
-                (
-                    Property::Friction,
-                    vec![Reading {
-                        value: Quantity::unknown("The source does not give it"),
-                        direction: Some(Direction::AlongLayers),
-                    }],
-                ),
-            ]),
-        }],
+        materials: vec![
+            Material {
+                id: id("al-6061"),
+                name: "Aluminium 6061".into(),
+                family: MaterialFamily::Metal,
+                based_on: None,
+                maker: None,
+                properties: BTreeMap::from([
+                    (
+                        Property::Density,
+                        vec![Reading {
+                            value: Quantity::Known {
+                                number: 2.7e-6,
+                                unit: Unit::KilogramPerCubicMillimetre,
+                                range: Some(Range {
+                                    low: 2.68e-6,
+                                    high: 2.72e-6,
+                                }),
+                                evidence: evidence(
+                                    Supplier::PublishedReference,
+                                    Obtained::Reference,
+                                    "2026-01-02",
+                                ),
+                            },
+                            direction: None,
+                            moisture: Some(0.12),
+                        }],
+                    ),
+                    (
+                        Property::Friction,
+                        vec![Reading {
+                            value: Quantity::unknown("The source does not give it"),
+                            direction: Some(Direction::AlongLayers),
+                            moisture: None,
+                        }],
+                    ),
+                ]),
+            },
+            Material {
+                id: id("own-6061"),
+                name: "My aluminium".into(),
+                family: MaterialFamily::Metal,
+                based_on: Some(id("al-6061")),
+                maker: None,
+                properties: BTreeMap::new(),
+            },
+        ],
         requirements: vec![Requirement {
             id: id("r1"),
             text: "Lifts 200 g".into(),
@@ -424,7 +785,135 @@ pub fn project() -> Project {
             state: TaskState::Queued,
             waits_for: vec![],
             requirements: vec![id("r1")],
+            discipline: Some(Discipline::Mechanical),
+            done_when: vec![
+                PassCondition {
+                    text: "The lid clears the arm by 1 mm".into(),
+                    checked_by: Checker::Command {
+                        program: "pnpm".into(),
+                        arguments: vec!["test".into()],
+                    },
+                },
+                PassCondition {
+                    text: "Someone else has looked".into(),
+                    checked_by: Checker::Reviewer,
+                },
+                PassCondition {
+                    text: "It looks right".into(),
+                    checked_by: Checker::User,
+                },
+            ],
+            budget: Some(Budget {
+                money: Some(money()),
+                minutes: Some(30),
+                ..Budget::default()
+            }),
         }],
+        instances: vec![
+            Instance {
+                id: id("lid-1"),
+                part_id: id("lid"),
+                name: "Lid".into(),
+                place: Place::Unknown {
+                    reason: "Not placed yet".into(),
+                },
+                held: false,
+            },
+            Instance {
+                id: id("shoulder"),
+                part_id: id("servo"),
+                name: "Shoulder".into(),
+                place: Place::Known {
+                    at_mm: [0.0, 40.0, 0.0],
+                    turn: [0.0, 0.0, 0.0, 1.0],
+                },
+                held: true,
+            },
+            Instance {
+                id: id("wrist"),
+                part_id: id("servo"),
+                name: "Wrist".into(),
+                place: Place::Known {
+                    at_mm: [80.0, 40.0, 0.0],
+                    turn: [0.0, 0.0, 0.0, 1.0],
+                },
+                held: false,
+            },
+        ],
+        joints: vec![
+            Joint {
+                id: id("j1"),
+                name: "Shoulder joint".into(),
+                parent: id("shoulder"),
+                child: id("wrist"),
+                moves: Motion::Turns {
+                    about_mm: [0.0, 40.0, 0.0],
+                    axis: [0.0, 0.0, 1.0],
+                    lowest: known(0.0, Unit::Degree),
+                    highest: known(150.0, Unit::Degree),
+                    friction: Quantity::unknown("Not measured yet"),
+                    to_start: known(3.0, Unit::NewtonMillimetre),
+                },
+                driven_by: Some(Drive {
+                    motor: id("shoulder"),
+                    ratio: -0.5,
+                    offset: 90.0,
+                    efficiency: known(0.9, Unit::Ratio),
+                }),
+            },
+            Joint {
+                id: id("j2"),
+                name: "Lid slide".into(),
+                parent: id("wrist"),
+                child: id("lid-1"),
+                moves: Motion::Slides {
+                    axis: [1.0, 0.0, 0.0],
+                    lowest: known(0.0, Unit::Millimetre),
+                    highest: Quantity::unknown("Not decided yet"),
+                    friction: known(0.2, Unit::Newton),
+                    to_start: known(0.3, Unit::Newton),
+                },
+                driven_by: None,
+            },
+        ],
+        wires: vec![Wire {
+            id: id("w1"),
+            from: PinAt {
+                instance_id: id("shoulder"),
+                pin_id: id("gnd"),
+            },
+            to: PinAt {
+                instance_id: id("wrist"),
+                pin_id: id("gnd"),
+            },
+            colour: Some("black".into()),
+        }],
+        friction: vec![FrictionPair {
+            id: id("f1"),
+            materials: [id("own-6061"), id("al-6061")],
+            at_rest: vec![known(1.05, Unit::Ratio)],
+            sliding: vec![],
+        }],
+        simulations: vec![simulation()],
+        artifacts: vec![
+            Artifact {
+                id: id("sketch"),
+                name: "Arm sketch".into(),
+                kind: ArtifactKind::Sketch,
+                about: Some(RecordRef::Part(id("servo"))),
+                versions: vec![version(1, None), version(2, Some(1))],
+            },
+            Artifact {
+                id: id("build"),
+                name: "Arm firmware".into(),
+                kind: ArtifactKind::Firmware,
+                about: None,
+                versions: vec![ArtifactVersion {
+                    files: vec![file("firmware/arm.hex")],
+                    ..version(1, None)
+                }],
+            },
+        ],
     }
 }
 
@@ -437,6 +926,13 @@ pub fn records() -> Vec<ProjectRecord> {
         ProjectRecord::Material(p.materials[0].clone()),
         ProjectRecord::Requirement(p.requirements[0].clone()),
         ProjectRecord::Task(p.tasks[0].clone()),
+        ProjectRecord::Instance(p.instances[0].clone()),
+        ProjectRecord::Joint(p.joints[0].clone()),
+        ProjectRecord::Wire(p.wires[0].clone()),
+        ProjectRecord::Friction(p.friction[0].clone()),
+        ProjectRecord::Up(p.manifest.up),
+        ProjectRecord::Simulation(p.simulations[0].clone()),
+        ProjectRecord::Artifact(p.artifacts[0].clone()),
     ]
 }
 
@@ -538,7 +1034,7 @@ pub fn replies() -> Vec<Reply> {
         Answer::Done,
         Answer::About(About {
             version: "0.1.0".into(),
-            project_schema: 1,
+            project_schema: PROJECT_SCHEMA_VERSION,
             event_schema: 1,
         }),
         opened(
@@ -573,7 +1069,10 @@ pub fn replies() -> Vec<Reply> {
             }],
         ),
         opened(
-            read_only(ReadOnlyReason::NewerVersion { found: 9, known: 1 }),
+            read_only(ReadOnlyReason::NewerVersion {
+                found: 9,
+                known: PROJECT_SCHEMA_VERSION,
+            }),
             vec![],
         ),
         opened(read_only(ReadOnlyReason::NotAllowed), vec![]),
@@ -653,16 +1152,38 @@ pub fn mass_reports() -> Vec<MassReport> {
             },
             known_kg: 0.0297,
             unknown_parts: vec![],
+            unplaced_parts: vec![],
+            centre: TotalCentre::Known {
+                at_mm: [0.0, 4.0, 0.0],
+                trust: Trust::Calculated,
+            },
+            inertia: TotalInertia::Known {
+                moments: [3.0, 4.0, 5.0],
+                products: [0.0; 3],
+                trust: Trust::Estimate,
+            },
         },
         MassReport {
             total: TotalMass::Unknown {
                 reason: "1 part has no known mass".into(),
             },
             known_kg: 0.027,
-            unknown_parts: vec![UnknownMass {
+            unknown_parts: vec![UnknownPieces {
                 part_id: id("lid"),
+                count: 1,
                 reason: "Printed".into(),
             }],
+            unplaced_parts: vec![UnknownPieces {
+                part_id: id("servo"),
+                count: 6,
+                reason: "Not placed yet".into(),
+            }],
+            centre: TotalCentre::Unknown {
+                reason: "6 pieces are not placed".into(),
+            },
+            inertia: TotalInertia::Unknown {
+                reason: "6 pieces are not placed".into(),
+            },
         },
     ]
 }

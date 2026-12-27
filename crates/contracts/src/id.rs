@@ -25,7 +25,7 @@ fn check(text: &str) -> bool {
 }
 
 /// Windows treats these as devices, even with an ending such as `.json`.
-fn kept_by_windows(text: &str) -> bool {
+pub(crate) fn kept_by_windows(text: &str) -> bool {
     let name = text.to_ascii_lowercase();
     let numbered = |stem| {
         name.strip_prefix(stem)
@@ -111,4 +111,19 @@ ids! {
     DrawingId,
     /// One question put to the user, whoever asked it.
     ApprovalId,
+    /// One real piece of a part.
+    InstanceId,
+    /// Unique within its part.
+    PinId,
+    WireId,
+    JointId,
+    /// What is known about two materials rubbing together.
+    FrictionId,
+    ArtifactId,
+    /// An entry in the library's list of sources, with its title, link and licence.
+    SourceId,
+    /// One saved run of the digital twin.
+    SimulationId,
+    ConflictId,
+    ReservationId,
 }

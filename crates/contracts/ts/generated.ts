@@ -1,7 +1,7 @@
 // Written from crates/contracts by `pnpm contracts`. Do not edit by hand.
 
 export const EVENT_SCHEMA_VERSION = 1;
-export const PROJECT_SCHEMA_VERSION = 1;
+export const PROJECT_SCHEMA_VERSION = 2;
 export const BATCH_EVERY_MS = 8;
 
 /** The ids that each kind of event must carry. */
@@ -21,14 +21,18 @@ export const KIND_NEEDS = {
   "approval.closed": [],
   "project.changed": ["project_id"],
   "agent.joined": ["project_id","run_id","agent_id"],
-  "task.assigned": ["project_id","run_id","agent_id","task_id"],
-  "task.state": ["project_id","run_id","agent_id","task_id"],
+  "attempt.started": ["project_id","run_id","task_id","attempt_id","agent_id"],
+  "attempt.ended": ["project_id","run_id","task_id","attempt_id","agent_id"],
+  "task.state": ["project_id","run_id","task_id"],
   "message.public": ["project_id","run_id","agent_id"],
   "handoff.sent": ["project_id","run_id","agent_id"],
   "cursor.pointed": ["project_id","run_id","agent_id"],
   "cursor.left": ["project_id","run_id","agent_id"],
   "drawing.added": ["project_id","run_id","agent_id"],
   "drawing.removed": ["project_id","run_id","agent_id"],
+  "merge.finished": ["project_id","run_id","task_id","attempt_id","agent_id"],
+  "merge.conflicted": ["project_id","run_id","task_id","attempt_id","agent_id"],
+  "merge.resolved": ["project_id","run_id","task_id","attempt_id","agent_id"],
   "artifact.published": ["project_id"],
   "test.recorded": ["project_id"],
   "problem.reported": [],
@@ -72,6 +76,22 @@ export type AccountStatus = "signed_in" | "signed_out" | "not_needed" | "not_rep
  * Every action names exactly what it acts on. An empty list allows nothing.
  */
 export type Action = { "action": "run_command", commands: Array<ExactCommand>, } | { "action": "write_files", folders: Array<string>, } | { "action": "use_network", hosts: Array<string>, } | { "action": "use_device", devices: Array<string>, } | { "action": "install", programs: Array<ExactProgram>, };
+
+/**
+ * What a motor or servo can do.
+ */
+export type Actuator = { moves: ActuatorMotion, control: Control, 
+/**
+ * One for each voltage the maker gives figures for.
+ */
+ratings: Array<Rating>, 
+/**
+ * What its own moving parts add, as felt at its output: in kg·mm² when it
+ * turns, and in kg when it slides. Gears make this large.
+ */
+inertia: Quantity, };
+
+export type ActuatorMotion = "turns" | "slides";
 
 export type AgentId = string;
 
@@ -138,19 +158,96 @@ choices: Array<Decision>,
  */
 for_run?: RunLimits, };
 
+/**
+ * A result, such as a drawing, and every version of it.
+ *
+ * Versions are only ever added, and the core refuses a change to an older one.
+ * Restoring one adds a copy of it.
+ */
+export type Artifact = { id: ArtifactId, name: string, kind: ArtifactKind, 
+/**
+ * The one record it describes, as a shape does a part. The record does not
+ * point back, because each would then make the other out of date.
+ */
+about?: RecordRef, 
+/**
+ * Numbered 1, 2, 3. The last is the current one.
+ */
+versions: Array<ArtifactVersion>, };
+
+export type ArtifactId = string;
+
+export type ArtifactKind = "shape" | "sketch" | "firmware" | "parts_list" | "mass" | "motion" | "test_report" | "image" | "cost" | "packaging" | "document" | "other";
+
 export type ArtifactPublished = { artifact: ArtifactRef, };
 
 /**
- * Package 2.0 adds the artifact records this points to.
+ * One version of a result, by name. For events and handoffs.
  */
-export type ArtifactRef = { name: string, revision: number, };
+export type ArtifactRef = { artifact_id: ArtifactId, version: number, };
+
+export type ArtifactVersion = { version: number, made_at: string, 
+/**
+ * Filled in by the core.
+ */
+made_by: ChangedBy, 
+/**
+ * Absent when a person made it by hand.
+ */
+tool?: Tool, 
+/**
+ * Everything that would change it. Two versions made from the same sources
+ * with the same tool are expected to be the same.
+ */
+sources: Array<SourceAt>, files: Array<StoredFile>, restored_from?: number, };
 
 export type Asker = { "who": "user" } | { "who": "agent", agent_id: AgentId, };
+
+/**
+ * One try at a task by one agent. A restart is a new attempt.
+ */
+export type Attempt = { id: AttemptId, run_id: RunId, task_id: TaskId, agent_id: AgentId, 
+/**
+ * The agent whose helper this is. Its cost counts against that agent too.
+ */
+helps?: AttemptId, 
+/**
+ * The interrupted attempt it carries on from, when the user chose that.
+ */
+continues?: AttemptId, state: AttemptState, 
+/**
+ * Saved before the first prompt leaves. After a crash, a task returns to the
+ * queue by itself only when this is false. Otherwise work may have been done
+ * and paid for, and the user decides.
+ */
+prompt_sent: boolean, started_at: string, ended_at?: string, };
+
+export type AttemptEnded = { 
+/**
+ * Never `running`.
+ */
+state: AttemptState, reason?: string, cost: Cost, tokens: Tokens, };
 
 /**
  * One try at a task. A retry of the task is a new attempt.
  */
 export type AttemptId = string;
+
+export type AttemptStarted = { 
+/**
+ * As it was then, because the task can be renamed later.
+ */
+title: string, from: Asker, 
+/**
+ * The attempt whose agent asked for this helper.
+ */
+helps?: AttemptId, 
+/**
+ * The interrupted attempt it carries on from.
+ */
+continues?: AttemptId, };
+
+export type AttemptState = "running" | "submitted" | "merged" | "rejected" | "interrupted" | "stopped" | "failed";
 
 /**
  * Part of one stream, in order.
@@ -173,7 +270,12 @@ previews: Array<Preview>,
  */
 head: number, };
 
-export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+
+/**
+ * What may be used. Whatever is absent has no limit.
+ */
+export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
 
 export type Changed = { 
 /**
@@ -190,7 +292,9 @@ outside: Array<RecordChange>,
  */
 notices: Array<Notice>, };
 
-export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "outside" };
+export type ChangedBy = { "who": "user" } | { "who": "agent", agent_id: AgentId, } | { "who": "openform" } | { "who": "outside" };
+
+export type Checker = { "by": "command", program: string, arguments: Array<string>, } | { "by": "reviewer" } | { "by": "user" };
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
@@ -224,6 +328,14 @@ export type Conflict = { target: RecordRef,
  */
 now?: CurrentRecord, };
 
+export type ConflictAt = { "at": "record", target: RecordRef, 
+/**
+ * The one pin of a part, or the one field, when it is that narrow.
+ */
+field?: string, } | { "at": "text", path: ProjectPath, first_line: number, last_line: number, } | { "at": "file", path: ProjectPath, };
+
+export type ConflictId = string;
+
 export type ConnectionClosed = { provider: string, reason: CloseReason, problem?: Problem, };
 
 export type ConnectionOpened = { 
@@ -235,6 +347,31 @@ provider: string, program: string,
  * Absent when the program does not say.
  */
 version?: string, can_resume: boolean, };
+
+export type Contact = "blocks" | "is_reported";
+
+export type Control = { "control": "voltage" } | { "control": "pulse", 
+/**
+ * In seconds, with the position each one stands for.
+ */
+shortest: Quantity, position_at_shortest: Quantity, longest: Quantity, position_at_longest: Quantity, 
+/**
+ * Pulses outside these two are ignored.
+ */
+shortest_accepted: Quantity, longest_accepted: Quantity, 
+/**
+ * Without a pulse for this long, it lets go.
+ */
+longest_gap: Quantity, 
+/**
+ * A change smaller than this does not move it.
+ */
+dead_band: Quantity, };
+
+/**
+ * What something cost. Unknown is never counted as nothing.
+ */
+export type Cost = { "state": "known", money: Money, } | { "state": "included" } | { "state": "unknown", reason: string, };
 
 export type CurrentRecord = { record: ProjectRecord, revision: Revision, };
 
@@ -257,6 +394,29 @@ export type DrawingId = string;
 export type DrawingRemoved = { drawing_ids: Array<DrawingId>, };
 
 export type DrawingShape = { "type": "outline" } | { "type": "circle", at: [number, number, number], } | { "type": "measure", from: [number, number, number], to: [number, number, number], } | { "type": "arrow", from: [number, number, number], to: [number, number, number], } | { "type": "stroke", points: Array<[number, number, number]>, };
+
+/**
+ * The joint is at `ratio` × the motor's own position + `offset`.
+ */
+export type Drive = { 
+/**
+ * An instance whose part has an actuator.
+ */
+motor: InstanceId, 
+/**
+ * 1 when the arm sits straight on the servo. Below 1 for gears that slow it
+ * down, and negative when they turn it round. For a turning motor on a
+ * sliding joint, in mm for each degree.
+ */
+ratio: number, 
+/**
+ * In degrees or mm, as the joint.
+ */
+offset: number, 
+/**
+ * The share of the motor's torque that arrives. Unknown is not 1.
+ */
+efficiency: Quantity, };
 
 /**
  * One step of a change. A change is a list of these, and either all of them
@@ -292,7 +452,7 @@ project_id?: ProjectId, run_id?: RunId, task_id?: TaskId, attempt_id?: AttemptId
 /**
  * See [`ProviderKey`]. Absent when the provider gives no stable identity.
  */
-provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "task.assigned", "payload": TaskAssigned } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
+provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
 
 /**
  * One event, for good. A repeat is ignored.
@@ -312,6 +472,16 @@ export type Evidence = { supplied_by: Supplier, obtained: Obtained,
  * The document, web address or tool. Absent only for a user's own figure.
  */
 source?: string, 
+/**
+ * The same source in the library's list, so that everything from it can be
+ * found, and removed if its licence turns out to be wrong.
+ */
+source_id?: SourceId, 
+/**
+ * The figure as the source gives it, such as "0.284 lb/in³, table 2.3.1.0",
+ * so that it can be compared with the page after a change of units.
+ */
+as_printed?: string, 
 /**
  * When it was measured or read, as in "2026-12-27".
  */
@@ -333,17 +503,35 @@ program: string, arguments: Array<string>, folder: string, };
 
 export type ExactProgram = { name: string, version: string, sha256: string, };
 
-export type FileChange = { path: string, diff?: string, 
+export type FileChange = { 
+/**
+ * As the agent said it. It can be anywhere, so never open it without a check.
+ */
+path: string, diff?: string, 
 /**
  * The size of a diff that was too long to keep. The screen says so.
  */
 left_out_bytes?: number, };
 
+/**
+ * What is known about two materials rubbing together.
+ */
+export type FrictionId = string;
+
+/**
+ * Two different materials that touch.
+ */
+export type FrictionPair = { id: FrictionId, materials: [MaterialId, MaterialId], 
+/**
+ * Every figure on record, as for a material. A ratio.
+ */
+at_rest: Array<Quantity>, sliding: Array<Quantity>, };
+
 export type Geometry = { 
 /**
  * The volume of the outer shape.
  */
-volume: Quantity, centre: Location, };
+volume: Quantity, centre: Location, volume_inertia: VolumeInertia, };
 
 export type HandoffSent = { to: AgentId, artifact: ArtifactRef, summary: string, };
 
@@ -370,17 +558,104 @@ about_mm: [number, number, number],
  */
 axes: [[number, number, number], [number, number, number], [number, number, number]], evidence: Evidence, } | { "state": "unknown", reason: string, };
 
+export type Input = { "input": "press", instance_id: InstanceId, } | { "input": "let_go", instance_id: InstanceId, } | { "input": "dial", instance_id: InstanceId, 
+/**
+ * From 0 to 1 of its whole turn.
+ */
+share: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, };
+
+/**
+ * One real piece of a part. A product with three servos has one servo part and
+ * up to three instances of it. Screws and glue can stay without any.
+ */
+export type Instance = { id: InstanceId, part_id: PartId, 
+/**
+ * Such as "Shoulder servo".
+ */
+name: string, place: Place, 
+/**
+ * Held still by something outside the product, such as a base on a desk. A
+ * piece that no chain of joints ties to a held one is loose.
+ */
+held: boolean, };
+
+/**
+ * One real piece of a part.
+ */
+export type InstanceId = string;
+
+/**
+ * Lets `child` move against `parent`. Each instance is the child of at most one
+ * joint, and joints never form a ring, so every piece has one position.
+ * Closed linkages need a later format.
+ */
+export type Joint = { id: JointId, name: string, parent: InstanceId, child: InstanceId, moves: Motion, 
+/**
+ * Absent when it moves only by hand or by gravity.
+ */
+driven_by?: Drive, };
+
+export type JointAt = { joint_id: JointId, 
+/**
+ * In degrees or mm, as the joint.
+ */
+position: number, };
+
+export type JointId = string;
+
+export type Kept = "project" | "attempt" | "neither";
+
+/**
+ * The right to work on a task until `until`.
+ *
+ * `number` goes up with every lease on the same task. Work is taken only from
+ * the holder of the highest number, so an agent that was thought dead cannot
+ * hand in work after someone else took over.
+ */
+export type Lease = { task_id: TaskId, attempt_id: AttemptId, number: number, until: string, };
+
+export type LoadedBoard = { instance_id: InstanceId, 
+/**
+ * A result of kind `firmware` with exactly one file, which is what the build
+ * made: a `.hex` file for an Uno. The twin runs it, and compiles nothing.
+ */
+firmware: ArtifactRef, };
+
 /**
  * A point in the part's own space.
  */
 export type Location = { "state": "known", at_mm: [number, number, number], evidence: Evidence, } | { "state": "unknown", reason: string, };
 
-export type Manifest = { schema_version: number, id: ProjectId, name: string, created_at: string, };
+export type Manifest = { schema_version: number, id: ProjectId, name: string, created_at: string, 
+/**
+ * Which way is up in the product's own space, as a unit vector. Gravity pulls
+ * the other way. A new project has [0, 0, 1], as most CAD programs do.
+ */
+up: [number, number, number], };
+
+/**
+ * What one piece weighed, as it was then.
+ *
+ * It counts only while the part is still what it was made for. When the part is
+ * changed back, it counts again.
+ */
+export type MassOnRecord = { mass: Quantity, 
+/**
+ * A fingerprint of the material, process and shape. For a sliced or estimated
+ * mass, the density used is in it too. Only the core fills it in.
+ */
+made_for: Revision, };
 
 /**
  * Where a part's mass comes from.
  */
-export type MassProperties = { "from": "calculated", material_id: MaterialId, process: Process, geometry: Geometry, } | { "from": "supplied", mass: Quantity, centre_of_gravity: Location, inertia: Inertia, };
+export type MassProperties = { "from": "calculated", material_id: MaterialId, process: Process, geometry: Geometry, 
+/**
+ * What one piece weighs, from the scales, the slicer or openform's own
+ * estimate for a print. The most trusted one is used, before volume and
+ * density. The rest is kept, as for a material.
+ */
+masses: Array<MassOnRecord>, } | { "from": "supplied", mass: Quantity, centre_of_gravity: Location, inertia: Inertia, };
 
 /**
  * The mass of a part or a whole product, worked out by the core and never saved.
@@ -388,9 +663,25 @@ export type MassProperties = { "from": "calculated", material_id: MaterialId, pr
  * One unknown part makes the total unknown. What is known is still given, so
  * the screen can say "at least 1.2 kg, 2 parts unknown".
  */
-export type MassReport = { total: TotalMass, known_kg: number, unknown_parts: Array<UnknownMass>, };
+export type MassReport = { total: TotalMass, 
+/**
+ * At least this much. Where a mass has a range, its low end counts.
+ */
+known_kg: number, unknown_parts: Array<UnknownPieces>, 
+/**
+ * Pieces that are not placed. Their mass may well be known, but the centre
+ * and the inertia of the whole are not.
+ */
+unplaced_parts: Array<UnknownPieces>, centre: TotalCentre, inertia: TotalInertia, };
 
 export type Material = { id: MaterialId, name: string, family: MaterialFamily, 
+/**
+ * The more general material this one is a case of: a brand's PLA is based on
+ * PLA, and the spool the user weighed is based on that brand's. It is only a
+ * link. A figure missing here is unknown, and is never borrowed from there.
+ * It need not be in the project, because it may be in the library only.
+ */
+based_on?: MaterialId, 
 /**
  * The brand, when the numbers are for one product.
  */
@@ -405,15 +696,75 @@ export type MaterialFamily = "metal" | "wood" | "masonry" | "glass" | "plastic" 
 
 export type MaterialId = string;
 
+/**
+ * Two changes to the same thing. openform shows both and never picks one.
+ */
+export type MergeConflict = { id: ConflictId, attempt_id: AttemptId, at: ConflictAt, 
+/**
+ * What both started from. Gone when both added it.
+ */
+base: Side, 
+/**
+ * What the project holds now.
+ */
+project: Side, 
+/**
+ * What the attempt made of it.
+ */
+attempt: Side, 
+/**
+ * Absent while it waits for the user.
+ */
+resolved?: Resolution, };
+
+export type MergeFinished = { files: Array<FileChange>, changes: Array<RecordChange>, };
+
+export type MergeResolved = { conflict_id: ConflictId, resolution: Resolution, };
+
 export type MessagePublic = { text: string, 
 /**
  * Absent when it is for everyone.
  */
 to?: Asker, };
 
+/**
+ * In whole millionths, because fractions of a cent add up wrongly otherwise.
+ */
+export type Money = { millionths: number, 
+/**
+ * Such as "USD". Two currencies are never added.
+ */
+currency: string, };
+
+export type Motion = { "motion": "fixed" } | { "motion": "turns", about_mm: [number, number, number], 
+/**
+ * A unit vector.
+ */
+axis: [number, number, number], 
+/**
+ * In degrees. Unknown when it is not yet decided where it stops.
+ */
+lowest: Quantity, highest: Quantity, 
+/**
+ * The torque it takes to keep it turning, in N·mm.
+ */
+friction: Quantity, 
+/**
+ * The torque it takes to start it, which is often more.
+ */
+to_start: Quantity, } | { "motion": "slides", 
+/**
+ * A unit vector.
+ */
+axis: [number, number, number], lowest: Quantity, highest: Quantity, 
+/**
+ * The force it takes to keep it sliding, in N.
+ */
+friction: Quantity, to_start: Quantity, };
+
 export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", from: number, to: number, backup: string, } | { "notice": "copied", other: string, } | { "notice": "moved", from: string, } | { "notice": "left_out", file: string, why: string, } | { "notice": "kept_aside", file: string, kept_at: string, } | { "notice": "copy_check_failed", why: string, };
 
-export type Obtained = "measured" | "datasheet" | "reference" | "estimate";
+export type Obtained = "measured" | "datasheet" | "reference" | "calculated" | "sliced" | "estimate";
 
 /**
  * A project as the screen gets it.
@@ -430,11 +781,93 @@ notices: Array<Notice>, };
 
 export type Part = { id: PartId, name: string, 
 /**
- * How many the product uses.
+ * How many the product uses. There may be fewer instances, because nobody
+ * places every screw, but never more.
  */
-count: number, mass: MassProperties, };
+count: number, mass: MassProperties, pins: Array<Pin>, 
+/**
+ * Pins that are one inside the part, such as the GND pins of a board, or a
+ * row of a breadboard. Not those that a switch joins only now and then.
+ */
+joined_pins: Array<Array<PinId>>, shared_limits: Array<SharedLimit>, 
+/**
+ * Other values that its twin model reads, such as `resistance` or `address`.
+ * `packages/twin` says which names each model reads. One that is missing is
+ * unknown.
+ */
+settings: { [key in string]: Setting }, 
+/**
+ * What others touch, for friction. Absent when it is the material the part is
+ * made of. A bought part has none of its own, so there it is then unknown.
+ */
+surface?: MaterialId, 
+/**
+ * Only for something that moves by itself, such as a servo.
+ */
+actuator?: Actuator, 
+/**
+ * The name of the model that `packages/twin` runs for it, such as "uno-r3".
+ * Absent when the twin only shows it. The ids of `pins` must be the ones the
+ * model lists. The twin reports one that is missing, and never guesses.
+ */
+twin_model?: string, };
 
 export type PartId = string;
+
+export type PassCondition = { 
+/**
+ * In plain words, such as "The lid clears the arm by 1 mm".
+ */
+text: string, checked_by: Checker, };
+
+/**
+ * A place on a part where a wire can go. Its id is unique within the part.
+ */
+export type Pin = { id: PinId, 
+/**
+ * As printed on the part, such as "~9" or "GND".
+ */
+label: string, role: PinRole, 
+/**
+ * What else it can do, such as `pwm`.
+ */
+can: Array<PinAbility>, 
+/**
+ * What it gives, or what it expects, with the range it accepts.
+ */
+volts: Quantity, 
+/**
+ * The most it can give, or the most it draws.
+ */
+max_amps: Quantity, 
+/**
+ * Where it is on the part, so that an arrow can point at it.
+ */
+place: Location, };
+
+export type PinAbility = "analog_in" | "analog_out" | "pwm" | "i2c_data" | "i2c_clock" | "spi_data" | "spi_clock" | "spi_select" | "serial_send" | "serial_receive" | "interrupt";
+
+export type PinAt = { instance_id: InstanceId, pin_id: PinId, };
+
+/**
+ * Unique within its part.
+ */
+export type PinId = string;
+
+export type PinRole = "ground" | "source" | "supply" | "output" | "input" | "input_or_output" | "passive";
+
+/**
+ * A piece can be wired before anyone knows where it goes.
+ */
+export type Place = { "state": "known", 
+/**
+ * Where the part's own origin is.
+ */
+at_mm: [number, number, number], 
+/**
+ * How it is turned, as a unit quaternion: x, y, z, w.
+ */
+turn: [number, number, number, number], } | { "state": "unknown", reason: string, };
 
 /**
  * A piece of text on its way, shown at once and never saved.
@@ -454,6 +887,15 @@ piece: number, text: string, };
 
 export type PreviewOf = "reply" | "thinking" | "tool_output";
 
+/**
+ * What the user asks the printer for. These are choices, not measurements.
+ */
+export type PrintSettings = { layer_mm: number, line_mm: number, walls: number, top_layers: number, bottom_layers: number, 
+/**
+ * From 0 to 1.
+ */
+infill: number, supports: boolean, };
+
 export type Priority = "must" | "should" | "could";
 
 export type Problem = { kind: ProblemKind, 
@@ -466,7 +908,7 @@ export type ProblemKind = "sign_in_needed" | "usage_limit" | "overloaded" | "net
 
 export type ProblemReported = { problem: Problem, retrying: boolean, };
 
-export type Process = { "process": "solid" } | { "process": "printed" };
+export type Process = { "process": "solid" } | { "process": "printed", settings?: PrintSettings, };
 
 /**
  * The lists are in order of id, because each item is a file of its own. Ids
@@ -476,19 +918,28 @@ export type Project = { manifest: Manifest,
 /**
  * Markdown.
  */
-brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, };
+brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
 
 export type ProjectChanged = { by: ChangedBy, changes: Array<RecordChange>, };
 
 export type ProjectId = string;
 
 /**
+ * A path from the project folder, with `/` between its parts, on every system.
+ *
+ * Every path that a project or an agent names is one of these, so none can
+ * leave the folder, or reach a place where a file would be obeyed: openform's
+ * own corner, or git's.
+ */
+export type ProjectPath = string;
+
+/**
  * Everything in a project that can change. The project's id, start date and
  * schema version are not here, so no command can alter them.
  */
-export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task };
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
 
-export type Property = "density" | "stiffness" | "tensile_strength" | "stretch_at_break" | "friction" | "thermal_expansion" | "softening_temperature";
+export type Property = "density" | "stiffness" | "tensile_strength" | "yield_strength" | "compressive_strength" | "bending_strength" | "stretch_at_break" | "poissons_ratio" | "friction" | "thermal_expansion" | "softening_temperature";
 
 export type ProviderIgnored = { provider: string, name: string, reason: IgnoredReason, };
 
@@ -517,6 +968,20 @@ reason: string, };
 
 export type Range = { low: number, high: number, };
 
+export type Rating = { volts: Quantity, 
+/**
+ * The load at which it stops.
+ */
+stall_strength: Quantity, 
+/**
+ * With nothing to move.
+ */
+free_speed: Quantity, free_amps: Quantity, stall_amps: Quantity, 
+/**
+ * Powered, and holding still with no load.
+ */
+idle_amps: Quantity, };
+
 export type Read = { 
 /**
  * Those asked for that still exist.
@@ -533,7 +998,12 @@ export type Reading = { value: Quantity,
 /**
  * Absent when the figure is the same in every direction.
  */
-direction?: Direction, };
+direction?: Direction, 
+/**
+ * The water in wood, as a share of its dry weight. Its weight and strength
+ * mean little without it.
+ */
+moisture?: number, };
 
 /**
  * A record that is now at a new revision, or gone.
@@ -544,7 +1014,14 @@ export type RecordChange = { target: RecordRef,
  */
 revision?: Revision, };
 
-export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId };
+/**
+ * A field that a result can be made from. The name is the one in the file.
+ *
+ * Only fields that say something about the product are here. A name is not.
+ */
+export type RecordField = "count" | "mass" | "pins" | "joined_pins" | "actuator" | "shared_limits" | "settings" | "surface" | "twin_model" | "part_id" | "place" | "held" | "parent" | "child" | "moves" | "driven_by" | "from" | "to" | "properties";
+
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
 
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 
@@ -562,6 +1039,25 @@ export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
 export type RequirementId = string;
+
+/**
+ * Money set aside before a prompt leaves, so that agents who start together
+ * cannot spend the same money twice.
+ *
+ * Saved in the app's own database, not in one project's, because the limit for a
+ * day covers every project.
+ */
+export type Reservation = { id: ReservationId, project_id: ProjectId, run_id: RunId, attempt_id: AttemptId, 
+/**
+ * The most it is expected to cost.
+ */
+held: Money, state: ReservationState, made_at: string, };
+
+export type ReservationId = string;
+
+export type ReservationState = { "state": "held" } | { "state": "settled", cost: Cost, } | { "state": "released" };
+
+export type Resolution = { kept: Kept, by: ChangedBy, };
 
 /**
  * The contents of a record, as a short fingerprint. Two records with the same
@@ -593,9 +1089,79 @@ export type SessionId = string;
 export type SessionReady = { provider: string, resumed: boolean, model?: string, };
 
 /**
+ * A value that a twin model reads.
+ */
+export type Setting = { "kind": "measured", value: Quantity, } | { "kind": "whole", value: number, } | { "kind": "word", value: string, } | { "kind": "yes", value: boolean, };
+
+/**
+ * Pins that share a limit, such as all of a chip's, or everything on its 5 V.
+ */
+export type SharedLimit = { 
+/**
+ * Such as "All pins of the chip".
+ */
+name: string, pins: Array<PinId>, 
+/**
+ * For all of them together.
+ */
+max_amps: Quantity, };
+
+export type Side = { "side": "record", now: CurrentRecord, } | { "side": "text", text: string, } | { "side": "file", file: StoredFile, } | { "side": "gone" };
+
+export type Simulation = { id: SimulationId, name: string, 
+/**
+ * What each board runs. A product can have several, or none.
+ */
+boards: Array<LoadedBoard>, 
+/**
+ * Joints that are not listed start at zero, or at their nearest limit.
+ */
+start: Array<JointAt>, 
+/**
+ * Only when it differs from the product's own.
+ */
+up?: [number, number, number], contact: Contact, 
+/**
+ * In order of time.
+ */
+inputs: Array<TimedInput>, seconds: number, };
+
+/**
+ * One saved run of the digital twin.
+ */
+export type SimulationId = string;
+
+/**
  * Where an event came from, so that no view can mistake a sample for real work.
  */
 export type Source = "live" | "replay" | "sample" | "test" | "other";
+
+/**
+ * A source, as it was when it was used.
+ *
+ * The revision of a record comes from the fields named, or from all of it. That
+ * of a file is its SHA-256. That of an artifact is the SHA-256 of the SHA-256s of
+ * its files, in order, with a new line after each.
+ */
+export type SourceAt = { source: SourceRef, revision: Revision, };
+
+/**
+ * An entry in the library's list of sources, with its title, link and licence.
+ */
+export type SourceId = string;
+
+export type SourceRef = { "from": "record", target: RecordRef, 
+/**
+ * Only what was used, so that renaming a part does not make its weight
+ * out of date. All of it when empty.
+ */
+fields: Array<RecordField>, } | { "from": "artifact", artifact_id: ArtifactId, } | { "from": "file", path: ProjectPath, };
+
+export type StoredFile = { 
+/**
+ * Where the current version can be found under a readable name.
+ */
+path: ProjectPath, bytes: number, sha256: string, };
 
 /**
  * There are two streams: one for the app, and one for each project. Each
@@ -603,34 +1169,57 @@ export type Source = "live" | "replay" | "sample" | "test" | "other";
  */
 export type StreamId = { "stream": "app" } | { "stream": "project", project_id: ProjectId, };
 
-export type Supplier = "user" | "manufacturer" | "published_reference" | "agent";
+export type Supplier = "user" | "manufacturer" | "published_reference" | "agent" | "openform";
 
 /**
- * Package 2.0 adds the task graph, attempts and budgets.
+ * Something to be done. Together, `waits_for` makes the tasks a graph with no
+ * rings. Who does it is not here: see [`Attempt`](crate::run::Attempt).
+ *
+ * This file and the events can differ after a crash. This file is right, and
+ * the core then adds a `task.changed` event that says what it repaired.
  */
-export type Task = { id: TaskId, title: string, detail: string, state: TaskState, waits_for: Array<TaskId>, requirements: Array<RequirementId>, };
-
-export type TaskAssigned = { title: string, from: Asker, 
+export type Task = { id: TaskId, title: string, detail: string, state: TaskState, waits_for: Array<TaskId>, requirements: Array<RequirementId>, 
 /**
- * Tasks that must finish first.
+ * Who it is for, when that is known before anyone takes it.
  */
-waits_for: Array<TaskId>, };
+discipline?: Discipline, 
+/**
+ * All of these must hold before its work is merged.
+ *
+ * Only the user and the lead agent may change what a task asks for: this
+ * list, the budget, the requirements and the state. An agent could otherwise
+ * make its own test easier and pass. The core refuses it.
+ */
+done_when: Array<PassCondition>, budget?: Budget, };
 
 export type TaskChanged = { state: TaskState, reason?: string, waits_for: Array<TaskId>, };
 
 export type TaskId = string;
 
-export type TaskState = "queued" | "running" | "blocked" | "awaiting_approval" | "submitted" | "accepted" | "failed" | "cancelled";
+export type TaskState = "queued" | "running" | "blocked" | "awaiting_approval" | "interrupted" | "submitted" | "accepted" | "failed" | "cancelled";
 
 export type TestRecorded = { name: string, passed: boolean, 
 /**
  * What was seen, with the command or file that shows it.
  */
-evidence: string, };
+evidence: string, 
+/**
+ * Exactly what was tested. The result says nothing about any other version.
+ */
+tested: Array<SourceAt>, };
 
 export type Tier = "lead" | "discipline" | "helper";
 
+export type TimedInput = { at_seconds: number, input: Input, };
+
+/**
+ * What the provider counted. A count it does not give is absent, never zero.
+ */
+export type Tokens = { input?: number, output?: number, };
+
 export type Tone = "agent" | "problem" | "good";
+
+export type Tool = { name: string, version: string, };
 
 export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string, 
 /**
@@ -658,6 +1247,20 @@ export type ToolStarted = { call: string, tool: ToolKind, label: string,
  */
 part_id?: PartId, };
 
+/**
+ * Where the whole product balances, with every joint at zero.
+ */
+export type TotalCentre = { "state": "known", at_mm: [number, number, number], trust: Trust, } | { "state": "unknown", reason: string, };
+
+/**
+ * About the centre of the whole, along the product's axes, in kg·mm².
+ */
+export type TotalInertia = { "state": "known", moments: [number, number, number], 
+/**
+ * The positive integrals of xy, xz and yz.
+ */
+products: [number, number, number], trust: Trust, } | { "state": "unknown", reason: string, };
+
 export type TotalMass = { "state": "known", kg: number, range?: Range, 
 /**
  * The least trusted figure that went into it.
@@ -667,7 +1270,7 @@ trust: Trust, } | { "state": "unknown", reason: string, };
 /**
  * How far to trust a number. The first is the best.
  */
-export type Trust = "user_measured" | "maker_datasheet" | "published_reference" | "estimate";
+export type Trust = "user_measured" | "calculated" | "maker_datasheet" | "published_reference" | "sliced" | "estimate";
 
 export type TurnEnded = { outcome: TurnOutcome, problem?: Problem, 
 /**
@@ -692,6 +1295,35 @@ prompt: string, asked_by: Asker, };
  * The only units that are stored. Others are converted on the way in, by the
  * units module in `openform-core`.
  */
-export type Unit = "mm" | "mm2" | "mm3" | "kg" | "kg/mm3" | "kg*mm2" | "s" | "N" | "N*mm" | "N/mm2" | "degC" | "1/degC" | "1";
+export type Unit = "mm" | "mm2" | "mm3" | "kg" | "kg/mm3" | "kg*mm2" | "s" | "N" | "N*mm" | "N/mm2" | "mm/s" | "deg" | "deg/s" | "V" | "A" | "ohm" | "degC" | "1/degC" | "1";
 
-export type UnknownMass = { part_id: PartId, reason: string, };
+export type UnknownPieces = { part_id: PartId, 
+/**
+ * How many of its pieces. A part can be used eight times and placed twice.
+ */
+count: number, reason: string, };
+
+/**
+ * The moments of a shape's volume about its own centre, along the part's axes, in
+ * mm⁵. Times the density in kg/mm³, they are moments of inertia in kg·mm².
+ */
+export type VolumeInertia = { "state": "known", 
+/**
+ * About x, y and z.
+ */
+moments: [number, number, number], 
+/**
+ * The positive integrals of xy, xz and yz.
+ */
+products: [number, number, number], evidence: Evidence, } | { "state": "unknown", reason: string, };
+
+/**
+ * Pins joined by wires are one net, however many wires it takes.
+ */
+export type Wire = { id: WireId, from: PinAt, to: PinAt, 
+/**
+ * Such as "red". For the drawing only.
+ */
+colour?: string, };
+
+export type WireId = string;
