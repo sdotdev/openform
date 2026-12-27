@@ -1,0 +1,40 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build:ui:e2e",
+    "frontendDist": "../dist-e2e"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "openform trial",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 720,
+        "minHeight": 480,
+        "backgroundColor": "#111316",
+        "backgroundThrottling": "disabled",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --ignore-gpu-blocklist --enable-unsafe-swiftshader"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "capabilities": [
+        "main",
+        {
+          "identifier": "e2e",
+          "description": "Test builds only",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:default",
+            "wdio:default",
+            "wdio-webdriver:default"
+          ]
+        }
+      ]
+    }
+  }
+}

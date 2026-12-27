@@ -1,0 +1,6 @@
+node_modules/
+dist/
+target/
+results/
+src-tauri/gen/
+dist-e2e/
