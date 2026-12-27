@@ -478,7 +478,14 @@ fn the_user_is_told_of_interrupted_work_and_of_damage() {
     fs::write(&file, &fs::read(&file).unwrap()[..9000]).unwrap();
     desk.write_brief("while it was closed");
     let notices = desk.open(&core).notices;
-    let [Notice::HistoryRepaired { kept_at, .. }] = &notices[..] else {
+    // Whether the turn's end lies in the part that was cut off differs from run to run.
+    // Without it, the work is seen as interrupted again.
+    let ([Notice::HistoryRepaired { kept_at, .. }]
+    | [
+        Notice::HistoryRepaired { kept_at, .. },
+        Notice::WorkInterrupted,
+    ]) = &notices[..]
+    else {
         panic!("{notices:?}")
     };
     // As paths, because Windows takes both kinds of slash.
