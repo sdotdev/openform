@@ -43,6 +43,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   NO_COLOR: "1"
+  # Windows would otherwise print and read in its own code page.
+  PYTHONUTF8: "1"
 
 jobs:
   installers:
