@@ -226,11 +226,18 @@ pub enum Notice {
         file: String,
         why: String,
     },
-    /// Someone changed `file` while a save was unfinished. The save was finished,
-    /// and their version is at `kept_at`.
+    /// `file` held something that openform did not put there. That is at `kept_at`
+    /// now, and what was saved is in its place.
     KeptAside {
         file: String,
         kept_at: String,
+    },
+    /// A result is saved, but its readable copy at `file` could not be made yet, so
+    /// an older one or none is there. openform tries again with every save, and when
+    /// the project is opened.
+    CopyLate {
+        file: String,
+        why: String,
     },
     /// openform could not tell whether this project is a copy.
     CopyCheckFailed {
@@ -411,6 +418,17 @@ impl Project {
                         two: artifact.name.clone(),
                     });
                 }
+            }
+        }
+        for (path, artifact) in &paths {
+            let above = path.match_indices('/').map(|(end, _)| &path[..end]);
+            if let Some((above, other)) = above.filter_map(|p| paths.get_key_value(p)).next() {
+                return Err(BadProject::PathInPath {
+                    path: path.clone(),
+                    one: (*artifact).clone(),
+                    above: above.clone(),
+                    two: (*other).clone(),
+                });
             }
         }
         for simulation in &self.simulations {
@@ -698,6 +716,15 @@ pub enum BadProject {
     SamePath {
         path: String,
         one: String,
+        two: String,
+    },
+    #[error(
+        "\"{one}\" would put a file at {path}, but \"{two}\" has a file at {above}, so that is no folder"
+    )]
+    PathInPath {
+        path: String,
+        one: String,
+        above: String,
         two: String,
     },
     #[error("the product uses none of \"{0}\". Remove the part, or say how many there are")]

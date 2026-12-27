@@ -23,19 +23,28 @@ use openform_contracts::obeyed;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Notice, Project};
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef, Revision};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::ProjectStore;
 use crate::error::{At, ProjectError};
 use crate::files;
-use crate::folder::{self, PRIVATE, locate};
+use crate::folder::{self, locate};
+use crate::rules;
 
 const FILES: &str = "artifacts/files";
 /// Names the results whose readable copies are still to be made.
 const COPIES: &str = ".openform/copies.json";
-const DRAFT: &str = ".openform/copy.new";
+/// Names the files that were moved out of the way of a copy, until the user knows.
+const MOVES: &str = ".openform/moved.json";
+/// Where such files go.
+const ASIDE: &str = ".openform/kept";
+const DRAFT: &str = ".openform/file.new";
+const COPY_DRAFT: &str = ".openform/copy.new";
 /// The most that one file of a result may hold.
 const LONGEST: u64 = if cfg!(test) { MB } else { 256 * MB };
+/// The most that all the files of one save may hold. They are in memory together.
+const MOST_AT_ONCE: u64 = if cfg!(test) { 2 * MB } else { 512 * MB };
 /// The most for solids. They are read for every part at once, while the project
 /// waits. A detailed part of 200 solids has about 0.1 MB.
 const MOST_SOLIDS: u64 = if cfg!(test) { MB / 2 } else { 16 * MB };
@@ -51,6 +60,57 @@ pub struct Known(HashMap<ProjectPath, (Looks, String)>);
 struct Looks {
     bytes: u64,
     changed: SystemTime,
+    /// Which file it is, and when the system last saw a change to it. A program can
+    /// set the date of a file back, but not these.
+    #[cfg(unix)]
+    system: (u64, i64, i64),
+}
+
+impl Looks {
+    fn of(path: &Path) -> Option<Self> {
+        let found = fs::symlink_metadata(path).ok()?;
+        Some(Self {
+            bytes: found.len(),
+            changed: found.modified().ok()?,
+            #[cfg(unix)]
+            system: {
+                use std::os::unix::fs::MetadataExt as _;
+                (found.ino(), found.ctime(), found.ctime_nsec())
+            },
+        })
+    }
+
+    /// Whether another change would show.
+    fn is_settled(&self) -> bool {
+        let old = |when: SystemTime| when.elapsed().is_ok_and(|age| age > SETTLED);
+        #[cfg(unix)]
+        let seen = {
+            let seconds = Duration::from_secs(self.system.1.try_into().unwrap_or(0));
+            old(SystemTime::UNIX_EPOCH + seconds)
+        };
+        #[cfg(not(unix))]
+        let seen = true;
+        old(self.changed) && seen
+    }
+}
+
+/// A file that was in the way of a copy, and the folder in [`ASIDE`] it went to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Move {
+    file: ProjectPath,
+    to: String,
+}
+
+impl Move {
+    fn kept_at(&self) -> String {
+        format!("{ASIDE}/{}/{}", self.to, self.file)
+    }
+
+    /// The note may have come with the project, from anywhere.
+    fn is_sound(&self) -> bool {
+        let fine = |b: u8| b.is_ascii_hexdigit() || b == b'-';
+        !self.to.is_empty() && self.to.bytes().all(fine)
+    }
 }
 
 pub(super) fn sha256(bytes: &[u8]) -> String {
@@ -66,8 +126,7 @@ fn hex(digest: Sha256) -> String {
 fn revision_of(version: &ArtifactVersion) -> Revision {
     let mut all = Sha256::new();
     for file in &version.files {
-        all.update(file.sha256.as_bytes());
-        all.update(b"\n");
+        all.update(format!("{} {}\n", file.sha256, file.path));
     }
     Revision(hex(all))
 }
@@ -122,11 +181,7 @@ fn look(root: &Path, path: &str) -> Result<Option<String>, ProjectError> {
 impl Known {
     /// The same as [`look`], without reading a file again that has not changed.
     fn look(&mut self, root: &Path, path: &ProjectPath) -> Result<Option<String>, ProjectError> {
-        let looks = || {
-            let found = fs::symlink_metadata(locate(root, path.as_str())).ok()?;
-            let (bytes, changed) = (found.len(), found.modified().ok()?);
-            Some(Looks { bytes, changed })
-        };
+        let looks = || Looks::of(&locate(root, path.as_str()));
         let before = looks();
         if let (Some(now), Some((then, sha256))) = (before, self.0.get(path))
             && now == *then
@@ -139,7 +194,7 @@ impl Known {
         let found = look(root, path.as_str())?;
         if let (Some(sha256), Some(before)) = (&found, before)
             && looks() == Some(before)
-            && before.changed.elapsed().is_ok_and(|age| age > SETTLED)
+            && before.is_settled()
         {
             self.0.insert(path.clone(), (before, sha256.clone()));
         }
@@ -182,7 +237,7 @@ impl ProjectStore {
     /// Saves what was made as the next version of a result.
     ///
     /// When the current version has the same files, sources and tool, that one is
-    /// given back and nothing is saved.
+    /// given back and nothing is saved. A test report is always a new version.
     pub fn save_result(
         &mut self,
         new: NewResult,
@@ -193,12 +248,6 @@ impl ProjectStore {
         let outside = self.catch_up(true)?;
         self.may_write()?;
         let old = find(&self.project, &new.id).ok().cloned();
-        if let Some(old) = old.as_ref().filter(|old| old.kind != new.kind) {
-            return Err(ProjectError::Invalid(format!(
-                "\"{}\" is already a result of another kind",
-                old.name
-            )));
-        }
         let mut files = Vec::new();
         for file in new.files {
             files.push((contents(&file)?, file.path));
@@ -217,6 +266,12 @@ impl ProjectStore {
                 sha256: sha256(bytes),
             });
         }
+        if stored.iter().map(|f| f.bytes).sum::<u64>() > MOST_AT_ONCE {
+            return Err(ProjectError::Invalid(
+                "its files would be larger than 512 MB together. Save them as several results"
+                    .into(),
+            ));
+        }
         let mut artifact = Artifact {
             id: new.id,
             name: new.name,
@@ -225,7 +280,9 @@ impl ProjectStore {
             versions: old.as_ref().map(|o| o.versions.clone()).unwrap_or_default(),
         };
         let same = |v: &ArtifactVersion| {
-            v.files == stored && v.sources == new.sources && v.tool == new.tool
+            // Testing again is a new test, also when it ends in the same way.
+            new.kind != ArtifactKind::TestReport
+                && (&v.files, &v.sources, &v.tool) == (&stored, &new.sources, &new.tool)
         };
         if !artifact.current().is_some_and(same) {
             artifact.versions.push(ArtifactVersion {
@@ -242,10 +299,11 @@ impl ProjectStore {
         artifact
             .check()
             .map_err(|why| ProjectError::Invalid(why.to_string()))?;
+        rules::add_versions(&artifact, old.as_ref(), by, now)?;
         for ((bytes, _), file) in files.iter().zip(&stored) {
             self.keep(&file.sha256, bytes)?;
         }
-        self.save_artifact(artifact, old.is_some(), outside, by)
+        self.save_artifact(artifact, old.is_some(), outside, by, now)
     }
 
     /// Adds a copy of an older version as the newest one.
@@ -274,7 +332,7 @@ impl ProjectStore {
             restored_from: Some(at.version),
             ..old
         });
-        self.save_artifact(artifact, true, outside, by)
+        self.save_artifact(artifact, true, outside, by, now)
     }
 
     fn save_artifact(
@@ -283,6 +341,7 @@ impl ProjectStore {
         exists: bool,
         outside: Vec<openform_contracts::record::RecordChange>,
         by: &ChangedBy,
+        now: jiff::Timestamp,
     ) -> Result<SavedResult, ProjectError> {
         let target = RecordRef::Artifact(artifact.id.clone());
         let at = ArtifactRef {
@@ -298,7 +357,7 @@ impl ProjectStore {
             record: Box::new(ProjectRecord::Artifact(artifact)),
             based_on,
         };
-        let mut changed = self.change(&[edit], by)?;
+        let mut changed = self.change_at(&[edit], by, now)?;
         changed.outside.splice(0..0, outside);
         Ok(SavedResult {
             result: at,
@@ -481,18 +540,21 @@ impl ProjectStore {
             files.extend(find(new, id)?.current().iter().flat_map(|v| &v.files));
         }
         // Three harmless files can do that together.
+        let all: Vec<String> = files.iter().map(|f| f.path.folded()).collect();
         let there = |path: &str| {
             // A folder with that name is only a robot's head.
             let head = path.ends_with("HEAD");
+            // Windows and macOS take "Objects" for "objects".
+            let name = folded(path);
             fs::symlink_metadata(locate(&self.root, path)).is_ok_and(|m| !(head && m.is_dir()))
-                || files.iter().any(|file| {
-                    let rest = file.path.as_str().strip_prefix(path);
+                || all.iter().any(|file| {
+                    let rest = file.strip_prefix(&name);
                     rest.is_some_and(|rest| rest.is_empty() || (!head && rest.starts_with('/')))
                 })
         };
         for file in &files {
             let path = file.path.as_str();
-            look(&self.root, path)?;
+            self.has_room(new, file)?;
             if obeyed::in_a_repository(path, there) {
                 return Err(ProjectError::Invalid(format!(
                     "\"{path}\" would be in a git repository. {} Choose another place for this file",
@@ -503,121 +565,367 @@ impl ProjectStore {
         Ok(())
     }
 
-    fn noted_copies(&self) -> Result<Vec<ArtifactId>, ProjectError> {
-        let noted = folder::read_file(&self.root, COPIES)?;
-        // One that cannot be read says nothing. Its results are all still kept.
-        Ok(noted.map_or(vec![], |n| folder::parse(&n).unwrap_or_default()))
-    }
-
-    /// Notes which results need their readable copies made. Comes before the save.
-    pub(super) fn note_copies(&self, ids: &[ArtifactId]) -> Result<(), ProjectError> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let mut all = self.noted_copies()?;
-        all.retain(|id| !ids.contains(id));
-        all.extend_from_slice(ids);
-        self.put(COPIES, &folder::json(&all)?)
-    }
-
-    /// Makes the copies that were noted, also those from before a crash. Doing it
-    /// again changes nothing. Fails when one of `ours` could not be made; others
-    /// may still be in the way of something, and are tried again each time.
-    pub(super) fn make_copies(&mut self, ours: &[ArtifactId]) -> Result<(), ProjectError> {
-        let mut late = Vec::new();
-        let mut first = Ok(());
-        let noted = self.noted_copies()?;
-        if noted.is_empty() {
-            return Ok(());
-        }
-        for id in noted {
-            let Ok(artifact) = find(&self.project, &id).cloned() else {
-                continue;
-            };
-            // Looked at again, because a project can come with a note from elsewhere,
-            // and a place can become a git repository while a copy waits.
-            let safe = self.may_copy_out(&self.project, std::slice::from_ref(&id));
-            if let Err(error) = safe.and_then(|()| self.copy_out(&artifact)) {
-                if ours.contains(&id) {
-                    first = first.and(Err(error));
-                }
-                late.push(id);
-            }
-        }
-        if late.is_empty() {
-            let _ = files::remove(&locate(&self.root, COPIES));
-        } else {
-            let _ = self.put(COPIES, &folder::json(&late)?);
-        }
-        first
-    }
-
-    fn copy_out(&mut self, artifact: &Artifact) -> Result<(), ProjectError> {
-        let Some(current) = artifact.current() else {
-            return Ok(());
+    /// Refuses a file where a folder is, and one inside another file. A file that
+    /// openform put there and no longer needs makes room by itself.
+    fn has_room(&self, new: &Project, file: &StoredFile) -> Result<(), ProjectError> {
+        let path = file.path.as_str();
+        let found = |path: &str| fs::symlink_metadata(locate(&self.root, path)).ok();
+        let bad = |why: String| {
+            Err(ProjectError::Invalid(format!(
+                "{why}. Choose another place for this file"
+            )))
         };
-        let not_yet = |file: &ProjectPath| {
-            let file = file.to_string();
-            move |error| match error {
-                ProjectError::Disk { why, .. } => ProjectError::NotInPlace { file, why },
-                other => other,
-            }
-        };
-        // What openform itself has put at each path, so what no user wrote.
-        let mut ours: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-        for file in artifact.versions.iter().flat_map(|v| &v.files) {
-            let all = ours.entry(file.path.folded()).or_default();
-            all.insert(&file.sha256);
+        if folder::no_link(&self.root, path)? && !found(path).is_some_and(|f| f.is_file()) {
+            return bad(format!("something at \"{path}\" is not a file"));
         }
-        for file in &current.files {
-            let path = file.path.as_str();
-            let there = look(&self.root, path)?;
-            if there.as_deref() == Some(&file.sha256) {
+        for (end, _) in path.match_indices('/') {
+            let above = &path[..end];
+            if found(above).is_none_or(|f| f.is_dir()) {
                 continue;
             }
-            if let Some(theirs) = there.filter(|t| !ours[&file.path.folded()].contains(t.as_str()))
-            {
-                self.set_aside(path, &theirs).map_err(not_yet(&file.path))?;
-            }
-            let bytes = self.read_kept(file)?;
-            if let Some(parent) = locate(&self.root, path).parent() {
-                files::make_folder(parent)
-                    .at(path)
-                    .map_err(not_yet(&file.path))?;
-            }
-            self.put(path, &bytes).map_err(not_yet(&file.path))?;
-        }
-        // A file that the current version no longer has.
-        let makers = self.project.makers();
-        for file in artifact.versions.iter().flat_map(|v| &v.files) {
-            let folded = file.path.folded();
-            if makers.contains_key(&folded) {
-                continue;
-            }
-            let there = look(&self.root, file.path.as_str())?;
-            if there.is_some_and(|t| ours[&folded].contains(t.as_str())) {
-                files::remove(&locate(&self.root, file.path.as_str()))
-                    .at(file.path.as_str())
-                    .map_err(not_yet(&file.path))?;
+            let sha256 = look(&self.root, above)?;
+            let makers = new.makers();
+            let all = new.artifacts.iter().flat_map(|a| &a.versions);
+            let spare = !makers.contains_key(&folded(above))
+                && all
+                    .flat_map(|v| &v.files)
+                    .any(|f| f.path.as_str() == above && Some(&f.sha256) == sha256.as_ref());
+            if !spare {
+                return bad(format!(
+                    "\"{path}\" would be inside \"{above}\", which is a file"
+                ));
             }
         }
         Ok(())
     }
 
-    /// Moves a file that someone else wrote out of the way, and tells the user.
-    fn set_aside(&mut self, path: &str, sha256: &str) -> Result<(), ProjectError> {
-        let kept_at = format!("{PRIVATE}/kept/{}/{path}", &sha256[..32]);
+    /// The results whose readable copy is an older version of theirs, as after
+    /// `git pull`. Of the `changed` ones, also those that have none.
+    pub(super) fn behind_on_disk(
+        &self,
+        changed: Option<&BTreeSet<&ArtifactId>>,
+    ) -> Vec<ArtifactId> {
+        let is_behind = |artifact: &Artifact, file: &StoredFile| {
+            let path = file.path.as_str();
+            let Ok(found) = fs::symlink_metadata(locate(&self.root, path)) else {
+                return changed.is_some();
+            };
+            let older = artifact.versions.iter().flat_map(|v| &v.files);
+            // By size first, so that few are read.
+            let older: BTreeSet<&str> = older
+                .filter(|o| o.bytes == found.len() && o.sha256 != file.sha256)
+                .filter(|o| o.path.folded() == file.path.folded())
+                .map(|o| &*o.sha256)
+                .collect();
+            !older.is_empty()
+                && matches!(look(&self.root, path), Ok(Some(t)) if older.contains(&*t))
+        };
+        let all = self.project.artifacts.iter();
+        all.filter(|a| changed.is_none_or(|c| c.contains(&a.id)))
+            .filter(|a| {
+                let files = a.current().map_or(&[][..], |v| &v.files);
+                files.iter().any(|f| is_behind(a, f))
+            })
+            .map(|a| a.id.clone())
+            .collect()
+    }
+
+    /// The results whose copies are still to be made, and of which version.
+    fn noted_copies(&self) -> Result<BTreeMap<ArtifactId, u32>, ProjectError> {
+        let noted = folder::read_file(&self.root, COPIES)?;
+        // One that cannot be read says nothing. Its results are all still kept.
+        Ok(noted.map_or(BTreeMap::new(), |n| folder::parse(&n).unwrap_or_default()))
+    }
+
+    /// Notes which results need their readable copies made. Comes before the save of
+    /// `new`.
+    pub(super) fn note_copies(
+        &self,
+        new: &Project,
+        ids: &[ArtifactId],
+    ) -> Result<(), ProjectError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut all = self.noted_copies()?;
+        for id in ids {
+            all.insert(id.clone(), find(new, id)?.versions.len() as u32);
+        }
+        self.put(COPIES, &folder::json(&all)?)
+    }
+
+    /// Makes the copies that were noted, also those from before a crash. Doing it
+    /// again changes nothing. One that cannot be made now stays noted, and does not
+    /// undo the save. The user is told when `tell` says so, because the others may be
+    /// in the way of something for long, and are tried again each time.
+    pub(super) fn make_copies(&mut self, tell: impl Fn(&ArtifactId) -> bool) {
+        let mut spent = Vec::new();
+        self.look_after_moves(&mut spent);
+        let noted = self.noted_copies().unwrap_or_default();
+        let mut late = BTreeMap::new();
+        for (id, version) in &noted {
+            let Ok(artifact) = find(&self.project, id).cloned() else {
+                continue;
+            };
+            // That save was cut short before it counted, so nothing is missing.
+            if (artifact.versions.len() as u32) < *version {
+                continue;
+            }
+            // Looked at again, because a project can come with a note from elsewhere,
+            // and a place can become a git repository while a copy waits.
+            let safe = self.may_copy_out(&self.project, std::slice::from_ref(id));
+            let first = || {
+                let first = artifact.current().and_then(|v| v.files.first());
+                first.map(|f| f.path.to_string()).unwrap_or_default()
+            };
+            let made = safe
+                .map_err(|e| (first(), e))
+                .and_then(|()| self.copy_out(&artifact, &mut spent));
+            if let Err((file, error)) = made {
+                if tell(id) {
+                    let why = error.while_copying();
+                    self.untold.push(Notice::CopyLate { file, why });
+                }
+                late.insert(id, version);
+            }
+        }
+        if late.is_empty() && !noted.is_empty() {
+            let _ = files::remove(&locate(&self.root, COPIES));
+        } else if late.len() < noted.len()
+            && let Ok(note) = folder::json(&late)
+        {
+            let _ = self.put(COPIES, &note);
+        }
+        // Last, because until here a crash would leave nothing in their place.
+        let top = locate(&self.root, ASIDE);
+        for path in spent {
+            let path = locate(&self.root, &path);
+            if files::remove(&path).is_ok()
+                && let Some(folder) = path.parent()
+            {
+                let _ = files::remove_empty(folder, &top);
+            }
+        }
+    }
+
+    /// Fails with the file that it could not do.
+    fn copy_out(
+        &mut self,
+        artifact: &Artifact,
+        spent: &mut Vec<String>,
+    ) -> Result<(), (String, ProjectError)> {
+        let Some(current) = artifact.current() else {
+            return Ok(());
+        };
+        fn at(file: &ProjectPath) -> impl Fn(ProjectError) -> (String, ProjectError) {
+            move |error| (file.to_string(), error)
+        }
+        // What openform itself has put at each path, so what no user wrote.
+        let mut ours: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        // The places that the current versions no longer use.
+        let mut former: BTreeSet<&ProjectPath> = BTreeSet::new();
+        let makers = self.project.makers();
+        for file in artifact.versions.iter().flat_map(|v| &v.files) {
+            let folded = file.path.folded();
+            if !makers.contains_key(&folded) {
+                former.insert(&file.path);
+            }
+            ours.entry(folded).or_default().insert(&file.sha256);
+        }
+        let mut in_the_way = Vec::new();
+        for path in former {
+            // Only to see whether it is worth moving. Then it is read again.
+            match self.known_files.look(&self.root, path) {
+                Ok(Some(t)) if ours[&path.folded()].contains(&*t) => {
+                    in_the_way.push((path.clone(), t));
+                }
+                Err(error @ ProjectError::Disk { .. }) => return Err(at(path)(error)),
+                // Something else is there now, and it is the user's.
+                _ => {}
+            }
+        }
+        let spare = in_the_way.len();
+        let mut wanted = Vec::new();
+        for file in &current.files {
+            let there = look(&self.root, file.path.as_str()).map_err(at(&file.path))?;
+            if there.as_deref() == Some(&*file.sha256) {
+                continue;
+            }
+            wanted.push(file);
+            in_the_way.extend(there.map(|t| (file.path.clone(), t)));
+        }
+        let Some(first) = in_the_way.first().map(|(p, _)| p).or_else(|| {
+            let first = wanted.first();
+            first.map(|f| &f.path)
+        }) else {
+            return Ok(());
+        };
+        self.note_moves(&in_the_way).map_err(at(first))?;
+        // These first, because a folder may have to come where one of them is.
+        for (path, _) in &in_the_way[..spare] {
+            self.move_aside(path, &ours[&path.folded()], spent)
+                .map_err(at(path))?;
+        }
+        for file in wanted {
+            self.place(file, &ours[&file.path.folded()], spent)
+                .map_err(at(&file.path))?;
+        }
+        Ok(())
+    }
+
+    /// Puts one readable copy in its place. What is there is moved away first, and
+    /// only then looked at, so that nobody can write to it after the look.
+    fn place(
+        &mut self,
+        file: &StoredFile,
+        ours: &BTreeSet<&str>,
+        spent: &mut Vec<String>,
+    ) -> Result<(), ProjectError> {
+        let path = file.path.as_str();
+        let bytes = self.read_kept(file)?;
+        folder::no_link(&self.root, COPY_DRAFT)?;
+        let (draft, to) = (locate(&self.root, COPY_DRAFT), locate(&self.root, path));
+        // Whole and on the disk before anything moves, because it can take long.
+        files::write(&draft, &bytes).at(path)?;
+        // Each time that someone else puts a file there meanwhile, it is kept too.
+        for _ in 0..10 {
+            if fs::symlink_metadata(&to).is_ok() {
+                self.move_aside(&file.path, ours, spent)?;
+                continue;
+            }
+            folder::no_link(&self.root, path)?;
+            let folder = to.parent().unwrap_or(&self.root);
+            files::make_folder(folder).at(path)?;
+            files::replace(&draft, &to).at(path)?;
+            return files::flush_folder(folder).at(path);
+        }
+        Err(io::Error::other("another program keeps writing to it")).at(path)
+    }
+
+    fn noted_moves(&self) -> Vec<Move> {
+        let noted = folder::read_file(&self.root, MOVES).ok().flatten();
+        let all: Option<Vec<Move>> = noted.and_then(|n| folder::parse(&n).ok());
+        all.unwrap_or_default()
+            .into_iter()
+            .filter(Move::is_sound)
+            .collect()
+    }
+
+    /// A move that was noted for this file, and not made yet.
+    fn next_move(&self, file: &ProjectPath) -> Option<Move> {
+        let free = |m: &Move| fs::symlink_metadata(locate(&self.root, &m.kept_at())).is_err();
+        let mut all = self.noted_moves().into_iter();
+        all.find(|m| m.file == *file && free(m))
+    }
+
+    /// Notes where files will be moved to, before any of them is.
+    fn note_moves(&mut self, files: &[(ProjectPath, String)]) -> Result<(), ProjectError> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut all = self.noted_moves();
+        for (file, sha256) in files {
+            // Never over one that is kept already.
+            let names = (1..).map(|n| match n {
+                1 => sha256[..32].to_owned(),
+                n => format!("{}-{n}", &sha256[..32]),
+            });
+            let mut moves = names.map(|to| Move {
+                file: file.clone(),
+                to,
+            });
+            let free =
+                moves.find(|m| fs::symlink_metadata(locate(&self.root, &m.kept_at())).is_err());
+            all.extend(free.filter(|m| !all.contains(m)));
+        }
+        self.moves_noted = true;
+        self.put(MOVES, &folder::json(&all)?)
+    }
+
+    /// The user knows of them now.
+    pub(super) fn forget_moves(&mut self) {
+        if self.moves_noted && files::remove(&locate(&self.root, MOVES)).is_ok() {
+            self.moves_noted = false;
+        }
+    }
+
+    fn move_aside(
+        &mut self,
+        file: &ProjectPath,
+        ours: &BTreeSet<&str>,
+        spent: &mut Vec<String>,
+    ) -> Result<(), ProjectError> {
+        let path = file.as_str();
+        let next = match self.next_move(file) {
+            Some(next) => next,
+            None => {
+                let Some(found) = look(&self.root, path)? else {
+                    return Ok(());
+                };
+                self.note_moves(&[(file.clone(), found)])?;
+                self.next_move(file)
+                    .ok_or_else(|| ProjectError::damaged(MOVES, "it was changed"))?
+            }
+        };
+        let kept_at = next.kept_at();
         folder::no_link(&self.root, &kept_at)?;
+        folder::no_link(&self.root, path)?;
         let to = locate(&self.root, &kept_at);
         if let Some(parent) = to.parent() {
             files::make_folder(parent).at(&kept_at)?;
         }
         files::move_away(&locate(&self.root, path), &to).at(path)?;
-        self.untold.push(Notice::KeptAside {
-            file: path.into(),
-            kept_at,
-        });
+        self.look_after(&next, |sha256| ours.contains(sha256), spent);
         Ok(())
+    }
+
+    /// Finds out whose a file is that was moved away. One of openform's own can go
+    /// once the new one is in place. Otherwise the user is told.
+    fn look_after(&mut self, moved: &Move, ours: impl Fn(&str) -> bool, spent: &mut Vec<String>) {
+        let kept_at = moved.kept_at();
+        match look(&self.root, &kept_at) {
+            // It was only planned, or it is gone already.
+            Ok(None) => return,
+            Ok(Some(found)) if ours(&found) && self.is_kept(&found, &kept_at) => {
+                return spent.push(kept_at);
+            }
+            _ => {}
+        }
+        let notice = Notice::KeptAside {
+            file: moved.file.to_string(),
+            kept_at,
+        };
+        if !self.untold.contains(&notice) {
+            self.untold.push(notice);
+        }
+    }
+
+    /// Whether these contents are where every version has its own. If not, this may
+    /// be the last copy, so they are put back from it.
+    fn is_kept(&self, sha256: &str, copy: &str) -> bool {
+        matches!(look(&self.root, &kept(sha256)), Ok(Some(found)) if found == sha256)
+            || fs::read(locate(&self.root, copy)).is_ok_and(|bytes| {
+                self::sha256(&bytes) == sha256 && self.keep(sha256, &bytes).is_ok()
+            })
+    }
+
+    /// The same for moves that a crash cut short.
+    fn look_after_moves(&mut self, spent: &mut Vec<String>) {
+        let noted = self.noted_moves();
+        if noted.is_empty() {
+            return;
+        }
+        self.moves_noted = true;
+        let project = self.project.clone();
+        for moved in noted {
+            let folded = moved.file.folded();
+            let ours = |sha256: &str| {
+                let all = project.artifacts.iter().flat_map(|a| &a.versions);
+                all.flat_map(|v| &v.files)
+                    .any(|f| f.sha256 == sha256 && f.path.folded() == folded)
+            };
+            self.look_after(&moved, ours, spent);
+        }
     }
 
     /// Removes the contents that no version names, and says how many bytes that
@@ -686,6 +994,27 @@ impl ProjectStore {
                 .and_then(|a| by_id.get(&a.id).copied()),
             SourceRef::Record { .. } => None,
         };
+        let waiting: BTreeSet<ArtifactId> = self
+            .noted_copies()
+            .unwrap_or_default()
+            .into_keys()
+            .collect();
+        // Whether a file is the one that was used, and its maker has a newer one that
+        // is not there yet. One that the user edited by hand counts as it is.
+        let overtaken = |at: usize, used: &SourceAt| {
+            let SourceRef::File { path } = &used.source else {
+                return false;
+            };
+            let Some(maker) = behind(&used.source).filter(|n| *n != at) else {
+                return false;
+            };
+            let maker = &project.artifacts[maker];
+            let is_it =
+                |f: &StoredFile| f.sha256 == used.revision.0 && f.path.folded() == path.folded();
+            let has_it = |v: &ArtifactVersion| v.files.iter().any(is_it);
+            !maker.current().is_some_and(has_it)
+                && (waiting.contains(&maker.id) || maker.versions.iter().any(has_it))
+        };
         let mut causes: Vec<Option<Vec<Cause>>> = vec![None; project.artifacts.len()];
         // Each result after those that it was made from. `check` has refused rings.
         // A list of its own, because a long line of results would fill the stack.
@@ -712,7 +1041,11 @@ impl ProjectStore {
                 for used in sources {
                     let source = used.source.clone();
                     all.extend(match &now[&used.source] {
-                        Ok(Some(revision)) if *revision == used.revision => None,
+                        Ok(Some(revision))
+                            if *revision == used.revision && !overtaken(at, used) =>
+                        {
+                            None
+                        }
                         Ok(Some(_)) => Some(Cause::Changed { source }),
                         Ok(None) => Some(Cause::Gone { source }),
                         Err(why) => Some(Cause::Unreadable {
@@ -884,6 +1217,12 @@ fn describe(source: &SourceRef) -> String {
     }
 }
 
+/// The same for every spelling of one path.
+fn folded(path: &str) -> String {
+    let safe = path.parse::<ProjectPath>();
+    safe.map_or_else(|_| path.to_lowercase(), |p| p.folded())
+}
+
 /// The most that a file with this name may hold.
 fn most(path: &ProjectPath) -> u64 {
     match path.as_str().ends_with(SOLIDS) {
@@ -899,4 +1238,37 @@ fn solids_in(artifact: &Artifact) -> impl Iterator<Item = (&ArtifactVersion, &St
         let solids = files.filter(|f| f.path.as_str().ends_with(SOLIDS));
         solids.map(move |file| (version, file))
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+
+    /// Some programs set the old date again after a change.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_its_date_set_back_looks_different() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("x");
+        let long_ago = SystemTime::now() - Duration::from_secs(1000);
+        let write = |text: &str| {
+            fs::write(&path, text).unwrap();
+            let file = File::options().write(true).open(&path).unwrap();
+            file.set_modified(long_ago).unwrap();
+            Looks::of(&path).unwrap()
+        };
+        let one = write("one");
+        assert!(!one.is_settled(), "it was changed just now");
+        let begun = std::time::Instant::now();
+        // The system's clock for files goes in steps of some milliseconds.
+        while write("two") == one {
+            assert!(begun.elapsed() < Duration::from_secs(10));
+        }
+        let settled = Looks {
+            system: (0, 0, 0),
+            ..one
+        };
+        assert!(settled.is_settled());
+    }
 }

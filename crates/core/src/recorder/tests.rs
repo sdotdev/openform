@@ -569,3 +569,42 @@ fn the_apps_own_history_can_be_read() {
     let batch = read(&core, StreamId::App, 0).unwrap();
     assert_eq!((batch.events, batch.head), (vec![], 0));
 }
+
+/// The readable copy cannot be made, but the version is saved, and by the user.
+#[test]
+fn a_result_whose_copy_is_late_is_the_users_change() {
+    let desk = Desk::new();
+    let core = desk.core();
+    let id = id(&desk.create(&core));
+    let save = |text: &str| {
+        let result = Box::new(NewResult {
+            id: "n".parse().unwrap(),
+            name: "N".into(),
+            kind: ArtifactKind::Other,
+            about: None,
+            tool: None,
+            sources: vec![],
+            files: vec![NewFile {
+                path: "out/n".parse().unwrap(),
+                content: Content::Text(text.into()),
+            }],
+        });
+        let project_id = id.clone();
+        match ask(&core, Command::SaveResult { project_id, result }) {
+            Ok(Answer::Saved(saved)) => saved.changed.notices,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(save("one"), []);
+    let kept = desk.arm().join(".openform/kept");
+    let _ = fs::remove_dir_all(&kept);
+    fs::write(&kept, "in the way").unwrap();
+    let notices = save("two");
+    assert!(
+        matches!(&notices[..], [Notice::CopyLate { .. }]),
+        "{notices:?}"
+    );
+    let result = RecordRef::Artifact("n".parse().unwrap());
+    let by_user = (ChangedBy::User, vec![result]);
+    assert_eq!(changes(&events(&core, &id)), [by_user.clone(), by_user]);
+}
