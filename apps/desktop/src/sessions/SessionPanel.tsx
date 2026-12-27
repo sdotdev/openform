@@ -1,7 +1,8 @@
-// Send a request to an agent, watch the reply and its tools, and stop it.
+// The chat with an agent: what was asked, the reply and its tools, the questions
+// it waits on, and Stop.
 
 import { Button, Label, Status, Textarea } from "@openform/ui";
-import { memo, useContext, useRef, useState } from "react";
+import { memo, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useProject } from "../context";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
@@ -38,18 +39,18 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
   const end = turn.ended && turnEndText(turn.ended);
   return (
     // Off screen, a turn is not laid out, so that streaming stays cheap.
-    <li className="border-b py-2 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
-      <p className="font-medium whitespace-pre-wrap">
-        <span className="text-muted-foreground">Asked: </span>
+    <li className="grid gap-2 py-2 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
+      <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
+        <span className="sr-only">Asked: </span>
         {visible(turn.prompt)}
       </p>
       {turn.items.map((item) =>
         item.kind === "reply" ? (
-          <p key={`r-${item.block}`} className="my-1 whitespace-pre-wrap">
+          <p key={`r-${item.block}`} className="break-words whitespace-pre-wrap">
             {visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
           </p>
         ) : (
-          <div key={`t-${item.call}`} className="my-1 rounded-md border px-2 py-1">
+          <div key={`t-${item.call}`} className="border-l-2 py-0.5 pl-3 text-sm">
             <p className="flex items-center justify-between gap-2">
               <span className="break-all">{visible(item.label)}</span>
               <span className="shrink-0 text-muted-foreground">{toolState(item.outcome, item.interrupted)}</span>
@@ -78,8 +79,38 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
   );
 });
 
+/** Keeps the newest words in view, unless the user has scrolled up to read. */
+function useFollow(session: string | undefined) {
+  const box = useRef<HTMLElement>(null);
+  const following = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another session is another conversation.
+  useLayoutEffect(() => {
+    const element = box.current;
+    const content = element?.firstElementChild;
+    if (!element || !content) return;
+    following.current = true;
+    const watch = new ResizeObserver(() => {
+      if (following.current) element.scrollTop = element.scrollHeight;
+    });
+    watch.observe(content);
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [session]);
+  return {
+    box,
+    follow: () => {
+      following.current = true;
+    },
+    onScroll: () => {
+      const element = box.current;
+      if (element) following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+    },
+  };
+}
+
 function Sessions({ store }: { store: SessionStore }) {
-  const { opened } = useProject();
+  const { opened, state } = useProject();
+  const idea = state.brief.text.trim();
   const { approvals, sessions, drafts, stopping, answering, busy, problem } = useSessions(store);
   const [provider, setProvider] = useState(lastProvider);
   const deny = useRef<HTMLButtonElement>(null);
@@ -87,41 +118,60 @@ function Sessions({ store }: { store: SessionStore }) {
   const [all, setAll] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
   const session: AgentSession | undefined = store.current();
+  const { box, follow, onScroll } = useFollow(session?.id);
   const draft = (session && drafts[session.id]) ?? "";
   const turn = session?.turns.at(-1);
   const earlier = session && all !== session.id ? Math.max(0, session.turns.length - SHOWN) : 0;
   const running = turn !== undefined && turn.ended === undefined;
   const halting = session !== undefined && stopping.has(session.id);
+  const send = () => {
+    if (running || readOnly) return;
+    follow();
+    void store.prompt();
+  };
+  const start = async () => {
+    const first = sessions.length === 0;
+    await store.start(provider);
+    // What the user came to make waits in the box, to send or to change.
+    if (first && idea) store.type(idea);
+  };
 
   return (
     <section
       id="panel-session"
       tabIndex={-1}
-      aria-label="Session"
-      className="flex h-full flex-col gap-2 overflow-auto bg-background p-3 focus-visible:-outline-offset-2"
+      aria-label="Chat"
+      className="flex h-full min-h-0 flex-col gap-2 p-3 focus-visible:-outline-offset-2"
       // Whatever moves here, by palette or notice, lands on Deny while a question waits.
       onFocus={(e) => {
         if (e.target === e.currentTarget) deny.current?.focus();
       }}
     >
-      {approvals.map((approval, at) => (
-        <ApprovalCard
-          key={approval.id}
-          approval={approval}
-          at={at}
-          {...(at === 0 && { denyRef: deny })}
-          stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
-          answering={answering.has(approval.id)}
-          onAnswer={(decision) => void store.answer(approval.id, decision)}
-        />
-      ))}
-      <div className="flex flex-wrap items-end gap-2">
+      {/* Above the conversation, where new words cannot move an answer under the pointer. */}
+      {approvals.length > 0 && (
+        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto">
+          {approvals.map((approval, at) => (
+            <ApprovalCard
+              key={approval.id}
+              approval={approval}
+              at={at}
+              {...(at === 0 && { denyRef: deny })}
+              stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
+              answering={answering.has(approval.id)}
+              onAnswer={(decision) => void store.answer(approval.id, decision)}
+            />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
         {sessions.length > 0 && (
-          <div className="grid gap-1.5">
-            <Label htmlFor="session">Session</Label>
+          <>
+            <Label htmlFor="session" className="sr-only">
+              Session
+            </Label>
             <select
               id="session"
-              className={select}
+              className={`${select} min-w-0 flex-1`}
               value={session?.id}
               onChange={(e) => store.choose(e.target.value as AgentSession["id"])}
             >
@@ -132,27 +182,27 @@ function Sessions({ store }: { store: SessionStore }) {
                 </option>
               ))}
             </select>
-          </div>
+          </>
         )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="provider">Agent program</Label>
-          <select
-            id="provider"
-            className={select}
-            value={provider}
-            onChange={(e) => {
-              setProvider(e.target.value);
-              keepProvider(e.target.value);
-            }}
-          >
-            {Object.entries(providers).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Button variant="outline" disabled={busy || readOnly} onClick={() => void store.start(provider)}>
+        <Label htmlFor="provider" className="sr-only">
+          Agent program
+        </Label>
+        <select
+          id="provider"
+          className={select}
+          value={provider}
+          onChange={(e) => {
+            setProvider(e.target.value);
+            keepProvider(e.target.value);
+          }}
+        >
+          {Object.entries(providers).map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <Button variant="outline" disabled={busy || readOnly} onClick={() => void start()}>
           Start a session
         </Button>
       </div>
@@ -167,9 +217,24 @@ function Sessions({ store }: { store: SessionStore }) {
           Resume this session
         </Button>
       )}
-      {session ? (
-        <>
-          {session.turns.length === 0 ? (
+      <section
+        ref={box}
+        onScroll={onScroll}
+        aria-label="Conversation"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+        tabIndex={0}
+        className="min-h-16 flex-1 overflow-auto focus-visible:-outline-offset-2"
+      >
+        <div>
+          {!session ? (
+            <div className="grid max-w-prose gap-2 text-muted-foreground">
+              <p>No session yet. Start one to send a request to an agent.</p>
+              <p>
+                openform does not include an AI. It works with one you already use:{" "}
+                {Object.values(providers).join(", ")}. If you have none of these, install one and sign in to it first.
+              </p>
+            </div>
+          ) : session.turns.length === 0 ? (
             <p className="text-muted-foreground">Nothing has been asked in this session yet.</p>
           ) : (
             <ol aria-label="Requests and replies">
@@ -185,28 +250,42 @@ function Sessions({ store }: { store: SessionStore }) {
               ))}
             </ol>
           )}
+        </div>
+      </section>
+      {session && (
+        <>
           {running && !approvals.some((a) => a.sessionId === session.id) && (
             <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
           )}
           <form
-            className="mt-auto grid gap-1.5"
+            className="grid gap-1 rounded-2xl border border-input p-2 focus-within:border-ring"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!running && !readOnly) void store.prompt();
+              send();
             }}
           >
-            <Label htmlFor="prompt">Request</Label>
+            <Label htmlFor="prompt" className="sr-only">
+              Request
+            </Label>
             <Textarea
               id="prompt"
-              className="min-h-16"
+              className="max-h-40 min-h-12 resize-none border-0 bg-transparent dark:bg-transparent"
+              placeholder="Ask for a change"
               value={draft}
               readOnly={readOnly}
               onChange={(e) => store.type(e.target.value)}
+              // Enter sends, as in any chat. Shift and Enter makes a new line.
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                send();
+              }}
             />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={busy || running || readOnly || !draft.trim()}>
-                Send
-              </Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <p role="status" className="mr-auto text-muted-foreground">
+                {halting ? "Stopping…" : running ? "The agent is working." : ""}
+              </p>
+              {readOnly && <Status tone="locked">Read only</Status>}
               {running && (
                 <Button
                   type="button"
@@ -217,21 +296,12 @@ function Sessions({ store }: { store: SessionStore }) {
                   Stop
                 </Button>
               )}
-              <p role="status" className="text-muted-foreground">
-                {halting ? "Stopping…" : running ? "The agent is working." : ""}
-              </p>
-              {readOnly && <Status tone="locked">Read only</Status>}
+              <Button type="submit" disabled={busy || running || readOnly || !draft.trim()}>
+                Send
+              </Button>
             </div>
           </form>
         </>
-      ) : (
-        <div className="grid max-w-prose gap-2 text-muted-foreground">
-          <p>No session yet. Start one to send a request to an agent.</p>
-          <p>
-            openform does not include an AI. It works with one you already use: {Object.values(providers).join(", ")}.
-            If you have none of these, install one and sign in to it first.
-          </p>
-        </div>
       )}
     </section>
   );
