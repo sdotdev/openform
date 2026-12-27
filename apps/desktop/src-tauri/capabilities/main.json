@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "What the page may ask of Tauri itself: nothing. Its one command, request, is openform's own.",
+  "description": "What the page may ask of Tauri itself: nothing. Its two commands, request and pick_folder, are openform's own.",
   "windows": ["main"],
   "permissions": []
 }
