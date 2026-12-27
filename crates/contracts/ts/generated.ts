@@ -205,7 +205,8 @@ export type ArtifactVersion = { version: number, made_at: string,
 made_by: ChangedBy, 
 /**
  * Absent when a person made it by hand. A name that begins with "openform" is
- * one of openform's own, and the core refuses it from an agent.
+ * one of openform's own. From an agent the core refuses any that has it in it, or
+ * that has other than plain letters, digits and signs.
  */
 tool?: Tool, 
 /**

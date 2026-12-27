@@ -229,8 +229,7 @@ impl ProjectStore {
         let mut store = Self::new(root, Ok(lock), files, project, &notices)?;
         // The project is whole without them, so a copy that cannot be made now
         // does not stop it from opening. The next save tries again.
-        let behind = store.behind_on_disk(None);
-        let _ = store.note_copies(&store.project, &behind);
+        let _ = store.note_from_outside(None);
         store.make_copies(|_| true);
         notices.extend(store.untold());
         Ok((store, notices))
@@ -388,6 +387,10 @@ impl ProjectStore {
             }
         }
         rules::date_masses(&mut new, &self.project);
+        if !results.is_empty() {
+            // What is refused changes nothing, not even a note.
+            new.check()?;
+        }
         self.may_copy_out(&new, &results)?;
         self.note_copies(&new, &results)?;
         // When this fails the note stays, and the copies are made of what is there.
@@ -546,7 +549,7 @@ impl ProjectStore {
         self.project = project;
         if in_place {
             // `git pull` may have brought a result without its readable copy. The
-            // next save makes it. Without the note, opening the project does.
+            // next save makes it. If this note fails, opening the project does.
             let changed: BTreeSet<&ArtifactId> = changes
                 .iter()
                 .filter_map(|change| match &change.target {
@@ -555,8 +558,7 @@ impl ProjectStore {
                 })
                 .collect();
             if !changed.is_empty() {
-                let behind = self.behind_on_disk(Some(&changed));
-                let _ = self.note_copies(&self.project, &behind);
+                let _ = self.note_from_outside(Some(&changed));
             }
         }
         Ok(changes)

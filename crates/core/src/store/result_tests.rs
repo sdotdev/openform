@@ -619,7 +619,13 @@ fn a_copy_that_waited_is_not_put_into_a_repository() {
     make(&mut store, "doc", kind, &[], &[("repo/config", "[core]")]).unwrap();
     drop(store);
     let copy = dir.path().join("repo/config");
-    let note = || fs::write(dir.path().join(".openform/copies.json"), r#"{"doc": 1}"#).unwrap();
+    let note = || {
+        fs::write(
+            dir.path().join(".openform/copies.json"),
+            r#"{"waiting": {"doc": 1}}"#,
+        )
+        .unwrap()
+    };
     fs::remove_file(&copy).unwrap();
     note();
     open(dir.path());
@@ -805,7 +811,7 @@ fn a_copy_that_cannot_be_made_yet_holds_up_nothing_else() {
     fs::create_dir(&copy).unwrap();
     // As a save leaves it that was stopped here.
     let note = dir.path().join(".openform/copies.json");
-    fs::write(&note, r#"{"gone": 1, "doc": 1}"#).unwrap();
+    fs::write(&note, r#"{"waiting": {"gone": 1, "doc": 1}}"#).unwrap();
     change_part(&mut store, "servo", |p| p.count += 1);
     make(&mut store, "other", kind, &[], &[("out/y.txt", "mine")]).unwrap();
     assert_eq!(text(dir.path(), "out/y.txt"), "mine");
@@ -821,12 +827,18 @@ fn a_copy_that_cannot_be_made_yet_holds_up_nothing_else() {
     fs::remove_dir(&copy).unwrap();
     change_part(&mut store, "servo", |p| p.count += 1);
     assert_eq!(text(dir.path(), "out/x.txt"), "one");
-    assert!(!note.exists());
+    assert!(
+        fs::read_to_string(note)
+            .unwrap()
+            .contains(r#""waiting": {}"#)
+    );
 }
 
 /// How often a text is anywhere in the project.
 fn copies_of(root: &Path, what: &str) -> usize {
     let all = fs::read_dir(root).unwrap().map(|e| e.unwrap().path());
+    // Windows lets nobody read the lock while the project is open.
+    let all = all.filter(|at| !at.ends_with(LOCK));
     all.map(|at| match at.is_dir() {
         true => copies_of(&at, what),
         false => usize::from(fs::read(at).unwrap() == what.as_bytes()),
@@ -875,7 +887,7 @@ fn an_ordinary_save_leaves_nothing_behind() {
         assert_eq!(saved.changed.notices, []);
     }
     let private = folder::names(dir.path(), ".openform").unwrap();
-    assert_eq!(private, [".gitignore", "kept", "lock"]);
+    assert_eq!(private, [".gitignore", "copies.json", "kept", "lock"]);
     assert_eq!(
         folder::names(dir.path(), ".openform/kept").unwrap().len(),
         0
@@ -1012,7 +1024,7 @@ fn a_file_where_a_folder_has_to_be() {
     };
     refused("x", &[("n", "x"), ("n/y", "y")], "no folder");
     refused("x", &[("n/a/b", "x"), ("N", "y")], "no folder");
-    refused("x", &[("firmware/arm.hex/y", "y")], "which is a file");
+    refused("x", &[("firmware/arm.hex/y", "y")], "no folder");
     fs::write(dir.path().join("own"), "mine").unwrap();
     refused("x", &[("own/y", "y")], "which is a file");
     fs::create_dir(dir.path().join("folder")).unwrap();
@@ -1069,6 +1081,174 @@ fn a_report_is_late_as_soon_as_its_file_has_a_newer_version() {
     assert_eq!(why(&mut store, "report"), changed);
 }
 
+/// A pull can bring the copy too, and results that were never here.
+#[test]
+fn what_comes_from_outside_with_its_copy_is_in_place() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    let (copy, record) = (
+        dir.path().join("out/x.txt"),
+        dir.path().join("artifacts/doc.json"),
+    );
+    make(&mut store, "doc", kind, &[], &[("out/x.txt", "one")]).unwrap();
+    let one = fs::read(&record).unwrap();
+    make(&mut store, "doc", kind, &[], &[("out/x.txt", "two")]).unwrap();
+    fs::write(&record, &one).unwrap();
+    fs::write(&copy, "one").unwrap();
+    old(&mut store);
+    // So this is an edit by hand, and stays.
+    fs::write(&copy, "mine").unwrap();
+    change_part(&mut store, "servo", |p| p.count += 1);
+    assert_eq!(text(dir.path(), "out/x.txt"), "mine");
+
+    // Gone, and back again with nothing known about it.
+    let gone = super::tests::remove(&store, RecordRef::Artifact(id("doc")));
+    store.change(&[gone], &USER).unwrap();
+    let note = || text(dir.path(), ".openform/copies.json");
+    let mut store = open_again(store, dir.path());
+    assert!(!note().contains("doc"), "{}", note());
+    fs::remove_file(&copy).unwrap();
+    fs::write(&record, &one).unwrap();
+    old(&mut store);
+    change_part(&mut store, "servo", |p| p.count += 1);
+    assert_eq!(text(dir.path(), "out/x.txt"), "one");
+    // The same where the user has a file of their own.
+    let gone = super::tests::remove(&store, RecordRef::Artifact(id("doc")));
+    store.change(&[gone], &USER).unwrap();
+    let mut store = open_again(store, dir.path());
+    fs::write(&copy, "theirs").unwrap();
+    fs::write(&record, &one).unwrap();
+    old(&mut store);
+    change_part(&mut store, "servo", |p| p.count += 1);
+    assert_eq!(text(dir.path(), "out/x.txt"), "one");
+    assert_eq!(copies_of(dir.path(), "theirs"), 1);
+    // Also as a fresh `git clone` has it.
+    drop(store);
+    fs::remove_dir_all(dir.path().join(".openform")).unwrap();
+    fs::remove_file(&copy).unwrap();
+    open(dir.path());
+    assert_eq!(text(dir.path(), "out/x.txt"), "one");
+}
+
+/// A user edits the file and makes a report from it. Then `git pull` brings a version.
+#[test]
+fn a_version_from_outside_is_told_over_an_edit() {
+    use ArtifactKind as K;
+    let table = "out/parts.csv";
+    for closed in [false, true] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let record = dir.path().join("artifacts/parts.json");
+        make(&mut store, "parts", K::Document, &[], &[(table, "two")]).unwrap();
+        let mut two: Artifact = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+        make(&mut store, "parts", K::Document, &[], &[(table, "one")]).unwrap();
+        let one = current(&store, "parts").versions;
+        // Version 3 has the contents of the first.
+        let mut third = two.versions[0].clone();
+        third.version = 3;
+        two.versions = [one, vec![third]].concat();
+
+        fs::write(dir.path().join(table), "by hand").unwrap();
+        make(
+            &mut store,
+            "report",
+            K::Image,
+            &[file(table)],
+            &[("out/r", "r")],
+        )
+        .unwrap();
+        assert_eq!(why(&mut store, "report"), []);
+        let still_open = (!closed).then_some(store);
+        fs::write(&record, folder::json(&two).unwrap()).unwrap();
+        let (mut store, mut notices) = match still_open {
+            Some(store) => (store, vec![]),
+            None => ProjectStore::open(dir.path()).unwrap(),
+        };
+        assert!(!why(&mut store, "report").is_empty(), "{closed}");
+        let mut servo = part(store.project(), "servo");
+        servo.count += 1;
+        let edit = write(&store, ProjectRecord::Part(servo));
+        notices.extend(store.change(&[edit], &USER).unwrap().notices);
+        let [kept_at] = kept_aside(&notices)[..] else {
+            panic!("{closed}: {notices:?}");
+        };
+        assert_eq!(text(dir.path(), kept_at), "by hand");
+        assert_eq!(text(dir.path(), table), "two");
+        assert!(!why(&mut store, "report").is_empty(), "{closed}");
+    }
+}
+
+/// Version 2 waits for its place when a save of version 3 does not count.
+#[test]
+fn a_copy_that_waits_outlives_a_save_that_does_not_count() {
+    use ArtifactKind as K;
+    let table = "out/parts.csv";
+    let begin = |hand: Option<&str>| {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        make(&mut store, "other", K::Other, &[], &[("out/o", "o")]).unwrap();
+        make(&mut store, "parts", K::Document, &[], &[(table, "one")]).unwrap();
+        let kept = dir.path().join(".openform/kept");
+        let _ = fs::remove_dir_all(&kept);
+        fs::write(&kept, "in the way").unwrap();
+        make(&mut store, "parts", K::Document, &[], &[(table, "two")]).unwrap();
+        if let Some(hand) = hand {
+            fs::write(dir.path().join(table), hand).unwrap();
+        }
+        make(
+            &mut store,
+            "report",
+            K::Image,
+            &[file(table)],
+            &[("out/r", "r")],
+        )
+        .unwrap();
+        assert_eq!(old(&mut store), ["report"]);
+        (dir, store)
+    };
+    let end = |dir: tempfile::TempDir, store: ProjectStore, reopen: bool, case: &str| {
+        fs::remove_file(dir.path().join(".openform/kept")).unwrap();
+        let mut store = match reopen {
+            true => {
+                drop(store);
+                ProjectStore::open(dir.path()).unwrap().0
+            }
+            false => store,
+        };
+        change_part(&mut store, "servo", |p| p.count += 1);
+        let versions = current(&store, "parts").versions.len();
+        assert_eq!(
+            text(dir.path(), table),
+            ["two", "three"][versions - 2],
+            "{case}"
+        );
+        assert!(old(&mut store).contains(&"report".into()), "{case}");
+    };
+    for (hand, reopen) in [
+        (None, false),
+        (None, true),
+        (Some("by hand"), false),
+        (Some("by hand"), true),
+    ] {
+        // Refused, because the second file is another result's.
+        let (dir, mut store) = begin(hand);
+        let files = [(table, "three"), ("out/o", "taken")];
+        make(&mut store, "parts", K::Document, &[], &files).unwrap_err();
+        end(dir, store, reopen, "refused");
+        // Cut short at every step.
+        for n in 1.. {
+            let (dir, mut store) = begin(hand);
+            fault::watch(Some((n, Then::Fail)));
+            let _ = make(&mut store, "parts", K::Document, &[], &[(table, "three")]);
+            if fault::seen().count < n {
+                break;
+            }
+            end(dir, store, reopen, &format!("{hand:?}, step {n}"));
+        }
+    }
+}
+
 /// `git pull` brings a new version, and not the readable copy.
 #[test]
 fn a_version_from_outside_gets_its_copy() {
@@ -1077,8 +1257,10 @@ fn a_version_from_outside_gets_its_copy() {
     for (closed, copy) in [
         (false, Some("one")),
         (false, None),
+        (false, Some("by hand")),
         (true, Some("one")),
         (true, None),
+        (true, Some("by hand")),
     ] {
         let dir = fixture();
         let mut store = open(dir.path());
@@ -1104,13 +1286,24 @@ fn a_version_from_outside_gets_its_copy() {
             Some(copy) => fs::write(dir.path().join(table), copy).unwrap(),
             None => fs::remove_file(dir.path().join(table)).unwrap(),
         }
-        let mut store = still_open.take().unwrap_or_else(|| open(dir.path()));
+        let mut store = still_open
+            .take()
+            .unwrap_or_else(|| ProjectStore::open(dir.path()).unwrap().0);
         assert!(!why(&mut store, "report").is_empty(), "{closed} {copy:?}");
         change_part(&mut store, "servo", |p| p.count += 1);
-        let there = fs::read_to_string(dir.path().join(table)).ok();
-        // The user may have deleted it on purpose while openform was closed.
-        let says = (!closed || copy.is_some()).then(|| "two".to_owned());
-        assert_eq!(there, says, "{closed} {copy:?}");
+        assert_eq!(text(dir.path(), table), "two", "{closed} {copy:?}");
+        let kept = copies_of(dir.path(), "by hand");
+        assert_eq!(kept, usize::from(copy == Some("by hand")));
+
+        // Without a new version, the file is the user's to edit or delete.
+        fs::write(dir.path().join(table), "mine now").unwrap();
+        let mut store = open_again(store, dir.path());
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert_eq!(text(dir.path(), table), "mine now");
+        fs::remove_file(dir.path().join(table)).unwrap();
+        let mut store = open_again(store, dir.path());
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert!(!dir.path().join(table).exists());
     }
 }
 
@@ -1255,6 +1448,16 @@ fn an_agent_may_rename_its_own_result_and_restore_any() {
         .unwrap();
     store.restore_result(&at("x", 3), &mara, now()).unwrap();
     assert_eq!(current(&store, "x").versions[4].made_by, mara);
+    // It is not its own alone any more, since the user added a version.
+    let renamed = store.save_result(new("passed", "cc", "5"), &mara, now());
+    assert!(matches!(renamed, Err(ProjectError::NotForAgents(_))));
+    for tool in ["\u{200b}openform", "o\u{440}enform", "the OpenForm twin"] {
+        let refused = store.save_result(new("y", tool, "5"), &mara, now());
+        assert!(
+            matches!(refused, Err(ProjectError::NotForAgents(_))),
+            "{tool}"
+        );
+    }
 }
 
 /// Nobody can say that something was made earlier than it was.
