@@ -150,6 +150,16 @@ pub fn bodies() -> Vec<Body> {
                 agent_id: id("mara"),
             },
             changes: revisions(),
+            during: vec![id("session-1")],
+        }),
+        Body::ChangesSetAside(ChangesSetAside {
+            items: vec![SetAsideItem {
+                id: id("aside-1"),
+                target: RecordRef::Brief,
+                why: NotTaken::Goals,
+            }],
+            not_kept: 1,
+            during: vec![id("session-1")],
         }),
         Body::ApprovalClosed(ApprovalClosed {
             approval_id: id("approval-1"),
@@ -1211,6 +1221,7 @@ pub fn replies() -> Vec<Reply> {
                     lost: 3,
                 },
                 Notice::WorkInterrupted,
+                Notice::SetAside { count: 2, not_kept: 1 },
                 Notice::HistoryFailed {
                     why: "The disk is full, so the history could not be saved. Free some space on the disk, then try again.".into(),
                 },

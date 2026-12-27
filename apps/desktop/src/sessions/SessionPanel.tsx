@@ -171,7 +171,7 @@ function Sessions({ store }: { store: SessionStore }) {
             </Label>
             <select
               id="session"
-              className={`${select} min-w-0 flex-1`}
+              className={`${select} min-w-28 flex-1`}
               value={session?.id}
               onChange={(e) => store.choose(e.target.value as AgentSession["id"])}
             >
@@ -213,8 +213,8 @@ function Sessions({ store }: { store: SessionStore }) {
       </div>
       {/* In the words of the question that the core asks before the program starts. */}
       <p id="start-note" className="text-xs text-muted-foreground">
-        An agent works in the project's own folder, so it can also change the project's parts and goals. openform cannot
-        tell that from what you change by hand.
+        An agent works in the project's own folder, so it can also change the project's files. openform puts your goals
+        back and shows you what was changed, also when you change them by hand meanwhile.
       </p>
       <Problem error={problem} />
       {session?.trouble && (

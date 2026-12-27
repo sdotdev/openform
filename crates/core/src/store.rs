@@ -27,7 +27,9 @@ use crate::rules;
 use crate::upgrade;
 
 mod buying;
+mod outside;
 mod results;
+pub use outside::Apart;
 pub use results::Figures;
 
 const LOCK: &str = ".openform/lock";
@@ -52,9 +54,11 @@ pub struct ProjectStore {
     known_files: results::Known,
     /// Whose figures count as openform's, when this is a copy for trying things on.
     signs_like: Option<Figures>,
+    guard: outside::Guard,
     /// Whether the folder has a note of files that were moved out of the way, which
     /// is there until the user has been told.
     moves_noted: bool,
+    saved_late: Vec<RecordChange>,
 }
 
 type Records = BTreeMap<RecordRef, CurrentRecord>;
@@ -134,6 +138,36 @@ impl ProjectStore {
     /// Opens a project, for writing when that is possible. Whatever the user
     /// should know about it comes back as notices.
     pub fn open(folder: &Path) -> Result<(Self, Vec<Notice>), ProjectError> {
+        Self::open_with(folder, None)
+    }
+
+    /// The same for the app, where agents can work in the folder itself. What changed
+    /// in it while one did is judged first, also after a crash.
+    pub fn open_with(
+        folder: &Path,
+        apart: Option<&Apart>,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        let (mut store, mut notices) = Self::open_as_it_is(folder, apart)?;
+        if let Some(apart) = apart {
+            store.keep_apart(apart);
+            if store.access == Access::ReadWrite {
+                // It is found all the same if this fails.
+                let _ = store.aside_settles();
+            }
+            // One that cannot be read says so when the user looks.
+            let count = store.list_set_aside().map_or(0, |all| all.len() as u32);
+            let is_told = |n: &Notice| matches!(n, Notice::SetAside { .. });
+            if count > 0 && !notices.iter().any(is_told) {
+                notices.push(Notice::SetAside { count, not_kept: 0 });
+            }
+        }
+        Ok((store, notices))
+    }
+
+    fn open_as_it_is(
+        folder: &Path,
+        apart: Option<&Apart>,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
         // A full path also lets Windows go past 260 letters.
         let root = std::path::absolute(folder).at(folder)?;
         if !root.is_dir() {
@@ -160,7 +194,7 @@ impl ProjectStore {
                 notices,
             ));
         }
-        let project = match understand(&files) {
+        let project = match understand_each(&files) {
             Err(ProjectError::UnknownField { file, field }) => {
                 let mut new = files.clone();
                 upgrade::run(&mut new, found)?;
@@ -171,9 +205,14 @@ impl ProjectStore {
             }
             project => project?,
         };
+        // What does not fit together now may do so once it is judged.
+        let is_watched = apart.is_some_and(|a| a.has(&root, &project.manifest.id));
+        if !is_watched {
+            folder::fits(&project)?;
+        }
         let mut kept = Vec::new();
         match take_lock(&root)? {
-            Lock::Ours(lock) => match Self::open_to_write(root.clone(), lock, &mut kept) {
+            Lock::Ours(lock) => match Self::open_to_write(root.clone(), lock, &mut kept, apart) {
                 // The change is safe in the journal, so it can be shown.
                 Err(ProjectError::NotInPlace { file, why }) => {
                     let (files, mut notices) = read_steadily(&root)?;
@@ -199,6 +238,7 @@ impl ProjectStore {
         root: PathBuf,
         lock: WriteLock,
         kept: &mut Vec<KeptAside>,
+        apart: Option<&Apart>,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
         let mut notices = Vec::new();
         match journal::read_plan(&root)? {
@@ -215,7 +255,7 @@ impl ProjectStore {
         let (mut files, passed_over) = folder::read_all(&root)?;
         notices.extend(passed_over);
         let from = folder::version(&files)?;
-        let project = understand(&files)?;
+        let project = understand_each(&files)?;
         if from != PROJECT_SCHEMA_VERSION {
             let to = PROJECT_SCHEMA_VERSION;
             let backup = back_up(&root, &files, from)?;
@@ -231,6 +271,10 @@ impl ProjectStore {
             files = new;
         }
         let mut store = Self::new(root, Ok(lock), files, project, &notices)?;
+        if let Some(apart) = apart {
+            store.look_back(apart)?;
+        }
+        folder::fits(&store.project)?;
         // The project is whole without them, so a copy that cannot be made now
         // does not stop it from opening. The next save tries again.
         let _ = store.note_from_outside(None);
@@ -265,7 +309,9 @@ impl ProjectStore {
             untold: vec![],
             known_files: results::Known::default(),
             signs_like: None,
+            guard: outside::Guard::default(),
             moves_noted: false,
+            saved_late: vec![],
         })
     }
 
@@ -402,7 +448,13 @@ impl ProjectStore {
         self.may_copy_out(&new, &results)?;
         self.note_copies(&new, &results)?;
         // When this fails the note stays, and the copies are made of what is there.
-        self.save(new)?;
+        let saved = self.save(new);
+        if let (Err(ProjectError::NotInPlace { .. }), ChangedBy::User) = (&saved, by) {
+            // Whoever asked hears that it failed, and the history who changed it.
+            let mine = touched.iter().map(|t| at(t, self.records.get(t)));
+            self.saved_late.extend(mine);
+        }
+        saved?;
         // The change counts from here on, whatever becomes of the copies.
         self.make_copies(|id| results.contains(id));
         Ok(Changed {
@@ -457,9 +509,15 @@ impl ProjectStore {
         self.catch_up(true)?;
         self.may_write()?;
         let mut new = self.project.clone();
-        new.manifest.id = ProjectId::new();
-        self.save(new)?;
-        Ok(self.project.manifest.id.clone())
+        let id = ProjectId::new();
+        new.manifest.id = id.clone();
+        self.aside_follows(&id)?;
+        match self.save(new) {
+            Err(why) if self.project.manifest.id != id => return Err(why),
+            // It counts, and the next use puts it in place if it is not yet.
+            _ => {}
+        }
+        Ok(id)
     }
 
     fn may_write(&self) -> Result<(), ProjectError> {
@@ -469,12 +527,25 @@ impl ProjectStore {
         }
     }
 
-    fn save(&mut self, mut new: Project) -> Result<(), ProjectError> {
+    /// What the user changed in a save that counts and was not in place at once. Each
+    /// is given once.
+    pub fn saved_late(&mut self) -> Vec<RecordChange> {
+        std::mem::take(&mut self.saved_late)
+    }
+
+    /// When this fails with `NotInPlace`, the change counts all the same.
+    fn save(&mut self, new: Project) -> Result<(), ProjectError> {
+        let there = self.files.clone();
+        self.save_over(&there, new)
+    }
+
+    /// `there` is what the files hold.
+    fn save_over(&mut self, there: &Files, mut new: Project) -> Result<(), ProjectError> {
         new.sort();
         new.check()?;
         let mut files = folder::encode(&new)?;
         for (path, bytes) in &mut files {
-            if let Some(old) = self.files.get(path)
+            if let Some(old) = there.get(path)
                 && folder::same(path, old, bytes)
             {
                 bytes.clone_from(old);
@@ -486,13 +557,21 @@ impl ProjectStore {
             }
         }
         let mut kept = Vec::new();
-        let saved = journal::change(&self.root, &self.files, &files, Reason::Save, &mut kept);
+        let new_records = records(&new)?;
+        self.guard.next(&self.files, &files)?;
+        let saved = journal::change(&self.root, there, &files, Reason::Save, &mut kept);
         self.untold.extend(kept.into_iter().map(notice));
-        saved?;
-        self.records = records(&new)?;
+        match &saved {
+            Ok(()) | Err(ProjectError::NotInPlace { .. }) => {}
+            // It is in the journal, so it counts as well.
+            Err(_) if matches!(journal::read_plan(&self.root), Ok(Some(_))) => {}
+            Err(_) => return saved,
+        }
+        self.records = new_records;
         self.files = files;
         self.project = new;
-        Ok(())
+        self.guard.placed(&self.files);
+        saved
     }
 
     /// Takes in what changed in the folder since it was last read. Before a write,
@@ -516,6 +595,10 @@ impl ProjectStore {
                 finished => finished?,
             }
         }
+        if self.guard.is_on() && !in_place {
+            // It cannot be put right now, so what was known before stays.
+            return Ok(vec![]);
+        }
         let (files, left_out) = if in_place {
             folder::read_all(&self.root)?
         } else {
@@ -537,7 +620,19 @@ impl ProjectStore {
                 "its format was changed while it was open. Close the project and open it again",
             ));
         }
-        let project = understand(&files)?;
+        // While an agent works, what does not fit together is put back, and is no error.
+        let mut project = match self.guard.is_on() {
+            true => understand_each(&files)?,
+            false => understand(&files)?,
+        };
+        if self.guard.is_on() && project.manifest.id != self.project.manifest.id {
+            // Under another id nobody would find what was there before.
+            project.manifest.id = self.project.manifest.id.clone();
+            self.untold.push(Notice::LeftOut {
+                file: MANIFEST.into(),
+                why: "the project's id was changed while an agent was working, so openform put it back".into(),
+            });
+        }
         if self.lock.is_some() && project.manifest.id != self.project.manifest.id {
             return Err(ProjectError::damaged(
                 MANIFEST,
@@ -546,15 +641,29 @@ impl ProjectStore {
         }
         let records = records(&project)?;
         let targets: BTreeSet<&RecordRef> = self.records.keys().chain(records.keys()).collect();
-        let changes: Vec<RecordChange> = targets
+        let mut changes: Vec<RecordChange> = targets
             .into_iter()
             .map(|t| (at(t, self.records.get(t)), at(t, records.get(t))))
             .filter(|(old, new)| old != new)
             .map(|(_, new)| new)
             .collect();
-        self.files = files;
-        self.records = records;
-        self.project = project;
+        if self.guard.is_on() {
+            let changed: Vec<_> = changes.iter().map(|c| c.target.clone()).collect();
+            let project = self.judge(&project, &records, &changed)?;
+            let before = self.records.clone();
+            match self.save_over(&files, project) {
+                Err(ProjectError::NotInPlace { .. }) if !to_write => {}
+                saved => saved?,
+            }
+            for change in &mut changes {
+                *change = at(&change.target, self.records.get(&change.target));
+            }
+            changes.retain(|c| *c != at(&c.target, before.get(&c.target)));
+        } else {
+            self.files = files;
+            self.records = records;
+            self.project = project;
+        }
         if in_place {
             // `git pull` may have brought a result without its readable copy. The
             // next save makes it. If this note fails, opening the project does.
@@ -583,6 +692,7 @@ impl ProjectStore {
     pub fn hold_again(&mut self) {
         // If this fails, every later use tries again, and says why it cannot.
         let _ = self.keep_the_lock();
+        self.watch_again();
     }
 
     /// Makes sure that the lock is still the one in the folder, and takes it again
@@ -600,7 +710,10 @@ impl ProjectStore {
         }
         match take_lock(&self.root)? {
             Lock::Ours(lock) => self.lock = Some(lock),
-            Lock::Theirs(why) => self.access = Access::ReadOnly { why },
+            Lock::Theirs(why) => {
+                self.access = Access::ReadOnly { why };
+                self.guard.leave();
+            }
         }
         Ok(())
     }
@@ -615,13 +728,20 @@ fn notice(kept: KeptAside) -> Notice {
 
 /// Reads a project in this format or an older one.
 fn understand(files: &Files) -> Result<Project, ProjectError> {
+    let project = understand_each(files)?;
+    folder::fits(&project)?;
+    Ok(project)
+}
+
+/// The same without asking whether its records fit together.
+fn understand_each(files: &Files) -> Result<Project, ProjectError> {
     let found = folder::version(files)?;
     if found == PROJECT_SCHEMA_VERSION {
-        return folder::decode(files);
+        return folder::decode_each(files);
     }
     let mut new = files.clone();
     upgrade::run(&mut new, found)?;
-    folder::decode(&new)
+    folder::decode_each(&new)
 }
 
 /// Reads without the lock. A save in another window moves its files one by one,
@@ -871,3 +991,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod result_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod outside_tests;

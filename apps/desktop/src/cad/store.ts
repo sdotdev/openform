@@ -1,7 +1,16 @@
 // The CAD work of the open project: it opens the user's files, makes parts of
 // them, and reads what was made before. It outlives the panels, so that a file
 // goes on opening while the user looks at something else.
-import { CadClient, CadProblem, type CadWorker, type Made, type Opened, type Size } from "@openform/cad";
+import {
+  CadClient,
+  CadProblem,
+  type CadWorker,
+  type Job,
+  type Made,
+  type Opened,
+  type Result,
+  type Size,
+} from "@openform/cad";
 import {
   type Artifact,
   type ArtifactRef,
@@ -115,7 +124,9 @@ interface Shaped {
 /** In seconds. A large file with hundreds of bodies takes a minute or more. */
 const OPEN_S = 300;
 const MAKE_S = 900;
-const BUILD_S = 120;
+/** For everything that one change to a part made by code sets off. An agent wrote that code, so it gets less. */
+const CODE_S = 180;
+const SLOW = `This took longer than ${CODE_S / 60} minutes, so it was stopped. The code may never end, or its part may be too large or have too much detail.`;
 /** How long a size has to stay as it is before the part follows, in ms. */
 const SETTLE = 400;
 /** The app takes 2 GB while it opens an STL file of 50 MB, and 3.6 GB for 100 MB. That is too much for a computer with 8 GB. */
@@ -166,6 +177,8 @@ export class Cad {
   #settle: ReturnType<typeof setTimeout> | undefined;
   /** Parts whose sizes were changed since their last shape was begun. */
   readonly #due = new Set<string>();
+  /** How long code has run for what is being done now, in seconds. */
+  #code_s = 0;
   /** Each file of each version is read once, and kept while it is the current one. */
   readonly #read = new Map<string, Promise<unknown>>();
   #stop: AbortController | undefined;
@@ -470,6 +483,7 @@ export class Cad {
   async #do({ file, partId, run }: Task) {
     const stop = new AbortController();
     this.#stop = stop;
+    this.#code_s = 0;
     const part = partId === undefined ? {} : { partId };
     this.#set({ work: { file, ...part, step: "reading", since: performance.now() }, news: undefined });
     let news: News | undefined;
@@ -541,12 +555,21 @@ export class Cad {
   async #build({ bytes, said }: Source, stop: AbortSignal): Promise<FromCode> {
     this.#step("making");
     const job = { job: "build", code: new TextDecoder().decode(bytes), date: today() } as const;
-    const { step, sizes } = await this.#client.run(said.sizes ? { ...job, sizes: said.sizes } : job, BUILD_S, stop);
+    const { step, sizes } = await this.#runCode(said.sizes ? { ...job, sizes: said.sizes } : job, stop);
     return { step, sizes };
   }
 
   async #shapeOf(code: FromCode, stop: AbortSignal): Promise<Shaped> {
-    return { made: await this.#client.run({ job: "make", bytes: code.step, date: today() }, MAKE_S, stop), code };
+    return { made: await this.#runCode({ job: "make", bytes: code.step, date: today() }, stop), code };
+  }
+
+  async #runCode<N extends "build" | "make">(job: Extract<Job, { job: N }>, stop: AbortSignal): Promise<Result<N>> {
+    const start = performance.now();
+    try {
+      return await this.#client.run<N>(job, Math.max(1, CODE_S - this.#code_s), stop, SLOW);
+    } finally {
+      this.#code_s += (performance.now() - start) / 1000;
+    }
   }
 
   // Saving

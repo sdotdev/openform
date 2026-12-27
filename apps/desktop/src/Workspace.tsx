@@ -1,6 +1,7 @@
 import { Button, Status } from "@openform/ui";
 import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useEffect, useRef } from "react";
+import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
 import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
@@ -13,6 +14,7 @@ import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
+import { providerName } from "./sessions/words";
 import { TwinContext, type TwinHolder } from "./twin/context";
 import { noticeText, readOnlyText } from "./words";
 
@@ -37,6 +39,11 @@ export function Workspace({
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
+  useSetAside(session, opened?.project.manifest.id, onBatch);
+  const agentsOf = (ids: string[]) => {
+    const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
+    return [...new Set(all.map((s) => providerName(s.provider)))];
+  };
   // Tells screen-reader and keyboard users that the screen changed.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
@@ -114,6 +121,10 @@ export function Workspace({
                           Give it its own id
                         </Button>
                       )}
+                      {notice.notice === "set_aside" &&
+                        at === state.notices.findIndex((n) => n.notice === "set_aside") && (
+                          <Aside session={session} state={state} namesOf={agentsOf} />
+                        )}
                       <Button size="sm" variant="outline" onClick={() => session.dismiss(at)}>
                         Dismiss
                       </Button>

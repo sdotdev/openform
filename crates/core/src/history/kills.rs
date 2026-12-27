@@ -188,6 +188,7 @@ fn save_projects(root: &Path, stream: &Stream) {
         let event = Body::ProjectChanged(ProjectChanged {
             by: ChangedBy::User,
             changes: changed.changes,
+            during: vec![],
         });
         let saved = stream.add(vec![draft(&project(&project_id()), event)]);
         tell_saved(stream, &saved.unwrap());

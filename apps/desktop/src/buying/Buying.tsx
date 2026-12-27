@@ -6,8 +6,8 @@ import { Button, Input, Label } from "@openform/ui";
 import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
-import { send } from "../transport";
-import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
+import { openOffer, send } from "../transport";
+import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
 
 function useBuying() {
   const { opened } = useProject();
@@ -122,10 +122,10 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
   };
   return (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
-      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-44" />
-      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-40" />
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-40" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-36" />
       <Field label="How many to make" value={units} onChange={setUnits} />
-      <Button type="submit" variant="outline" disabled={locked} className="mt-6">
+      <Button type="submit" variant="outline" disabled={locked} className="mt-4.5">
         {list ? "Change" : "Start the list"}
       </Button>
       {wrong && (
@@ -211,11 +211,79 @@ function AddOffer({
   );
 }
 
-function Link({ to }: { to: string }) {
+function SeenAgain({ old, put, locked }: { old: Offer; put: (o: Offer) => Promise<boolean>; locked: boolean }) {
+  // Keyed by what it starts from, so that what was typed does not come back over a later price.
+  const key = `buy:again:${old.id}:${old.seen}:${old.price.millionths}:${old.delivery ?? ""}`;
+  const kept = useContext(KeptContext);
+  const [price, setPrice] = useKept(`${key}:price`, plain(old.price.millionths));
+  const [delivery, setDelivery] = useKept(`${key}:delivery`, old.delivery === undefined ? "" : plain(old.delivery));
+  const [open, setOpen] = useKept(`${key}:open`, false);
+  const [wrong, setWrong] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const made = seenAgain(old, price, delivery, today());
+    if (typeof made === "string") return setWrong(made);
+    setWrong("");
+    void put(made).then((done) => {
+      if (done) for (const name of ["price", "delivery", "open"]) kept.delete(`${key}:${name}`);
+    });
+  };
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">Seen it again at {old.shop}</summary>
+      <form aria-label="Seen again" onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
+        <Field label={`Price of a pack today (${old.price.currency})`} value={price} onChange={setPrice} width="w-48" />
+        <Field label="Delivery today, if known" value={delivery} onChange={setDelivery} width="w-44" />
+        <Button type="submit" variant="outline" disabled={locked}>
+          Save as seen today
+        </Button>
+        {old.price_steps.length > 0 && (
+          <p className="w-full text-muted-foreground">
+            This also takes away its prices for larger orders, which you have not seen again.
+          </p>
+        )}
+        {wrong && (
+          <p role="alert" className="w-full">
+            {wrong}
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}
+
+/** The host as the browser will see it, so that a name made to look like another shows as what it is. */
+function host(link: string) {
+  try {
+    return new URL(link).host;
+  } catch {
+    return undefined;
+  }
+}
+
+function Link({ to, offer, read }: { to: string; offer: string; read: () => Promise<void> }) {
   const [said, setSaid] = useState("");
+  const id = useProject().opened.project.manifest.id;
+  const shop = host(to);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="font-mono text-xs break-all select-text">{to}</p>
+      {shop && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setSaid("");
+            openOffer(id, offer, to).catch(async (why) => {
+              // The list may have changed under the screen, so show what it holds now.
+              await read();
+              setSaid(String(why));
+            });
+          }}
+        >
+          Open {shop}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -259,6 +327,7 @@ function Line({
   added,
   save,
   locked,
+  read,
 }: {
   line: TallyLine;
   item: BuyingItem | undefined;
@@ -270,6 +339,7 @@ function Line({
   added: (id: string) => void;
   save: Save;
   locked: boolean;
+  read: () => Promise<void>;
 }) {
   const key = line.part ?? line.item ?? "";
   const [filament, setFilament] = useKept(`buy:filament:${key}`, "");
@@ -330,7 +400,17 @@ function Line({
             </p>
             {o.differs && <p>Only similar: {o.differs}</p>}
             {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
-            <Link to={o.link} />
+            <Link to={o.link} offer={o.id} read={read} />
+            {/* A proposal is taken first, so that changing it cannot be what takes it. */}
+            {(o.brought_by.who === "user" || item.chosen === o.id) && (
+              <SeenAgain
+                old={o}
+                locked={locked}
+                put={(made) =>
+                  edit((i) => ({ ...i, offers: i.offers.map((other) => (other.id === made.id ? made : other)) }))
+                }
+              />
+            )}
             <div className="flex flex-wrap gap-2">
               {item.chosen === o.id ? (
                 <Button
@@ -343,7 +423,8 @@ function Line({
                 </Button>
               ) : (
                 <Button variant="outline" size="sm" disabled={locked} onClick={() => void edit((i) => take(i, o.id))}>
-                  Take this one
+                  {/* The counted one is taken already, until another becomes cheaper. */}
+                  {o.id === picked && line.cost.from === "offer" ? "Always count this one" : "Take this one"}
                 </Button>
               )}
               <Button
@@ -504,6 +585,7 @@ export function Buying() {
               <ul className="divide-y">
                 {found.tally.lines.map((line) => (
                   <Line
+                    read={read}
                     key={line.item ?? line.part}
                     line={line}
                     item={list.items.find((i) => i.id === line.item)}

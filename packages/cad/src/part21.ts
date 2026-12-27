@@ -108,7 +108,12 @@ function decoder(bytes: Uint8Array) {
     try {
       return strict.decode(slice);
     } catch {
-      return latin(slice);
+      try {
+        // Programs break long lines after so many bytes, also inside a letter.
+        return strict.decode(slice.filter((byte) => byte !== 10 && byte !== 13));
+      } catch {
+        return latin(slice);
+      }
     }
   };
 }
@@ -172,16 +177,20 @@ export function plain(text: string): string {
       .map((code) => Number.parseInt(code, 16))
       .map((code) => (code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD"))
       .join("");
-  return text
-    .replace(/''/g, "'")
-    .replace(/\\X2\\([0-9A-F]*)\\X0\\/gi, (_, hex: string) =>
-      // Each code is half of a letter when the letter needs two.
-      (hex.match(/.{4}/g) ?? []).map((code) => String.fromCharCode(Number.parseInt(code, 16))).join(""),
-    )
-    .replace(/\\X4\\([0-9A-F]*)\\X0\\/gi, (_, hex: string) => codes(hex, 8))
-    .replace(/\\X\\([0-9A-F]{2})/gi, (_, hex: string) => codes(hex, 2))
-    .replace(/\\S\\(.)/g, (_, c: string) => String.fromCharCode(c.charCodeAt(0) + 128))
-    .replace(/\\P[A-I]\\/g, "")
-    .replace(/\\\\/g, "\\")
-    .trim();
+  return (
+    text
+      // Programs break long lines anywhere, and such a break is not part of the text.
+      .replace(/[\r\n]/g, "")
+      .replace(/''/g, "'")
+      .replace(/\\X2\\([0-9A-F]*)\\X0\\/gi, (_, hex: string) =>
+        // Each code is half of a letter when the letter needs two.
+        (hex.match(/.{4}/g) ?? []).map((code) => String.fromCharCode(Number.parseInt(code, 16))).join(""),
+      )
+      .replace(/\\X4\\([0-9A-F]*)\\X0\\/gi, (_, hex: string) => codes(hex, 8))
+      .replace(/\\X\\([0-9A-F]{2})/gi, (_, hex: string) => codes(hex, 2))
+      .replace(/\\S\\(.)/g, (_, c: string) => String.fromCharCode(c.charCodeAt(0) + 128))
+      .replace(/\\P[A-I]\\/g, "")
+      .replace(/\\\\/g, "\\")
+      .trim()
+  );
 }

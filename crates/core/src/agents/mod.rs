@@ -120,6 +120,8 @@ pub struct Agents {
     choosing: Mutex<()>,
     histories: Arc<Histories>,
     source: Source,
+    /// Whether nothing runs any more that an earlier openform left when it crashed.
+    swept: Arc<AtomicBool>,
 }
 
 impl Agents {
@@ -145,6 +147,7 @@ impl Agents {
             choosing: Mutex::default(),
             histories,
             source,
+            swept: Arc::default(),
         }
     }
 
@@ -600,6 +603,22 @@ impl Agents {
             Some(live) => live.connection.stop(),
             None => Ok(()),
         }
+    }
+
+    /// To set once nothing is left of an earlier openform.
+    pub fn swept(&self) -> &Arc<AtomicBool> {
+        &self.swept
+    }
+
+    /// Whether a program may still write in the project's folder.
+    pub fn at_work(&self, project: &ProjectId) -> bool {
+        !self.swept.load(Ordering::Acquire) || self.is_live(project)
+    }
+
+    /// The same for the programs of this openform alone.
+    pub fn is_live(&self, project: &ProjectId) -> bool {
+        let is_open = |live: &Arc<Live>| live.project == *project && !live.connection.is_closed();
+        hold(&self.live).values().any(is_open)
     }
 
     /// Ends every agent of one project, and returns when nothing of them is left.
