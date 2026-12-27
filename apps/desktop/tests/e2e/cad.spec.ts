@@ -495,21 +495,84 @@ test("code is edited, says its mistakes by line, and keeps the changed sizes tha
   await accessible(page);
 });
 
-test("a size that is changed while new code is made is not lost", async ({ page }) => {
+test("a size typed just before new code is made goes in with it", async ({ page }) => {
   await open(page);
   const it = await plate(page);
   await it.getByText("Its code").click();
   const code = it.getByLabel("Code of Plate");
   const first = await code.inputValue();
-  // The new code allows less height, so one of the two changes cannot go on.
+  // The new code allows less height, so one of the two cannot go on, and that is said.
   await code.fill(first.replace("min: 1, max: 100", "min: 1, max: 7"));
   await it.getByLabel("Width").fill("90");
   await it.getByLabel("Height").fill("8");
   await it.getByRole("button", { name: "Make the part from this code" }).click();
-  await expect(it).toContainText("1 to 7 mm");
   await expect(it).toContainText("90 × 40 × 5 mm");
+  await expect(it).toContainText("Height 8 was not used, because the new code does not allow it.");
   await expect(it.getByLabel("Width")).toHaveValue("90");
   await expect(it.getByLabel("Height")).toHaveValue("5");
+  const saved = (await sent(page, "save_result")).map((s) => (s.args as { result: Saved }).result);
+  const sources = saved.flatMap((s) => s.files.filter((f) => f.path.endsWith("source.json")));
+  // Once as the first part, and once with the new code.
+  expect(sources.map((f) => JSON.parse(f.content.content).sizes)).toEqual([undefined, { width: 90 }]);
+});
+
+test("a size typed while new code is made comes right after it", async ({ page }) => {
+  await open(page);
+  const it = await plate(page);
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const first = await code.inputValue();
+  const slow = "for (let i = 0; i < 40; i++) cad.makeSphere(5).cut(cad.makeBaseBox(3, 3, 30));";
+  const slower = first.replace("let plate =", `${slow}\n  let plate =`).replace("min: 1, max: 100", "min: 1, max: 7");
+  await code.fill(slower);
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it.getByRole("button", { name: "Stop" })).toBeVisible();
+  await it.getByLabel("Width").fill("111");
+  await it.getByLabel("Height").fill("9");
+  await expect(it).toContainText("111 × 40 × 5 mm", { timeout: 30_000 });
+  await expect(it).toContainText("Height 9 was not used, because the new code does not allow it.");
+  await expect(it.getByLabel("Width")).toHaveValue("111");
+  await expect(it).not.toContainText("still has the old sizes");
+});
+
+test("a size typed just before code that fails stays in its field, and the reason stays on screen", async ({
+  page,
+}) => {
+  await open(page);
+  const it = await plate(page);
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const first = await code.inputValue();
+  await code.fill(first.replace("return plate;", "return plat;"));
+  await it.getByLabel("Width").fill("90");
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it.getByRole("alert")).toContainText("Plate could not be made.");
+  await page.waitForTimeout(1500);
+  await expect(it.getByRole("alert")).toContainText("Plate could not be made.");
+  await expect(it).toContainText("The shape shown still has the old sizes.");
+  await expect(it.getByRole("button", { name: "Go back to the old sizes" })).toBeVisible();
+  // It goes in with the code that works.
+  await code.fill(`${first}\n// Mended.`);
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it).toContainText("90 × 40 × 5 mm");
+  await expect(it).not.toContainText("still has the old sizes");
+});
+
+test("stopping a changed size puts the old one back in its field", async ({ page }) => {
+  await open(page);
+  const it = await plate(page);
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const first = await code.inputValue();
+  const slow = "if (width > 80) for (;;) cad.makeSphere(5).cut(cad.makeBaseBox(3, 3, 30));";
+  await code.fill(first.replace("let plate =", `${slow}\n  let plate =`));
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it).toContainText("Plate was made again.");
+  await it.getByLabel("Width").fill("90");
+  await it.getByRole("button", { name: "Stop" }).click();
+  await expect(it.getByLabel("Width")).toHaveValue("60");
+  await expect(it).toContainText("60 × 40 × 5 mm");
+  await expect(it).not.toContainText("still has the old sizes");
 });
 
 test("code that never ends is stopped, and the part stays", async ({ page }) => {

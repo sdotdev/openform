@@ -117,7 +117,9 @@ it("carries bytes of any length as text", () => {
 it("makes names that every system takes", () => {
   expect(safeName('a/b\\c:<d>"|?*e', "x")).toBe("a b c d e");
   expect(safeName("../../etc", "x")).toBe("etc");
-  expect(safeName("con.old", "x")).toBe("x");
+  expect(["con.old", "COM¹", "lpt³.step"].map((n) => safeName(n, "x"))).toEqual(["x", "x", "x"]);
+  // Half an emoji cannot be saved.
+  expect(safeName(`${"a".repeat(59)}😀b`, "x")).toBe(`${"a".repeat(59)}😀`);
   expect(safeName("\u202e. ", "x")).toBe("x");
   expect(safeName(`${"a".repeat(59)}. b`, "x")).toBe("a".repeat(59));
   expect(fileName("Lid.STP", "STEP")).toBe("Lid.STP");

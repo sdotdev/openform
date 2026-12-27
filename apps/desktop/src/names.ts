@@ -1,17 +1,21 @@
 // Names for files and folders, from what the user typed or what a file was called.
 
 /** Without what a system refuses, what cannot be seen, and what would hide it or end it badly. */
-const plain = (text: string) =>
-  text
+const plain = (text: string) => {
+  const kept = text
     .normalize("NFC")
     .replace(/[\\/:<>"|?*\p{C}\p{Default_Ignorable_Code_Point}]/gu, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[. _]+/, "")
+    .replace(/^[. _]+/, "");
+  // By whole characters, because half an emoji cannot be saved.
+  return [...kept]
     .slice(0, 60)
+    .join("")
     .replace(/[. ]+$/, "");
+};
 
 /** Names that Windows keeps for devices, also with an ending such as "con.v2". */
-const keptByWindows = (name: string) => /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(name);
+const keptByWindows = (name: string) => /^(con|prn|aux|nul|(com|lpt)[\d¹²³]) *(\.|$)/i.test(name);
 
 /** A name that every system takes, or `otherwise` when nothing is left of it. */
 export function safeName(text: string, otherwise: string): string {

@@ -139,12 +139,23 @@ function stillThere(changed: Record<string, number> = {}, sizes: Size[]): Record
   );
 }
 
+/** Says which changed sizes the new code did not take. */
+function leftOut(changed: Record<string, number>, kept: Record<string, number>, sizes: Size[]): string {
+  const left = Object.entries(changed).filter(([id, value]) => kept[id] !== value);
+  const name = (id: string) => sizes.find((s) => s.id === id)?.label ?? id;
+  return left
+    .map(([id, value]) => ` ${name(id)} ${value} was not used, because the new code does not allow it.`)
+    .join("");
+}
+
 /** The core said no, in words that are ready to show. */
 class Refusal extends Error {}
 
 export class Cad {
   #state: CadState = { work: undefined, waiting: 0, news: undefined, shapes: {}, wanted: {} };
   readonly #listeners = new Set<() => void>();
+  /** What new code did not take, for a part that is made once more right after. */
+  readonly #left = new Map<string, string>();
   readonly #client: CadClient;
   readonly #queue: Task[] = [];
   #running = false;
@@ -292,30 +303,47 @@ export class Cad {
       file: this.#part(partId).name,
       partId,
       run: async (stop) => {
-        const { name, said } = await this.#source(partId);
-        const bytes = utf8(code);
-        const plain = { name, bytes, said: { format: 1 as const } };
-        let source: Source = plain;
-        let shaped = await this.#build(plain, stop);
-        // Sizes that the user has changed go on, where the new code still has them.
-        const sizes = stillThere(said.sizes, shaped.sizes);
-        if (Object.keys(sizes).length) {
-          source = { ...plain, said: { format: 1, sizes } };
-          shaped = await this.#build(source, stop);
-        }
-        const whole = await this.#shapeOf(shaped, stop);
-        this.#step("saving");
-        const news = await this.#save(source, whole, partId);
-        // Sizes changed meanwhile come next. Those that the new code does not have, or does not allow, go.
-        const next = this.#due.has(partId) ? stillThere(this.#state.wanted[partId], shaped.sizes) : {};
-        if (Object.keys(next).length) this.#set({ wanted: { ...this.#state.wanted, [partId]: next } });
-        else {
+        // Sizes that are still to come go in with the new code. Later ones make the part follow again.
+        const early = this.#state.wanted[partId];
+        this.#due.delete(partId);
+        try {
+          return await this.#remake(partId, code, early, stop);
+        } catch (error) {
+          // Changed sizes stay in their fields. Following them now would take away why the code did not work.
           this.#due.delete(partId);
-          this.#unwant(partId);
+          throw error;
         }
-        return news;
       },
     });
+  }
+
+  async #remake(partId: string, code: string, early: Record<string, number> | undefined, stop: AbortSignal) {
+    const { name, said } = await this.#source(partId);
+    const old = this.#state.shapes[partId];
+    const labels = old?.read === "done" ? (old.shape.sizes ?? []) : [];
+    const plain: Source = { name, bytes: utf8(code), said: { format: 1 } };
+    let source = plain;
+    let shaped = await this.#build(plain, stop);
+    // Sizes that the user has changed go on, where the new code still has them.
+    const changed = { ...said.sizes, ...early };
+    const sizes = stillThere(changed, shaped.sizes);
+    if (Object.keys(sizes).length) {
+      source = { ...plain, said: { format: 1, sizes } };
+      shaped = await this.#build(source, stop);
+    }
+    const whole = await this.#shapeOf(shaped, stop);
+    this.#step("saving");
+    const news = await this.#save(source, whole, partId);
+    const late = this.#due.has(partId) ? (this.#state.wanted[partId] ?? {}) : {};
+    const next = stillThere(late, shaped.sizes);
+    if (Object.keys(next).length) this.#set({ wanted: { ...this.#state.wanted, [partId]: next } });
+    else {
+      this.#due.delete(partId);
+      this.#unwant(partId);
+    }
+    const left = leftOut({ ...changed, ...late }, { ...sizes, ...next }, [...labels, ...shaped.sizes]);
+    if (left && Object.keys(next).length) this.#left.set(partId, left);
+    return { ...news, text: news.text + left };
   }
 
   async #follow(partId: string, stop: AbortSignal): Promise<News | undefined> {
@@ -328,7 +356,10 @@ export class Cad {
     this.#step("saving");
     const news = await this.#save(source, shaped, partId);
     if (!this.#due.has(partId)) this.#unwant(partId);
-    return news;
+    // What the code before this one left out has had no time to be read.
+    const left = this.#left.get(partId) ?? "";
+    this.#left.delete(partId);
+    return { ...news, text: news.text + left };
   }
 
   #unwant(partId: string) {
