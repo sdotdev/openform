@@ -28,7 +28,14 @@ export function listen(): Promise<void> {
   if (!listening) {
     const batches = new Channel<Batch>();
     batches.onmessage = (batch) => {
-      for (const take of takers) take(batch);
+      for (const take of takers) {
+        // A fault in one must not keep the batch from the others.
+        try {
+          take(batch);
+        } catch (error) {
+          reportError(error);
+        }
+      }
     };
     listening = invoke("listen", { batches });
   }
