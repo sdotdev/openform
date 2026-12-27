@@ -26,6 +26,7 @@ One program holds one session. Sharing one would save memory (OpenCode uses abou
 - **Late messages change nothing.** Whatever belongs to another session, an earlier turn or a finished tool is noted and passed over, and a late question is refused.
 - **Messages are read field by field.** Codex's published schema is strict, and one new word in a message could make a turn that never ends.
 - **OpenCode's download of its plugin kit is switched off.** At its first start in a user account, version 1.19.6 fetches about 140 MB from npm and can hang for good while it unpacks them, at full load and in the middle of a turn. Only packages under `@opencode-ai` are affected, also for the commands that the agent runs.
+- **OpenCode needs ripgrep supplied.** If no `rg` is on the PATH it is given, version 1.19.6 downloads one from GitHub during its first search and does not check it. In a test on Windows the first search had not finished after 30 seconds, most likely because of this. Whoever starts OpenCode puts a pinned ripgrep first on its PATH. The tests use the npm package `@vscode/ripgrep` 1.18.0 (MIT; ripgrep itself is MIT or Unlicense), which is only downloaded for them.
 - **An unknown message is kept** as `provider.unknown`, without what looks like a key, a password or an email address. This goes by names and shapes, so it cannot find them all. The program's log is not kept at all.
 
 ## Files in a project that run programs or widen permissions

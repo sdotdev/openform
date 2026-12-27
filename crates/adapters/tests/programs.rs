@@ -12,6 +12,7 @@
 mod desk;
 
 use std::cell::Cell;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -51,6 +52,19 @@ fn node() -> PathBuf {
         .map(|folder| folder.join(name))
         .find(|file| file.is_file())
         .unwrap()
+}
+
+/// PATH with our own ripgrep first. Without one OpenCode downloads it from GitHub,
+/// in the middle of the first search and without checking it.
+fn path_with_ripgrep(modules: &Path) -> OsString {
+    let name = if cfg!(windows) { "rg.exe" } else { "rg" };
+    let folder = fs::read_dir(modules.join("@vscode"))
+        .unwrap()
+        .map(|package| package.unwrap().path().join("bin"))
+        .find(|folder| folder.join(name).is_file())
+        .unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&path))).unwrap()
 }
 
 impl Place {
@@ -122,6 +136,9 @@ impl Place {
             ("XDG_STATE_HOME", ".local/state"),
         ] {
             environment = environment.with(name, home.join(place));
+        }
+        if self.protocol == Protocol::Acp {
+            environment = environment.with("PATH", path_with_ripgrep(&modules));
         }
         if self.protocol == Protocol::Codex {
             // Codex goes by this folder. With another one it would use the account
