@@ -73,7 +73,7 @@ function Elapsed({ since }: { since: number }) {
 }
 
 /** What is being done and what came of it: to the part with this id, or to one that is still to come. */
-function Progress({ cad, state, partId }: { cad: Cad; state: CadState; partId?: string }) {
+export function Progress({ cad, state, partId }: { cad: Cad; state: CadState; partId?: string }) {
   const { waiting } = state;
   const work = state.work?.partId === partId ? state.work : undefined;
   const news = state.news?.about === partId ? state.news : undefined;
@@ -115,14 +115,15 @@ const Notes = ({ notes }: { notes: string[] }) => (
   </ul>
 );
 
-function Weight({ project, part, shaped }: { project: Project; part: Part; shaped: boolean }) {
+/** `choose` says where the material can be chosen, for a part whose shape is known. */
+export function Weight({ project, part, choose }: { project: Project; part: Part; choose?: string | undefined }) {
   const figure = massFigure(project, part);
   if (figure.state === "unknown") {
     return (
       <p>
         <span className="font-medium">Weight not known.</span>{" "}
         <span className="text-muted-foreground">
-          {shaped && part.mass.from === "supplied" ? "Choose what it is made of below." : figure.reason}
+          {choose && part.mass.from === "supplied" ? choose : figure.reason}
         </span>
       </p>
     );
@@ -149,7 +150,7 @@ function Weight({ project, part, shaped }: { project: Project; part: Part; shape
   );
 }
 
-function ShapeOf({ shape, busy }: { shape: Shape | undefined; busy: boolean }) {
+export function ShapeOf({ shape, busy }: { shape: Shape | undefined; busy: boolean }) {
   if (!shape) return <p className="text-muted-foreground">Reading its shape…</p>;
   if (shape.read === "failed") {
     return <p className="text-status-warn">Its shape cannot be shown. {shape.why}</p>;
@@ -235,7 +236,7 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
         <Sizes part={part} sizes={shape.shape.sizes ?? []} cad={cad} state={state} readOnly={readOnly} />
       )}
       <Progress cad={cad} state={state} partId={part.id} />
-      <Weight project={project} part={part} shaped />
+      <Weight project={project} part={part} choose="Choose what it is made of below." />
       {oldWeight && (
         <div>
           <Status tone="warn">Weight out of date</Status>

@@ -1,0 +1,56 @@
+// The piece that was picked in the model: what is known of it, and its sizes.
+import type { Instance } from "@openform/contracts";
+import { Button } from "@openform/ui";
+import { useContext } from "react";
+import { useProject } from "../context";
+import { show } from "../dock";
+import { DockContext } from "../NextStep";
+import { useCad, useCadState } from "./context";
+import { Sizes } from "./FromCode";
+import { filesOf, isCode } from "./files";
+import { Progress, ShapeOf, Weight } from "./PartsPanel";
+
+export function Picked({ piece, close }: { piece: Instance; close: () => void }) {
+  const { opened } = useProject();
+  const { project } = opened;
+  const dock = useContext(DockContext);
+  const cad = useCad();
+  const state = useCadState(cad);
+  const part = project.parts.find((p) => p.id === piece.part_id);
+  if (!part) return null;
+  const { source, made } = filesOf(project, part.id);
+  const shape = state?.shapes[part.id];
+  const pieces = project.instances.filter((i) => i.part_id === part.id).length;
+  const sizes = source && isCode(source.cad.path) && shape?.read === "done" ? (shape.shape.sizes ?? []) : undefined;
+  return (
+    <section
+      data-picked
+      aria-label={`Picked: ${piece.name}`}
+      className="-mx-1 grid max-h-60 shrink-0 gap-2 overflow-auto border-t px-1 pt-2"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-medium">{piece.name}</h2>
+        {part.name !== piece.name && <span className="text-muted-foreground">{part.name}</span>}
+        <div className="ml-auto flex gap-2">
+          {dock && (
+            <Button size="sm" variant="outline" onClick={() => show(dock, "parts")}>
+              Go to Parts
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={close}>
+            Pick nothing
+          </Button>
+        </div>
+      </div>
+      {made && <ShapeOf shape={shape} busy={state?.work?.partId === part.id} />}
+      <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
+      {sizes && cad && state && (
+        <>
+          {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}
+          <Sizes part={part} sizes={sizes} cad={cad} state={state} readOnly={opened.access.mode === "read_only"} />
+        </>
+      )}
+      {cad && state && <Progress cad={cad} state={state} partId={part.id} />}
+    </section>
+  );
+}
