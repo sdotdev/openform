@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::{Use, UseState};
 use crate::error::CrewError;
+use crate::models::in_words;
 
 /// What a prompt may cost at the most, said before it leaves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,98 +47,17 @@ pub struct Used {
     pub uncounted: u32,
 }
 
-/// What one prompt adds to the sums, or many of them together.
+/// The sums, counted in two ways.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Counted {
-    pub currency: Option<String>,
-    pub money: i64,
-    pub tokens: i64,
-    pub prompts: u32,
-    pub cost_unknown: u32,
-    pub unpriced: u32,
-    pub uncounted: u32,
+pub struct Sums {
+    /// With what prompts under way have set aside. This decides what may start.
+    pub all: Used,
+    /// Only what was reported so far, and the most for what will never be. This
+    /// decides what must stop.
+    pub reported: Used,
 }
 
-/// More than any prompt can use, and so little that no sum of them overflows.
-const MOST: u64 = 1 << 44;
-
-impl Counted {
-    pub fn of(one: &Use) -> Self {
-        if one.state == UseState::Released {
-            return Self::default();
-        }
-        let held = one.reservation.as_ref().map(|r| r.held.clone());
-        let unknown = matches!(one.cost, Some(Cost::Unknown { .. }));
-        let money = match &one.cost {
-            Some(Cost::Known { money }) => Some(money.clone()),
-            Some(Cost::Included) => None,
-            Some(Cost::Unknown { .. }) | None => held.clone(),
-        };
-        let Tokens { input, output } = one.tokens;
-        let tokens = match (input, output) {
-            (None, None) => one.held_tokens,
-            // Half a count is less than was used, so it only raises the other.
-            (Some(n), None) | (None, Some(n)) => one.held_tokens.map(|held| n.max(held)),
-            (Some(i), Some(o)) => Some(i.saturating_add(o)),
-        };
-        Self {
-            money: money.as_ref().map_or(0, |m| m.millionths.min(MOST) as i64),
-            currency: money.map(|m| m.currency),
-            tokens: tokens
-                .or(input)
-                .or(output)
-                .map_or(0, |n| n.min(MOST) as i64),
-            prompts: 1,
-            cost_unknown: unknown.into(),
-            unpriced: ((unknown || one.cost.is_none()) && held.is_none()).into(),
-            uncounted: tokens.is_none().into(),
-        }
-    }
-}
-
-impl Used {
-    pub fn add(&mut self, more: &Counted) {
-        if let Some(currency) = &more.currency {
-            self.pay(Money {
-                millionths: more.money.unsigned_abs(),
-                currency: currency.clone(),
-            });
-        }
-        self.tokens = self.tokens.saturating_add(more.tokens.unsigned_abs());
-        self.prompts += more.prompts;
-        self.cost_unknown += more.cost_unknown;
-        self.unpriced += more.unpriced;
-        self.uncounted += more.uncounted;
-    }
-
-    fn pay(&mut self, money: Money) {
-        match self.money.iter_mut().find(|m| m.currency == money.currency) {
-            Some(all) => all.millionths = all.millionths.saturating_add(money.millionths),
-            None => self.money.push(money),
-        }
-    }
-
-    /// What has reached its limit, in words. `whose` is such as "this run".
-    pub fn reached(&self, budget: &Budget, whose: &str) -> Option<String> {
-        let paid = |currency: &str| {
-            let one = self.money.iter().find(|m| m.currency == currency);
-            one.map_or(0, |m| m.millionths)
-        };
-        if budget
-            .money
-            .as_ref()
-            .is_some_and(|m| paid(&m.currency) >= m.millionths)
-        {
-            Some(format!("the money of {whose}"))
-        } else if budget.tokens.is_some_and(|most| self.tokens >= most) {
-            Some(format!("the tokens of {whose}"))
-        } else if budget.prompts.is_some_and(|most| self.prompts >= most) {
-            Some(format!("the prompts of {whose}"))
-        } else {
-            None
-        }
-    }
-
+impl Sums {
     /// Whether one more prompt fits.
     pub fn allow(
         &self,
@@ -146,8 +66,150 @@ impl Used {
         price: &Price,
         tokens: Option<u64>,
     ) -> Result<(), CrewError> {
+        match self.all.allow(budget, whose, price, tokens) {
+            // Prompts under way may give some of it back.
+            Err(CrewError::OverBudget(what))
+                if self.reported.allow(budget, whose, price, tokens).is_ok() =>
+            {
+                Err(CrewError::NotNow(format!(
+                    "Prompts under way have set aside the rest of {what}."
+                )))
+            }
+            allowed => allowed,
+        }
+    }
+}
+
+/// More than any prompt can use, and so little that no sum of them overflows.
+const MOST: u64 = 1 << 44;
+
+/// A limit that was reached.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Reached {
+    /// Such as "the money of this run".
+    pub what: String,
+    /// How far above the limit it went, if it did.
+    pub over: Option<Money>,
+}
+
+impl std::fmt::Display for Reached {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.over {
+            Some(over) => write!(
+                f,
+                "It went over the limit for {} by {}.",
+                self.what,
+                in_words(over)
+            ),
+            None => write!(f, "It reached the limit for {}.", self.what),
+        }
+    }
+}
+
+impl Used {
+    /// What one prompt uses, with what it has set aside or without.
+    pub fn of(one: &Use, set_aside: bool) -> Self {
+        let mut used = Self::default();
+        if one.state == UseState::Released {
+            return used;
+        }
+        used.prompts = 1;
+        let under_way = one.state == UseState::Held;
+        let holds = set_aside || !under_way;
+        match &one.cost {
+            Some(Cost::Known { money }) => used.pay(money),
+            Some(Cost::Included) => one.so_far.iter().for_each(|m| used.pay(m)),
+            Some(Cost::Unknown { .. }) | None => {
+                used.cost_unknown = u32::from(!under_way);
+                used.unpriced = u32::from(holds && one.reservation.is_none());
+                one.at_least(holds).iter().for_each(|m| used.pay(m));
+            }
+        }
+        let held = one.held_tokens.filter(|_| holds);
+        let Tokens { input, output } = one.tokens;
+        used.tokens = match (input, output) {
+            (Some(i), Some(o)) if !under_way => i.saturating_add(o),
+            // Half a count, or one so far, is less than all of it.
+            (i, o) => {
+                used.uncounted = u32::from(holds && held.is_none());
+                let so_far = i.unwrap_or(0).saturating_add(o.unwrap_or(0));
+                so_far.max(held.unwrap_or(0))
+            }
+        }
+        .min(MOST);
+        for money in &mut used.money {
+            money.millionths = money.millionths.min(MOST);
+        }
+        used
+    }
+
+    pub fn add(&mut self, more: &Self) {
+        more.money.iter().for_each(|m| self.pay(m));
+        self.tokens = self.tokens.saturating_add(more.tokens);
+        self.prompts += more.prompts;
+        self.cost_unknown += more.cost_unknown;
+        self.unpriced += more.unpriced;
+        self.uncounted += more.uncounted;
+    }
+
+    fn pay(&mut self, money: &Money) {
+        match self.money.iter_mut().find(|m| m.currency == money.currency) {
+            Some(all) => all.millionths = all.millionths.saturating_add(money.millionths),
+            None => self.money.push(money.clone()),
+        }
+    }
+
+    /// The money above a limit.
+    pub fn over(&self, budget: &Budget) -> Option<Money> {
+        let limit = budget.money.as_ref()?;
+        let paid = self.paid(&limit.currency);
+        (paid > limit.millionths).then(|| Money {
+            millionths: paid - limit.millionths,
+            currency: limit.currency.clone(),
+        })
+    }
+
+    fn paid(&self, currency: &str) -> u64 {
+        let one = self.money.iter().find(|m| m.currency == currency);
+        one.map_or(0, |m| m.millionths)
+    }
+
+    /// What has reached its limit. `whose` is such as "this run".
+    pub fn reached(&self, budget: &Budget, whose: &str) -> Option<Reached> {
+        let limit = |what: &str| {
+            Some(Reached {
+                what: format!("the {what} of {whose}"),
+                over: None,
+            })
+        };
+        if budget
+            .money
+            .as_ref()
+            .is_some_and(|m| self.paid(&m.currency) >= m.millionths)
+        {
+            Some(Reached {
+                what: format!("the money of {whose}"),
+                over: self.over(budget),
+            })
+        } else if budget.tokens.is_some_and(|most| self.tokens >= most) {
+            limit("tokens")
+        } else if budget.prompts.is_some_and(|most| self.prompts >= most) {
+            limit("prompts")
+        } else {
+            None
+        }
+    }
+
+    /// Whether one more prompt fits.
+    fn allow(
+        &self,
+        budget: &Budget,
+        whose: &str,
+        price: &Price,
+        tokens: Option<u64>,
+    ) -> Result<(), CrewError> {
         if let Some(what) = self.reached(budget, whose) {
-            return Err(CrewError::OverBudget(what));
+            return Err(CrewError::OverBudget(what.what));
         }
         if let Some(limit) = &budget.money {
             if self.unpriced > 0 {

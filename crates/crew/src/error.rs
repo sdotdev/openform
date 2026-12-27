@@ -34,6 +34,12 @@ pub enum CrewError {
     LeaseOver,
     #[error("This would go over the limit for {0}.")]
     OverBudget(String),
+    /// The user did not choose this model for this work.
+    #[error("Nobody approved {0} for this work.")]
+    NotApproved(String),
+    /// The model takes no work now.
+    #[error("{0}")]
+    ModelWaits(String),
     #[error("An agent may not {0}.")]
     NotForAgents(&'static str),
 }
@@ -54,8 +60,11 @@ impl CrewError {
             Self::NewerNotes => ErrorCode::ReadOnly,
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::Unknown(_) => ErrorCode::NotFound,
-            Self::NotNow(_) => ErrorCode::Invalid,
-            Self::LeaseOver | Self::OverBudget(_) | Self::NotForAgents(_) => ErrorCode::NotAllowed,
+            Self::NotNow(_) | Self::ModelWaits(_) => ErrorCode::Invalid,
+            Self::LeaseOver
+            | Self::OverBudget(_)
+            | Self::NotApproved(_)
+            | Self::NotForAgents(_) => ErrorCode::NotAllowed,
         }
     }
 
@@ -88,6 +97,8 @@ impl CrewError {
                 "Its work is kept. Choose whether to continue, restart or drop the task."
             }
             Self::OverBudget(_) => "Raise the limit, or leave the rest of the work.",
+            Self::NotApproved(_) => "Choose the models for this kind of work, then try again.",
+            Self::ModelWaits(_) => "Wait for that, or approve another model for this kind of work.",
             Self::NotForAgents(_) => "Ask the user to decide.",
         }
     }

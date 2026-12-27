@@ -1,6 +1,7 @@
 //! The crew of one project: runs, attempts, leases and prompts. How work comes
 //! back is in `work.rs`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -16,17 +17,19 @@ use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Access, Notice, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use openform_contracts::run::{
-    Attempt, AttemptState, Budget, Cost, Lease, Reservation, ReservationState, Tokens,
+    Attempt, AttemptState, Budget, Cost, Lease, Money, Reservation, ReservationState, Tokens,
 };
 use openform_core::history::Stream;
 use openform_core::{ProjectError, ProjectStore};
 
 use crate::book::{AttemptRow, Book, Limits, Page, RunRow, RunState, Step, Use, UseState, event};
-use crate::budget::{Day, Price, Used, total};
+use crate::budget::{Day, Price, Reached, Used, total};
+use crate::choice::Talk;
 use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
 use crate::leave_out::{LeftOut, Rules};
+use crate::models::{Model, Most, Paid, Wait, believed, in_words, price};
 use crate::tree::Store;
 
 /// Where the events go. In openform this is the project's history.
@@ -66,6 +69,9 @@ pub struct Crew {
     files: Mutex<()>,
     /// What the core said about the project while the crew changed it.
     notices: Mutex<Vec<Notice>>,
+    /// Agents with a prompt under way, and when each was last heard. Not kept,
+    /// because no prompt outlives openform.
+    pub(crate) talk: Mutex<BTreeMap<AttemptId, Talk>>,
     /// When [`Crew::look_after`] last looked.
     looked: Mutex<Option<jiff::Timestamp>>,
 }
@@ -90,6 +96,8 @@ pub struct Plan {
     pub by: Asker,
     pub budget: Budget,
     pub limits: Limits,
+    /// The user agreed to paid prompts without a limit on money. Never assume it.
+    pub without_cap: bool,
     /// Files that the user lets agents see although they look like secrets, or are
     /// ignored.
     pub allowed: Vec<ProjectPath>,
@@ -98,8 +106,16 @@ pub struct Plan {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ready {
     pub tasks: Vec<TaskId>,
+    /// Tasks that nothing holds up but their models.
+    pub waiting: Vec<Waiting>,
     /// How many agents may still join in now.
     pub free: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    pub task: TaskId,
+    pub wait: Wait,
 }
 
 /// An attempt that has begun, with everything its agent needs.
@@ -111,12 +127,17 @@ pub struct Begun {
     pub folder: PathBuf,
     /// What is not in the copy. Show it to the user.
     pub left_out: Vec<LeftOut>,
+    /// What to tell its agent first, when it goes on from another attempt. The user
+    /// sees the same text.
+    pub handover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Allowed {
     /// Pass it back when the prompt is over.
     pub prompt: ReservationId,
+    /// Send it to this one, and to no other.
+    pub model: Model,
 }
 
 /// Why an attempt is over without its work being handed in.
@@ -176,6 +197,7 @@ impl Crew {
             events,
             files: Mutex::default(),
             notices: Mutex::default(),
+            talk: Mutex::default(),
             looked: Mutex::default(),
         };
         let recovered = crew.recover(project, now)?;
@@ -261,7 +283,12 @@ impl Crew {
             } else if row.plan.is_some() && row.attempt.state == AttemptState::Submitted {
                 // Another that was finished just now may have changed it.
                 let finished = match self.attempt(&id) {
-                    Ok(row) if row.plan.is_none() => continue,
+                    Ok(row) if row.plan.is_none() => {
+                        problems.push(format!(
+                            "{title}: other work was merged first, so this one is not merged yet. Merge it again."
+                        ));
+                        continue;
+                    }
                     row => row.and_then(|row| self.finish_merge(project, row, now)),
                 };
                 match finished {
@@ -485,11 +512,13 @@ impl Crew {
                 "A limit of nothing would stop the run before it starts.".into(),
             ));
         }
+        no_cap_and_cap(plan.without_cap, &plan.budget)?;
         let run = RunRow {
             id: RunId::new(),
             state: RunState::Going,
             budget: plan.budget,
             limits: plan.limits,
+            without_cap: plan.without_cap,
             allowed: plan.allowed,
             ignored: Rules::of(&self.root).now()?,
             started_at: now,
@@ -516,21 +545,25 @@ impl Crew {
         self.book.read(|page| page.run(run))
     }
 
-    /// Changes the limits of a run that is going. Only the user may ask for this.
+    /// Changes the limits of a run that is going. Only the user may ask for this, and
+    /// `without_cap` only when they agreed to it.
     pub fn set_limits(
         &self,
         run: &RunId,
         budget: Budget,
         limits: Limits,
+        without_cap: bool,
         by: &ChangedBy,
     ) -> Result<(), CrewError> {
         if matches!(by, ChangedBy::Agent { .. }) {
             return Err(CrewError::NotForAgents("change the limits of its own run"));
         }
+        no_cap_and_cap(without_cap, &budget)?;
         self.book.change(|page| {
             let mut run = page.run(run)?;
             run.budget = budget;
             run.limits = limits;
+            run.without_cap = without_cap;
             page.save_run(&self.project, &run)
         })
     }
@@ -656,26 +689,40 @@ impl Crew {
         self.book.read(|page| {
             let run = page.run(run)?;
             let free = free(page, &run)?;
-            let tasks = if run.state == RunState::Going {
-                graph::ready(&project.project().tasks)
-            } else {
-                vec![]
+            let mut found = Ready {
+                tasks: vec![],
+                waiting: vec![],
+                free,
             };
-            Ok(Ready { tasks, free })
+            if run.state == RunState::Going {
+                for task in graph::ready(&project.project().tasks) {
+                    match self.first_model(page, project, &task, now)? {
+                        Ok(_) => found.tasks.push(task),
+                        Err(wait) => found.waiting.push(Waiting { task, wait }),
+                    }
+                }
+            }
+            Ok(found)
         })
     }
 
-    /// Gives a task to an agent, with a copy of the project to work in.
+    /// Gives a task to an agent, with a copy of the project to work in. `model` is
+    /// the one that [`Crew::pick`] names.
+    #[allow(clippy::too_many_arguments)]
     pub fn begin(
         &self,
         project: &mut ProjectStore,
         run: &RunId,
         task: &TaskId,
         agent: &AgentId,
+        model: &Model,
         from: Asker,
         now: jiff::Timestamp,
     ) -> Result<Begun, CrewError> {
         let ready = self.ready(project, run, now)?;
+        if let Some(waiting) = ready.waiting.into_iter().find(|w| w.task == *task) {
+            return Err(CrewError::ModelWaits(waiting.wait.why));
+        }
         if !ready.tasks.contains(task) {
             return Err(CrewError::NotNow(
                 "This task cannot start now. It is taken, it waits for another, or the run is paused."
@@ -685,6 +732,7 @@ impl Crew {
         let title = self.task(project, task)?.title;
         let (mut row, lease, continued) = self.book.change(|page| {
             let run = page.run(run)?;
+            self.is_first(page, project, task, model, now)?;
             // Counted in the same transaction in which the attempt is added.
             if free(page, &run)? == 0 {
                 return Err(CrewError::NotNow(format!(
@@ -724,7 +772,7 @@ impl Crew {
                 number,
                 until: until(now, &run.limits),
             };
-            let row = new_row(attempt, title);
+            let row = new_row(attempt, title, model);
             page.save_lease(&self.project, &lease)?;
             page.save_attempt(&self.project, &row)?;
             Ok((row, lease, continued))
@@ -738,6 +786,9 @@ impl Crew {
             }
             return Err(error);
         }
+        if let Some(from) = &continued {
+            self.hand_over(project, &mut row, from)?;
+        }
         self.book.change(|page| {
             page.save_attempt(&self.project, &row)?;
             let body = Body::AttemptStarted(AttemptStarted {
@@ -747,6 +798,9 @@ impl Crew {
                 continues: row.attempt.continues.clone(),
             });
             self.say(page, self.about(&row.attempt), body, now)?;
+            if let (Some(from), Some(text)) = (&continued, &row.handover) {
+                self.show_handover(page, &row, from, text, now)?;
+            }
             self.set_task(page, run, task, (TaskState::Running, None), now)
         })?;
         self.deliver(project)?;
@@ -755,6 +809,7 @@ impl Crew {
             attempt: row.attempt,
             lease,
             left_out: row.left_out,
+            handover: row.handover,
         })
     }
 
@@ -765,6 +820,7 @@ impl Crew {
         project: &mut ProjectStore,
         parent: &AttemptId,
         agent: &AgentId,
+        model: &Model,
         now: jiff::Timestamp,
     ) -> Result<Attempt, CrewError> {
         let helper = self.book.change(|page| {
@@ -778,6 +834,7 @@ impl Crew {
             if run.state != RunState::Going {
                 return Err(CrewError::NotNow("This run is paused or ending.".into()));
             }
+            self.is_first(page, project, &row.attempt.task_id, model, now)?;
             let helpers = helpers(page, &row)?.len() as u32;
             if helpers >= run.limits.helpers_each {
                 return Err(CrewError::NotNow(format!(
@@ -795,7 +852,7 @@ impl Crew {
                 ended_at: None,
                 ..row.attempt.clone()
             };
-            let helper = new_row(attempt, row.title);
+            let helper = new_row(attempt, row.title, model);
             page.save_attempt(&self.project, &helper)?;
             let body = Body::AttemptStarted(AttemptStarted {
                 title: helper.title,
@@ -819,8 +876,11 @@ impl Crew {
     /// away, and nobody else gets it before the program has ended.
     pub fn renew(&self, attempt: &AttemptId, now: jiff::Timestamp) -> Result<Lease, CrewError> {
         self.book.change(|page| {
-            let row = self.holder(page, attempt)?;
+            let mut row = self.holder(page, attempt)?;
             let run = page.run(&row.attempt.run_id)?;
+            if std::mem::take(&mut row.waited) {
+                page.save_attempt(&self.project, &row)?;
+            }
             let task = &row.attempt.task_id;
             let mut lease = page
                 .lease(&self.project, task)?
@@ -874,6 +934,9 @@ impl Crew {
                 agent_id: Some(agent.clone()),
                 ..self.about_run(run)
             };
+            if let Body::MessagePublic(message) = &body {
+                self.note_said(page, run, agent, &message.text)?;
+            }
             self.say(page, context, body, now)
         })?;
         self.deliver(project)
@@ -882,19 +945,21 @@ impl Crew {
     // Prompts ----------------------------------------------------------------
 
     /// Asks whether a prompt may leave, and sets aside the most it may cost. Send
-    /// it only after this returns. It is then on the disk that it was sent, so
-    /// after a crash nobody sends it again.
+    /// it only after this returns, and only to the model that it names. It is then on
+    /// the disk that it was sent, so after a crash nobody sends it again.
+    ///
+    /// A prompt under way can still pass a limit, because openform decides only when
+    /// one starts. [`Crew::spending`] says so to the user.
     pub fn before_prompt(
         &self,
         project: &ProjectStore,
         attempt: &AttemptId,
-        price: Price,
-        tokens: Option<u64>,
+        most: Most,
         day: Option<&Day>,
         now: jiff::Timestamp,
     ) -> Result<Allowed, CrewError> {
         let id = ReservationId::new();
-        self.book.change(|page| {
+        let model = self.book.change(|page| {
             let mut row = self.holder(page, attempt)?;
             let run = page.run(&row.attempt.run_id)?;
             match run.state {
@@ -902,6 +967,16 @@ impl Crew {
                 RunState::Paused => return Err(CrewError::NotNow("The run is paused.".into())),
                 _ => return Err(CrewError::NotNow("The run is ending.".into())),
             }
+            let model = row.model.clone().ok_or(CrewError::Unknown("model"))?;
+            self.may_ask(page, project, &row.attempt.task_id, &model, now)?;
+            if model.paid == Paid::Key && !run.without_cap && run.budget.money.is_none() {
+                return Err(CrewError::NotNow(
+                    "This prompt costs money, and this run has no limit on it. Set one, or agree to a run without."
+                        .into(),
+                ));
+            }
+            let price = price(&model, page.rate(&model)?.as_ref(), most);
+            let tokens = most.tokens();
             let budget = self.task(project, &row.attempt.task_id)?.budget;
             self.time_left(page, &run, &row, budget.as_ref(), now)?;
             let used = page.used_by_run(&run.id)?;
@@ -934,6 +1009,9 @@ impl Crew {
                 held_tokens: tokens,
                 cost: matches!(price, Price::Included).then_some(Cost::Included),
                 tokens: Tokens::default(),
+                model: model.clone(),
+                most,
+                so_far: vec![],
             };
             let task = &row.attempt.task_id;
             page.save_use(id.as_str(), &self.project, task, now, &one)?;
@@ -948,13 +1026,16 @@ impl Crew {
                 parent.attempt.prompt_sent = true;
                 page.save_attempt(&self.project, &parent)?;
             }
-            Ok(())
+            Ok(model)
         })?;
-        Ok(Allowed { prompt: id })
+        self.listen(attempt, now);
+        Ok(Allowed { prompt: id, model })
     }
 
     /// Notes what a prompt cost, as the provider reported it. Says which limit is
     /// reached by now, if one is. The agent must then be stopped.
+    ///
+    /// It can come late, and it can come again. The last report counts, once.
     pub fn after_prompt(
         &self,
         project: &ProjectStore,
@@ -963,44 +1044,112 @@ impl Crew {
         tokens: Tokens,
         day: Option<&Day>,
         now: jiff::Timestamp,
-    ) -> Result<Option<String>, CrewError> {
-        self.book.change(|page| {
+    ) -> Result<Option<Reached>, CrewError> {
+        let (attempt, reached) = self.book.change(|page| {
             let mut one = page.use_of(prompt.as_str())?;
-            // A late report corrects an earlier one, and is not a second cost.
+            let cost = believed(cost, &one.model, page.rate(&one.model)?.as_ref(), &tokens);
             one.state = UseState::Settled;
             one.tokens = tokens;
             if let Some(reservation) = &mut one.reservation {
                 reservation.state = ReservationState::Settled { cost: cost.clone() };
             }
             one.cost = Some(cost);
-            let task = page.attempt(&one.attempt)?.attempt.task_id;
-            page.save_use(prompt.as_str(), &self.project, &task, now, &one)?;
-            let run = page.run(&one.run)?;
-            let used = page.used_by_run(&run.id)?;
-            if let Some(what) = used.reached(&run.budget, "this run") {
-                return Ok(Some(what));
+            let reached = self.count_again(page, project, prompt, &one, day, now)?;
+            Ok((one.attempt, reached))
+        })?;
+        self.stop_listening(&attempt);
+        Ok(reached)
+    }
+
+    /// Notes what a prompt under way has cost so far. Says which limit is reached,
+    /// and then the agent must be stopped, although the prompt is not over.
+    pub fn during_prompt(
+        &self,
+        project: &ProjectStore,
+        prompt: &ReservationId,
+        so_far: Option<Money>,
+        tokens: Tokens,
+        day: Option<&Day>,
+        now: jiff::Timestamp,
+    ) -> Result<Option<Reached>, CrewError> {
+        self.book.change(|page| {
+            let mut one = page.use_of(prompt.as_str())?;
+            if one.state != UseState::Held {
+                return Ok(None);
             }
-            // The user may have removed the task by now.
-            if let Some(budget) = self.task(project, &task).ok().and_then(|t| t.budget) {
-                let used = page.used_by_task(&self.project, &task)?;
-                if let Some(what) = used.reached(&budget, "this task") {
-                    return Ok(Some(what));
+            if let Some(money) = so_far {
+                match one.so_far.iter_mut().find(|m| m.currency == money.currency) {
+                    // It cannot become less.
+                    Some(m) => m.millionths = m.millionths.max(money.millionths),
+                    None => one.so_far.push(money),
                 }
             }
-            Ok(match day {
-                Some(day) => page.used_since(day.began)?.reached(&day.budget, "today"),
-                None => None,
-            })
+            one.tokens = Tokens {
+                input: one.tokens.input.max(tokens.input),
+                output: one.tokens.output.max(tokens.output),
+            };
+            self.count_again(page, project, prompt, &one, day, now)
+        })
+    }
+
+    /// Saves what a prompt used, and says which limit that reaches. Money above the
+    /// limit of the run is put into the history.
+    fn count_again(
+        &self,
+        page: &Page,
+        project: &ProjectStore,
+        prompt: &ReservationId,
+        one: &Use,
+        day: Option<&Day>,
+        now: jiff::Timestamp,
+    ) -> Result<Option<Reached>, CrewError> {
+        let run = page.run(&one.run)?;
+        let over = |page: &Page| -> Result<u64, CrewError> {
+            let over = page.used_by_run(&run.id)?.reported.over(&run.budget);
+            Ok(over.map_or(0, |m| m.millionths))
+        };
+        let before = over(page)?;
+        page.change_use(prompt.as_str(), one)?;
+        let used = page.used_by_run(&run.id)?.reported;
+        if let Some(money) = used.over(&run.budget)
+            && money.millionths > before
+        {
+            let problem = Problem {
+                kind: ProblemKind::Other,
+                message: format!(
+                    "This run is {} over its limit on money, because a prompt that was under way cost more than expected. No new prompt starts. Raise the limit to go on.",
+                    in_words(&money)
+                ),
+            };
+            let body = Body::ProblemReported(ProblemReported {
+                problem,
+                retrying: false,
+            });
+            self.say(page, self.about_run(&run.id), body, now)?;
+        }
+        if let Some(reached) = used.reached(&run.budget, "this run") {
+            return Ok(Some(reached));
+        }
+        let task = page.attempt(&one.attempt)?.attempt.task_id;
+        // The user may have removed the task by now.
+        if let Some(budget) = self.task(project, &task).ok().and_then(|t| t.budget) {
+            let used = page.used_by_task(&self.project, &task)?.reported;
+            if let Some(reached) = used.reached(&budget, "this task") {
+                return Ok(Some(reached));
+            }
+        }
+        Ok(match day {
+            Some(day) => page
+                .used_since(day.began)?
+                .reported
+                .reached(&day.budget, "today"),
+            None => None,
         })
     }
 
     /// Gives back what was set aside for a prompt that certainly never left.
-    pub fn never_left(
-        &self,
-        prompt: &ReservationId,
-        now: jiff::Timestamp,
-    ) -> Result<(), CrewError> {
-        self.book.change(|page| {
+    pub fn never_left(&self, prompt: &ReservationId) -> Result<(), CrewError> {
+        let attempt = self.book.change(|page| {
             let mut one = page.use_of(prompt.as_str())?;
             if one.state != UseState::Held {
                 return Err(CrewError::NotNow("This prompt is over already.".into()));
@@ -1009,14 +1158,16 @@ impl Crew {
             if let Some(reservation) = &mut one.reservation {
                 reservation.state = ReservationState::Released;
             }
-            let task = page.attempt(&one.attempt)?.attempt.task_id;
-            page.save_use(prompt.as_str(), &self.project, &task, now, &one)
-        })
+            page.change_use(prompt.as_str(), &one)?;
+            Ok(one.attempt)
+        })?;
+        self.stop_listening(&attempt);
+        Ok(())
     }
 
     /// What a run has used so far.
     pub fn used(&self, run: &RunId) -> Result<Used, CrewError> {
-        self.book.read(|page| page.used_by_run(run))
+        self.book.read(|page| Ok(page.used_by_run(run)?.all))
     }
 
     /// Minutes of a run are minutes on the clock. Those of a task are the minutes
@@ -1057,7 +1208,6 @@ impl Crew {
         attempt: &AttemptId,
         why: &str,
     ) -> Result<(), CrewError> {
-        let task = page.attempt(attempt)?.attempt.task_id;
         for (id, mut one) in page.open_uses(attempt)? {
             one.state = UseState::Settled;
             if one.cost.is_none() {
@@ -1067,8 +1217,7 @@ impl Crew {
                 }
                 one.cost = Some(cost);
             }
-            let made_at = jiff::Timestamp::UNIX_EPOCH;
-            page.save_use(&id, &self.project, &task, made_at, &one)?;
+            page.change_use(&id, &one)?;
         }
         Ok(())
     }
@@ -1105,13 +1254,16 @@ impl Crew {
                         // Nobody looked for a while, as when the computer slept. The
                         // agent slept too, so it has time to answer first.
                         Some(mut l)
-                            if last.is_some_and(|last| {
-                                let gap = seconds(last, now).unsigned_abs();
-                                l.until > last && gap >= run.limits.lease.as_secs() / 2
-                            }) =>
+                            if !row.waited
+                                && last.is_some_and(|last| {
+                                    let gap = seconds(last, now).unsigned_abs();
+                                    l.until > last && gap >= run.limits.lease.as_secs() / 2
+                                }) =>
                         {
                             l.until = until(now, &run.limits);
                             page.save_lease(&self.project, &l)?;
+                            row.waited = true;
+                            page.save_attempt(&self.project, &row)?;
                             true
                         }
                         _ => false,
@@ -1160,19 +1312,21 @@ impl Crew {
     ) -> Result<(), CrewError> {
         let row = self.book.read(|page| page.attempt(attempt))?;
         if row.attempt.state == AttemptState::Running {
-            self.end_attempt(project, row, cut, why, now)?;
+            self.end_attempt(project, row, cut, why, now, false)?;
         }
         Ok(())
     }
 
-    /// Gives every attempt that ended by this: itself, and its helpers.
-    fn end_attempt(
+    /// Gives every attempt that ended by this: itself, and its helpers. With
+    /// `go_on`, the next attempt goes on from its work without asking the user.
+    pub(crate) fn end_attempt(
         &self,
         project: &mut ProjectStore,
         mut row: AttemptRow,
         cut: Cut,
         why: &str,
         now: jiff::Timestamp,
+        go_on: bool,
     ) -> Result<Vec<AttemptId>, CrewError> {
         let id = row.attempt.id.clone();
         // From here on nothing it hands in is taken, even while its work is saved.
@@ -1189,13 +1343,17 @@ impl Crew {
                 let id = helper.attempt.id.clone();
                 self.settle_open(page, &id, "It was cut short.")?;
                 self.cut_short(page, helper, cut, why, now, true)?;
+                self.stop_listening(&id);
                 ended.push(id);
             }
             self.settle_open(page, &id, "It was cut short.")?;
             // `before_prompt` may have been first.
             row.attempt.prompt_sent |= page.attempt(&id)?.attempt.prompt_sent;
+            // Only if nothing of it is missing.
+            row.carry_on = go_on && kept.is_ok() && row.work.is_some();
             self.cut_short(page, row, cut, why, now, true)
         })?;
+        self.stop_listening(&id);
         self.deliver(project)?;
         kept?;
         Ok(ended)
@@ -1217,7 +1375,7 @@ impl Crew {
             Cut::Stopped => (AttemptState::Stopped, TaskState::Interrupted),
             Cut::Failed => (AttemptState::Failed, TaskState::Failed),
             // Nothing was asked of any model, so nothing can be done or paid twice.
-            Cut::Interrupted if !attempt.prompt_sent => {
+            Cut::Interrupted if !attempt.prompt_sent || row.carry_on => {
                 (AttemptState::Interrupted, TaskState::Queued)
             }
             Cut::Interrupted => (AttemptState::Interrupted, TaskState::Interrupted),
@@ -1226,9 +1384,9 @@ impl Crew {
         if task == TaskState::Queued && attempt.continues.is_some() {
             row.carry_on = row.work.is_some();
         }
-        let attempt = &mut row.attempt;
         attempt.state = state;
         attempt.ended_at = Some(now);
+        row.ended_because = Some(why.into());
         page.save_attempt(&self.project, &row)?;
         if tell {
             self.say_ended(page, &row, Some(why.into()), now)?;
@@ -1274,6 +1432,7 @@ impl Crew {
                 return Err(CrewError::NotNow("This is not a helper.".into()));
             }
             self.settle_open(page, helper, "It was not reported.")?;
+            self.stop_listening(helper);
             row.attempt.state = AttemptState::Submitted;
             row.attempt.ended_at = Some(now);
             page.save_attempt(&self.project, &row)?;
@@ -1382,7 +1541,7 @@ fn draft(event: openform_contracts::event::Event) -> Result<Draft, CrewError> {
     })
 }
 
-fn new_row(attempt: Attempt, title: String) -> AttemptRow {
+fn new_row(attempt: Attempt, title: String, model: &Model) -> AttemptRow {
     AttemptRow {
         attempt,
         title,
@@ -1401,12 +1560,18 @@ fn new_row(attempt: Attempt, title: String) -> AttemptRow {
         made_records: vec![],
         agreed: vec![],
         unwanted: vec![],
+        waited: false,
         given_up: false,
         has_copy: false,
+        model: Some(model.clone()),
+        ended_because: None,
+        said: vec![],
+        results: vec![],
+        handover: None,
     }
 }
 
-fn running(page: &Page, run: &RunId) -> Result<Vec<AttemptRow>, CrewError> {
+pub(crate) fn running(page: &Page, run: &RunId) -> Result<Vec<AttemptRow>, CrewError> {
     let mut rows = page.attempts_of(run)?;
     rows.retain(|r| r.attempt.state == AttemptState::Running);
     Ok(rows)
@@ -1425,11 +1590,20 @@ pub(crate) fn helpers(page: &Page, row: &AttemptRow) -> Result<Vec<AttemptRow>, 
     Ok(rows)
 }
 
+fn no_cap_and_cap(without_cap: bool, budget: &Budget) -> Result<(), CrewError> {
+    if without_cap && budget.money.is_some() {
+        return Err(CrewError::NotNow(
+            "A run has a limit on money, or it has none. It cannot be both.".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn seconds(from: jiff::Timestamp, to: jiff::Timestamp) -> i64 {
     to.as_second().saturating_sub(from.as_second()).max(0)
 }
 
-fn until(now: jiff::Timestamp, limits: &Limits) -> jiff::Timestamp {
+pub(crate) fn until(now: jiff::Timestamp, limits: &Limits) -> jiff::Timestamp {
     // Only at the end of time does this not fit.
     now.checked_add(limits.lease)
         .unwrap_or(jiff::Timestamp::MAX)

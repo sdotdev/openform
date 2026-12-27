@@ -7,7 +7,9 @@ use openform_contracts::kinds::{Asker, Body, ChangedBy, TaskState, TurnOutcome};
 use openform_contracts::run::{AttemptState, Budget, Cost, Money, Tokens};
 
 use super::bench::{Bench, History, SKETCH, at, edit, id, lay_out, put, usd};
-use crate::{Choice, Crew, CrewError, Cut, Day, Limits, Outcome, Plan, Price};
+use crate::{
+    Approved, Choice, Crew, CrewError, Cut, Day, Limits, Most, Outcome, Plan, Price, Rate, Reached,
+};
 
 fn some_money(limit: f64) -> Budget {
     Budget {
@@ -35,12 +37,25 @@ impl Bench {
         price: Price,
         now: i64,
     ) -> Result<ReservationId, CrewError> {
+        self.costs(attempt, price);
         self.crew
-            .before_prompt(&self.project, attempt, price, None, None, at(now))
+            .before_prompt(&self.project, attempt, Most::default(), None, at(now))
             .map(|a| a.prompt)
     }
 
-    fn paid(&self, prompt: &ReservationId, cost: Cost) -> Option<String> {
+    /// Sets the price of a prompt to an attempt's model.
+    fn costs(&self, attempt: &AttemptId, price: Price) {
+        let rate = match price {
+            Price::AtMost { money } => Some(Rate::Prompt { at_most: money }),
+            Price::Included | Price::Unknown => None,
+        };
+        let model = self.crew.attempt(attempt).unwrap().model.unwrap();
+        self.crew
+            .set_rate(&model, rate.as_ref(), &ChangedBy::User)
+            .unwrap();
+    }
+
+    fn paid(&self, prompt: &ReservationId, cost: Cost) -> Option<Reached> {
         self.crew
             .after_prompt(&self.project, prompt, cost, Tokens::default(), None, at(1))
             .unwrap()
@@ -60,6 +75,7 @@ fn three_agents_work_at_once_and_each_change_arrives() {
         &run,
         &id("t2"),
         &agent,
+        &bench.model,
         Asker::User,
         at(0),
     );
@@ -77,15 +93,8 @@ fn three_agents_work_at_once_and_each_change_arrives() {
                     together.wait();
                     let allowed = {
                         let project = project.lock().unwrap();
-                        crew.before_prompt(
-                            &project,
-                            attempt,
-                            Price::Included,
-                            None,
-                            None,
-                            at(round),
-                        )
-                        .unwrap()
+                        crew.before_prompt(&project, attempt, Most::default(), None, at(round))
+                            .unwrap()
                     };
                     put(
                         &begun.folder,
@@ -265,7 +274,7 @@ fn an_agent_that_goes_silent_loses_its_task_for_good() {
 
 #[test]
 fn a_task_goes_back_by_itself_only_when_nothing_was_asked() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let run = bench.start();
     let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
     bench.prompt(&two.attempt.id, at_most(0.5), 0).unwrap();
@@ -312,6 +321,7 @@ fn what_a_helper_asked_for_counts_for_its_agent() {
             &mut bench.project,
             &begun.attempt.id,
             &"helper".parse().unwrap(),
+            &bench.model,
             at(0),
         )
         .unwrap();
@@ -352,9 +362,10 @@ fn a_restart_begins_from_the_project_and_keeps_the_old_work() {
 #[test]
 fn agents_who_start_together_cannot_spend_the_same_money() {
     for _ in 0..20 {
-        let mut bench = Bench::new();
+        let mut bench = Bench::paid_by_key();
         let run = bench.start_with(some_money(1.0), Limits::default());
         let begun = ["a", "b", "c"].map(|task| bench.begin(&run, task));
+        bench.costs(&begun[0].attempt.id, at_most(0.4));
         let together = Barrier::new(3);
         let bench = &bench;
         let allowed: usize = std::thread::scope(|scope| {
@@ -369,8 +380,7 @@ fn agents_who_start_together_cannot_spend_the_same_money() {
                         let asked = bench.crew.before_prompt(
                             &project,
                             &begun.attempt.id,
-                            at_most(0.4),
-                            None,
+                            Most::default(),
                             None,
                             at(0),
                         );
@@ -387,7 +397,7 @@ fn agents_who_start_together_cannot_spend_the_same_money() {
 
 #[test]
 fn an_unknown_cost_counts_in_full_and_never_as_nothing() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let run = bench.start_with(some_money(1.0), Limits::default());
     let begun = bench.begin(&run, "a");
     let attempt = &begun.attempt.id;
@@ -412,7 +422,8 @@ fn an_unknown_cost_counts_in_full_and_never_as_nothing() {
     assert!(bench.crew.attempt(attempt).unwrap().attempt.prompt_sent);
     assert!(matches!(
         bench.prompt(attempt, at_most(0.6), 0),
-        Err(CrewError::OverBudget(_))
+        // It may still give some of it back.
+        Err(CrewError::NotNow(_))
     ));
     let unknown = Cost::Unknown {
         reason: "The provider did not say.".into(),
@@ -422,21 +433,22 @@ fn an_unknown_cost_counts_in_full_and_never_as_nothing() {
     // The report comes late, and corrects the count.
     assert_eq!(bench.paid(&first, known(0.1)), None);
     let second = bench.prompt(attempt, at_most(0.6), 0).unwrap();
-    bench.crew.never_left(&second, at(1)).unwrap();
+    bench.crew.never_left(&second).unwrap();
     assert_eq!(bench.crew.used(&run).unwrap().money, [usd(0.1)]);
     // It cost more than was said. The agent must stop, and the overshoot shows.
     let third = bench.prompt(attempt, at_most(0.9), 0).unwrap();
     assert_eq!(
-        bench.paid(&third, known(1.5)).as_deref(),
-        Some("the money of this run")
+        bench.paid(&third, known(1.5)),
+        Some(Reached {
+            what: "the money of this run".into(),
+            over: Some(usd(0.6)),
+        })
     );
     assert_eq!(bench.crew.used(&run).unwrap().money, [usd(1.6)]);
     assert!(matches!(
         bench.prompt(attempt, at_most(0.0), 0),
         Err(CrewError::OverBudget(_))
     ));
-    // A plan paid by the month has nothing to count, but the limit is reached.
-    assert!(bench.prompt(attempt, Price::Included, 0).is_err());
 
     bench.hand_in(&begun);
     let said = bench
@@ -447,7 +459,7 @@ fn an_unknown_cost_counts_in_full_and_never_as_nothing() {
 
 #[test]
 fn a_task_and_a_day_have_limits_of_their_own() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     bench.set_task("a", |t| {
         t.budget = Some(Budget {
             prompts: Some(2),
@@ -484,8 +496,11 @@ fn a_task_and_a_day_have_limits_of_their_own() {
         by: Asker::User,
         budget: Budget::default(),
         limits: Limits::default(),
+        without_cap: true,
         allowed: vec![],
     };
+    let models = Approved::for_all(vec![bench.model.clone()]);
+    crew.approve(&project, &models, &ChangedBy::User).unwrap();
     let run = crew.start_run(&mut project, plan, at(0)).unwrap();
     let begun = crew
         .begin(
@@ -493,6 +508,7 @@ fn a_task_and_a_day_have_limits_of_their_own() {
             &run,
             &id("a"),
             &AgentId::new(),
+            &bench.model,
             Asker::User,
             at(0),
         )
@@ -505,16 +521,12 @@ fn a_task_and_a_day_have_limits_of_their_own() {
         crew.before_prompt(
             &project,
             &begun.attempt.id,
-            at_most(1.0),
-            None,
+            Most::default(),
             Some(&day),
             at(now),
         )
     };
-    assert!(matches!(
-        ask(day(3.5, -10), 1),
-        Err(CrewError::OverBudget(_))
-    ));
+    assert!(matches!(ask(day(3.5, -10), 1), Err(CrewError::NotNow(_))));
     ask(day(4.0, -10), 1).unwrap();
     // The next day starts with nothing used.
     ask(day(1.0, 2), 3).unwrap();
@@ -567,14 +579,14 @@ fn time_runs_out_for_a_run_and_for_a_task() {
 
 #[test]
 fn helpers_share_the_task_the_copy_and_the_budget() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let run = bench.start_with(some_money(1.0), Limits::default());
     let begun = bench.begin(&run, "a");
     let parent = &begun.attempt.id;
     let help = |bench: &mut Bench, of: &AttemptId| {
         bench
             .crew
-            .help(&mut bench.project, of, &AgentId::new(), at(1))
+            .help(&mut bench.project, of, &AgentId::new(), &bench.model, at(1))
     };
     let first = help(&mut bench, parent).unwrap();
     let second = help(&mut bench, parent).unwrap();
@@ -599,7 +611,7 @@ fn helpers_share_the_task_the_copy_and_the_budget() {
     bench.prompt(&first.id, at_most(0.7), 1).unwrap();
     assert!(matches!(
         bench.prompt(parent, at_most(0.7), 1),
-        Err(CrewError::OverBudget(_))
+        Err(CrewError::NotNow(_))
     ));
 
     let early = bench.crew.hand_in(&mut bench.project, parent, at(2));
@@ -649,7 +661,7 @@ fn a_pause_starts_nothing_and_a_stop_waits_for_every_program() {
     assert!(matches!(
         bench
             .crew
-            .set_limits(&run, Budget::default(), Limits::default(), &by_agent),
+            .set_limits(&run, Budget::default(), Limits::default(), false, &by_agent),
         Err(CrewError::NotForAgents(_))
     ));
     let end = bench.crew.stop(&run).unwrap();
@@ -699,6 +711,7 @@ fn what_could_not_be_written_down_is_written_later_and_once() {
         &run,
         &id("a"),
         &"x".parse().unwrap(),
+        &bench.model,
         Asker::User,
         at(0),
     );
@@ -823,9 +836,29 @@ fn after_the_computer_slept_an_agent_has_time_to_answer() {
         .unwrap();
 }
 
+/// Looked at so rarely that each look comes after a gap.
+#[test]
+fn an_agent_that_never_answers_is_given_up_however_rarely_anybody_looks() {
+    let mut bench = Bench::new();
+    let limits = Limits {
+        lease: Duration::from_secs(10),
+        ..Limits::default()
+    };
+    let run = bench.start_with(Budget::default(), limits);
+    let begun = bench.begin(&run, "a");
+    let due = |now: i64| bench.crew.look_after(&bench.project, at(now)).unwrap();
+    // Each sign of life counts for one more wait.
+    for from in [0, 15, 30] {
+        bench.crew.renew(&begun.attempt.id, at(from)).unwrap();
+        assert!([5, 10, 15].iter().all(|n| due(from + n).is_empty()));
+    }
+    let ended = (50..100).step_by(5).find(|now| !due(*now).is_empty());
+    assert_eq!(ended, Some(50));
+}
+
 #[test]
 fn a_limit_on_tokens_holds_when_nobody_counts_them() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let limit = |tokens| Budget {
         tokens: Some(tokens),
         ..Budget::default()
@@ -833,16 +866,13 @@ fn a_limit_on_tokens_holds_when_nobody_counts_them() {
     let run = bench.start_with(limit(1_000), Limits::default());
     let begun = bench.begin(&run, "a");
     let attempt = &begun.attempt.id;
-    let ask = |bench: &Bench, tokens| {
+    let ask = |bench: &Bench, tokens: Option<u64>| {
+        let most = Most {
+            input: tokens,
+            output: tokens.map(|_| 0),
+        };
         let crew = &bench.crew;
-        crew.before_prompt(
-            &bench.project,
-            attempt,
-            Price::Included,
-            tokens,
-            None,
-            at(0),
-        )
+        crew.before_prompt(&bench.project, attempt, most, None, at(0))
     };
     assert!(matches!(ask(&bench, None), Err(CrewError::NotNow(_))));
     // What was set aside counts until somebody says better.
@@ -854,30 +884,30 @@ fn a_limit_on_tokens_holds_when_nobody_counts_them() {
     ));
     // Without a limit it may leave, and a limit that comes later says why it cannot
     // be kept.
-    let set = |budget| {
-        let limits = Limits::default();
+    let set = |budget: Budget| {
+        let (limits, no_cap) = (Limits::default(), budget.money.is_none());
         bench
             .crew
-            .set_limits(&run, budget, limits, &ChangedBy::User)
+            .set_limits(&run, budget, limits, no_cap, &ChangedBy::User)
             .unwrap();
     };
     set(Budget::default());
-    let crew = &bench.crew;
-    crew.before_prompt(&bench.project, attempt, Price::Unknown, None, None, at(0))
-        .unwrap();
+    bench.costs(attempt, Price::Unknown);
+    ask(&bench, None).unwrap();
+    bench.costs(attempt, at_most(0.1));
     for budget in [limit(9_000), some_money(5.0)] {
         set(budget);
-        let refused =
-            crew.before_prompt(&bench.project, attempt, at_most(0.1), Some(1), None, at(0));
+        let refused = ask(&bench, Some(1));
         assert!(matches!(refused, Err(CrewError::NotNow(_))), "{refused:?}");
     }
 }
 
 #[test]
 fn a_clock_that_is_set_back_opens_no_day_again() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let run = bench.start();
     let begun = bench.begin(&run, "a");
+    bench.costs(&begun.attempt.id, at_most(0.9));
     let ask = |now: i64, began: i64| {
         let day = Day {
             budget: some_money(1.0),
@@ -887,8 +917,7 @@ fn a_clock_that_is_set_back_opens_no_day_again() {
         bench.crew.before_prompt(
             &bench.project,
             attempt,
-            at_most(0.9),
-            None,
+            Most::default(),
             Some(&day),
             at(now),
         )
@@ -903,8 +932,7 @@ fn a_clock_that_is_set_back_opens_no_day_again() {
         .before_prompt(
             &bench.project,
             &begun.attempt.id,
-            at_most(0.9),
-            None,
+            Most::default(),
             Some(&free),
             at(100),
         )
@@ -918,12 +946,11 @@ fn a_clock_that_is_set_back_opens_no_day_again() {
     let refused = bench.crew.before_prompt(
         &bench.project,
         &begun.attempt.id,
-        at_most(0.9),
-        None,
+        Most::default(),
         Some(&limit),
         at(day + 5),
     );
-    assert!(matches!(refused, Err(CrewError::OverBudget(_))));
+    assert!(matches!(refused, Err(CrewError::NotNow(_))));
 }
 
 #[test]
@@ -943,7 +970,7 @@ fn whoever_handed_its_work_in_is_done() {
 /// It reads the sums, and not every prompt of the run.
 #[test]
 fn a_long_run_is_as_quick_as_a_short_one() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::paid_by_key();
     let run = bench.start_with(some_money(1e6), Limits::default());
     let begun = bench.begin(&run, "a");
     let hundred = || {

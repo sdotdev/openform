@@ -23,7 +23,7 @@ use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Sid
 use openform_core::{ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
-use crate::book::{AttemptRow, ConflictRow, Passed, RunState};
+use crate::book::{AttemptRow, CheckResult, ConflictRow, Passed, RunState};
 use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
@@ -138,6 +138,14 @@ enum Fit {
     Fits { fits: Fits, plan: Plan },
 }
 
+/// Where a condition is checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToCheck {
+    pub folder: PathBuf,
+    /// Files that look like a secret, and that a reviewer does not get.
+    pub left_out: Vec<ProjectPath>,
+}
+
 /// What is at a place in the project.
 #[derive(Debug, PartialEq)]
 enum There {
@@ -250,7 +258,7 @@ impl Crew {
         self.store.keep_only(&|sha| wanted.contains(sha))
     }
 
-    fn tree(&self, sha: Option<&String>) -> Result<Tree, CrewError> {
+    pub(crate) fn tree(&self, sha: Option<&String>) -> Result<Tree, CrewError> {
         self.store
             .read_json(sha.ok_or(CrewError::Unknown("saved work"))?)
     }
@@ -345,14 +353,7 @@ impl Crew {
             .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(p))
             .map(|(p, e)| (p.clone(), e.clone()))
             .collect();
-        let found = disk::each(&all, |(path, entry)| {
-            looks_secret(path.as_str(), &self.store.path(&entry.sha256))
-        })?;
-        let secret: BTreeSet<&(ProjectPath, Entry)> = all
-            .iter()
-            .zip(found)
-            .filter_map(|(one, secret)| secret.then_some(one))
-            .collect();
+        let secret = self.secrets_in(&all)?;
         let is_secret = |path: &ProjectPath, entry: Option<&Entry>| {
             entry.is_some_and(|e| secret.contains(&(path.clone(), e.clone())))
         };
@@ -391,6 +392,17 @@ impl Crew {
         }
         // Its base in the notes stays whole, because work is compared with that.
         Ok(())
+    }
+
+    fn secrets_in<'a>(
+        &self,
+        all: &'a [(ProjectPath, Entry)],
+    ) -> Result<BTreeSet<&'a (ProjectPath, Entry)>, CrewError> {
+        let found = disk::each(all, |(path, entry)| {
+            looks_secret(path.as_str(), &self.store.path(&entry.sha256))
+        })?;
+        let secret = all.iter().zip(found);
+        Ok(secret.filter_map(|(one, is)| is.then_some(one)).collect())
     }
 
     /// Which program obeys a file, and how, in a project that holds these names. The
@@ -587,6 +599,7 @@ impl Crew {
             row.unwanted.clear();
             row.prepared = None;
             self.settle_open(page, attempt, "It was not reported.")?;
+            self.stop_listening(attempt);
             page.save_attempt(&self.project, &row)?;
             self.say_ended(page, &row, None, now)?;
             let at = &row.attempt;
@@ -693,7 +706,7 @@ impl Crew {
             return Ok((Fit::Open(open), row));
         }
         let (batches, tree) = self.rehearse(&mut row, merged, trial, &today_records)?;
-        self.check_places(&base, &today, &tree)?;
+        self.check_places(&today, &tree)?;
         let plan = Plan {
             files: files_changed(&today, &tree),
             batches,
@@ -793,13 +806,19 @@ impl Crew {
     }
 
     /// Work must not replace a file that no agent was shown.
-    fn check_places(&self, base: &Tree, today: &Tree, work: &Tree) -> Result<(), CrewError> {
+    ///
+    /// Whatever is in the way has to be known before the first file is placed.
+    fn check_places(&self, today: &Tree, work: &Tree) -> Result<(), CrewError> {
         for path in work.keys() {
-            if today.contains_key(path) || base.contains_key(path) || is_record_file(path.as_str())
-            {
+            if today.contains_key(path) || is_record_file(path.as_str()) {
                 continue;
             }
             if !disk::no_link(&self.root, path.as_str())? {
+                if let Some(above) = self.file_above(path, today, work) {
+                    return Err(CrewError::NotNow(format!(
+                        "This work adds a file called {path}, and in the project {above} is a file and not a folder. Move one of them, or send the work back."
+                    )));
+                }
                 continue;
             }
             // On Windows and macOS this can be a file with other capitals, and that
@@ -829,6 +848,17 @@ impl Crew {
             )));
         }
         Ok(())
+    }
+
+    /// The file that is where a folder has to be, unless the work takes it away.
+    fn file_above<'a>(&self, path: &'a ProjectPath, today: &Tree, work: &Tree) -> Option<&'a str> {
+        let above = path.as_str().match_indices('/');
+        let mut above = above.map(|(n, _)| &path.as_str()[..n]);
+        above.find(|name| {
+            let goes = |p: ProjectPath| today.contains_key(&p) && !work.contains_key(&p);
+            let at = disk::locate(&self.root, name);
+            at.exists() && !at.is_dir() && !name.parse().is_ok_and(goes)
+        })
     }
 
     // Conflicts --------------------------------------------------------------
@@ -947,17 +977,34 @@ impl Crew {
     /// A folder that holds exactly what the project will, and nothing else. Run the
     /// command of this condition there. Each has one of its own, and it is new each
     /// time, so that what one command changes or makes is not there for another.
+    ///
+    /// A reviewer is an agent too, so it gets no file that looks like a secret. It
+    /// has to be told which are missing.
     pub fn to_check(
         &self,
         attempt: &AttemptId,
         condition: &PassCondition,
         seen: &str,
-    ) -> Result<PathBuf, CrewError> {
+    ) -> Result<ToCheck, CrewError> {
         let _files = self.hold_files();
         let row = self.prepared_as(attempt, seen)?;
         let folder = self.check_folder(attempt, condition);
-        self.lay_out(&folder, &self.tree(row.work.as_ref())?)?;
-        Ok(folder)
+        let mut tree = self.tree(row.work.as_ref())?;
+        let mut left_out = Vec::new();
+        if matches!(condition.checked_by, Checker::Reviewer) {
+            let allowed = self.allowed(&row)?;
+            let all: Vec<(ProjectPath, Entry)> = tree
+                .iter()
+                .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(*p))
+                .map(|(p, e)| (p.clone(), e.clone()))
+                .collect();
+            for (path, _) in self.secrets_in(&all)? {
+                tree.remove(path);
+                left_out.push(path.clone());
+            }
+        }
+        self.lay_out(&folder, &tree)?;
+        Ok(ToCheck { folder, left_out })
     }
 
     fn check_folder(&self, attempt: &AttemptId, condition: &PassCondition) -> PathBuf {
@@ -1007,6 +1054,12 @@ impl Crew {
                 return Err(CrewError::NotForAgents("pass its own work"));
             }
             let mut row = page.attempt(attempt)?;
+            row.results.retain(|r| r.text != condition.text);
+            row.results.push(CheckResult {
+                text: condition.text.clone(),
+                passed,
+                evidence: evidence.into(),
+            });
             row.passed.retain(|p| p.condition != *condition);
             if passed {
                 row.passed.push(Passed {
@@ -1761,6 +1814,7 @@ impl Crew {
             let mut row = page.attempt(attempt)?;
             row.attempt.state = AttemptState::Rejected;
             row.carry_on = again;
+            row.ended_because = Some(why.into());
             page.save_attempt(&self.project, &row)?;
             for old in page.conflicts(attempt)? {
                 if old.conflict.resolved.is_none() {
@@ -1866,7 +1920,7 @@ impl Crew {
     }
 
     /// The changed files, with a diff where it is text and short enough.
-    fn diffs(&self, old: &Tree, new: &Tree) -> Result<Vec<FileChange>, CrewError> {
+    pub(crate) fn diffs(&self, old: &Tree, new: &Tree) -> Result<Vec<FileChange>, CrewError> {
         let paths: BTreeSet<&ProjectPath> = old.keys().chain(new.keys()).collect();
         let mut room = LONGEST_DIFFS;
         let mut found = Vec::new();
