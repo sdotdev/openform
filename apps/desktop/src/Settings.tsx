@@ -2,7 +2,7 @@ import type { About } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { lazy, Suspense } from "react";
-import { reset } from "./dock";
+import { reset, startAgain } from "./dock";
 import { link as engines } from "./engines/manager";
 import { forgetLayout } from "./layout";
 
@@ -59,7 +59,7 @@ export function Settings({
             <Storage
               onRemoved={() => {
                 setTheme("dark");
-                if (dock) reset(dock);
+                if (dock) startAgain(dock);
                 else forgetLayout();
               }}
             />

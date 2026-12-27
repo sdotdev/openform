@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
 
 interface Edit {
   record: { record: string; value: Record<string, unknown> };
@@ -17,7 +18,7 @@ async function open(page: Page, core: Core = {}) {
 }
 
 const show = async (page: Page) => {
-  await page.getByRole("tab", { name: "Materials", exact: true }).click();
+  await tab(page, "Materials");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 };
 
@@ -71,7 +72,7 @@ test("a weighed part is saved as the user's measurement, for the core to mark", 
   await show(page);
   await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
   await page.getByLabel("Grams shown").fill("12");
-  await page.getByLabel("Pieces").fill("2");
+  await page.locator("#panel-materials").getByLabel("Pieces").fill("2");
   await page.getByRole("button", { name: "Save the weight" }).press("Enter");
   await expect(page.getByLabel("Grams shown")).toHaveValue("");
   const [edit] = await written(page);
@@ -206,3 +207,18 @@ for (const scheme of ["dark", "light"] as const) {
     await page.screenshot({ path: `test-results/materials-${scheme}.png` });
   });
 }
+
+test("what was typed is still there after going to another stage and back", async ({ page }) => {
+  await open(page);
+  await show(page);
+  await page.getByLabel("Grams shown").fill("12.5");
+  const sheet = page.getByLabel("Text copied from the datasheet");
+  await sheet.fill("Density 1.24 g/cm3");
+  await page.getByRole("button", { name: "Find figures" }).click();
+  await page.locator("#panel-materials").getByRole("checkbox").first().check();
+  for (const name of ["Brief", "Tasks"]) await tab(page, name);
+  await tab(page, "Materials");
+  await expect(page.getByLabel("Grams shown")).toHaveValue("12.5");
+  await expect(sheet).toHaveValue("Density 1.24 g/cm3");
+  await expect(page.locator("#panel-materials").getByRole("checkbox").first()).toBeChecked();
+});

@@ -71,6 +71,12 @@ export class View {
   #under: Box3 | undefined;
   /** For the two pieces of a clash. */
   readonly #clash = new MeshLambertMaterial({ color: 0xe5484d, emissive: 0x4a0d10 });
+  /** For the pieces of the problem picked in the Run panel. */
+  readonly #picked = new MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x10306b });
+  #touched: ReadonlySet<string> = new Set();
+  #lit: ReadonlySet<string> = new Set();
+  /** How far from the middle the view has made room for. */
+  #reach = 0;
   /** One for each colour of material. */
   readonly #colours = new Map<number, MeshLambertMaterial>();
   #floor: GridHelper | undefined;
@@ -164,13 +170,25 @@ export class View {
 
   /** Tints the pieces that touch another, and gives the rest their own colour. */
   touching(ids: ReadonlySet<string>) {
+    this.#touched = ids;
+    this.#paint();
+  }
+
+  /** Lights the pieces of the problem that was picked, over any other tint. */
+  light(ids: ReadonlySet<string>) {
+    this.#lit = ids;
+    this.#paint();
+  }
+
+  #paint() {
     for (const [id, group] of this.#pieces) {
-      for (const child of group.children) {
-        if (child instanceof Mesh) child.material = ids.has(id) ? this.#clash : group.userData.material;
-      }
+      const material = this.#lit.has(id) ? this.#picked : this.#touched.has(id) ? this.#clash : group.userData.material;
+      for (const child of group.children) if (child instanceof Mesh) child.material = material;
     }
-    // For tests: which pieces are tinted.
-    this.#renderer.domElement.dataset.tinted = [...ids].filter((id) => this.#pieces.has(id)).join(" ");
+    // For tests: which pieces are tinted, and which are lit.
+    const drawn = (ids: ReadonlySet<string>) => [...ids].filter((id) => this.#pieces.has(id)).join(" ");
+    this.#renderer.domElement.dataset.tinted = drawn(this.#touched);
+    this.#renderer.domElement.dataset.lit = drawn(this.#lit);
     this.draw();
   }
 
@@ -269,6 +287,12 @@ export class View {
     }
     const last = trail.points.at(-1);
     if (last && last.distanceTo(middle) < STEP_MM) return;
+    // Steps back as far as a path goes, so that none leaves the picture.
+    const from = middle.distanceTo(this.#centre);
+    if (this.#fitted && from > this.#reach) {
+      this.#far *= from / this.#reach;
+      this.#reach = from;
+    }
     trail.points.push(middle);
     if (trail.points.length > TRAIL) trail.points.shift();
     trail.line.geometry.dispose();
@@ -309,9 +333,11 @@ export class View {
     const box = new Box3();
     for (const group of this.#pieces.values()) if (group.visible) box.expandByObject(group);
     if (!box.isEmpty()) {
+      for (const { points } of this.#trails.values()) for (const point of points) box.expandByPoint(point);
       const { center, radius } = box.getBoundingSphere(new Sphere());
       this.#centre.copy(center);
-      this.#far = Math.max(radius, 5) * 3.2;
+      this.#reach = Math.max(radius, 5);
+      this.#far = this.#reach * 3.2;
       this.#fitted = true;
       this.#lay(box);
     }
@@ -387,6 +413,7 @@ export class View {
     this.#measure.dispose();
     this.#path.dispose();
     this.#clash.dispose();
+    this.#picked.dispose();
     for (const material of this.#colours.values()) material.dispose();
     this.#renderer.dispose();
     this.#renderer.forceContextLoss();

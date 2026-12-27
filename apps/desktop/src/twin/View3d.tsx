@@ -1,6 +1,7 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useChosen } from "./chosen";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
@@ -95,6 +96,12 @@ export function View3d() {
     return store.onFrame(place);
   }, [view, store, project, shapes]);
 
+  const [chosen] = useChosen(store);
+  // A reset ends the run, and what was picked from it.
+  const run = state.frame !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
+  useEffect(() => view?.light(new Set(run ? chosen : [])), [view, chosen, run, shapes]);
+
   const press = (key: string) => {
     const by = KEYS[key];
     if (by === undefined || !view) return false;
@@ -111,16 +118,17 @@ export function View3d() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Status tone="info">Simulated view</Status>
+        <Status tone="info">Simulation, not the real thing</Status>
         <span className="text-muted-foreground">
-          {state.frame ? `At ${state.frame.seconds.toFixed(2)} s of the run.` : "Where the records put the parts."}
+          {state.frame
+            ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
+            : "Shown as designed. Nothing has run yet."}
         </span>
       </div>
-      {sizes && (
-        <p className="text-muted-foreground">
-          {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
-        </p>
-      )}
+      {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}
+      <p className="min-h-lh text-muted-foreground">
+        {sizes && `${drawn < project.instances.length ? "The pieces drawn are" : "The product is"} ${sizes}.`}
+      </p>
       <div className="relative min-h-40 flex-1 overflow-hidden rounded-md border bg-background">
         <canvas
           ref={canvas}
@@ -160,7 +168,7 @@ export function View3d() {
               ? "This computer cannot draw the 3D view. The pieces are listed below."
               : lost
                 ? "The computer took the graphics away. The view is drawn again when they are back."
-                : "Nothing to draw: no placed piece has a shape yet."}
+                : "Nothing to draw: no placed piece has a 3D shape yet."}
           </p>
         )}
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
@@ -186,7 +194,7 @@ export function View3d() {
             <span>{i.name}</span>
             <span className="text-muted-foreground">
               {!shapes[i.part_id]
-                ? "no shape yet"
+                ? "no 3D shape yet"
                 : i.place.state !== "known"
                   ? "not placed yet"
                   : failed || lost

@@ -16,12 +16,13 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | 8 | 3D | A long path can leave the picture | minor | Open |
 | 9 | 3D | "no shape yet" on most pieces gives no next step | major | Open, with the CAD import |
 | 10 | 3D | A clash is a tint and a sentence, with no size of the overlap | major | Open, package 3.2 |
-| 11 | Run | A column of text; a problem is not linked to its part | major | Open |
-| 12 | Run | "What this simulation leaves out" pushes readings off screen | minor | Open: fold it under a count |
+| 11 | Run | A column of text; a problem is not linked to its part | major | Fixed: a timeline, and each problem names its parts |
+| 12 | Run | "What this simulation leaves out" pushes readings off screen | minor | Fixed: it comes last |
 | 13 | Agents | In a narrow panel, each agent takes five lines and the list hides who is waiting | major | Open |
 | 14 | Materials | Weight, list, assignment, weighing and library in one long scroll | major | Open |
 | 15 | Tasks, Parts | Empty states say openform cannot run agents, with no other step | minor | Open |
 | 16 | Project | Reload sits beside Close as an equal action | minor | Open: move to the palette |
+| 17 | Project | Eight tabs in three groups, with no order to the work; the owner found it confusing | major | Fixed: four stages |
 
 ## Movement
 
@@ -41,5 +42,5 @@ Severity: **major** stops or misleads a newcomer; **minor** slows or looks unfin
 | Make a project | Name, folder, Create | What folder to choose, if typing a path |
 | Add a requirement | Type, priority, Add | None |
 | Give a part a material | Open Materials, scroll to "What the parts are made of", choose | Finding it below the list |
-| Run the arm and find a clash | Open Run, Start, open 3D | Run and 3D are in different places; the problem does not point at the part |
+| Run the arm and find a clash | Open Run, Start, open 3D | Fixed by the Test stage, which shows both, and by naming the parts |
 | Answer an agent | Not possible on main | Comes with 1.9 |
