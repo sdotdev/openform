@@ -44,8 +44,7 @@ pub fn edit(
     let bytes = files
         .get(path)
         .ok_or_else(|| ProjectError::damaged(path, "it is missing"))?;
-    let mut value: Json =
-        serde_json::from_slice(bytes).map_err(|e| ProjectError::damaged(path, e))?;
+    let mut value: Json = folder::parse(bytes).map_err(|e| ProjectError::damaged(path, e))?;
     change(&mut value);
     files.insert(path.into(), folder::json(&value)?);
     Ok(())

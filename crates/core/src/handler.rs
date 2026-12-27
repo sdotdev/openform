@@ -87,10 +87,10 @@ impl Core {
                 project_schema: PROJECT_SCHEMA_VERSION,
                 event_schema: EVENT_SCHEMA_VERSION,
             })),
-            Command::CreateProject { folder, name } => self.opened(&folder, |f| {
+            Command::CreateProject { folder, name } => self.opened(&folder, false, |f| {
                 ProjectStore::create(f, &name, jiff::Timestamp::now())
             }),
-            Command::OpenProject { folder } => self.opened(&folder, ProjectStore::open),
+            Command::OpenProject { folder } => self.opened(&folder, true, ProjectStore::open),
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
                 self.with(&project_id, |store| {
@@ -126,6 +126,7 @@ impl Core {
     fn opened(
         &self,
         folder: &str,
+        again: bool,
         open: impl FnOnce(&Path) -> Result<(ProjectStore, Vec<Notice>), ProjectError>,
     ) -> Result<Answer, CommandError> {
         // Only a full path means the same thing in every window.
@@ -137,10 +138,13 @@ impl Core {
         }
         let mut all = hold(&self.open);
         // Opening it again here reads it afresh. Let go of our own lock first.
-        let real = std::fs::canonicalize(folder).ok();
-        all.retain(|_, store| {
-            store.root() != folder && std::fs::canonicalize(store.root()).ok() != real
-        });
+        // Creating it again is refused, and must leave the open one alone.
+        if again {
+            let real = std::fs::canonicalize(folder).ok();
+            all.retain(|_, store| {
+                store.root() != folder && std::fs::canonicalize(store.root()).ok() != real
+            });
+        }
         let (store, mut notices) = open(folder)?;
         let id = store.project().manifest.id.clone();
         if all.contains_key(&id) {
@@ -274,6 +278,18 @@ mod tests {
         // The same command with a new id really runs again, and is refused.
         let error = ask(&core, request.command).unwrap_err();
         assert_eq!(error.code, ErrorCode::AlreadyExists);
+        // The project that is open stays open.
+        let CommandResult::Done {
+            answer: Answer::Project(first),
+        } = &replies[0].result
+        else {
+            panic!("{replies:?}")
+        };
+        let read = Command::ReadRecords {
+            project_id: first.project.manifest.id.clone(),
+            targets: vec![RecordRef::Brief],
+        };
+        ask(&core, read).unwrap();
     }
 
     #[test]

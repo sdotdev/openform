@@ -601,6 +601,23 @@ fn a_newer_project_can_be_read_but_never_written() {
 
 // Damage and tricks ----------------------------------------------------------
 
+/// Some Windows editors put an invisible mark at the start of every file.
+#[test]
+fn a_byte_order_mark_is_not_damage() {
+    for start in [fixture, old_fixture] {
+        let dir = start();
+        for path in [MANIFEST, "parts/lid.json"] {
+            let path = dir.path().join(path);
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(path, format!("\u{FEFF}{text}")).unwrap();
+        }
+        let (mut store, _) = ProjectStore::open_with(dir.path(), OLD).unwrap();
+        assert_eq!(*store.project(), folder::tests::sample());
+        let edits = big_change(&store);
+        store.change(&edits, &ChangedBy::User).unwrap();
+    }
+}
+
 #[test]
 fn what_a_save_would_lose_is_not_opened() {
     for (path, from, to, says) in [
@@ -709,6 +726,52 @@ fn links_are_not_followed() {
         let error = ProjectStore::open(dir.path()).err().unwrap();
         assert!(matches!(error, ProjectError::Link(_)), "{path}: {error}");
         assert!(!target.join("lock").exists());
+    }
+}
+
+/// Every place that openform makes for itself, prepared to lead elsewhere.
+#[cfg(unix)]
+#[test]
+fn openforms_own_writes_do_not_follow_links() {
+    let edited = || {
+        let dir = start(Job::Recover);
+        fs::write(dir.path().join(BRIEF), "Typed after the crash").unwrap();
+        dir
+    };
+    let kept = format!(".openform/kept/{}", fingerprint(b"Typed after the crash"));
+    let cases: [(&dyn Fn() -> TempDir, String); 6] = [
+        (&edited, ".openform/kept".into()),
+        (&edited, kept.clone()),
+        (&edited, format!("{kept}/{BRIEF}")),
+        (&old_fixture, ".openform/backups".into()),
+        (&fixture, ".openform/.gitignore".into()),
+        (&fixture, ".openform/lock".into()),
+    ];
+    for (project, path) in cases {
+        for ready in [true, false] {
+            let dir = project();
+            let outside = TempDir::new().unwrap();
+            let target = outside.path().join("target");
+            let place = dir.path().join(&path);
+            fs::create_dir_all(place.parent().unwrap()).unwrap();
+            let _ = fs::remove_file(&place);
+            let is_folder = place.extension().is_none() && !path.ends_with("lock");
+            if ready && is_folder && !path.ends_with(".gitignore") {
+                fs::create_dir(&target).unwrap();
+            } else if ready {
+                fs::write(&target, "theirs").unwrap();
+            }
+            std::os::unix::fs::symlink(&target, &place).unwrap();
+            let error = ProjectStore::open_with(dir.path(), OLD).err().unwrap();
+            assert!(matches!(error, ProjectError::Link(_)), "{path}: {error}");
+            if target.is_dir() {
+                assert_eq!(fs::read_dir(&target).unwrap().count(), 0, "{path}");
+            } else if ready {
+                assert_eq!(fs::read(&target).unwrap(), b"theirs", "{path}");
+            } else {
+                assert!(!target.exists(), "{path}");
+            }
+        }
     }
 }
 

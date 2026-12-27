@@ -46,14 +46,20 @@ pub fn locate(root: &Path, path: &str) -> PathBuf {
         .fold(root.to_owned(), |at, part| at.join(part))
 }
 
-/// Refuses a link, so that nothing is read from or written to somewhere else.
+/// Whether a path exists. Refuses a link anywhere along it, so that nothing is
+/// read from or written to somewhere else.
 pub fn no_link(root: &Path, path: &str) -> Result<bool, ProjectError> {
-    match fs::symlink_metadata(locate(root, path)) {
-        Ok(found) if found.is_symlink() => Err(ProjectError::Link(path.into())),
-        Ok(_) => Ok(true),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e).at(path),
+    let mut at = root.to_owned();
+    for part in path.split('/') {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(found) if found.is_symlink() => return Err(ProjectError::Link(path.into())),
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e).at(path),
+        }
     }
+    Ok(true)
 }
 
 pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectError> {
@@ -141,10 +147,15 @@ pub fn encode(project: &Project) -> Result<Files, ProjectError> {
     Ok(files)
 }
 
+/// Some Windows editors put an invisible mark at the start of a file.
+pub fn parse<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+    serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
+}
+
 /// Whether two files say the same, however they are laid out. A file that only
 /// looks different is left as the user or their tools wrote it.
 pub fn same(path: &str, a: &[u8], b: &[u8]) -> bool {
-    let read = |bytes| serde_json::from_slice::<Json>(bytes).ok();
+    let read = |bytes| parse::<Json>(bytes).ok();
     a == b || (path.ends_with(".json") && read(a).is_some_and(|a| Some(a) == read(b)))
 }
 
@@ -153,8 +164,7 @@ pub fn version(files: &Files) -> Result<u32, ProjectError> {
     let bytes = files
         .get(MANIFEST)
         .ok_or_else(|| ProjectError::damaged(MANIFEST, "it is missing"))?;
-    let manifest: Json =
-        serde_json::from_slice(bytes).map_err(|e| ProjectError::damaged(MANIFEST, e))?;
+    let manifest: Json = parse(bytes).map_err(|e| ProjectError::damaged(MANIFEST, e))?;
     manifest["schema_version"]
         .as_u64()
         .and_then(|v| u32::try_from(v).ok())
@@ -260,16 +270,14 @@ fn read<T: DeserializeOwned + Serialize>(
     let Some(bytes) = files.get(path) else {
         return Ok(None);
     };
-    // Some Windows editors put an invisible mark at the start of a file.
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let item: T = match serde_json::from_slice(bytes) {
+    let item: T = match parse(bytes) {
         Ok(item) => item,
         Err(e) => {
             complain(path, e.to_string())?;
             return Ok(None);
         }
     };
-    let whole: Json = serde_json::from_slice(bytes).map_err(|e| ProjectError::damaged(path, e))?;
+    let whole: Json = parse(bytes).map_err(|e| ProjectError::damaged(path, e))?;
     let kept = serde_json::to_value(&item).map_err(|e| ProjectError::damaged(path, e))?;
     if let Some(name) = lost(&whole, &kept) {
         complain(path, format!("{EXTRA}\"{name}\" in it"))?;

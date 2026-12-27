@@ -255,6 +255,7 @@ fn keep_aside(
         return Ok(None);
     }
     let kept_at = format!("{PRIVATE}/kept/{found}/{file}");
+    folder::no_link(root, &kept_at)?;
     let path = locate(root, &kept_at);
     if let Some(parent) = path.parent() {
         files::make_folder(parent).at(&kept_at)?;

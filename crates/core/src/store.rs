@@ -414,12 +414,12 @@ fn take_lock(root: &Path) -> Result<Lock, ProjectError> {
     let private = root.join(PRIVATE);
     let lock = format!("{PRIVATE}/lock");
     folder::no_link(root, &lock)?;
+    let ignored = folder::no_link(root, &format!("{PRIVATE}/.gitignore"))?;
     let open = || -> io::Result<File> {
         files::make_folder(&private)?;
-        let ignore = private.join(".gitignore");
-        if !ignore.exists() {
+        if !ignored {
             // Backups and locks have no place in the user's git history.
-            fs::write(ignore, "*\n")?;
+            fs::write(private.join(".gitignore"), "*\n")?;
         }
         File::options()
             .create(true)
@@ -454,10 +454,12 @@ fn back_up(root: &Path, files: &Files, version: u32) -> Result<String, ProjectEr
         &fingerprint(&all)[..8]
     );
     let done = locate(root, &name);
-    if done.is_dir() {
+    if folder::no_link(root, &name)? {
         return Ok(name);
     }
-    let draft = done.with_extension("unfinished");
+    let unfinished = format!("{name}.unfinished");
+    folder::no_link(root, &unfinished)?;
+    let draft = locate(root, &unfinished);
     files::remove_folder(&draft).at(&name)?;
     let mut folders = BTreeSet::from([draft.clone()]);
     files::make_folder(&draft).at(&name)?;
