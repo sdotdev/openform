@@ -534,7 +534,10 @@ impl ProjectStore {
             let Ok(artifact) = find(&self.project, &id).cloned() else {
                 continue;
             };
-            if let Err(error) = self.copy_out(&artifact) {
+            // Looked at again, because a project can come with a note from elsewhere,
+            // and a place can become a git repository while a copy waits.
+            let safe = self.may_copy_out(&self.project, std::slice::from_ref(&id));
+            if let Err(error) = safe.and_then(|()| self.copy_out(&artifact)) {
                 if ours.contains(&id) {
                     first = first.and(Err(error));
                 }
@@ -609,7 +612,7 @@ impl ProjectStore {
         if let Some(parent) = to.parent() {
             files::make_folder(parent).at(&kept_at)?;
         }
-        files::replace(&locate(&self.root, path), &to).at(path)?;
+        files::move_away(&locate(&self.root, path), &to).at(path)?;
         self.untold.push(Notice::KeptAside {
             file: path.into(),
             kept_at,
@@ -789,7 +792,14 @@ impl ProjectStore {
     pub fn links_of_result(&mut self, at: &ArtifactRef) -> Result<Links, ProjectError> {
         self.catch_up(false)?;
         let version = find_version(&self.project, at)?;
-        let made_from = |v: &ArtifactVersion| -> Vec<ArtifactRef> {
+        let made_from = |of: &Artifact, v: &ArtifactVersion| -> Vec<ArtifactRef> {
+            // One that was restored was made when the first of its kind was.
+            let mut first = v;
+            while let Some(older) = first.restored_from
+                && let Some(found) = of.versions.iter().find(|v| v.version == older)
+            {
+                first = found;
+            }
             let mut all = Vec::new();
             for used in &v.sources {
                 let SourceRef::Artifact { artifact_id } = &used.source else {
@@ -803,7 +813,7 @@ impl ProjectStore {
                 let mut same = source
                     .versions
                     .iter()
-                    .filter(|s| s.made_at <= v.made_at && revision_of(s) == used.revision);
+                    .filter(|s| s.made_at <= first.made_at && revision_of(s) == used.revision);
                 all.extend(same.next_back().map(|s| ArtifactRef {
                     artifact_id: artifact_id.clone(),
                     version: s.version,
@@ -814,7 +824,7 @@ impl ProjectStore {
         let mut used_by = Vec::new();
         for other in &self.project.artifacts {
             for version in &other.versions {
-                if made_from(version).contains(at) {
+                if made_from(other, version).contains(at) {
                     used_by.push(ArtifactRef {
                         artifact_id: other.id.clone(),
                         version: version.version,
@@ -823,7 +833,7 @@ impl ProjectStore {
             }
         }
         Ok(Links {
-            made_from: made_from(version),
+            made_from: made_from(find(&self.project, &at.artifact_id)?, version),
             used_by,
         })
     }

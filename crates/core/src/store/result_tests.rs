@@ -587,7 +587,10 @@ fn an_edit_by_hand_is_set_aside_and_never_lost() {
     for (name, text_of_theirs) in [("first", "mine"), ("second", "mine too")] {
         fs::create_dir_all(dir.path().join("out")).unwrap();
         fs::write(dir.path().join("out/x.txt"), text_of_theirs).unwrap();
+        fault::watch(None);
         let saved = make(&mut store, "doc", kind, &[], &[("out/x.txt", name)]).unwrap();
+        // The disk has it in its new place before anything else takes the old one.
+        assert_eq!(fault::seen().too_early, Vec::<std::path::PathBuf>::new());
         let [Notice::KeptAside { file, kept_at }] = &saved.changed.notices[..] else {
             panic!("{:?}", saved.changed.notices);
         };
@@ -595,6 +598,35 @@ fn an_edit_by_hand_is_set_aside_and_never_lost() {
         assert_eq!(text(dir.path(), kept_at), text_of_theirs);
         assert_eq!(text(dir.path(), "out/x.txt"), name);
     }
+}
+
+/// A project can come with a note that a copy is still to be made, and with a git
+/// repository in that place.
+#[test]
+fn a_copy_that_waited_is_not_put_into_a_repository() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Other;
+    make(&mut store, "doc", kind, &[], &[("repo/config", "[core]")]).unwrap();
+    drop(store);
+    let copy = dir.path().join("repo/config");
+    let note = || fs::write(dir.path().join(".openform/copies.json"), r#"["doc"]"#).unwrap();
+    fs::remove_file(&copy).unwrap();
+    note();
+    open(dir.path());
+    assert!(copy.exists(), "an ordinary one is made");
+
+    fs::remove_file(&copy).unwrap();
+    for name in ["objects", "refs"] {
+        fs::create_dir(dir.path().join("repo").join(name)).unwrap();
+    }
+    fs::write(dir.path().join("repo/HEAD"), "ref: refs/heads/main").unwrap();
+    note();
+    let mut store = open(dir.path());
+    assert!(!copy.exists());
+    // Nor by the next save.
+    make(&mut store, "other", kind, &[], &[("out/x", "x")]).unwrap();
+    assert!(!copy.exists());
 }
 
 #[test]
@@ -872,6 +904,17 @@ fn a_report_belongs_to_the_version_it_tested() {
     assert_eq!(links(&mut store, "test", 2).made_from, [at("hex", 3)]);
     assert_eq!(links(&mut store, "hex", 1).used_by, [at("test", 1)]);
     assert_eq!(links(&mut store, "hex", 3).used_by, [at("test", 2)]);
+
+    // The first report comes back, twice over. It still never saw version 3.
+    for (older, newer) in [(1, 3), (2, 4), (3, 5)] {
+        store
+            .restore_result(&at("test", older), &USER, jiff::Timestamp::now())
+            .unwrap();
+        let hex = if older == 2 { 3 } else { 1 };
+        assert_eq!(links(&mut store, "test", newer).made_from, [at("hex", hex)]);
+    }
+    let used = [1, 3, 5].map(|v| at("test", v));
+    assert_eq!(links(&mut store, "hex", 1).used_by, used);
 }
 
 /// The same files made by a newer tool are a new version, because the tool may be

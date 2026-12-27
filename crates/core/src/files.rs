@@ -34,6 +34,20 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Moves a file of the user's to another folder, and waits until both what it holds
+/// and its new name are on the disk. Its old place can be used after that.
+pub fn move_away(from: &Path, to: &Path) -> io::Result<()> {
+    fault::step("flush contents", from)?;
+    // Windows flushes only what may be written. It keeps a read-only file, which
+    // nobody has changed just now, as it is.
+    match File::options().read(true).write(cfg!(windows)).open(from) {
+        Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {}
+        file => flush(&file?, from)?,
+    }
+    replace(from, to)?;
+    to.parent().map_or(Ok(()), flush_folder)
+}
+
 pub fn remove(path: &Path) -> io::Result<()> {
     fault::step("remove", path)?;
     match patiently(|| fs::remove_file(path)) {
@@ -148,6 +162,8 @@ pub mod fault {
         pub contents: Vec<PathBuf>,
         /// Files whose arrival or removal is not on the disk yet.
         pub names: Vec<PathBuf>,
+        /// What it waited for.
+        pub flushed: Vec<PathBuf>,
         /// How often it waited for the disk.
         pub flushes: usize,
         /// What was renamed while something it stands for was not on the disk.
@@ -195,6 +211,7 @@ pub mod fault {
             let mut w = w.borrow_mut();
             w.contents.retain(|p| p != path);
             w.flushes += 1;
+            w.flushed.push(path.to_owned());
             // A folder's own list of names says nothing about what is in them.
             w.names.retain(|p| p.parent() != Some(path));
         });
@@ -206,7 +223,13 @@ pub mod fault {
             // The plan speaks for every file beside it, so their names count too.
             let speaks_for_all = to.ends_with("plan.json");
             let beside = |p: &PathBuf| p != to && p.parent() == from.parent();
-            if !w.contents.is_empty() || (speaks_for_all && w.names.iter().any(beside)) {
+            // What the user wrote is safe in its new place before its old one is used.
+            let kept = |p: &Path| p.components().any(|c| c.as_os_str() == "kept");
+            let theirs = match kept(to) {
+                true => !w.flushed.iter().any(|p| p == from),
+                false => w.names.iter().any(|p| kept(p)),
+            };
+            if theirs || !w.contents.is_empty() || (speaks_for_all && w.names.iter().any(beside)) {
                 w.too_early.push(to.to_owned());
             }
         });
