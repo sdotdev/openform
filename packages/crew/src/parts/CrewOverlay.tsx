@@ -1,7 +1,16 @@
 import type { Drawing } from "@openform/contracts";
 import { type PointerEvent, type SVGProps, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AgentCharacter } from "../AgentCharacter";
-import { type Agent, activityOf, type Crew, nameOf, type PlacedDrawing, type Vec3 } from "../crew";
+import {
+  type Agent,
+  activityOf,
+  type Crew,
+  nameOf,
+  type PartOfFile,
+  type PlacedDrawing,
+  partAt,
+  type Vec3,
+} from "../crew";
 import { useReducedMotion, useShownBefore } from "../motion";
 import {
   centreOf,
@@ -26,18 +35,32 @@ export interface CrewOverlayProps {
   /** "look" leaves the pointer to the viewer underneath. */
   tool?: "look" | "point" | "draw";
   onDraw?(drawing: Drawing): void;
+  /** From `partOfFileIn`. Without it, only events that name a part place a cursor. */
+  partOfFile?: PartOfFile | undefined;
   /** Space covered by the app's own controls, in pixels. */
   inset?: { top?: number; right?: number; bottom?: number; left?: number };
 }
 
 const RING = 24;
 
-export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", onDraw, inset }: CrewOverlayProps) {
+export function CrewOverlay({
+  crew,
+  surface,
+  yourDrawings = [],
+  tool = "look",
+  onDraw,
+  partOfFile,
+  inset,
+}: CrewOverlayProps) {
   const shownBefore = useShownBefore(crew);
   const slots = useRef(new Map<string, number>());
   const partOf = (id: string) => surface.parts.find((p) => p.id === id && p.outline.length > 0);
   const drawings = [...crew.drawings.values(), ...yourDrawings].filter((d) => partOf(d.drawing.part_id));
-  const pointing = [...crew.agents.values()].filter((a) => a.pointingAt && partOf(a.pointingAt));
+  const pointing = [...crew.agents.values()].flatMap((a) => {
+    const at = partAt(a, partOfFile);
+    const part = at !== undefined && partOf(at);
+    return part ? [{ a, part }] : [];
+  });
 
   const marks = drawings.map((d) => ({ ...d, ...shapeOf(d.drawing, surface) }));
   const items: ToPlace[] = [
@@ -54,7 +77,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
           ]
         : [],
     ),
-    ...pointing.map((a) => ({ id: `agent-${a.id}`, outline: partOf(a.pointingAt!)!.outline, w: 156, h: 114, gap: 22 })),
+    ...pointing.map(({ a, part }) => ({ id: `agent-${a.id}`, outline: part.outline, w: 156, h: 114, gap: 22 })),
   ];
   const area = {
     x: 8 + (inset?.left ?? 0),
@@ -112,21 +135,22 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
           )
         );
       })}
-      {pointing.map((a) => (
+      {pointing.map(({ a, part }) => (
         <Cursor
           key={a.id}
           agent={a}
+          partId={part.id}
           doing={activityOf(crew, a)}
           place={placed.get(`agent-${a.id}`)!}
-          fresh={a.pointedSequence > shownBefore}
+          fresh={(a.pointing?.sequence ?? 0) > shownBefore}
           area={area}
         />
       ))}
       {tool !== "look" && onDraw && <Pen surface={surface} tool={tool} onDraw={onDraw} />}
       <ul className="crew-sr" aria-label="On the parts now">
-        {pointing.map((a) => (
+        {pointing.map(({ a, part }) => (
           <li key={a.id}>
-            {a.name} points at {partOf(a.pointingAt!)!.label}. {activityOf(crew, a)}
+            {a.name} points at {part.label}. {activityOf(crew, a)}
           </li>
         ))}
         {marks.map((m) => (
@@ -205,6 +229,7 @@ const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
  */
 function Cursor({
   agent,
+  partId,
   doing,
   place,
   area,
@@ -212,6 +237,7 @@ function Cursor({
 }: {
   fresh: boolean;
   agent: Agent;
+  partId: string;
   doing: string;
   place: Placed;
   area: { x: number; y: number; w: number; h: number };
@@ -244,7 +270,7 @@ function Cursor({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [agent.pointingAt, still]);
+  }, [partId, still]);
 
   const mix = (a: Pt, b: Pt, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
   const tip = trip ? mix(trip.from.tip, place.tip, ease(trip.t)) : place.tip;

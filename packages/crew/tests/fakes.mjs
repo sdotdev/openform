@@ -43,8 +43,8 @@ const fakes = [
   [
     "source: note gone from the list view only",
     "demo/App.tsx",
-    '{view !== "catch-up" && (',
-    '{view !== "catch-up" && view !== "list" && (',
+    '{view !== "catch-up" && view !== "crowd" && (',
+    '{view !== "catch-up" && view !== "crowd" && view !== "list" && (',
     "list tells the truth: working",
   ],
   // Status.
@@ -76,8 +76,8 @@ const fakes = [
   [
     "status: an answered question hides the next one",
     "src/crew.ts",
-    "e.payload.approval_id;\n      return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });",
-    "e.payload.approval_id;\n      return put({ ...a, questions: id ? [] : [] });",
+    "questions: a.questions.filter((q) => q !== asked),",
+    "questions: [],",
   ],
   // Events that cannot be read, and other runs.
   ["unreadable: not counted", "src/crew.ts", "unreadable: base.unreadable + 1", "unreadable: base.unreadable"],
@@ -111,8 +111,8 @@ const fakes = [
   [
     "catching up: a clash of events is ignored",
     "src/feed.ts",
-    "!== e.event_id)) return this.#restart();",
-    "!== e.event_id && !this)) return this.#restart();",
+    "!== e.event_id)) return this.#reread();",
+    "!== e.event_id && !this)) return this.#reread();",
   ],
   [
     "catching up: history plays on screen",
@@ -135,7 +135,7 @@ const fakes = [
   ],
   ["catching up: part of what was missing is shown early", "src/feed.ts", "crew: !behind ?", "crew: this.#whole ?"],
   ["unmatched: not mentioned", "src/CrewNotes.tsx", "{crew.unmatched > 0 && (", "{crew.unmatched > 99 && ("],
-  ["catching up: a rollback is ignored", "src/feed.ts", "if (reply.head < after) return this.#restart();", ""],
+  ["catching up: a rollback is ignored", "src/feed.ts", "if (reply.head < after) return this.#reread();", ""],
   [
     "lost: the session is not looked at",
     "src/crew.ts",
@@ -151,7 +151,7 @@ const fakes = [
     "return put({ ...a, task, trouble: undefined, ...(over.includes(state) && { tools: [], questions: [] }) });",
   ],
   ["status: Working between two turns", "src/crew.ts", 'a.turns?.length === 0 ? "between" : "working"', '"working"'],
-  ["time: UTC without a label", "src/AgentDetails.tsx", 'second: "2-digit",', 'second: "2-digit",\n  timeZone: "UTC",'],
+  ["time: UTC without a label", "src/crew.ts", 'second: "2-digit" });', 'second: "2-digit", timeZone: "UTC" });'],
   [
     "long text: the bubble grows",
     "src/map.css",
@@ -218,17 +218,11 @@ const fakes = [
   [
     "parts: all cursors on the base, words unchanged",
     "src/parts/CrewOverlay.tsx",
-    "outline: partOf(a.pointingAt!)!.outline,",
+    "outline: part.outline,",
     'outline: partOf("base")!.outline,',
     "parts tell the truth: working|sends the agent",
   ],
-  [
-    "parts: cursor.left ignored",
-    "src/crew.ts",
-    "return put({ ...a, pointingAt: undefined });",
-    "return crew;",
-    "sends the agent",
-  ],
+  ["parts: cursor.left ignored", "src/crew.ts", "return put({ ...a, pointing: undefined });", "return crew;"],
   [
     "motion: heads turn every 6 seconds",
     "src/AgentCharacter.tsx",
@@ -258,6 +252,104 @@ const fakes = [
     "opening a view",
   ],
   ["message kept for ever", "src/crew.ts", "MESSAGE_SECONDS = 8", "MESSAGE_SECONDS = 800"],
+  // What an agent waits for.
+  ["waits: a limit is not shown", "src/crew.ts", 'if (a.trouble?.limit) return { on: "limit" };', ""],
+  [
+    "waits: any trouble counts as a limit",
+    "src/crew.ts",
+    'const limit = problem.kind === "usage_limit";',
+    "const limit = true;",
+  ],
+  [
+    "waits: a limit ends with its attempt",
+    "src/crew.ts",
+    'a.trouble?.limit && state === "interrupted" ? a.trouble : undefined',
+    "undefined",
+  ],
+  [
+    "waits: a task that nobody has is not shown",
+    "src/crew.ts",
+    'if (tasks.some((t) => !t?.agentId)) return { on: "task" };',
+    "",
+  ],
+  // Where a cursor goes.
+  [
+    "cursor: stays when the next action names no part",
+    "src/crew.ts",
+    "at === undefined ? stillThere(a) :",
+    "at === undefined ? a.pointing :",
+  ],
+  [
+    "cursor: an action takes over from the agent itself",
+    "src/crew.ts",
+    "pointing?.tool !== key && !stillThere({ ...a, tools })",
+    "pointing?.tool !== key",
+  ],
+  [
+    "cursor: stays after the work was handed in",
+    "src/crew.ts",
+    "usage: { cost, tokens }, spent, pointing: byItself(a) }",
+    "usage: { cost, tokens }, spent }",
+  ],
+  [
+    "cursor: goes where an action was refused",
+    "src/crew.ts",
+    '(outcome === "refused" || outcome === "withdrawn")',
+    "false",
+  ],
+  [
+    "cursor: guesses a part from the end of a path",
+    "src/target.ts",
+    "return (path) => parts.get(",
+    'return (path) => parts.get([...parts.keys()].find((p) => p.endsWith(path)) ?? "") ?? parts.get(',
+  ],
+  [
+    "cursor: an old version still counts",
+    "src/target.ts",
+    "versions.at(-1)?.files ?? []",
+    "versions.flatMap((v) => v.files)",
+  ],
+  [
+    "cursor: a file of two parts goes to the last",
+    "src/target.ts",
+    "parts.has(path) && parts.get(path) !== about.id ? undefined : about.id",
+    "about.id",
+  ],
+  // Cost, approvals and Stop.
+  [
+    "cost: an unknown cost is left out of the sum",
+    "src/AgentDetails.tsx",
+    "  if (unknown) parts.push(",
+    "  if (!known) parts.push(",
+  ],
+  [
+    "cost: a late report of an earlier attempt is lost",
+    "src/crew.ts",
+    "return put({ ...a, spent }, more);",
+    "return { ...crew, ...more };",
+  ],
+  ["approvals: the own answer is called yours", "src/crew.ts", "byYou: decision !== undefined", "byYou: true"],
+  ["outline: of a shape that changed, the old one stays", "src/parts/three.ts", "known?.version === version", "known"],
+  [
+    "outline: a point that is not the furthest",
+    "src/parts/three.ts",
+    "far > (best[d] as number)",
+    "best[d] === -Infinity",
+  ],
+  ["files: one that changes again stays where it was", "src/AgentDetails.tsx", "last(y) - last(x)", "0"],
+  ["stop: offered for a replay", "src/AgentDetails.tsx", 'crew.source === "live" && !crew.runEnded', "!crew.runEnded"],
+  [
+    "stop: offered after the run",
+    "src/AgentDetails.tsx",
+    'crew.source === "live" && !crew.runEnded',
+    'crew.source === "live"',
+  ],
+  // A stream that is wrong.
+  ["stream: a gap is not noticed", "src/feed.ts", 'this.#notice("skipped");', "{}"],
+  ["stream: a reused number is not noticed", "src/feed.ts", 'this.#notice("reused");', ""],
+  ["stream: a repeat is not noticed", "src/feed.ts", 'this.#notice("repeated");', ""],
+  ["stream: a repeat is not said", "src/CrewNotes.tsx", "noticed.repeated > 0", "noticed.repeated > 9"],
+  ["stream: news from before is read out", "src/CrewTimeline.tsx", "line && line.sequence > crew.history ?", "line ?"],
 ];
 
 async function check([name, file, find, replace, browser], port) {

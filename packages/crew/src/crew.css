@@ -251,20 +251,112 @@
 .crew-details dd {
   overflow-wrap: anywhere;
 }
-.crew-details ol {
+.crew-details details {
+  border-top: 1px solid var(--border);
+}
+.crew-details > details:first-of-type {
+  margin-top: 14px;
+}
+.crew-details summary {
+  padding: 8px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.crew-details summary span {
+  font-weight: 400;
+}
+.crew-details details > :last-child:not(summary) {
+  margin: 0 0 12px;
+}
+.crew-details details ul {
+  display: grid;
+  gap: 6px;
+}
+.crew-details details details {
+  border: 0;
+}
+.crew-details details details > summary {
+  padding: 3px 0;
+  font-weight: 400;
+}
+.crew-details pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.crew-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.crew-stop button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--crew-problem);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.crew-stop button[aria-disabled="true"] {
+  border-color: var(--input);
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.crew-stop [role="alert"] {
+  color: var(--foreground);
+}
+
+/* Events in words, in the details and the timeline */
+.crew-lines {
   display: grid;
   gap: 8px;
   font-size: 13px;
 }
-.crew-details li {
+.crew-lines li {
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
   gap: 8px;
+  overflow-wrap: anywhere;
 }
-.crew-details li.crew-none {
+.crew-lines li.crew-none {
   display: block;
 }
-.crew-details time {
+.crew-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  font-size: 13px;
+}
+.crew-timeline select {
+  min-height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+.crew-timeline .crew-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  align-content: start;
+}
+.crew-timeline li[data-discipline] {
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--agent);
+}
+.crew-lines time {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }

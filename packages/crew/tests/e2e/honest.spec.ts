@@ -71,7 +71,7 @@ const story: Record<string, Expected> = {
     },
     waits: ["fw>test"],
     handoffs: early,
-    pointing: { fw: "Button" },
+    pointing: {},
     drawings: [],
   },
   clash: {
@@ -122,7 +122,7 @@ const story: Record<string, Expected> = {
     waits: [],
     handoffs: { ...early, "cad>test": "lid.step v2", "test>lead": "swing-report v1" },
     says: ["test", "Lead", "The full swing is clear now."],
-    pointing: { test: "Lid", sweep: "Arm" },
+    pointing: {},
     drawings: ["Clears by 7.6 mm"],
   },
 };
@@ -279,20 +279,22 @@ test("characters are labelled as sample data too", async ({ page }) => {
 });
 
 test("an event that names another part sends the agent to that part, and leaving removes it", async ({ page }) => {
-  await page.goto("/?at=handoff#parts");
+  await page.goto("/?at=working#parts");
   await settle(page);
   expect(await gapToPart(page, "fw", "Button")).toBeLessThan(18);
   const servo = page.getByText("Checking the sweep limit").first();
   const next = page.getByRole("button", { name: "Next event" });
-  await next.click();
-  await expect(page.locator('[data-cursor="fw"]')).toHaveCount(0);
-  for (let i = 0; i < 20 && !(await servo.isVisible()); i++) await next.click();
+  // Its next action names no part, so it goes back to its task.
+  const cursor = page.locator('[data-cursor="fw"]');
+  for (let i = 0; i < 20 && (await cursor.count()); i++) await next.click();
+  await expect(cursor).toHaveCount(0);
+  for (let i = 0; i < 40 && !(await servo.isVisible()); i++) await next.click();
   await settle(page);
   expect(await gapToPart(page, "fw", "Servo")).toBeLessThan(18);
   expect(await gapToPart(page, "fw", "Button")).toBeGreaterThan(40);
 });
 
-for (const view of ["map", "list", "parts", "catch-up", "characters"])
+for (const view of ["map", "list", "timeline", "parts", "catch-up", "crowd", "characters"])
   test(`nothing changes for ten minutes without an event: ${view}`, async ({ page }) => {
     await page.clock.install();
     await page.addInitScript(() => {

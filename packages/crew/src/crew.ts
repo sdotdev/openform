@@ -8,6 +8,7 @@
 import {
   type AgentId,
   type ApprovalId,
+  type ApprovalOutcome,
   type ArtifactId,
   type ArtifactRef,
   type Asker,
@@ -94,15 +95,41 @@ export interface Agent {
   questions: readonly { id: ApprovalId; title: string; reason: string | undefined; turn: string | undefined }[];
   /** Turns that are open now. Undefined until the first one is heard of. */
   turns: readonly string[] | undefined;
-  /** What went wrong, until the agent gets going again. `stopped` means that nothing is running now. */
-  trouble: { message: string; stopped: boolean } | undefined;
-  pointingAt: PartId | undefined;
-  /** Sequence of the event that made it point there. */
-  pointedSequence: number;
+  /** The last questions that were closed, oldest first. */
+  answered: readonly { id: ApprovalId; title: string; outcome: ApprovalOutcome; byYou: boolean }[];
+  /**
+   * What went wrong, until the agent gets going again. `stopped` means that
+   * nothing is running now, and `limit` that the provider said its usage limit is reached.
+   */
+  trouble: { message: string; stopped: boolean; limit: boolean } | undefined;
+  /** What it works on or points at. Undefined when no event names it, and then it stays at its task. */
+  pointing: Pointing | undefined;
   files: Names;
+  /** For each changed file, the sequence of the newest event that changed it. */
+  changes: Grow<string, number>;
   artifacts: Grow<string, ArtifactRef>;
   /** What the last attempt used, once it has ended. */
   usage: { cost: Cost; tokens: Tokens } | undefined;
+  /** All of its attempts that have ended in this run. */
+  spent: Spent;
+}
+
+export interface Pointing {
+  /** A file is as the agent named it. `partAt` finds its part. */
+  at: { part: PartId } | { file: string };
+  /** The action that named it. Undefined when the agent pointed there itself, and then only the agent ends it. */
+  tool: string | undefined;
+  /** Sequence of the event that made it point there. */
+  sequence: number;
+}
+
+export interface Spent {
+  /** Millionths of each currency. Never holds a guess. */
+  known: Readonly<Record<string, number>>;
+  /** Attempts that a plan covers. */
+  included: number;
+  /** Attempts whose cost nobody knows. */
+  unknown: number;
 }
 
 export interface Handoff {
@@ -135,6 +162,8 @@ export interface LogLine {
   /** Read it with `lineText`, which puts in the name of the artifact. */
   text: string;
   artifact: ArtifactRef | undefined;
+  /** True for the few that a person would want to be told of at once. */
+  news: boolean;
 }
 
 export interface RunEnd {
@@ -189,8 +218,10 @@ export interface Crew {
 
 /** How long a message stays beside its author, in event time. The log keeps it. */
 export const MESSAGE_SECONDS = 8;
+/** Only the last few answers are kept for each agent. The log and the core hold the rest. */
+const ANSWERS = 12;
 /** The screen keeps recent lines only. The core holds the full history. */
-const LOG_LIMIT = 400;
+export const LOG_LIMIT = 400;
 
 export const emptyCrew = (runId?: RunId, sessions: Crew["sessions"] = new Grow()): Crew => ({
   runId,
@@ -350,6 +381,7 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
     at: e.timestamp,
     agentId: e.agent_id,
     text,
+    news: isNews(e),
     artifact:
       isKnown(e) && (e.kind === "handoff.sent" || e.kind === "artifact.published") ? e.payload.artifact : undefined,
   };
@@ -374,12 +406,14 @@ function change(crew: Crew, e: Event): Crew {
       lastTool: undefined,
       questions: [],
       turns: undefined,
+      answered: [],
       trouble: undefined,
-      pointingAt: undefined,
-      pointedSequence: 0,
+      pointing: undefined,
       files: new Grow(),
+      changes: new Grow(),
       artifacts: new Grow(),
       usage: undefined,
+      spent: { known: {}, included: 0, unknown: 0 },
     };
     return put({
       ...(crew.agents.get(e.agent_id) ?? fresh),
@@ -420,7 +454,7 @@ function change(crew: Crew, e: Event): Crew {
         }
       // The last result and the last trouble belong to the attempt before.
       return put(
-        { ...a, task, lastTool: undefined, trouble: undefined, usage: undefined },
+        { ...a, task, lastTool: undefined, trouble: undefined, usage: undefined, pointing: byItself(a) },
         { tasks: crew.tasks.with(id, { title, attemptId, agentId: a.id }) },
         agents,
       );
@@ -433,10 +467,13 @@ function change(crew: Crew, e: Event): Crew {
         known && known.attemptId === e.attempt_id && !handedIn
           ? { tasks: crew.tasks.with(e.task_id as TaskId, { ...known, agentId: undefined }) }
           : {};
-      // An earlier attempt says nothing about this one.
-      if (!a.task || a.task.attemptId !== e.attempt_id) return { ...crew, ...more };
+      const spent = add(a.spent, cost);
+      // An earlier attempt says nothing about this one, but it did cost something.
+      if (!a.task || a.task.attemptId !== e.attempt_id) return put({ ...a, spent }, more);
       const task = { ...a.task, state: afterAttempt[state], over: true, reason, waitsFor: [] };
-      return put({ ...a, task, trouble: undefined, usage: { cost, tokens } }, more);
+      // A limit goes on after the attempt that ran into it.
+      const trouble = a.trouble?.limit && state === "interrupted" ? a.trouble : undefined;
+      return put({ ...a, task, trouble, usage: { cost, tokens }, spent, pointing: byItself(a) }, more);
     }
     case "merge.finished":
       if (!a.task || a.task.attemptId !== e.attempt_id) return crew;
@@ -482,12 +519,15 @@ function change(crew: Crew, e: Event): Crew {
       // Pressing Stop on an agent that has no task leaves it ready for one.
       const idle = !a.task || isOver(a.task);
       const words = outcome === "stopped" && idle ? undefined : (message ?? turnTrouble[outcome]);
-      return put({ ...a, tools, questions, turns, trouble: words ? { message: words, stopped: true } : undefined });
+      const limit = outcome === "failed" && (problem?.kind === "usage_limit" || (!problem && !!a.trouble?.limit));
+      const trouble = words ? { message: words, stopped: true, limit } : undefined;
+      return put({ ...a, tools, questions, turns, trouble, pointing: byItself(a) });
     }
     case "problem.reported": {
       const { problem, retrying } = e.payload;
       const message = retrying ? `${problem.message} Trying again.` : problem.message;
-      return put({ ...a, trouble: { message, stopped: a.trouble?.stopped ?? false } });
+      const limit = problem.kind === "usage_limit";
+      return put({ ...a, trouble: { message, stopped: a.trouble?.stopped ?? false, limit } });
     }
     case "reply.text":
     case "tool.output":
@@ -505,7 +545,7 @@ function change(crew: Crew, e: Event): Crew {
           ...a.tools.filter((t) => t.key !== key),
           { key, label: e.payload.label, attemptId: e.attempt_id ?? a.task?.attemptId },
         ],
-        ...(at !== undefined && { pointingAt: at, pointedSequence: e.sequence }),
+        pointing: at === undefined ? stillThere(a) : { at: { part: at }, tool: key, sequence: e.sequence },
       });
     }
     case "tool.renamed": {
@@ -517,21 +557,31 @@ function change(crew: Crew, e: Event): Crew {
       const key = callKey(e, e.payload.call);
       const { outcome, summary, files = [] } = e.payload;
       const tool = a.tools.find((t) => t.key === key);
+      const tools = a.tools.filter((t) => t !== tool);
+      const last = files.at(-1)?.path;
+      let pointing = a.pointing;
+      // It never ran, so nothing was done there.
+      if ((outcome === "refused" || outcome === "withdrawn") && pointing?.tool === key) pointing = undefined;
+      // A part that the agent or a running action named goes before a file that was changed.
+      else if (last !== undefined && pointing?.tool !== key && !stillThere({ ...a, tools }))
+        pointing = { at: { file: last }, tool: key, sequence: e.sequence };
       return put({
         ...a,
-        tools: a.tools.filter((t) => t !== tool),
+        tools,
+        pointing,
         // What was done for an earlier task is not a result of this one.
         lastTool: tool && tool.attemptId === a.task?.attemptId ? { label: tool.label, outcome, summary } : a.lastTool,
         files: addNames(
           a.files,
           files.map((f) => f.path),
         ),
+        changes: files.reduce((all, f) => all.with(f.path, e.sequence), a.changes),
       });
     }
     case "cursor.pointed":
-      return put({ ...a, pointingAt: e.payload.part_id, pointedSequence: e.sequence });
+      return put({ ...a, pointing: { at: { part: e.payload.part_id }, tool: undefined, sequence: e.sequence } });
     case "cursor.left":
-      return put({ ...a, pointingAt: undefined });
+      return put({ ...a, pointing: undefined });
     case "message.public": {
       const { text, to } = e.payload;
       return { ...crew, message: { agentId: a.id, to, text, sequence: e.sequence, at: e.timestamp } };
@@ -554,8 +604,15 @@ function change(crew: Crew, e: Event): Crew {
       return put({ ...a, questions: [...others, { id, title, reason: details.reason, turn: turnKey(e) }] });
     }
     case "approval.closed": {
-      const id = e.payload.approval_id;
-      return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });
+      const { approval_id: id, outcome, decision } = e.payload;
+      const asked = a.questions.find((q) => q.id === id);
+      if (!asked) return crew;
+      const answer = { id, title: asked.title, outcome, byYou: decision !== undefined };
+      return put({
+        ...a,
+        questions: a.questions.filter((q) => q !== asked),
+        answered: [...a.answered, answer].slice(-ANSWERS),
+      });
     }
     case "artifact.published": {
       const { artifact } = e.payload;
@@ -575,11 +632,40 @@ function endRun(crew: Crew, runEnded: RunEnd): Crew {
     const questions = a.questions.filter((q) => q.id.startsWith("conflict/"));
     const task: AgentTask | undefined =
       a.task && !isOver(a.task) ? { ...a.task, state: "interrupted", over: true, reason: undefined } : a.task;
-    const next: Agent = { ...a, task, questions, tools: [], turns: a.turns && [] };
+    const next: Agent = { ...a, task, questions, tools: [], turns: a.turns && [], pointing: byItself(a) };
     agents.set(a.id, { ...next, status: statusOf(next) });
   }
   return { ...crew, agents, runEnded };
 }
+
+/** Where the agent pointed by itself. What an action named ends with the work it was for. */
+const byItself = (a: Agent) => (a.pointing?.tool === undefined ? a.pointing : undefined);
+/** The same, or the target of an action that still runs. */
+const stillThere = (a: Agent) => (a.tools.some((t) => t.key === a.pointing?.tool) ? a.pointing : byItself(a));
+
+function add(spent: Spent, cost: Cost): Spent {
+  if (cost.state === "included") return { ...spent, included: spent.included + 1 };
+  if (cost.state !== "known") return { ...spent, unknown: spent.unknown + 1 };
+  const { currency, millionths } = cost.money;
+  return { ...spent, known: { ...spent.known, [currency]: (spent.known[currency] ?? 0) + millionths } };
+}
+
+const isNews = (e: ReceivedEvent) =>
+  isKnown(e) &&
+  (["approval.requested", "handoff.sent", "test.recorded", "merge.conflicted", "run.ended"].includes(e.kind) ||
+    (e.kind === "problem.reported" && !e.payload.retrying) ||
+    (e.kind === "attempt.ended" && ["failed", "interrupted"].includes(e.payload.state)));
+
+/** Which part a file belongs to. The project's records say so: see `partOfFileIn`. */
+export type PartOfFile = (path: string) => PartId | undefined;
+/** The part an agent is at, if an event named it or a file that belongs to it. */
+export const partAt = (a: Agent, partOfFile?: PartOfFile): PartId | undefined =>
+  !a.pointing ? undefined : "part" in a.pointing.at ? a.pointing.at.part : partOfFile?.(a.pointing.at.file);
+
+/** The sessions in which it has a turn open, which is what Stop can stop. */
+export const openSessions = (a: Agent): SessionId[] => [
+  ...new Set((a.turns ?? []).map((t) => t.slice(0, t.lastIndexOf("/"))).filter((id) => id !== "undefined")),
+];
 
 const afterAttempt: Record<AttemptState, AgentTask["state"]> = {
   running: "running",
@@ -632,8 +718,42 @@ export const statusLabel: Record<AgentStatus, string> = {
 export const waitsFor = (crew: Crew, a: Agent) =>
   a.status === "blocked" || a.status === "queued" ? (a.task?.waitsFor ?? []).map((id) => crew.tasks.get(id)) : [];
 
+export type Waiting =
+  | { on: "you" }
+  /** Whoever has the tasks it waits for. */
+  | { on: "agent"; agents: readonly AgentId[] }
+  /** A task that nobody has yet. */
+  | { on: "task" }
+  | { on: "limit" }
+  | { on: "tool"; label: string };
+
+/** What an agent waits for, from its events. Undefined when it waits for nothing that was recorded. */
+export function waitingOn(crew: Crew, a: Agent): Waiting | undefined {
+  if (a.status === "waiting") return { on: "you" };
+  if (a.trouble?.limit) return { on: "limit" };
+  const tasks = waitsFor(crew, a);
+  const agents = [...new Set(tasks.flatMap((t) => (t?.agentId && t.agentId !== a.id ? [t.agentId] : [])))];
+  if (agents.length) return { on: "agent", agents };
+  if (tasks.some((t) => !t?.agentId)) return { on: "task" };
+  const tool = a.tools.at(-1);
+  return tool && { on: "tool", label: tool.label };
+}
+export const waitingWords = (crew: Crew, w: Waiting): string =>
+  w.on === "you"
+    ? "You"
+    : w.on === "agent"
+      ? list(w.agents.map((id) => nameOf(crew, id)))
+      : w.on === "task"
+        ? "A task that nobody has yet"
+        : w.on === "limit"
+          ? "A usage limit"
+          : w.label;
+
 /** One plain line on what an agent is doing, from its own events. */
-export function activityOf(crew: Crew, a: Agent): string {
+export const activityOf = (crew: Crew, a: Agent): string =>
+  waitingOn(crew, a)?.on === "limit" ? `Usage limit. ${doing(crew, a)}` : doing(crew, a);
+
+function doing(crew: Crew, a: Agent): string {
   const title = a.task?.title;
   const question = a.questions[0];
   if (question) return question.title;
@@ -655,6 +775,9 @@ export function activityOf(crew: Crew, a: Agent): string {
   if (a.task?.state === "stopped") return a.task.reason ?? "Stopped by you";
   return title ?? "No task yet";
 }
+
+/** In the time zone of this computer. */
+export const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export const list = (words: readonly string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;

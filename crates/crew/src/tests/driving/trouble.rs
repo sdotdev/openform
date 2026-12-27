@@ -550,6 +550,8 @@ fn a_history_that_fails_once_strands_no_finished_work() {
         };
         broken(&stage, "turn");
         stage.tell(&attempt, done());
+        broken(&stage, "");
+        stage.tick();
         broken(&stage, "end");
         stage.end(&attempt);
         stage.tick();
@@ -573,6 +575,68 @@ fn a_history_that_fails_once_strands_no_finished_work() {
         assert_eq!(stage.bench.read("notes/a.txt"), "a", "{moment}");
         assert!(stage.over(), "{moment}");
         assert!(!stage.problems.is_empty(), "{moment}");
+    }
+}
+
+/// The write fails before anything of the work is taken in.
+#[test]
+fn work_is_taken_in_again_when_the_disk_was_in_the_way() {
+    for (steps, in_time) in [(1, true), (5, false)] {
+        let mut stage = Stage::new(alone());
+        stage.tick();
+        let attempt = stage.open("a");
+        put(&stage.folder("a"), "notes/a.txt", "a");
+        stage.bench.no_end_is_written(true);
+        stage.tell(&attempt, done());
+        assert_eq!(stage.problems.len(), 1, "{:?}", stage.problems);
+        pass(&mut stage, steps);
+        stage.bench.no_end_is_written(false);
+        pass(&mut stage, 1);
+        stage.end(&attempt);
+        // Not for ever, as its program takes up memory.
+        let state = [TaskState::Interrupted, TaskState::Accepted][usize::from(in_time)];
+        assert_eq!(stage.bench.state("a"), state);
+        assert_eq!(stage.problems.len(), 2 - usize::from(in_time));
+    }
+}
+
+#[test]
+fn a_report_that_comes_again_never_makes_a_prompt_cheaper() {
+    let bench = alone();
+    bench.approve(vec![with_key("one")]);
+    costs(&bench, &with_key("one"), 1.0);
+    let mut stage = Stage::with(bench, money(3.0), Limits::default());
+    stage.tick();
+    let attempt = stage.open("a");
+    let prompt = stage.programs[&attempt].prompts[0].clone();
+    let report = |cost: Option<f64>| News::Turn {
+        prompt: prompt.clone(),
+        turn: Turn {
+            outcome: TurnOutcome::Completed,
+            said: String::new(),
+            problem: None,
+            refusal: None,
+            cost: cost.map_or(
+                Cost::Unknown {
+                    reason: "none".into(),
+                },
+                |dollars| Cost::Known {
+                    money: usd(dollars),
+                },
+            ),
+            tokens: Tokens::default(),
+        },
+    };
+    for (cost, counted) in [
+        (None, 1.0),
+        (Some(2.0), 2.0),
+        (None, 2.0),
+        (Some(0.5), 2.0),
+        (Some(2.5), 2.5),
+    ] {
+        stage.tell(&attempt, report(cost));
+        let used = stage.bench.crew.used(&stage.run).unwrap();
+        assert_eq!(used.money, [usd(counted)], "{cost:?}");
     }
 }
 
