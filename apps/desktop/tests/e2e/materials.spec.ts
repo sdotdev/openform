@@ -22,6 +22,9 @@ const show = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 };
 
+/** Opens one of the folded tools. */
+const unfold = (page: Page, title: string) => page.getByRole("heading", { name: title }).click();
+
 const written = async (page: Page) => {
   const all = await sent(page, "change_project");
   return (all.at(-1)?.args as { edits: Edit[] } | undefined)?.edits ?? [];
@@ -70,6 +73,7 @@ test("a material is found by another name, compared, and added with its source",
 test("a weighed part is saved as the user's measurement, for the core to mark", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Correct by weighing");
   await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
   await page.getByLabel("Grams shown").fill("12");
   await page.locator("#panel-materials").getByLabel("Pieces").fill("2");
@@ -86,6 +90,7 @@ test("a weighed part is saved as the user's measurement, for the core to mark", 
 test("a second weighing on the same day is the one that counts", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Correct by weighing");
   await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
   for (const grams of ["120", "12"]) {
     await page.getByLabel("Grams shown").fill(grams);
@@ -101,6 +106,7 @@ test("a second weighing on the same day is the one that counts", async ({ page }
 test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Correct by weighing");
   await page.getByLabel(/^Search \d+ materials/).fill("oak");
   const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
   await found.first().getByRole("button", { name: /^Add/ }).click();
@@ -123,6 +129,7 @@ test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
 test("weights that make no sense are refused in words, and nothing is written", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Correct by weighing");
   await page.getByLabel("Grams shown").fill("0.5");
   await page.getByRole("button", { name: "Save the weight" }).click();
   await expect(page.locator("#panel-materials").getByRole("alert").filter({ hasText: "scales" })).toContainText(
@@ -134,6 +141,7 @@ test("weights that make no sense are refused in words, and nothing is written", 
 test("nothing from a datasheet counts until it is ticked, and a doubt is settled", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Import a datasheet");
   await page.getByLabel("Text copied from the datasheet").fill("Density: 1.24 g/cm3\nTensile strength: 2,346 MPa");
   await page.getByRole("button", { name: "Find figures" }).press("Enter");
   const keep = page.getByRole("button", { name: "Keep the ticked figures" });
@@ -189,6 +197,8 @@ for (const scheme of ["dark", "light"] as const) {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await show(page);
+    await unfold(page, "Correct by weighing");
+    await unfold(page, "Import a datasheet");
     await page.getByLabel("Text copied from the datasheet").fill("Density: 1.24 g/cm3");
     await page.getByRole("button", { name: "Find figures" }).click();
     const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
@@ -211,6 +221,8 @@ for (const scheme of ["dark", "light"] as const) {
 test("what was typed is still there after going to another stage and back", async ({ page }) => {
   await open(page);
   await show(page);
+  await unfold(page, "Correct by weighing");
+  await unfold(page, "Import a datasheet");
   await page.getByLabel("Grams shown").fill("12.5");
   const sheet = page.getByLabel("Text copied from the datasheet");
   await sheet.fill("Density 1.24 g/cm3");

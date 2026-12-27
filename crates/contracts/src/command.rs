@@ -12,14 +12,18 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::artifact::{ArtifactRef, Content, PartShape};
+use crate::artifact::{
+    ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
+};
 use crate::event::StreamId;
-use crate::id::{AgentId, ApprovalId, CommandId, ProjectId, RunId, SessionId, TurnId};
+use crate::id::{AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use crate::kinds::Decision;
+use crate::material::MassReport;
 use crate::path::ProjectPath;
 use crate::project::{Notice, OpenedProject};
 use crate::record::{Conflict, CurrentRecord, Edit, RecordChange, RecordRef};
 use crate::stream::Batch;
+use crate::value::Unit;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Request {
@@ -70,6 +74,50 @@ pub enum Command {
     /// The shape of every part that has one.
     ReadShapes {
         project_id: ProjectId,
+    },
+
+    /// What these sources are now. Ask before the work begins, and give the answer
+    /// back with the result.
+    LookUpSources {
+        project_id: ProjectId,
+        sources: Vec<SourceRef>,
+    },
+    /// Saves something that was made as the next version of a result. Nothing is
+    /// saved when it is the same as the current one.
+    SaveResult {
+        project_id: ProjectId,
+        result: Box<NewResult>,
+    },
+    /// Adds a copy of an older version as the newest one.
+    RestoreResult {
+        project_id: ProjectId,
+        result: ArtifactRef,
+    },
+    CompareResults {
+        project_id: ProjectId,
+        artifact_id: ArtifactId,
+        one: u32,
+        two: u32,
+    },
+    /// What a version was made from, and what was made from it.
+    ReadLinks {
+        project_id: ProjectId,
+        result: ArtifactRef,
+    },
+    /// Every result that is out of date, and why.
+    ListOutOfDate {
+        project_id: ProjectId,
+    },
+    /// The weight, balance and inertia of the product as it is now.
+    WeighProject {
+        project_id: ProjectId,
+    },
+    /// Turns a number that the user typed into a stored unit.
+    Convert {
+        number: f64,
+        /// As it was typed, such as "in" or "lb/ft³".
+        unit: String,
+        to: Unit,
     },
 
     /// Reads saved events after a `sequence`, at the start or after a gap.
@@ -123,6 +171,15 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_records", 15_000),
     ("make_independent", 15_000),
     ("close_project", 15_000),
+    ("look_up_sources", 15_000),
+    // Large files take a while to reach the disk.
+    ("save_result", 60_000),
+    ("restore_result", 60_000),
+    ("compare_results", 15_000),
+    ("read_links", 15_000),
+    ("list_out_of_date", 15_000),
+    ("weigh_project", 15_000),
+    ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
     ("read_shapes", 60_000),
@@ -160,6 +217,14 @@ pub enum Answer {
     Project(Box<OpenedProject>),
     Changed(Changed),
     Records(Read),
+    /// In the order they were asked for.
+    Sources(Vec<SourceAt>),
+    Saved(SavedResult),
+    Comparison(Comparison),
+    Links(Links),
+    OutOfDate(Vec<OutOfDate>),
+    Weight(Box<MassReport>),
+    Number(f64),
     File(Content),
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
@@ -184,6 +249,13 @@ pub struct Changed {
     pub outside: Vec<RecordChange>,
     /// Things the user should be told, as when a project opens.
     pub notices: Vec<Notice>,
+}
+
+/// The version that was saved, or the one that was the same already.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct SavedResult {
+    pub result: ArtifactRef,
+    pub changed: Changed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -51,7 +51,8 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.systems) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Windows needs the longest, about 25 minutes when the whole suite runs.
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -70,6 +71,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev strace xvfb
+      # The tests write many small files, each flushed to the disk. On Windows the
+      # drive with the temporary folder is far slower than the one for the work.
+      - if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # The version comes from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

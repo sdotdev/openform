@@ -1068,6 +1068,10 @@ pub fn replies() -> Vec<Reply> {
                     file: "brief.md".into(),
                     kept_at: ".openform/kept/1/brief.md".into(),
                 },
+                Notice::CopyLate {
+                    file: "out/parts.csv".into(),
+                    why: "Another program is using it.".into(),
+                },
                 Notice::CopyCheckFailed {
                     why: "The list of projects could not be read.".into(),
                 },
