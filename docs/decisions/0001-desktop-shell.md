@@ -8,7 +8,7 @@ Build on Tauri 2. Keep every other part of openform free of Tauri, so that Elect
 
 ## Why
 
-Trial 0.1 ran the same screen in both shells on GitHub's Windows, macOS and Linux machines. Its findings are in `docs/findings/0.1.md`.
+Trial 0.1 ran the same screen in both shells on GitHub's Windows, macOS and Linux machines. See the [findings](../findings/0.1.md).
 
 | | Tauri | Electron |
 | --- | --- | --- |
