@@ -1,5 +1,17 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import type { Instance, MassOnRecord, MassReport, Part, Project, Quantity, Range, Trust } from "@openform/contracts";
+import type {
+  Evidence,
+  Inertia,
+  Instance,
+  Location,
+  MassOnRecord,
+  MassReport,
+  Part,
+  Project,
+  Quantity,
+  Range,
+  Trust,
+} from "@openform/contracts";
 import type { Point } from "./mesh";
 import { best, figureOf, leastTrusted, positive, trustOf } from "./value";
 
@@ -19,11 +31,18 @@ const unknown = (reason: string) => ({ state: "unknown", reason }) as const;
 
 /** The mass of one piece of a part, by the same rules as crates/core/src/mass.rs. */
 export function massOf(project: Project, part: Part): PartMass {
+  const q = massFigure(project, part);
+  if (q.state === "unknown") return q;
+  return { state: "known", kg: q.number, ...(q.range && { range: q.range }), trust: trustOf(q.evidence) };
+}
+
+/** The same mass with where it came from. */
+function massFigure(project: Project, part: Part): Quantity {
   const { mass } = part;
-  if (mass.from === "supplied") return figure(positive(mass.mass, "kg"));
+  if (mass.from === "supplied") return positive(mass.mass, "kg");
   const weighed = mass.masses.filter((m) => m.made_for === madeFor(project, mass, usesDensity(m)));
   const recorded = best(weighed.map((m) => m.mass));
-  if (recorded?.state === "known") return figure(positive(recorded, "kg"));
+  if (recorded?.state === "known") return positive(recorded, "kg");
   if (mass.process.process === "printed") {
     return unknown(
       mass.masses.some((m) => m.mass.state === "known")
@@ -40,18 +59,35 @@ export function massOf(project: Project, part: Part): PartMass {
   const [v, d] = [ends(volume), ends(density)];
   return {
     state: "known",
-    kg: volume.number * density.number,
+    number: volume.number * density.number,
+    unit: "kg",
     ...((volume.range || density.range) && { range: { low: v.low * d.low, high: v.high * d.high } }),
-    trust: leastTrusted([trustOf(volume.evidence), trustOf(density.evidence)]),
+    evidence: from(
+      [volume.evidence, density.evidence],
+      `Its volume times the density of ${material.name}: ${density.evidence.source ?? "the user's own figure"}`,
+      density.evidence.conditions,
+    ),
+  };
+}
+
+/** Evidence for a figure worked out from others. It is trusted no more than the least trusted of them. */
+function from(inputs: Evidence[], source: string, conditions?: string): Evidence {
+  const least = leastTrusted(inputs.map(trustOf));
+  const weakest = inputs.find((e) => trustOf(e) === least) as Evidence;
+  const { supplied_by, obtained, date, licence, source_id, confirmed_by_user } = weakest;
+  return {
+    supplied_by,
+    obtained,
+    source,
+    date,
+    ...(source_id && { source_id }),
+    ...(licence && { licence }),
+    ...(conditions && { conditions }),
+    ...(confirmed_by_user && { confirmed_by_user }),
   };
 }
 
 export const ends = (q: Known<Quantity>): Range => q.range ?? { low: q.number, high: q.number };
-
-function figure(q: Quantity): PartMass {
-  if (q.state === "unknown") return q;
-  return { state: "known", kg: q.number, ...(q.range && { range: q.range }), trust: trustOf(q.evidence) };
-}
 
 /** Whether a mass came from the density, and so is wrong when that changes. */
 function usesDensity({ mass }: MassOnRecord): boolean {
@@ -218,6 +254,75 @@ export function placed(piece: Piece, place: Known<Instance["place"]>): Piece {
   const at = times(r, piece.centre);
   const centre = at.map((x, k) => x + place.at_mm[k as 0]) as Point;
   return { kg: piece.kg, centre, inertia: turn(r, piece.inertia) };
+}
+
+/** One piece of a part, as the motion model takes it. Every point and direction is in the part's own space. */
+export interface PartWeight {
+  mass: Quantity;
+  centre_of_gravity: Location;
+  /**
+   * About the centre of gravity, along the part's own axes. It has no range. For
+   * a solid part it grows and shrinks with the mass.
+   */
+  inertia: Inertia;
+}
+
+/** Every part's mass, balance point and inertia, by part id. An unknown stays unknown, with its reason. */
+export function weighParts(project: Project): Record<string, PartWeight> {
+  return Object.fromEntries(project.parts.map((part) => [part.id, weighPart(project, part)]));
+}
+
+function weighPart(project: Project, part: Part): PartWeight {
+  const mass = massFigure(project, part);
+  const weighed = massOf(project, part);
+  if (mass.state === "unknown" || weighed.state === "unknown") {
+    const lost = unknown(`Its mass is not known. ${mass.state === "unknown" ? mass.reason : ""}`.trim());
+    return { mass, centre_of_gravity: lost, inertia: lost };
+  }
+  const { centre, inertia } = balanceOf(part, weighed);
+  const m = part.mass;
+  const [where, turning] =
+    m.from === "supplied" ? [m.centre_of_gravity, m.inertia] : [m.geometry.centre, m.geometry.volume_inertia];
+  const volume = m.from === "calculated" ? m.geometry.volume : undefined;
+  if (typeof centre === "string" || where.state === "unknown") {
+    const lost = unknown(typeof centre === "string" ? centre : "It is not known.");
+    return { mass, centre_of_gravity: lost, inertia: unknown("Its centre of gravity is not known.") };
+  }
+  const printed = m.from === "calculated" && m.process.process === "printed";
+  const evidence = (figures: { state: string; evidence?: Evidence }[], what: string): Evidence => {
+    const made = from(
+      figures.flatMap((f) => (f.evidence ? [f.evidence] : [])),
+      what,
+      printed ? "Taken as evenly filled. A print has more plastic near its surface." : undefined,
+    );
+    return printed ? { ...made, supplied_by: "openform", obtained: "estimate" } : made;
+  };
+  const about = where.evidence.source ?? "the user's own figure";
+  return {
+    mass,
+    centre_of_gravity: {
+      state: "known",
+      at_mm: centre.at,
+      evidence: evidence([mass, where], `Its balance point: ${about}`),
+    },
+    inertia:
+      typeof inertia === "string" || turning.state === "unknown"
+        ? unknown(typeof inertia === "string" ? inertia : turning.state === "unknown" ? turning.reason : "")
+        : {
+            state: "known",
+            ...inertia.about,
+            about_mm: centre.at,
+            axes: [
+              [1, 0, 0],
+              [0, 1, 0],
+              [0, 0, 1],
+            ],
+            evidence: evidence(
+              [mass, where, turning, ...(volume ? [volume] : [])],
+              `Its moment of inertia, brought to its centre of gravity and its own axes: ${turning.evidence.source ?? "the user's own figure"}`,
+            ),
+          },
+  };
 }
 
 /**

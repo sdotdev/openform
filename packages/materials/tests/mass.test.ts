@@ -1,7 +1,18 @@
 import type { Material, Part, Project, Quantity } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { describe, expect, test } from "vitest";
-import { figureOf, find, massOf, type Point, weigh } from "../src";
+import {
+  figureOf,
+  find,
+  massOf,
+  type PartWeight,
+  type Point,
+  placed,
+  together,
+  trustOf,
+  weigh,
+  weighParts,
+} from "../src";
 import { madeFor, rustFloat } from "../src/mass";
 import { evidence, known, solidPart } from "./helpers";
 
@@ -133,6 +144,138 @@ test("a figure that names no source is not used, unless it is the user's own", (
   const mine = known(0.01, "kg", { supplied_by: "user", obtained: "measured" });
   if (mine.state === "known") delete mine.evidence.source;
   expect(weigh(product([cube("motor", bought(mine))])).total.state).toBe("known");
+});
+
+describe("one call gives the motion model every part", () => {
+  const one = (part: Part) => weighParts(product([part]))[part.id] as PartWeight;
+
+  test("a cube matches the hand figures", () => {
+    // One cube, not three: 1 g, and m a²/6 about its centre.
+    const { mass, centre_of_gravity, inertia } = one(cube("a", { count: 3 }));
+    expect(mass).toMatchObject({ number: 0.001, unit: "kg", range: { low: 0.0009, high: 0.0012 } });
+    expect(centre_of_gravity).toMatchObject({ state: "known", at_mm: [5, 5, 5] });
+    if (inertia.state === "unknown") throw new Error(inertia.reason);
+    for (const m of inertia.moments) expect(m).toBeCloseTo(0.1 / 6, 9);
+    expect(inertia.about_mm).toEqual([5, 5, 5]);
+  });
+
+  test("a bought part's inertia is brought to its own centre and axes", () => {
+    const { inertia } = one(
+      cube(
+        "motor",
+        bought(known(2, "kg"), {
+          centre_of_gravity: { state: "known", at_mm: [10, 0, 0], evidence },
+          inertia: {
+            state: "known",
+            // About the origin, with its x along the part's y. Moving it takes off 2 × 10² about y and z.
+            moments: [350, 100, 320],
+            products: [0, 0, 0],
+            about_mm: [0, 0, 0],
+            axes: [
+              [0, 1, 0],
+              [-1, 0, 0],
+              [0, 0, 1],
+            ],
+            evidence,
+          },
+        }),
+      ),
+    );
+    if (inertia.state === "unknown") throw new Error(inertia.reason);
+    inertia.moments.forEach((m, k) => {
+      expect(m).toBeCloseTo([100, 150, 120][k] as number, 9);
+    });
+    expect(inertia).toMatchObject({
+      about_mm: [10, 0, 0],
+      axes: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+    });
+  });
+
+  test("an unknown stays unknown, and does not hide the other parts", () => {
+    const weights = weighParts(
+      product([cube("a"), cube("b", bought(known(1, "mm"))), cube("c", bought(known(1, "kg")))]),
+    );
+    const states = Object.entries(weights).map(([id, w]) => [id, ...Object.values(w).map((x) => x.state)]);
+    expect(states).toEqual([
+      ["a", "known", "known", "known"],
+      ["b", "unknown", "unknown", "unknown"],
+      ["c", "known", "known", "unknown"],
+    ]);
+    expect(weights.b?.mass).toMatchObject({ reason: "Expected kg, but the value is in mm." });
+    expect(weights.c?.inertia).toMatchObject({ reason: "Not measured." });
+    const adrift = one(cube("d", bought(known(1, "kg"), { centre_of_gravity: { state: "unknown", reason: "Lost." } })));
+    expect(adrift.centre_of_gravity).toMatchObject({ state: "unknown", reason: "Lost." });
+    expect(adrift.inertia.state).toBe("unknown");
+  });
+
+  test("each part agrees with the whole product, in figures and in trust", () => {
+    const project = product([cube("a"), cube("b")], [at("a", [0, 0, 0]), at("b", [30, 0, 0])]);
+    const pieces = Object.values(weighParts(project)).map((w, k) => {
+      if (w.mass.state === "unknown" || w.centre_of_gravity.state === "unknown" || w.inertia.state === "unknown") {
+        throw new Error("unknown");
+      }
+      const piece = { kg: w.mass.number, centre: w.centre_of_gravity.at_mm, inertia: w.inertia };
+      return placed(piece, { state: "known", at_mm: [30 * k, 0, 0], turn: [0, 0, 0, 1] });
+    });
+    const whole = together(pieces);
+    expect(weigh(project)).toMatchObject({
+      total: { kg: whole.kg },
+      centre: { at_mm: whole.centre },
+      inertia: { moments: whole.inertia.moments },
+    });
+  });
+
+  test("a figure is trusted no more than what it was worked out from, and says what that was", () => {
+    for (const [by, how, trust] of [
+      ["published_reference", "reference", "published_reference"],
+      ["manufacturer", "datasheet", "maker_datasheet"],
+      ["agent", "datasheet", "estimate"],
+      ["user", "measured", "calculated"],
+    ] as const) {
+      const value = known(1e-6, "kg/mm3", { supplied_by: by, obtained: how, source: "The book", conditions: "Dry" });
+      const project = { ...product([cube("a")]), materials: [{ ...metal, properties: { density: [{ value }] } }] };
+      const { mass, centre_of_gravity, inertia } = weighParts(project).a as PartWeight;
+      const report = weigh(project);
+      for (const [figure, total] of [
+        [mass, report.total],
+        [centre_of_gravity, report.centre],
+        [inertia, report.inertia],
+      ] as const) {
+        if (figure.state === "unknown") throw new Error(figure.reason);
+        expect(trustOf(figure.evidence)).toBe(trust);
+        expect(total).toMatchObject({ trust });
+      }
+      expect(mass).toMatchObject({ evidence: { source: expect.stringContaining("The book"), conditions: "Dry" } });
+    }
+  });
+
+  test("a print's balance and inertia are estimates, even when it was weighed", () => {
+    const part = cube("arm");
+    if (part.mass.from !== "calculated") throw new Error();
+    const s = {
+      layer_mm: 0.2,
+      line_mm: 0.45,
+      walls: 2,
+      top_layers: 5,
+      bottom_layers: 4,
+      infill: 0.15,
+      supports: false,
+    };
+    part.mass.process = { process: "printed", settings: s };
+    const mass = known(0.0004, "kg", { supplied_by: "user", obtained: "measured" });
+    part.mass.masses = [{ mass, made_for: madeFor(product([part]), part.mass, false) }];
+    const weight = one(part);
+    expect(weight.mass).toEqual(mass);
+    for (const figure of [weight.centre_of_gravity, weight.inertia]) {
+      if (figure.state === "unknown") throw new Error(figure.reason);
+      expect(trustOf(figure.evidence)).toBe("estimate");
+      expect(figure.evidence.conditions).toContain("evenly filled");
+    }
+  });
 });
 
 test("panels are weighed dry, and the report says so", () => {
