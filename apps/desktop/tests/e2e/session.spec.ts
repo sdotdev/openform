@@ -121,6 +121,22 @@ test("with no session it says what is needed, and the program chosen last stays 
   await expect(program).toHaveValue("grok");
 });
 
+test("storage that is refused costs only the remembered program", async ({ page }) => {
+  await page.addInitScript(() => {
+    const refuse = () => {
+      throw new DOMException("refused", "SecurityError");
+    };
+    Storage.prototype.getItem = refuse;
+    Storage.prototype.setItem = refuse;
+  });
+  await open(page);
+  await tab(page, "Ask an agent");
+  const program = page.getByLabel("Agent program");
+  await expect(program).toHaveValue("codex");
+  await program.selectOption("claude");
+  await expect(program).toHaveValue("claude");
+});
+
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);

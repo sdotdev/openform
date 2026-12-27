@@ -16,8 +16,20 @@ const SHOWN = 50;
 /** The program chosen last, so that nobody has to choose it again each time. */
 const PROVIDER_KEY = "openform.provider";
 const lastProvider = () => {
-  const saved = localStorage.getItem(PROVIDER_KEY);
-  return saved !== null && Object.hasOwn(providers, saved) ? saved : "codex";
+  try {
+    const saved = localStorage.getItem(PROVIDER_KEY);
+    if (saved !== null && Object.hasOwn(providers, saved)) return saved;
+  } catch {
+    // Storage is refused, so nothing is remembered.
+  }
+  return "codex";
+};
+const keepProvider = (provider: string) => {
+  try {
+    localStorage.setItem(PROVIDER_KEY, provider);
+  } catch {
+    // As above.
+  }
 };
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 
@@ -130,7 +142,7 @@ function Sessions({ store }: { store: SessionStore }) {
             value={provider}
             onChange={(e) => {
               setProvider(e.target.value);
-              localStorage.setItem(PROVIDER_KEY, e.target.value);
+              keepProvider(e.target.value);
             }}
           >
             {Object.entries(providers).map(([key, name]) => (
