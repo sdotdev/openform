@@ -1,6 +1,7 @@
 //! The part of openform that does the work. It knows nothing about the desktop
 //! shell (decision 0001), so a test can drive all of it without a window.
 
+mod agents;
 mod buying;
 mod error;
 mod files;

@@ -2,7 +2,9 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::time::{Duration, Instant};
 
 use base64::prelude::*;
 use openform_contracts::artifact::Content;
@@ -10,14 +12,17 @@ use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
     SavedResult,
 };
-use openform_contracts::event::{EVENT_SCHEMA_VERSION, StreamId};
+use openform_contracts::event::{Context, Draft, EVENT_SCHEMA_VERSION, Source, StreamId};
 use openform_contracts::id::{CommandId, ProjectId};
-use openform_contracts::kinds::ChangedBy;
+use openform_contracts::kinds::{Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported};
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
 use openform_contracts::stream::Batch;
+use openform_gate::Gate;
+use openform_processes::Launcher;
 
+use crate::agents::{Agents, Computer, Place};
 use crate::error::ProjectError;
-use crate::history::{History, Mode, Stream};
+use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::recorder::{Histories, Recorder};
 use crate::registry::Registry;
@@ -27,10 +32,15 @@ use crate::units;
 /// How many replies are kept for a retry. A retry follows within seconds.
 const REMEMBERED: usize = 64;
 
+/// How long closing waits for a project that is being opened.
+const PATIENCE: Duration = Duration::from_secs(1);
+
 pub struct Core {
     registry: Registry,
-    histories: Histories,
+    histories: Arc<Histories>,
+    agents: Agents,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
+    closed: AtomicBool,
     replies: Mutex<Replies>,
 }
 
@@ -48,11 +58,73 @@ struct Replies {
 impl Core {
     /// `app_data` is openform's own folder on this computer.
     pub fn new(app_data: PathBuf) -> Self {
-        Self {
+        Self::on(app_data, Source::Live, Computer::this())
+    }
+
+    /// For tests that use the fake agent. What it does is marked as a test's.
+    pub fn for_tests(app_data: PathBuf) -> Self {
+        Self::on(app_data, Source::Test, Computer::this())
+    }
+
+    pub(crate) fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
+        let histories = Arc::new(Histories::new(History::new(&app_data)));
+        let core = Self {
             registry: Registry::new(&app_data),
-            histories: Histories::new(History::new(&app_data)),
+            agents: Agents::new(&app_data, histories.clone(), source, computer),
+            histories,
             open: Mutex::default(),
+            closed: AtomicBool::new(false),
             replies: Mutex::default(),
+        };
+        core.sweep(source);
+        core
+    }
+
+    /// Ends what an earlier openform left running when it crashed. In the
+    /// background, because each program can take some seconds.
+    fn sweep(&self, source: Source) {
+        let (launcher, histories) = (self.agents.launcher().clone(), self.histories.clone());
+        let work = move || {
+            let left = launcher.sweep().left;
+            if left.is_empty() {
+                return;
+            }
+            let ids: Vec<_> = left.iter().map(ToString::to_string).collect();
+            let message = format!(
+                "Something that an agent started before openform last closed is still running, and openform could not end it. Its process number is {}. End it in your system's task manager.",
+                ids.join(", ")
+            );
+            let kind = ProblemKind::Other;
+            let body = Body::ProblemReported(ProblemReported {
+                problem: Problem { kind, message },
+                retrying: false,
+            });
+            let told = Draft::new(source, jiff::Timestamp::now(), Context::default(), body);
+            // openform goes on without it, and tries again at its next start.
+            let _ = histories.app().and_then(|app| app.add(vec![told]));
+        };
+        // The same holds when there is no thread for it.
+        let _ = std::thread::Builder::new().name("sweep".into()).spawn(work);
+    }
+
+    /// Ends every agent and closes every project. Call it before openform ends.
+    /// It can take some seconds, and nothing can be opened or started after it.
+    pub fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+        self.agents.close();
+        // Opening a big project can take long. What is cut off there is safe, as it is
+        // after a crash, and the app must not hang when its window is gone.
+        let begun = Instant::now();
+        let mut all = loop {
+            match self.open.try_lock() {
+                Ok(all) => break all,
+                Err(TryLockError::Poisoned(all)) => break all.into_inner(),
+                Err(TryLockError::WouldBlock) if begun.elapsed() > PATIENCE => return,
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        for (_, OpenProject { recorder, .. }) in all.drain() {
+            recorder.close();
         }
     }
 
@@ -65,16 +137,81 @@ impl Core {
         self.histories.listen(Arc::new(listener));
     }
 
+    /// The one gate for everything that openform does to the computer. A question
+    /// without a project and a session is kept in openform's own history.
+    pub fn gate(&self) -> &Arc<Gate> {
+        self.agents.gate()
+    }
+
+    /// What every program is started with.
+    pub fn launcher(&self) -> &Launcher {
+        self.agents.launcher()
+    }
+
     /// The history of an open project, for work that must not happen unless it is
     /// recorded. Ask before starting an agent and before answering an approval, and
     /// do neither when this fails. The user can still edit the project then.
     pub fn history_for_work(&self, id: &ProjectId) -> Result<Arc<Stream>, CommandError> {
-        let mut all = hold(&self.open);
+        Ok(self.place(&mut hold(&self.open), id)?.history)
+    }
+
+    fn place(
+        &self,
+        all: &mut HashMap<ProjectId, OpenProject>,
+        id: &ProjectId,
+    ) -> Result<Place, CommandError> {
         let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
         if let Access::ReadOnly { why } = store.access() {
             return Err(ProjectError::ReadOnly(why.clone()).into());
         }
-        Ok(recorder.for_work(&self.histories)?)
+        Ok(Place {
+            project: id.clone(),
+            root: store.root().to_owned(),
+            history: recorder.for_work(&self.histories)?,
+            app: self.histories.app()?,
+        })
+    }
+
+    /// Does something that must not happen twice, also when openform closed in
+    /// between and the screen asks again.
+    fn once(
+        &self,
+        id: &CommandId,
+        act: impl FnOnce() -> Result<Answer, CommandError>,
+    ) -> Result<Answer, CommandError> {
+        let app = self.histories.app()?;
+        match app.claim(id)? {
+            Claim::Run => {}
+            Claim::Answered(reply) => {
+                return match reply.result {
+                    CommandResult::Done { answer } => Ok(answer),
+                    CommandResult::Failed { error } => Err(error),
+                };
+            }
+            Claim::Unfinished => {
+                return Err(CommandError {
+                    code: ErrorCode::Internal,
+                    message: "openform closed while it was doing this, so it may have been done. It was not done again.".into(),
+                    next_step: "Look at the session to see, then decide.".into(),
+                    conflicts: vec![],
+                });
+            }
+        }
+        let result = act();
+        let reply = Reply {
+            command_id: id.clone(),
+            result: match &result {
+                Ok(answer) => CommandResult::Done {
+                    answer: answer.clone(),
+                },
+                Err(error) => CommandResult::Failed {
+                    error: error.clone(),
+                },
+            },
+        };
+        // Without it, asking again says that it may have been done.
+        let _ = app.answered(&reply);
+        result
     }
 
     /// Runs a command once. A second request with the same `command_id` waits
@@ -100,17 +237,17 @@ impl Core {
             }
         };
         reply
-            .get_or_init(|| Reply {
-                command_id,
-                result: match self.run(command) {
+            .get_or_init(|| {
+                let result = match self.run(&command_id, command) {
                     Ok(answer) => CommandResult::Done { answer },
                     Err(error) => CommandResult::Failed { error },
-                },
+                };
+                Reply { command_id, result }
             })
             .clone()
     }
 
-    fn run(&self, command: Command) -> Result<Answer, CommandError> {
+    fn run(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
         match command {
             Command::About => Ok(Answer::About(About {
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -137,6 +274,7 @@ impl Core {
             Command::CloseProject { project_id } => {
                 let mut all = hold(&self.open);
                 let closed = all.remove(&project_id).ok_or_else(not_open)?;
+                self.agents.close_project(&project_id);
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
@@ -204,12 +342,66 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
-            Command::Connect { .. }
-            | Command::StartSession { .. }
-            | Command::ResumeSession { .. }
-            | Command::Prompt { .. }
-            | Command::Answer { .. }
-            | Command::Stop { .. } => Err(CommandError {
+            Command::StartSession {
+                project_id,
+                provider,
+                model,
+                run_id,
+                agent_id,
+            } => {
+                // Held until the agent is known, so that closing cannot miss it.
+                let mut all = hold(&self.open);
+                let place = self.place(&mut all, &project_id)?;
+                let session = self
+                    .agents
+                    .start(place, &provider, model, run_id, agent_id)?;
+                Ok(Answer::Session(session))
+            }
+            Command::ResumeSession {
+                project_id,
+                session_id,
+            } => {
+                let mut all = hold(&self.open);
+                let place = self.place(&mut all, &project_id)?;
+                self.agents.resume(place, &session_id)?;
+                Ok(Answer::Session(session_id))
+            }
+            Command::Prompt {
+                project_id,
+                session_id,
+                text,
+            } => {
+                self.history_for_work(&project_id)?;
+                self.once(id, || {
+                    let turn = self.agents.prompt(&project_id, &session_id, &text)?;
+                    Ok(Answer::Turn(turn))
+                })
+            }
+            Command::Answer {
+                approval_id,
+                decision,
+            } => {
+                let answer = || {
+                    self.agents.answer(&approval_id, decision)?;
+                    Ok(Answer::Done)
+                };
+                // A no does no harm when it comes twice, and must always work.
+                if decision == Decision::Refuse {
+                    return answer();
+                }
+                if let Some(project) = self.agents.asked_in(&approval_id)? {
+                    self.history_for_work(&project)?;
+                }
+                self.once(id, answer)
+            }
+            Command::Stop {
+                project_id,
+                session_id,
+            } => {
+                self.agents.stop(&project_id, &session_id)?;
+                Ok(Answer::Done)
+            }
+            Command::Connect { .. } => Err(CommandError {
                 code: ErrorCode::NotSupported,
                 message: "This version of openform cannot do that yet.".into(),
                 next_step: "Update openform when a newer version is out.".into(),
@@ -218,8 +410,22 @@ impl Core {
         }
     }
 
+    /// To open one more, which only works until openform closes.
+    fn all(&self) -> Result<MutexGuard<'_, HashMap<ProjectId, OpenProject>>, CommandError> {
+        let all = hold(&self.open);
+        if self.closed.load(Ordering::Acquire) {
+            return Err(CommandError {
+                code: ErrorCode::NotAllowed,
+                message: "openform is closing, so it opens no project any more.".into(),
+                next_step: "Start openform again.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(all)
+    }
+
     fn open(&self, folder: &Path) -> Result<Answer, CommandError> {
-        let mut all = hold(&self.open);
+        let mut all = self.all()?;
         let real = std::fs::canonicalize(folder).ok();
         let here = all.iter().find_map(|(id, OpenProject { store, .. })| {
             let same = store.root() == folder
@@ -260,7 +466,7 @@ impl Core {
         folder: &Path,
         open: impl FnOnce(&Path) -> Result<(ProjectStore, Vec<Notice>), ProjectError>,
     ) -> Result<Answer, CommandError> {
-        let mut all = hold(&self.open);
+        let mut all = self.all()?;
         let (store, notices) = open(folder)?;
         self.keep(&mut all, store, notices, &mut None)
     }
@@ -293,17 +499,21 @@ impl Core {
         };
         let old = old.take().map(|mut old| {
             notices.extend(old.store.untold());
-            old.recorder
+            let was = old.store.project().manifest.id.clone();
+            (was, old.recorder)
         });
         let now = store.revisions();
         let recorder = match old {
             // Whatever works in this project goes on with the same history.
-            Some(mut recorder) if recorder.suits(&id, mode) => {
+            Some((_, mut recorder)) if recorder.suits(&id, mode) => {
                 recorder.changed(&self.histories, now, vec![]);
                 recorder
             }
             old => {
-                if let Some(old) = old {
+                if let Some((was, old)) = old {
+                    // They write to the history that is closed here. It can have had
+                    // another id, when its file was changed or put back.
+                    self.agents.close_project(&was);
                     old.close();
                 }
                 Recorder::new(&self.histories, id.clone(), mode, now)
@@ -330,6 +540,9 @@ impl Core {
         // Another window may have taken over, and then it does the recording.
         if *store.access() == Access::ReadWrite {
             recorder.changed(&self.histories, store.revisions(), by_user);
+        } else {
+            // An agent writes in the folder that is the other window's now.
+            self.agents.close_project(id);
         }
         if let Ok(
             Answer::Changed(Changed { notices, .. })
@@ -356,9 +569,18 @@ impl Core {
             }],
         };
         let OpenProject { store, recorder } = all.remove(old).ok_or_else(not_open)?;
+        // What they do is of the project under its old id.
+        self.agents.close_project(old);
         recorder.close();
         let recorder = Recorder::new(&self.histories, new.clone(), Mode::Write, store.revisions());
         Ok(insert(&mut all, new, store, recorder, notices))
+    }
+}
+
+/// Whoever forgets [`Core::close`] must not leave agents running.
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.agents.close();
     }
 }
 
@@ -762,5 +984,19 @@ mod tests {
             ),
             "{notices:?}"
         );
+    }
+
+    /// The window is gone by then, so nobody would see why the app is still there.
+    #[test]
+    fn closing_does_not_wait_long_for_a_project_that_opens() {
+        let data = TempDir::new().unwrap();
+        let core = Core::for_tests(data.path().to_owned());
+        let opening = hold(&core.open);
+        let begun = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(|| core.close()).join().unwrap();
+        });
+        assert!(begun.elapsed() < PATIENCE * 5);
+        drop(opening);
     }
 }

@@ -33,7 +33,11 @@ fn main() -> Result<(), tauri::Error> {
             let data = app.path().app_data_dir()?;
             #[cfg(any(feature = "smoke", feature = "e2e"))]
             let data = test_data::data_folder()?;
-            app.manage(Arc::new(Core::new(data)));
+            #[cfg(not(any(feature = "smoke", feature = "e2e")))]
+            let core = Core::new(data);
+            #[cfg(any(feature = "smoke", feature = "e2e"))]
+            let core = Core::for_tests(data);
+            app.manage(Arc::new(core));
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
             #[cfg(feature = "update-test")]

@@ -19,6 +19,8 @@ if (!process.env.OPENFORM_E2E_NO_BUILD) {
   runAll([
     "pnpm --filter @openform/desktop exec tauri build --debug --no-bundle --features e2e",
     "cargo build --locked -p openform-fake-agent",
+    // The app looks for it beside itself. The installers bring it along.
+    "cargo build --locked -p openform-processes --bin openform-supervisor",
   ]);
 }
 rmSync(fileURLToPath(new URL("./results/", import.meta.url)), { recursive: true, force: true });

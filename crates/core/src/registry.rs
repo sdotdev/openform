@@ -113,7 +113,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
     a == b || matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
-fn id_at(root: &Path) -> Option<String> {
+pub(crate) fn id_at(root: &Path) -> Option<String> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join(MANIFEST)).ok()?).ok()?;
     Some(manifest["id"].as_str()?.to_owned())

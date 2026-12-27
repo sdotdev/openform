@@ -16,6 +16,7 @@ mod codex;
 mod connection;
 mod gemini;
 mod grok;
+mod installed;
 mod limits;
 mod own;
 mod paths;
@@ -30,6 +31,7 @@ use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
 pub use connection::{Connection, Limits, Record, Start};
+pub use installed::Installed;
 pub use paths::{Disk, Files, NoFiles, Now};
 pub use provider::{Access, Asks, Provider};
 pub use turn::Turn;

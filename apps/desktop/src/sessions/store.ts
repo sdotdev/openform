@@ -60,6 +60,8 @@ export interface AgentSession {
   heard: number;
   /** When each running tool started, by its call. */
   since: Record<string, number>;
+  /** How many times it opened or could not be opened. */
+  openings: number;
 }
 
 export interface Approval {
@@ -85,11 +87,16 @@ export interface SessionsState {
   answering: ReadonlySet<ApprovalId>;
   /** Sessions that were asked to stop, and have not ended their turn. */
   stopping: ReadonlySet<SessionId>;
+  /** Sessions whose agent program has yet to open them. */
+  starting: ReadonlySet<SessionId>;
   /** A session is being started, resumed or given a request. */
   busy: boolean;
   /** Why the last command or reading failed. */
   problem: CommandError | undefined;
 }
+
+/** How long openform gives a program to open its session. */
+const OPENING_MS = 120_000;
 
 const strange: CommandError = {
   code: "internal",
@@ -104,6 +111,7 @@ const empty: SessionsState = {
   drafts: {},
   answering: new Set(),
   stopping: new Set(),
+  starting: new Set(),
   busy: false,
   problem: undefined,
 };
@@ -215,6 +223,7 @@ export class SessionStore {
     if (answer?.answer !== "session") return;
     const id = answer.value;
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
+    this.#begun(id, 0);
   }
 
   async prompt() {
@@ -230,8 +239,32 @@ export class SessionStore {
   }
 
   async resume() {
-    const id = this.current()?.id;
-    if (id) await this.#command({ command: "resume_session", args: { project_id: this.projectId, session_id: id } });
+    const session = this.current();
+    if (!session) return;
+    const { id, openings } = session;
+    const answer = await this.#command({
+      command: "resume_session",
+      args: { project_id: this.projectId, session_id: id },
+    });
+    if (answer) this.#begun(id, openings);
+  }
+
+  /** Its opening may have been told before the command was answered. */
+  #begun(id: SessionId, openings: number) {
+    if (this.#state.sessions.find((s) => s.id === id)?.openings !== openings) return;
+    this.#starts(id, true);
+  }
+
+  #starts(id: SessionId, now: boolean) {
+    const starting = new Set(this.#state.starting);
+    if (now) starting.add(id);
+    else starting.delete(id);
+    this.#set({ starting });
+  }
+
+  #opened(id: SessionId) {
+    this.#starts(id, false);
+    this.#set({ sessions: this.#with(id, (s) => ({ ...s, openings: s.openings + 1 })) });
   }
 
   async stop(sessionId: SessionId) {
@@ -263,7 +296,7 @@ export class SessionStore {
     const have = this.#state.sessions;
     const found = have.find((s) => s.id === id);
     const next = change(
-      found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined, heard: 0, since: {} },
+      found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined, heard: 0, since: {}, openings: 0 },
     );
     return found ? have.map((s) => (s === found ? next : s)) : [...have, next];
   }
@@ -327,9 +360,15 @@ export class SessionStore {
       case "session.ready":
         if (!sid) return;
         this.#set({
-          sessions: this.#with(sid, (s) => ({ ...s, provider: e.payload.provider, model: e.payload.model })),
+          sessions: this.#with(sid, (s) => ({
+            ...s,
+            provider: e.payload.provider,
+            model: e.payload.model,
+            trouble: undefined,
+          })),
           chosen: this.#state.chosen ?? sid,
         });
+        this.#opened(sid);
         return;
       case "turn.started":
         if (!sid || !tid) return;
@@ -407,13 +446,20 @@ export class SessionStore {
         const { approval_id: id, asked_by: askedBy, title, details, choices, for_run: forRun } = e.payload;
         const approval = { id, askedBy, title, details, choices, forRun, sessionId: sid, turnId: tid };
         this.#set({ approvals: [...this.#state.approvals.filter((a) => a.id !== id), approval] });
+        // openform asks about a session only to start its program.
+        if (sid && askedBy === "openform") this.#starts(sid, true);
         return;
       }
       case "approval.closed":
         this.#set({ approvals: this.#state.approvals.filter((a) => a.id !== e.payload.approval_id) });
+        // After a yes the program has two minutes. Read later, it is over in any case.
+        if (sid && e.payload.asked_by === "openform")
+          this.#starts(sid, e.payload.outcome === "allowed" && Date.now() - at < OPENING_MS);
         return;
       case "problem.reported":
-        if (sid) this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
+        if (!sid) return;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
+        this.#opened(sid);
         return;
       case "connection.closed": {
         const { provider, problem } = e.payload;

@@ -912,7 +912,11 @@ impl Acp {
                 self.woken = Some(turn.into());
                 // A prompt of the user's waits behind it, and a cancel could end that.
                 if self.turn.is_running() {
-                    return;
+                    let message = format!(
+                        "A command that the agent had left running has ended: {}\nThe agent works on that first, which uses your plan or your key. Your request comes after it.",
+                        left.command
+                    );
+                    return self.turn.tell(ProblemKind::Other, &message);
                 }
                 let cancel = json!({ "sessionId": self.session });
                 let cancel = self.rpc.notice("session/cancel", Some(cancel));

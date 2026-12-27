@@ -1,9 +1,9 @@
 // Starts the real app for a test, keeps what it prints, and ends it.
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { root } from "../../scripts/run.mjs";
 
 export const binary = join(root, "target/debug", process.platform === "win32" ? "openform.exe" : "openform");
@@ -18,8 +18,22 @@ export function freePort() {
   });
 }
 
-/** A folder for one test's app: its data, what its web view keeps, and projects. */
-export const newProfile = () => mkdtempSync(join(tmpdir(), "openform-e2e-"));
+const exe = (name) => (process.platform === "win32" ? `${name}.exe` : name);
+
+/**
+ * A folder for one test's app: its data, what its web view keeps, projects, and in
+ * `bin` the fake agent, where the app finds it as the user's OpenCode. OpenCode is
+ * only started where there is a ripgrep, which the fake agent never uses.
+ */
+export function newProfile() {
+  const profile = mkdtempSync(join(tmpdir(), "openform-e2e-"));
+  mkdirSync(join(profile, "bin"));
+  const fake = join(root, "target/debug", exe("openform-fake-agent"));
+  for (const name of ["opencode", "rg"]) {
+    copyFileSync(fake, join(profile, "bin", exe(name)));
+  }
+  return profile;
+}
 
 // Windows lets go of files a little after the process has gone.
 export const removeProfile = (profile) =>
@@ -28,8 +42,11 @@ export const removeProfile = (profile) =>
 /** Keeps the app, and what its web view stores, out of the user's own folders. */
 function environment(profile, port) {
   const web = join(profile, "web");
+  // Windows calls it "Path", and one name must not come twice.
+  const { PATH, Path, ...others } = process.env;
   return {
-    ...process.env,
+    ...others,
+    PATH: [join(profile, "bin"), PATH ?? Path].join(delimiter),
     OPENFORM_TEST_DATA: join(profile, "data"),
     TAURI_WEBDRIVER_PORT: String(port),
     RUST_BACKTRACE: "1",

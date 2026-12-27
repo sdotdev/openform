@@ -94,34 +94,34 @@ test("while the core starts no agent, the chat says so and sends nothing", async
   await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
 });
 
-test("with no session it says what is needed, and the program chosen last stays chosen", async ({ page }) => {
+test("with no session it says what is needed, and offers only what openform can start", async ({ page }) => {
   await open(page);
   const panel = page.locator("#panel-session");
   await expect(panel).toContainText("openform does not include an AI.");
-  await expect(panel).toContainText("Codex, Claude Code, OpenCode, Gemini (Antigravity), Grok Build");
+  await expect(panel).toContainText("for now with OpenCode.");
   await accessible(page);
-  const program = page.getByLabel("Agent program");
-  await program.selectOption("claude");
+  const all = page.getByLabel("Agent program").getByRole("option");
+  await expect(all).toHaveText([
+    "Codex (not yet)",
+    "Claude Code (not yet)",
+    "OpenCode",
+    "Gemini (Antigravity) (not yet)",
+    "Grok Build (not yet)",
+  ]);
+  for (const option of await all.all())
+    await expect(option).toBeEnabled({ enabled: (await option.textContent()) === "OpenCode" });
   await page.getByRole("button", { name: "Start a session" }).press("Enter");
-  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "claude" });
-  // A name that openform does not know must not be chosen.
-  await page.evaluate(() => localStorage.setItem("openform.provider", "constructor"));
-  await page.reload();
-  await page.getByText("Name and folder").click();
-  await page.getByLabel("Name").fill("Desk arm");
-  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
-  await expect(program).toHaveValue("codex");
-  await program.selectOption("grok");
-  await page.reload();
-  await page.getByText("Name and folder").click();
-  await page.getByLabel("Name").fill("Desk arm");
-  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
-  await expect(program).toHaveValue("grok");
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
 
-test("storage that is refused costs only the remembered program", async ({ page }) => {
+for (const saved of ["constructor", "codex"])
+  test(`${saved}, chosen before, is not one that openform can start`, async ({ page }) => {
+    await page.addInitScript((name) => localStorage.setItem("openform.provider", name), saved);
+    await open(page);
+    await expect(page.getByLabel("Agent program")).toHaveValue("opencode");
+  });
+
+test("storage that is refused changes nothing", async ({ page }) => {
   await page.addInitScript(() => {
     const refuse = () => {
       throw new DOMException("refused", "SecurityError");
@@ -130,10 +130,7 @@ test("storage that is refused costs only the remembered program", async ({ page 
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  const program = page.getByLabel("Agent program");
-  await expect(program).toHaveValue("codex");
-  await program.selectOption("claude");
-  await expect(program).toHaveValue("claude");
+  await expect(page.getByLabel("Agent program")).toHaveValue("opencode");
 });
 
 test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({

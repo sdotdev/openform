@@ -14,7 +14,7 @@ use openform_contracts::stream::EVENT_LIMIT_BYTES;
 use openform_processes::{Launcher, Program, Running, StartError};
 
 use crate::folder::Folder;
-use crate::wanted::{Behind, Wanted, What, address, exact};
+use crate::wanted::{Behind, Wanted, What, address, exact, sha256};
 
 /// Room for the rest of the event around a question.
 const AROUND: usize = 4 * 1024;
@@ -159,6 +159,7 @@ struct Allowed {
     /// have changed, the question is a new one.
     terms: Vec<String>,
     behind: Vec<Behind>,
+    contents: Option<String>,
 }
 
 impl Gate {
@@ -324,6 +325,7 @@ impl Gate {
                 },
                 terms: what.terms.clone(),
                 behind: what.behind.clone(),
+                contents: what.contents.clone(),
             });
         }
         Ok(Permit::new(what, live, asking))
@@ -441,6 +443,7 @@ impl Allowed {
         self.limits.cover(&what.action, 0)
             && self.terms == what.terms
             && self.behind == what.behind
+            && self.contents == what.contents
             && what.hosts.is_empty()
     }
 }
@@ -487,6 +490,12 @@ impl Permit {
             .zip(&self.what.behind)
             .position(|asked| asked == (&command, &behind))
             .ok_or_else(not_covered)?;
+        // The user may have thought for long.
+        if let Some(contents) = &self.what.contents
+            && sha256(&behind.real).ok().as_ref() != Some(contents)
+        {
+            return Err(not_covered());
+        }
         let start = || {
             commands.remove(at);
             self.what.behind.remove(at);

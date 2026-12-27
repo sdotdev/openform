@@ -1,0 +1,823 @@
+//! With the fake agent in the place of OpenCode, as a real program.
+#![allow(clippy::disallowed_methods)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command as Shell;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use openform_adapters::{Access, Provider};
+use openform_contracts::command::{
+    Answer, Command, CommandError, CommandResult, ErrorCode, Request,
+};
+use openform_contracts::event::{Context, Source, StreamId};
+use openform_contracts::id::{ApprovalId, CommandId, ProjectId, RunId, SessionId};
+use openform_contracts::kinds::{
+    ApprovalAsker, ApprovalOutcome, ApprovalRequested, Body, Decision, TurnEnded, TurnOutcome,
+};
+use openform_gate::Wanted;
+use tempfile::TempDir;
+
+use super::Computer;
+use super::choices::{Choice, Pays, access};
+use crate::Core;
+
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Cargo does not build another package's programs.
+fn supervisor() -> PathBuf {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    if cfg!(windows) {
+        return PathBuf::new();
+    }
+    let build = || {
+        let done = Shell::new(env!("CARGO"))
+            .args(["build", "--quiet", "--locked", "--message-format", "json"])
+            .args(["-p", "openform-processes", "--bin", "openform-supervisor"])
+            .output()
+            .unwrap();
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        String::from_utf8_lossy(&done.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|m| m["target"]["name"] == "openform-supervisor")
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .unwrap()
+    };
+    BUILT.get_or_init(build).clone()
+}
+
+struct Bench {
+    dir: TempDir,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let this = Self {
+            dir: TempDir::new().unwrap(),
+        };
+        let fake = openform_fake_agent::build().unwrap();
+        let bin = this.dir.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        for name in ["opencode", "rg"] {
+            // A copy could still be open for writing when another test starts it.
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&fake, bin.join(name)).unwrap();
+            #[cfg(windows)]
+            fs::copy(&fake, bin.join(name).with_extension("exe")).unwrap();
+        }
+        this
+    }
+
+    fn data(&self) -> PathBuf {
+        self.dir.path().join("data")
+    }
+
+    fn arm(&self) -> PathBuf {
+        fs::canonicalize(self.dir.path()).unwrap().join("arm")
+    }
+
+    fn core(&self) -> Core {
+        let computer = Computer {
+            path: self.dir.path().join("bin").into(),
+            home: self.dir.path().join("home"),
+            supervisor: supervisor(),
+        };
+        Core::on(self.data(), Source::Test, computer)
+    }
+
+    fn project(&self, core: &Core) -> ProjectId {
+        let folder = self.arm().to_str().unwrap().to_owned();
+        let command = if self.arm().exists() {
+            Command::OpenProject { folder }
+        } else {
+            Command::CreateProject {
+                folder,
+                name: "Arm".into(),
+            }
+        };
+        match ask(core, command) {
+            Ok(Answer::Project(opened)) => opened.project.manifest.id.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+fn ask(core: &Core, command: Command) -> Result<Answer, CommandError> {
+    let command_id = CommandId::new();
+    match core
+        .handle(Request {
+            command_id,
+            command,
+        })
+        .result
+    {
+        CommandResult::Done { answer } => Ok(answer),
+        CommandResult::Failed { error } => Err(error),
+    }
+}
+
+fn start(core: &Core, project: &ProjectId, provider: &str) -> Result<SessionId, CommandError> {
+    let command = Command::StartSession {
+        project_id: project.clone(),
+        provider: provider.into(),
+        model: None,
+        run_id: None,
+        agent_id: None,
+    };
+    ask(core, command).map(|answer| match answer {
+        Answer::Session(session) => session,
+        other => panic!("{other:?}"),
+    })
+}
+
+fn resume(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Answer, CommandError> {
+    let (project_id, session_id) = (project.clone(), session.clone());
+    ask(
+        core,
+        Command::ResumeSession {
+            project_id,
+            session_id,
+        },
+    )
+}
+
+fn send(project: &ProjectId, session: &SessionId, text: &str) -> Command {
+    Command::Prompt {
+        project_id: project.clone(),
+        session_id: session.clone(),
+        text: text.into(),
+    }
+}
+
+fn stop(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Answer, CommandError> {
+    let (project_id, session_id) = (project.clone(), session.clone());
+    ask(
+        core,
+        Command::Stop {
+            project_id,
+            session_id,
+        },
+    )
+}
+
+fn answer(
+    core: &Core,
+    asked: &ApprovalRequested,
+    decision: Decision,
+) -> Result<Answer, CommandError> {
+    let approval_id = asked.approval_id.clone();
+    ask(
+        core,
+        Command::Answer {
+            approval_id,
+            decision,
+        },
+    )
+}
+
+fn close(core: &Core, project: &ProjectId) {
+    let project_id = project.clone();
+    assert_eq!(
+        ask(core, Command::CloseProject { project_id }),
+        Ok(Answer::Done)
+    );
+}
+
+/// All that a history says.
+fn read(core: &Core, stream: StreamId) -> Vec<Body> {
+    let (mut all, mut after) = (vec![], 0);
+    loop {
+        let stream = stream.clone();
+        let Ok(Answer::Events(batch)) = ask(core, Command::ReadEvents { stream, after }) else {
+            panic!("no events");
+        };
+        assert!(
+            batch
+                .events
+                .iter()
+                .all(|e| { e.context.session_id.is_none() || e.source == Source::Test })
+        );
+        all.extend(batch.events.iter().filter_map(|e| e.known().cloned()));
+        match batch.events.last() {
+            Some(last) if last.sequence < batch.head => after = last.sequence,
+            _ => return all,
+        }
+    }
+}
+
+fn of(core: &Core, project: &ProjectId) -> Vec<Body> {
+    let project_id = project.clone();
+    read(core, StreamId::Project { project_id })
+}
+
+fn until<T>(core: &Core, project: &ProjectId, find: impl Fn(&[Body]) -> Option<T>) -> T {
+    let begun = Instant::now();
+    loop {
+        let all = of(core, project);
+        if let Some(found) = find(&all) {
+            return found;
+        }
+        assert!(begun.elapsed() < PATIENCE, "{all:#?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The question that is open now.
+fn question(core: &Core, project: &ProjectId) -> ApprovalRequested {
+    until(core, project, |all| {
+        let closed = |id: &ApprovalId| {
+            let mut all = all.iter();
+            all.any(|b| matches!(b, Body::ApprovalClosed(c) if c.approval_id == *id))
+        };
+        all.iter().find_map(|body| match body {
+            Body::ApprovalRequested(asked) if !closed(&asked.approval_id) => Some(asked.clone()),
+            _ => None,
+        })
+    })
+}
+
+fn outcomes(all: &[Body]) -> Vec<ApprovalOutcome> {
+    let of = |body: &Body| match body {
+        Body::ApprovalClosed(closed) => Some(closed.outcome),
+        _ => None,
+    };
+    all.iter().filter_map(of).collect()
+}
+
+fn troubles(all: &[Body]) -> Vec<String> {
+    let of = |body: &Body| match body {
+        Body::ProblemReported(told) => Some(told.problem.message.clone()),
+        _ => None,
+    };
+    all.iter().filter_map(of).collect()
+}
+
+fn count(all: &[Body], what: impl Fn(&Body) -> bool) -> usize {
+    all.iter().filter(|body| what(body)).count()
+}
+
+fn ready(core: &Core, project: &ProjectId, times: usize) {
+    until(core, project, |all| {
+        (count(all, |b| matches!(b, Body::SessionReady(_))) >= times).then_some(())
+    });
+}
+
+/// Says yes to the start, and waits until the session is open.
+fn allow_start(core: &Core, project: &ProjectId, times: usize) {
+    let asked = question(core, project);
+    assert_eq!(asked.asked_by, ApprovalAsker::Openform);
+    answer(core, &asked, Decision::AllowOnce).unwrap();
+    ready(core, project, times);
+}
+
+fn prompt(core: &Core, project: &ProjectId, session: &SessionId, text: &str) {
+    let sent = ask(core, send(project, session, text));
+    assert!(matches!(sent, Ok(Answer::Turn(_))), "{sent:?}");
+}
+
+/// How the last of so many turns ended.
+fn end(core: &Core, project: &ProjectId, turns: usize) -> TurnEnded {
+    until(core, project, |all| {
+        let ends: Vec<_> = all
+            .iter()
+            .filter_map(|body| match body {
+                Body::TurnEnded(end) => Some(end.clone()),
+                _ => None,
+            })
+            .collect();
+        (ends.len() >= turns)
+            .then(|| ends.last().cloned())
+            .flatten()
+    })
+}
+
+#[test]
+fn a_conversation_from_start_to_finish_and_after_a_restart() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    // The user sees what will run before it does.
+    let asked = question(&core, &project);
+    assert!(asked.title.contains("OpenCode"), "{asked:?}");
+    let early = ask(&core, send(&project, &session, "fake:reply")).unwrap_err();
+    assert!(early.message.contains("not ready"), "{early:?}");
+    allow_start(&core, &project, 1);
+
+    prompt(&core, &project, &session, "Note it down. fake:edit");
+    let asked = question(&core, &project);
+    assert_eq!(asked.asked_by, ApprovalAsker::Agent);
+    assert!(!bench.arm().join("notes.txt").exists());
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    assert!(bench.arm().join("notes.txt").exists());
+    // It has its answer.
+    let again = answer(&core, &asked, Decision::AllowOnce).unwrap_err();
+    assert_eq!(again.code, ErrorCode::NotFound);
+
+    prompt(&core, &project, &session, "fake:approve");
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::Refuse).unwrap();
+    end(&core, &project, 2);
+    assert!(!bench.arm().join("approved.txt").exists());
+
+    prompt(&core, &project, &session, "fake:silence");
+    stop(&core, &project, &session).unwrap();
+    assert_eq!(end(&core, &project, 3).outcome, TurnOutcome::Stopped);
+
+    core.close();
+    let core = bench.core();
+    assert_eq!(bench.project(&core), project);
+    let all = of(&core, &project);
+    use ApprovalOutcome::{Allowed, Refused};
+    assert_eq!(outcomes(&all), [Allowed, Allowed, Refused]);
+    assert_eq!(count(&all, |b| matches!(b, Body::TurnStarted(_))), 3);
+    assert_eq!(troubles(&all), [] as [&str; 0]);
+    // What is not of one project is in openform's own history, and all of it ended.
+    let app = read(&core, StreamId::App);
+    let opened = count(&app, |b| matches!(b, Body::ConnectionOpened(_)));
+    let ended = count(&app, |b| matches!(b, Body::ConnectionClosed(_)));
+    assert!(opened >= 1 && opened == ended, "{app:#?}");
+
+    let closed = ask(&core, send(&project, &session, "fake:recall")).unwrap_err();
+    assert!(closed.next_step.contains("Resume"), "{closed:?}");
+    resume(&core, &project, &session).unwrap();
+    // Twice does no harm.
+    resume(&core, &project, &session).unwrap();
+    allow_start(&core, &project, 2);
+    prompt(&core, &project, &session, "fake:recall");
+    end(&core, &project, 4);
+    let said = of(&core, &project)
+        .into_iter()
+        .any(|body| matches!(body, Body::ReplyText(reply) if reply.text.contains("Note it down.")));
+    assert!(said, "it forgot what was said before");
+}
+
+#[test]
+fn after_a_no_nothing_runs_and_the_user_can_change_their_mind() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::Refuse).unwrap();
+    let told = until(&core, &project, |all| troubles(all).pop());
+    assert!(told.contains("you said no"), "{told}");
+    let error = ask(&core, send(&project, &session, "fake:reply")).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+    assert!(
+        !of(&core, &project)
+            .iter()
+            .any(|b| matches!(b, Body::TurnStarted(_)))
+    );
+
+    resume(&core, &project, &session).unwrap();
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:reply");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+}
+
+#[test]
+fn agents_end_with_their_project_and_with_openform() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:running_command");
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    let begun = Instant::now();
+    while !bench.arm().join("begun.txt").exists() {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // One more waits to be allowed.
+    start(&core, &project, "opencode").unwrap();
+    question(&core, &project);
+    close(&core, &project);
+    assert!(notes(&bench).is_empty(), "something still runs");
+
+    bench.project(&core);
+    let all = of(&core, &project);
+    use ApprovalOutcome::{Allowed, Withdrawn};
+    assert_eq!(outcomes(&all), [Allowed, Allowed, Withdrawn]);
+    // The end was seen, not made up at the next start, and it is no trouble.
+    let end = end(&core, &project, 1);
+    assert_eq!(
+        (end.outcome, end.interrupted),
+        (TurnOutcome::Stopped, false)
+    );
+    assert_eq!(troubles(&all), [] as [&str; 0]);
+
+    // Dropping it without a word is the same.
+    start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 2);
+    start(&core, &project, "opencode").unwrap();
+    question(&core, &project);
+    drop(core);
+    assert!(notes(&bench).is_empty(), "something still runs");
+    let core = bench.core();
+    bench.project(&core);
+    let all = of(&core, &project);
+    let asked = count(&all, |b| matches!(b, Body::ApprovalRequested(_)));
+    let closed = |b: &Body| matches!(b, Body::ApprovalClosed(c) if !c.interrupted);
+    assert_eq!(count(&all, closed), asked);
+}
+
+/// What the supervisors look after. Windows has none.
+fn notes(bench: &Bench) -> Vec<PathBuf> {
+    let notes = fs::read_dir(bench.data().join("running"));
+    let notes = notes.into_iter().flatten().map(|note| note.unwrap().path());
+    notes
+        .filter(|path| path.extension().is_some_and(|e| e == "run"))
+        .collect()
+}
+
+#[test]
+fn the_same_prompt_is_never_sent_twice() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    let request = Request {
+        command_id: CommandId::new(),
+        command: send(&project, &session, "fake:reply"),
+    };
+    let first = core.handle(request.clone());
+    assert!(
+        matches!(first.result, CommandResult::Done { .. }),
+        "{first:?}"
+    );
+    end(&core, &project, 1);
+    core.close();
+    // Its reply was lost with the window, and the screen asks once more.
+    let core = bench.core();
+    bench.project(&core);
+    resume(&core, &project, &session).unwrap();
+    allow_start(&core, &project, 2);
+    assert_eq!(core.handle(request), first);
+    let turns = count(&of(&core, &project), |b| matches!(b, Body::TurnStarted(_)));
+    assert_eq!(turns, 1);
+}
+
+#[test]
+fn a_session_belongs_to_its_project_and_this_computer() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    let other = ask(
+        &core,
+        Command::CreateProject {
+            folder: bench.dir.path().join("other").to_str().unwrap().into(),
+            name: "Other".into(),
+        },
+    );
+    let Ok(Answer::Project(other)) = other else {
+        panic!("{other:?}")
+    };
+    let other = other.project.manifest.id;
+    let error = ask(&core, send(&other, &session, "fake:reply")).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+    prompt(&core, &project, &session, "fake:silence");
+    // It has nothing to stop there, and leaves this one alone.
+    stop(&core, &other, &session).unwrap();
+    let turns = of(&core, &project);
+    assert!(!turns.iter().any(|b| matches!(b, Body::TurnEnded(_))));
+    close(&core, &project);
+    assert_eq!(
+        resume(&core, &other, &session).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+
+    bench.project(&core);
+    fs::remove_dir_all(bench.data().join("agents/sessions")).unwrap();
+    let error = resume(&core, &project, &session).unwrap_err();
+    assert!(error.next_step.contains("new session"), "{error:?}");
+}
+
+#[test]
+fn no_agent_starts_without_a_history_or_where_nothing_may_change() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    // The other window has it, so this one only reads.
+    let second = bench.core();
+    assert_eq!(bench.project(&second), project);
+    let error = start(&second, &project, "opencode").unwrap_err();
+    assert_eq!(error.code, ErrorCode::ReadOnly);
+    close(&core, &project);
+    assert_eq!(
+        start(&core, &project, "opencode").unwrap_err().code,
+        ErrorCode::NotFound
+    );
+}
+
+#[test]
+fn a_program_that_is_not_there_is_named() {
+    let bench = Bench::new();
+    fs::remove_dir_all(bench.dir.path().join("bin")).unwrap();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let error = start(&core, &project, "opencode").unwrap_err();
+    assert!(error.message.contains("OpenCode"), "{error:?}");
+    assert_eq!(error.code, ErrorCode::NotFound);
+    let error = start(&core, &project, "nobody").unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotSupported);
+    assert_eq!(of(&core, &project), []);
+}
+
+#[test]
+fn a_copy_that_gets_its_own_id_has_no_agents() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    let project_id = project.clone();
+    ask(&core, Command::MakeIndependent { project_id }).unwrap();
+    assert!(notes(&bench).is_empty(), "something still runs");
+    assert_eq!(stop(&core, &project, &session), Ok(Answer::Done));
+}
+
+#[test]
+fn a_question_of_no_project_is_answered_in_the_same_way() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let folder = bench.dir.path().to_owned();
+    let open = || {
+        read(&core, StreamId::App)
+            .into_iter()
+            .find_map(|body| match body {
+                Body::ApprovalRequested(asked) => Some(asked),
+                _ => None,
+            })
+    };
+    let permit = std::thread::scope(|scope| {
+        let asks = scope.spawn(|| {
+            let wanted = Wanted::write("Keep an engine", &[&folder]);
+            core.gate().ask(&Context::default(), wanted)
+        });
+        let begun = Instant::now();
+        let asked = loop {
+            if let Some(asked) = open() {
+                break asked;
+            }
+            assert!(begun.elapsed() < PATIENCE);
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        answer(&core, &asked, Decision::AllowOnce).unwrap();
+        asks.join().unwrap()
+    });
+    assert_eq!(permit.unwrap().folders().len(), 1);
+    assert_eq!(
+        outcomes(&read(&core, StreamId::App)),
+        [ApprovalOutcome::Allowed]
+    );
+}
+
+#[test]
+fn a_project_that_may_no_longer_change_has_no_agents() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    // Something that a newer openform wrote, and that this one would lose.
+    let manifest = bench.arm().join("openform.json");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replacen('{', "{ \"newer\": 1,", 1)).unwrap();
+    bench.project(&core);
+    let error = ask(&core, send(&project, &session, "fake:reply")).unwrap_err();
+    assert_eq!(error.code, ErrorCode::ReadOnly);
+    assert!(notes(&bench).is_empty(), "something still runs");
+    // Opened again as it was, it goes on.
+    fs::write(&manifest, text).unwrap();
+    bench.project(&core);
+    resume(&core, &project, &session).unwrap();
+    allow_start(&core, &project, 2);
+}
+
+fn chosen(file: &Path, all: &[(Provider, bool, Option<Pays>, bool)]) {
+    let all: BTreeMap<_, _> = all
+        .iter()
+        .map(|&(provider, on, pays, crew_on_plan)| {
+            (
+                provider.name(),
+                Choice {
+                    on,
+                    pays,
+                    crew_on_plan,
+                },
+            )
+        })
+        .collect();
+    fs::write(file, serde_json::to_vec(&all).unwrap()).unwrap();
+}
+
+#[test]
+fn only_what_the_user_chose_is_used() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("choices.json");
+    use Provider::{Codex, Gemini, Grok, OpenCode};
+    let no = |provider, crew| access(&file, provider, crew).unwrap_err();
+    // Nobody chose anything yet. Who pays is never guessed.
+    assert_eq!(access(&file, OpenCode, false), Ok(Access::AsSetUp));
+    assert!(no(Codex, false).message.contains("plan or a key"));
+    assert!(no(Grok, false).message.contains("turned off"));
+
+    let (plan, key) = (Some(Pays::Plan), Some(Pays::Key));
+    chosen(
+        &file,
+        &[
+            (OpenCode, false, None, false),
+            (Codex, true, plan, false),
+            (Gemini, true, plan, false),
+            (Grok, true, key, false),
+        ],
+    );
+    assert!(no(OpenCode, false).message.contains("turned off"));
+    assert_eq!(access(&file, Codex, true), Ok(Access::Account));
+    assert_eq!(access(&file, Grok, true), Ok(Access::Key));
+    assert_eq!(access(&file, Gemini, false), Ok(Access::Account));
+    assert!(no(Gemini, true).message.contains("banned"));
+    chosen(&file, &[(Gemini, true, plan, true)]);
+    assert_eq!(access(&file, Gemini, true), Ok(Access::Account));
+    chosen(&file, &[(Gemini, true, key, false)]);
+    assert_eq!(access(&file, Gemini, true), Ok(Access::Key));
+
+    fs::write(&file, "{ half").unwrap();
+    assert_eq!(no(OpenCode, false).code, ErrorCode::Damaged);
+}
+
+#[test]
+fn a_crew_is_held_to_what_the_user_allowed() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project_id = bench.project(&core);
+    fs::create_dir_all(bench.data().join("agents")).unwrap();
+    let choices = bench.data().join("agents/choices.json");
+    chosen(
+        &choices,
+        &[(Provider::Gemini, true, Some(Pays::Plan), false)],
+    );
+    let start = |run_id| {
+        let command = Command::StartSession {
+            project_id: project_id.clone(),
+            provider: Provider::Gemini.name().into(),
+            model: None,
+            run_id,
+            agent_id: None,
+        };
+        ask(&core, command).unwrap_err().code
+    };
+    assert_eq!(start(Some(RunId::new())), ErrorCode::NotAllowed);
+    // By hand it goes further, and there is no such program yet.
+    assert_eq!(start(None), ErrorCode::NotFound);
+}
+
+#[test]
+fn a_session_is_not_paid_for_in_another_way_than_it_was_started() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    close(&core, &project);
+    bench.project(&core);
+    let note = bench
+        .data()
+        .join(format!("agents/sessions/{}.json", session.as_str()));
+    let text = fs::read_to_string(&note).unwrap();
+    fs::write(&note, text.replace("as_set_up", "plan")).unwrap();
+    let error = resume(&core, &project, &session).unwrap_err();
+    assert!(error.message.contains("who pays"), "{error:?}");
+}
+
+/// A session at work, which has begun a command that takes long.
+fn busy(core: &Core, bench: &Bench, project: &ProjectId) -> SessionId {
+    let session = start(core, project, "opencode").unwrap();
+    allow_start(core, project, 1);
+    prompt(core, project, &session, "fake:running_command");
+    answer(core, &question(core, project), Decision::AllowOnce).unwrap();
+    let begun = Instant::now();
+    while !bench.arm().join("begun.txt").exists() {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    session
+}
+
+/// Its file was changed or put back, and the folder is opened again.
+#[test]
+fn a_project_that_got_another_id_on_disk_has_no_agents() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    busy(&core, &bench, &project);
+    let manifest = bench.arm().join("openform.json");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let new = ProjectId::new();
+    fs::write(&manifest, text.replace(project.as_str(), new.as_str())).unwrap();
+    assert_eq!(bench.project(&core), new);
+    assert!(notes(&bench).is_empty(), "an agent runs with no project");
+}
+
+#[test]
+fn an_agent_ends_when_another_window_takes_the_project() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    busy(&core, &bench, &project);
+    fs::remove_file(bench.arm().join(".openform/lock")).unwrap();
+    let other = bench.core();
+    bench.project(&other);
+    let project_id = project.clone();
+    // Any command notices it.
+    ask(&core, Command::ListOutOfDate { project_id }).unwrap();
+    assert!(notes(&bench).is_empty(), "two write in one project");
+}
+
+#[test]
+fn nothing_opens_or_starts_after_the_end() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    core.close();
+    let folder = bench.arm().to_str().unwrap().to_owned();
+    let error = ask(&core, Command::OpenProject { folder }).unwrap_err();
+    assert!(error.message.contains("is closing"), "{error:?}");
+    let folder = bench.dir.path().join("new").to_str().unwrap().to_owned();
+    let name = "New".into();
+    assert!(ask(&core, Command::CreateProject { folder, name }).is_err());
+    assert!(start(&core, &project, "opencode").is_err());
+}
+
+/// Both folders hold the same project, and the program knows only the first.
+#[test]
+fn a_session_goes_on_in_a_moved_project_and_not_in_a_copy() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    close(&core, &project);
+    let copy = bench.arm().with_file_name("copy");
+    fs::create_dir(&copy).unwrap();
+    for file in ["openform.json", "brief.md"] {
+        fs::copy(bench.arm().join(file), copy.join(file)).unwrap();
+    }
+    let folder = copy.to_str().unwrap().to_owned();
+    ask(&core, Command::OpenProject { folder }).unwrap();
+    let error = resume(&core, &project, &session).unwrap_err();
+    assert!(error.message.contains("another copy"), "{error:?}");
+    fs::remove_file(bench.arm().join("openform.json")).unwrap();
+    resume(&core, &project, &session).unwrap();
+    let asked = question(&core, &project);
+    assert_eq!(asked.details.folder.as_deref(), copy.to_str());
+}
+
+/// What the user reads is what runs, and they read what is special about it.
+#[test]
+fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
+    let bench = Bench::new();
+    let plain = bench.core();
+    bench.project(&plain);
+    drop(plain);
+    let name = |name| format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let inside = bench.arm().join("tools");
+    fs::create_dir(&inside).unwrap();
+    let own = inside.join(name("opencode"));
+    let fake = bench.dir.path().join("bin").join(name("opencode"));
+    fs::copy(fs::canonicalize(fake).unwrap(), &own).unwrap();
+    let path = std::env::join_paths([inside, bench.dir.path().join("bin")]);
+    let computer = Computer {
+        path: path.unwrap(),
+        home: bench.dir.path().join("home"),
+        supervisor: supervisor(),
+    };
+    let core = Core::on(bench.data(), Source::Test, computer);
+    let project = bench.project(&core);
+    start(&core, &project, "opencode").unwrap();
+    let asked = question(&core, &project);
+    let access = asked.details.extra_access.clone().unwrap().join("\n");
+    for says in ["lies in this folder", "parts and goals"] {
+        assert!(access.contains(says), "{access}");
+    }
+    let mut changed = fs::read(&own).unwrap();
+    changed.push(0);
+    fs::write(&own, changed).unwrap();
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    let told = until(&core, &project, |all| troubles(all).pop());
+    assert!(told.contains("changed after you allowed it"), "{told}");
+}
