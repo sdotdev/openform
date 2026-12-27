@@ -3,6 +3,7 @@ import { Button, useTheme } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { OpenConnections } from "./connections/open";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { Palette } from "./Palette";
@@ -44,6 +45,7 @@ export function App({
   // After a project closes, focus goes to the first screen's heading, not nowhere.
   const wasOpen = useRef(false);
   if (opened) wasOpen.current = true;
+  const openSettings = useCallback(() => setSettings(true), []);
   const onReady = useCallback((api: DockviewApi | undefined) => setDock(api), []);
 
   const hello = useCallback(async () => {
@@ -130,16 +132,18 @@ export function App({
       )}
       <main className="min-h-0 flex-1 overflow-auto">
         {opened ? (
-          <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-            <Workspace
-              key={opened.project.manifest.id}
-              session={session}
-              state={state}
-              ask={ask}
-              onBatch={onBatch}
-              onReady={onReady}
-            />
-          </Suspense>
+          <OpenConnections value={openSettings}>
+            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+              <Workspace
+                key={opened.project.manifest.id}
+                session={session}
+                state={state}
+                ask={ask}
+                onBatch={onBatch}
+                onReady={onReady}
+              />
+            </Suspense>
+          </OpenConnections>
         ) : (
           <Welcome
             returning={wasOpen.current}
@@ -159,7 +163,7 @@ export function App({
         dock={dock}
         onSettings={() => setSettings(true)}
       />
-      <Settings open={settings} onOpenChange={setSettings} about={about} dock={dock} />
+      <Settings open={settings} onOpenChange={setSettings} about={about} dock={dock} ask={ask} onBatch={onBatch} />
     </div>
   );
 }

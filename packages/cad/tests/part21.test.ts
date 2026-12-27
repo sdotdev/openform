@@ -46,6 +46,13 @@ test("letters that STEP writes as codes, and files that do not", () => {
       .entities.get(1)
       ?.parts.get("A"),
   ).toEqual(["Gehäuse"]);
+  // Long lines are broken anywhere, also inside a letter.
+  const broken = new Uint8Array([...bytes("#1=A('Geh"), 0xc3, 13, 10, 0xa4, ...bytes("use\nteil');")]);
+  expect(
+    readPart21(broken, new Set(["A"]), new Set())
+      .entities.get(1)
+      ?.parts.get("A"),
+  ).toEqual(["Gehäuseteil"]);
 });
 
 test("only STEP files are taken for one", () => {

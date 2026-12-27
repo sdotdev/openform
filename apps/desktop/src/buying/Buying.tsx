@@ -7,10 +7,10 @@ import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, use
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
-import { change, millionths, moneyText, newId, offer, type Typed, take, withoutOffer } from "./edit";
+import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
 
 function useBuying() {
-  const { opened } = useProject();
+  const { opened, session } = useProject();
   const id = opened.project.manifest.id;
   const [found, setFound] = useState<Found>();
   const [problem, setProblem] = useState("");
@@ -20,8 +20,9 @@ function useBuying() {
     if (result.result === "failed") return setProblem(result.error.message);
     if (result.answer.answer !== "buying") return;
     setFound(result.answer.value);
+    for (const notice of result.answer.value.notices ?? []) session.tell(notice);
     setProblem("");
-  }, [id]);
+  }, [id, session]);
   // The parts may have changed here, and the file in another program.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a changed part changes the sum.
   useEffect(() => {
@@ -40,6 +41,7 @@ function useBuying() {
     setSaving(false);
     if (result.result === "done" && result.answer.answer === "buying") {
       setFound(result.answer.value);
+      for (const notice of result.answer.value.notices ?? []) session.tell(notice);
       setProblem("");
       return true;
     }
@@ -122,10 +124,10 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
   };
   return (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
-      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-44" />
-      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-40" />
+      <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-40" />
+      <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-36" />
       <Field label="How many to make" value={units} onChange={setUnits} />
-      <Button type="submit" variant="outline" disabled={locked} className="mt-6">
+      <Button type="submit" variant="outline" disabled={locked} className="mt-4.5">
         {list ? "Change" : "Start the list"}
       </Button>
       {wrong && (
@@ -211,6 +213,47 @@ function AddOffer({
   );
 }
 
+function SeenAgain({ old, put, locked }: { old: Offer; put: (o: Offer) => Promise<boolean>; locked: boolean }) {
+  // Keyed by what it starts from, so that what was typed does not come back over a later price.
+  const key = `buy:again:${old.id}:${old.seen}:${old.price.millionths}:${old.delivery ?? ""}`;
+  const kept = useContext(KeptContext);
+  const [price, setPrice] = useKept(`${key}:price`, plain(old.price.millionths));
+  const [delivery, setDelivery] = useKept(`${key}:delivery`, old.delivery === undefined ? "" : plain(old.delivery));
+  const [open, setOpen] = useKept(`${key}:open`, false);
+  const [wrong, setWrong] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const made = seenAgain(old, price, delivery, today());
+    if (typeof made === "string") return setWrong(made);
+    setWrong("");
+    void put(made).then((done) => {
+      if (done) for (const name of ["price", "delivery", "open"]) kept.delete(`${key}:${name}`);
+    });
+  };
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">Seen it again at {old.shop}</summary>
+      <form aria-label="Seen again" onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
+        <Field label={`Price of a pack today (${old.price.currency})`} value={price} onChange={setPrice} width="w-48" />
+        <Field label="Delivery today, if known" value={delivery} onChange={setDelivery} width="w-44" />
+        <Button type="submit" variant="outline" disabled={locked}>
+          Save as seen today
+        </Button>
+        {old.price_steps.length > 0 && (
+          <p className="w-full text-muted-foreground">
+            This also takes away its prices for larger orders, which you have not seen again.
+          </p>
+        )}
+        {wrong && (
+          <p role="alert" className="w-full">
+            {wrong}
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}
+
 /** The host as the browser will see it, so that a name made to look like another shows as what it is. */
 function host(link: string) {
   try {
@@ -260,6 +303,18 @@ function Link({ to, offer, read }: { to: string; offer: string; read: () => Prom
       </span>
     </div>
   );
+}
+
+function broughtBy({ brought_by }: Offer) {
+  switch (brought_by.who) {
+    case "user":
+      return "In the file as added by hand";
+    case "agent":
+      return `Proposed by ${brought_by.name}`;
+    // It may have been the user, so nobody is named.
+    case "outside":
+      return "Added in the file while an agent was working, so it counts only once you take it";
+  }
 }
 
 function costText(line: TallyLine) {
@@ -346,12 +401,7 @@ function Line({
               )}
             </p>
             <p className="text-muted-foreground">
-              {mine.has(o.id)
-                ? "You added this"
-                : o.brought_by.who === "user"
-                  ? "In the file as added by hand"
-                  : `Proposed by ${o.brought_by.name}`}
-              . Seen {o.seen}
+              {mine.has(o.id) ? "You added this" : broughtBy(o)}. Seen {o.seen}
               {old.includes(o.id) && <strong className="text-status-warn">, may have changed</strong>}.
               {o.country && ` For ${o.country}.`}
               {o.tax === "not_included" && " Tax comes on top."}
@@ -360,6 +410,16 @@ function Line({
             {o.differs && <p>Only similar: {o.differs}</p>}
             {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
             <Link to={o.link} offer={o.id} read={read} />
+            {/* A proposal is taken first, so that changing it cannot be what takes it. */}
+            {(o.brought_by.who === "user" || item.chosen === o.id) && (
+              <SeenAgain
+                old={o}
+                locked={locked}
+                put={(made) =>
+                  edit((i) => ({ ...i, offers: i.offers.map((other) => (other.id === made.id ? made : other)) }))
+                }
+              />
+            )}
             <div className="flex flex-wrap gap-2">
               {item.chosen === o.id ? (
                 <Button
@@ -372,7 +432,8 @@ function Line({
                 </Button>
               ) : (
                 <Button variant="outline" size="sm" disabled={locked} onClick={() => void edit((i) => take(i, o.id))}>
-                  Take this one
+                  {/* The counted one is taken already, until another becomes cheaper. */}
+                  {o.id === picked && line.cost.from === "offer" ? "Always count this one" : "Take this one"}
                 </Button>
               )}
               <Button

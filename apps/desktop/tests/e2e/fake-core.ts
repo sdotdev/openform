@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
   Buying,
+  ConnectionSetup,
   Event,
   Notice,
   OpenedProject,
@@ -12,6 +13,7 @@ import type {
 } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
+import { usual } from "./fake-connections";
 
 const sample = replies.flatMap((r) =>
   r.result === "done" && r.answer.answer === "project" ? [r.answer.value] : [],
@@ -51,6 +53,18 @@ export interface Switches {
   tell: (batch: unknown) => void;
 }
 
+declare global {
+  interface Window {
+    openformConnections?: {
+      list: ConnectionSetup[];
+      /** The events of openform's own stream. */
+      app: Partial<Event>[];
+      /** The command that fails. */
+      refuse?: string;
+    };
+  }
+}
+
 export async function fakeCore(page: Page, core: Core = {}) {
   const opened = {
     ...sample,
@@ -74,7 +88,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, notOpened }) => {
+    ({ opened, events, live, stops, diskFull, buying, usual, notOpened }) => {
+      // A test that set its own before this keeps it.
+      const ai = window.openformConnections ?? { list: usual, app: [] };
+      window.openformConnections = ai;
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -408,7 +425,56 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           case "close_project":
             return done({ answer: "done" });
+          case "read_connections":
+            return done({ answer: "connections", value: structuredClone(ai.list) });
+          case "check_connection":
+          case "sign_in":
+          case "sign_out":
+          case "choose_connection": {
+            if (ai.refuse === request.command)
+              return failed({ code: "internal", message: "The program did not start.", next_step: "Try again." });
+            const one = ai.list.find((c) => c.provider === request.args.provider);
+            if (!one) break;
+            if (request.command === "choose_connection") {
+              one.choice = request.args.choice;
+              one.state = one.choice.on ? "not_checked" : "off";
+              delete one.check;
+              delete one.busy;
+            } else if (request.command === "sign_out") {
+              one.state = "not_checked";
+              delete one.check;
+            } else {
+              one.state = "ready";
+              one.check = {
+                at: "2026-12-27T14:00:00Z",
+                tested: true,
+                account: "signed_in",
+                ...(request.args.ask_ai && { reply: "ready" }),
+              };
+            }
+            // As the core does: it tells of it in openform's own stream.
+            const told = {
+              event_id: `ev-${ai.app.length + 1}`,
+              sequence: ai.app.length + 1,
+              timestamp: "2026-12-27T14:00:00Z",
+              source: "test",
+              schema_version: 1,
+              kind: "connection.changed",
+              payload: { provider: one.provider },
+            } as Partial<Event>;
+            ai.app.push(told);
+            fake.tell({ stream: { stream: "app" }, events: [told], previews: [], head: ai.app.length });
+            return done({ answer: "done" });
+          }
           case "read_events":
+            // openform's own stream, apart from the project's.
+            if (request.args.stream.stream === "app") {
+              const some = ai.app.filter((e) => (e.sequence ?? 0) > request.args.after);
+              return done({
+                answer: "events",
+                value: { stream: request.args.stream, events: some, head: ai.app.length },
+              });
+            }
             if (events) {
               const { stream, after } = request.args;
               return done({
@@ -428,6 +494,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       stops: Array.isArray(core.events),
       diskFull: core.diskFull === true,
       buying: core.buying,
+      usual,
       notOpened: core.notOpened,
     },
   );

@@ -128,6 +128,22 @@ test("a link that was not opened says why, and the list is read again", async ({
   expect(names.lastIndexOf("read_buying")).toBeGreaterThan(names.indexOf("open_offer"));
 });
 
+test("a price seen again is changed where it is", async ({ page }) => {
+  await open(page, { buying });
+  await page.getByText("Seen it again at Example shop").click();
+  const form = page.getByRole("form", { name: "Seen again" });
+  const price = form.getByLabel("Price of a pack today (GBP)");
+  await expect(price).toHaveValue("3.50");
+  await price.fill("4.20");
+  await form.getByRole("button", { name: "Save as seen today" }).click();
+  await expect.poll(async () => (await saved(page))?.list?.items[0]?.offers).toHaveLength(1);
+  const now = (await saved(page))?.list?.items[0]?.offers[0];
+  expect(now).toMatchObject({ id: "o", price: { millionths: 4_200_000 } });
+  expect(now?.seen).toBe(new Date().toLocaleDateString("sv-SE"));
+  const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
+  expect(found.violations).toEqual([]);
+});
+
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
   await page.getByLabel("Currency", { exact: true }).fill("EUR");
@@ -159,4 +175,17 @@ test("what was saved does not come back as typed when the old values do", async 
     await expect(page.getByLabel(price).first()).toBeAttached();
   }
   await expect(currency).toHaveValue("GBP");
+});
+
+test("what an agent may have written is a proposal, and what was put back is said", async ({ page }) => {
+  const proposed = structuredClone(buying);
+  for (const offer of proposed.list?.items[0]?.offers ?? []) offer.brought_by = { who: "outside" };
+  proposed.notices = [{ notice: "kept_aside", file: "buying.json", kept_at: ".openform/kept/1/buying.json" }];
+  await open(page, { buying: proposed });
+  await expect(page.getByText("Added in the file while an agent was working")).toBeVisible();
+  await expect(page.getByText(/buying\.json held changes that openform did not make/)).toBeVisible();
+  // Its link opens like any other: only by a click, on a button that names the shop.
+  await expect(page.getByRole("button", { name: "Open shop.example" })).toBeVisible();
+  await page.getByRole("button", { name: "Take this one" }).click();
+  await expect.poll(async () => (await saved(page))?.list?.items[0]?.chosen).toBe("o");
 });

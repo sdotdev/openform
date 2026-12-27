@@ -27,7 +27,8 @@ export async function openProject(folder) {
   await $("summary=Open a folder").click();
   await $("#folder").setValue(folder);
   await button("Open").click();
-  await brief().waitForExist();
+  // The app comes back to the tab it was on last, which need not be the brief.
+  await $('[role="tab"][aria-label="Model"]').waitForExist();
 }
 
 export const onDisk = (folder, file = "brief.md") => readFileSync(join(folder, file), "utf8");

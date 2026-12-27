@@ -20,7 +20,7 @@ fn a_save_that_was_cut_short_counts_only_when_it_is_there() {
     let project = "arm".parse().unwrap();
     let old = files(&[("a", "1"), ("b", "1"), ("c", "1")]);
     let new = files(&[("a", "2"), ("b", "1")]);
-    let mut watch = Watch::start(dir.path(), dir.path(), &project, &old).unwrap();
+    let mut watch = Watch::start(dir.path(), dir.path(), &project, &old, None).unwrap();
     watch.next(&new).unwrap();
     assert_eq!(left(&dir, &old), old);
     assert_eq!(left(&dir, &new), new);
@@ -51,7 +51,7 @@ fn a_line_that_was_cut_short_is_written_over() {
     let dir = TempDir::new().unwrap();
     let project = "arm".parse().unwrap();
     let old = files(&[("a", "1")]);
-    let mut watch = Watch::start(dir.path(), dir.path(), &project, &old).unwrap();
+    let mut watch = Watch::start(dir.path(), dir.path(), &project, &old, None).unwrap();
     let file = watch.file.clone();
     let mut text = fs::read(&file).unwrap();
     text.extend(b"half a li");
