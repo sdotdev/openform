@@ -41,7 +41,7 @@ pub struct Core {
     registry: Registry,
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
-    pub(crate) engines: Manager,
+    pub(crate) engines: Arc<Manager>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -110,10 +110,17 @@ impl Core {
 
     pub(crate) fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
+        let engines = Arc::new(Manager::new(app_data.join("engines"), engines::catalog()));
         let core = Self {
             registry: Registry::new(&app_data),
-            agents: Agents::new(&app_data, histories.clone(), source, computer),
-            engines: Manager::new(app_data.join("engines"), engines::catalog()),
+            agents: Agents::new(
+                &app_data,
+                histories.clone(),
+                source,
+                computer,
+                engines.clone(),
+            ),
+            engines,
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -505,6 +512,10 @@ impl Core {
             }
             Command::RemoveEngine { engine_id } => {
                 self.engines.remove(&engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveLeftovers { engine_id } => {
+                self.engines.remove_leftovers(&engine_id)?;
                 Ok(Answer::Done)
             }
             Command::RemoveEverything => {

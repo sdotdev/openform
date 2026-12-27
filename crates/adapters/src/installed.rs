@@ -17,10 +17,25 @@ pub struct Installed {
     pub environment: Environment,
 }
 
+/// What to do when OpenCode is there and no ripgrep is. openform can offer one then.
+pub const NEEDS_RIPGREP: &str =
+    "Download ripgrep in openform, or install it yourself, then try again.";
+
 impl Provider {
     /// Looks on the `PATH`, and where the program's own installers put it: an app
     /// that was not started from a terminal gets a short `PATH`.
     pub fn installed(self, path: &OsStr, home: &Path) -> Result<Installed, CommandError> {
+        self.installed_with(path, home, None)
+    }
+
+    /// The same, with the folder of openform's own ripgrep, which is used when the
+    /// computer has none.
+    pub fn installed_with(
+        self,
+        path: &OsStr,
+        home: &Path,
+        own_ripgrep: Option<&Path>,
+    ) -> Result<Installed, CommandError> {
         let name = self.title();
         let missing = |message: String, next: &str| error(ErrorCode::NotFound, &message, next);
         let (names, places): (&[&str], &[&str]) = match self {
@@ -49,10 +64,11 @@ impl Provider {
         })?;
         let mut environment = Environment::clean();
         if self == Self::OpenCode {
-            let folder = ripgrep(path, home).ok_or_else(|| {
+            let own = || own_ripgrep.map(Path::to_owned);
+            let folder = ripgrep(path, home).or_else(own).ok_or_else(|| {
                 missing(
                     "OpenCode needs the program ripgrep to search in files, and this computer does not have it. OpenCode would download it without checking it, so openform did not start OpenCode.".into(),
-                    "Install ripgrep, then try again.",
+                    NEEDS_RIPGREP,
                 )
             })?;
             if !std::env::split_paths(path).any(|on| on == folder) {
@@ -195,5 +211,15 @@ mod tests {
         assert_eq!(find().unwrap().environment, expected);
         put(&on, &exe("rg"));
         assert_eq!(find().unwrap().environment, Environment::clean());
+        // openform's own is only for a computer that has none.
+        let openforms = dir.path().join("openform/bin");
+        let with =
+            |on: &Path| Provider::OpenCode.installed_with(on.as_os_str(), &home, Some(&openforms));
+        assert_eq!(with(&on).unwrap().environment, Environment::clean());
+        fs::remove_dir_all(home.join(".cache")).unwrap();
+        let empty = dir.path().join("empty");
+        let told = std::env::join_paths([&openforms, &empty]).unwrap();
+        let expected = Environment::clean().with("PATH", told);
+        assert_eq!(with(&empty).unwrap().environment, expected);
     }
 }

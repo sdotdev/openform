@@ -194,6 +194,41 @@ impl Engines {
             .sum()
     }
 
+    /// Bytes of this engine that are no part of the listed version: older versions,
+    /// and what an install or a removal that was cut off left behind.
+    pub fn leftovers(&self, engine: &Engine) -> Result<u64, Error> {
+        let mut total = 0;
+        for folder in self.left_over(engine)? {
+            total += size(&folder)?;
+        }
+        Ok(total)
+    }
+
+    /// Removes those, and leaves the listed version.
+    pub fn remove_leftovers(&self, engine: &Engine) -> Result<(), Error> {
+        let _lock = self.lock(&engine.id)?;
+        for folder in self.left_over(engine)? {
+            clear(&folder)?;
+        }
+        Ok(())
+    }
+
+    fn left_over(&self, engine: &Engine) -> Result<Vec<PathBuf>, Error> {
+        safe(&engine.id)?;
+        safe(&engine.version)?;
+        let work = self.root.join(WORK);
+        let listed = self.root.join(&engine.id).join(&engine.version);
+        let mut found = folders(&self.root.join(&engine.id))?;
+        found.retain(|folder| *folder != listed);
+        for name in ["old", "new"] {
+            let folder = work.join(format!("{}-{name}", engine.id));
+            if fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir()) {
+                found.push(folder);
+            }
+        }
+        Ok(found)
+    }
+
     /// Removes every version of an engine, and any unfinished download.
     pub fn remove(&self, engine: &Engine) -> Result<(), Error> {
         safe(&engine.id)?;
@@ -263,11 +298,12 @@ impl Engines {
     fn discard(&self, id: &str) -> Result<(), Error> {
         let work = self.root.join(WORK);
         let folder = self.root.join(id);
+        let away = work.join(format!("{id}-old"));
+        // Also what an earlier removal that was cut off left there.
+        clear(&away)?;
         if folder.exists() {
             // Moved away first, so that a removal that stops half way never
             // leaves something that still looks installed.
-            let away = work.join(format!("{id}-old"));
-            clear(&away)?;
             patiently(HELD, || fs::rename(&folder, &away)).map_err(|e| Error::disk(&folder, e))?;
             clear(&away)?;
         }

@@ -4,6 +4,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use openform_contracts::command::{Answer, Command, CommandResult, ErrorCode, Request};
@@ -90,7 +91,9 @@ fn tool(stall: bool) -> store::Engine {
 /// A core whose only engine is the test's own.
 fn core(data: &tempfile::TempDir, stall: bool) -> Core {
     let mut core = Core::for_tests(data.path().to_owned());
-    core.engines = Manager::new(data.path().join("engines"), vec![tool(stall)]);
+    let engines = Arc::new(Manager::new(data.path().join("engines"), vec![tool(stall)]));
+    core.agents.engines = Arc::clone(&engines);
+    core.engines = engines;
     core
 }
 
@@ -230,4 +233,54 @@ fn closing_stops_a_download_and_none_starts_after_it() {
         ask(&core, install()),
         CommandResult::Failed { error } if error.code == ErrorCode::NotAllowed
     ));
+}
+
+#[test]
+fn what_is_wanted_is_asked_about_once_and_can_be_put_off() {
+    let data = tempfile::tempdir().unwrap();
+    let core = core(&data, false);
+    core.engines.want("nothing");
+    core.engines.want("tool");
+    assert_eq!(shown(&core).state, EngineState::Wanted);
+    // "Not now".
+    done(
+        &core,
+        Command::CancelEngine {
+            engine_id: "tool".into(),
+        },
+    );
+    assert_eq!(shown(&core).state, EngineState::Absent);
+
+    core.engines.want("tool");
+    done(&core, install());
+    until(&core, |e| e.state == EngineState::Installed);
+    core.engines.want("tool");
+    assert_eq!(shown(&core).state, EngineState::Installed);
+}
+
+#[test]
+fn older_versions_are_shown_with_their_size_and_removed_alone() {
+    let data = tempfile::tempdir().unwrap();
+    let core = core(&data, false);
+    done(&core, install());
+    until(&core, |e| e.state == EngineState::Installed);
+    assert_eq!(shown(&core).leftover_bytes, 0);
+    let older = data.path().join("engines/tool/0.9");
+    let cut_off = data.path().join("engines/.work/tool-old");
+    for folder in [&older, &cut_off] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("file"), [0; 1000]).unwrap();
+    }
+    assert_eq!(shown(&core).leftover_bytes, 2000);
+
+    done(
+        &core,
+        Command::RemoveLeftovers {
+            engine_id: "tool".into(),
+        },
+    );
+    let after = shown(&core);
+    assert_eq!(after.state, EngineState::Installed);
+    assert_eq!(after.leftover_bytes, 0);
+    assert!(!older.exists() && !cut_off.exists());
 }

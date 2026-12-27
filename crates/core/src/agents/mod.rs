@@ -22,6 +22,7 @@ use std::{env, fs};
 
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
+use openform_adapters::{Installed, NEEDS_RIPGREP};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
     ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
@@ -33,6 +34,7 @@ use openform_gate::{BadAnswer, Gate};
 use openform_processes::{Launcher, Program};
 use serde::{Deserialize, Serialize};
 
+use crate::engines::Manager;
 use crate::error::At as _;
 use crate::history::Stream;
 use crate::recorder::Histories;
@@ -111,6 +113,7 @@ pub struct Agents {
     path: OsString,
     home: PathBuf,
     launcher: Launcher,
+    pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
     books: Arc<Books>,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
@@ -130,6 +133,7 @@ impl Agents {
         histories: Arc<Histories>,
         source: Source,
         computer: Computer,
+        engines: Arc<Manager>,
     ) -> Self {
         let books = Arc::new(Books::new(source, histories.clone()));
         Self {
@@ -142,6 +146,7 @@ impl Agents {
             },
             gate: Arc::new(Gate::new(books.clone())),
             books,
+            engines,
             live: Mutex::default(),
             setups: Arc::default(),
             choosing: Mutex::default(),
@@ -337,13 +342,23 @@ impl Agents {
         Ok(())
     }
 
+    /// The program that the user has, with openform's ripgrep if it needs one.
+    fn installed(&self, provider: Provider) -> Result<Installed, CommandError> {
+        let own = self.engines.ripgrep();
+        provider.installed_with(&self.path, &self.home, own.as_deref())
+    }
+
     fn program(
         &self,
         provider: Provider,
         access: Access,
         folder: &Path,
     ) -> Result<(Program, PathBuf), CommandError> {
-        let found = provider.installed(&self.path, &self.home)?;
+        let found = self.installed(provider).inspect_err(|why| {
+            if why.next_step == NEEDS_RIPGREP {
+                self.engines.want("ripgrep");
+            }
+        })?;
         let own = self.folder.join(provider.name());
         let place = (&*own, access);
         let program = provider.program(found.path, vec![], folder.into(), place, found.environment);
@@ -366,7 +381,7 @@ impl Agents {
             says: None,
             check: None,
         };
-        let now = match provider.installed(&self.path, &self.home) {
+        let now = match self.installed(provider) {
             Err(why) => Checked {
                 state: match why.code {
                     ErrorCode::NotSupported => ConnectionState::NotSupported,
@@ -423,7 +438,7 @@ impl Agents {
             ));
         }
         let start = self.trial(provider, access)?;
-        let found = provider.installed(&self.path, &self.home)?;
+        let found = self.installed(provider)?;
         let plain = Program {
             path: found.path,
             args: vec![],

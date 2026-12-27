@@ -172,11 +172,16 @@ pub enum Command {
     InstallEngine {
         engine_id: String,
     },
-    /// Stops a download and keeps what has arrived.
+    /// Stops a download and keeps what has arrived. For an engine that is only
+    /// wanted, it is the user's "not now".
     CancelEngine {
         engine_id: String,
     },
     RemoveEngine {
+        engine_id: String,
+    },
+    /// Older versions, and what a removal that was cut off left behind.
+    RemoveLeftovers {
         engine_id: String,
     },
     /// Every engine and unfinished download. Projects stay.
@@ -305,6 +310,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("cancel_engine", 15_000),
     // Many files.
     ("remove_engine", 60_000),
+    ("remove_leftovers", 60_000),
     ("remove_everything", 60_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),

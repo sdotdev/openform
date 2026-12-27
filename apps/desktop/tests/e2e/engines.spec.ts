@@ -18,6 +18,7 @@ const node = {
   installedBytes: 120_000_000,
   state: "absent",
   receivedBytes: 0,
+  leftoverBytes: 0,
 };
 
 /** All that the gate's question would show, which each Download button stands beside. */
@@ -183,4 +184,14 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.keyboard.press("Escape");
   await expect(brief).toHaveAttribute("aria-selected", "true");
+});
+
+test("what older versions left is shown with its size, and removed alone", async ({ page }) => {
+  await open(page, [{ ...node, state: "installed", leftoverBytes: 7_000_000 }]);
+  const dialog = await settings(page);
+  await expect(dialog).toContainText("7 MB of older files");
+  await accessible(page);
+  await dialog.getByRole("button", { name: "Remove older files of Node" }).press("Enter");
+  expect(await done(page)).toEqual(["leftovers node"]);
+  await expect(dialog).not.toContainText("older files of");
 });

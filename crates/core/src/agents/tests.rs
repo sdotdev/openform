@@ -1644,3 +1644,26 @@ fn no_agent_starts_when_the_project_cannot_be_watched() {
     );
     assert_eq!(outcomes(&of(&core, &project)), []);
 }
+
+/// OpenCode needs ripgrep. With none on the computer, openform asks about its own.
+#[test]
+fn a_missing_ripgrep_is_asked_about() {
+    use openform_contracts::engine::EngineState;
+
+    let usual = ["/usr/local/bin/rg", "/opt/homebrew/bin/rg"];
+    if usual.iter().any(|p| Path::new(p).exists()) {
+        return;
+    }
+    let bench = Bench::new();
+    let rg = if cfg!(windows) { "rg.exe" } else { "rg" };
+    fs::remove_file(bench.dir.path().join("bin").join(rg)).unwrap();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let why = start(&core, &project, "opencode").unwrap_err();
+    assert!(why.message.contains("ripgrep"), "{why:?}");
+    let Ok(Answer::Engines(engines)) = ask(&core, Command::ReadEngines) else {
+        panic!("no list");
+    };
+    let ripgrep = engines.list.iter().find(|e| e.id == "ripgrep").unwrap();
+    assert_eq!(ripgrep.state, EngineState::Wanted);
+}
