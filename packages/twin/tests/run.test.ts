@@ -334,6 +334,13 @@ it("the page's side settles every save, also when the worker dies", async () => 
   expect(tried).toEqual(["Moving it."]);
   worker.onmessage?.({ data: { say: "fixes", fixes: { fixes: [], none: "None." }, answer: 4 } });
   await expect(fixes).resolves.toEqual({ fixes: [], none: "None." });
+  const resized = { part: b.plain("a"), solids: [], size: "Height", before: "1 mm", after: "2 mm" };
+  const fits = client.lookAtSize(["a", "b"], resized);
+  worker.onmessage?.({ data: { say: "fits", fit: { enough: true, inside: false }, answer: 5 } });
+  await expect(fits).resolves.toEqual({ enough: true, inside: false });
+  const sized = client.trySize(["a", "b"], resized);
+  worker.onmessage?.({ data: { say: "failed", message: "Not that.", answer: 6 } });
+  await expect(sized).rejects.toThrow("Not that.");
   worker.onmessage?.({ data: { say: "saved", simulation, answer: 1 } });
   worker.onmessage?.({ data: { say: "failed", message: "No.", answer: 2 } });
   worker.onerror?.({ message: "out of memory" });
