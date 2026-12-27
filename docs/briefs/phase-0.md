@@ -4,7 +4,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 
 ## Rules for every agent
 
-- Work only in the folder your section names. Trial code lives in `trials/<id>/` and is throwaway; findings are what we keep.
+- Work only in your section's folder, plus `docs/findings/<id>.md` and `.github/workflows/trial-<id>.yml`. Trial code is throwaway; findings are what we keep.
 - Put findings in `docs/findings/<id>.md`: the answer in the first line, how it was measured, the exact commands and versions, what was not tested, and a recommendation.
 - Never present sample data, a replay or a simulation as a real result. A clear "no" is a good result.
 - Report numbers with the machine they came from. GitHub's machines have no real graphics card, so frame rates there do not predict a user's laptop. Say so.
@@ -15,7 +15,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 - Commit and push after every working step, so a usage limit pauses the work instead of losing it.
 - Open one pull request to `main` with the commands you ran and their results. Do not merge it. The lead arranges review and merges.
 - If you are blocked, tell the lead what you tried and continue with whatever does not depend on it.
-- GitHub Actions workflows go in `.github/workflows/trial-<id>.yml`, limited to your own paths. Do not install anything on, or run anything against, the owner's computer.
+- Limit your workflow to your own paths. Give it read-only permissions and no secrets. The repository is public, so never upload third-party engines or compilers as artifacts or releases. Do not install anything on, or run anything against, the owner's computer.
 
 ## 0.1 Tauri trial (Foundation, Opus)
 
@@ -24,11 +24,13 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 
 - A small Tauri 2 app with a Rust core crate that does not depend on Tauri.
 - One Three.js scene of roughly the desk arm's complexity (state the triangle count), plus an event stream from Rust. Measure the highest steady event rate, delay (median and 95th percentile) and lost or reordered events.
-- Build installers on all three systems in GitHub Actions. Record installer size, installed size, start time, and idle and active memory, counting the web view's processes.
+- Measure frame time (median and 95th percentile) for that scene.
+- Build installers on all three systems in GitHub Actions. These contain only our trial app, so short-lived artifacts are fine.
+- Judge against these: 60 frames a second, open in under 3 seconds, and the disk and memory limits in the build plan. Record installer size, installed size, start time, and idle and active memory, counting the web view's processes.
 - Confirm the WebdriverIO Tauri service can start and click the app on each system.
 - State what needs a person with a real computer, and leave a one-command benchmark for it.
 
-**Done when:** each measure is recorded per system or marked untested with the reason, and there is a clear Tauri or Electron recommendation.
+**Done when:** each measure is recorded per system or marked untested with the reason, and there is a Tauri or Electron recommendation. It stays provisional until a person runs the benchmark on a real graphics card, on macOS above all.
 
 ## 0.2 Codex and one ACP agent (AI connections, Opus)
 
@@ -41,7 +43,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 - Record real protocol messages with private data removed, and add a replay test. Label hand-written messages as synthetic.
 - Propose the shared event shape for both, as a document.
 
-**Done when:** each step is marked live, replayed or waiting for each provider, and the replay tests pass.
+**Done when:** each step is marked live, replayed or waiting for each provider, and the replay tests pass. The work can merge with steps waiting, but 0.2 stays open until a real reply, tool use, refusal and stop are recorded.
 
 ## 0.3 Uno twin, then 0.4 ESP32-S3 (Living twin, Opus)
 
@@ -67,7 +69,7 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 **Folder:** `trials/0.5-cad/`
 
 - Build a parametric desk arm base and lid. Change one size and export STEP and STL.
-- Import a STEP file, measure it, and export it again. Compare size and volume before and after, with a stated tolerance.
+- Import a STEP file, measure it, change one size on the imported part, and export it again. If the size cannot be changed, prove why and show what can be. Compare size and volume before and after, with a stated tolerance.
 - Check an overlap with Manifold against a shape whose overlap volume is known by calculation.
 - Record load time, memory and file size, and what cannot be edited after importing.
 
@@ -80,11 +82,13 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 
 - A React, Tailwind 4 and shadcn/ui on Base UI prototype with clickable screens: first launch, main workspace with the twin, agent map, a clash and its proposed fix, an approval request, AI accounts, and storage.
 - Use the references in the build plan. Calm and dark by default, with a light theme. No generic gradients or card grids.
-- App shell (Sonnet) owns `src/shell/`, screens and design tokens. Crew visuals (Opus) owns `src/crew/`: original characters, live cursors, pointing and drawing on parts. The App shell agent creates the project first, and Crew visuals builds in its own folder against sample events, clearly labelled as sample data.
+- App shell (Sonnet) owns `trials/0.6-look/app/`: the project, design tokens, routing and every screen. It also writes `docs/findings/0.6.md`. Leave a labelled space for the agent map and characters until Crew visuals is merged, then import them.
+- Crew visuals (Opus) owns `trials/0.6-look/crew/`: a separate package with its own demo page and lockfile, and findings in `docs/findings/0.6-crew.md`. It holds the agent map with its list view, original characters, live cursors, pointing and drawing on parts. All colours come in as CSS variables, so it takes the app's look. It runs on sample events, labelled as sample data.
+- Each agent opens its own pull request. Neither edits the other's folder.
 - Meet WCAG 2.2 AA contrast, work fully by keyboard, and respect reduced motion.
-- Take screenshots of every screen in both themes at 1440 by 900 and 1280 by 720.
+- Take screenshots of every screen or demo state in both themes at 1440 by 900 and 1280 by 720.
 
-**Done when:** every screen works, screenshots are in the pull request, and the design reviewer passes it. The owner can change the look later.
+**Done when:** every screen passes a keyboard and contrast check and the screenshots are committed. Tell the lead, who arranges the design review. The owner can change the look later.
 
 ## 0.7 Built-in engines trial (Release and docs, Sonnet)
 
@@ -94,6 +98,8 @@ Phase 0 answers the riskiest questions with small experiments. Read [build-plan.
 - Repeat the Uno compiler trim on Windows, macOS and Linux with at least five varied sketches, including the Servo and Wire libraries. Compare the firmware with the full toolchain's.
 - Make the smallest KiCad engine that runs design rule checks, electrical rule checks and factory file export on a clean Windows machine. Record its size.
 - Do the same for ESP32-S3 tools and for Node with a package manager.
-- Script every step with checksums. List the licence and source link each engine needs. Do not publish the trimmed files.
+- Windows is required for every engine. macOS and Linux are required for the Uno compiler and optional for the rest.
+- Smoke tests: compile each Uno sketch; run both rule checks and a Gerber export on a small KiCad project; compile an ESP32-S3 sketch; install a package and build a small web app.
+- Script every step with checksums. List the licence and source link each engine needs. Build and test the trimmed files in the same job and keep only sizes, checksums and logs.
 
-**Done when:** each engine runs on a clean GitHub machine with its normal location hidden, and sizes are recorded.
+**Done when:** each engine passes its smoke test on a GitHub machine with a cleared PATH and environment, so no preinstalled copy can be used, and sizes are recorded.

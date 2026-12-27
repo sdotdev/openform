@@ -16,8 +16,8 @@ The plan settles these:
 
 These need you:
 
-- [ ] Say go, and allow the lead to merge work into the main branch once it passes tests and review. Without this, everything waits for you after the first packages.
-- [ ] Allow the lead to continue with its recommended look if you have not replied. You can change it later.
+- [x] Say go, and allow the lead to merge work into the main branch once it passes tests and review. Given on 27 December 2026.
+- [x] Allow the lead to continue with its recommended look if you have not replied. Given on 27 December 2026. You can change it later.
 - [ ] Confirm the Apache-2.0 licence. It also matters for ChatGPT sign-in, which OpenAI currently opens to open-source projects.
 - [ ] Pick the AI accounts for live tests in Phase 2. Sign-ins happen on your Windows laptop, with you there.
 - [ ] Optional: add test keys with a low spending cap for OpenAI, Gemini and xAI as network secrets in the project’s environment settings, never in chat. Agents can then test those three while you are away. Claude is best tested on your laptop.
@@ -96,7 +96,7 @@ Velxio’s code is AGPL, so no agent may copy from it.
 
 ## Everything inside the app
 
-A user installs openform once and never runs another installer. Common tools ship inside it. Large specialist engines arrive by themselves the first time a project needs them, with one progress bar and no setup screens.
+A user installs openform once and never runs another installer. Common tools ship inside it. Large specialist engines arrive by themselves the first time a project needs them, after one prompt showing the name, size and licence, then a progress bar.
 
 Putting literally everything in the first download would break the size goal. KiCad’s Windows installer alone is 876 MB, and the ESP32 toolchain adds about 620 MB of downloads.
 
@@ -269,7 +269,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 1.4 | Design system and shell | App shell | Panels, themes, keyboard use and command palette work |
 | 1.5 | Test tools | Test engineer | A scripted fake agent drives the whole app the same way every time |
 | 1.6 | Installers from day one | Release and docs | Each merge produces a build for three systems |
-| 1.7 | Engine manager and size limits | Foundation, Release and docs | An engine downloads, is verified, starts, stops when idle and is removed, all inside the app. A build over the size or memory limit fails. |
+| 1.7 | Engine manager and size limits | Foundation, Release and docs | An engine asks once with its size and licence, downloads, is verified, starts, stops when idle and is removed, all inside the app. A build over the size or memory limit fails. |
 | 2.1 | Five AI connections | AI connections | ChatGPT, Claude, Gemini, Grok and OpenCode pass on real accounts |
 | 2.2 | Any other ACP agent | AI connections | A user adds one from the registry without new code |
 | 2.3 | Task graph and work copies | Crew engine | Three agents work at once and a deliberate conflict is caught |
