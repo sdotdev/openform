@@ -109,7 +109,7 @@ function BriefPanel() {
         )}
         <Textarea
           id="brief"
-          className="min-h-40 flex-1 resize-none font-mono"
+          className="min-h-40 flex-1 resize-none"
           value={brief.text}
           readOnly={readOnly || state.busy === CLOSING}
           placeholder="A desk arm that lifts a flag when I press a button"
