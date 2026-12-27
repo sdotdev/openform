@@ -1,4 +1,4 @@
-import { button, brief, createProject, onDisk, openProject, saved } from "../page.mjs";
+import { brief, button, createProject, onDisk, openProject, saved } from "../page.mjs";
 import { killAndRestart } from "../running.mjs";
 
 describe("a forced quit", () => {

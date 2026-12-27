@@ -17,8 +17,12 @@ describe("the screens", () => {
 
   it("first screen, light", async () => {
     await $('button[aria-label="Switch to light theme"]').click();
-    await matchesScreen("first-light");
-    await $('button[aria-label="Switch to dark theme"]').click();
+    try {
+      await matchesScreen("first-light");
+    } finally {
+      // So that one changed screen does not fail the next.
+      await $('button[aria-label="Switch to dark theme"]').click();
+    }
   });
 
   it("new project", async () => {

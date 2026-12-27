@@ -1,4 +1,4 @@
-import { button, brief, changeOnDisk, createProject, onDisk, saved } from "../page.mjs";
+import { brief, button, changeOnDisk, createProject, onDisk, saved } from "../page.mjs";
 
 describe("a brief changed outside while it is being typed", () => {
   let folder;

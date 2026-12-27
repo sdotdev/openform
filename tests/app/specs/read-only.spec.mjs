@@ -1,4 +1,4 @@
-import { button, brief, changeOnDisk, createProject, onDisk, openProject } from "../page.mjs";
+import { brief, button, changeOnDisk, createProject, onDisk, openProject } from "../page.mjs";
 
 describe("a project made by a newer openform", () => {
   it("opens read only, says why, and changes nothing", async () => {
