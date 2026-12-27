@@ -5,7 +5,7 @@
 //! later. The work is then brought up to the project as it is now, checked, and put
 //! into the project in one planned step that a crash cannot leave half done.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,10 +27,10 @@ use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
 use crate::git;
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
+use crate::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
 use crate::records::{Batch, Records, Rehearsal, agent, edits, wishes};
-use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look};
+use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
 
 /// A diff in an event is a help for the reader. The whole is in the files.
 const LONGEST_DIFF: usize = 8 * 1024;
@@ -62,14 +62,15 @@ pub struct Fits {
     pub unmet: Vec<PassCondition>,
     /// Changes to what other programs obey. The user has to agree to each.
     pub obeyed: Vec<Obeyed>,
+    /// Changed files that tell later agents what to do, such as `AGENTS.md`. They hold
+    /// nothing up. Point them out.
+    pub steers: Vec<ProjectPath>,
     /// What is in the agent's copy and was not taken. The user says what becomes of
     /// each, because the copy goes when the work is merged.
     pub left_out: Vec<LeftOut>,
-    /// Exactly what the project will hold, and nothing else. Run commands here. It is
-    /// only there while a condition is unmet.
-    pub folder: PathBuf,
-    /// The fingerprint of all this. Whoever checks it passes it back, so that nothing
-    /// passes for what was checked before.
+    /// The fingerprint of all this. Whoever checks it asks [`Crew::to_check`] for a
+    /// folder with it, and passes it back with the result, so that nothing passes for
+    /// what was checked before.
     pub seen: String,
 }
 
@@ -214,7 +215,11 @@ impl Crew {
                 let kept = placed.files.into_iter().filter_map(|f| f.before);
                 wanted.extend(kept.map(|e| e.sha256));
             }
-            wanted.extend(row.withheld.iter().map(|(_, e)| e.sha256.clone()));
+            wanted.extend(
+                row.withheld
+                    .iter()
+                    .filter_map(|(_, e)| Some(e.as_ref()?.sha256.clone())),
+            );
             if row.work.is_none() {
                 continue;
             }
@@ -271,6 +276,8 @@ impl Crew {
                 row.left_out.clone_from(&from.left_out);
                 row.vetted.clone_from(&from.vetted);
                 row.decided.clone_from(&from.decided);
+                row.made.clone_from(&from.made);
+                row.made_records.clone_from(&from.made_records);
                 (
                     self.tree(from.base.as_ref())?,
                     self.tree(from.work.as_ref())?,
@@ -327,33 +334,50 @@ impl Crew {
         files: &mut Tree,
     ) -> Result<(), CrewError> {
         let allowed = self.allowed(row)?;
-        let paths: Vec<(ProjectPath, Entry)> = files
-            .iter()
+        // Both, because the commit of its git holds the base.
+        let all: BTreeSet<(&ProjectPath, &Entry)> = files.iter().chain(base.iter()).collect();
+        let all: Vec<(ProjectPath, Entry)> = all
+            .into_iter()
             .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(p))
             .map(|(p, e)| (p.clone(), e.clone()))
             .collect();
-        let secret = disk::each(&paths, |(path, entry)| {
+        let found = disk::each(&all, |(path, entry)| {
             looks_secret(path.as_str(), &self.store.path(&entry.sha256))
         })?;
-        for ((path, entry), secret) in paths.into_iter().zip(secret) {
+        let secret: BTreeSet<&(ProjectPath, Entry)> = all
+            .iter()
+            .zip(found)
+            .filter_map(|(one, secret)| secret.then_some(one))
+            .collect();
+        let is_secret = |path: &ProjectPath, entry: Option<&Entry>| {
+            entry.is_some_and(|e| secret.contains(&(path.clone(), e.clone())))
+        };
+        let names = Names::of(files.keys().chain(base.keys()));
+        let paths: BTreeSet<&ProjectPath> = all.iter().map(|(p, _)| p).collect();
+        for path in paths {
             let told = |why| LeftOut {
                 path: path.to_string(),
                 why,
             };
-            if secret {
+            let (was, is) = (base.get(path).cloned(), files.get(path).cloned());
+            let was_secret = is_secret(path, was.as_ref());
+            if was_secret {
+                base.remove(path);
+            }
+            if is_secret(path, is.as_ref()) || (was_secret && is.is_none()) {
                 row.left_out.push(told(Why::LooksSecret));
-                files.remove(&path);
-                base.remove(&path);
-                row.withheld.push((path, entry));
-            } else if base.get(&path) != Some(&entry)
-                && self.obeyed(&path).is_some()
-                && !from.agreed.contains(&(path.clone(), Some(entry)))
+                files.remove(path);
+                base.remove(path);
+                row.withheld.push((path.clone(), is));
+            } else if was != is
+                && self.obeyed(path, &names).is_some()
+                && !from.agreed.contains(&(path.clone(), is))
             {
                 // It starts again from what the user has.
                 row.left_out.push(told(Why::Obeyed));
-                match base.get(&path) {
-                    Some(old) => files.insert(path, old.clone()),
-                    None => files.remove(&path),
+                match was.filter(|_| !was_secret) {
+                    Some(old) => files.insert(path.clone(), old),
+                    None => files.remove(path),
                 };
             }
         }
@@ -361,14 +385,34 @@ impl Crew {
         Ok(())
     }
 
-    /// Which program obeys a file, and how. The project's own folder can be part of
-    /// such a place.
-    fn obeyed(&self, path: &ProjectPath) -> Option<&'static str> {
-        obeyed::why(path.as_str()).or_else(|| {
+    /// Which program obeys a file, and how, in a project that holds these names. The
+    /// project's own folder can be part of such a place.
+    fn obeyed(&self, path: &ProjectPath, names: &Names) -> Option<&'static str> {
+        let as_a_part = || {
             let name = self.root.file_name()?.to_str()?;
             let whole = obeyed::why(&format!("{name}/{path}"));
             whole.filter(|_| obeyed::why(name).is_none())
-        })
+        };
+        // What was left out, or an empty folder, is only on the disk.
+        let there = |name: &str| {
+            let on_disk = disk::locate(&self.root, name).symlink_metadata();
+            names.has(name) || on_disk.is_ok_and(|found| !(is_head(name) && found.is_dir()))
+        };
+        obeyed::why(path.as_str())
+            .or_else(as_a_part)
+            .or_else(|| obeyed::in_a_repository(path.as_str(), there).then_some(obeyed::GIT))
+    }
+
+    /// Whether a step changes a `.gitignore` so that it ignores less.
+    fn shows_more(&self, step: &FileStep) -> Result<bool, CrewError> {
+        if step.path.folded().rsplit('/').next() != Some(".gitignore") {
+            return Ok(false);
+        }
+        let text = |entry: &Option<Entry>| match entry {
+            Some(entry) => Ok(String::from_utf8_lossy(&self.store.read(entry)?).into_owned()),
+            None => Ok::<_, CrewError>(String::new()),
+        };
+        Ok(shows_more(&text(&step.before)?, &text(&step.after)?))
     }
 
     // In ---------------------------------------------------------------------
@@ -392,7 +436,11 @@ impl Crew {
         )?;
         // It could not know that there is one already.
         for (path, entry) in &row.withheld {
-            let new = tree.insert(path.clone(), entry.clone()).is_some();
+            let new = match entry {
+                Some(entry) => tree.insert(path.clone(), entry.clone()).is_some(),
+                // The earlier work removed it.
+                None => tree.remove(path).is_some(),
+            };
             if new || left_out.iter().any(|l| l.path == path.as_str()) {
                 left_out.retain(|l| l.path != path.as_str());
                 left_out.push(LeftOut {
@@ -510,6 +558,10 @@ impl Crew {
             row.work = Some(self.store.put_json(&tree)?);
             row.vetted.clone_from(&row.work);
             row.left_out = left_out;
+            row.made
+                .extend(files_changed(&base, &tree).into_iter().map(|s| s.path));
+            row.made_records
+                .extend(wishes.into_iter().map(|w| w.target));
             handed_in = HandedIn {
                 files: self.diffs(&base, &tree)?,
                 records: vec![],
@@ -648,37 +700,36 @@ impl Crew {
                     .any(|p| p.condition == *c && p.on == marks.on(c))
             })
             .collect();
-        let folder = self.trial_folder(attempt);
-        if unmet.is_empty() {
+        if unmet.is_empty() || row.prepared.as_ref() != Some(&seen) {
             self.remove_trial(attempt)?;
-        } else if row.prepared.as_ref() != Some(&seen) || !folder.is_dir() {
-            // It gets its name when it is whole.
-            let draft = folder.with_extension("new");
-            self.lay_out(&draft, &tree)?;
-            self.remove_trial(attempt)?;
-            disk::replace(&draft, &folder).at(&folder)?;
         }
-        let changed: BTreeSet<ProjectPath> = files_changed(&today, &tree)
-            .into_iter()
-            .filter(|step| self.obeyed(&step.path).is_some())
-            .map(|step| (step.path, step.after))
-            .filter(|now| !row.agreed.contains(now))
-            .map(|(path, _)| path)
-            .collect();
+        let names = Names::of(tree.keys());
+        let steers = plan.files.iter().map(|step| &step.path);
+        let steers = steers.filter(|p| steers_agents(p)).cloned().collect();
+        let mut ask: BTreeMap<ProjectPath, &'static str> = BTreeMap::new();
+        for step in files_changed(&today, &tree) {
+            let why = match self.obeyed(&step.path, &names) {
+                None if self.shows_more(&step)? => Some(SHOWS_MORE),
+                why => why,
+            };
+            if let Some(why) = why
+                && !row.agreed.contains(&(step.path.clone(), step.after))
+            {
+                ask.insert(step.path, why);
+            }
+        }
         let only = |tree: &Tree| -> Tree {
-            let all = tree.iter().filter(|(p, _)| changed.contains(*p));
+            let all = tree.iter().filter(|(p, _)| ask.contains_key(*p));
             all.map(|(p, e)| (p.clone(), e.clone())).collect()
         };
         let changes = self.diffs(&only(&today), &only(&tree))?;
-        let obeyed = changed
+        let obeyed = ask
             .iter()
             .zip(changes)
-            .filter_map(|(path, change)| {
-                Some(Obeyed {
-                    path: path.clone(),
-                    why: self.obeyed(path)?,
-                    change,
-                })
+            .map(|((path, why), change)| Obeyed {
+                path: path.clone(),
+                why,
+                change,
             })
             .collect();
         let left_out = open_questions(&row);
@@ -691,8 +742,8 @@ impl Crew {
         let fits = Fits {
             unmet,
             obeyed,
+            steers,
             left_out,
-            folder,
             seen,
         };
         Ok((Fit::Fits { fits, plan }, row))
@@ -885,6 +936,27 @@ impl Crew {
 
     // Checks -----------------------------------------------------------------
 
+    /// A folder that holds exactly what the project will, and nothing else. Run the
+    /// command of this condition there. Each has one of its own, and it is new each
+    /// time, so that what one command changes or makes is not there for another.
+    pub fn to_check(
+        &self,
+        attempt: &AttemptId,
+        condition: &PassCondition,
+        seen: &str,
+    ) -> Result<PathBuf, CrewError> {
+        let _files = self.hold_files();
+        let row = self.prepared_as(attempt, seen)?;
+        let folder = self.check_folder(attempt, condition);
+        self.lay_out(&folder, &self.tree(row.work.as_ref())?)?;
+        Ok(folder)
+    }
+
+    fn check_folder(&self, attempt: &AttemptId, condition: &PassCondition) -> PathBuf {
+        let name = disk::hash(serde_json::json!(condition).to_string().as_bytes());
+        self.trial_folder(attempt).join(&name[..16])
+    }
+
     /// Notes how a check came out, for the work as it was last prepared. `seen` is
     /// the fingerprint that [`Fits`] had for what was checked.
     ///
@@ -1010,19 +1082,52 @@ impl Crew {
             Wanted::Leave => row.unwanted.push(path.into()),
             Wanted::Take => {
                 let copy = self.copy_folder(attempt);
-                let name = path.parse::<ProjectPath>().ok().filter(|_| {
-                    matches!(left.why, Why::LooksSecret | Why::WasIgnored)
-                        && disk::no_link(&copy, path).unwrap_or_default()
-                });
-                let Some(name) = name else {
-                    return Err(CrewError::NotNow(format!(
+                let place = path.trim_end_matches('/');
+                let can = matches!(
+                    left.why,
+                    Why::LooksSecret | Why::WasIgnored | Why::IgnoredByAgent
+                ) && disk::no_link(&copy, place).unwrap_or_default();
+                let no = |why: Why| {
+                    CrewError::NotNow(format!(
                         "openform cannot take {path}. {} Copy what you need of it by hand.",
-                        left.why.in_words()
-                    )));
+                        why.in_words()
+                    ))
                 };
-                let entry = self.store.take(&disk::locate(&copy, path))?;
+                if !can {
+                    return Err(no(left.why));
+                }
                 let mut work = self.tree(row.work.as_ref())?;
-                work.insert(name, entry);
+                let mut more = vec![];
+                let taken = if place == path {
+                    let name = path.parse().map_err(|_| no(Why::BadName))?;
+                    Tree::from([(name, self.store.take(&disk::locate(&copy, path))?)])
+                } else {
+                    let how = Look {
+                        rules: &self.rules(&row)?,
+                        allowed: &self.allowed(&row)?,
+                        known: None,
+                        keep: Some((&self.store, Keep::All)),
+                    };
+                    let (taken, left) = look_in(&copy, place, &how)?;
+                    more = left;
+                    taken
+                };
+                for (name, entry) in taken {
+                    // What is there already came by the ordinary way.
+                    if work.contains_key(&name) || is_record_file(name.as_str()) {
+                        continue;
+                    }
+                    if name.is_a_records() {
+                        more.push(LeftOut {
+                            path: name.to_string(),
+                            why: Why::OnlyOpenform,
+                        });
+                        continue;
+                    }
+                    row.made.push(name.clone());
+                    work.insert(name, entry);
+                }
+                row.left_out.extend(more);
                 row.work = Some(self.store.put_json(&work)?);
                 row.vetted.clone_from(&row.work);
                 row.left_out.retain(|l| l.path != path);
@@ -1169,6 +1274,9 @@ impl Crew {
             &self.tree(row.base.as_ref())?,
             &self.tree(row.work.as_ref())?,
         )?;
+        let others = self.no_longer_theirs(project, &row)?;
+        let steers: Vec<ProjectPath> = files.iter().filter_map(|f| f.path.parse().ok()).collect();
+        let steers = steers.into_iter().filter(steers_agents);
         row.attempt.state = AttemptState::Merged;
         row.plan = None;
         row.placed = None;
@@ -1178,6 +1286,9 @@ impl Crew {
         row.vetted = None;
         self.book.change(|page| {
             page.save_attempt(&self.project, &row)?;
+            for other in &others {
+                page.save_attempt(&self.project, other)?;
+            }
             let at = &row.attempt;
             if !changes.is_empty() {
                 let body = Body::ProjectChanged(ProjectChanged {
@@ -1188,6 +1299,18 @@ impl Crew {
             }
             let body = Body::MergeFinished(MergeFinished { files, changes });
             self.say(page, self.about(at), body, now)?;
+            for path in steers {
+                let body = Body::ProblemReported(ProblemReported {
+                    problem: Problem {
+                        kind: ProblemKind::Other,
+                        message: format!(
+                            "This work changed {path}. Agents that start from now on follow what it says, so please read it."
+                        ),
+                    },
+                    retrying: false,
+                });
+                self.say(page, self.about_run(&at.run_id), body, now)?;
+            }
             self.set_task(
                 page,
                 &at.run_id,
@@ -1201,6 +1324,39 @@ impl Crew {
             let _ = self.tidy();
         }
         Ok(true)
+    }
+
+    /// A merge of other work may have been stopped after it had put something in place.
+    /// What this work made too is a part of it from now on, so putting the other work
+    /// back must leave it. Of the same task, that is everything.
+    fn no_longer_theirs(
+        &self,
+        project: &mut ProjectStore,
+        merged: &AttemptRow,
+    ) -> Result<Vec<AttemptRow>, CrewError> {
+        let mut changed = Vec::new();
+        for mut row in self.attempts()? {
+            if row.attempt.id == merged.attempt.id || (row.plan.is_none() && row.placed.is_none()) {
+                continue;
+            }
+            self.look_back(project, &mut row)?;
+            // One that cannot be read must not hold this work up.
+            let mut placed = self.placed_by(&row).unwrap_or_default();
+            if row.attempt.task_id == merged.attempt.task_id {
+                placed = Placed::default();
+            }
+            placed.files.retain(|f| !merged.made.contains(&f.path));
+            placed
+                .records
+                .retain(|r| !merged.made_records.contains(&r.target));
+            row.placed = if placed == Placed::default() {
+                None
+            } else {
+                Some(self.store.put_json(&placed)?)
+            };
+            changed.push(row);
+        }
+        Ok(changed)
     }
 
     /// Puts files in place, each in one step. Gives those that hold neither what
@@ -1711,6 +1867,50 @@ fn out_of_date() -> CrewError {
         "The work or the project has changed since this was looked at. Look at it again.".into(),
     )
 }
+
+/// Whether agent programs read this file as advice when they start.
+fn steers_agents(path: &ProjectPath) -> bool {
+    const NAMES: [&str; 5] = [
+        "agents.md",
+        "agents.override.md",
+        "claude.md",
+        "claude.local.md",
+        "gemini.md",
+    ];
+    let name = path.folded();
+    NAMES.contains(&name.rsplit('/').next().unwrap_or_default())
+}
+
+/// Every file and folder of a tree, in one spelling, and whether it is a file.
+struct Names(BTreeMap<String, bool>);
+
+impl Names {
+    fn of<'a>(paths: impl Iterator<Item = &'a ProjectPath>) -> Self {
+        let mut all = BTreeMap::new();
+        for path in paths {
+            let path = path.folded();
+            all.extend(
+                path.match_indices('/')
+                    .map(|(at, _)| (path[..at].to_owned(), false)),
+            );
+            all.insert(path, true);
+        }
+        Self(all)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        let found = name.parse::<ProjectPath>().ok();
+        let found = found.and_then(|p| self.0.get(&p.folded()));
+        found.is_some_and(|file| *file || !is_head(name))
+    }
+}
+
+/// Only a file with this name makes a repository, because robots have heads.
+fn is_head(name: &str) -> bool {
+    name.rsplit('/').next() == Some("HEAD")
+}
+
+const SHOWS_MORE: &str = "Git and the agents of the next run may see files that it hid.";
 
 /// The name of the first thing in a folder that does not go.
 fn first_file(

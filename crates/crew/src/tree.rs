@@ -17,7 +17,7 @@ use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
 /// How often to read a file again when it changed while it was read.
 const TRIES: usize = 5;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 pub struct Entry {
     pub sha256: String,
     pub bytes: u64,
@@ -218,28 +218,52 @@ pub fn look(root: &Path, how: &Look) -> Result<(Tree, Vec<LeftOut>), CrewError> 
         inner: vec![],
         wanted: BTreeSet::new(),
         left_out: vec![],
+        taking: false,
     };
     walk.folder("", false)?;
-    // The rules can hide a file that the agent was given.
-    if let Some(known) = how.known {
-        for path in known.keys() {
-            if !walk.wanted.contains(path) && !walk.named(path.as_str()) {
-                walk.known(path)?;
+    walk.done()
+}
+
+/// Reads one folder of an agent's copy that is ignored there, because the user wants
+/// what is in it. Only their own rules count in it.
+pub fn look_in(root: &Path, folder: &str, how: &Look) -> Result<(Tree, Vec<LeftOut>), CrewError> {
+    let mut walk = Walk {
+        root,
+        how,
+        inner: vec![],
+        wanted: BTreeSet::new(),
+        left_out: vec![],
+        taking: true,
+    };
+    walk.folder(folder, false)?;
+    walk.done()
+}
+
+impl Walk<'_> {
+    fn done(self) -> Result<(Tree, Vec<LeftOut>), CrewError> {
+        let mut walk = self;
+        let (root, how) = (walk.root, walk.how);
+        // The rules can hide a file that the agent was given.
+        if let Some(known) = how.known {
+            for path in known.keys() {
+                if !walk.wanted.contains(path) && !walk.named(path.as_str()) {
+                    walk.known(path)?;
+                }
             }
         }
+        walk.left_out.sort_by(|a, b| a.path.cmp(&b.path));
+        let wanted: Vec<ProjectPath> = walk.wanted.into_iter().collect();
+        let read = disk::each(&wanted, |path| {
+            let at = disk::locate(root, path.as_str());
+            read_one(&at, path.as_str(), path, how)
+        })?;
+        let tree = wanted
+            .into_iter()
+            .zip(read)
+            .filter_map(|(path, entry)| Some((path, entry?)))
+            .collect();
+        Ok((tree, walk.left_out))
     }
-    walk.left_out.sort_by(|a, b| a.path.cmp(&b.path));
-    let wanted: Vec<ProjectPath> = walk.wanted.into_iter().collect();
-    let read = disk::each(&wanted, |path| {
-        let at = disk::locate(root, path.as_str());
-        read_one(&at, path.as_str(), path, how)
-    })?;
-    let tree = wanted
-        .into_iter()
-        .zip(read)
-        .filter_map(|(path, entry)| Some((path, entry?)))
-        .collect();
-    Ok((tree, walk.left_out))
 }
 
 struct Walk<'a> {
@@ -249,6 +273,8 @@ struct Walk<'a> {
     /// The files to read, once all are found.
     wanted: BTreeSet<ProjectPath>,
     left_out: Vec<LeftOut>,
+    /// See [`look_in`].
+    taking: bool,
 }
 
 impl Walk<'_> {
@@ -265,7 +291,7 @@ impl Walk<'_> {
             names.push(entry.at(&here)?.file_name());
         }
         names.sort();
-        let rules = if hidden {
+        let rules = if hidden || self.taking {
             None
         } else {
             Rules::inside(self.root, path)
@@ -310,8 +336,22 @@ impl Walk<'_> {
             };
         }
         let rules = self.how.rules;
-        let ignored = if rules.ignores(self.root, &self.inner, path, found.is_dir()) {
-            Some(Why::Ignored)
+        let folder = found.is_dir();
+        let known = self.knows(path);
+        let ignored = if known {
+            // It was shown, so a new rule hides nothing.
+            None
+        } else if self.taking {
+            let by_the_user = rules.ignored_before(path, folder);
+            by_the_user.then_some(Why::Ignored)
+        } else if rules.ignores(self.root, &self.inner, path, folder) {
+            let work = rules.by_the_agent(self.root, path, folder)
+                && (!folder || self.holds_work(path)?);
+            Some(if work {
+                Why::IgnoredByAgent
+            } else {
+                Why::Ignored
+            })
         } else if rules.ignored_before(path, found.is_dir()) {
             Some(Why::WasIgnored)
         } else {
@@ -339,8 +379,10 @@ impl Walk<'_> {
                     self.wanted.insert(name);
                 }
                 Ok(name) => {
-                    let known = self.how.known.is_some_and(|k| k.contains_key(&name));
-                    if let Some(why) = ignored.filter(|_| !allowed) {
+                    if let Some(mut why) = ignored.filter(|_| !allowed) {
+                        if why == Why::IgnoredByAgent && looks_secret(path, &at)? {
+                            why = Why::LooksSecret;
+                        }
                         self.leave(path.into(), why);
                     } else if !known && !allowed && looks_secret(path, &at)? {
                         self.leave(path.into(), Why::LooksSecret);
@@ -351,6 +393,35 @@ impl Walk<'_> {
             }
         }
         Ok(())
+    }
+
+    fn knows(&self, path: &str) -> bool {
+        self.how.known.is_some_and(|known| {
+            path.parse::<ProjectPath>()
+                .is_ok_and(|name| known.contains_key(&name))
+        })
+    }
+
+    /// Whether a folder has anything new in it that the user's own rules do not
+    /// ignore. The first that is found is enough.
+    fn holds_work(&self, path: &str) -> Result<bool, CrewError> {
+        let here = disk::locate(self.root, path);
+        for entry in fs::read_dir(&here).at(&here)? {
+            let entry = entry.at(&here)?;
+            let name = entry.file_name();
+            let path = join(path, &name.to_string_lossy());
+            let folder = entry.file_type().at(&here)?.is_dir();
+            if self.knows(&path)
+                || is_record_file(&path)
+                || self.how.rules.ignored_before(&path, folder)
+            {
+                continue;
+            }
+            if !folder || self.holds_work(&path)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Reads a file that was in the copy from the start, or says why it cannot be.
@@ -380,9 +451,9 @@ impl Walk<'_> {
     }
 
     fn named(&self, path: &str) -> bool {
-        self.left_out
-            .iter()
-            .any(|l| l.path == path && !matches!(l.why, Why::Ignored | Why::WasIgnored))
+        self.left_out.iter().any(|l| {
+            l.path == path && !matches!(l.why, Why::Ignored | Why::IgnoredByAgent | Why::WasIgnored)
+        })
     }
 }
 

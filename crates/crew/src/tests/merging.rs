@@ -605,8 +605,14 @@ fn nothing_is_merged_before_its_checks_pass() {
     put(&begun.folder, "tools/lib.txt", "installed");
     bench.hand_in(&begun);
     let attempt = begun.attempt.id.clone();
+    // Only the agent says that git ignores it.
+    bench.leave_all(&attempt);
     let first = bench.fits(&attempt);
     assert_eq!(first.unmet, [command.clone(), review.clone()]);
+    let folder = bench
+        .crew
+        .to_check(&attempt, &command, &first.seen)
+        .unwrap();
 
     let check = |bench: &mut Bench, condition: &PassCondition, passed, by: ChangedBy| {
         let seen = bench.fits(&attempt).seen;
@@ -632,12 +638,13 @@ fn nothing_is_merged_before_its_checks_pass() {
     check(&mut bench, &command, true, ChangedBy::Openform).unwrap();
     check(&mut bench, &review, true, agent("agent-b")).unwrap();
     assert_eq!(bench.fits(&attempt).unmet, []);
-    assert!(!first.folder.exists());
+    assert!(!folder.exists());
 
     // The project moves on. The review was about this work, and the build was about
     // all of it together, so it has to be done again, on both together.
     put(bench.root(), "code/other.h", "#define OTHER\n");
-    let crate::Fits { unmet, folder, .. } = bench.fits(&attempt);
+    let crate::Fits { unmet, seen, .. } = bench.fits(&attempt);
+    let folder = bench.crew.to_check(&attempt, &command, &seen).unwrap();
     assert_eq!(unmet, std::slice::from_ref(&command));
     assert_eq!(
         fs::read_to_string(folder.join("code/other.h")).unwrap(),

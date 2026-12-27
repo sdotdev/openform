@@ -259,7 +259,12 @@ impl Crew {
                     Err(e) => problems.push(problem(&title, e)),
                 }
             } else if row.plan.is_some() && row.attempt.state == AttemptState::Submitted {
-                match self.finish_merge(project, row, now) {
+                // Another that was finished just now may have changed it.
+                let finished = match self.attempt(&id) {
+                    Ok(row) if row.plan.is_none() => continue,
+                    row => row.and_then(|row| self.finish_merge(project, row, now)),
+                };
+                match finished {
                     Ok(true) => found.merged.push(id),
                     // It is compared with the project again before it is merged.
                     Ok(false) => {}
@@ -1392,6 +1397,8 @@ fn new_row(attempt: Attempt, title: String) -> AttemptRow {
         placed: None,
         prepared: None,
         withheld: vec![],
+        made: vec![],
+        made_records: vec![],
         agreed: vec![],
         unwanted: vec![],
         given_up: false,

@@ -9,19 +9,19 @@
 ## Copies
 
 - **A copy has what the user sees,** saved to git or not. What git ignores and what looks like a password or a key is left out and listed. What was ignored when the run began stays out, whatever an agent does to a `.gitignore`. The user can allow a file.
-- **Every copy is looked at anew.** A key that the user puts into a known file reaches no later agent, and neither do settings that an earlier agent wrote. Their work then leaves that file as it is.
+- **Every copy is looked at anew,** and so is the commit in its git. A key that the user puts into a known file reaches no later agent, and settings that an earlier agent wrote or removed are as the user has them.
 - **It has a git repository of its own,** with one commit and no remote. openform writes it directly, so nobody needs git installed. It holds nothing of the user's: no name, branch, stash, hook or password helper. openform never reads it back. Only the files count.
 - **Contents are kept once,** by their fingerprint, however many agents start from them.
-- **A copy goes when its work is merged.** What was in it and was not taken, for any reason but that git ignores it, is shown first, and the user says for each whether to take or leave it. Otherwise only the user can throw work away. If openform's notes are lost, it deletes no copy.
+- **A copy goes when its work is merged.** What was in it and was not taken, for any reason but that the user's own rules ignore it, is shown first, and the user says for each whether to take or leave it. Otherwise only the user can throw work away. If openform's notes are lost, it deletes no copy.
 
 ## Coming back
 
 - **Handing in is a moment.** What the agent writes afterwards counts for nothing.
 - **Every edit in a copy is that agent's,** whatever the file says. It goes through the core's rules, which sign its figures and refuse an easier test, a bigger budget or a new state. The agent is told, still holds the task, and can put it right.
 - **Both changed it: a conflict.** That holds for the same or touching lines, for one record even in two different fields, and for two new wires on one signal pin. Git would join the last two. Ground and power pins take many wires. A conflict waits for the user, no agent can settle it, and an answer holds only for the three versions the user saw.
-- **What another program obeys needs the user's own yes,** for exactly those contents: an agent's settings, hooks, a workflow. The list is `openform_contracts::obeyed`, shared with the permission gate (0010).
-- **Checks run on exactly what would be merged,** in a folder of its own that holds nothing else, so a command must install what it needs. A result names the fingerprint of what was checked, and counts for nothing else. A command's result holds until anything changes. What a person or reviewer said holds until the work changes. Nobody passes their own work.
-- **The plan is saved before the first file changes.** After a crash the next start finishes it. A file that the user saved in between is left alone and compared again. Work that was turned down is never finished. If its merge had stopped in the middle, the user hears which part is in the project and can have it put back.
+- **What another program obeys needs the user's own yes,** for exactly those contents: an agent's settings, hooks, a workflow. The list is `openform_contracts::obeyed`, shared with the permission gate (0010). So does a `.gitignore` that hides less, because the agents of the next run would see more. A change to `AGENTS.md` and the like holds nothing up, but it is pointed out.
+- **Checks run on exactly what would be merged,** in a folder that holds nothing else and is new for each command, so a command must install what it needs. A result names the fingerprint of what was checked, and counts for nothing else. A command's result holds until anything changes. What a person or reviewer said holds until the work changes. Nobody passes their own work.
+- **The plan is saved before the first file changes.** After a crash the next start finishes it. A file that the user saved in between is left alone and compared again. Work that was turned down is never finished. If its merge had stopped in the middle, the user hears which part is in the project and can have it put back, apart from what later work made too.
 - **One bad attempt never keeps the crew from opening.** Its problem is told, and the work is kept.
 
 ## Attempts, leases and money
@@ -34,7 +34,7 @@
 ## Limits
 
 - **A copy is not a wall.** A program with the user's rights can still write to the real project. The permission gate and the sandbox are for that (0010).
-- Secrets are guessed by name and by the first 256 KB. Code needs more than its name. The guess can miss one, or leave out a harmless file.
+- Secrets are guessed by name and by the first 256 KB. Code that is named after secrets goes along only when it clearly holds none. The guess can miss one, or leave out a harmless file.
 - Lines that repeat, such as three empty ones, are a conflict when both sides change them. Git joins some of these.
 - A file that git tracks although a rule ignores it is left out as well, unless the user allows it.
 - Files over 8 MB, and everything past 64 MB, are in the copy but not in its git commit.

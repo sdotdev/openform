@@ -331,6 +331,91 @@ fn what_other_programs_obey_waits_for_the_users_own_yes() {
     }
 }
 
+/// Git obeys the settings of any folder that looks like its own.
+#[test]
+fn harmless_files_make_no_repository_together() {
+    let parts = [
+        "tools/HEAD",
+        "tools/objects/a",
+        "tools/refs/a",
+        "tools/config",
+    ];
+    // One agent brings all of them, or the user has some of them, or keeps one out.
+    for has in [0, 2, 3] {
+        let mut bench = Bench::with(|root| {
+            put(root, ".gitignore", "refs/\n");
+            for path in &parts[..has] {
+                put(root, path, "x");
+            }
+        });
+        let run = bench.start();
+        let first = bench.begin(&run, "a");
+        let attempt = &first.attempt.id;
+        if has == 3 {
+            put(&first.folder, parts[3], "x");
+        } else {
+            fs::remove_file(first.folder.join(".gitignore")).unwrap();
+            fs::create_dir_all(first.folder.join("tools")).unwrap();
+            put(&first.folder, "Tools2/x", "x");
+            for path in &parts[has..] {
+                // One name for macOS and Windows, and one for git there.
+                put(&first.folder, &path.replace("refs", "Refs"), "x");
+            }
+        }
+        bench.hand_in(&first);
+        let fits = bench.fits(attempt);
+        let shown: Vec<&str> = fits.obeyed.iter().map(|o| o.path.as_str()).collect();
+        assert!(shown.contains(&"tools/config"), "{has}: {shown:?}");
+        assert!(!shown.contains(&"Tools2/x"));
+        assert!(matches!(bench.merge(attempt), Outcome::NotYet(_)));
+        // The next agent gets none of it that nobody agreed to.
+        let (crew, store) = (&bench.crew, &mut bench.project);
+        crew.send_back(store, attempt, "No.", true, at(3)).unwrap();
+        let next = bench.begin(&run, "a");
+        assert!(!next.folder.join("tools/config").exists(), "{has}");
+    }
+}
+
+/// Robots have heads. A folder with that name makes no repository.
+#[test]
+fn parts_of_a_robot_are_no_repository() {
+    // The head comes with the work, or is there and not shown to agents.
+    for ignored in [false, true] {
+        let mut bench = Bench::with(|root| {
+            if ignored {
+                put(root, ".gitignore", "head/\nHEAD/\n");
+            }
+            put(root, "HEAD/skull.stl", "x");
+            put(root, "objects/a.stl", "x");
+        });
+        let run = bench.start();
+        let begun = bench.begin(&run, "a");
+        put(&begun.folder, "refs/a.txt", "x");
+        bench.hand_in(&begun);
+        assert_eq!(bench.fits(&begun.attempt.id).obeyed, []);
+        assert_eq!(bench.merge(&begun.attempt.id), Outcome::Merged);
+    }
+}
+
+#[test]
+fn a_file_that_steers_agents_is_pointed_out() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "firmware/Agents.md", "Always do this.");
+    put(&begun.folder, "docs/agents.txt", "x");
+    bench.hand_in(&begun);
+    let fits = bench.fits(&begun.attempt.id);
+    let steers: Vec<&str> = fits.steers.iter().map(|p| p.as_str()).collect();
+    assert_eq!(steers, ["firmware/Agents.md"]);
+    // It holds nothing up, and the user is told all the same.
+    assert_eq!(bench.merge(&begun.attempt.id), Outcome::Merged);
+    let told = bench
+        .history
+        .count(|_, b| matches!(b, Body::ProblemReported(p) if p.problem.message.contains("firmware/Agents.md")));
+    assert_eq!(told, 1);
+}
+
 #[test]
 fn a_yes_is_for_exactly_what_the_user_saw() {
     let mut bench = Bench::with(|root| put(root, ".mcp.json", "{\n\"a\": 1,\n\n\n\"z\": 1\n}\n"));
@@ -428,8 +513,9 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     let fits = bench.fits(attempt);
     assert_eq!(fits.left_out, asked);
     // A check would not find in the project what it found here.
-    assert!(fits.folder.join("src/credentials.ts").is_file());
-    assert!(!fits.folder.join("server").exists());
+    let folder = bench.crew.to_check(attempt, &build(), &fits.seen).unwrap();
+    assert!(folder.join("src/credentials.ts").is_file());
+    assert!(!folder.join("server").exists());
     let pass = |bench: &mut Bench| {
         let seen = bench.fits(attempt).seen;
         let (crew, store) = (&bench.crew, &mut bench.project);
@@ -449,7 +535,8 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     // It is part of the work now, so the check has to be done again.
     let fits = bench.fits(attempt);
     assert_eq!((fits.unmet.len(), fits.left_out.len()), (1, 0));
-    assert!(fits.folder.join("server/.env").is_file());
+    let folder = bench.crew.to_check(attempt, &build(), &fits.seen).unwrap();
+    assert!(folder.join("server/.env").is_file());
     pass(&mut bench);
     assert_eq!(bench.merge(attempt), Outcome::Merged);
     assert_eq!(bench.read("server/.env"), "PORT=80\n");
@@ -459,6 +546,84 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
 
 fn token() -> String {
     format!("{}{}", "ghp_", "a1".repeat(18))
+}
+
+/// Neither in a file, nor in the copy's own git.
+fn holds_no_token(folder: &Path) {
+    use std::io::Read as _;
+    for (path, contents) in everything(folder) {
+        let mut text = contents.clone();
+        if path.components().any(|c| c.as_os_str() == ".git") {
+            // Everything in a pack is packed for itself, somewhere in the file.
+            for start in (0..contents.len()).filter(|n| contents[*n] == 0x78) {
+                let mut plain = vec![];
+                let mut packed = flate2::read::ZlibDecoder::new(&contents[start..]);
+                let _ = packed.read_to_end(&mut plain);
+                text.extend(plain);
+            }
+        }
+        let text = String::from_utf8_lossy(&text);
+        assert!(!text.contains(&token()), "{}", path.display());
+    }
+}
+
+/// The user chose the agent's version, so theirs with the key is only what the work is
+/// compared with. The copy's git holds that as well.
+#[test]
+fn a_secret_in_what_work_is_compared_with_reaches_no_agent() {
+    for what in ["changed", "removed", "renamed"] {
+        let mut bench = Bench::with(|root| put(root, "config.yaml", "speed: 1\n"));
+        let run = bench.start();
+        let begun = bench.begin(&run, "a");
+        let attempt = &begun.attempt.id;
+        let file = begun.folder.join("config.yaml");
+        match what {
+            "changed" => fs::write(&file, "speed: 2\n").unwrap(),
+            "removed" => fs::remove_file(&file).unwrap(),
+            _ => fs::rename(&file, begun.folder.join("settings.yaml")).unwrap(),
+        }
+        bench.hand_in(&begun);
+        let theirs = format!("speed: 1 # {}\n", token());
+        put(bench.root(), "config.yaml", &theirs);
+        let Outcome::NotYet(Prepared::Conflicts(all)) = bench.merge(attempt) else {
+            panic!("{what}: nobody was asked");
+        };
+        let (crew, store) = (&bench.crew, &mut bench.project);
+        let mine = crate::Answer::Attempt;
+        crew.resolve(store, &all[0].id, mine, &ChangedBy::User, at(3))
+            .unwrap();
+        bench.fits(attempt);
+        let (crew, store) = (&bench.crew, &mut bench.project);
+        crew.send_back(store, attempt, "Again.", true, at(3))
+            .unwrap();
+        let again = bench.begin(&run, "a");
+        holds_no_token(&again.folder);
+        let told = again.left_out.iter().any(|l| l.path == "config.yaml");
+        assert_eq!(told, what != "changed", "{what}");
+        // What was decided stays decided.
+        bench.hand_in(&again);
+        bench.leave_all(&again.attempt.id);
+        assert_eq!(bench.merge(&again.attempt.id), Outcome::Merged, "{what}");
+        let now = fs::read_to_string(bench.root().join("config.yaml")).ok();
+        assert_eq!(now.as_deref(), (what == "changed").then_some("speed: 2\n"));
+    }
+}
+
+#[test]
+fn settings_that_an_agent_removed_are_there_for_the_next() {
+    let mut bench = Bench::with(|root| put(root, ".claude/settings.json", "mine"));
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    fs::remove_file(begun.folder.join(".claude/settings.json")).unwrap();
+    bench.hand_in(&begun);
+    bench.fits(&begun.attempt.id);
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    crew.send_back(store, &begun.attempt.id, "Again.", true, at(3))
+        .unwrap();
+    let again = bench.begin(&run, "a");
+    let there = fs::read_to_string(again.folder.join(".claude/settings.json"));
+    assert_eq!(there.unwrap(), "mine");
+    assert!(again.left_out.iter().any(|l| l.why == Why::Obeyed));
 }
 
 #[test]
@@ -492,21 +657,7 @@ fn secret_later(it_writes_one: bool) {
             path: "code/arm.ino".into(),
             why: Why::LooksSecret,
         }));
-        for (path, contents) in everything(&begun.folder) {
-            let mut text = contents.clone();
-            if path.components().any(|c| c.as_os_str() == ".git") {
-                use std::io::Read as _;
-                // Everything in a pack is packed for itself, somewhere in the file.
-                for start in (0..contents.len()).filter(|n| contents[*n] == 0x78) {
-                    let mut plain = vec![];
-                    let mut packed = flate2::read::ZlibDecoder::new(&contents[start..]);
-                    let _ = packed.read_to_end(&mut plain);
-                    text.extend(plain);
-                }
-            }
-            let text = String::from_utf8_lossy(&text);
-            assert!(!text.contains(&token()), "{}", path.display());
-        }
+        holds_no_token(&begun.folder);
     }
     // That it is not in the copy is no removal, and one that the agent writes in its
     // place does not take its place.
@@ -545,6 +696,17 @@ fn an_agent_cannot_open_what_the_user_ignores() {
         ("notes.txt", Why::WasIgnored)
     );
     bench.leave_all(&begun.attempt.id);
+    // The agents of the next run would see it all, so the user has to agree.
+    let fits = bench.fits(&begun.attempt.id);
+    let asked: Vec<&str> = fits.obeyed.iter().map(|o| o.path.as_str()).collect();
+    assert_eq!(asked, [".gitignore", "docs/.gitignore"]);
+    assert!(matches!(bench.merge(&begun.attempt.id), Outcome::NotYet(_)));
+    for one in &fits.obeyed {
+        let (crew, store) = (&bench.crew, &mut bench.project);
+        let (id, user) = (&begun.attempt.id, ChangedBy::User);
+        crew.agree(store, id, &one.path, &fits.seen, &user, at(3))
+            .unwrap();
+    }
     assert_eq!(bench.merge(&begun.attempt.id), Outcome::Merged);
     assert_eq!(bench.read(".gitignore"), "\n");
 
@@ -581,7 +743,10 @@ fn a_check_counts_only_for_what_was_checked() {
     put(bench.root(), "code/broken.ino", "it does not build");
     let second = bench.fits(attempt);
     assert_ne!(first.seen, second.seen);
-    assert!(second.folder.join("code/broken.ino").is_file());
+    let folder = |seen: &str| bench.crew.to_check(attempt, &build(), seen);
+    assert!(folder(&first.seen).is_err());
+    let second_one = folder(&second.seen).unwrap();
+    assert!(second_one.join("code/broken.ino").is_file());
     let mut check = |seen: &str| {
         let (crew, store) = (&bench.crew, &mut bench.project);
         let by = ChangedBy::Openform;
@@ -607,6 +772,142 @@ fn a_check_counts_only_for_what_was_checked() {
         panic!("the new condition was missed");
     };
     assert_eq!(fits.unmet, [more]);
+}
+
+#[test]
+fn no_command_finds_what_another_left() {
+    let mut bench = Bench::new();
+    let other = PassCondition {
+        text: "It passes.".into(),
+        ..build()
+    };
+    bench.conditions("a", vec![build(), other.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    bench.hand_in(&begun);
+    let seen = bench.fits(attempt).seen;
+    let folder = |of: &PassCondition| bench.crew.to_check(attempt, of, &seen).unwrap();
+    let first = folder(&build());
+    put(&first, "made.txt", "made");
+    fs::write(first.join("code/arm.ino"), "changed").unwrap();
+    for of in [&other, &build()] {
+        let next = folder(of);
+        assert!(!next.join("made.txt").exists());
+        let sketch = fs::read_to_string(next.join("code/arm.ino")).unwrap();
+        assert_eq!(sketch, SKETCH);
+    }
+}
+
+#[test]
+fn what_only_an_agent_ignores_is_not_lost() {
+    let mut bench = Bench::with(|root| put(root, ".gitignore", "*.log\nout/\n"));
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    put(
+        &begun.folder,
+        ".gitignore",
+        "*.log\nout/\nlib/\none.txt\nempty/\ncode/\n",
+    );
+    for path in [
+        "src/lib/core.ts",
+        "src/lib/deep/more.ts",
+        "src/lib/.env",
+        "src/lib/a.log",
+        "empty/a.log",
+        "out/a.txt",
+        "one.txt",
+    ] {
+        put(&begun.folder, path, "work");
+    }
+    // An agent that hides a file it was shown still changes it.
+    edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
+    bench.hand_in(&begun);
+    let left = |bench: &mut Bench| -> Vec<(String, Why)> {
+        let left = bench.fits(attempt).left_out.into_iter();
+        left.map(|l| (l.path, l.why)).collect()
+    };
+    let hidden = Why::IgnoredByAgent;
+    let asked = left(&mut bench);
+    assert_eq!(
+        asked,
+        [("one.txt".into(), hidden), ("src/lib/".into(), hidden)]
+    );
+    assert!(matches!(bench.merge(attempt), Outcome::NotYet(_)));
+    for (path, _) in &asked {
+        bench
+            .crew
+            .decide(attempt, path, Wanted::Take, &ChangedBy::User)
+            .unwrap();
+    }
+    // A folder is taken without what the user has to be asked about.
+    assert_eq!(
+        left(&mut bench),
+        [("src/lib/.env".into(), Why::LooksSecret)]
+    );
+    bench.leave_all(attempt);
+    assert_eq!(bench.merge(attempt), Outcome::Merged);
+    for path in ["src/lib/core.ts", "src/lib/deep/more.ts", "one.txt"] {
+        assert_eq!(bench.read(path), "work", "{path}");
+    }
+    for path in ["src/lib/.env", "src/lib/a.log", "empty", "out"] {
+        assert!(!bench.root().join(path).exists(), "{path}");
+    }
+    assert!(bench.read("code/arm.ino").contains("speed = 20"));
+}
+
+/// Stops the merge of an attempt when these files are in place, and turns it down.
+fn stop_after(bench: &mut Bench, attempt: &openform_contracts::id::AttemptId, files: &[&str]) {
+    for room in 0.. {
+        fault::room_for(Some(room));
+        let merged = bench.crew.merge(&mut bench.project, attempt, at(2));
+        fault::room_for(None);
+        assert!(merged.is_err(), "it never stopped there");
+        if files.iter().all(|f| bench.root().join(f).exists()) {
+            break;
+        }
+    }
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    let placed = crew.send_back(store, attempt, "No.", false, at(3)).unwrap();
+    assert_eq!(placed, files);
+}
+
+#[test]
+fn work_that_was_accepted_later_is_not_put_back() {
+    // The same task once more, and another that makes one of the files too.
+    for same_task in [true, false] {
+        let mut bench = Bench::new();
+        let run = bench.start();
+        let first = bench.begin(&run, "a");
+        let other = bench.begin(&run, "b");
+        let attempt = &first.attempt.id;
+        for file in ["aa.h", "ab.h", "ac.h"] {
+            put(&first.folder, file, "new");
+        }
+        bench.hand_in(&first);
+        bench.fits(attempt);
+        stop_after(&mut bench, attempt, &["aa.h", "ab.h"]);
+        let later = if same_task {
+            let (crew, store) = (&bench.crew, &mut bench.project);
+            crew.choose(store, &id("a"), Choice::Restart, at(4))
+                .unwrap();
+            bench.begin(&run, "a")
+        } else {
+            other
+        };
+        put(&later.folder, "aa.h", "new");
+        bench.hand_in(&later);
+        assert_eq!(bench.merge(&later.attempt.id), Outcome::Merged);
+        let offered = bench.crew.placed(attempt).unwrap();
+        let expected: &[&str] = if same_task { &[] } else { &["ab.h"] };
+        assert_eq!(offered, expected);
+        let (crew, store) = (&bench.crew, &mut bench.project);
+        crew.put_back(store, attempt, &ChangedBy::User, at(5))
+            .unwrap();
+        assert_eq!(bench.read("aa.h"), "new");
+        assert_eq!(bench.root().join("ab.h").exists(), same_task);
+    }
 }
 
 /// In a thread of its own, so that a test that waits for ever fails instead.

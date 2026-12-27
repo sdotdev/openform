@@ -26,6 +26,8 @@ pub struct LeftOut {
 pub enum Why {
     /// A `.gitignore` or the user's own git settings say so.
     Ignored,
+    /// Only the agent said so, so it may be a part of its work.
+    IgnoredByAgent,
     /// They said so when the run began, and an agent may have changed that.
     WasIgnored,
     /// Its name or its first lines look like a password or a key.
@@ -49,6 +51,7 @@ impl Why {
     pub fn in_words(self) -> &'static str {
         match self {
             Self::Ignored => "Git ignores it.",
+            Self::IgnoredByAgent => "The agent told git to ignore it.",
             Self::WasIgnored => "Git ignored it when the run began.",
             Self::LooksSecret => "It looks like a password or a key.",
             Self::Link => "It is a link to somewhere else.",
@@ -180,9 +183,6 @@ impl Rules {
 
     /// Whether this was ignored when the run began.
     pub fn ignored_before(&self, path: &str, folder: bool) -> bool {
-        if self.began.is_empty() {
-            return false;
-        }
         let there = crate::disk::locate(&self.root, path);
         let own = self.began.iter().filter(|(folder, _)| {
             folder.is_empty()
@@ -195,6 +195,12 @@ impl Rules {
             .map(|rules| rules.matched(&there, folder))
             .find(|found| !found.is_none())
             .is_some_and(|found| found.is_ignore())
+    }
+
+    /// Whether the rules in an agent's copy hide something there that the user's own
+    /// rules do not.
+    pub fn by_the_agent(&self, root: &Path, path: &str, folder: bool) -> bool {
+        root != self.root && !self.ignored_before(path, folder)
     }
 
     /// The rules in one folder that is being read. `path` is empty for the
@@ -232,6 +238,22 @@ impl Rules {
     }
 }
 
+/// Whether a change to a `.gitignore` can make git, and the agents of the next run,
+/// see what was ignored. Only new lines that ignore more are sure not to.
+pub fn shows_more(before: &str, after: &str) -> bool {
+    fn rules(text: &str) -> impl Iterator<Item = &str> {
+        let lines = text.lines().map(str::trim_end);
+        lines.filter(|l| !l.is_empty() && !l.starts_with('#'))
+    }
+    let mut old = rules(before).peekable();
+    for line in rules(after) {
+        if old.next_if_eq(&line).is_none() && line.starts_with('!') {
+            return true;
+        }
+    }
+    old.next().is_some()
+}
+
 fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
     if !file.is_file() {
         return None;
@@ -258,7 +280,13 @@ fn shared_git(folder: &Path, text: &str) -> Option<PathBuf> {
 pub fn looks_secret(path: &str, at: &Path) -> Result<bool, CrewError> {
     Ok(match name_says(path) {
         Says::Secret => true,
-        Says::Perhaps => start(at)?.is_some_and(|text| has_secret(&text) || gives_one(&text)),
+        // A wrong guess costs one question, so only what is clear goes along.
+        Says::Perhaps => {
+            let long = fs::metadata(at).at(at)?.len() > LOOK;
+            let ending = path.rsplit('.').next().unwrap_or_default();
+            let clear = |text: String| holds_none(&text, &ending.to_ascii_lowercase());
+            long || !start(at)?.is_some_and(clear)
+        }
         Says::Nothing => start(at)?.is_some_and(|text| has_secret(&text)),
     })
 }
@@ -271,13 +299,16 @@ enum Says {
     Nothing,
 }
 
-/// What people write by hand and need in their project.
+/// Code, where a value stands in quotes, or is a number.
 const SOURCE: &[&str] = &[
     "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "rs", "py", "go", "c",
     "h", "cc", "cpp", "cxx", "hpp", "hh", "ino", "java", "kt", "swift", "m", "cs", "rb", "php",
-    "lua", "dart", "scala", "ex", "exs", "zig", "html", "css", "scss", "md", "mdx", "rst", "sql",
-    "sh", "ps1", "bat",
+    "lua", "dart", "scala", "ex", "exs", "zig",
 ];
+/// Where a value needs no quotes.
+const SCRIPT: &[&str] = &["sh", "ps1", "bat"];
+/// Text that people write by hand. Named after secrets, it says nothing clear.
+const TEXT: &[&str] = &["html", "css", "scss", "md", "mdx", "rst", "sql"];
 
 fn name_says(path: &str) -> Says {
     let lower = path.to_ascii_lowercase();
@@ -297,9 +328,14 @@ fn name_says(path: &str) -> Says {
             || stem.ends_with(&format!("-{word}"))
             || stem.ends_with(&format!(".{word}"))
     });
-    if SOURCE.contains(&ending) && !name.starts_with(".env") {
+    let code = SOURCE.contains(&ending) || SCRIPT.contains(&ending);
+    if (code || TEXT.contains(&ending)) && !name.starts_with(".env") {
         // `arduino_secrets.h` and `credentials.ts`, but not `secrets_test.rs`.
-        return if named { Says::Perhaps } else { Says::Nothing };
+        return match named {
+            true if code => Says::Perhaps,
+            true => Says::Secret,
+            false => Says::Nothing,
+        };
     }
     let example = ["example", "sample", "template", "dist"]
         .iter()
@@ -308,6 +344,7 @@ fn name_says(path: &str) -> Says {
         return Says::Nothing;
     }
     let secret = named
+        || name.contains(".tfstate")
         || matches!(name, ".env" | ".envrc")
         || [".env.", ".env-", ".env_"]
             .iter()
@@ -323,7 +360,6 @@ fn name_says(path: &str) -> Says {
                 | "keystore"
                 | "kdbx"
                 | "ppk"
-                | "tfstate"
                 | "tfvars"
                 | "env"
         )
@@ -387,27 +423,107 @@ fn has_secret(text: &str) -> bool {
     })
 }
 
-/// Whether code gives a password or a key its value, as in
-/// `#define SECRET_PASS "hunter2"`.
-fn gives_one(text: &str) -> bool {
-    text.lines().any(|line| {
-        let lower = line.to_ascii_lowercase();
-        let about = ["pass", "pwd", "secret", "token", "key"]
-            .iter()
-            .filter_map(|word| lower.find(word))
-            .min();
-        let Some(about) = about else { return false };
-        let rest = &line[about..];
-        ['"', '\'', '`'].iter().any(|quote| {
-            let mut parts = rest.split(*quote);
-            let before = parts.next().unwrap_or_default();
-            let value = parts.next().unwrap_or_default();
-            // Such as `import { Token } from "./token"`, which gives nothing.
-            let gives = before.trim_end().ends_with(['=', ':'])
-                || lower.trim_start().starts_with("#define");
-            gives && parts.next().is_some() && value.len() >= 4 && !value.contains(['$', '<', ' '])
+/// Whether code that is named after secrets clearly holds none: no text in quotes, no
+/// long number, and in a script no value at all.
+fn holds_none(text: &str, ending: &str) -> bool {
+    // In these, a single quote is for one letter, or names a lifetime.
+    let one_letter = [
+        "rs", "go", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "ino", "java", "kt", "swift", "m",
+        "cs", "scala", "zig",
+    ];
+    let quotes: &[char] = if one_letter.contains(&ending) {
+        &['"', '`']
+    } else {
+        &['"', '\'', '`']
+    };
+    let script = SCRIPT.contains(&ending);
+    !has_secret(text)
+        && text.lines().all(|line| {
+            let line = line.trim();
+            let lower = line.to_ascii_lowercase();
+            let starts = |words: &[&str]| words.iter().any(|w| lower.starts_with(w));
+            if starts(&["//", "/*", "*", "# ", "#!", "--", "rem ", "::"]) || lower == "#" {
+                // Unless it is a value that was put aside.
+                return !(names_one(&lower) && lower.contains(['=', ':']));
+            }
+            // These say where other code is.
+            let elsewhere = starts(&["import ", "from ", "use ", "#include", "#import", "require"])
+                || (starts(&["export ", "}"]) && lower.contains(" from "));
+            let sets = script && line.contains('=');
+            elsewhere
+                || ((sets || no_text(line, quotes))
+                    && no_number(line)
+                    && !(script && gives_a_value(line)))
         })
-    })
+}
+
+fn names_one(lower: &str) -> bool {
+    [
+        "pass", "pwd", "secret", "token", "key", "pin", "auth", "cred",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+}
+
+/// Whether every text in quotes is empty, only stands for a value, or names where the
+/// value comes from.
+fn no_text(line: &str, quotes: &[char]) -> bool {
+    let mut rest = line;
+    while let Some(at) = rest.find(quotes) {
+        let (before, quoted) = rest.split_at(at);
+        let quote = quoted.chars().next().unwrap_or_default();
+        let Some((value, after)) = quoted[quote.len_utf8()..].split_once(quote) else {
+            // It goes on in the next line.
+            return false;
+        };
+        // Three of them begin a text of many lines.
+        if value.is_empty() && after.starts_with(quote) {
+            return false;
+        }
+        let looked_up = [
+            "env[",
+            "environ[",
+            "env(",
+            "getenv(",
+            "env!(",
+            "env.get(",
+            "environ.get(",
+            "var(",
+            "require(",
+        ];
+        let before = before.trim_end().to_ascii_lowercase();
+        let stands_for = value.starts_with('<') && value.ends_with('>');
+        if !value.trim().is_empty()
+            && !stands_for
+            && !looked_up.iter().any(|call| before.ends_with(call))
+        {
+            return false;
+        }
+        rest = after;
+    }
+    true
+}
+
+/// A PIN, or a key that is written as a list of bytes.
+fn no_number(line: &str) -> bool {
+    let mut words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let long = |w: &str| w.len() >= 4 && w.chars().all(|c| c.is_ascii_digit() || c == '_');
+    !words.any(long) && line.matches("0x").count() < 4
+}
+
+/// Whether a line of a script sets something to more than another variable.
+fn gives_a_value(line: &str) -> bool {
+    let Some((_, value)) = line.split_once('=') else {
+        // Such as `setx NAME value`.
+        return names_one(&line.to_ascii_lowercase());
+    };
+    let value = value.trim().trim_matches(['"', '\'']);
+    let another = value.strip_prefix('$').is_some_and(|name| {
+        let name = name.trim_start_matches('{').trim_end_matches('}');
+        name.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':')
+    });
+    !value.is_empty() && !another
 }
 
 /// Amazon's has no name of its own, only a length, so the words before it count.
@@ -507,22 +623,66 @@ mod tests {
     }
 
     #[test]
-    fn code_about_secrets_is_code_until_it_holds_one() {
-        for code in [
-            "import { Token } from \"./token\";",
-            "export const load = (key: string) => read(key);",
-            "#define SECRET_SSID \"\"",
-            "const secret = process.env[\"SECRET\"];",
-            "password: \"<your password>\"",
+    fn code_about_secrets_is_code_only_when_it_clearly_holds_none() {
+        for (ending, code) in [
+            ("ts", "import { Token } from \"./token\";"),
+            ("ts", "export const load = (key: string) => read(key);"),
+            (
+                "h",
+                "#pragma once\n#include \"wifi.h\"\n#define SECRET_SSID \"\"",
+            ),
+            ("ts", "const secret = process.env[\"SECRET\"];"),
+            ("ts", "const o = { password: \"<your password>\" };"),
+            (
+                "py",
+                "import os\n# Where it comes from.\nTOKEN = os.environ['TOKEN']",
+            ),
+            (
+                "rs",
+                "pub fn key<'a>(all: &'a Keys) -> &'a Key { all.first() }",
+            ),
+            ("sh", "#!/bin/sh\nset -e\nexport A=$B\nT=\"${C}\"\nN="),
         ] {
-            assert!(!gives_one(code), "{code}");
+            assert!(holds_none(code, ending), "{code}");
         }
-        for code in [
-            "#define SECRET_PASS \"hunter2\"",
-            "const password = 'hunter2';",
-            "  apiKey: \"0123456789\",",
+        for (ending, code) in [
+            ("h", "#define SECRET_PASS \"hunter2\""),
+            ("h", "#define SECRET_PASS \"correct horse battery\""),
+            ("h", "#define SECRET_PASS \"pa$$word\""),
+            ("h", "const uint8_t KEY[] = {0x2b, 0x7e, 0x15, 0x16};"),
+            ("h", "#define PIN 4711"),
+            ("h", "// #define SECRET_PASS = hunter2"),
+            ("ts", "const password = 'hunter2';"),
+            ("ts", "  apiKey: \"0123456789\","),
+            ("ts", "const all = [\n  \"hunter2\",\n];"),
+            ("ts", "const pem = `\nabc\n`;"),
+            ("py", "LOGIN = {'user': 'me', 'password': 'hunter2'}"),
+            ("py", "KEY = \"\"\"\nabc\n\"\"\""),
+            ("php", "define('DB_PASSWORD', 'hunter2');"),
+            ("sh", "export DB_PASSWORD=hunter2"),
+            ("sh", "export DB_PASSWORD=$abc!x"),
+            ("bat", "setx DB_PASSWORD hunter2"),
         ] {
-            assert!(gives_one(code), "{code}");
+            assert!(!holds_none(code, ending), "{code}");
+        }
+        assert_eq!(name_says("docs/secrets.md"), Says::Secret);
+        assert_eq!(name_says("infra/terraform.tfstate.backup"), Says::Secret);
+    }
+
+    #[test]
+    fn a_rule_that_shows_more_is_known() {
+        for (before, after, more) in [
+            ("", "build/\n", false),
+            ("", "!x\n", true),
+            ("a\nb\n", "a\r\n\n# why\nc\nb\n", false),
+            ("a\nb\n", "b\na\n", true),
+            ("a\nb\n", "a\n", true),
+            ("a\n", "", true),
+            ("a\n!b\n", "a\n!b\nc\n", false),
+            ("a\n!b\n", "a\n!b\n!c\n", true),
+            ("# why\n", "", false),
+        ] {
+            assert_eq!(shows_more(before, after), more, "{before:?} {after:?}");
         }
     }
 

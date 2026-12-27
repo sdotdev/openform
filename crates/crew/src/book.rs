@@ -176,7 +176,12 @@ pub struct AttemptRow {
     /// Files of the project that this agent is not shown, because they hold a
     /// secret by now. They stay as they are.
     #[serde(default)]
-    pub withheld: Vec<(ProjectPath, Entry)>,
+    pub withheld: Vec<(ProjectPath, Option<Entry>)>,
+    /// What this work made or changed, with what it goes on from.
+    #[serde(default)]
+    pub made: Vec<ProjectPath>,
+    #[serde(default)]
+    pub made_records: Vec<RecordRef>,
     /// Changes to what other programs obey that the user agreed to, each for exactly
     /// these contents, or for nothing where the file goes.
     #[serde(default)]
