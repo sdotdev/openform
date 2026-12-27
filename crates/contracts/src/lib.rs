@@ -5,13 +5,18 @@
 //!
 //! Nothing here reads files, keeps time or knows about a desktop shell.
 
+pub mod artifact;
+pub mod assembly;
 pub mod command;
 pub mod event;
 pub mod id;
 pub mod kinds;
 pub mod material;
+pub mod path;
 pub mod project;
 pub mod record;
+pub mod run;
+pub mod simulation;
 pub mod stream;
 pub mod typescript;
 pub mod value;

@@ -1,0 +1,10 @@
+{
+  "id": "light",
+  "part_id": "light",
+  "name": "Light",
+  "place": {
+    "state": "unknown",
+    "reason": "Not placed yet."
+  },
+  "held": false
+}

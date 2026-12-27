@@ -1,0 +1,37 @@
+{
+  "id": "t2",
+  "title": "Test the lift",
+  "detail": "At full reach.",
+  "state": "queued",
+  "waits_for": [
+    "t1"
+  ],
+  "requirements": [
+    "r1"
+  ],
+  "done_when": [
+    {
+      "text": "The motion test passes.",
+      "checked_by": {
+        "by": "command",
+        "program": "openform-check",
+        "arguments": [
+          "motion"
+        ]
+      }
+    },
+    {
+      "text": "It looks right.",
+      "checked_by": {
+        "by": "user"
+      }
+    }
+  ],
+  "budget": {
+    "money": {
+      "millionths": 2000000,
+      "currency": "USD"
+    },
+    "minutes": 30
+  }
+}

@@ -6,16 +6,14 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use openform_contracts::command::{Changed, Read};
-use openform_contracts::id::ProjectId;
+use openform_contracts::id::{AgentId, ProjectId};
 use openform_contracts::kinds::ChangedBy;
-use openform_contracts::material::{MassProperties, Material};
 use openform_contracts::project::{
     Access, Notice, OpenedProject, PROJECT_SCHEMA_VERSION, Project, ReadOnlyReason,
 };
 use openform_contracts::record::{
-    Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
+    Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordField, RecordRef, Revision,
 };
-use openform_contracts::value::{Evidence, Supplier};
 
 use same_file::Handle;
 
@@ -23,7 +21,8 @@ use crate::error::{At, ProjectError};
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
-use crate::upgrade::{self, Step};
+use crate::rules;
+use crate::upgrade;
 
 const LOCK: &str = ".openform/lock";
 
@@ -37,7 +36,6 @@ pub struct ProjectStore {
     /// ends, however it ends.
     lock: Option<WriteLock>,
     access: Access,
-    steps: &'static [Step],
     files: Files,
     records: Records,
     project: Project,
@@ -124,13 +122,6 @@ impl ProjectStore {
     /// Opens a project, for writing when that is possible. Whatever the user
     /// should know about it comes back as notices.
     pub fn open(folder: &Path) -> Result<(Self, Vec<Notice>), ProjectError> {
-        Self::open_with(folder, upgrade::STEPS)
-    }
-
-    pub(crate) fn open_with(
-        folder: &Path,
-        steps: &'static [Step],
-    ) -> Result<(Self, Vec<Notice>), ProjectError> {
         // A full path also lets Windows go past 260 letters.
         let root = std::path::absolute(folder).at(folder)?;
         if !root.is_dir() {
@@ -153,40 +144,40 @@ impl ProjectStore {
                 known: PROJECT_SCHEMA_VERSION,
             };
             return Ok((
-                Self::new(root, Err(why), steps, files, project, &notices)?,
+                Self::new(root, Err(why), files, project, &notices)?,
                 notices,
             ));
         }
-        let project = match understand(&files, steps) {
+        let project = match understand(&files) {
             Err(ProjectError::UnknownField { file, field }) => {
                 let mut new = files.clone();
-                upgrade::run(steps, &mut new, found)?;
+                upgrade::run(&mut new, found)?;
                 let project = folder::decode_loosely(&new, &mut notices)?;
                 let why = Err(ReadOnlyReason::UnknownField { file, field });
-                let store = Self::new(root, why, steps, files, project, &notices)?;
+                let store = Self::new(root, why, files, project, &notices)?;
                 return Ok((store, notices));
             }
             project => project?,
         };
         let mut kept = Vec::new();
         match take_lock(&root)? {
-            Lock::Ours(lock) => match Self::open_to_write(root.clone(), lock, steps, &mut kept) {
+            Lock::Ours(lock) => match Self::open_to_write(root.clone(), lock, &mut kept) {
                 // The change is safe in the journal, so it can be shown.
                 Err(ProjectError::NotInPlace { file, why }) => {
                     let (files, mut notices) = read_steadily(&root)?;
                     notices.extend(kept.into_iter().map(notice));
-                    let project = understand(&files, steps)?;
+                    let project = understand(&files)?;
                     let why = why.to_string();
                     let why = ReadOnlyReason::Unfinished { file, why };
                     Ok((
-                        Self::new(root, Err(why), steps, files, project, &notices)?,
+                        Self::new(root, Err(why), files, project, &notices)?,
                         notices,
                     ))
                 }
                 opened => opened,
             },
             Lock::Theirs(why) => Ok((
-                Self::new(root, Err(why), steps, files, project, &notices)?,
+                Self::new(root, Err(why), files, project, &notices)?,
                 notices,
             )),
         }
@@ -195,7 +186,6 @@ impl ProjectStore {
     fn open_to_write(
         root: PathBuf,
         lock: WriteLock,
-        steps: &'static [Step],
         kept: &mut Vec<KeptAside>,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
         let mut notices = Vec::new();
@@ -213,7 +203,7 @@ impl ProjectStore {
         let (mut files, passed_over) = folder::read_all(&root)?;
         notices.extend(passed_over);
         let from = folder::version(&files)?;
-        let project = understand(&files, steps)?;
+        let project = understand(&files)?;
         if from != PROJECT_SCHEMA_VERSION {
             let to = PROJECT_SCHEMA_VERSION;
             let backup = back_up(&root, &files, from)?;
@@ -229,7 +219,7 @@ impl ProjectStore {
             files = new;
         }
         Ok((
-            Self::new(root, Ok(lock), steps, files, project, &notices)?,
+            Self::new(root, Ok(lock), files, project, &notices)?,
             notices,
         ))
     }
@@ -237,7 +227,6 @@ impl ProjectStore {
     fn new(
         root: PathBuf,
         lock: Result<WriteLock, ReadOnlyReason>,
-        steps: &'static [Step],
         files: Files,
         project: Project,
         notices: &[Notice],
@@ -250,7 +239,6 @@ impl ProjectStore {
             root,
             lock,
             access,
-            steps,
             files,
             records: records(&project)?,
             project,
@@ -290,8 +278,30 @@ impl ProjectStore {
     /// The folder is read again first, so an edit made in a text editor is taken
     /// in, and refused as a conflict only where it touches the same record.
     pub fn change(&mut self, edits: &[Edit], by: &ChangedBy) -> Result<Changed, ProjectError> {
+        self.apply(edits, by, !matches!(by, ChangedBy::Agent { .. }))
+    }
+
+    /// The same for the lead agent, who may also change what tasks ask for. The
+    /// caller must know that this agent leads the run, and does not hold a task.
+    pub fn change_as_lead(
+        &mut self,
+        edits: &[Edit],
+        lead: &AgentId,
+    ) -> Result<Changed, ProjectError> {
+        let by = ChangedBy::Agent {
+            agent_id: lead.clone(),
+        };
+        self.apply(edits, &by, true)
+    }
+
+    fn apply(
+        &mut self,
+        edits: &[Edit],
+        by: &ChangedBy,
+        sets_goals: bool,
+    ) -> Result<Changed, ProjectError> {
         self.may_write()?;
-        let outside = self.catch_up()?;
+        let outside = self.catch_up(true)?;
         // It may have lost the lock just now.
         self.may_write()?;
 
@@ -318,18 +328,25 @@ impl ProjectStore {
 
         let mut new = self.project.clone();
         for edit in edits {
+            let before = self.records.get(&edit.target()).map(|now| &now.record);
+            if !sets_goals {
+                rules::keep_goals(edit, before)?;
+            }
             match edit {
                 Edit::Write { record, .. } => {
-                    let mut record = (**record).clone();
-                    if let ChangedBy::Agent { .. } = by {
-                        let before = self.records.get(&record.reference()).map(|now| &now.record);
-                        sign_for_agent(&mut record, before);
+                    let mut record = rules::sign(record, before, by)?;
+                    if let ProjectRecord::Artifact(new) = &mut record {
+                        rules::add_versions(new, before, by)?;
                     }
                     put(&mut new, record);
                 }
-                Edit::Remove { target, .. } => take(&mut new, target)?,
+                Edit::Remove { target, .. } => {
+                    rules::keep_results(target, by)?;
+                    take(&mut new, target)?;
+                }
             }
         }
+        rules::date_masses(&mut new, &self.project);
         self.save(new)?;
         Ok(Changed {
             changes: touched.iter().map(|t| at(t, self.records.get(t))).collect(),
@@ -338,9 +355,23 @@ impl ProjectStore {
         })
     }
 
+    /// What a result would be made from now. Absent when the record is gone.
+    /// Compare it with [`SourceAt`](openform_contracts::artifact::SourceAt).
+    pub fn revision_of(
+        &self,
+        target: &RecordRef,
+        fields: &[RecordField],
+    ) -> Result<Option<Revision>, ProjectError> {
+        match self.records.get(target) {
+            Some(now) if fields.is_empty() => Ok(Some(now.revision.clone())),
+            Some(now) => rules::revision_of(&now.record, fields).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// The records asked for, as they are in the folder now.
     pub fn read(&mut self, targets: &[RecordRef]) -> Result<Read, ProjectError> {
-        self.catch_up()?;
+        self.catch_up(false)?;
         Ok(Read {
             records: targets
                 .iter()
@@ -359,7 +390,7 @@ impl ProjectStore {
     /// Gives a copied project its own id, so that it starts its own history.
     pub fn make_independent(&mut self) -> Result<ProjectId, ProjectError> {
         self.may_write()?;
-        self.catch_up()?;
+        self.catch_up(true)?;
         self.may_write()?;
         let mut new = self.project.clone();
         new.manifest.id = ProjectId::new();
@@ -400,8 +431,10 @@ impl ProjectStore {
         Ok(())
     }
 
-    /// Takes in what changed in the folder since it was last read.
-    fn catch_up(&mut self) -> Result<Vec<RecordChange>, ProjectError> {
+    /// Takes in what changed in the folder since it was last read. Before a write,
+    /// a save that is still unfinished must be put in place first. A read goes on
+    /// without that, and sees the files as they will be.
+    fn catch_up(&mut self, to_write: bool) -> Result<Vec<RecordChange>, ProjectError> {
         if let Access::ReadOnly {
             why: ReadOnlyReason::NewerVersion { .. } | ReadOnlyReason::UnknownField { .. },
         } = self.access
@@ -409,14 +442,17 @@ impl ProjectStore {
             return Ok(vec![]);
         }
         self.keep_the_lock()?;
-        let (files, left_out) = if self.lock.is_some() {
-            // A save that could not put every file in place is finished first.
-            if let Some(plan) = journal::read_plan(&self.root)? {
-                let mut kept = Vec::new();
-                let finished = journal::finish(&self.root, &plan, &mut kept);
-                self.untold.extend(kept.into_iter().map(notice));
-                finished?;
+        let mut in_place = self.lock.is_some();
+        if in_place && let Some(plan) = journal::read_plan(&self.root)? {
+            let mut kept = Vec::new();
+            let finished = journal::finish(&self.root, &plan, &mut kept);
+            self.untold.extend(kept.into_iter().map(notice));
+            match finished {
+                Err(ProjectError::NotInPlace { .. }) if !to_write => in_place = false,
+                finished => finished?,
             }
+        }
+        let (files, left_out) = if in_place {
             folder::read_all(&self.root)?
         } else {
             read_steadily(&self.root)?
@@ -437,7 +473,7 @@ impl ProjectStore {
                 "its format was changed while it was open. Close the project and open it again",
             ));
         }
-        let project = understand(&files, self.steps)?;
+        let project = understand(&files)?;
         if self.lock.is_some() && project.manifest.id != self.project.manifest.id {
             return Err(ProjectError::damaged(
                 MANIFEST,
@@ -500,13 +536,13 @@ fn notice(kept: KeptAside) -> Notice {
 }
 
 /// Reads a project in this format or an older one.
-fn understand(files: &Files, steps: &[Step]) -> Result<Project, ProjectError> {
+fn understand(files: &Files) -> Result<Project, ProjectError> {
     let found = folder::version(files)?;
     if found == PROJECT_SCHEMA_VERSION {
         return folder::decode(files);
     }
     let mut new = files.clone();
-    upgrade::run(steps, &mut new, found)?;
+    upgrade::run(&mut new, found)?;
     folder::decode(&new)
 }
 
@@ -647,6 +683,7 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
     let all = [
         ProjectRecord::Name(project.manifest.name.clone()),
         ProjectRecord::Brief(project.brief.clone()),
+        ProjectRecord::Up(project.manifest.up),
     ]
     .into_iter()
     .chain(project.parts.iter().cloned().map(ProjectRecord::Part))
@@ -664,7 +701,37 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
             .cloned()
             .map(ProjectRecord::Requirement),
     )
-    .chain(project.tasks.iter().cloned().map(ProjectRecord::Task));
+    .chain(project.tasks.iter().cloned().map(ProjectRecord::Task))
+    .chain(
+        project
+            .instances
+            .iter()
+            .cloned()
+            .map(ProjectRecord::Instance),
+    )
+    .chain(project.joints.iter().cloned().map(ProjectRecord::Joint))
+    .chain(project.wires.iter().cloned().map(ProjectRecord::Wire))
+    .chain(
+        project
+            .friction
+            .iter()
+            .cloned()
+            .map(ProjectRecord::Friction),
+    )
+    .chain(
+        project
+            .simulations
+            .iter()
+            .cloned()
+            .map(ProjectRecord::Simulation),
+    )
+    .chain(
+        project
+            .artifacts
+            .iter()
+            .cloned()
+            .map(ProjectRecord::Artifact),
+    );
     all.map(|record| {
         // From the contents, not the file, so that a new layout is no change.
         let revision = Revision(fingerprint(&folder::json(&record)?));
@@ -683,100 +750,40 @@ fn put(project: &mut Project, record: ProjectRecord) {
     match record {
         ProjectRecord::Name(name) => project.manifest.name = name.trim().into(),
         ProjectRecord::Brief(brief) => project.brief = brief,
+        ProjectRecord::Up(up) => project.manifest.up = up,
         ProjectRecord::Part(x) => into(&mut project.parts, x, |a, b| a.id == b.id),
         ProjectRecord::Material(x) => into(&mut project.materials, x, |a, b| a.id == b.id),
         ProjectRecord::Requirement(x) => into(&mut project.requirements, x, |a, b| a.id == b.id),
         ProjectRecord::Task(x) => into(&mut project.tasks, x, |a, b| a.id == b.id),
+        ProjectRecord::Instance(x) => into(&mut project.instances, x, |a, b| a.id == b.id),
+        ProjectRecord::Joint(x) => into(&mut project.joints, x, |a, b| a.id == b.id),
+        ProjectRecord::Wire(x) => into(&mut project.wires, x, |a, b| a.id == b.id),
+        ProjectRecord::Friction(x) => into(&mut project.friction, x, |a, b| a.id == b.id),
+        ProjectRecord::Simulation(x) => into(&mut project.simulations, x, |a, b| a.id == b.id),
+        ProjectRecord::Artifact(x) => into(&mut project.artifacts, x, |a, b| a.id == b.id),
     }
 }
 
 fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
     match target {
-        RecordRef::Name | RecordRef::Brief => {
+        RecordRef::Name | RecordRef::Brief | RecordRef::Up => {
             return Err(ProjectError::Invalid(
-                "a project always has a name and a brief, though the brief may be empty".into(),
+                "a project always has a name, a brief and a way up, though the brief may be empty"
+                    .into(),
             ));
         }
         RecordRef::Part(id) => project.parts.retain(|x| x.id != *id),
         RecordRef::Material(id) => project.materials.retain(|x| x.id != *id),
         RecordRef::Requirement(id) => project.requirements.retain(|x| x.id != *id),
         RecordRef::Task(id) => project.tasks.retain(|x| x.id != *id),
+        RecordRef::Instance(id) => project.instances.retain(|x| x.id != *id),
+        RecordRef::Joint(id) => project.joints.retain(|x| x.id != *id),
+        RecordRef::Wire(id) => project.wires.retain(|x| x.id != *id),
+        RecordRef::Friction(id) => project.friction.retain(|x| x.id != *id),
+        RecordRef::Simulation(id) => project.simulations.retain(|x| x.id != *id),
+        RecordRef::Artifact(id) => project.artifacts.retain(|x| x.id != *id),
     }
     Ok(())
-}
-
-/// Marks every figure that an agent brings as the agent's own.
-///
-/// A figure keeps its evidence only when it was there before, in the same place
-/// and unchanged. An agent that wrote "user" would otherwise be believed.
-fn sign_for_agent(record: &mut ProjectRecord, before: Option<&ProjectRecord>) {
-    fn sign(evidence: &mut Evidence) {
-        evidence.supplied_by = Supplier::Agent;
-        evidence.confirmed_by_user = None;
-    }
-    match (record, before) {
-        (ProjectRecord::Material(new), before) => {
-            let empty = BTreeMap::new();
-            let old = match before {
-                Some(ProjectRecord::Material(Material { properties, .. })) => properties,
-                _ => &empty,
-            };
-            for (property, readings) in &mut new.properties {
-                for reading in readings {
-                    if !old.get(property).is_some_and(|all| all.contains(reading)) {
-                        reading.value.evidence_mut().map(sign);
-                    }
-                }
-            }
-        }
-        (ProjectRecord::Part(new), before) => {
-            let old = match before {
-                Some(ProjectRecord::Part(part)) => Some(&part.mass),
-                _ => None,
-            };
-            match (&mut new.mass, old) {
-                (MassProperties::Calculated { geometry, .. }, old) => {
-                    let old = match old {
-                        Some(MassProperties::Calculated { geometry, .. }) => Some(geometry),
-                        _ => None,
-                    };
-                    if old.map(|o| &o.volume) != Some(&geometry.volume) {
-                        geometry.volume.evidence_mut().map(sign);
-                    }
-                    if old.map(|o| &o.centre) != Some(&geometry.centre) {
-                        geometry.centre.evidence_mut().map(sign);
-                    }
-                }
-                (
-                    MassProperties::Supplied {
-                        mass,
-                        centre_of_gravity,
-                        inertia,
-                    },
-                    old,
-                ) => {
-                    let old = match old {
-                        Some(MassProperties::Supplied {
-                            mass,
-                            centre_of_gravity,
-                            inertia,
-                        }) => Some((mass, centre_of_gravity, inertia)),
-                        _ => None,
-                    };
-                    if old.map(|o| o.0) != Some(mass) {
-                        mass.evidence_mut().map(sign);
-                    }
-                    if old.map(|o| o.1) != Some(centre_of_gravity) {
-                        centre_of_gravity.evidence_mut().map(sign);
-                    }
-                    if old.map(|o| o.2) != Some(inertia) {
-                        inertia.evidence_mut().map(sign);
-                    }
-                }
-            }
-        }
-        _ => {}
-    }
 }
 
 #[cfg(test)]
