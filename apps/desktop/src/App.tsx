@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenConnections } from "./connections/open";
+import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { Palette } from "./Palette";
@@ -125,6 +126,7 @@ export function App({
           </Button>
         </div>
       </header>
+      <Waiting ask={ask} onBatch={onBatch} hidden={settings} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>
           <Downloads />
