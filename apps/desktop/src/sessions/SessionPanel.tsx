@@ -10,7 +10,7 @@ import { SessionsContext, useSessions } from "./context";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore, Turn } from "./store";
 import { visible } from "./visible";
-import { providerName, providers, toolState, turnEndText } from "./words";
+import { providerName, providers, startable, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
@@ -19,11 +19,11 @@ const PROVIDER_KEY = "openform.provider";
 const lastProvider = () => {
   try {
     const saved = localStorage.getItem(PROVIDER_KEY);
-    if (saved !== null && Object.hasOwn(providers, saved)) return saved;
+    if (saved !== null && startable.includes(saved)) return saved;
   } catch {
     // Storage is refused, so nothing is remembered.
   }
-  return "codex";
+  return "opencode";
 };
 const keepProvider = (provider: string) => {
   try {
@@ -111,7 +111,7 @@ function useFollow(session: string | undefined) {
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, stopping, answering, busy, problem } = useSessions(store);
+  const { approvals, sessions, drafts, stopping, starting, answering, busy, problem } = useSessions(store);
   const [provider, setProvider] = useState(lastProvider);
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
@@ -197,8 +197,8 @@ function Sessions({ store }: { store: SessionStore }) {
           }}
         >
           {Object.entries(providers).map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
+            <option key={key} value={key} disabled={!startable.includes(key)}>
+              {startable.includes(key) ? name : `${name} (not yet)`}
             </option>
           ))}
         </select>
@@ -230,8 +230,8 @@ function Sessions({ store }: { store: SessionStore }) {
             <div className="grid max-w-prose gap-2 text-muted-foreground">
               <p>No session yet. Start one to send a request to an agent.</p>
               <p>
-                openform does not include an AI. It works with one you already use:{" "}
-                {Object.values(providers).join(", ")}. If you have none of these, install one and sign in to it first.
+                openform does not include an AI. It works with one that is on your computer, for now with{" "}
+                {startable.map(providerName).join(" or ")}. If you do not have it, install it first.
               </p>
             </div>
           ) : session.turns.length === 0 ? (
@@ -283,7 +283,13 @@ function Sessions({ store }: { store: SessionStore }) {
             />
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p role="status" className="mr-auto text-muted-foreground">
-                {halting ? "Stopping…" : running ? "The agent is working." : ""}
+                {halting
+                  ? "Stopping…"
+                  : running
+                    ? "The agent is working."
+                    : starting.has(session.id)
+                      ? "The agent is starting."
+                      : ""}
               </p>
               {readOnly && <Status tone="locked">Read only</Status>}
               {running && (

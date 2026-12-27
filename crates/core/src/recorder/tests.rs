@@ -170,6 +170,16 @@ fn close(core: &Core, id: &ProjectId) {
     ask(core, Command::CloseProject { project_id }).unwrap();
 }
 
+/// Waits for whoever still listens. Until then the last events are in the journal alone,
+/// which goes when the history is closed.
+fn wait_until_closed(history: &Path) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while history.with_extension("db-wal").exists() {
+        assert!(Instant::now() < until, "the history stays open");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Whoever still listens lets go of a closed history a moment later, and Windows
 /// moves no folder that has an open file.
 fn move_aside(from: &Path, to: &Path) {
@@ -475,6 +485,7 @@ fn the_user_is_told_of_interrupted_work_and_of_damage() {
     close(&core, &id);
 
     let file = desk.history(&id);
+    wait_until_closed(&file);
     fs::write(&file, &fs::read(&file).unwrap()[..9000]).unwrap();
     desk.write_brief("while it was closed");
     let notices = desk.open(&core).notices;

@@ -356,7 +356,8 @@ impl Book {
         db.busy_timeout(Duration::from_secs(5))?;
         use_wal(&db)?;
         // A prompt counts as allowed when this is on the disk, and not before.
-        db.pragma_update(None, "synchronous", "FULL")?;
+        let wait = if disk::TO_THE_DISK { "FULL" } else { "OFF" };
+        db.pragma_update(None, "synchronous", wait)?;
         db.pragma_update(None, "fullfsync", true)?;
         db.pragma_update(None, "checkpoint_fullfsync", true)?;
         let number = |db: &Connection, name| db.pragma_query_value(None, name, |r| r.get(0));

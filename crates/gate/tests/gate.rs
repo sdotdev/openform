@@ -220,6 +220,7 @@ fn an_agent_without_a_sandbox_starts_only_after_a_warning() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: true,
+        notes: vec![],
     };
     let start = |agent: &Agent| desk.gate.start_agent(&context, &desk.launcher(), agent);
     start(&agent).unwrap().wait();

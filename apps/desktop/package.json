@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "start": "tauri dev",
+    "start": "cargo build -p openform-processes --bin openform-supervisor && tauri dev",
     "build": "vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run src",

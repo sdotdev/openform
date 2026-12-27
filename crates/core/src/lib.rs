@@ -1,6 +1,7 @@
 //! The part of openform that does the work. It knows nothing about the desktop
 //! shell (decision 0001), so a test can drive all of it without a window.
 
+mod agents;
 mod buying;
 mod error;
 mod files;
@@ -18,7 +19,7 @@ mod upgrade;
 
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::ProjectStore;
+pub use store::{Figures, ProjectStore};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

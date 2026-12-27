@@ -4,6 +4,9 @@
 //! It decides and remembers. It starts no program and talks to no model: whoever
 //! uses it does that, and says what happened. The time is passed in as well, so a
 //! test can let two hours go by at once. See `docs/decisions/0012-work-copies.md`.
+//!
+//! [`Runner`] carries out what is decided, with programs that come from outside. See
+//! `docs/decisions/0023-carrying-out-a-run.md`.
 
 mod book;
 mod budget;
@@ -19,6 +22,8 @@ mod leave_out;
 mod merge;
 mod models;
 mod records;
+mod room;
+mod runner;
 #[cfg(test)]
 // Only for tests, which start git and this test program itself.
 #[allow(clippy::disallowed_methods)]
@@ -41,4 +46,6 @@ pub use models::{
     Account, Approved, Model, Most, Paid, Rate, Refusal, Refused, Rule, Usage, Wait, Window,
     limit_in_log,
 };
+pub use room::memory_free;
+pub use runner::{Around, Command, Heard, Pays, Program, Programs, Runner, Seat};
 pub use work::{Fits, HandedIn, Obeyed, Outcome, Prepared, ToCheck, Wanted};

@@ -10,14 +10,16 @@ use openform_contracts::artifact::{
 use openform_contracts::command::SavedResult;
 use openform_contracts::id::{AgentId, ArtifactId, MaterialId, PartId};
 use openform_contracts::kinds::ChangedBy;
-use openform_contracts::material::Property;
+use openform_contracts::material::{Geometry, Location, MassProperties, Property, VolumeInertia};
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Notice, Part};
 use openform_contracts::record::{ProjectRecord, RecordField, RecordRef};
+use openform_contracts::value::{Evidence, Obtained, Quantity, Supplier, Unit};
 
 use super::tests::{fixture, id, open, part, write};
 use super::*;
 use crate::files::fault::{self, Then};
+use crate::folder::tests::copy;
 
 const USER: ChangedBy = ChangedBy::User;
 
@@ -507,6 +509,8 @@ fn five_thousand_results_update_in_under_a_second() {
         new.versions[0].sources = vec![from_r(if n % 2 == 0 { n - 2 } else { 0 })];
         let to = dir.path().join(format!("artifacts/r{n}.json"));
         fs::write(to, folder::json(&new).unwrap()).unwrap();
+        // Or opening the project would make each copy, and wait for the disk.
+        fs::write(dir.path().join(format!("out/r{n}")), "x").unwrap();
     }
     let mut store = open(dir.path());
     assert_eq!(old(&mut store).len(), 0);
@@ -580,6 +584,15 @@ fn every_version_is_kept_and_the_current_one_is_readable() {
         let (store, _) = ProjectStore::open(dir.path()).unwrap();
         store.project().clone()
     });
+}
+
+/// A copy of a project that is made ready once, for a test that tries every step.
+/// Making it ready waits for the disk, and copying does not.
+fn begun_as(ready: &Path) -> (tempfile::TempDir, ProjectStore) {
+    let dir = tempfile::TempDir::new().unwrap();
+    copy(ready, dir.path());
+    let (store, _) = ProjectStore::open(dir.path()).unwrap();
+    (dir, store)
 }
 
 fn open_again(store: ProjectStore, root: &Path) -> ProjectStore {
@@ -924,10 +937,11 @@ fn the_last_copy_of_a_version_is_put_back() {
 fn a_file_that_was_moved_is_told_also_after_a_crash() {
     let kind = ArtifactKind::Document;
     let mut told = 0;
+    let ready = fixture();
+    let one = [("out/x.txt", "one")];
+    make(&mut open(ready.path()), "doc", kind, &[], &one).unwrap();
     for n in 1.. {
-        let dir = fixture();
-        let mut store = open(dir.path());
-        make(&mut store, "doc", kind, &[], &[("out/x.txt", "one")]).unwrap();
+        let (dir, mut store) = begun_as(ready.path());
         fs::write(dir.path().join("out/x.txt"), "my own").unwrap();
         fault::watch(Some((n, Then::Fail)));
         let _ = make(&mut store, "doc", kind, &[], &[("out/x.txt", "two")]);
@@ -1179,6 +1193,191 @@ fn a_version_from_outside_is_told_over_an_edit() {
     }
 }
 
+/// `git pull` brings a version that has one file less, and nothing else is new.
+#[test]
+fn a_version_from_outside_takes_away_what_it_no_longer_has() {
+    use ArtifactKind as K;
+    for (closed, edited) in [(false, false), (true, false), (false, true), (true, true)] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let record = dir.path().join("artifacts/parts.json");
+        let gone = dir.path().join("out/b");
+        let both = [("out/a", "a"), ("out/b", "b")];
+        make(&mut store, "parts", K::Document, &[], &both).unwrap();
+        let one = fs::read(&record).unwrap();
+        make(&mut store, "parts", K::Document, &[], &both[..1]).unwrap();
+        let two = fs::read(&record).unwrap();
+        fs::write(&record, &one).unwrap();
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert_eq!(text(dir.path(), "out/b"), "b");
+        let sources = [file("out/b")];
+        make(&mut store, "report", K::Image, &sources, &[("out/r", "r")]).unwrap();
+        if edited {
+            fs::write(&gone, "mine").unwrap();
+        }
+        let mut still_open = (!closed).then_some(store);
+        fs::write(&record, &two).unwrap();
+        let mut store = still_open.take().unwrap_or_else(|| open(dir.path()));
+        old(&mut store);
+        change_part(&mut store, "servo", |p| p.count += 1);
+        // An edit is the user's, and stays where it is.
+        assert_eq!(gone.exists(), edited, "{closed}");
+        assert!(old(&mut store).contains(&"report".into()), "{closed}");
+
+        // Without a new version, so is an old file that was put back.
+        fs::write(&gone, "b").unwrap();
+        let mut store = open_again(store, dir.path());
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert!(gone.exists(), "{closed}");
+    }
+}
+
+/// A fresh `git clone` has no readable copies, so the first opening makes them all.
+/// It can be ended at any moment.
+#[test]
+fn the_first_opening_of_a_clone_can_be_cut_short() {
+    let clone = fixture();
+    let mut store = open(clone.path());
+    let files = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "two", ArtifactKind::Other, &[], &files).unwrap();
+    make(
+        &mut store,
+        "one",
+        ArtifactKind::Other,
+        &[],
+        &[("out/c", "c")],
+    )
+    .unwrap();
+    drop(store);
+    fs::remove_dir_all(clone.path().join("out")).unwrap();
+    fs::remove_dir_all(clone.path().join(".openform")).unwrap();
+    for n in 1.. {
+        let dir = tempfile::TempDir::new().unwrap();
+        copy(clone.path(), dir.path());
+        fault::watch(Some((n, Then::Fail)));
+        let _ = ProjectStore::open(dir.path());
+        if fault::seen().count < n {
+            assert!(n > 10, "{n}");
+            break;
+        }
+        // Nothing is told, because nothing of the user's was in the way.
+        open(dir.path());
+        for name in ["a", "b", "c"] {
+            assert_eq!(text(dir.path(), &format!("out/{name}")), name, "step {n}");
+        }
+    }
+}
+
+/// Someone else renames a result in its file. That is no new version.
+#[test]
+fn a_new_name_from_outside_leaves_the_users_files_alone() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    let both = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "doc", kind, &[], &both).unwrap();
+    make(&mut store, "doc", kind, &[], &both[..1]).unwrap();
+    fs::write(dir.path().join("out/a"), "my own").unwrap();
+    fs::write(dir.path().join("out/b"), "b").unwrap();
+    let mut doc = current(&store, "doc");
+    doc.name = "Another name".into();
+    let record = dir.path().join("artifacts/doc.json");
+    fs::write(record, folder::json(&doc).unwrap()).unwrap();
+    change_part(&mut store, "servo", |p| p.count += 1);
+    assert_eq!(current(&store, "doc").name, "Another name");
+    assert_eq!(text(dir.path(), "out/a"), "my own");
+    assert_eq!(text(dir.path(), "out/b"), "b");
+}
+
+/// The user goes to another git branch and back. There, another result has the place,
+/// or they delete the file.
+#[test]
+fn a_result_that_goes_and_comes_back_gets_its_copy() {
+    for (closed, away) in [
+        (false, "gone"),
+        (false, "removed"),
+        (false, "taken"),
+        (true, "taken"),
+    ] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let kind = ArtifactKind::Document;
+        let record = dir.path().join("artifacts/parts.json");
+        make(&mut store, "parts", kind, &[], &[("out/a", "a")]).unwrap();
+        let parts = fs::read(&record).unwrap();
+        if away == "removed" {
+            // In openform, and then git brings it back.
+            let target = RecordRef::Artifact(id("parts"));
+            let based_on = store.records[&target].revision.clone();
+            let edit = Edit::Remove { target, based_on };
+            store.change(&[edit], &USER).unwrap();
+        } else {
+            fs::remove_file(&record).unwrap();
+            old(&mut store);
+        }
+        if away == "taken" {
+            make(&mut store, "other", kind, &[], &[("out/a", "other")]).unwrap();
+            fs::remove_file(dir.path().join("artifacts/other.json")).unwrap();
+        } else {
+            fs::remove_file(dir.path().join("out/a")).unwrap();
+        }
+        if closed {
+            store = open_again(store, dir.path());
+        }
+        let mut still_open = (!closed).then_some(store);
+        fs::write(&record, &parts).unwrap();
+        let open_now = || ProjectStore::open(dir.path()).unwrap().0;
+        let mut store = still_open.take().unwrap_or_else(open_now);
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert_eq!(text(dir.path(), "out/a"), "a", "{closed} {away}");
+    }
+}
+
+/// git holds a file that a result had once, and the clone has no memory of it.
+#[test]
+fn a_clone_keeps_an_old_file_that_was_put_back() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    let both = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "parts", kind, &[], &both).unwrap();
+    make(&mut store, "parts", kind, &[], &both[..1]).unwrap();
+    drop(store);
+    fs::write(dir.path().join("out/b"), "b").unwrap();
+    fs::remove_dir_all(dir.path().join(".openform")).unwrap();
+    open(dir.path());
+    assert_eq!(text(dir.path(), "out/b"), "b");
+}
+
+/// Two results change places in one change. Nobody edited anything.
+#[test]
+fn two_results_that_change_places_set_nothing_aside() {
+    for edited in [false, true] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        for (name, at) in [("a", "out/x"), ("b", "out/y")] {
+            make(&mut store, name, ArtifactKind::Other, &[], &[(at, name)]).unwrap();
+        }
+        if edited {
+            fs::write(dir.path().join("out/x"), "my own").unwrap();
+        }
+        let edits = [("a", "out/y"), ("b", "out/x")].map(|(name, to)| {
+            let mut new = current(&store, name);
+            let mut version = new.versions[0].clone();
+            version.version = 2;
+            version.files[0].path = path(to);
+            new.versions.push(version);
+            write(&store, ProjectRecord::Artifact(new))
+        });
+        let changed = store.change(&edits, &USER).unwrap();
+        assert_eq!(text(dir.path(), "out/x"), "b");
+        assert_eq!(text(dir.path(), "out/y"), "a");
+        let aside = kept_aside(&changed.notices);
+        assert_eq!(aside.len(), usize::from(edited), "{aside:?}");
+        assert_eq!(copies_of(dir.path(), "my own"), aside.len());
+    }
+}
+
 /// Version 2 waits for its place when a save of version 3 does not count.
 #[test]
 fn a_copy_that_waits_outlives_a_save_that_does_not_count() {
@@ -1237,8 +1436,9 @@ fn a_copy_that_waits_outlives_a_save_that_does_not_count() {
         make(&mut store, "parts", K::Document, &[], &files).unwrap_err();
         end(dir, store, reopen, "refused");
         // Cut short at every step.
+        let ready = begin(hand).0;
         for n in 1.. {
-            let (dir, mut store) = begin(hand);
+            let (dir, mut store) = begun_as(ready.path());
             fault::watch(Some((n, Then::Fail)));
             let _ = make(&mut store, "parts", K::Document, &[], &[(table, "three")]);
             if fault::seen().count < n {
@@ -1731,19 +1931,13 @@ fn ten_thousand_versions_do_not_slow_a_save() {
 fn a_save_that_is_cut_short_leaves_the_old_version_or_the_new_one() {
     let mut n = 0;
     let mut seen = [0, 0];
+    let ready = fixture();
+    let kind = ArtifactKind::Document;
+    let first = [("out/x.txt", "one"), ("out/y.txt", "y")];
+    make(&mut open(ready.path()), "doc", kind, &[], &first).unwrap();
     loop {
         n += 1;
-        let dir = fixture();
-        let mut store = open(dir.path());
-        let kind = ArtifactKind::Document;
-        make(
-            &mut store,
-            "doc",
-            kind,
-            &[],
-            &[("out/x.txt", "one"), ("out/y.txt", "y")],
-        )
-        .unwrap();
+        let (dir, mut store) = begun_as(ready.path());
         fault::watch(Some((n, Then::Fail)));
         let done = make(&mut store, "doc", kind, &[], &[("out/x.txt", "two")]);
         let watched = fault::seen();
@@ -1878,6 +2072,204 @@ fn a_shape_of_an_older_file_says_so() {
     // None is.
     about_arm(&mut store, "own", &[], ("c/arm.step", "third")).unwrap();
     assert!(arm(&mut store).unwrap_err().contains("Remove one"));
+}
+
+/// A volume that openform worked out from a shape.
+fn geometry(number: f64) -> Geometry {
+    let evidence: Evidence = serde_json::from_value(serde_json::json!({
+        "supplied_by": "openform", "obtained": "calculated",
+        "source": "The shape of the part", "date": "2026-12-27",
+    }))
+    .unwrap();
+    let unknown = || "not needed here".to_owned();
+    Geometry {
+        volume: Quantity::Known {
+            number,
+            unit: Unit::CubicMillimetre,
+            range: None,
+            evidence,
+        },
+        centre: Location::Unknown { reason: unknown() },
+        volume_inertia: VolumeInertia::Unknown { reason: unknown() },
+    }
+}
+
+/// Who brought the volume of the arm.
+fn supplier(store: &ProjectStore) -> Supplier {
+    let MassProperties::Calculated { geometry, .. } = part(store.project(), "arm").mass else {
+        panic!("it is calculated");
+    };
+    let Quantity::Known { evidence, .. } = geometry.volume else {
+        panic!("it is known");
+    };
+    assert_eq!(evidence.obtained, Obtained::Calculated);
+    evidence.supplied_by
+}
+
+/// Saves the shape of a part with this volume.
+fn measured(
+    store: &mut ProjectStore,
+    name: &str,
+    about: &str,
+    tool: &str,
+    sources: Vec<SourceAt>,
+    volume: f64,
+) {
+    let text = serde_json::json!({"format": 1, "geometry": geometry(volume)}).to_string();
+    let new = NewResult {
+        id: id(name),
+        name: name.into(),
+        kind: ArtifactKind::Shape,
+        about: Some(RecordRef::Part(id(about))),
+        tool: Some(Tool {
+            name: tool.into(),
+            version: "1".into(),
+        }),
+        sources,
+        files: vec![NewFile {
+            path: path(&format!("cad/{name}/shape.json")),
+            content: Content::Text(text),
+        }],
+    };
+    store
+        .save_result(new, &USER, jiff::Timestamp::now())
+        .unwrap();
+}
+
+/// Gives the arm this volume, as openform's.
+fn claim(store: &mut ProjectStore, volume: f64, by: &ChangedBy) -> Supplier {
+    let mut arm = part(store.project(), "arm");
+    let MassProperties::Calculated { geometry: g, .. } = &mut arm.mass else {
+        panic!("{:?}", arm.mass);
+    };
+    *g = geometry(volume);
+    let edit = write(store, ProjectRecord::Part(arm));
+    store.change(&[edit], by).unwrap();
+    supplier(store)
+}
+
+/// The weight of an opened CAD file comes from openform's own figures, and they say
+/// so. Nobody else's do.
+#[test]
+fn figures_from_the_shape_stay_openforms() {
+    let mara = ChangedBy::Agent {
+        agent_id: id::<AgentId>("mara"),
+    };
+    // Which tool made the shape, about which part, what is claimed, and by whom.
+    let ours = Supplier::Openform;
+    for (tool, about, claimed, by, expected) in [
+        ("openform CAD", "arm", 7.5, &USER, ours),
+        ("openform CAD", "arm", 7.5, &mara, ours),
+        ("openform CAD", "arm", 7.6, &USER, Supplier::User),
+        ("openform CAD", "arm", 7.6, &mara, Supplier::Agent),
+        ("openform CAD", "servo", 7.5, &USER, Supplier::User),
+        ("cc", "arm", 7.5, &USER, Supplier::User),
+    ] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        measured(&mut store, "made", about, tool, vec![], 7.5);
+        claim(&mut store, claimed, by);
+        assert_eq!(
+            supplier(&store),
+            expected,
+            "{tool}, {about}, {claimed}, {by:?}"
+        );
+    }
+}
+
+/// The part has another shape by now, so the old figures are no longer openform's.
+#[test]
+fn figures_of_a_shape_that_is_out_of_date_are_not_openforms() {
+    let mara = ChangedBy::Agent {
+        agent_id: id::<AgentId>("mara"),
+    };
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let cad = dir.path().join("arm.step");
+    let make = |store: &mut ProjectStore, name: &str, says: &str, volume: f64| {
+        fs::write(&cad, says).unwrap();
+        let sources = store.look_up_sources(&[file("arm.step")]).unwrap();
+        measured(store, name, "arm", "openform CAD", sources, volume);
+    };
+    make(&mut store, "first", "one", 7.5);
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Openform);
+    // Of two shapes, only the one of today's file counts.
+    make(&mut store, "second", "two", 15.0);
+    assert_eq!(claim(&mut store, 15.0, &mara), Supplier::Openform);
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Agent);
+    // Nor does an old version count that the agent brings back.
+    make(&mut store, "first", "three", 30.0);
+    assert_eq!(claim(&mut store, 30.0, &mara), Supplier::Openform);
+    let now = jiff::Timestamp::now();
+    store.restore_result(&at("first", 1), &mara, now).unwrap();
+    assert_eq!(claim(&mut store, 7.5, &mara), Supplier::Agent);
+}
+
+/// The crew tries work on a copy that has the records alone.
+#[test]
+fn a_copy_without_contents_signs_like_the_project() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    measured(&mut store, "made", "arm", "openform CAD", vec![], 7.5);
+    let copied = tempfile::TempDir::new().unwrap();
+    copy(dir.path(), copied.path());
+    fs::remove_dir_all(copied.path().join("artifacts/files")).unwrap();
+    fs::remove_dir_all(copied.path().join(".openform")).unwrap();
+    let mut trial = open(copied.path());
+    trial.sign_like(store.figures().unwrap());
+    let arm = RecordRef::Part(id("arm"));
+    for (volume, expected) in [(7.5, Supplier::Openform), (7.6, Supplier::User)] {
+        for store in [&mut store, &mut trial] {
+            assert_eq!(claim(store, volume, &USER), expected);
+        }
+        let revision = |store: &ProjectStore| store.records[&arm].revision.clone();
+        assert_eq!(revision(&store), revision(&trial));
+    }
+}
+
+/// It cannot see the files that shapes were made from either.
+#[test]
+fn a_copy_with_records_alone_knows_which_shapes_are_out_of_date() {
+    let arm = RecordRef::Part(id("arm"));
+    for (change, expected) in [
+        ("none", Supplier::Openform),
+        ("now", Supplier::User),
+        ("later", Supplier::User),
+        ("waits", Supplier::User),
+    ] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let kind = ArtifactKind::Document;
+        save(&mut store, "doc", kind, vec![], &[("out/a", "one")]).unwrap();
+        // The user's own text, which the result above never had.
+        fs::write(dir.path().join("out/a"), "two").unwrap();
+        let sources = store.look_up_sources(&[file("out/a")]).unwrap();
+        measured(&mut store, "made", "arm", "openform CAD", sources, 7.5);
+        let copied = tempfile::TempDir::new().unwrap();
+        copy(dir.path(), copied.path());
+        for gone in ["artifacts/files", ".openform", "out", "cad"] {
+            fs::remove_dir_all(copied.path().join(gone)).unwrap();
+        }
+        let (mut trial, _) = ProjectStore::open(copied.path()).unwrap();
+        match change {
+            "now" => fs::write(dir.path().join("out/a"), "three").unwrap(),
+            "waits" => {
+                let note = dir.path().join(".openform/copies.json");
+                fs::write(note, r#"{"waiting": {"doc": 1}, "placed": {}}"#).unwrap();
+            }
+            _ => {}
+        }
+        let mut figures = store.figures().unwrap();
+        if change == "later" {
+            figures.with_file(path("out/a"), Some("0".repeat(64)));
+            fs::write(dir.path().join("out/a"), "three").unwrap();
+        }
+        trial.sign_like(figures);
+        assert_eq!(claim(&mut trial, 7.5, &USER), expected, "{change}");
+        assert_eq!(claim(&mut store, 7.5, &USER), expected, "{change}");
+        let revision = |store: &ProjectStore| store.records[&arm].revision.clone();
+        assert_eq!(revision(&store), revision(&trial), "{change}");
+    }
 }
 
 /// They are read for every part at once, so they have a limit of their own.

@@ -480,6 +480,15 @@ fn supervisor_in_note(place: &Path) -> i32 {
 #[cfg(unix)]
 #[test]
 fn a_stop_that_nobody_could_finish_says_so() {
+    // Who gets a lock first is up to the system. When openform does, there is nothing
+    // left to say, so the test tries again.
+    assert!((0..50).any(|_| the_note_is_kept_from_openform()));
+}
+
+/// Holds the note of a lost supervisor, so that openform cannot do its work. False if
+/// openform was faster, and then everything has really ended.
+#[cfg(unix)]
+fn the_note_is_kept_from_openform() -> bool {
     let dir = TempDir::new().unwrap();
     let running = start(dir.path(), "hides a command");
     wait_for_notes(dir.path());
@@ -487,7 +496,7 @@ fn a_stop_that_nobody_could_finish_says_so() {
     let note = fs::File::open(note.unwrap().unwrap().path()).unwrap();
     let supervisor = rustix::process::Pid::from_raw(supervisor_in_note(dir.path())).unwrap();
     std::thread::scope(|scope| {
-        // It waits in line, and comes before anyone who only tries.
+        // It waits in line, and mostly comes before anyone who only tries.
         let held = scope.spawn(|| note.lock().unwrap());
         sleep(Duration::from_millis(300));
         rustix::process::kill_process(supervisor, rustix::process::Signal::KILL).unwrap();
@@ -496,17 +505,19 @@ fn a_stop_that_nobody_could_finish_says_so() {
     let begun = Instant::now();
     let ended = running.stop();
     assert!(begun.elapsed() < LIMIT + Duration::from_secs(1));
+    let Rest::Left(left) = &ended.rest else {
+        nothing_runs(dir.path());
+        return false;
+    };
+    assert!(!left.is_empty(), "{ended:?}");
     let before = ticks(dir.path());
     wait_for(|| ticks(dir.path()) != before);
-    assert!(
-        matches!(&ended.rest, Rest::Left(left) if !left.is_empty()),
-        "{ended:?}"
-    );
     assert!(matches!(running.wait().rest, Rest::Left(_)));
     note.unlock().unwrap();
     let swept = launcher(dir.path()).sweep();
     assert!(swept.left.is_empty() && swept.problems.is_empty());
     nothing_runs(dir.path());
+    true
 }
 
 #[test]
