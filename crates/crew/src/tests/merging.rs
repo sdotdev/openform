@@ -612,7 +612,8 @@ fn nothing_is_merged_before_its_checks_pass() {
     let folder = bench
         .crew
         .to_check(&attempt, &command, &first.seen)
-        .unwrap();
+        .unwrap()
+        .folder;
 
     let check = |bench: &mut Bench, condition: &PassCondition, passed, by: ChangedBy| {
         let seen = bench.fits(&attempt).seen;
@@ -644,7 +645,11 @@ fn nothing_is_merged_before_its_checks_pass() {
     // all of it together, so it has to be done again, on both together.
     put(bench.root(), "code/other.h", "#define OTHER\n");
     let crate::Fits { unmet, seen, .. } = bench.fits(&attempt);
-    let folder = bench.crew.to_check(&attempt, &command, &seen).unwrap();
+    let folder = bench
+        .crew
+        .to_check(&attempt, &command, &seen)
+        .unwrap()
+        .folder;
     assert_eq!(unmet, std::slice::from_ref(&command));
     assert_eq!(
         fs::read_to_string(folder.join("code/other.h")).unwrap(),

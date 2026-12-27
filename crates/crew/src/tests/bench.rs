@@ -16,7 +16,7 @@ use openform_core::ProjectStore;
 use openform_core::history::{Mode, Stream};
 
 use crate::crew::{Begun, Crew, Events, Plan, Recovered};
-use crate::{Limits, Outcome, Prepared};
+use crate::{Approved, Limits, Model, Outcome, Paid, Prepared};
 
 /// The project's real history, which a test can break.
 pub struct History {
@@ -83,6 +83,25 @@ pub struct Bench {
     pub history: Arc<History>,
     pub crew: Crew,
     pub recovered: Recovered,
+    /// What does all the work, unless a test says otherwise.
+    pub model: Model,
+}
+
+/// A model that is paid for by the month.
+pub fn on_plan(provider: &str) -> Model {
+    Model {
+        provider: provider.into(),
+        name: None,
+        paid: Paid::Plan,
+    }
+}
+
+/// One where every prompt costs money.
+pub fn with_key(provider: &str) -> Model {
+    Model {
+        paid: Paid::Key,
+        ..on_plan(provider)
+    }
 }
 
 impl Bench {
@@ -126,7 +145,45 @@ impl Bench {
             history,
             crew,
             recovered,
+            model: on_plan("stand-in"),
         }
+        .approving()
+    }
+
+    fn approving(self) -> Self {
+        // A second time it would only be one more change to the disk.
+        if self.crew.approved().unwrap() == Approved::default() {
+            self.approve(vec![self.model.clone()]);
+        }
+        self
+    }
+
+    /// As if the disk were full whenever the end of an attempt is written down.
+    pub fn no_end_is_written(&self, fails: bool) {
+        let notes = rusqlite::Connection::open(self.base.join("data/crew/crew.sqlite")).unwrap();
+        let act = if fails {
+            "CREATE TRIGGER full BEFORE UPDATE ON attempts
+                 WHEN NEW.row ->> '$.attempt.state' <> 'running'
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"
+        } else {
+            "DROP TRIGGER full"
+        };
+        notes.execute_batch(act).unwrap();
+    }
+
+    /// The same models for every kind of work.
+    pub fn approve(&self, models: Vec<Model>) -> Vec<crate::EndNow> {
+        self.crew
+            .approve(&self.project, &Approved::for_all(models), &ChangedBy::User)
+            .unwrap()
+    }
+
+    /// Every prompt costs money.
+    pub fn paid_by_key() -> Self {
+        let mut bench = Self::new();
+        bench.model = with_key("stand-in");
+        bench.approve(vec![bench.model.clone()]);
+        bench
     }
 
     /// As if openform had been closed in the middle and started again.
@@ -140,6 +197,7 @@ impl Bench {
             base,
             project,
             crew,
+            model,
             history,
             ..
         } = self;
@@ -148,6 +206,7 @@ impl Bench {
         act();
         let mut bench = Self::open(&base);
         bench._temp = _temp;
+        bench.model = model;
         bench
     }
 
@@ -163,6 +222,7 @@ impl Bench {
         let plan = Plan {
             name: "Build the desk arm".into(),
             by: Asker::User,
+            without_cap: self.model.paid == Paid::Key && budget.money.is_none(),
             budget,
             limits,
             allowed: vec![],
@@ -177,6 +237,7 @@ impl Bench {
                 run,
                 &id(task),
                 &format!("agent-{task}").parse().unwrap(),
+                &self.model,
                 Asker::User,
                 at(0),
             )
@@ -366,4 +427,16 @@ pub fn git(folder: &Path, arguments: &[&str]) -> String {
         String::from_utf8_lossy(&done.stderr)
     );
     String::from_utf8(done.stdout).unwrap()
+}
+
+/// Small, and the same on every computer.
+pub struct Dice(pub u64);
+
+impl Dice {
+    pub fn roll(&mut self, sides: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % sides
+    }
 }
