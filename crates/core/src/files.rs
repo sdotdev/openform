@@ -1,0 +1,185 @@
+//! Every change to a disk goes through here, so that a test can stop at each one.
+
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+/// Writes a file and waits until it is on the disk, not only in memory.
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    fault::step("create", path)?;
+    let mut file = File::create(path)?;
+    let half = bytes.len() / 2;
+    file.write_all(&bytes[..half])?;
+    fault::step("half written", path)?;
+    file.write_all(&bytes[half..])?;
+    fault::step("written, not flushed", path)?;
+    file.sync_all()?;
+    fault::flushed(path);
+    Ok(())
+}
+
+/// Moves a file over another in one step. Nobody ever sees half of it.
+pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    fault::step("replace", to)?;
+    patiently(|| fs::rename(from, to))?;
+    fault::renamed(from, to);
+    Ok(())
+}
+
+pub fn remove(path: &Path) -> io::Result<()> {
+    fault::step("remove", path)?;
+    match patiently(|| fs::remove_file(path)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    }
+}
+
+pub fn remove_folder(path: &Path) -> io::Result<()> {
+    fault::step("remove folder", path)?;
+    match patiently(|| fs::remove_dir_all(path)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    }
+}
+
+pub fn make_folder(path: &Path) -> io::Result<()> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    fault::step("make folder", path)?;
+    fs::create_dir_all(path)?;
+    path.parent().map_or(Ok(()), flush_folder)
+}
+
+/// Waits until the names in a folder are on the disk. A renamed file can
+/// otherwise go back to its old name after a power cut.
+pub fn flush_folder(path: &Path) -> io::Result<()> {
+    fault::step("flush folder", path)?;
+    // Windows has no way to ask for this. NTFS journals names by itself.
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    fault::flushed(path);
+    Ok(())
+}
+
+/// On Windows a virus scanner or a search index can hold a file for a moment.
+fn patiently<T>(mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut wait = std::time::Duration::from_millis(5);
+    loop {
+        match act() {
+            Err(e) if cfg!(windows) && held(&e) && wait.as_millis() < 1000 => {
+                std::thread::sleep(wait);
+                wait *= 2;
+            }
+            done => return done,
+        }
+    }
+}
+
+fn held(error: &io::Error) -> bool {
+    // Access denied, sharing violation, lock violation.
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// A short fingerprint of some contents: 128 bits of SHA-256.
+pub fn fingerprint(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)[..16]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Outside of tests, all of this is nothing.
+#[cfg(not(test))]
+mod fault {
+    use std::path::Path;
+
+    #[inline(always)]
+    pub fn step(_: &str, _: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    pub fn flushed(_: &Path) {}
+    #[inline(always)]
+    pub fn renamed(_: &Path, _: &Path) {}
+}
+
+/// Stops, or fails, at the nth change to the disk.
+#[cfg(test)]
+pub mod fault {
+    use std::cell::RefCell;
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum Then {
+        /// End the process on the spot. Nothing is tidied, closed or flushed by
+        /// openform, just as after `kill -9`.
+        Die,
+        /// Report a full disk.
+        Fail,
+    }
+
+    pub const DIED: i32 = 70;
+
+    #[derive(Default)]
+    pub struct Watch {
+        pub count: usize,
+        pub stop: Option<(usize, Then)>,
+        pub unflushed: Vec<PathBuf>,
+        /// What was renamed before its contents were on the disk.
+        pub too_early: Vec<PathBuf>,
+    }
+
+    thread_local!(static WATCH: RefCell<Watch> = RefCell::default());
+
+    /// Starts counting again from zero.
+    pub fn watch(stop: Option<(usize, Then)>) {
+        WATCH.with(|w| {
+            *w.borrow_mut() = Watch {
+                stop,
+                ..Watch::default()
+            }
+        });
+    }
+
+    /// Stops watching, and gives what was seen.
+    pub fn seen() -> Watch {
+        WATCH.with(|w| std::mem::take(&mut *w.borrow_mut()))
+    }
+
+    pub fn step(what: &str, path: &Path) -> io::Result<()> {
+        WATCH.with(|w| {
+            let mut w = w.borrow_mut();
+            w.count += 1;
+            if what == "create" || what == "remove" || what == "replace" {
+                w.unflushed.push(path.to_owned());
+            }
+            match w.stop {
+                Some((n, Then::Die)) if n == w.count => std::process::exit(DIED),
+                // From here on the disk stays full, so tidying up fails as well.
+                Some((n, Then::Fail)) if n <= w.count => Err(io::ErrorKind::StorageFull.into()),
+                _ => Ok(()),
+            }
+        })
+    }
+
+    pub fn flushed(path: &Path) {
+        WATCH.with(|w| {
+            w.borrow_mut()
+                .unflushed
+                .retain(|p| p != path && p.parent() != Some(path));
+        });
+    }
+
+    pub fn renamed(from: &Path, to: &Path) {
+        WATCH.with(|w| {
+            let mut w = w.borrow_mut();
+            if w.unflushed.iter().any(|p| p == from) {
+                w.too_early.push(to.to_owned());
+            }
+        });
+    }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "lid",
+  "name": "Lid",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "al-6061",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 1000.0,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "user",
+          "obtained": "measured",
+          "date": "2026-12-20"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          0.0,
+          5.0,
+          0.0
+        ],
+        "evidence": {
+          "supplied_by": "user",
+          "obtained": "measured",
+          "date": "2026-12-20"
+        }
+      }
+    }
+  }
+}

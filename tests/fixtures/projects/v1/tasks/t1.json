@@ -1,0 +1,10 @@
+{
+  "id": "t1",
+  "title": "Clear the lid",
+  "detail": "",
+  "state": "accepted",
+  "waits_for": [],
+  "requirements": [
+    "r1"
+  ]
+}

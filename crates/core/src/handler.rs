@@ -1,0 +1,422 @@
+//! Takes a request from the screen and always gives a reply.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use openform_contracts::command::{
+    About, Answer, Command, CommandError, CommandResult, ErrorCode, Reply, Request,
+};
+use openform_contracts::event::EVENT_SCHEMA_VERSION;
+use openform_contracts::id::{CommandId, ProjectId};
+use openform_contracts::kinds::ChangedBy;
+use openform_contracts::project::{Notice, PROJECT_SCHEMA_VERSION};
+
+use crate::error::ProjectError;
+use crate::registry::Registry;
+use crate::store::ProjectStore;
+
+/// How many replies are kept for a retry. A retry follows within seconds.
+const REMEMBERED: usize = 64;
+
+pub struct Core {
+    registry: Registry,
+    open: Mutex<HashMap<ProjectId, ProjectStore>>,
+    replies: Mutex<Replies>,
+}
+
+#[derive(Default)]
+struct Replies {
+    by_id: HashMap<CommandId, Arc<OnceLock<Reply>>>,
+    order: VecDeque<CommandId>,
+}
+
+/// A panic in one command must not stop every later one. Each store reads its
+/// folder again before it writes, so a half-done command leaves nothing wrong.
+fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Core {
+    /// `app_data` is openform's own folder on this computer.
+    pub fn new(app_data: PathBuf) -> Self {
+        Self {
+            registry: Registry::new(&app_data),
+            open: Mutex::default(),
+            replies: Mutex::default(),
+        }
+    }
+
+    /// Runs a command once. A second request with the same `command_id` waits
+    /// for the first and gets its reply. May take a while, so never call it on
+    /// the thread that draws the window.
+    pub fn handle(&self, request: Request) -> Reply {
+        let Request {
+            command_id,
+            command,
+        } = request;
+        let reply = {
+            let mut replies = hold(&self.replies);
+            if let Some(reply) = replies.by_id.get(&command_id) {
+                reply.clone()
+            } else {
+                if replies.order.len() == REMEMBERED
+                    && let Some(oldest) = replies.order.pop_front()
+                {
+                    replies.by_id.remove(&oldest);
+                }
+                replies.order.push_back(command_id.clone());
+                replies.by_id.entry(command_id.clone()).or_default().clone()
+            }
+        };
+        reply
+            .get_or_init(|| Reply {
+                command_id,
+                result: match self.run(command) {
+                    Ok(answer) => CommandResult::Done { answer },
+                    Err(error) => CommandResult::Failed { error },
+                },
+            })
+            .clone()
+    }
+
+    fn run(&self, command: Command) -> Result<Answer, CommandError> {
+        match command {
+            Command::About => Ok(Answer::About(About {
+                version: env!("CARGO_PKG_VERSION").into(),
+                project_schema: PROJECT_SCHEMA_VERSION,
+                event_schema: EVENT_SCHEMA_VERSION,
+            })),
+            Command::CreateProject { folder, name } => self.opened(&folder, |f| {
+                ProjectStore::create(f, &name, jiff::Timestamp::now())
+            }),
+            Command::OpenProject { folder } => self.opened(&folder, ProjectStore::open),
+            Command::ChangeProject { project_id, edits } => {
+                // Agents do not come this way, so this is the user.
+                self.with(&project_id, |store| {
+                    store.change(&edits, &ChangedBy::User).map(Answer::Changed)
+                })
+            }
+            Command::ReadRecords {
+                project_id,
+                targets,
+            } => self.with(&project_id, |store| {
+                store.read(&targets).map(Answer::Records)
+            }),
+            Command::MakeIndependent { project_id } => self.make_independent(&project_id),
+            Command::CloseProject { project_id } => hold(&self.open)
+                .remove(&project_id)
+                .map(|_| Answer::Done)
+                .ok_or_else(not_open),
+            Command::ReadEvents { .. }
+            | Command::Connect { .. }
+            | Command::StartSession { .. }
+            | Command::ResumeSession { .. }
+            | Command::Prompt { .. }
+            | Command::Answer { .. }
+            | Command::Stop { .. } => Err(CommandError {
+                code: ErrorCode::NotSupported,
+                message: "This version of openform cannot do that yet.".into(),
+                next_step: "Update openform when a newer version is out.".into(),
+                conflicts: vec![],
+            }),
+        }
+    }
+
+    fn opened(
+        &self,
+        folder: &str,
+        open: impl FnOnce(&Path) -> Result<(ProjectStore, Vec<Notice>), ProjectError>,
+    ) -> Result<Answer, CommandError> {
+        // Only a full path means the same thing in every window.
+        let folder = Path::new(folder);
+        if !folder.is_absolute() {
+            return Err(
+                ProjectError::Invalid("the folder must be given as a full path".into()).into(),
+            );
+        }
+        let mut all = hold(&self.open);
+        // Opening it again here reads it afresh. Let go of our own lock first.
+        let real = std::fs::canonicalize(folder).ok();
+        all.retain(|_, store| {
+            store.root() != folder && std::fs::canonicalize(store.root()).ok() != real
+        });
+        let (store, mut notices) = open(folder)?;
+        let id = store.project().manifest.id.clone();
+        if all.contains_key(&id) {
+            return Err(ProjectError::Invalid(
+                "a copy of this project is open here. Close that one first, then open this one"
+                    .into(),
+            )
+            .into());
+        }
+        match self.registry.seen(&id, store.root()) {
+            Ok(notice) => notices.extend(notice),
+            Err(error) => notices.push(Notice::CopyCheckFailed {
+                why: error.to_string(),
+            }),
+        }
+        let view = store.view(notices);
+        all.insert(id, store);
+        Ok(Answer::Project(Box::new(view)))
+    }
+
+    fn with(
+        &self,
+        id: &ProjectId,
+        act: impl FnOnce(&mut ProjectStore) -> Result<Answer, ProjectError>,
+    ) -> Result<Answer, CommandError> {
+        let mut all = hold(&self.open);
+        Ok(act(all.get_mut(id).ok_or_else(not_open)?)?)
+    }
+
+    fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
+        let mut all = hold(&self.open);
+        let store = all.get_mut(old).ok_or_else(not_open)?;
+        let new = store.make_independent()?;
+        let notices = match self.registry.renamed(old, &new, store.root()) {
+            Ok(()) => vec![],
+            Err(error) => vec![Notice::CopyCheckFailed {
+                why: error.to_string(),
+            }],
+        };
+        let view = store.view(notices);
+        if let Some(store) = all.remove(old) {
+            all.insert(new, store);
+        }
+        Ok(Answer::Project(Box::new(view)))
+    }
+}
+
+fn not_open() -> CommandError {
+    CommandError {
+        code: ErrorCode::NotFound,
+        message: "That project is not open.".into(),
+        next_step: "Open it, then try again.".into(),
+        conflicts: vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openform_contracts::command::Reply;
+    use openform_contracts::project::OpenedProject;
+    use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn ask(core: &Core, command: Command) -> Result<Answer, CommandError> {
+        let command_id = CommandId::new();
+        let reply = core.handle(Request {
+            command_id: command_id.clone(),
+            command,
+        });
+        assert_eq!(reply.command_id, command_id);
+        match reply.result {
+            CommandResult::Done { answer } => Ok(answer),
+            CommandResult::Failed { error } => Err(error),
+        }
+    }
+
+    fn opened(core: &Core, command: Command) -> OpenedProject {
+        match ask(core, command) {
+            Ok(Answer::Project(opened)) => *opened,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn create(folder: &Path) -> Command {
+        Command::CreateProject {
+            folder: folder.to_str().unwrap().into(),
+            name: "Arm".into(),
+        }
+    }
+
+    fn open(folder: &Path) -> Command {
+        Command::OpenProject {
+            folder: folder.to_str().unwrap().into(),
+        }
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        for list in ["", "parts", "materials", "requirements", "tasks"] {
+            let Ok(entries) = fs::read_dir(from.join(list)) else {
+                continue;
+            };
+            fs::create_dir_all(to.join(list)).unwrap();
+            for entry in entries.map(Result::unwrap).filter(|e| e.path().is_file()) {
+                fs::copy(entry.path(), to.join(list).join(entry.file_name())).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_retry_runs_once_and_gets_the_same_reply() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let request = Request {
+            command_id: CommandId::new(),
+            command: create(&dir.path().join("arm")),
+        };
+        // At the same time, as after a reply that was slow rather than lost.
+        let replies: Vec<Reply> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| core.handle(request.clone())))
+                .collect();
+            all.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(
+            matches!(replies[0].result, CommandResult::Done { .. }),
+            "{replies:?}"
+        );
+        assert!(replies.iter().all(|r| *r == replies[0]));
+        // The same command with a new id really runs again, and is refused.
+        let error = ask(&core, request.command).unwrap_err();
+        assert_eq!(error.code, ErrorCode::AlreadyExists);
+    }
+
+    #[test]
+    fn only_so_many_replies_are_kept() {
+        let core = Core::new(TempDir::new().unwrap().path().into());
+        for _ in 0..REMEMBERED * 2 {
+            ask(&core, Command::About).unwrap();
+        }
+        assert_eq!(hold(&core.replies).by_id.len(), REMEMBERED);
+    }
+
+    #[test]
+    fn a_project_from_start_to_finish() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let arm = opened(&core, create(&dir.path().join("arm")));
+        let project_id = arm.project.manifest.id.clone();
+        assert_eq!(
+            (arm.access, arm.notices),
+            (openform_contracts::project::Access::ReadWrite, vec![])
+        );
+
+        let edits = vec![Edit::Write {
+            based_on: arm
+                .revisions
+                .iter()
+                .find(|r| r.target == RecordRef::Brief)
+                .unwrap()
+                .revision
+                .clone(),
+            record: Box::new(ProjectRecord::Brief("Lift it".into())),
+        }];
+        let change = |edits| Command::ChangeProject {
+            project_id: project_id.clone(),
+            edits,
+        };
+        assert!(matches!(
+            ask(&core, change(edits.clone())),
+            Ok(Answer::Changed(_))
+        ));
+        let error = ask(&core, change(edits)).unwrap_err();
+        assert_eq!(
+            (error.code, error.conflicts.len()),
+            (ErrorCode::Conflict, 1)
+        );
+
+        // Opening it again in the same window reads it afresh, and stays writable.
+        let again = opened(&core, open(&dir.path().join("arm")));
+        assert_eq!(again.project.brief, "Lift it");
+        assert_eq!(again.access, openform_contracts::project::Access::ReadWrite);
+
+        let close = || Command::CloseProject {
+            project_id: project_id.clone(),
+        };
+        assert_eq!(ask(&core, close()), Ok(Answer::Done));
+        assert_eq!(ask(&core, close()).unwrap_err().code, ErrorCode::NotFound);
+        assert_eq!(
+            ask(
+                &core,
+                Command::Connect {
+                    provider: "x".into()
+                }
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::NotSupported
+        );
+        assert_eq!(
+            ask(&core, open(Path::new("arm"))).unwrap_err().code,
+            ErrorCode::Invalid
+        );
+    }
+
+    #[test]
+    fn a_copy_is_noticed_until_it_gets_its_own_id_and_a_move_only_once() {
+        let dir = TempDir::new().unwrap();
+        let (one, two, three) = (
+            dir.path().join("one"),
+            dir.path().join("two"),
+            dir.path().join("three"),
+        );
+        let core = Core::new(dir.path().join("data"));
+        let id = opened(&core, create(&one)).project.manifest.id;
+        copy(&one, &two);
+        // Both at once would mix their histories.
+        assert_eq!(ask(&core, open(&two)).unwrap_err().code, ErrorCode::Invalid);
+        ask(
+            &core,
+            Command::CloseProject {
+                project_id: id.clone(),
+            },
+        )
+        .unwrap();
+
+        let other = one.display().to_string();
+        for _ in 0..2 {
+            assert_eq!(
+                opened(&core, open(&two)).notices,
+                [Notice::Copied {
+                    other: other.clone()
+                }]
+            );
+        }
+        let new = opened(
+            &core,
+            Command::MakeIndependent {
+                project_id: id.clone(),
+            },
+        )
+        .project
+        .manifest
+        .id;
+        assert_ne!(new, id);
+        for folder in [&one, &two] {
+            assert_eq!(opened(&core, open(folder)).notices, [], "{folder:?}");
+        }
+        ask(&core, Command::CloseProject { project_id: new }).unwrap();
+
+        fs::rename(&two, &three).unwrap();
+        // The list outlives the window.
+        let core = Core::new(dir.path().join("data"));
+        let from = two.display().to_string();
+        assert_eq!(
+            opened(&core, open(&three)).notices,
+            [Notice::Moved { from }]
+        );
+        assert_eq!(opened(&core, open(&three)).notices, []);
+    }
+
+    #[test]
+    fn a_broken_list_of_projects_stops_nothing() {
+        let dir = TempDir::new().unwrap();
+        let data = dir.path().join("data");
+        fs::create_dir(&data).unwrap();
+        fs::write(data.join("projects.json"), "{ half").unwrap();
+        let arm = dir.path().join("arm");
+        assert_eq!(opened(&Core::new(data), create(&arm)).notices, []);
+        // Where the list should be, there is a file.
+        fs::write(dir.path().join("file"), "").unwrap();
+        let notices = opened(&Core::new(dir.path().join("file")), open(&arm)).notices;
+        assert!(
+            matches!(&notices[..], [Notice::CopyCheckFailed { .. }]),
+            "{notices:?}"
+        );
+    }
+}

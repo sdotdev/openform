@@ -169,6 +169,9 @@ impl Project {
             }
             Ok(())
         }
+        if self.manifest.name.trim().is_empty() {
+            return Err(BadProject::NoName);
+        }
         unique(self.parts.iter().map(|p| &p.id))?;
         unique(self.materials.iter().map(|m| &m.id))?;
         unique(self.requirements.iter().map(|r| &r.id))?;
@@ -227,6 +230,8 @@ impl Project {
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum BadProject {
+    #[error("the project has no name")]
+    NoName,
     #[error("two items share the id \"{0}\"")]
     SameId(String),
     #[error("{item}: {why}")]

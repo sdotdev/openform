@@ -1,0 +1,322 @@
+//! How a project becomes files, and files a project.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use openform_contracts::id::{PartId, ProjectId};
+use openform_contracts::material::Material;
+use openform_contracts::project::{
+    Manifest, Notice, PROJECT_SCHEMA_VERSION, Part, Project, Requirement, Task,
+};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value as Json;
+
+use crate::error::{At, ProjectError};
+
+pub const MANIFEST: &str = "openform.json";
+pub const BRIEF: &str = "brief.md";
+/// openform's own corner of the folder: the lock, the journal and backups.
+pub const PRIVATE: &str = ".openform";
+const LISTS: [&str; 4] = ["parts", "materials", "requirements", "tasks"];
+
+/// The files of a project, by their path inside it, always written with `/`.
+pub type Files = BTreeMap<String, Vec<u8>>;
+
+/// Whether openform may write this path. Every path read from a journal passes
+/// here first, because the folder may have come from anywhere.
+pub fn is_ours(path: &str) -> bool {
+    if path == MANIFEST || path == BRIEF {
+        return true;
+    }
+    let Some((list, file)) = path.split_once('/') else {
+        return false;
+    };
+    LISTS.contains(&list)
+        && file
+            .strip_suffix(".json")
+            .is_some_and(|id| PartId::from_str(id).is_ok())
+}
+
+pub fn locate(root: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(root.to_owned(), |at, part| at.join(part))
+}
+
+/// Refuses a link, so that nothing is read from or written to somewhere else.
+pub fn no_link(root: &Path, path: &str) -> Result<bool, ProjectError> {
+    match fs::symlink_metadata(locate(root, path)) {
+        Ok(found) if found.is_symlink() => Err(ProjectError::Link(path.into())),
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).at(path),
+    }
+}
+
+pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+    if !no_link(root, path)? {
+        return Ok(None);
+    }
+    match fs::read(locate(root, path)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        // Another window removed it just now.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).at(path),
+    }
+}
+
+/// The real names in a folder. Windows and macOS would also answer to others.
+pub fn names(root: &Path, folder: &str) -> Result<Vec<String>, ProjectError> {
+    if !no_link(root, folder)? {
+        return Ok(vec![]);
+    }
+    let entries = match fs::read_dir(locate(root, folder)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        found => found.at(folder)?,
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        names.push(entry.at(folder)?.file_name().to_string_lossy().into_owned());
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// Reads every file that belongs to openform, and says which it passed over.
+pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
+    let mut files = Files::new();
+    let mut notices = Vec::new();
+    let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned()];
+    for list in LISTS {
+        for name in names(root, list)? {
+            let path = format!("{list}/{name}");
+            if is_ours(&path) {
+                paths.push(path);
+            } else if name.ends_with(".json") && !name.starts_with('.') {
+                // Such as "lid (conflicted copy).json", from a sync program.
+                notices.push(Notice::LeftOut {
+                    file: path,
+                    why:
+                        "Its name is not an id, which is letters, digits, hyphens and underscores."
+                            .into(),
+                });
+            }
+        }
+    }
+    for path in paths {
+        if let Some(bytes) = read_file(root, &path)? {
+            files.insert(path, bytes);
+        }
+    }
+    Ok((files, notices))
+}
+
+pub fn json(value: &impl Serialize) -> Result<Vec<u8>, ProjectError> {
+    let mut bytes =
+        serde_json::to_vec_pretty(value).map_err(|e| ProjectError::Invalid(e.to_string()))?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+pub fn encode(project: &Project) -> Result<Files, ProjectError> {
+    let mut files = Files::from([
+        (MANIFEST.into(), json(&project.manifest)?),
+        (BRIEF.into(), project.brief.clone().into_bytes()),
+    ]);
+    for x in &project.parts {
+        files.insert(format!("parts/{}.json", x.id), json(x)?);
+    }
+    for x in &project.materials {
+        files.insert(format!("materials/{}.json", x.id), json(x)?);
+    }
+    for x in &project.requirements {
+        files.insert(format!("requirements/{}.json", x.id), json(x)?);
+    }
+    for x in &project.tasks {
+        files.insert(format!("tasks/{}.json", x.id), json(x)?);
+    }
+    Ok(files)
+}
+
+/// Whether two files say the same, however they are laid out. A file that only
+/// looks different is left as the user or their tools wrote it.
+pub fn same(path: &str, a: &[u8], b: &[u8]) -> bool {
+    let read = |bytes| serde_json::from_slice::<Json>(bytes).ok();
+    a == b || (path.ends_with(".json") && read(a).is_some_and(|a| Some(a) == read(b)))
+}
+
+/// The format a project was saved in.
+pub fn version(files: &Files) -> Result<u32, ProjectError> {
+    let bytes = files
+        .get(MANIFEST)
+        .ok_or_else(|| ProjectError::damaged(MANIFEST, "it is missing"))?;
+    let manifest: Json =
+        serde_json::from_slice(bytes).map_err(|e| ProjectError::damaged(MANIFEST, e))?;
+    manifest["schema_version"]
+        .as_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| ProjectError::damaged(MANIFEST, "it has no schema_version"))
+}
+
+/// Reads a project in the current format. Anything unexpected is an error,
+/// because the next save would lose it.
+pub fn decode(files: &Files) -> Result<Project, ProjectError> {
+    let project = decode_with(files, &mut |path, why| {
+        Err(ProjectError::Damaged {
+            file: path.into(),
+            why,
+        })
+    })?;
+    project
+        .check()
+        .map_err(|bad| ProjectError::damaged("The project", bad))?;
+    Ok(project)
+}
+
+/// Reads what it can of a project from a newer version, to look at only.
+pub fn decode_newer(files: &Files, notices: &mut Vec<Notice>) -> Result<Project, ProjectError> {
+    decode_with(files, &mut |path, why| {
+        // Without its name and id there is nothing to show.
+        if path == MANIFEST && !why.starts_with(EXTRA) {
+            return Err(ProjectError::Damaged {
+                file: path.into(),
+                why,
+            });
+        }
+        notices.push(Notice::LeftOut {
+            file: path.into(),
+            why,
+        });
+        Ok(())
+    })
+}
+
+const EXTRA: &str = "openform does not know ";
+
+type Complain<'a> = &'a mut dyn FnMut(&str, String) -> Result<(), ProjectError>;
+
+fn decode_with(files: &Files, complain: Complain) -> Result<Project, ProjectError> {
+    let manifest: Manifest = read(files, MANIFEST, complain)?
+        .ok_or_else(|| ProjectError::damaged(MANIFEST, "it is missing or cannot be understood"))?;
+    let brief = match files.get(BRIEF).map(|b| String::from_utf8(b.clone())) {
+        Some(Ok(text)) => text,
+        Some(Err(_)) => {
+            complain(BRIEF, "it is not UTF-8 text".into())?;
+            String::new()
+        }
+        None => String::new(),
+    };
+    Ok(Project {
+        manifest,
+        brief,
+        parts: read_list(files, "parts/", |x: &Part| x.id.as_str(), complain)?,
+        materials: read_list(files, "materials/", |x: &Material| x.id.as_str(), complain)?,
+        requirements: read_list(
+            files,
+            "requirements/",
+            |x: &Requirement| x.id.as_str(),
+            complain,
+        )?,
+        tasks: read_list(files, "tasks/", |x: &Task| x.id.as_str(), complain)?,
+    })
+}
+
+/// `Files` is in order of path, and so the list comes out in order of id.
+fn read_list<T: DeserializeOwned + Serialize>(
+    files: &Files,
+    list: &str,
+    id: fn(&T) -> &str,
+    complain: Complain,
+) -> Result<Vec<T>, ProjectError> {
+    let mut all = Vec::new();
+    for path in files.keys().filter(|p| p.starts_with(list)) {
+        let Some(item) = read::<T>(files, path, complain)? else {
+            continue;
+        };
+        if path[list.len()..].strip_suffix(".json") == Some(id(&item)) {
+            all.push(item);
+        } else {
+            complain(
+                path,
+                format!(
+                    "the id inside it is \"{}\", which is not its name",
+                    id(&item)
+                ),
+            )?;
+        }
+    }
+    all.sort_by(|a, b| id(a).cmp(id(b)));
+    Ok(all)
+}
+
+fn read<T: DeserializeOwned + Serialize>(
+    files: &Files,
+    path: &str,
+    complain: Complain,
+) -> Result<Option<T>, ProjectError> {
+    let Some(bytes) = files.get(path) else {
+        return Ok(None);
+    };
+    // Some Windows editors put an invisible mark at the start of a file.
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let item: T = match serde_json::from_slice(bytes) {
+        Ok(item) => item,
+        Err(e) => {
+            complain(path, e.to_string())?;
+            return Ok(None);
+        }
+    };
+    let whole: Json = serde_json::from_slice(bytes).map_err(|e| ProjectError::damaged(path, e))?;
+    let kept = serde_json::to_value(&item).map_err(|e| ProjectError::damaged(path, e))?;
+    if let Some(name) = lost(&whole, &kept) {
+        complain(path, format!("{EXTRA}\"{name}\" in it"))?;
+    }
+    Ok(Some(item))
+}
+
+/// The name of something in `whole` that reading and writing it would drop.
+fn lost(whole: &Json, kept: &Json) -> Option<String> {
+    match (whole, kept) {
+        (Json::Object(whole), Json::Object(kept)) => {
+            whole.iter().find_map(|(name, value)| match kept.get(name) {
+                Some(kept) => lost(value, kept).map(|inner| format!("{name}.{inner}")),
+                None if value.is_null() => None,
+                None => Some(name.clone()),
+            })
+        }
+        (Json::Array(whole), Json::Array(kept)) => {
+            whole.iter().zip(kept).find_map(|(w, k)| lost(w, k))
+        }
+        _ => None,
+    }
+}
+
+pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
+    Project {
+        manifest: Manifest {
+            schema_version: PROJECT_SCHEMA_VERSION,
+            id: ProjectId::new(),
+            name: name.trim().into(),
+            created_at: now,
+        },
+        brief: String::new(),
+        parts: vec![],
+        materials: vec![],
+        requirements: vec![],
+        tasks: vec![],
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    /// The frozen project in `tests/fixtures/projects/v1`.
+    pub fn sample() -> Project {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v1");
+        decode(&read_all(&root).unwrap().0).unwrap()
+    }
+}

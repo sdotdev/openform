@@ -326,6 +326,14 @@ fn explained(reason: &str) -> Result<(), BadValue> {
 }
 
 impl Location {
+    /// The evidence, when there is a figure to have any.
+    pub fn evidence_mut(&mut self) -> Option<&mut Evidence> {
+        match self {
+            Self::Known { evidence, .. } => Some(evidence),
+            Self::Unknown { .. } => None,
+        }
+    }
+
     pub fn check(&self) -> Result<(), BadValue> {
         match self {
             Self::Known { at_mm, evidence } => finite(at_mm).and_then(|()| evidence.check()),
@@ -335,6 +343,14 @@ impl Location {
 }
 
 impl Inertia {
+    /// The evidence, when there is a figure to have any.
+    pub fn evidence_mut(&mut self) -> Option<&mut Evidence> {
+        match self {
+            Self::Known { evidence, .. } => Some(evidence),
+            Self::Unknown { .. } => None,
+        }
+    }
+
     pub fn check(&self) -> Result<(), BadValue> {
         match self {
             Self::Known {

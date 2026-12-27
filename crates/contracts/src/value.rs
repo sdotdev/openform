@@ -180,6 +180,14 @@ pub enum BadValue {
 }
 
 impl Quantity {
+    /// The evidence, when there is a figure to have any.
+    pub fn evidence_mut(&mut self) -> Option<&mut Evidence> {
+        match self {
+            Self::Known { evidence, .. } => Some(evidence),
+            Self::Unknown { .. } => None,
+        }
+    }
+
     pub fn unknown(reason: impl Into<String>) -> Self {
         Self::Unknown {
             reason: reason.into(),
