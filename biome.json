@@ -11,6 +11,7 @@
       "!tests/fixtures",
       "!**/generated.ts",
       "!**/samples.ts",
+      "!crates/contracts/ts/example.ts",
       "!**/gen"
     ]
   },
