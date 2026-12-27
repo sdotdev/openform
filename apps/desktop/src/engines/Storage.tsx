@@ -57,7 +57,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
             <Button
               variant="destructive"
               onClick={async () => {
-                if (!(await run(link.removeEverything))) return;
+                if (!(await run(() => link.removeEverything()))) return;
                 // What is on screen goes back first, or it would be stored again.
                 onRemoved();
                 // The screen's own settings are kept by the page, not by the core.
