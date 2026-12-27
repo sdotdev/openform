@@ -30,6 +30,13 @@ format that this openform does not know is not read at all, so that nothing is l
   about are said apart.
 - An offer is old **30 days** after it was seen.
 
+When keeping to few shops costs more on a line, the tally says what the other shop would save,
+before delivery.
+
+Two parts that use the same screws cannot share a pack yet: each line packs up by itself. Later, an
+item gets a list of parts in place of one (a new format), and `needed` adds their counts before
+packing up.
+
 ## Who brought an offer
 
 An offer that an agent brought is a proposal, and counts only once the user takes it. Until openform

@@ -6,7 +6,7 @@ import { PANELS } from "./panels";
 export type Side = "left" | "right" | "above" | "below" | "within";
 
 /** The views of the product, as tabs, in the order of the work. */
-const ORDER = ["view3d", "brief", "parts", "materials", "agents"];
+const ORDER = ["view3d", "brief", "parts", "materials", "buy", "agents"];
 
 export function arrange(api: DockviewApi) {
   api.clear();
