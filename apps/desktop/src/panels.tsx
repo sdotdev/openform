@@ -3,8 +3,9 @@
 import type { TaskState } from "@openform/contracts";
 import { Button, Status, Textarea, type Tone } from "@openform/ui";
 import type { IDockviewPanelProps } from "dockview-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
 import { useProject } from "./context";
+import { CrewContext } from "./crew";
 import { Problem } from "./Problem";
 import { massText, taskStateText } from "./words";
 
@@ -187,6 +188,18 @@ function MaterialsPanel() {
   );
 }
 
+// The map brings a graph library, so it loads when the panel is first shown.
+const AgentsView = lazy(async () => ({ default: (await import("./AgentsPanel")).AgentsView }));
+
+function AgentsPanel() {
+  const feed = useContext(CrewContext);
+  return (
+    <Panel id="agents" title="Agents">
+      <Suspense fallback={<Empty>Loading the agents…</Empty>}>{feed && <AgentsView feed={feed} />}</Suspense>
+    </Panel>
+  );
+}
+
 /** Takes a hidden panel off the page, so that it does no work. */
 export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
   const [visible, setVisible] = useState(api.isVisible);
@@ -210,4 +223,5 @@ export const PANELS = [
   { id: "parts", title: "Parts", view: when(PartsPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "requirements", title: "Requirements", view: when(RequirementsPanel) },
+  { id: "agents", title: "Agents", view: when(AgentsPanel) },
 ] as const;

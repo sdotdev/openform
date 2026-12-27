@@ -1,26 +1,32 @@
 import { Button, Status } from "@openform/ui";
-import { type DockviewApi, DockviewReact } from "dockview-react";
+import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useEffect, useRef } from "react";
 import { SessionContext } from "./context";
+import { CrewContext, useCrew } from "./crew";
 import { remember, restore } from "./dock";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
-import type { Session, SessionState } from "./session";
+import type { Ask, Session, SessionState } from "./session";
 import { noticeText, readOnlyText } from "./words";
 
+// Panels are not closed, so a tab has no button inside it.
+const Tab = (props: IDockviewPanelHeaderProps) => <DockviewDefaultTab hideClose {...props} />;
 const components = Object.fromEntries(PANELS.map((p) => [p.id, p.view]));
 
 export function Workspace({
   session,
   state,
+  ask,
   onReady,
 }: {
   session: Session;
   state: SessionState;
+  ask: Ask;
   onReady: (api: DockviewApi | undefined) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
+  const crew = useCrew(opened?.project.manifest.id, ask);
   // Tells screen-reader and keyboard users that the screen changed.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => () => onReady(undefined), [onReady]);
@@ -85,16 +91,23 @@ export function Workspace({
           </ul>
         )}
         <div className="min-h-0 flex-1">
-          <DockviewReact
-            theme={{ name: "openform", className: "dockview-theme-openform" }}
-            components={components}
-            disableFloatingGroups
-            onReady={({ api }) => {
-              restore(api);
-              remember(api);
-              onReady(api);
-            }}
-          />
+          {crew.known ? (
+            <CrewContext.Provider value={crew.feed}>
+              <DockviewReact
+                theme={{ name: "openform", className: "dockview-theme-openform" }}
+                components={components}
+                defaultTabComponent={Tab}
+                disableFloatingGroups
+                onReady={({ api }) => {
+                  restore(api, crew.feed !== undefined);
+                  remember(api);
+                  onReady(api);
+                }}
+              />
+            </CrewContext.Provider>
+          ) : (
+            <p className="p-3 text-muted-foreground">Opening the panels…</p>
+          )}
         </div>
       </div>
     </SessionContext.Provider>

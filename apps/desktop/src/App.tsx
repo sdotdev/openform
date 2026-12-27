@@ -90,7 +90,7 @@ export function App({ session, ask, pickFolder }: { session: Session; ask: Ask; 
       <main className="min-h-0 flex-1 overflow-auto">
         {opened ? (
           <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-            <Workspace key={opened.project.manifest.id} session={session} state={state} onReady={onReady} />
+            <Workspace key={opened.project.manifest.id} session={session} state={state} ask={ask} onReady={onReady} />
           </Suspense>
         ) : (
           <Welcome session={session} state={state} status={status} onRetry={hello} pickFolder={pickFolder} />

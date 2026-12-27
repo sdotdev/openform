@@ -10,7 +10,7 @@ import {
 } from "@openform/ui";
 import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { move, reset, show } from "./dock";
+import { focusWhenDrawn, move, reset, show } from "./dock";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
 
@@ -44,11 +44,13 @@ export function Palette({
       onOpenChange={onOpenChange}
       title="Commands"
       description="Move around the project and change settings"
-      // A command that goes somewhere focuses that place, not its first control.
+      // A command that goes somewhere focuses that place. The dialog must not do
+      // it: given a panel, it would focus the panel's first control instead.
       finalFocus={() => {
         const target = next.current;
         next.current = undefined;
-        return target ? (document.getElementById(target) ?? true) : true;
+        if (target) focusWhenDrawn(target);
+        return !target;
       }}
     >
       <Command>
@@ -58,7 +60,7 @@ export function Palette({
           {dock && (
             <>
               <CommandGroup heading="Show">
-                {PANELS.map((p) => (
+                {PANELS.filter((p) => dock.getPanel(p.id)).map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
                     Show {p.title}
                   </CommandItem>

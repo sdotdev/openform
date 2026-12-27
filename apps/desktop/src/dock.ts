@@ -5,7 +5,10 @@ import { PANELS } from "./panels";
 
 export type Side = "left" | "right" | "above" | "below" | "within";
 
-export function arrange(api: DockviewApi) {
+/** The panels this project can show. The agents need a core that keeps events. */
+const panelsFor = (agents: boolean) => PANELS.filter((p) => agents || p.id !== "agents");
+
+export function arrange(api: DockviewApi, agents: boolean) {
   api.clear();
   const add = (id: string, position?: { referencePanel: string; direction: Side }) => {
     const panel = PANELS.find((p) => p.id === id);
@@ -16,35 +19,46 @@ export function arrange(api: DockviewApi) {
   add("parts", { referencePanel: "tasks", direction: "within" });
   add("materials", { referencePanel: "tasks", direction: "within" });
   add("requirements", { referencePanel: "brief", direction: "below" });
+  if (agents) add("agents", { referencePanel: "tasks", direction: "within" });
   api.getPanel("tasks")?.api.setActive();
 }
 
 /** Puts the panels where they were, or in their first places. */
-export function restore(api: DockviewApi) {
+export function restore(api: DockviewApi, agents: boolean) {
   const saved = readLayout();
   if (saved) {
     try {
       api.fromJSON(saved);
       // A layout from an older openform may hold other panels.
-      if (PANELS.every((p) => api.getPanel(p.id)) && api.panels.length === PANELS.length) return;
+      const wanted = panelsFor(agents);
+      if (wanted.every((p) => api.getPanel(p.id)) && api.panels.length === wanted.length) return;
     } catch {
       // Fall through to the first places.
     }
   }
-  arrange(api);
+  arrange(api, agents);
 }
 
 export const remember = (api: DockviewApi) => api.onDidLayoutChange(() => writeLayout(api.toJSON()));
 
 export function reset(api: DockviewApi) {
+  const agents = api.getPanel("agents") !== undefined;
   forgetLayout();
-  arrange(api);
+  arrange(api, agents);
 }
 
 export function show(api: DockviewApi, id: string) {
   api.getPanel(id)?.api.setActive();
-  // The panel is drawn after this turn.
-  requestAnimationFrame(() => document.getElementById(`panel-${id}`)?.focus());
+  focusWhenDrawn(`panel-${id}`);
+}
+
+/** A panel that was hidden is drawn a frame or two later. */
+export function focusWhenDrawn(element: string, frames = 30) {
+  requestAnimationFrame(() => {
+    const found = document.getElementById(element);
+    if (found) found.focus();
+    else if (frames > 0) focusWhenDrawn(element, frames - 1);
+  });
 }
 
 /** Moves the panel in use next to, or in with, the group beside it. */
