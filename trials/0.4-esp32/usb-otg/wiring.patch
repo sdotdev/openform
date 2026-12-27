@@ -1,0 +1,56 @@
+diff --git a/esp32s3/src/lib.rs b/esp32s3/src/lib.rs
+index d761ad1..4e8428b 100644
+--- a/esp32s3/src/lib.rs
++++ b/esp32s3/src/lib.rs
+@@ -3,6 +3,7 @@ pub mod bus;
+ pub mod periph;
+ pub mod i2c;
+ pub mod soc;
++pub mod usb_otg;
+ pub mod timing;
+ pub mod rough_memory;
+ pub mod memory_cost_model;
+diff --git a/esp32s3/src/periph.rs b/esp32s3/src/periph.rs
+index 8110b41..c3d13e1 100644
+--- a/esp32s3/src/periph.rs
++++ b/esp32s3/src/periph.rs
+@@ -41,6 +41,7 @@ pub const SRC_SYSTIMER_T2: usize = 59;
+ pub const SRC_DMA_IN_CH0: usize = 66;
+ pub const SRC_DMA_OUT_CH0: usize = 71;
+ pub const SRC_FROM_CPU0: usize = 79;
++pub const SRC_USB_OTG: usize = 38;
+ pub const SRC_USB_SERIAL_JTAG: usize = 96;
+ pub const NUM_SOURCES: usize = 99;
+ 
+@@ -399,6 +400,7 @@ impl Device for FeIq {
+ 
+ // ------------------------------------------------------------------ all together
+ pub struct Peripherals {
++    pub usb_otg: Box<crate::usb_otg::UsbOtg>,
+     pub usb: UsbSerialJtag,
+     pub uart: [Uart; 3],
+     pub systimer: Systimer,
+@@ -482,6 +484,14 @@ device_set! { Peripherals; clock: (clock) CPU_HZ, [(ClockDomain::Systimer, 15),
+     0x35 "WDEV" (wdev) => [];
+     0x3a "AES" (aes) => [SRC_AES];
+     0x3c "RSA" (rsa) => [SRC_RSA];
++    0x80 "USB_OTG" (usb_otg) => [SRC_USB_OTG];
++    0x81 "USB_OTG" alias (usb_otg) delta 0x1000 => [];
++    0x82 "USB_OTG" alias (usb_otg) delta 0x2000 => [];
++    0x83 "USB_OTG" alias (usb_otg) delta 0x3000 => [];
++    0x84 "USB_OTG" alias (usb_otg) delta 0x4000 => [];
++    0x85 "USB_OTG" alias (usb_otg) delta 0x5000 => [];
++    0x86 "USB_OTG" alias (usb_otg) delta 0x6000 => [];
++    0x87 "USB_OTG" alias (usb_otg) delta 0x7000 => [];
+     0x06 "FE" (fe) @ 0x174..=0x177 => [];
+ }
+ 
+@@ -506,7 +516,7 @@ impl Peripherals {
+     pub(crate) fn clock_cycles(&self) -> u64 { self.clock.cycles() }
+     pub fn new(mac: [u8; 6]) -> Self {
+         Peripherals {
+-            usb: UsbSerialJtag::new(CPU_HZ), uart: [Uart::new(UartLayout::S3), Uart::new(UartLayout::S3), Uart::new(UartLayout::S3)], systimer: Systimer::new(),
++            usb_otg: Default::default(), usb: UsbSerialJtag::new(CPU_HZ), uart: [Uart::new(UartLayout::S3), Uart::new(UartLayout::S3), Uart::new(UartLayout::S3)], systimer: Systimer::new(),
+             timg: [TimerGroup::new(), TimerGroup::new()], intmatrix: IntMatrix::new(), gpio: Gpio::new(), ledc: Ledc::new(LedcLayout::S3), mcpwm: [Mcpwm::new(160, 9), Mcpwm::new(166, 9)], rtc: RtcCntl::new(),
+             efuse: Efuse::new(mac), system: SystemRegs::new(0x30), extmem: Extmem::new(), spi0: SpiMem::new(false), spi1: SpiMem::new(true),
+             i2c: [crate::i2c::I2c::new(), crate::i2c::I2c::new()], lcd_cam: LcdCam::new(), spi2: GpSpi::new(), pcnt: Pcnt::new(), wifi: WifiMac::new(), fe: FeIq { word: 0 },

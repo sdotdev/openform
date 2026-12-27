@@ -1,0 +1,59 @@
+name: Trial 0.4 ESP32-S3
+
+on:
+  pull_request:
+    paths: ['trials/0.4-esp32/**', '.github/workflows/trial-0.4.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-0.4-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: trials/0.4-esp32
+
+jobs:
+  firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        # esp32sim compiles hot code to native instructions on arm64 only, so speed is measured on both.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: scripts/setup.sh
+      - run: scripts/build-firmware.sh
+      - run: cargo test --locked
+        working-directory: trials/0.4-esp32/runner
+      - run: cargo run --release --locked
+        working-directory: trials/0.4-esp32/runner
+      - name: Compare Espressif's QEMU
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libslirp0 libsdl2-2.0-0
+          scripts/try-qemu.sh
+
+  # The emulator itself must build where openform runs. No firmware is run here.
+  builds:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: scripts/setup.sh source
+      - run: cargo build --release --locked
+        working-directory: trials/0.4-esp32/runner
