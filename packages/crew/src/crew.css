@@ -182,6 +182,7 @@
 }
 .crew-list q {
   color: var(--foreground);
+  overflow-wrap: anywhere;
 }
 .crew-list-name {
   display: grid;
@@ -295,4 +296,16 @@
   .crew-character rect {
     forced-color-adjust: none;
   }
+}
+
+/* An agent can write anything, of any length. The details show it whole. */
+.crew-list :is(th, td),
+.crew-details {
+  overflow-wrap: anywhere;
+}
+.crew-list td small:has(q) {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

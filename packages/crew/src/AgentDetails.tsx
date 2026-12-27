@@ -1,19 +1,20 @@
 import type { AgentId, PartId } from "@openform/contracts";
 import { AgentCharacter } from "./AgentCharacter";
 import { activityOf, type Crew, list, nameOf } from "./crew";
+import type { Names } from "./grow";
 import { StatusMark } from "./StatusMark";
 import { disciplineLabel } from "./shapes";
 
+/** In the time zone of this computer. */
 const clock = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  timeZone: "UTC",
 });
 
 /** An agent can change hundreds of files, so only the newest are named. */
-const few = (names: readonly string[]) =>
-  names.length > 6 ? `${names.slice(-5).join(", ")} and ${names.length - 5} more` : list(names);
+const few = (names: Names) =>
+  names.size > 6 ? `${names.newest(5).join(", ")} and ${names.size - 5} more` : list(names.newest(6));
 
 /** One agent up close. Every line comes from a recorded event. */
 export function AgentDetails({
@@ -36,8 +37,8 @@ export function AgentDetails({
     ["Now", activityOf(crew, a)],
     ["Why", a.questions[0]?.reason ?? a.task?.reason],
     ["Pointing at", a.pointingAt && (partName?.(a.pointingAt) ?? a.pointingAt)],
-    ["Files changed", a.files.length ? few(a.files) : undefined],
-    ["Published", a.artifacts.length ? few(a.artifacts) : undefined],
+    ["Files changed", a.files.size ? few(a.files) : undefined],
+    ["Published", a.artifacts.size ? few(a.artifacts) : undefined],
     ["Reports to", a.reportsTo && nameOf(crew, a.reportsTo)],
     ["Usage", "Not reported"],
   ];

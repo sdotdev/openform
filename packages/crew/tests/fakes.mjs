@@ -73,8 +73,8 @@ const fakes = [
   [
     "status: an answered question hides the next one",
     "src/crew.ts",
-    "asker.questions.filter((q) => q.id !== id)",
-    "[]",
+    "questions: a.questions.filter((q) => q.id !== id)",
+    "questions: []",
   ],
   // Events that cannot be read, and other runs.
   ["unreadable: not counted", "src/crew.ts", "unreadable: base.unreadable + 1", "unreadable: base.unreadable"],
@@ -132,6 +132,30 @@ const fakes = [
   ],
   ["catching up: part of what was missing is shown early", "src/feed.ts", "crew: !behind ?", "crew: this.#whole ?"],
   ["unmatched: not mentioned", "src/CrewNotes.tsx", "{crew.unmatched > 0 && (", "{crew.unmatched > 99 && ("],
+  ["catching up: a rollback is ignored", "src/feed.ts", "if (reply.head < after) return this.#restart();", ""],
+  [
+    "lost: the session is not looked at",
+    "src/crew.ts",
+    "(owner === undefined ? session?.runId : crew.runId)",
+    "undefined",
+  ],
+  ["lost: a shared session goes to the first agent", "src/crew.ts", '? "several" :', "? before :"],
+  ["lost: openform gets the credit", "src/crew.ts", '"openform" : "Unknown"', '"openform" : "openform"'],
+  [
+    "closed early: a task change clears open work",
+    "src/crew.ts",
+    "return put({ ...a, task, trouble: undefined });",
+    "return put({ ...a, task, trouble: undefined, ...(over.includes(state) && { tools: [], questions: [] }) });",
+  ],
+  ["status: Working between two turns", "src/crew.ts", 'a.turns?.length === 0 ? "between" : "working"', '"working"'],
+  ["time: UTC without a label", "src/AgentDetails.tsx", 'second: "2-digit",', 'second: "2-digit",\n  timeZone: "UTC",'],
+  [
+    "long text: the bubble grows",
+    "src/map.css",
+    "-webkit-line-clamp: 6;",
+    "-webkit-line-clamp: 600;",
+    "very long text",
+  ],
   // The drawn views.
   [
     "map: an invented handoff",

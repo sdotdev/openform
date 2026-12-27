@@ -330,8 +330,10 @@ function AgentNodeView({ data }: NodeProps<AgentNode>) {
       </button>
       {said && (
         <p className="crew-bubble" data-side={s.placeOf(a.id).x > 1 ? "left" : "right"} key={said.sequence}>
-          {said.to && <b>To {said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id)}. </b>}
-          {said.text}
+          <span>
+            {said.to && <b>To {said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id)}. </b>}
+            {said.text}
+          </span>
         </p>
       )}
     </div>
@@ -423,7 +425,7 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
               ["--from-y" as string]: `${from.y - at.y}px`,
             }}
           >
-            <Package size={13} aria-hidden /> {label}
+            <Package size={13} aria-hidden /> <span>{label}</span>
           </Parcel>
         </EdgeLabelRenderer>
       )}

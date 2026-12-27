@@ -79,15 +79,25 @@ describe("events that fit no agent", () => {
     for (const id of ids) delete r.events.at(-1)?.[id];
     return r;
   };
+  // A session that nobody has named yet.
+  const lost = (r: ReturnType<typeof run>, call: string, ...ids: ("run_id" | "agent_id")[]) =>
+    strip(r.start(call, { session_id: `new-${call}` }), ...ids);
   it("counts an action without an agent, without a run, or by an agent that never joined", () => {
-    const r = strip(strip(run().start("x"), "agent_id").start("y"), "run_id").start("z", { agent_id: "ghost" });
+    const r = lost(lost(run(), "x", "agent_id"), "y", "run_id").start("z", { agent_id: "ghost" });
     expect(notes(r.crew())).toBe("3 events could not be matched to an agent");
     expect(r.crew().agents.get("ann")?.status).toBe("ready");
-    expect(notes(strip(run().start("x"), "agent_id").crew())).toBe("1 event could not be matched to an agent");
+    expect(notes(lost(run(), "x", "agent_id").crew())).toBe("1 event could not be matched to an agent");
   });
   it("does not count a chat outside any run, another run, or an event that is not about an agent", () => {
-    const chat = strip(run().start("x"), "run_id", "agent_id").start("y", { run_id: "other", agent_id: "zed" });
+    const chat = lost(run(), "x", "run_id", "agent_id").start("y", { run_id: "other", agent_id: "zed" });
     chat.add("test.recorded", { name: "Swing", passed: true, evidence: "seen" });
     expect(notes(strip(chat, "agent_id").crew())).toBe("");
   });
+});
+
+it("shows times in this computer's own time zone", () => {
+  const at = new Date("2026-12-27T09:00:00Z");
+  expect(at.getHours(), "the tests run in another zone than UTC").not.toBe(9);
+  const details = renderToStaticMarkup(<AgentDetails crew={run().crew()} agentId="ann" />);
+  expect(text(details)).toContain(`${String(at.getHours()).padStart(2, "0")}:00:00`);
 });

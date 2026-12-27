@@ -263,6 +263,7 @@ const moods: [AgentStatus, string][] = [
   ["ready", "In the crew, no task"],
   ["queued", "Has a task, not started"],
   ["working", "A task is running"],
+  ["between", "Its turn ended, the task goes on"],
   ["waiting", "Asked you something"],
   ["blocked", "Needs another agent first"],
   ["done", "Handed in the work"],

@@ -6,5 +6,5 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 5186 },
   preview: { port: 5186 },
-  test: { include: ["tests/*.test.ts", "tests/*.test.tsx"] },
+  test: { include: ["tests/*.test.ts", "tests/*.test.tsx"], env: { TZ: "America/New_York" } },
 });

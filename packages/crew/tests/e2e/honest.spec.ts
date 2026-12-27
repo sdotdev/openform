@@ -435,3 +435,27 @@ test("when the core does not answer, the reader is told and can try again", asyn
   await expect(page.locator('[data-agent="test"]')).toContainText("Working");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("very long text stays within its place", async ({ page }) => {
+  await page.goto("/?at=clash#map");
+  await settle(page);
+  const sizes = await page.evaluate(() => {
+    const long = `${"word ".repeat(600)}${"x".repeat(600)}`;
+    const size = (selector: string, inner = selector) => {
+      (document.querySelector(inner) as HTMLElement).textContent = long;
+      const { offsetWidth, offsetHeight } = document.querySelector(selector) as HTMLElement;
+      return [offsetWidth, offsetHeight];
+    };
+    return {
+      bubble: size(".crew-bubble", ".crew-bubble span"),
+      badge: size(".crew-badge"),
+      parcel: size(".crew-parcel", ".crew-parcel span"),
+      name: size(".crew-node-name", ".crew-node-name b"),
+    };
+  });
+  const most = { bubble: [220, 130], badge: [96, 20], parcel: [225, 26], name: [188, 24] };
+  for (const [what, [w, h]] of Object.entries(most)) {
+    const [width, height] = sizes[what as keyof typeof sizes];
+    expect([what, width! <= w!, height! <= h!], `${what} ${width} by ${height}`).toEqual([what, true, true]);
+  }
+});

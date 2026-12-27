@@ -75,6 +75,11 @@
   font-size: 16px;
 }
 .crew-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   line-height: 18px;
   padding: 0 6px;
@@ -137,7 +142,14 @@
   color: var(--background);
   font-size: 13px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
   pointer-events: none;
+}
+.crew-bubble span {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .crew-map p.crew-bubble[data-side="left"] {
   left: auto;
@@ -197,6 +209,14 @@
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
+}
+.crew-parcel svg {
+  flex: none;
+}
+.crew-parcel span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .crew-parcel[data-new="true"] {
   animation: crew-carry 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);

@@ -60,6 +60,8 @@ export class CrewFeed {
   #seen = new Set<EventId>();
   #head = 0;
   #asking = false;
+  /** Set when the core may hold less than is on screen, until an answer settles it. */
+  #doubt = false;
   /** False until everything so far has been read once. */
   #whole = false;
   #closed = false;
@@ -95,7 +97,9 @@ export class CrewFeed {
     this.#head = Math.max(this.#head, batch.head);
     const taken = this.#reader.take(batch);
     this.#add(taken.events);
-    if (taken.askAfter !== undefined) void this.#ask();
+    // Perhaps only a late batch. The answer to a question asked now cannot be late, so it settles this.
+    if (batch.head < this.#reader.last) this.#doubt = true;
+    if (taken.askAfter !== undefined || this.#doubt) void this.#ask();
     this.#publish();
   }
 
@@ -125,12 +129,14 @@ export class CrewFeed {
     this.#head = 0;
     this.#whole = false;
     this.#asking = false;
+    this.#doubt = false;
     void this.#ask();
   }
 
   async #ask() {
     if (this.#asking || this.#closed) return;
     this.#asking = true;
+    this.#doubt = false;
     this.#publish();
     const reader = this.#reader;
     const after = reader.last;
@@ -149,6 +155,8 @@ export class CrewFeed {
       reader.answer();
       return this.#publish(reply);
     }
+    // The core held less than had been read when it was asked: its history was rolled back.
+    if (reply.head < after) return this.#restart();
     this.#head = Math.max(this.#head, reply.head);
     const taken = reader.answer(reply);
     this.#add(taken.events);
@@ -158,6 +166,7 @@ export class CrewFeed {
       reader.answer();
       return this.#publish(noProgress);
     }
+    if (this.#doubt) return void this.#ask();
     this.#whole = true;
     if (this.#crew.history < this.#crew.sequence) this.#crew = { ...this.#crew, history: this.#crew.sequence };
     this.#publish();
@@ -175,7 +184,7 @@ export class CrewFeed {
       const run = e.run_id;
       if (run !== undefined && !this.#runs.some((r) => r.id === run)) {
         this.#runs = [...this.#runs, { id: run, startedAt: e.timestamp }];
-        if (this.#chosen === undefined) this.#crew = emptyCrew(run);
+        if (this.#chosen === undefined) this.#crew = emptyCrew(run, this.#crew.sessions);
       }
       this.#crew = applyEvent(this.#crew, e);
     }

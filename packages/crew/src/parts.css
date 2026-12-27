@@ -60,6 +60,14 @@
   text-align: center;
 }
 
+.crew-note span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .crew-cursor {
   position: absolute;
   inset: 0;
@@ -104,6 +112,9 @@
   font-size: 13px;
   font-weight: 640;
   line-height: 20px;
+  max-width: 156px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .crew-doing {

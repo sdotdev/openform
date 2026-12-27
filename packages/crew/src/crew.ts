@@ -20,17 +20,19 @@ import {
   type PartId,
   type ReceivedEvent,
   type RunId,
+  type SessionId,
   type Source,
   type TaskId,
   type TaskState,
   type Tier,
   type ToolOutcome,
 } from "@openform/contracts";
+import { addNames, Grow, type Names } from "./grow";
 
 /** A point in a part's own space, in millimetres. */
 export type Vec3 = [number, number, number];
 
-export type AgentStatus = "ready" | "queued" | "working" | "waiting" | "blocked" | "done" | "failed";
+export type AgentStatus = "ready" | "queued" | "working" | "between" | "waiting" | "blocked" | "done" | "failed";
 
 export interface AgentTask {
   id: TaskId;
@@ -63,14 +65,16 @@ export interface Agent {
   tools: readonly RunningTool[];
   lastTool: { label: string; outcome: ToolOutcome; summary: string | undefined } | undefined;
   /** Questions the user has not answered, oldest first. */
-  questions: readonly { id: ApprovalId; title: string; reason: string | undefined }[];
+  questions: readonly { id: ApprovalId; title: string; reason: string | undefined; turn: string }[];
+  /** Turns that are open now. Undefined until the first one is heard of. */
+  turns: readonly string[] | undefined;
   /** What went wrong, until the agent gets going again. `stopped` means that nothing is running now. */
   trouble: { message: string; stopped: boolean } | undefined;
   pointingAt: PartId | undefined;
   /** Sequence of the event that made it point there. */
   pointedSequence: number;
-  files: readonly string[];
-  artifacts: readonly string[];
+  files: Names;
+  artifacts: Names;
 }
 
 export interface Handoff {
@@ -103,12 +107,23 @@ export interface LogLine {
   text: string;
 }
 
+export interface SessionOwner {
+  runId: RunId | undefined;
+  /** "several" when more than one agent has used it, so its name alone says nothing. */
+  agentId: AgentId | "several" | undefined;
+}
+
 export interface Crew {
   /** Undefined until a run is chosen. Events of other runs are left out. */
   runId: RunId | undefined;
   agents: ReadonlyMap<AgentId, Agent>;
   /** Who has each task, because agents wait for tasks and not for each other. */
-  tasks: ReadonlyMap<TaskId, { title: string; agentId: AgentId }>;
+  tasks: Grow<TaskId, { title: string; agentId: AgentId }>;
+  /**
+   * Which run and agent each session works for, learned from every event that
+   * says so. Tool, turn and approval events may name only their session.
+   */
+  sessions: Grow<SessionId, SessionOwner>;
   /** The newest handoff between each two agents, newest last. */
   handoffs: readonly Handoff[];
   drawings: readonly PlacedDrawing[];
@@ -132,10 +147,11 @@ export const MESSAGE_SECONDS = 8;
 /** The screen keeps recent lines only. The core holds the full history. */
 const LOG_LIMIT = 400;
 
-export const emptyCrew = (runId?: RunId): Crew => ({
+export const emptyCrew = (runId?: RunId, sessions: Crew["sessions"] = new Grow()): Crew => ({
   runId,
   agents: new Map(),
-  tasks: new Map(),
+  tasks: new Grow(),
+  sessions,
   handoffs: [],
   drawings: [],
   message: undefined,
@@ -169,22 +185,66 @@ function statusOf(a: Agent): AgentStatus {
   // The turn ended early, so whatever the task says, nobody is working on it.
   if (a.trouble?.stopped) return "blocked";
   if (state === "queued") return "queued";
-  return state === "running" ? "working" : "ready";
+  if (state !== "running") return "ready";
+  // The task goes on, but nobody works on it until the next turn starts.
+  return a.turns?.length === 0 ? "between" : "working";
 }
 
 export const nameOf = (crew: Crew, id: AgentId) => crew.agents.get(id)?.name ?? id;
 const askerName = (crew: Crew, asker: Asker, you = "you") =>
   asker.who === "user" ? you : nameOf(crew, asker.agent_id);
 export const artifactName = (a: ArtifactRef) => `${a.name} r${a.revision}`;
-/** What an agent does. Such an event is lost to the crew when it does not say which agent, or which run. */
 const byAgent = /^(session|turn|reply|tool|agent|task|message|handoff|cursor|drawing)\./;
-/** True for an event that belongs to this run as far as can be told, but fits no agent in it. */
-const isUnmatched = (crew: Crew, e: ReceivedEvent) => {
-  const agent = e.agent_id !== undefined && crew.agents.has(e.agent_id);
-  return byAgent.test(e.kind) && isKnown(e) && e.kind !== "agent.joined" && agent !== (e.run_id === crew.runId);
-};
-const callKey = (e: Event, call: string) => `${e.session_id}/${e.turn_id}/${call}`;
-const union = (list: readonly string[], add: readonly string[]) => [...new Set([...list, ...add])];
+/** True for an event that should be about one agent. */
+const needsAgent = (e: Event) =>
+  byAgent.test(e.kind) ||
+  ((e.kind === "approval.requested" || e.kind === "approval.closed") && e.payload.asked_by === "agent");
+const turnKey = (e: ReceivedEvent) => `${e.session_id}/${e.turn_id}`;
+
+/** Remembers whose session this is, when the event says so. */
+function learn(crew: Crew, e: ReceivedEvent): Crew {
+  if (e.session_id === undefined || (e.run_id === undefined && e.agent_id === undefined)) return crew;
+  const old = crew.sessions.get(e.session_id);
+  const runId = e.run_id ?? old?.runId;
+  // In another run it may be another agent's.
+  const before = old && old.runId !== undefined && old.runId !== runId ? undefined : old?.agentId;
+  const agentId =
+    before !== undefined && e.agent_id !== undefined && e.agent_id !== before ? "several" : (e.agent_id ?? before);
+  if (old && old.runId === runId && old.agentId === agentId) return crew;
+  return { ...crew, sessions: crew.sessions.with(e.session_id, { runId, agentId }) };
+}
+
+/** Fills in the run and the agent when the event leaves them out but something recorded earlier tells. */
+function place(crew: Crew, e: ReceivedEvent): ReceivedEvent {
+  if (e.run_id !== undefined && e.agent_id !== undefined) return e;
+  if (e.run_id !== undefined && e.run_id !== crew.runId) return e;
+  let owner: AgentId | undefined;
+  if (isKnown(e)) {
+    // An action or a question that is still open belongs to whoever opened it.
+    const all = [...crew.agents.values()];
+    if (e.kind === "approval.closed") {
+      const id = e.payload.approval_id;
+      owner = all.find((a) => a.questions.some((q) => q.id === id))?.id;
+    } else if (e.kind === "turn.ended") {
+      const open = all.filter((a) => a.turns?.includes(turnKey(e)));
+      if (open.length === 1) owner = open[0]?.id;
+    } else if (e.kind === "tool.ended" || e.kind === "tool.renamed" || e.kind === "tool.output") {
+      const key = callKey(e, e.payload.call);
+      owner = all.find((a) => a.tools.some((t) => t.key === key))?.id;
+    }
+  }
+  const session = e.session_id === undefined ? undefined : crew.sessions.get(e.session_id);
+  const fromSession = session?.agentId === "several" ? undefined : session?.agentId;
+  const run_id = e.run_id ?? (owner === undefined ? session?.runId : crew.runId);
+  const agent_id = e.agent_id ?? owner ?? fromSession;
+  return {
+    ...e,
+    ...(run_id !== undefined && { run_id }),
+    ...(agent_id !== undefined && { agent_id }),
+  } as ReceivedEvent;
+}
+
+const callKey = (e: Event, call: string) => `${turnKey(e)}/${call}`;
 
 const turnTrouble = {
   completed: undefined,
@@ -198,10 +258,16 @@ const turnTrouble = {
  * `CrewFeed` does. It picks out its own run, and returns the same object when
  * the event changes nothing.
  */
-export function applyEvent(crew: Crew, e: ReceivedEvent): Crew {
-  if (crew.runId === undefined || e.sequence <= crew.sequence) return crew;
+export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
+  if (received.sequence <= before.sequence) return before;
+  const crew = learn(before, received);
+  if (crew.runId === undefined) return crew;
+  const e = place(crew, received);
+  const here = e.agent_id !== undefined && crew.agents.has(e.agent_id);
   if (e.run_id !== undefined && e.run_id !== crew.runId) return crew;
-  if (isUnmatched(crew, e))
+  // Without a run, it is this run's only if one of its agents did it. Otherwise it may be a chat outside any run.
+  if (e.run_id === undefined && !here) return crew;
+  if (isKnown(e) && needsAgent(e) && e.kind !== "agent.joined" && !(here && e.run_id !== undefined))
     return { ...crew, unmatched: crew.unmatched + 1, sequence: e.sequence, source: lessReal(crew.source, e.source) };
   if (e.run_id === undefined) return crew;
   const source = lessReal(crew.source, e.source);
@@ -224,6 +290,9 @@ export function applyEvent(crew: Crew, e: ReceivedEvent): Crew {
   return { ...after, sequence: e.sequence, log: line ? [...crew.log.slice(1 - LOG_LIMIT), line] : crew.log };
 }
 
+/** Work in a turn shows that it is open, even when its start was not heard of. */
+const opened = (a: Agent, e: Event) => [...(a.turns ?? []).filter((t) => t !== turnKey(e)), turnKey(e)];
+
 function change(crew: Crew, e: Event): Crew {
   const put = (a: Agent, more: Partial<Crew> = {}): Crew => ({
     ...crew,
@@ -232,18 +301,19 @@ function change(crew: Crew, e: Event): Crew {
   });
   if (e.kind === "agent.joined" && e.agent_id) {
     const p = e.payload;
-    const fresh = {
+    const fresh: Omit<Agent, "id" | "name" | "discipline" | "tier" | "reportsTo" | "provider" | "model"> = {
       status: "ready",
       task: undefined,
       tools: [],
       lastTool: undefined,
       questions: [],
+      turns: undefined,
       trouble: undefined,
       pointingAt: undefined,
       pointedSequence: 0,
-      files: [],
-      artifacts: [],
-    } as const;
+      files: new Grow(),
+      artifacts: new Grow(),
+    };
     return put({
       ...(crew.agents.get(e.agent_id) ?? fresh),
       id: e.agent_id,
@@ -254,12 +324,6 @@ function change(crew: Crew, e: Event): Crew {
       provider: p.provider,
       model: p.model,
     });
-  }
-  if (e.kind === "approval.closed") {
-    // The answer comes from the user, so it need not name the agent.
-    const id = e.payload.approval_id;
-    const asker = [...crew.agents.values()].find((a) => a.questions.some((q) => q.id === id));
-    return asker ? put({ ...asker, questions: asker.questions.filter((q) => q.id !== id) }) : crew;
   }
   const a = e.agent_id ? crew.agents.get(e.agent_id) : undefined;
   if (!a) return crew;
@@ -279,7 +343,7 @@ function change(crew: Crew, e: Event): Crew {
       // The last result and the last trouble belong to the task before.
       return put(
         { ...a, task, lastTool: undefined, trouble: undefined },
-        { tasks: new Map(crew.tasks).set(id, { title: task.title, agentId: a.id }) },
+        { tasks: crew.tasks.with(id, { title: task.title, agentId: a.id }) },
       );
     }
     case "task.state": {
@@ -288,21 +352,22 @@ function change(crew: Crew, e: Event): Crew {
       if (e.attempt_id && a.task.attemptId && e.attempt_id !== a.task.attemptId) return crew;
       const { state, reason, waits_for } = e.payload;
       const task = { ...a.task, state, reason, waitsFor: waits_for };
-      // Nothing can still be running, or waiting for an answer, on work that has ended.
-      const rest = over.includes(state) ? { tools: [], questions: [] } : {};
-      return put({ ...a, task, trouble: undefined, ...rest });
+      // Open actions and questions stay. Only their own closing events, or the end of the turn, close them.
+      return put({ ...a, task, trouble: undefined });
     }
     case "turn.started":
-      return a.trouble ? put({ ...a, trouble: undefined }) : crew;
+      return put({ ...a, trouble: undefined, turns: opened(a, e) });
     case "turn.ended": {
-      const mine = `${e.session_id}/${e.turn_id}/`;
-      const tools = a.tools.filter((t) => !t.key.startsWith(mine));
+      const turn = turnKey(e);
+      const tools = a.tools.filter((t) => !t.key.startsWith(`${turn}/`));
+      const questions = a.questions.filter((q) => q.turn !== turn);
+      const turns = (a.turns ?? []).filter((t) => t !== turn);
       const { outcome, problem } = e.payload;
       const message = outcome === "failed" ? (problem?.message ?? a.trouble?.message) : undefined;
       // Pressing Stop on an agent that has no task leaves it ready for one.
       const idle = !a.task || over.includes(a.task.state);
       const words = outcome === "stopped" && idle ? undefined : (message ?? turnTrouble[outcome]);
-      return put({ ...a, tools, trouble: words ? { message: words, stopped: true } : undefined });
+      return put({ ...a, tools, questions, turns, trouble: words ? { message: words, stopped: true } : undefined });
     }
     case "problem.reported": {
       const { problem, retrying } = e.payload;
@@ -311,13 +376,16 @@ function change(crew: Crew, e: Event): Crew {
     }
     case "reply.text":
     case "tool.output":
-      return a.trouble ? put({ ...a, trouble: undefined }) : crew;
+      return a.trouble || !a.turns?.includes(turnKey(e))
+        ? put({ ...a, trouble: undefined, turns: opened(a, e) })
+        : crew;
     case "tool.started": {
       const key = callKey(e, e.payload.call);
       const at = e.payload.part_id;
       return put({
         ...a,
         trouble: undefined,
+        turns: opened(a, e),
         tools: [...a.tools.filter((t) => t.key !== key), { key, label: e.payload.label }],
         ...(at !== undefined && { pointingAt: at, pointedSequence: e.sequence }),
       });
@@ -335,7 +403,7 @@ function change(crew: Crew, e: Event): Crew {
         ...a,
         tools: a.tools.filter((t) => t !== tool),
         lastTool: tool ? { label: tool.label, outcome, summary } : a.lastTool,
-        files: union(
+        files: addNames(
           a.files,
           files.map((f) => f.path),
         ),
@@ -367,10 +435,14 @@ function change(crew: Crew, e: Event): Crew {
     case "approval.requested": {
       const { approval_id: id, title, details } = e.payload;
       const others = a.questions.filter((q) => q.id !== id);
-      return put({ ...a, questions: [...others, { id, title, reason: details.reason }] });
+      return put({ ...a, questions: [...others, { id, title, reason: details.reason, turn: turnKey(e) }] });
+    }
+    case "approval.closed": {
+      const id = e.payload.approval_id;
+      return put({ ...a, questions: a.questions.filter((q) => q.id !== id) });
     }
     case "artifact.published":
-      return put({ ...a, artifacts: union(a.artifacts, [artifactName(e.payload.artifact)]) });
+      return put({ ...a, artifacts: addNames(a.artifacts, [artifactName(e.payload.artifact)]) });
     default:
       return crew;
   }
@@ -384,6 +456,7 @@ export const statusLabel: Record<AgentStatus, string> = {
   ready: "Ready",
   queued: "Queued",
   working: "Working",
+  between: "Between turns",
   waiting: "Needs you",
   blocked: "Blocked",
   done: "Done",
@@ -436,12 +509,16 @@ const toolWords: Record<ToolOutcome, string> = {
 };
 const andThen = (text: string | undefined) => (text ? `: ${text}` : "");
 
+/** openform is named only when the event says so. */
+const byOpenform = (e: ReceivedEvent) =>
+  isKnown(e) && (e.kind === "approval.requested" || e.kind === "approval.closed") && e.payload.asked_by === "openform";
+
 /**
  * One plain sentence for the log and for screen readers. Undefined for events
  * that would only be noise here, such as each piece of an answer.
  */
 export function describeEvent(crew: Crew, e: ReceivedEvent): string | undefined {
-  const who = e.agent_id ? nameOf(crew, e.agent_id) : "openform";
+  const who = e.agent_id ? nameOf(crew, e.agent_id) : byOpenform(e) ? "openform" : "Unknown";
   if (!isKnown(e)) return `${who}: something this version of openform cannot read (${e.kind})`;
   switch (e.kind) {
     case "agent.joined":

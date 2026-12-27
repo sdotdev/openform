@@ -9,11 +9,12 @@
 ## Rules
 
 - **Nothing that follows a gap is shown.** The feed asks the core for what is missing, and the reader is told that the crew may be out of date until the answer is in.
-- **When the core's events differ from those on screen, the feed starts again from event 1.** It never patches.
+- **When the core's events differ from those on screen, the feed starts again from event 1.** It never patches. It does the same when an answer shows that the core now holds fewer events than were read.
 - **History is not played.** While old events are read, the last whole crew stays on screen. Then the new one appears at once, without motion.
 - **One run is held at a time.** Choosing another reads the stream again. The core holds the history; the screen keeps the last 400 lines of the log, as words and not as events, because an event can hold whole diffs.
 - **A crew is as real as its least real event.** One sample event among live ones marks the whole crew. Only the exact source `live` goes without a note.
-- **An event that fits no agent is counted.** An action needs both its run and its agent to be shown.
+- **An event that leaves out its run or its agent takes them from its session.** Earlier events say whose session it is. What still fits no agent is counted and mentioned. An event whose run cannot be told at all is left alone, because it may be a chat outside any run.
+- **Only a closing event closes something.** An open question or action stays until its own end, or the end of its turn, whatever its task does.
 - **An event that cannot be read is counted, kept in the log and named as unknown.** Nothing inside it is used.
 
 ## Why not something else

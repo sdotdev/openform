@@ -134,6 +134,29 @@ describe("catching up", () => {
     await c.give(real.events);
     isWhole(c.state(), real);
   });
+  it("starts again after a rollback too large for the ids it remembers", async () => {
+    const c = core();
+    const old = run();
+    for (let i = 0; i < 999; i++) old.say(`old ${i}`);
+    await c.give(old.events);
+    const now = run();
+    for (let i = 0; i < 499; i++) now.say(`old ${i}`);
+    c.feed.take(batch(now.say("new").events.slice(-1)));
+    expect(c.asked).toEqual([0, 1000]);
+    expect(c.state().catchingUp).toBeDefined();
+    await c.give([], 501);
+    expect(c.asked).toEqual([0, 1000, 0]);
+    await c.give(now.events);
+    isWhole(c.state(), now);
+  });
+  it("does not start again for a batch that was only late", async () => {
+    const c = core();
+    await c.give(story().events);
+    c.feed.take(batch(story().events.slice(3, 4)));
+    await c.give([], 5);
+    expect(c.asked).toEqual([0, 5]);
+    isWhole(c.state(), story());
+  });
   it("counts a repeated event once, under its own number or a new one", async () => {
     const c = core();
     const r = run().task().start("x");

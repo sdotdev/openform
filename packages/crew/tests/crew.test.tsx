@@ -53,13 +53,27 @@ describe("task state to what is shown", () => {
   });
 
   it.each([
-    ["accepted", "done"],
-    ["submitted", "done"],
-    ["failed", "failed"],
-    ["cancelled", "ready"],
-  ] as const)("%s wins over an action and a question left open", (state, status) => {
-    const a = run().task().state("running").start("x").ask().state(state).agent();
-    expect([a.status, a.tools, a.questions]).toEqual([status, [], []]);
+    ["accepted", "Done"],
+    ["submitted", "Done"],
+    ["failed", "Failed"],
+    ["cancelled", "Ready"],
+  ] as const)("%s leaves open questions and actions open until they close", (state, after) => {
+    const asked = run().task().state("running").start("x").ask().state(state);
+    expect(shown(asked.crew())).toEqual(["Needs you", "waiting", "Allow it?"]);
+    asked.add("approval.closed", { approval_id: "q", asked_by: "agent", outcome: "allowed", interrupted: false });
+    expect(shown(asked.crew())).toEqual(["Working", "working", "Doing x"]);
+    expect(shown(asked.end("x").crew())[0]).toBe(after);
+  });
+  it("closes what a turn left open when the turn ends", () => {
+    const a = run().task().start("x").ask().state("accepted").turnEnds("completed").agent();
+    expect([a.status, a.tools, a.questions]).toEqual(["done", [], []]);
+  });
+  it("does not call an agent Working between two turns", () => {
+    const r = run().task().state("running").start("x").end("x").turnEnds("completed");
+    expect(shown(r.crew())).toEqual(["Between turns", "between", "Cut the lid"]);
+    r.add("turn.started", { prompt: "Go on", asked_by: { who: "user" } }, { turn_id: "u2" });
+    expect(shown(r.crew())).toEqual(["Working", "working", "Cut the lid"]);
+    expect(shown(r.turnEnds("completed").crew())[0], "the first turn is already over").toBe("Working");
   });
   it("still asks when a question comes after the work ended", () => {
     expect(run().task().state("accepted").ask().agent().status).toBe("waiting");
@@ -117,7 +131,6 @@ describe("actions, questions and turns", () => {
     ]);
     const again = over().add("turn.started", { prompt: "Go on", asked_by: { who: "user" } });
     expect(shown(again.crew())).toEqual(["Working", "working", "Cut the lid"]);
-    expect(shown(working().turnEnds("completed").crew())[0]).toBe("Working");
   });
   it("shows a problem while the agent tries again", () => {
     const busy = working().add("problem.reported", {
@@ -153,7 +166,7 @@ describe("one run out of the whole stream", () => {
     expect([...two().crew("other").agents.keys()]).toEqual(["zed"]);
   });
   it("returns the very same object for an event that changes nothing, so nothing redraws", () => {
-    const r = two();
+    const r = two().add("reply.text", { block: "a", first_piece: 0, last_piece: 0, text: "Hi" });
     const crew = r.crew();
     const next = r.say("Later", { run_id: "other" }).events.at(-1) as Event;
     expect(applyEvent(crew, next)).toBe(crew);
@@ -190,3 +203,65 @@ describe("one run out of the whole stream", () => {
     expect(replay(r.events, "r").log.at(-1)?.text).toBe("Ann: 499");
   });
 });
+
+describe("events that leave out their run or their agent", () => {
+  const strip = (r: Run, ...ids: ("run_id" | "agent_id")[]) => {
+    for (const id of ids) delete r.events.at(-1)?.[id];
+    return r;
+  };
+  const start = () => run().task().state("running").start("x");
+  it.each<[string, ("run_id" | "agent_id")[]]>([
+    ["run", ["run_id"]],
+    ["agent", ["agent_id"]],
+    ["run and agent", ["run_id", "agent_id"]],
+  ])("finds the %s from the session", (_, ids) => {
+    const ended = strip(start().end("x"), ...ids).crew();
+    expect([shown(ended), ended.log.at(-1)?.text]).toEqual([
+      ["Working", "working", "Cut the lid"],
+      "Ann finished: Did x",
+    ]);
+    const asked = strip(start().ask(), ...ids);
+    expect(shown(asked.crew())[0]).toBe("Needs you");
+    asked.add("approval.closed", { approval_id: "q", asked_by: "agent", outcome: "refused", interrupted: false });
+    expect(shown(strip(asked, ...ids).crew())).toEqual(["Working", "working", "Doing x"]);
+    expect(shown(strip(start().turnEnds("completed"), ...ids).crew())[0]).toBe("Between turns");
+    expect([ended.unmatched, asked.crew().unmatched]).toEqual([0, 0]);
+  });
+  it("learns a session from an event of its run before the crew looks at that run", () => {
+    const r = run().start("x", { session_id: "s9" });
+    strip(r.start("y", { session_id: "s9" }), "run_id", "agent_id");
+    expect(r.agent().tools.map((t) => t.label)).toEqual(["Doing x", "Doing y"]);
+  });
+  it("does not guess when several agents share a session, except for what one of them has open", () => {
+    const shared = { session_id: "s9" };
+    const r = run()
+      .join("bo", "Bo")
+      .start("x", shared)
+      .start("y", { ...shared, agent_id: "bo" });
+    strip(r.start("z", shared), "agent_id");
+    expect(r.crew().unmatched).toBe(1);
+    strip(r.end("y", "completed", shared), "agent_id", "run_id");
+    expect([r.agent("bo").tools, r.agent().tools.length, r.crew().unmatched]).toEqual([[], 1, 1]);
+  });
+  it("never credits openform with what it did not do", () => {
+    const r = run().add("artifact.published", { artifact: { name: "lid", revision: 1 } }, { session_id: "new" });
+    expect(strip(r, "agent_id").crew().log.at(-1)?.text).toBe("Unknown published lid r1");
+  });
+});
+
+it("stays quick as files and tasks pile up", () => {
+  const r = run();
+  for (let i = 0; i < 20_000; i++)
+    r.add("tool.ended", {
+      call: "x",
+      outcome: "completed",
+      files: [{ path: `f${i % 19_000}` }],
+      interrupted: false,
+    }).task(`Task ${i}`, [], { task_id: `t${i}` });
+  const began = performance.now();
+  const crew = r.crew();
+  expect(performance.now() - began).toBeLessThan(3000);
+  expect(crew.agents.get("ann")?.files.size).toBe(19_000);
+  expect(crew.agents.get("ann")?.files.newest(2)).toEqual(["f18998", "f18999"]);
+  expect([crew.tasks.get("t0")?.title, crew.tasks.get("t19999")?.title]).toEqual(["Task 0", "Task 19999"]);
+}, 20_000);

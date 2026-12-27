@@ -1,8 +1,9 @@
-import { Check, Circle, CircleDashed, Hand, Loader, OctagonPause, X } from "lucide-react";
+import { Check, Circle, CircleDashed, Hand, Loader, OctagonPause, Pause, X } from "lucide-react";
 import { type AgentStatus, statusLabel } from "./crew";
 
 const icons = {
   ready: Circle,
+  between: Pause,
   queued: CircleDashed,
   working: Loader,
   waiting: Hand,

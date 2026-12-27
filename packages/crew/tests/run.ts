@@ -19,7 +19,8 @@ export class Run {
       run_id: "r",
       agent_id: "ann",
       task_id: "t",
-      session_id: "s",
+      // A session belongs to one agent in one run.
+      session_id: `s-${more.run_id ?? "r"}-${more.agent_id ?? "ann"}`,
       turn_id: "u",
       kind,
       payload,

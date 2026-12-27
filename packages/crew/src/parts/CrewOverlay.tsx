@@ -35,7 +35,7 @@ const RING = 24;
 export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", onDraw, inset }: CrewOverlayProps) {
   const shownBefore = useShownBefore(crew);
   const slots = useRef(new Map<string, number>());
-  const partOf = (id: string) => surface.parts.find((p) => p.id === id);
+  const partOf = (id: string) => surface.parts.find((p) => p.id === id && p.outline.length > 0);
   const drawings = [...crew.drawings, ...yourDrawings].filter((d) => partOf(d.drawing.part_id));
   const pointing = [...crew.agents.values()].filter((a) => a.pointingAt && partOf(a.pointingAt));
 
@@ -107,7 +107,7 @@ export function CrewOverlay({ crew, surface, yourDrawings = [], tool = "look", o
               data-you={m.agentId === YOU}
               style={{ left: p.box.x, top: p.box.y, width: p.box.w, height: p.box.h }}
             >
-              {m.drawing.text}
+              <span>{m.drawing.text}</span>
             </span>
           )
         );
