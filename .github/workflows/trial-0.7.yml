@@ -114,3 +114,20 @@ jobs:
             trials/0.7-engines/out/*.json
             esp32.log
           retention-days: 7
+
+  kicad:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/kicad/run.py 2>&1 | tee kicad.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: kicad-windows
+          path: |
+            trials/0.7-engines/out/*.json
+            kicad.log
+          retention-days: 7

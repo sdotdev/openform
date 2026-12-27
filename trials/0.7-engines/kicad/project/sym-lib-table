@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "openform")(type "KiCad")(uri "${KIPRJMOD}/openform.kicad_sym")(options "")(descr "smoke project symbols"))
+)
