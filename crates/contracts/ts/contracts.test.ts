@@ -4,6 +4,7 @@ import {
   type Batch,
   isKnown,
   KIND_NEEDS,
+  newCommandId,
   type ReceivedEvent,
   type Reply,
   type StreamId,
@@ -142,6 +143,13 @@ describe("send", () => {
     expect(new Set(seen).size).toBe(3);
     expect(seen[2]).toBe("again");
   });
+});
+
+it("a command id starts with the time it was made", () => {
+  const id = newCommandId(0x0198_7654_3210);
+  expect(id).toMatch(/^01987654-3210-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(newCommandId(0x0198_7654_3210)).not.toBe(id);
+  expect(newCommandId() > id).toBe(true);
 });
 
 it("every sample request has its own id", () => {
