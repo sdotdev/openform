@@ -1,11 +1,12 @@
 import type { Made } from "@openform/cad";
-import type { Project } from "@openform/contracts";
+import type { Geometry, Part, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
 import {
   fileName,
   filesOf,
   freeFolder,
   fromBase64,
+  isNeeded,
   packView,
   readShape,
   readSource,
@@ -13,6 +14,7 @@ import {
   shapeFile,
   toBase64,
   unpackView,
+  weighsThis,
 } from "./files";
 import { contactDoubt, sizeText, volumeText } from "./words";
 
@@ -157,4 +159,34 @@ it("doubts contact only where it is off by more than the twin allows", () => {
   expect(contactDoubt({ past_mm: 7.26, mesh_mm: 0.1 })).toContain("up to 7.26 mm too early");
   expect(contactDoubt({ past_mm: 0.1, mesh_mm: 0.5 })).toContain("0.5 mm into each other");
   expect(contactDoubt({ why_none: "It is open." })).toContain("It is open.");
+});
+
+it("sees when a weight was worked out from another shape", () => {
+  const known = (number: number, supplied_by: string) =>
+    ({
+      volume: { state: "known", number, unit: "mm3", evidence: { supplied_by } },
+      centre: { state: "known", at_mm: [1, 2, 3] },
+      volume_inertia: { state: "known", moments: [1, 1, 1], products: [0, 0, 0] },
+    }) as unknown as Geometry;
+  const now = { ...shape, geometry: known(8, "openform") };
+  const mass = (geometry: Geometry) => ({ from: "calculated", geometry }) as unknown as Part["mass"];
+  // The core writes that the user vouches for it.
+  expect(weighsThis(mass(known(8, "user")), now)).toBe(true);
+  expect(weighsThis(mass(known(9, "user")), now)).toBe(false);
+  expect(weighsThis(mass(shape.geometry), now)).toBe(false);
+  expect(weighsThis({ from: "supplied" } as Part["mass"], now)).toBe(true);
+});
+
+it("knows which parts something else needs", () => {
+  const project = {
+    parts: [{ id: "lid" }, { id: "arm" }],
+    instances: [
+      { id: "lid-1", part_id: "lid" },
+      { id: "arm-1", part_id: "arm" },
+    ],
+    joints: [{ id: "hinge", between: ["arm-1", null] }],
+    artifacts: [{ id: "file", about: { record: "part", id: "lid" } }],
+  } as unknown as Project;
+  expect(isNeeded(project, "lid")).toBe(false);
+  expect(isNeeded(project, "arm")).toBe(true);
 });

@@ -83,7 +83,8 @@ export function View3d() {
         i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
       ),
     );
-    let touched = "";
+    // Not known at first: the same pieces can still have the tint of before.
+    let touched: string | undefined;
     let last = 0;
     const place = () => {
       const { frame, pace } = store.getState();

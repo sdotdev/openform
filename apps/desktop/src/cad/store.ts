@@ -13,6 +13,7 @@ import {
   type Part,
   type Process,
   type Project,
+  type SourceAt,
   type StoredFile,
 } from "@openform/contracts";
 import type { Session } from "../session";
@@ -76,8 +77,8 @@ export interface CadState {
 /** In seconds. A large file with hundreds of bodies takes a minute or more. */
 const OPEN_S = 300;
 const MAKE_S = 900;
-/** As the CAD engine has it. Read before the file is, so that a huge one costs nothing. */
-const MOST_BYTES = 200 * 2 ** 20;
+/** The app takes 2 GB while it opens an STL file of 50 MB, and 3.6 GB for 100 MB. That is too much for a computer with 8 GB. */
+const MOST_BYTES = 50 * 2 ** 20;
 /** Room between parts that stand side by side, in mm. */
 const GAP = 20;
 
@@ -168,12 +169,14 @@ export class Cad {
     const { cad, artifact } = this.files(partId).source ?? {};
     if (!cad || !artifact || this.#state.work) return Promise.resolve();
     return this.#do(cad.path.slice(cad.path.lastIndexOf("/") + 1), async (stop) => {
+      // Asked before the file is read: if it changes meanwhile, the shape is out of date, and says so.
+      const from = await this.#sourceAt(artifact.id);
       const said = await this.#sourceOf(partId);
       const bytes = await this.#bytes(refOf(artifact), cad);
       this.#step("making");
       const made = await this.#make(bytes, said, stop);
       this.#step("saving");
-      await this.#saveShape(partId, artifact.id, made);
+      await this.#saveShape(partId, from, made);
       return { good: true, partId, text: `The shape of ${this.#part(partId).name} was made again.` };
     });
   }
@@ -216,7 +219,8 @@ export class Cad {
   }
 
   async #one(file: File, into: string | undefined, stop: AbortSignal): Promise<News> {
-    if (file.size > MOST_BYTES) throw new Error("It is larger than 200 MB, which is too much for openform.");
+    if (file.size > MOST_BYTES)
+      throw new Error("It is larger than 50 MB, which takes too much memory. Save it again with less detail.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     stop.throwIfAborted();
     this.#step("measuring");
@@ -287,22 +291,27 @@ export class Cad {
       if (!there) await this.#takeAway(partId);
       throw new Refusal(words(kept));
     }
-    await this.#saveShape(partId, sourceId, made);
+    await this.#saveShape(partId, await this.#sourceAt(sourceId), made);
     const text = there
       ? `${name} was made again from ${file.name}.`
       : `${name} was added.${beside ? " It stands beside the other parts, because nobody has said yet where it belongs." : ""}`;
     return { good: true, partId, text };
   }
 
-  /** Saves what was made from the source as it is now, and puts the new figures in the part's record. */
-  async #saveShape(partId: string, sourceId: string, made: Made) {
-    const part = this.#part(partId);
+  /** A source as it is now. */
+  async #sourceAt(sourceId: string): Promise<SourceAt[]> {
     const sources = await this.#ask({
       command: "look_up_sources",
       args: { project_id: this.#id(), sources: [{ from: "artifact", artifact_id: sourceId }] },
     });
     if (sources.answer !== "sources")
       throw new Refusal("openform gave an answer that this screen does not understand.");
+    return sources.value;
+  }
+
+  /** Saves what was made from the source, and puts the new figures in the part's record. */
+  async #saveShape(partId: string, sources: SourceAt[], made: Made) {
+    const part = this.#part(partId);
     const { made: old, source } = this.files(partId);
     const folder = `${source ? folderOf(source.cad.path) : freeFolder(this.#project(), part.name)}/made`;
     this.#must(
@@ -312,7 +321,7 @@ export class Cad {
         kind: "shape",
         about: { record: "part", id: partId },
         tool: made.from.tool,
-        sources: sources.value,
+        sources,
         files: madeFiles(folder, made),
       }),
     );
@@ -407,8 +416,18 @@ export class Cad {
   async mesh(partId: string): Promise<Mesh | undefined> {
     const { made } = this.files(partId);
     if (!made) return undefined;
-    const { view } = await this.#shape(made);
-    return this.#once(made.artifact, made.view, async (ref) => unpackView(await this.#bytes(ref, made.view), view));
+    try {
+      const { view } = await this.#shape(made);
+      return await this.#once(made.artifact, made.view, async (ref) =>
+        unpackView(await this.#bytes(ref, made.view), view),
+      );
+    } catch (error) {
+      // The 3D view then draws the rougher shape for contact, so the part has to say why.
+      if (this.#state.shapes[partId]?.read === "done") {
+        this.#set({ shapes: { ...this.#state.shapes, [partId]: { read: "failed", why: said(error) } } });
+      }
+      throw error;
+    }
   }
 
   #shape({ artifact, shape }: NonNullable<PartFiles["made"]>) {

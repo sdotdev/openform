@@ -2,7 +2,7 @@
 // the user's own file with what they said about it, and what was made from it.
 
 import type { Made, View } from "@openform/cad";
-import type { Artifact, ArtifactRef, Geometry, NewFile, Project, StoredFile } from "@openform/contracts";
+import type { Artifact, ArtifactRef, Geometry, NewFile, Part, Project, StoredFile } from "@openform/contracts";
 
 export type Point = [number, number, number];
 
@@ -69,6 +69,36 @@ export function filesOf(project: Project, partId: string): PartFiles {
     else if (shape && view) found.made = { artifact, shape, view };
   }
   return found;
+}
+
+/**
+ * Whether the part's weight was worked out from this shape. The two are saved one
+ * after the other, so the second can fail. Who vouches for the figures is not compared.
+ */
+export function weighsThis(mass: Part["mass"], { geometry }: ShapeFile): boolean {
+  if (mass.from !== "calculated") return true;
+  const { volume, centre, volume_inertia } = mass.geometry;
+  const figures = (g: Geometry) => [
+    g.volume.state === "known" && g.volume.number,
+    g.centre.state === "known" && g.centre.at_mm,
+    g.volume_inertia.state === "known" && [g.volume_inertia.moments, g.volume_inertia.products],
+  ];
+  return JSON.stringify(figures({ volume, centre, volume_inertia })) === JSON.stringify(figures(geometry));
+}
+
+/**
+ * Whether anything else in the project speaks of the part: a joint, a wire, a
+ * run. The core would refuse to take it away, as they would then hang in the air.
+ */
+export function isNeeded(project: Project, partId: string): boolean {
+  const { parts, instances, artifacts: _, ...rest } = project;
+  const own = instances.filter((i) => i.part_id === partId);
+  const others = JSON.stringify([
+    rest,
+    parts.filter((p) => p.id !== partId),
+    instances.filter((i) => !own.includes(i)),
+  ]);
+  return [partId, ...own.map((i) => i.id)].some((id) => others.includes(JSON.stringify(id)));
 }
 
 /** A name that every system takes, or `otherwise` when nothing is left of it. */

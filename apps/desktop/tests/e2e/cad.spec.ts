@@ -158,12 +158,12 @@ test("a file that is too large is refused before it is read", async ({ page }) =
   await open(page);
   await page.evaluate(() => {
     const file = new File(["x"], "huge.step");
-    Object.defineProperty(file, "size", { value: 201 * 2 ** 20 });
+    Object.defineProperty(file, "size", { value: 51 * 2 ** 20 });
     const drop = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
     Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [file] } });
     document.body.dispatchEvent(drop);
   });
-  await expect(problem(page)).toContainText("huge.step could not be opened. It is larger than 200 MB");
+  await expect(problem(page)).toContainText("huge.step could not be opened. It is larger than 50 MB");
 });
 
 test("a file that is stopped leaves nothing behind", async ({ page }) => {
@@ -297,4 +297,69 @@ test("the CAD engine loads only when a file is opened", async ({ page }) => {
   const loaded = () =>
     page.evaluate(() => performance.getEntriesByType("resource").some((e) => /worker|\.wasm/.test(e.name)));
   expect(await loaded()).toBe(false);
+});
+
+test("the same shapes are drawn once: after another save the view stays as the user turned it", async ({ page }) => {
+  await open(page);
+  await add(page, "lid.stl", box(40, 20, 5));
+  await expect(part(page, "lid")).toContainText("40 × 20 × 5 mm");
+  const canvas = page.locator("#panel-view3d canvas");
+  const shown = () => canvas.evaluate((c: HTMLCanvasElement) => Number(c.dataset.shown));
+  await part(page, "lid").getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await expect(part(page, "lid")).toContainText("Where this weight comes from");
+  await page.waitForTimeout(500);
+  const before = await shown();
+  await page.getByRole("button", { name: "Reload" }).click();
+  await page.waitForTimeout(500);
+  expect(await shown()).toBe(before);
+  // Another material has another colour, which is something else to draw.
+  await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
+  await expect.poll(shown).toBe(before + 1);
+});
+
+test("a part whose triangles are damaged says so, and is made again", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => Object.assign(window, { damage: "view.bin" }));
+  await add(page, "lid.stl", box(4, 2, 1));
+  await expect(part(page, "lid")).toContainText("Its shape cannot be shown. The file with its triangles is damaged.");
+  await page.evaluate(() => Object.assign(window, { damage: undefined }));
+  await part(page, "lid").getByRole("button", { name: "Make its shape again" }).click();
+  await expect(part(page, "lid")).toContainText("4 × 2 × 1 mm");
+  await expect(page.locator("#panel-view3d")).toContainText("4 mm wide");
+});
+
+test("a weight that could not follow the new shape says so, and is put right", async ({ page }) => {
+  await open(page);
+  await add(page, "lid.stl", box(10, 10, 10));
+  const lid = part(page, "lid");
+  await lid.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await expect(lid).toContainText(/2\.7\d? g/);
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await lid.locator("input[type=file]").setInputFiles({ name: "new.stl", mimeType: "", buffer: box(20, 10, 10) });
+  await page.getByLabel("Millimetres").check();
+  await page.getByRole("button", { name: "Add the part" }).click();
+  await expect(lid).toContainText("20 × 10 × 10 mm");
+  await expect(lid).toContainText("Weight out of date");
+  await page.evaluate(() => Object.assign(window, { refuseChange: false }));
+  await lid.getByRole("button", { name: "Make its shape again" }).click();
+  await expect(lid).toContainText(/5\.4\d? g/);
+  await expect(lid).not.toContainText("Weight out of date");
+});
+
+test("a part without files can be removed", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => Object.assign(window, { refuseResult: "the file", refuseRemove: true }));
+  await add(page, "lid.stl", box(4, 2, 1));
+  // As when the app ends between the two saves.
+  await expect(problem(page)).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { refuseRemove: false }));
+  await part(page, "lid").getByRole("button", { name: "Remove lid" }).click();
+  await part(page, "lid").getByRole("button", { name: "Remove it" }).click();
+  await expect(page.getByText("No parts yet.")).toBeVisible();
+});
+
+test("a part that a joint or a wire needs has no Remove", async ({ page }) => {
+  await open(page, { example: true, empty: false });
+  await expect(page.getByRole("list", { name: "Parts" })).toBeVisible();
+  await expect(page.locator("#panel-parts").getByRole("button", { name: /^Remove/ })).toHaveCount(0);
 });

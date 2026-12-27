@@ -7,7 +7,7 @@ import { figureText, whereFrom } from "../materials/words";
 import { massText } from "../words";
 import { Ask } from "./Ask";
 import { useCad, useCadState } from "./context";
-import { filesOf, folderOf } from "./files";
+import { filesOf, folderOf, isNeeded, weighsThis } from "./files";
 import type { Cad, CadState, Shape, Work } from "./store";
 import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 
@@ -214,7 +214,9 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
   const { source, made } = filesOf(project, part.id);
   const shape = state.shapes[part.id];
   const busy = state.work !== undefined;
-  const again = source && (!made || shape?.read === "failed" || (shape?.read === "done" && shape.late));
+  const read = shape?.read === "done" ? shape : undefined;
+  const oldWeight = read !== undefined && !weighsThis(part.mass, read.shape);
+  const again = source && (!made || shape?.read === "failed" || read?.late || oldWeight);
   return (
     <div className="grid gap-2">
       {made ? (
@@ -223,6 +225,12 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
         <p className="text-status-warn">Its file is in the project, and its shape has not been made yet.</p>
       )}
       <Weight project={project} part={part} shaped />
+      {oldWeight && (
+        <div>
+          <Status tone="warn">Weight out of date</Status>
+          <p className="text-muted-foreground">It was worked out from an earlier shape.</p>
+        </div>
+      )}
       {made && !readOnly && (
         <Suspense fallback={<p className="text-muted-foreground">Loading the materials…</p>}>
           <MadeOf part={part} project={project} choose={(material) => cad.madeOf(part.id, material)} />
@@ -241,7 +249,7 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
             </Button>
           )}
           <Choose label="Open a newer file" onFiles={(files) => cad.open(files.slice(0, 1), part.id)} />
-          <Remove part={part} folder={source && folderOf(source.cad.path)} cad={cad} />
+          {!isNeeded(project, part.id) && <Remove part={part} folder={source && folderOf(source.cad.path)} cad={cad} />}
         </div>
       )}
     </div>
@@ -285,7 +293,14 @@ export function Parts() {
                 {(source || made) && cad && state ? (
                   <CadPart part={part} cad={cad} state={state} readOnly={readOnly} />
                 ) : (
-                  <p className="text-muted-foreground">{massText(part.mass, material)}</p>
+                  <>
+                    <p className="text-muted-foreground">{massText(part.mass, material)}</p>
+                    {!readOnly && cad && !state?.work && !isNeeded(project, part.id) && (
+                      <div>
+                        <Remove part={part} folder={undefined} cad={cad} />
+                      </div>
+                    )}
+                  </>
                 )}
               </li>
             );

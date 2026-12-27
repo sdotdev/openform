@@ -135,6 +135,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "open_project":
             return project();
           case "change_project": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
+            const no = window as any;
+            const removes = request.args.edits.some((e: { edit: string }) => e.edit === "remove");
+            if (removes ? no.refuseRemove : no.refuseChange)
+              return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
             if (diskFull)
               return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
             if (fake.locked)
@@ -290,6 +295,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "read_result") {
               const { result, path } = request.args;
               const content = contentOf(result, (p) => p === path);
+              // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants a file to be damaged.
+              const damage = (window as any).damage;
+              if (content && damage && path.endsWith(damage))
+                return done({ answer: "file", value: { as: "base64", content: "AAAA" } });
               if (content) return done({ answer: "file", value: content });
             }
             // biome-ignore lint/suspicious/noExplicitAny: set by the test that gives firmware or shapes.

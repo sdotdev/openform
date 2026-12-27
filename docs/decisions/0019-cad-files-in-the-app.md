@@ -10,6 +10,8 @@
 - **The first part stands where its file has it. Later ones stand beside what is there,** and the app says that nobody has said yet where they belong. It never guesses a position in the product.
 - **A part has no weight until a material is chosen.** Then its record says `calculated`, with the geometry from `shape.json`. Filament counts as printed, so an outside shape alone gives a range and not one figure.
 - **The CAD work belongs to the open project, not to a panel** (`src/cad/store.ts`). A file goes on opening while the user looks at something else. One file is opened at a time, and the engine loads with the first.
+- **A file may have 50 MB,** measured in the real app on Linux with balls as STL. All processes of the app together took at most 1.1 GB for 10 MB, 1.5 GB for 25 MB, 2.0 GB for 50 MB and 3.6 GB for 100 MB. The last is too much for a computer with 8 GB.
+- **The shape and the weight are saved one after the other,** because the core has no single step for both. When the second fails, the part says that its weight is out of date and offers to make it again.
 - **Files are dropped on the page, not on the shell** (`dragDropEnabled: false`). The page gets the contents and never a path, so it needs no right to read files.
 - **The 3D view and the parts list only read what was made.** They never start the CAD engine.
 
