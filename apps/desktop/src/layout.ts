@@ -1,12 +1,11 @@
 // Where the panels are. A preference of this computer, kept between runs.
 import type { SerializedDockview } from "dockview-react";
 
-const KEY = "openform.layout.v2";
-const STAGE = "openform.stage";
+const KEY = "openform.layout.v3";
 
-export function readLayout(stage: string): SerializedDockview | undefined {
+export function readLayout(): SerializedDockview | undefined {
   try {
-    const found = JSON.parse(localStorage.getItem(`${KEY}.${stage}`) ?? "null");
+    const found = JSON.parse(localStorage.getItem(KEY) ?? "null");
     return found?.grid && found.panels ? found : undefined;
   } catch {
     return undefined;
@@ -22,20 +21,6 @@ function quietly(work: () => void) {
   }
 }
 
-export const writeLayout = (stage: string, layout: SerializedDockview) =>
-  quietly(() => localStorage.setItem(`${KEY}.${stage}`, JSON.stringify(layout)));
-/** Forgets one stage's panels, or those of every stage. */
-export const forgetLayout = (stage?: string) =>
-  quietly(() => {
-    for (const each of stage ? [stage] : ["plan", "build", "test", "agents"]) localStorage.removeItem(`${KEY}.${each}`);
-    if (!stage) localStorage.removeItem(STAGE);
-  });
-
-export function readStage(): string | undefined {
-  try {
-    return localStorage.getItem(STAGE) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-export const writeStage = (stage: string) => quietly(() => localStorage.setItem(STAGE, stage));
+export const writeLayout = (layout: SerializedDockview) =>
+  quietly(() => localStorage.setItem(KEY, JSON.stringify(layout)));
+export const forgetLayout = () => quietly(() => localStorage.removeItem(KEY));

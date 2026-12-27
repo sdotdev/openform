@@ -14,15 +14,17 @@ export async function ready() {
 export async function createProject(name) {
   const folder = join(projects(), name.replaceAll(" ", "-"));
   await ready();
+  await $("summary=Name and folder").click();
   await $("#name").setValue(name);
   await $("#new-folder").setValue(folder);
-  await button("Create").click();
+  await button("Start making").click();
   await brief().waitForExist();
   return folder;
 }
 
 export async function openProject(folder) {
   await ready();
+  await $("summary=Open a folder").click();
   await $("#folder").setValue(folder);
   await button("Open").click();
   await brief().waitForExist();

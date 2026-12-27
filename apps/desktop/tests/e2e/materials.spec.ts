@@ -11,9 +11,10 @@ async function open(page: Page, core: Core = {}) {
   await fakeCore(page, { example: true, ...core });
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
 

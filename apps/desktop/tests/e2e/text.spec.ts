@@ -2,13 +2,15 @@
 // way to copy it. It never disappears silently.
 import { expect, type Page, test } from "@playwright/test";
 import { fakeCore, sent, set } from "./fake-core";
+import { tab } from "./panel";
 
 async function start(page: Page, core: Parameters<typeof fakeCore>[1] = {}) {
   await fakeCore(page, core);
   await page.goto("/");
+  await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Create", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
 
@@ -32,7 +34,7 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await page.getByRole("button", { name: "Close project" }).press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("before it exists");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");
 });
 
 test("the window closes once the text is saved, and waits for the save", async ({ page }) => {
@@ -122,6 +124,7 @@ const toTasks = async (page: Page, command: string) => {
 
 test("a half typed requirement outlives its tab and a crash, and holds the window open", async ({ page }) => {
   await start(page);
+  await tab(page, "Requirements");
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
