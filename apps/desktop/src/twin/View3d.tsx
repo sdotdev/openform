@@ -21,13 +21,14 @@ export function View3d() {
   const pixel = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>();
   const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState(false);
   const up = project.manifest.up;
 
   useEffect(() => {
     if (!canvas.current || !pixel.current) return;
     let made: View;
     try {
-      made = new View(canvas.current, pixel.current, up ?? [0, 1, 0]);
+      made = new View(canvas.current, pixel.current, up ?? [0, 1, 0], setLost);
     } catch {
       setFailed(true);
       return;
@@ -98,11 +99,13 @@ export function View3d() {
           }}
           onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
         />
-        {(failed || drawn === 0) && (
+        {(failed || lost || drawn === 0) && (
           <p className="pointer-events-none relative p-3 text-muted-foreground">
             {failed
               ? "This computer cannot draw the 3D view. The pieces are listed below."
-              : "Nothing to draw: no placed piece has a shape yet."}
+              : lost
+                ? "The computer took the graphics away. The view is drawn again when they are back."
+                : "Nothing to draw: no placed piece has a shape yet."}
           </p>
         )}
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
@@ -134,7 +137,13 @@ export function View3d() {
           <li key={i.id} className="flex justify-between gap-3">
             <span>{i.name}</span>
             <span className="text-muted-foreground">
-              {!shapes[i.part_id] ? "no shape yet" : i.place.state !== "known" ? "not placed yet" : "drawn"}
+              {!shapes[i.part_id]
+                ? "no shape yet"
+                : i.place.state !== "known"
+                  ? "not placed yet"
+                  : failed || lost
+                    ? "placed"
+                    : "drawn"}
             </span>
           </li>
         ))}

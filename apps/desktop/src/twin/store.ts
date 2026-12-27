@@ -21,9 +21,19 @@ const WORDS_EVERY_MS = 100;
 
 const empty = { opening: false, frame: undefined, pace: undefined, error: undefined } as const;
 
-/** The records a run is made from. Editing the brief must not end a run. */
-const made = ({ parts, instances, joints, wires, simulations }: Project) =>
-  JSON.stringify([parts, instances, joints, wires, simulations]);
+/** A paused twin keeps the computer's memory this long, then its worker ends. */
+export const IDLE_MS = 2 * 60 * 1000;
+/** The longest step the twin takes at once. */
+const LONGEST_STEP = 10;
+/** Times closer than this are the same moment. */
+const SAME = 1e-6;
+
+/**
+ * Everything a run could be made from. Only words that cannot matter are left
+ * out, so that a field added later ends a run rather than leaving it stale.
+ */
+const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks, ...records }: Project) =>
+  JSON.stringify(records);
 
 export class TwinStore {
   #state: TwinState = { ...empty, simulation: undefined, speed: 1, shapes: {} };
@@ -36,6 +46,11 @@ export class TwinStore {
   #generation = 0;
   #watchers = 0;
   #told = 0;
+  #idle: ReturnType<typeof setTimeout> | undefined;
+  /** Where a run taken up again must get back to. Frames before it are not shown. */
+  #until = 0;
+  /** Where the steps asked for so far will end. */
+  #stepped = 0;
 
   constructor(
     readonly supply: TwinSupply,
@@ -93,8 +108,28 @@ export class TwinStore {
 
   #drop() {
     this.#generation += 1;
+    this.#stepped = 0;
+    this.#end();
+  }
+
+  /** Ends the worker. What is on screen stays. */
+  #end() {
+    clearTimeout(this.#idle);
     this.#client?.close();
     this.#client = undefined;
+  }
+
+  /** A finished run needs no worker, and a paused one only for a while. */
+  #rest(frame: Frame, running: boolean) {
+    clearTimeout(this.#idle);
+    if (running) return;
+    if (this.#finished(frame)) this.#end();
+    else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
+  }
+
+  #finished(frame: Frame | undefined) {
+    const { simulation } = this.#state;
+    return frame !== undefined && simulation !== undefined && frame.seconds >= simulation.seconds - SAME;
   }
 
   /** The client of an open run, opening one first if there is none. */
@@ -111,12 +146,15 @@ export class TwinStore {
       if (generation !== this.#generation) return undefined;
       const client: TwinClient = new TwinClient(this.worker(), {
         frame: (frame, pace) => {
-          if (client !== this.#client) return;
+          if (client !== this.#client || frame.seconds < this.#until - SAME) return;
+          this.#until = 0;
           const soon = pace.running && this.#state.pace?.running && performance.now() - this.#told < WORDS_EVERY_MS;
           this.#state = { ...this.#state, opening: false };
-          if (!soon) return this.#set({ frame, pace });
-          this.#state = { ...this.#state, frame, pace };
-          for (const listener of this.#frames) listener();
+          if (soon) {
+            this.#state = { ...this.#state, frame, pace };
+            for (const listener of this.#frames) listener();
+          } else this.#set({ frame, pace });
+          this.#rest(frame, pace.running);
         },
         failed: (message) => {
           if (client !== this.#client) return;
@@ -125,7 +163,14 @@ export class TwinStore {
         },
       });
       this.#client = client;
+      // A run whose worker ended goes on from the same moment, by running up to
+      // it again. The same run gives the same result every time.
+      const { frame } = this.#state;
+      const again = frame && !this.#finished(frame) ? frame.seconds : 0;
+      this.#until = again;
       client.open({ project, simulation, firmware, shapes });
+      for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
+      if (again === 0) this.#set({ frame: undefined });
       return client;
     } catch (error) {
       if (generation === this.#generation) this.#set({ opening: false, error: words(error) });
@@ -136,9 +181,11 @@ export class TwinStore {
   async start() {
     const client = await this.#open();
     if (!client) return;
-    const { frame, simulation, speed } = this.#state;
+    const { frame, speed } = this.#state;
+    this.#stepped = 0;
+    clearTimeout(this.#idle);
     // A run that reached its end starts again from the beginning.
-    if (frame && simulation && frame.seconds >= simulation.seconds) client.reset();
+    if (this.#finished(frame)) client.reset();
     // Nothing may run unseen, so a run asked for just before leaving waits.
     if (this.#watchers > 0) client.run(speed);
   }
@@ -147,12 +194,24 @@ export class TwinStore {
     this.#client?.pause();
   }
 
+  /** Goes no further than the end of the run. */
   async step(seconds: number) {
-    (await this.#open())?.step(seconds);
+    if (this.#finished(this.#state.frame)) return;
+    const client = await this.#open();
+    const { simulation, frame } = this.#state;
+    if (!client || !simulation) return;
+    const from = Math.max(frame?.seconds ?? 0, this.#until, this.#stepped);
+    const by = Math.min(seconds, simulation.seconds - from);
+    if (by <= SAME) return;
+    this.#stepped = from + by;
+    clearTimeout(this.#idle);
+    client.step(by);
   }
 
   reset() {
-    // After a failed run there is nothing to reset but what is on screen.
+    this.#stepped = 0;
+    this.#until = 0;
+    // With no worker there is nothing to reset but what is on screen.
     this.#set(this.#client ? { error: undefined } : { ...empty });
     this.#client?.reset();
   }

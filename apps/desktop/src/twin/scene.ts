@@ -54,10 +54,29 @@ export class View {
   #fitted = false;
   #moving = false;
   #waiting = 0;
+  readonly #unlisten: () => void;
 
-  constructor(canvas: HTMLCanvasElement, pixel: HTMLElement, up: readonly [number, number, number]) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    pixel: HTMLElement,
+    up: readonly [number, number, number],
+    lost: (lost: boolean) => void,
+  ) {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // The graphics can be taken away and given back, after a driver restart or
+    // sleep. Three rebuilds what it holds, and nothing else would draw again.
+    const gone = () => lost(true);
+    const back = () => {
+      lost(false);
+      this.draw();
+    };
+    canvas.addEventListener("webglcontextlost", gone);
+    canvas.addEventListener("webglcontextrestored", back);
+    this.#unlisten = () => {
+      canvas.removeEventListener("webglcontextlost", gone);
+      canvas.removeEventListener("webglcontextrestored", back);
+    };
     this.#awake = new Awake(pixel);
     const axis = new Vector3(...up).normalize();
     this.#upright = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis);
@@ -158,6 +177,7 @@ export class View {
   }
 
   dispose() {
+    this.#unlisten();
     cancelAnimationFrame(this.#waiting);
     this.#clear();
     this.#solid.dispose();

@@ -107,6 +107,26 @@ test("the view draws once for each change, and not at all while nothing changes 
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
+test("the view is drawn again after the graphics are taken away and given back", async ({ page }) => {
+  await open(page, { shapes: true });
+  await tab(page, "3D");
+  await expect.poll(() => drawn(page)).toBeGreaterThan(0);
+  const canvas = page.locator("canvas");
+  await canvas.evaluate((c: HTMLCanvasElement) => {
+    const lose = c.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    Object.assign(window, { lose });
+    lose?.loseContext();
+  });
+  await expect(page.getByText("The computer took the graphics away.", { exact: false })).toBeVisible();
+  const pieces = page.getByRole("list", { name: "Pieces" }).getByRole("listitem");
+  await expect(pieces.filter({ hasText: "Arm" })).toContainText("placed");
+  const before = await drawn(page);
+  await page.evaluate(() => (window as unknown as { lose: WEBGL_lose_context }).lose.restoreContext());
+  await expect.poll(() => drawn(page)).toBeGreaterThan(before);
+  await expect(page.getByText("The computer took the graphics away.", { exact: false })).toHaveCount(0);
+  await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
+});
+
 test("a run starts, pauses, steps, resets and changes speed by keyboard", async ({ page }) => {
   const problems = await open(page, { firmware: true, shapes: true });
   await tab(page, "Run");
@@ -132,6 +152,8 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s");
+  // There is nothing past the end to step to.
+  await expect(page.getByRole("button", { name: "Step", exact: true })).toBeDisabled();
   // A finished run starts again from the beginning.
   await page.getByLabel("Speed").selectOption("0.1");
   await page.getByRole("button", { name: "Start" }).press("Enter");
@@ -179,8 +201,12 @@ test("firmware that cannot be read says why", async ({ page }) => {
 
 for (const scheme of ["dark", "light"] as const) {
   test(`the 3D view and a run pass the accessibility checks, ${scheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
     await open(page, { firmware: true, shapes: true });
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search commands" }).fill(`Use ${scheme} theme`);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("html")).toHaveClass(scheme === "dark" ? /dark/ : /^((?!dark).)*$/);
     await tab(page, "3D");
     await tab(page, "Run");
     await page.getByRole("button", { name: "Step", exact: true }).click();

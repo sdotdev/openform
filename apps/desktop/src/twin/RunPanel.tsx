@@ -15,6 +15,7 @@ export function Run() {
     return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
   }
   const running = pace?.running === true;
+  const finished = frame !== undefined && frame.seconds >= simulation.seconds - 1e-6;
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];
@@ -49,7 +50,7 @@ export function Run() {
         <Button onClick={() => (running ? store.pause() : void store.start())} disabled={state.opening}>
           {running ? "Pause" : "Start"}
         </Button>
-        <Button variant="outline" onClick={() => void store.step(step)} disabled={state.opening}>
+        <Button variant="outline" onClick={() => void store.step(step)} disabled={state.opening || running || finished}>
           Step
         </Button>
         <span className="flex items-center gap-1.5">
