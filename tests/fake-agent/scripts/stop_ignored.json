@@ -1,0 +1,20 @@
+{
+  "about": "Goes quiet and takes no notice of Stop, as OpenCode does at a usage limit. openform must end the program.",
+  "on_stop": "ignored",
+  "agent_lies": true,
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Trying again."]
+    },
+    {
+      "do": "silence"
+    }
+  ],
+  "expect": {
+    "wait": {},
+    "stop": {
+      "turn": "stopped"
+    }
+  }
+}

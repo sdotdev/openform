@@ -1,0 +1,23 @@
+{
+  "about": "A line that is not JSON, in the middle of a reply.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": ["Before. "]
+    },
+    {
+      "do": "bad",
+      "what": "not_json"
+    },
+    {
+      "do": "say",
+      "pieces": ["After."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed",
+      "problem": "protocol"
+    }
+  }
+}

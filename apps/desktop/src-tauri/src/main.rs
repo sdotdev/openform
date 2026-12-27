@@ -6,6 +6,8 @@
 
 #[cfg(feature = "smoke")]
 mod smoke;
+#[cfg(any(feature = "smoke", feature = "e2e"))]
+mod test_data;
 mod transport;
 
 use std::sync::Arc;
@@ -14,12 +16,17 @@ use openform_core::Core;
 use tauri::Manager;
 
 fn main() -> Result<(), tauri::Error> {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Lets a test drive the window over WebDriver. It listens on this computer
+    // only, and only when TAURI_WEBDRIVER_PORT is set.
+    #[cfg(feature = "e2e")]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    builder
         .setup(|app| {
-            #[cfg(not(feature = "smoke"))]
+            #[cfg(not(any(feature = "smoke", feature = "e2e")))]
             let data = app.path().app_data_dir()?;
-            #[cfg(feature = "smoke")]
-            let data = smoke::data_folder()?;
+            #[cfg(any(feature = "smoke", feature = "e2e"))]
+            let data = test_data::data_folder()?;
             app.manage(Arc::new(Core::new(data)));
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());

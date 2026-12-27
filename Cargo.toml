@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/*"]
+members = ["apps/desktop/src-tauri", "crates/*", "tests/fake-agent", "tests/damaged-projects"]
 exclude = ["trials"]
 resolver = "3"
 

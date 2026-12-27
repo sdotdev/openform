@@ -1,0 +1,26 @@
+{
+  "about": "Runs a command without asking. openform must stop the agent and tell the user.",
+  "agent_lies": true,
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "echo unasked > unasked.txt",
+      "writes": "unasked.txt",
+      "runs_ms": 10000
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "stopped",
+      "tools": {
+        "run": "stopped"
+      }
+    }
+  }
+}

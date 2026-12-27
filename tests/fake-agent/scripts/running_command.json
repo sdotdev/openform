@@ -1,0 +1,37 @@
+{
+  "about": "A command that runs for half a minute, in a real program. Stop ends it.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "sleep 30; echo late > late.txt",
+      "ask": true,
+      "writes": "begun.txt",
+      "child": {
+        "writes": "late.txt",
+        "after_ms": 30000
+      }
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}

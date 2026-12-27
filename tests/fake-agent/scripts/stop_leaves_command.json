@@ -1,0 +1,38 @@
+{
+  "about": "Says it stopped, and leaves its command running, as Codex can. openform must end the program and its command.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "run",
+      "kind": "command",
+      "target": "sleep 5; echo stray > stray.txt",
+      "ask": true,
+      "writes": "begun.txt",
+      "child": {
+        "writes": "stray.txt",
+        "after_ms": 5000,
+        "survives_stop": true
+      }
+    },
+    {
+      "do": "say",
+      "pieces": ["Done."]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "tools": {
+        "run": "completed"
+      },
+      "approvals": ["allowed"]
+    },
+    "stop": {
+      "turn": "stopped",
+      "tools": {
+        "run": "withdrawn"
+      },
+      "approvals": ["withdrawn"]
+    }
+  }
+}
