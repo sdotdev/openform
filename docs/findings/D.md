@@ -1,12 +1,12 @@
 # Phase D: the audit of the look, the words and the movement
 
-27 December 2026, on main at 4aa945b plus the repairs in the pull request that brings this file. Walked in a browser with the test core and the example desk arm, at 1280 × 800 and at the smallest window (720 × 480), dark and light. One reader did it, so the counts are not a test with newcomers. The first pass, on the old look, is [design-D1.md](design-D1.md).
+27 December 2026, on main at 51bd401 plus the repairs in the pull request that brings this file. Walked in a browser with the test core and the example desk arm, at 1280 × 800 and at the smallest window (720 × 480), dark and light. One reader did it, so the counts are not a test with newcomers. The first pass, on the old look, is [design-D1.md](design-D1.md).
 
 ## Where each package stands
 
 | Package | Done? | What is missing |
 | --- | --- | --- |
-| D.1 audit | **Not fully** | AI connections is not pictured (PR 122). The crew map is pictured with sample data and not recorded. Nothing was looked at in an installed build. |
+| D.1 audit | **Not fully** | The crew map is pictured with sample data and not recorded. Nothing was looked at in an installed build. |
 | D.3 tokens and parts | **Yes** | As the lead set the line on 27 December: colour, line, font and motion tokens with contrast tests, a written [type and spacing scale](../design.md), and no unused drawing part. |
 | D.4 fixes | **Not fully** | Finding 26 is App shell's. The demo project (finding 2) and the Team tab's new controls (finding 13) are not on main. |
 
@@ -38,10 +38,11 @@
 | 22 | Model, smallest window | The run is below the fold; with nothing to draw it was squeezed to a sliver | major | Design audit | Fixed: "Go to the run", and the run keeps its height |
 | 23 | Chat, smallest window | With a question open, the request box needs a scroll | minor | Design audit | Left so: the question comes first, and covering part of it to keep the box in view would be worse |
 | 24 | Chat | The brief showed its Markdown heading marks ("# Desk arm") | minor | Design audit | Fixed in the chat's bubble. The request box keeps the text as written, because it is what is sent |
-| 25 | Chat | "install it first" does not say how | minor | App shell | Open, with AI connections |
+| 25 | Chat | "install it first" does not say how | minor | App shell | Fixed: AI connections says how |
 | 26 | Chat, a long question | The question to start OpenCode opens scrolled to its buttons, so its title and command are out of sight at 1280 × 800 ([picture](D/app-1280-dark.jpg)). A person can answer without having seen what is asked | major | App shell | Open |
 | 27 | Team | After a session has done work, the tab still says "No agent has worked on this project yet" | major | Crew | Open |
 | 28 | Team | Tasks said "openform cannot run agents yet", which is no longer true | major | Design audit | Fixed |
+| 29 | Chat | The "AI connections" button stands indented under "Start a session", out of line with the rest of the column | minor | App shell | Open |
 
 ## Pictures and movement
 
@@ -50,6 +51,7 @@ Each sheet holds the screens in the order of a first visit, ending with a run, t
 - [1280 × 800, dark](D/screens-1280-dark.jpg), [light](D/screens-1280-light.jpg)
 - [720 × 480, dark](D/screens-720-dark.jpg), [light](D/screens-720-light.jpg)
 - From the real app, with the tests' stand-in agent: a question to start, a question from the agent, the Team tab after it, the first screen with a recent project, a folder that is not there, Settings, Licences. [1280 dark](D/app-1280-dark.jpg), [light](D/app-1280-light.jpg), [720 dark](D/app-720-dark.jpg), [light](D/app-720-light.jpg)
+- From the real app, AI connections: the chat column and Settings. [1280 dark](D/connections-1280-dark.jpg), [light](D/connections-1280-light.jpg), [720 dark](D/connections-720-dark.jpg), [light](D/connections-720-light.jpg)
 - From the browser tests, with **sample data**, because the app cannot reach these yet: an engine asking to download, storage, remove everything, and the crew. [1280 dark](D/sample-1280-dark.jpg), [light](D/sample-1280-light.jpg), [720 dark](D/sample-720-dark.jpg), [light](D/sample-720-light.jpg)
 - [Movement](D/movement.webm): start, run, show the problems, commands, Settings, theme
 
