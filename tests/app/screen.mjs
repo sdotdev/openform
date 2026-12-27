@@ -17,10 +17,13 @@ const accepted = fileURLToPath(new URL(`./screens/${process.platform}/`, import.
 const results = fileURLToPath(new URL("./results/", import.meta.url));
 
 export async function matchesScreen(name) {
-  // A caret or a focus ring is there or not by chance.
+  // A caret or a focus ring is there or not by chance. A drawing that moves once
+  // must have come to rest, or a new picture would catch it half way.
   await browser.execute(async () => {
     document.activeElement?.blur();
     await document.fonts.ready;
+    const moving = document.getAnimations().filter((each) => each.effect.getComputedTiming().endTime !== Infinity);
+    await Promise.all(moving.map((each) => each.finished.catch(() => {})));
   });
   const file = join(accepted, `${name}.png`);
   let problem = "no accepted picture";
