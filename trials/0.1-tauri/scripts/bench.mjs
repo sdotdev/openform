@@ -15,5 +15,5 @@ const built = run("npx", ["tauri", "build", "--no-bundle"], process.platform ===
 if (built !== 0) process.exit(built);
 mkdirSync(join(root, "results"), { recursive: true });
 const app = join(root, "target/release/openform-trial" + (process.platform === "win32" ? ".exe" : ""));
-console.log("\nMeasuring for about five minutes. Leave the windows alone, and close Safari on a Mac.\n");
+console.log("\nMeasuring for about ten minutes. Leave the windows alone, and close Safari on a Mac.\n");
 process.exit(run(app, ["--bench", "--out", `results/bench-${process.platform}-${process.arch}.json`, ...process.argv.slice(2)]));

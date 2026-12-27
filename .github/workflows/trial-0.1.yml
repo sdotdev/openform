@@ -30,11 +30,12 @@ env:
   TRIAL_CHROMIUM_FLAGS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
 
 jobs:
+  # macOS runs its click test in the measure job, because Mac machines are scarce.
   click-test:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -68,7 +69,7 @@ jobs:
       - name: Start and click it (driver inside the app)
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run e2e
       - name: Start and click it (the system's own driver)
-        if: runner.os != 'macOS' && !cancelled()
+        if: ${{ !cancelled() }}
         # Real input events, but not offered for macOS. Recorded, not required.
         continue-on-error: true
         env:
@@ -160,8 +161,15 @@ jobs:
           esac
           du -sk electron/node_modules/electron/dist | tee -a "$GITHUB_STEP_SUMMARY"
           # GitHub's Ubuntu blocks the user namespaces Chromium's sandbox needs.
-          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --' || '' }} "$APP" --bench --label electron --only start,blank,idle,active \
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --' || '' }} "$APP" --bench --label electron --only start,blank,idle,active,sustained \
             --out "results/electron-$RUNNER_OS.json" --program "$electron" electron ${{ runner.os == 'Linux' && '--no-sandbox' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Click test (macOS)
+        if: ${{ runner.os == 'macOS' && !cancelled() }}
+        run: |
+          npm test
+          cargo test -p openform-trial-core -p openform-trial-meter
+          npm run build:e2e
+          npm run e2e
       - if: always()
         uses: actions/upload-artifact@v4
         with:

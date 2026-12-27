@@ -10,7 +10,7 @@ Needs Node 22.23.4 or newer, Rust, and [Tauri's prerequisites](https://v2.tauri.
 cd trials/0.1-tauri && npm install && npm run bench
 ```
 
-It builds the app, then opens and closes its window by itself for about five minutes. Leave the computer alone
+It builds the app, then opens and closes its window by itself for about ten minutes. Leave the computer alone
 while it runs, plugged in, with other heavy apps closed. On a Mac, close Safari too. Results print as a table and
 are saved in `results/`. They hold the system version, processor, memory size and measurements, and no names,
 paths or account details.

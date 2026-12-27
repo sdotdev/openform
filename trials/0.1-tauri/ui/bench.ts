@@ -226,6 +226,21 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     page.finishedFrame = { frames: costs.length, meanMs: round(mean(costs)), p95Ms: round(percentile(costs, 0.95)) };
   }
 
+  if (scenario === "sustained") {
+    // Some systems slow a page down once nobody has touched it for a while.
+    const buckets: ReturnType<typeof frameStats>[] = [];
+    const loop = drawLoop(arm, sweep(arm));
+    let from = 0;
+    for (let i = 0; i < (quick ? 4 : 12); i++) {
+      await sleep(10_000);
+      buckets.push(frameStats(loop.gaps.slice(from)));
+      from = loop.gaps.length;
+      await host.save?.({ ...page, tenSecondBuckets: buckets });
+    }
+    loop.stop();
+    page.tenSecondBuckets = buckets;
+  }
+
   const how = transports[scenario];
   if (how && host.stream) {
     page.events = await events(arm, host.stream, how, quick, (soFar) => host.save?.({ ...page, events: soFar }));

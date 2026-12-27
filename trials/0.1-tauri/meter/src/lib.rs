@@ -350,6 +350,10 @@ pub fn summary(r: &Value) -> String {
         "Graphics".into(),
         page["renderer"].as_str().unwrap_or("untested").into(),
     ));
+    if let Some(list) = r["sustained"]["page"]["tenSecondBuckets"].as_array() {
+        let fps: Vec<String> = list.iter().map(|b| show(&b["fps"], "")).collect();
+        rows.push(("Frames a second, every ten seconds".into(), fps.join(", ")));
+    }
     for scenario in ["events-batched", "events-channel", "events-emit"] {
         let t = &r[scenario]["page"]["events"];
         if t.is_object() {
@@ -419,6 +423,7 @@ pub fn options(args: impl Iterator<Item = String>, this_app: PathBuf) -> Result<
             "blank",
             "idle",
             "active",
+            "sustained",
             "events-batched",
             "events-channel",
             "events-emit",
