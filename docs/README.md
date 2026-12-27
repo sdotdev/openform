@@ -1,0 +1,9 @@
+# openform docs
+
+| File | What it holds |
+| --- | --- |
+| [beginning.md](beginning.md) | Product vision and requirements. Start with "Revision 1.1 decisions". |
+| [brainstorm-2026-12-27.md](brainstorm-2026-12-27.md) | What was discussed and decided, what is still open, and the next step. |
+| [stack-and-build-plan.md](stack-and-build-plan.md) | What we build on, what we write ourselves, risks and order of work. |
+| [references.md](references.md) | Visual references, competitors and sources. |
+| [sketches/living-twin.html](sketches/living-twin.html) | Clickable sketch of the agent characters and the twin. Open it in a browser. |
