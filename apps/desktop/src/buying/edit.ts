@@ -24,6 +24,36 @@ export function moneyText({ millionths: amount, currency }: Money) {
   }
 }
 
+/** An amount as it is typed: 3500000 is "3.50". */
+export function plain(amount: number): string {
+  const part = String(amount % 1_000_000)
+    .padStart(6, "0")
+    .replace(/0+$/, "");
+  const whole = Math.floor(amount / 1_000_000);
+  return part ? `${whole}.${part.padEnd(2, "0")}` : String(whole);
+}
+
+/**
+ * An offer whose price the user has looked at again today, or what is wrong
+ * with what was typed. It is then the user's own. Price steps go, because
+ * nobody has looked at them again, and a date must not say otherwise.
+ */
+export function seenAgain(old: Offer, price: string, delivery: string, today: string): Offer | string {
+  const amount = millionths(price);
+  if (amount === undefined) return "Write the price like 3.50, with no currency sign.";
+  const sent = delivery.trim() ? millionths(delivery) : undefined;
+  if (delivery.trim() && sent === undefined) return "Write the delivery like 2.50, or leave it empty.";
+  const { delivery: _, ...rest } = old;
+  return {
+    ...rest,
+    price: { ...old.price, millionths: amount },
+    ...(sent !== undefined && { delivery: sent }),
+    price_steps: [],
+    seen: today,
+    brought_by: { who: "user" },
+  };
+}
+
 export const newId = () => crypto.randomUUID();
 
 /** The item of a line, or a new one for a part that the list does not name yet. */
