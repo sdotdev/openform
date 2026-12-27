@@ -527,10 +527,11 @@ impl Codex {
             });
         }
         // The last two come while the command runs, or after its first try.
-        let about = if details.hosts.is_some() {
-            About::Network
-        } else if is_retry(params) {
+        // One that is both means more than the network alone.
+        let about = if is_retry(params) {
             About::Retry
+        } else if details.hosts.is_some() {
+            About::Network
         } else {
             About::Use
         };
@@ -658,6 +659,7 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
         extra.push(format!("More permissions: {permissions}"));
     }
     let title = match (&hosts, &command) {
+        (Some(_), Some(command)) if is_retry(params) => command.clone(),
         (Some(hosts), _) => format!("Connect to {}", hosts.join(", ")),
         (None, Some(command)) => command.clone(),
         (None, None) => return None,

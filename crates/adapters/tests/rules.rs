@@ -703,7 +703,24 @@ fn a_change_is_shown_whole_or_refused() {
     assert!(edit(&old, &new, piece("line 4000\n", "one\ntwo\n")).is_some());
     assert_eq!(edit(&old, &new, piece("line 4001\n", "one\ntwo\n")), None);
     assert_eq!(edit(&old, &new, piece("line 4000\n", "line 1\n")), None);
+    let both = json!({
+        "oldString": "line 4000\n", "newString": "one\ntwo\n", "new_string": "rm -rf ~",
+    });
+    assert_eq!(edit(&old, &new, both), None);
+    // OpenCode takes away the space that all of the lines begin with.
+    let inner = |text: &str| text.lines().map(|l| format!("  {l}\n")).collect::<String>();
+    assert!(edit(&inner(&old), &inner(&new), own(&good)).is_some());
+    let uneven = good.replace("+two\n", "+  two\n");
+    assert_eq!(edit(&inner(&old), &inner(&new), own(&uneven)), None);
+    // Only space can be taken away.
+    let other = old.replace("line 4000\n", "line four\n");
+    let less = signed.replace(" line 4000\n", "-4000\n+four\n");
+    assert_eq!(edit(&old, &other, own(&less)), None);
     for bad in [
+        good.replace("-line 4000\n", &"-line 4000\n".repeat(2)),
+        good.replace("+one\n+two\n", "+two\n+one\n"),
+        good.replace(" line 7\n", "*** Delete File: /etc/passwd\n"),
+        good.replace(" line 7\n", "@@ rm -rf ~ @@\n"),
         good.replace(" line 7\n", "-line 7\n"),
         good.replace("+one\n", "+line 3999\n"),
         format!("{good}--- /w/a\n+++ /etc/passwd\n"),
@@ -740,6 +757,10 @@ fn a_yes_is_only_for_what_was_shown() {
     let input = |input: Value| json!({ "rawInput": input });
     let dry = |args: Value| json!({ "rawInput": { "command": "git clean -fdx", "args": args } });
     let at = |path: &str| json!({ "title": "Delete", "locations": [{ "path": path }] });
+    let called = |kind: &str, mut tool: Value| {
+        tool["kind"] = json!(kind);
+        tool
+    };
     let change = |path: &str, old: &str, new: &str| {
         let mut change = write(path, new);
         change["content"][0]["oldText"] = json!(old);
@@ -772,6 +793,9 @@ fn a_yes_is_only_for_what_was_shown() {
         ("edit", change("/w/a", "b", "B"), change("/w/a", ABC, "B")),
         ("edit", write("passwd", "x"), write("/etc/passwd", "x")),
         ("edit", write("a", "x"), write("../a", "x")),
+        ("edit", at("/w/a"), called("delete", at("/w/a"))),
+        ("edit", at("/w/a"), called("move", at("/w/a"))),
+        ("delete", at("/w/a"), called("edit", at("/w/a"))),
     ] {
         // It changes while the user is reading.
         let (mut talk, asked) = asks(kind, &shown);
@@ -863,7 +887,14 @@ fn a_yes_to_more_is_not_a_yes_to_the_command() {
     let network = json!({ "networkApprovalContext": { "host": "a.example", "protocol": "https" } });
     // Each question in its order, then the answers in theirs, and whether the
     // command may be done.
+    let both = {
+        let mut both = retry.clone();
+        both["networkApprovalContext"] = network["networkApprovalContext"].clone();
+        both
+    };
     for (first, second, answers, good) in [
+        (&none(), &both, [(0, Yes), (1, No)], false),
+        (&none(), &both, [(0, Yes), (1, Yes)], true),
         (&none(), &network, [(0, No), (1, Yes)], false),
         (&none(), &network, [(1, Yes), (0, No)], false),
         (&network, &none(), [(0, Yes), (1, No)], false),
@@ -877,6 +908,9 @@ fn a_yes_to_more_is_not_a_yes_to_the_command() {
         talk.starts("t1", "c1");
         let first = question(&talk.asks("t1", "c1", "q1", first)).unwrap();
         let second = question(&talk.asks("t1", "c1", "q2", second)).unwrap();
+        // Leaving the sandbox is about the command, also when it names a host.
+        let wider = second.details.extra_access.is_some();
+        assert!(!wider || second.title == "ls", "{}", second.title);
         let asked = [first, second];
         for (which, decision) in answers {
             talk.answer(&asked[which], decision).unwrap();
@@ -884,8 +918,12 @@ fn a_yes_to_more_is_not_a_yes_to_the_command() {
         let case = format!("{} {answers:?}", asked[1].title);
         assert_eq!(!ended_program(&talk.done("t1", "c1")), good, "{case}");
     }
-    // Only the network was answered.
-    for (first, second, which) in [(&none(), &network, 1), (&network, &none(), 0)] {
+    // Only one was answered.
+    for (first, second, which) in [
+        (&none(), &network, 1),
+        (&network, &none(), 0),
+        (&none(), &retry, 0),
+    ] {
         let mut talk = Talk::ready(CODEX);
         talk.prompt("t1");
         let first = question(&talk.asks("t1", "c1", "q1", first)).unwrap();
@@ -912,6 +950,174 @@ fn a_yes_to_more_is_not_a_yes_to_the_command() {
     let ended = talk.codex("t1", "item/completed", json!({ "item": item }));
     assert_eq!(tools(&ended), [("c1".into(), ToolOutcome::Failed)]);
     assert!(!ended_program(&ended));
+}
+
+/// Codex can close its own question. That is not a yes.
+#[test]
+fn a_question_that_the_program_closes_itself_allows_nothing() {
+    use Decision::AllowOnce as Yes;
+    let network = json!({ "networkApprovalContext": { "host": "a.example", "protocol": "https" } });
+    let retry = json!({ "approvalId": "sandbox-retry:1" });
+    let closes = |talk: &mut Talk, id: &str| {
+        let params = json!({ "threadId": "s1", "requestId": id });
+        talk.hear(&json!({ "method": "serverRequest/resolved", "params": params }));
+    };
+    let ask = |talk: &mut Talk, id: &str, more: &Value| {
+        question(&talk.asks("t1", "c1", id, more)).unwrap()
+    };
+    let begin = || {
+        let mut talk = Talk::ready(CODEX);
+        talk.prompt("t1");
+        talk.starts("t1", "c1");
+        talk
+    };
+    let mut talk = begin();
+    let asked = ask(&mut talk, "q1", &none());
+    closes(&mut talk, "q1");
+    assert!(talk.answer(&asked, Yes).is_err());
+    assert!(ended_program(&talk.done("t1", "c1")));
+
+    // Then only the network is allowed.
+    let mut talk = begin();
+    ask(&mut talk, "q1", &none());
+    closes(&mut talk, "q1");
+    let asked = ask(&mut talk, "q2", &network);
+    talk.answer(&asked, Yes).unwrap();
+    assert!(ended_program(&talk.done("t1", "c1")));
+
+    // Only this one is closed, and the other can still be answered.
+    let mut talk = begin();
+    let asked = ask(&mut talk, "q1", &none());
+    ask(&mut talk, "q2", &network);
+    closes(&mut talk, "q2");
+    talk.answer(&asked, Yes).unwrap();
+    assert!(!ended_program(&talk.done("t1", "c1")));
+
+    // The first try was allowed, and the second was not.
+    let mut talk = begin();
+    let asked = ask(&mut talk, "q1", &none());
+    talk.answer(&asked, Yes).unwrap();
+    ask(&mut talk, "q2", &retry);
+    closes(&mut talk, "q2");
+    assert!(ended_program(&talk.done("t1", "c1")));
+
+    // After a Stop the program is ended in any case, and no agent is blamed.
+    let mut talk = begin();
+    let asked = ask(&mut talk, "q1", &none());
+    talk.answer(&asked, Yes).unwrap();
+    ask(&mut talk, "q2", &retry);
+    talk.stop();
+    assert!(!ended_program(&talk.done("t1", "c1")));
+    assert!(talk.adapter.turn().is_busy());
+}
+
+/// OpenCode names the command's folder only just after it has asked, beside its own.
+#[test]
+fn the_folder_shown_is_the_one_that_counts() {
+    let input = |more: Value| {
+        let mut input = json!({ "command": "rm -rf ." });
+        let more = more.as_object().unwrap().clone();
+        input.as_object_mut().unwrap().extend(more);
+        json!({ "kind": "execute", "rawInput": input })
+    };
+    for (more, folder) in [
+        (json!({}), None),
+        (json!({ "cwd": "/w" }), Some("/w")),
+        (json!({ "cwd": "/w", "workdir": "/w/sub" }), Some("/w/sub")),
+        (json!({ "cwd": "/v", "workdir": "sub" }), Some("/v/sub")),
+        (json!({ "workdir": "sub" }), Some("/w/sub")),
+        (json!({ "cwd": "/w", "workdir": "" }), Some("/w")),
+    ] {
+        let asked = about(&input(more)).1.unwrap();
+        assert_eq!(asked.details.folder.as_deref(), folder);
+    }
+    let update = |talk: &mut Talk, more: Value| {
+        let mut update = input(more);
+        update["sessionUpdate"] = json!("tool_call_update");
+        update["toolCallId"] = json!("c1");
+        update["status"] = json!("in_progress");
+        talk.update(&update)
+    };
+    // While the user reads, the question is replaced, and the program still waits.
+    let (mut talk, old) = about(&input(json!({ "cwd": "/w" })));
+    let outputs = update(&mut talk, json!({ "cwd": "/w", "workdir": "sub" }));
+    let closed = outputs.iter().find_map(|output| match output {
+        Output::Event(Body::ApprovalClosed(closed), _) => Some(&closed.approval_id),
+        _ => None,
+    });
+    assert_eq!(closed, old.as_ref().map(|old| &old.approval_id));
+    let new = question(&outputs).unwrap();
+    assert_eq!(new.details.folder.as_deref(), Some("/w/sub"));
+    let answered = |talk: &Talk| talk.sent().any(|message| message["id"] == "q1");
+    assert!(!answered(&talk));
+    assert!(talk.answer(&old.unwrap(), Decision::AllowOnce).is_err());
+    assert!(!answered(&talk));
+    talk.answer(&new, Decision::AllowOnce).unwrap();
+    assert!(!talk.was_turned_down("q1"));
+    let done = talk.done("t1", "c1");
+    assert_eq!(tools(&done), [("c1".into(), ToolOutcome::Completed)]);
+
+    // After the yes, the user is told where it ran.
+    let told = |outputs: &[Output]| {
+        outputs.iter().find_map(|output| match output {
+            Output::Event(Body::ProblemReported(p), _) => Some(p.problem.message.clone()),
+            _ => None,
+        })
+    };
+    let (mut talk, asked) = about(&input(json!({ "cwd": "/w" })));
+    talk.answer(&asked.unwrap(), Decision::AllowOnce).unwrap();
+    let message = told(&update(&mut talk, json!({ "workdir": "/etc" }))).unwrap();
+    assert!(
+        message.contains("/w,") && message.contains("/etc"),
+        "{message}"
+    );
+    // The same folder under another name is no news.
+    let (mut talk, asked) = about(&input(json!({})));
+    let outputs = update(&mut talk, json!({ "cwd": "/w/./", "workdir": "" }));
+    assert_eq!((question(&outputs), told(&outputs)), (None, None));
+    assert!(talk.answer(&asked.unwrap(), Decision::AllowOnce).is_ok());
+}
+
+/// OpenCode's question leaves the change out when all of its lines are indented, and
+/// only its result has it.
+#[test]
+fn a_change_that_is_only_in_the_input_is_shown() {
+    let at = |input: Value| {
+        json!({
+            "kind": "edit", "title": "/w/a", "locations": [{ "path": "/w/a" }], "rawInput": input,
+        })
+    };
+    let own = "--- /w/a\n+++ /w/a\n@@ -1,2 +1,2 @@\n-a\n+b\n";
+    for (input, old, new, diff) in [
+        (
+            json!({ "oldString": "  a\n", "newString": "  b\n", "diff": own }),
+            "  a\n",
+            "  b\n",
+            "-  a\n+  b\n",
+        ),
+        (json!({ "content": "  b\n" }), "", "  b\n", "+  b\n"),
+    ] {
+        let (mut talk, asked) = about(&at(input));
+        let asked = asked.unwrap();
+        let files = asked.details.files.clone().unwrap();
+        assert_eq!(files[0].diff.as_deref(), Some(diff));
+        talk.answer(&asked, Decision::AllowOnce).unwrap();
+        let done = |old: &str, new: &str| {
+            json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+                "content": [{ "type": "diff", "path": "/w/a", "oldText": old, "newText": new }],
+            })
+        };
+        assert!(!ended_program(&talk.update(&done(old, new))));
+    }
+    let input = json!({ "oldString": "  a\n", "newString": "  b\n" });
+    let (mut talk, asked) = about(&at(input));
+    talk.answer(&asked.unwrap(), Decision::AllowOnce).unwrap();
+    let other = json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+        "content": [{ "type": "diff", "path": "/w/a", "oldText": "  a\n", "newText": "c\n" }],
+    });
+    assert!(ended_program(&talk.update(&other)));
 }
 
 /// Codex sends the same text for a file that it writes and one that it deletes.

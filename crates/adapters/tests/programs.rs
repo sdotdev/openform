@@ -316,33 +316,73 @@ fn opencode_may_read_and_make_mistakes_without_asking() {
     assert_eq!((seen.1, &*seen.2), (6, "Done."));
 }
 
-/// OpenCode sends the whole file with its question.
+/// OpenCode sends the whole file with its question, or nothing of the change when
+/// all lines around it are indented.
 #[test]
 #[ignore = "needs the real programs"]
 fn a_change_in_a_long_file_can_be_shown_and_allowed() {
     let place = Place::new(Protocol::Acp);
-    let file = place.desk.work().join("long.txt");
-    let text: String = (0..20_000).map(|n| format!("line {n}\n")).collect();
-    fs::write(&file, &text).unwrap();
     let agent = place.open(None);
-    let edit = json!({ "filePath": file, "oldString": "line 777\n", "newString": "changed\n" });
-    let steps = json!([{ "use": ["read", { "filePath": file }] }, { "use": ["edit", edit] }]);
-    let turn = agent.prompt(&model::steps(&steps)).unwrap();
-    let question = place.desk.wait_for(&turn, |seen| {
-        assert!(seen.end.is_none(), "{:?}", seen.end);
-        seen.asked.first().cloned()
-    });
-    let files = question.details.files.unwrap();
-    let diff = files[0].diff.as_deref().unwrap();
-    assert!(diff.contains("-line 777\n+changed\n"), "{diff}");
-    assert!(diff.lines().count() < 12, "{diff}");
-    agent
-        .answer(&question.approval_id, Decision::AllowOnce)
-        .unwrap();
-    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
-    assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
-    let now = fs::read_to_string(&file).unwrap();
-    assert_eq!(now, text.replace("line 777\n", "changed\n"));
+    let file = place.desk.work().join("long.txt");
+    for indent in ["", "    "] {
+        let text: String = (0..20_000).map(|n| format!("{indent}line {n}\n")).collect();
+        let (old, new) = (format!("{indent}line 777\n"), format!("{indent}changed\n"));
+        let edit = json!({ "filePath": file, "oldString": old, "newString": new });
+        let write = json!({ "filePath": file, "content": new });
+        let edited = text.replace(&old, &new);
+        for (step, after) in [
+            (json!({ "use": ["edit", edit] }), &edited),
+            (json!({ "use": ["write", write] }), &new),
+        ] {
+            // Writing a file anew takes out all that was there, so that one is short.
+            let before = if *after == edited { &text } else { &old };
+            fs::write(&file, before).unwrap();
+            let steps = json!([{ "use": ["read", { "filePath": file }] }, step]);
+            let turn = agent.prompt(&model::steps(&steps)).unwrap();
+            let question = place.desk.wait_for(&turn, |seen| {
+                assert!(seen.end.is_none(), "{:?}", seen.end);
+                seen.asked.first().cloned()
+            });
+            let files = question.details.files.unwrap();
+            let diff = files[0].diff.as_deref().unwrap();
+            assert!(diff.contains(&format!("+{new}")), "{diff}");
+            assert!(diff.lines().count() < 12, "{diff}");
+            agent
+                .answer(&question.approval_id, Decision::AllowOnce)
+                .unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), **after);
+        }
+    }
+}
+
+/// OpenCode tells where a command runs only just after it has asked.
+#[test]
+#[ignore = "needs the real programs"]
+fn the_question_shows_the_folder_that_the_command_runs_in() {
+    let place = Place::new(Protocol::Acp);
+    let agent = place.open(None);
+    let sub = place.desk.work().join("sub");
+    fs::create_dir(&sub).unwrap();
+    for folder in [sub.display().to_string(), "sub".into()] {
+        let run = json!({ "command": "echo a > here.txt", "workdir": folder, "description": "x" });
+        let steps = json!([{ "use": ["bash", run] }]);
+        let turn = agent.prompt(&model::steps(&steps)).unwrap();
+        let question = place.desk.wait_for(&turn, |seen| {
+            assert!(seen.end.is_none(), "{:?}", seen.end);
+            let last = seen.asked.last()?;
+            let shown = PathBuf::from(last.details.folder.as_ref()?);
+            (shown.canonicalize().ok()? == sub.canonicalize().ok()?).then(|| last.clone())
+        });
+        agent
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        assert!(!place.desk.has("here.txt"));
+        fs::remove_file(sub.join("here.txt")).unwrap();
+    }
 }
 
 /// The strict comparison of a change with what was asked must not end an agent that
@@ -413,6 +453,9 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                     seen.asked.first().cloned()
                 });
                 assert!(question.title.contains(title), "{}", question.title);
+                // Nothing happens before the answer.
+                let still = fs::read_to_string(work.join("a.txt")).unwrap();
+                assert_eq!(still, ends(start), "{step}");
                 agent
                     .answer(&question.approval_id, Decision::AllowOnce)
                     .unwrap();
@@ -434,6 +477,19 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
                 let after = if gave_up { start } else { after };
                 assert_eq!(now.replace('\r', ""), after, "{case}");
             }
+        }
+        if protocol == Protocol::Codex {
+            fs::write(work.join("a.txt"), start).unwrap();
+            let step = patch("*** Delete File: a.txt");
+            let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+            let question = place
+                .desk
+                .wait_for(&turn, |seen| seen.asked.first().cloned());
+            agent
+                .answer(&question.approval_id, Decision::Refuse)
+                .unwrap();
+            place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), start);
         }
     }
 }

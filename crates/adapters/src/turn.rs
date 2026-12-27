@@ -97,7 +97,8 @@ struct Tool {
     /// Only after the question was shown did the program say what it is for, so
     /// a yes does not cover that.
     uncovered: bool,
-    /// It may not try again with wider access, so it cannot end well.
+    /// It asked to try again with wider access and got no yes, so it cannot end
+    /// well.
     no_retry: bool,
     /// The program says that it works on it.
     working: bool,
@@ -272,6 +273,17 @@ impl Turn {
         self.tools.iter_mut().find(|t| t.call == call)
     }
 
+    /// The user said yes to it, so it may be at work.
+    pub(crate) fn is_allowed(&self, call: &str) -> bool {
+        let mut tools = self.tools.iter();
+        tools.any(|t| t.call == call && t.asked == Asked::Allowed)
+    }
+
+    pub(crate) fn label(&self, call: &str) -> String {
+        let tool = self.tools.iter().find(|t| t.call == call);
+        tool.map_or(String::new(), |t| t.label.clone())
+    }
+
     pub(crate) fn has_open(&self, call: &str) -> bool {
         self.tools.iter().any(|t| t.call == call)
     }
@@ -393,6 +405,31 @@ impl Turn {
         }
     }
 
+    /// Shows an open question again, because the program told more about it. The
+    /// program is not answered, so it still waits. Gives false when none is open.
+    pub(crate) fn show_again(
+        &mut self,
+        call: &str,
+        title: String,
+        details: ApprovalDetails,
+    ) -> bool {
+        let at = self
+            .questions
+            .iter()
+            .position(|q| q.question.call == call && q.question.about == About::Use);
+        let Some(at) = at else {
+            return false;
+        };
+        let Open { id, question, .. } = self.questions.remove(at);
+        self.closed(id, ApprovalOutcome::Withdrawn, None);
+        self.asked(Question {
+            title,
+            details,
+            ..question
+        });
+        true
+    }
+
     pub(crate) fn tool_works(&mut self, call: &str) {
         if let Some(tool) = self.find(call) {
             tool.working = true;
@@ -424,13 +461,13 @@ impl Turn {
             Asked::Allowed => {}
             Asked::No if free => {}
             // The program is ended after this Stop in any case.
-            Asked::Withdrawn => self.busy = true,
-            Asked::No if stopping => self.busy = true,
+            Asked::Withdrawn | Asked::No if stopping => self.busy = true,
             Asked::No => {
                 self.unasked(call);
                 return true;
             }
-            Asked::Waiting | Asked::Refused => {
+            // Withdrawn without a Stop: the program closed its own question.
+            Asked::Waiting | Asked::Refused | Asked::Withdrawn => {
                 self.overstepped(call);
                 return true;
             }
@@ -453,7 +490,8 @@ impl Turn {
         }
         // The first try went wrong, so this was another one. "Failed" can still be
         // about the first.
-        if said == Said::Completed && self.find(call).is_some_and(|t| t.no_retry) {
+        let retried = self.find(call).is_some_and(|t| t.no_retry);
+        if said == Said::Completed && retried && !self.stopping {
             return self.overstepped(call);
         }
         let Some(tool) = self.find(call) else {
@@ -544,11 +582,10 @@ impl Turn {
         if let Some(tool) = self.find(&question.call) {
             decides = match question.about {
                 About::Use => true,
-                About::Network => {
-                    !matches!(tool.asked, Asked::Allowed | Asked::Waiting | Asked::Refused)
-                }
+                About::Network => tool.asked == Asked::No,
                 About::Retry => tool.asked != Asked::Allowed,
             };
+            tool.no_retry |= question.about == About::Retry;
             if decides {
                 tool.asked = Asked::Waiting;
                 tool.uncovered = false;
@@ -595,7 +632,7 @@ impl Turn {
         if let Some(tool) = self.find(&question.call) {
             tool.begun |= asked == Asked::Allowed;
             if question.about == About::Retry {
-                tool.no_retry = asked == Asked::Refused;
+                tool.no_retry = asked != Asked::Allowed;
             }
             if decides {
                 tool.asked = asked;
@@ -626,10 +663,12 @@ impl Turn {
     /// Withdraws the questions about one tool, or all of them, and gives what to
     /// tell the program.
     fn close_questions(&mut self, call: Option<&str>) -> Vec<Json> {
+        self.close_those(|question| call.is_none_or(|call| question.call == call))
+    }
+
+    fn close_those(&mut self, these: impl Fn(&Question) -> bool) -> Vec<Json> {
         let all = std::mem::take(&mut self.questions);
-        let (close, keep) = all
-            .into_iter()
-            .partition(|q| call.is_none_or(|call| q.question.call == call));
+        let (close, keep) = all.into_iter().partition(|q| these(&q.question));
         self.questions = keep;
         let mut replies = vec![];
         for Open {
@@ -649,14 +688,7 @@ impl Turn {
 
     /// The program closed a question itself, because it moved on.
     pub(crate) fn withdrawn(&mut self, is: impl Fn(&Json) -> bool) {
-        let found = self
-            .questions
-            .iter()
-            .find(|q| is(&q.question.withdraw))
-            .map(|q| q.question.call.clone());
-        if let Some(call) = found {
-            self.close_questions(Some(&call));
-        }
+        self.close_those(|question| is(&question.withdraw));
     }
 
     /// Begins a Stop: withdraws every question, and gives what to tell the
@@ -757,7 +789,7 @@ impl Turn {
     }
 
     fn breach(&mut self, call: &str, what: &str, why: &str) {
-        let label = self.find(call).map_or(String::new(), |t| t.label.clone());
+        let label = self.label(call);
         self.end_agent(call, &format!("The agent {what}: {label}\n{why}"));
     }
 

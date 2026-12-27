@@ -33,6 +33,8 @@ enum Pending {
 struct Known {
     title: String,
     kind: ToolKind,
+    /// The agent's word for that.
+    called: Option<String>,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -57,6 +59,11 @@ struct Asked {
     input: Json,
     edits: Vec<Edit>,
     places: Vec<String>,
+    /// The agent's word for what kind of tool it is.
+    called: Option<String>,
+    folder: Option<String>,
+    /// The tool as the request has it.
+    request: Json,
 }
 
 /// What an agent says about a tool, next to what it had asked for.
@@ -130,9 +137,23 @@ const COMMAND: &[&str] = &[
 ];
 const WORDS: &[&str] = &["args", "argv", "arguments"];
 const HOST: &[&str] = &["url", "uri", "host"];
-const FOLDER: &[&str] = &["cwd", "workdir", "Cwd"];
+/// The first one counts, and is within the second when it is not a whole path.
+/// OpenCode gives its own folder as `cwd`, and the command's as `workdir`.
+const FOLDER: &[&str] = &["workdir", "cwd", "Cwd"];
 /// The agent's own words about what it does.
 const REASON: &str = "description";
+
+/// Where a tool works, when its input says so.
+fn folder_in(input: &Json, session: &str) -> Option<String> {
+    let mut named = FOLDER.iter().filter_map(|name| input[*name].as_str());
+    let first = named.find(|folder| !folder.is_empty())?;
+    if is_whole(first) {
+        return Some(first.into());
+    }
+    let within = named.find(|folder| is_whole(folder)).unwrap_or(session);
+    let between = if within.contains('\\') { '\\' } else { '/' };
+    Some(format!("{within}{between}{first}"))
+}
 
 fn has(value: &Json) -> bool {
     match value {
@@ -142,10 +163,6 @@ fn has(value: &Json) -> bool {
         Json::Object(fields) => !fields.is_empty(),
         _ => true,
     }
-}
-
-fn first(input: &Json, names: &[&str]) -> Option<String> {
-    names.iter().find_map(|name| owned(&input[*name]))
 }
 
 /// The command in a tool's input. When it is spread over several fields, it is
@@ -263,14 +280,18 @@ impl Edit {
     }
 }
 
+/// Whether a path does not depend on the folder it is seen from.
+fn is_whole(path: &str) -> bool {
+    path.starts_with(['/', '\\']) || path.get(1..2) == Some(":")
+}
+
 /// The parts of a path, from the top. Agents give one and the same file with the
 /// session's folder and without. Nothing when there is no path.
 fn place(path: &str, folder: &str) -> Option<Vec<String>> {
     if path.is_empty() {
         return None;
     }
-    let whole = path.starts_with(['/', '\\']) || path.get(1..2) == Some(":");
-    let from = if whole { "" } else { folder };
+    let from = if is_whole(path) { "" } else { folder };
     let mut parts: Vec<String> = vec![];
     for part in format!("{from}/{path}").replace('\\', "/").split('/') {
         match part {
@@ -305,6 +326,7 @@ impl Known {
         Self {
             title: String::new(),
             kind: ToolKind::Other,
+            called: None,
             must_ask: true,
             certain: false,
             input: Json::Null,
@@ -344,11 +366,44 @@ impl Known {
         self.certain = must_ask && kind != ToolKind::Other;
     }
 
+    /// Takes the change from the tool's input when nothing else tells it. OpenCode
+    /// leaves it out of its question when all lines around the change are indented,
+    /// which is so for most code, and sends it once the change is made.
+    fn find_change(&mut self) {
+        let [path] = &*self.places else {
+            return;
+        };
+        if self.kind != ToolKind::Edit || !self.edits.is_empty() {
+            return;
+        }
+        let whole = || {
+            let new = self.input["content"].as_str()?;
+            Some(Edit {
+                path: String::new(),
+                old: String::new(),
+                new: new.into(),
+            })
+        };
+        if let Some(edit) = Edit::in_input(&self.input).or_else(whole) {
+            let path = path.clone();
+            self.edits = vec![Edit { path, ..edit }];
+        }
+    }
+
     /// Compares a new message with what the user was asked.
     fn next(&self, update: &Json, folder: &str) -> Next {
         let Some(asked) = &self.asked else {
             return Next::Same;
         };
+        // To delete a file is not the same as to change it.
+        if let Some(kind) = update["kind"].as_str()
+            && asked.called.as_deref() != Some(kind)
+            && [Some(kind), asked.called.as_deref()]
+                .iter()
+                .any(|kind| matches!(kind, Some("delete" | "move")))
+        {
+            return Next::Other;
+        }
         let nothing = serde_json::Map::new();
         let mut next = Next::Same;
         match (&asked.input, &update["rawInput"]) {
@@ -357,10 +412,11 @@ impl Known {
                 let before = asked.input.as_object().unwrap_or(&nothing);
                 for (name, value) in now {
                     match before.get(name).filter(|b| !b.is_null()) {
-                        _ if name == REASON => {}
+                        // See `Acp::moved`.
+                        _ if name == REASON || FOLDER.contains(&&**name) => {}
                         Some(before) if before == value => {}
                         Some(_) => return Next::Other,
-                        None if !has(value) || FOLDER.contains(&&**name) => {}
+                        None if !has(value) => {}
                         None => next = Next::More,
                     }
                 }
@@ -419,10 +475,8 @@ fn without_changes(raw: &mut Json, edits: &[Edit]) {
         "old_string",
         "new_string",
     ];
-    let shown: Vec<_> = edits.iter().filter_map(|e| e.shown().diff).collect();
-    let shown: BTreeSet<&str> = shown.iter().flat_map(|diff| diff.lines()).collect();
-    // The head of a diff names the file. After it, each line that changes something
-    // must be among those that the user sees.
+    // The head of a diff names the file. After it, each line must be one that the
+    // user sees as well, or one of the lines around the change.
     let repeats = |diff: &str| {
         let head = diff.lines().take_while(|line| !line.starts_with("@@ "));
         let named = ["Index: ", "--- ", "+++ "];
@@ -431,16 +485,55 @@ fn without_changes(raw: &mut Json, edits: &[Edit]) {
             let file = file.and_then(|file| file.split('\t').next());
             line.starts_with("====") || edits.iter().any(|edit| file == Some(&edit.path))
         };
-        let mut body = diff.lines().skip(head.clone().count());
+        let is_around = |line: &str| {
+            let place = |c: char| c.is_ascii_digit() || " ,+-@".contains(c);
+            let hunk = line.starts_with("@@ ") && line.chars().all(place);
+            hunk || line.is_empty() || line.starts_with([' ', '\\'])
+        };
+        let body: Vec<_> = diff.lines().skip(head.clone().count()).collect();
+        let shown: Vec<_> = edits.iter().filter_map(|e| e.shown().diff).collect();
+        let shown = || shown.iter().flat_map(|diff| diff.lines());
+        // OpenCode takes away the space that all of the lines begin with.
+        let with = |indent: &str, line: &str| format!("{}{indent}{}", &line[..1], &line[1..]);
+        let in_order = |sign: char, indent: &str| {
+            let mut shown = shown();
+            let mut lines = body.iter().filter(|line| line.starts_with(sign));
+            // Each one is looked for after the last, so none counts twice.
+            lines.all(|line| shown.any(|shown| shown == with(indent, line)))
+        };
+        let first = body.iter().find(|line| line.starts_with(['-', '+']));
+        let indents: BTreeSet<&str> = first
+            .into_iter()
+            .flat_map(|first| {
+                shown().filter_map(|line| line.strip_prefix(&first[..1])?.strip_suffix(&first[1..]))
+            })
+            .filter(|indent| indent.trim().is_empty())
+            .collect();
         head.clone().all(is_head)
-            && body.all(|line| !line.starts_with(['+', '-']) || shown.contains(line))
+            && (first.is_none()
+                || indents
+                    .iter()
+                    .any(|indent| in_order('-', indent) && in_order('+', indent)))
+            && body
+                .iter()
+                .all(|line| line.starts_with(['-', '+']) || is_around(line))
     };
     let known = |fields: &Json| {
         let text = |name: &str| fields[name].as_str();
         let whole = text("content").is_none_or(|all| edits.iter().any(|edit| edit.new == all));
         let piece = Edit::in_input(fields)
             .is_none_or(|piece| edits.iter().any(|edit| piece.is_part_of(edit)));
-        whole && piece && text("diff").is_none_or(repeats)
+        // One of two spellings would be believed for both.
+        let once = [["oldString", "old_string"], ["newString", "new_string"]]
+            .iter()
+            .all(|names| {
+                names
+                    .iter()
+                    .filter(|name| !fields[**name].is_null())
+                    .count()
+                    < 2
+            });
+        whole && piece && once && text("diff").is_none_or(repeats)
     };
     let inputs = ["/input", "/request/rawInput"];
     if !inputs
@@ -703,6 +796,9 @@ impl Acp {
         let title = update["title"].as_str();
         let ended = matches!(text(update, "status"), "completed" | "failed");
         let free = title.is_some_and(|t| !ended && self.harmless.contains(&t));
+        if let Some(called) = owned(&update["kind"]) {
+            known.called = Some(called);
+        }
         known.judge(update["kind"].as_str(), free);
         // The real command counts for more than what the agent calls it.
         let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
@@ -728,13 +824,44 @@ impl Acp {
         }
         let asks = name == ASKS;
         match next {
-            Next::Same => {}
+            Next::Same if asks => {}
+            Next::Same => self.moved(call),
             // It asks for the new thing, which is as it should be.
             Next::More | Next::Other if asks => self.turn.replaced(call),
             Next::More => self.turn.uncovered(call),
             Next::Other => return !self.turn.changed(call),
         }
         true
+    }
+
+    /// Tells the user when a tool works in another folder than the question said.
+    /// OpenCode names the right one only just after it has asked.
+    fn moved(&mut self, call: &str) {
+        let session = &self.open.folder;
+        let Some(known) = self.tools.get_mut(call) else {
+            return;
+        };
+        let now = folder_in(&known.input, session);
+        let Some(asked) = &mut known.asked else {
+            return;
+        };
+        let place = |folder: &Option<String>| folder.clone().unwrap_or_else(|| session.clone());
+        let (before, after) = (place(&asked.folder), place(&now));
+        asked.folder = now;
+        if same_path(&before, &after, session) {
+            return;
+        }
+        let request = asked.request.clone();
+        let again = question(known, &request, session);
+        let shown =
+            again.is_some_and(|(title, details)| self.turn.show_again(call, title, details));
+        if !shown && self.turn.is_allowed(call) {
+            let label = self.turn.label(call);
+            let message = format!(
+                "The agent works in another folder than its question showed: {label}\nThe question showed {before}, and it works in {after}. Check what it changed there."
+            );
+            self.turn.problem(ProblemKind::Protocol, &message, false);
+        }
     }
 
     fn tool(&mut self, update: &Json, new: bool) {
@@ -814,12 +941,16 @@ impl Acp {
         let Some(known) = self.tools.get_mut(call) else {
             return;
         };
+        known.find_change();
         known.asked = Some(Asked {
             input: known.input.clone(),
             edits: known.edits.clone(),
             places: known.places.clone(),
+            called: known.called.clone(),
+            folder: folder_in(&known.input, &self.open.folder),
+            request: asked.clone(),
         });
-        let Some((title, details)) = question(known, asked) else {
+        let Some((title, details)) = question(known, asked, &self.open.folder) else {
             let why = "does not say what it wants to do";
             return self.turn.refuse(Some(call), no, why);
         };
@@ -866,7 +997,8 @@ fn options_in(params: &Json) -> Option<&[Json]> {
 }
 
 /// What to show the user, or nothing when the agent does not say what it wants.
-fn question(known: &Known, asked: &Json) -> Option<(String, ApprovalDetails)> {
+/// `asked` is the tool as the request has it, and `session` the session's folder.
+fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, ApprovalDetails)> {
     let command = command_in(&known.input);
     let mut files: Vec<_> = known.edits.iter().map(Edit::shown).collect();
     // For a command, a location is only the folder that it runs in.
@@ -910,7 +1042,7 @@ fn question(known: &Known, asked: &Json) -> Option<(String, ApprovalDetails)> {
     }
     let details = ApprovalDetails {
         command,
-        folder: first(&known.input, FOLDER),
+        folder: folder_in(&known.input, session),
         reason: owned(&known.input[REASON]),
         hosts: (!hosts.is_empty()).then_some(hosts),
         files: (!files.is_empty()).then_some(files),
