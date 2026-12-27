@@ -15,6 +15,17 @@ const run = (setup: Setup) => {
   twin.runTo(setup.simulation.seconds);
   return clashes(setup.project, twin.frame());
 };
+const slides = (id: string, parent: string, child: string, axis: [number, number, number] = [1, 0, 0]) =>
+  b.turns(id, parent, child, [0, 0, 0], {
+    moves: {
+      motion: "slides",
+      axis,
+      lowest: b.is(0, "mm"),
+      highest: b.is(100, "mm"),
+      friction: b.nobodyKnows,
+      to_start: b.nobodyKnows,
+    },
+  });
 const works = ({ fixes }: Fixes) => fixes.filter((f) => f.works);
 
 /** The arm turns about x 0, y 34, and its near end is 40 mm from there. The lid lies above it. */
@@ -95,6 +106,22 @@ describe("the desk arm and its lid", () => {
     expect(stop?.look_at[0]).toContain(`Shoulder servo goes no further than ${(at - 10) * 2} degrees`);
   });
 
+  it("gives the motor's limit in degrees, also where it slides the arm", () => {
+    const first = setup();
+    const joints = first.project.joints.map((j) => {
+      if (!j.driven_by) return j;
+      // Half a millimetre up for each degree.
+      const { moves } = slides(j.id, j.parent, j.child, [0, 1, 0]);
+      return { ...j, moves, driven_by: { ...j.driven_by, ratio: 0.5, offset: 0 } };
+    });
+    const { fixes } = findFixes({ ...first, project: { ...first.project, joints } }, ["arm", "lid"], DAY);
+    const stop = fixes.find((f) => f.kind === "stop_joint");
+    // The arm's upper side is at y 40, and the lid's underside at y 78. The last place
+    // that the run saw with 1 mm of room is a little under 37 mm.
+    expect(stop?.text).toBe("Stop Shoulder at 36.5 mm.");
+    expect(stop?.look_at[0]).toContain("Shoulder servo goes no further than 73 degrees");
+  });
+
   it("is judged the same where the lid blocks the arm, though the servo stalls there too", () => {
     const first = setup();
     const blocks = { ...first, simulation: { ...first.simulation, contact: "blocks" as const } };
@@ -124,17 +151,6 @@ describe("the desk arm and its lid", () => {
 });
 
 describe("a fix", () => {
-  const slides = (id: string, parent: string, child: string) =>
-    b.turns(id, parent, child, [0, 0, 0], {
-      moves: {
-        motion: "slides",
-        axis: [1, 0, 0],
-        lowest: b.is(0, "mm"),
-        highest: b.is(100, "mm"),
-        friction: b.nobodyKnows,
-        to_start: b.nobodyKnows,
-      },
-    });
   const fixed = (parent: string, child: string) =>
     b.turns(`${child}-on-${parent}`, parent, child, [0, 0, 0], { moves: { motion: "fixed" } });
   /** A box slides 50 mm along x, into a wall that is 4 mm thick and 20 mm high. */
