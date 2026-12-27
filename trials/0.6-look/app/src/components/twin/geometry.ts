@@ -5,7 +5,13 @@
 */
 export const PIVOT = { x: 0, y: 30 }
 export const ARM = { length: 110, width: 12 }
-export const LID = { right: 122, y: 96, height: 8, longLength: 82, shortLength: 20 }
+export const LID = {
+  right: 122,
+  y: 96,
+  height: 8,
+  longLength: 82,
+  shortLength: 20,
+}
 
 export function armTouchesLid(angle: number, lidLength: number): boolean {
   const rad = (angle * Math.PI) / 180
@@ -14,7 +20,13 @@ export function armTouchesLid(angle: number, lidLength: number): boolean {
     for (const side of [-ARM.width / 2, ARM.width / 2]) {
       const x = PIVOT.x + s * Math.cos(rad) - side * Math.sin(rad)
       const y = PIVOT.y + s * Math.sin(rad) + side * Math.cos(rad)
-      if (x >= left && x <= LID.right && y >= LID.y - LID.height / 2 && y <= LID.y + LID.height / 2) return true
+      if (
+        x >= left &&
+        x <= LID.right &&
+        y >= LID.y - LID.height / 2 &&
+        y <= LID.y + LID.height / 2
+      )
+        return true
     }
   }
   return false

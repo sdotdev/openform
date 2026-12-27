@@ -5,16 +5,28 @@
 */
 import { cn } from "cn"
 
-export function CrewSlot({ title, children, className }: { title: string; children?: React.ReactNode; className?: string }) {
+export function CrewSlot({
+  title,
+  children,
+  className,
+}: {
+  title: string
+  children?: React.ReactNode
+  className?: string
+}) {
   return (
     <section
       aria-label={title}
       data-crew-slot
-      className={cn("flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input p-4 text-center", className)}
+      className={cn(
+        "flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input p-4 text-center",
+        className
+      )}
     >
       <h2 className="font-medium">{title}</h2>
       <p className="max-w-[48ch] text-muted-foreground">
-        {children ?? "Space reserved. The Crew visuals package is not connected yet."}
+        {children ??
+          "Space reserved. The Crew visuals package is not connected yet."}
       </p>
     </section>
   )

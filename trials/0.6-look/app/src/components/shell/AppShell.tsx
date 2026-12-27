@@ -100,11 +100,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </button>
       <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-surface px-3">
-        <NavLink to="/welcome" className="rounded-md px-1 text-[15px] font-semibold tracking-tight">
+        <NavLink
+          to="/welcome"
+          className="rounded-md px-1 text-[15px] font-semibold tracking-tight"
+        >
           openform
         </NavLink>
         {pathname !== "/welcome" && (
-          <nav aria-label="Screens" className="flex min-w-0 items-center gap-0.5">
+          <nav
+            aria-label="Screens"
+            className="flex min-w-0 items-center gap-0.5"
+          >
             {SCREENS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
@@ -126,26 +132,46 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="rounded-md border border-dashed px-2 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
             Prototype · sample data
           </p>
-          <Button variant="outline" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K Meta+K">
+          <Button
+            variant="outline"
+            onClick={() => setOpen(true)}
+            aria-keyshortcuts="Control+K Meta+K"
+          >
             <SearchIcon aria-hidden data-icon="inline-start" />
             Commands
-            <kbd className="ml-1 font-mono text-xs text-muted-foreground">Ctrl K</kbd>
+            <kbd className="ml-1 font-mono text-xs text-muted-foreground">
+              Ctrl K
+            </kbd>
           </Button>
           <ThemeToggle />
         </div>
       </header>
 
-      <main ref={main} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">
+      <main
+        ref={main}
+        tabIndex={-1}
+        className="min-h-0 flex-1 overflow-auto outline-none"
+      >
         {children}
       </main>
 
-      <CommandDialog open={open} onOpenChange={setOpen} title="Commands" description="Go to a screen or change the theme">
+      <CommandDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Commands"
+        description="Go to a screen or change the theme"
+      >
         <Command>
-          <CommandInput placeholder="Type a screen or command" aria-label="Search commands" />
+          <CommandInput
+            placeholder="Type a screen or command"
+            aria-label="Search commands"
+          />
           <CommandList>
             <CommandEmpty>Nothing matches.</CommandEmpty>
             <CommandGroup heading="Go to">
-              <CommandItem onSelect={run(() => navigate("/welcome"))}>First launch</CommandItem>
+              <CommandItem onSelect={run(() => navigate("/welcome"))}>
+                First launch
+              </CommandItem>
               {SCREENS.map((s) => (
                 <CommandItem key={s.to} onSelect={run(() => navigate(s.to))}>
                   <s.icon aria-hidden />
@@ -154,9 +180,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
             </CommandGroup>
             <CommandGroup heading="Theme">
-              <CommandItem onSelect={run(() => setTheme("dark"))}>Use dark theme</CommandItem>
-              <CommandItem onSelect={run(() => setTheme("light"))}>Use light theme</CommandItem>
-              <CommandItem onSelect={run(() => setTheme("system"))}>Match the system theme</CommandItem>
+              <CommandItem onSelect={run(() => setTheme("dark"))}>
+                Use dark theme
+              </CommandItem>
+              <CommandItem onSelect={run(() => setTheme("light"))}>
+                Use light theme
+              </CommandItem>
+              <CommandItem onSelect={run(() => setTheme("system"))}>
+                Match the system theme
+              </CommandItem>
             </CommandGroup>
           </CommandList>
         </Command>

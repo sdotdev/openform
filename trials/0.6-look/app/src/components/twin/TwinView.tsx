@@ -1,5 +1,11 @@
 import { lazy, Suspense, useRef, useState } from "react"
-import { MinusIcon, PlusIcon, RotateCcwIcon, RotateCwIcon, ScanIcon } from "lucide-react"
+import {
+  MinusIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  ScanIcon,
+} from "lucide-react"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -8,9 +14,15 @@ import { armTouchesLid } from "./geometry"
 // Three.js is large, so it loads only when a screen shows the twin.
 const TwinScene = lazy(() => import("./TwinScene"))
 
-const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+const clamp = (v: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, v))
 
-export function TwinView({ angle, lidLength, ghostLidLength, className }: {
+export function TwinView({
+  angle,
+  lidLength,
+  ghostLidLength,
+  className,
+}: {
   angle: number
   lidLength: number
   ghostLidLength?: number
@@ -29,7 +41,12 @@ export function TwinView({ angle, lidLength, ghostLidLength, className }: {
   }
 
   return (
-    <div className={cn("relative min-h-0 overflow-hidden bg-[var(--twin-stage)]", className)}>
+    <div
+      className={cn(
+        "relative min-h-0 overflow-hidden bg-[var(--twin-stage)]",
+        className
+      )}
+    >
       <div
         role="img"
         tabIndex={0}
@@ -61,16 +78,65 @@ export function TwinView({ angle, lidLength, ghostLidLength, className }: {
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
       >
-        <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the 3D view…</p>}>
-          <TwinScene angle={angle} lidLength={lidLength} ghostLidLength={ghostLidLength} turn={turn} zoom={zoom} />
+        <Suspense
+          fallback={
+            <p className="p-4 text-muted-foreground">Loading the 3D view…</p>
+          }
+        >
+          <TwinScene
+            angle={angle}
+            lidLength={lidLength}
+            ghostLidLength={ghostLidLength}
+            turn={turn}
+            zoom={zoom}
+          />
         </Suspense>
       </div>
-      <div role="toolbar" aria-label="3D view" className="absolute top-2 right-2 flex gap-0.5 rounded-lg border bg-popover p-0.5">
-        <Button variant="ghost" size="icon-sm" aria-label="Turn left" onClick={() => rotate(-10)}><RotateCcwIcon aria-hidden /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Turn right" onClick={() => rotate(10)}><RotateCwIcon aria-hidden /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => scale(1 / 1.15)}><MinusIcon aria-hidden /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => scale(1.15)}><PlusIcon aria-hidden /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Reset view" onClick={reset}><ScanIcon aria-hidden /></Button>
+      <div
+        role="toolbar"
+        aria-label="3D view"
+        className="absolute top-2 right-2 flex gap-0.5 rounded-lg border bg-popover p-0.5"
+      >
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Turn left"
+          onClick={() => rotate(-10)}
+        >
+          <RotateCcwIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Turn right"
+          onClick={() => rotate(10)}
+        >
+          <RotateCwIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom out"
+          onClick={() => scale(1 / 1.15)}
+        >
+          <MinusIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom in"
+          onClick={() => scale(1.15)}
+        >
+          <PlusIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Reset view"
+          onClick={reset}
+        >
+          <ScanIcon aria-hidden />
+        </Button>
       </div>
     </div>
   )

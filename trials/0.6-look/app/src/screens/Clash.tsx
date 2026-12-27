@@ -41,52 +41,120 @@ export default function Clash() {
   return (
     <div className="grid h-full min-h-[520px] min-w-[880px] grid-cols-[1fr_minmax(380px,460px)]">
       <section aria-label="Twin" className="flex min-h-0 min-w-0 flex-col">
-        <Tabs value={String(angle)} onValueChange={(v) => setAngle(Number(v))} className="min-h-0 flex-1 gap-0">
+        <Tabs
+          value={String(angle)}
+          onValueChange={(v) => setAngle(Number(v))}
+          className="min-h-0 flex-1 gap-0"
+        >
           <div className="flex items-center gap-3 border-b px-3 py-1.5">
             <TabsList aria-label="Arm pose">
               <TabsTrigger value="0">At rest, 0°</TabsTrigger>
-              <TabsTrigger value={String(POSE)}>In the clash, {POSE}°</TabsTrigger>
+              <TabsTrigger value={String(POSE)}>
+                In the clash, {POSE}°
+              </TabsTrigger>
               <TabsTrigger value="90">Full swing, 90°</TabsTrigger>
             </TabsList>
             <span role="status" className="ml-auto">
-              {clash ? <Status tone="clash">Arm overlaps lid</Status> : <Status tone="ok">Clear at this pose</Status>}
+              {clash ? (
+                <Status tone="clash">Arm overlaps lid</Status>
+              ) : (
+                <Status tone="ok">Clear at this pose</Status>
+              )}
             </span>
           </div>
           <TabsContent value={String(angle)} className="flex min-h-0 flex-col">
-            <TwinView angle={angle} lidLength={lidLength} ghostLidLength={fixed ? undefined : LID.shortLength} className="flex-1" />
+            <TwinView
+              angle={angle}
+              lidLength={lidLength}
+              ghostLidLength={fixed ? undefined : LID.shortLength}
+              className="flex-1"
+            />
           </TabsContent>
         </Tabs>
         <p className="border-t bg-surface px-3 py-2 text-xs text-muted-foreground">
-          {fixed ? "Showing the accepted lid." : "Red is today's lid. Blue is the proposed, shorter one."} Sample model, not a simulation result.
+          {fixed
+            ? "Showing the accepted lid."
+            : "Red is today's lid. Blue is the proposed, shorter one."}{" "}
+          Sample model, not a simulation result.
         </p>
       </section>
 
-      <section aria-labelledby="clash-title" className="flex min-h-0 flex-col border-l bg-surface">
-        <div tabIndex={0} aria-label="Proposed fix" className="min-h-0 flex-1 overflow-auto p-4 focus-visible:-outline-offset-2">
-          <h1 id="clash-title" className="text-lg font-semibold text-balance">The arm hits its lid at {CONTACT}°</h1>
-          <p className="mt-1"><AgentName id="mechanical" /> suggests shortening the lid, so the arm keeps its full swing.</p>
+      <section
+        aria-labelledby="clash-title"
+        className="flex min-h-0 flex-col border-l bg-surface"
+      >
+        <div
+          tabIndex={0}
+          aria-label="Proposed fix"
+          className="min-h-0 flex-1 overflow-auto p-4 focus-visible:-outline-offset-2"
+        >
+          <h1 id="clash-title" className="text-lg font-semibold text-balance">
+            The arm hits its lid at {CONTACT}°
+          </h1>
+          <p className="mt-1">
+            <AgentName id="mechanical" /> suggests shortening the lid, so the
+            arm keeps its full swing.
+          </p>
           <p className="mt-1 text-muted-foreground">
-            Also considered: stopping the servo at {CONTACT - 1}°. It needs no new part, but the flag would not stand up.
+            Also considered: stopping the servo at {CONTACT - 1}°. It needs no
+            new part, but the flag would not stand up.
           </p>
 
           <ul className="mt-4 space-y-3">
             {CHANGES.map((c) => (
-              <li key={c.id} className="overflow-hidden rounded-lg border bg-card">
+              <li
+                key={c.id}
+                className="overflow-hidden rounded-lg border bg-card"
+              >
                 <div className="flex items-center justify-between gap-2 border-b px-3 py-1.5">
                   <h2 className="truncate font-mono text-xs">{c.file}</h2>
-                  {decisions[c.id] && <Status tone={decisions[c.id] === "accepted" ? "ok" : "idle"}>{decisions[c.id] === "accepted" ? "Accepted" : "Rejected"}</Status>}
+                  {decisions[c.id] && (
+                    <Status
+                      tone={decisions[c.id] === "accepted" ? "ok" : "idle"}
+                    >
+                      {decisions[c.id] === "accepted" ? "Accepted" : "Rejected"}
+                    </Status>
+                  )}
                 </div>
                 <div className="font-mono text-xs leading-relaxed">
-                  <p className="bg-status-clash-soft px-3 py-1 text-status-clash"><span aria-hidden>− </span><span className="sr-only">Before: </span>{c.before}</p>
-                  <p className="bg-status-ok-soft px-3 py-1 text-status-ok"><span aria-hidden>+ </span><span className="sr-only">After: </span>{c.after}</p>
+                  <p className="bg-status-clash-soft px-3 py-1 text-status-clash">
+                    <span aria-hidden>− </span>
+                    <span className="sr-only">Before: </span>
+                    {c.before}
+                  </p>
+                  <p className="bg-status-ok-soft px-3 py-1 text-status-ok">
+                    <span aria-hidden>+ </span>
+                    <span className="sr-only">After: </span>
+                    {c.after}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2 px-3 py-2">
-                  <p className="min-w-0 flex-1 text-muted-foreground">{c.why}</p>
-                  <Button size="sm" variant="outline" aria-pressed={decisions[c.id] === "rejected"} aria-label={`Reject change to ${c.file}`} onClick={() => setDecisions((d) => ({ ...d, [c.id]: "rejected" }))}>
-                    <XIcon aria-hidden data-icon="inline-start" />Reject
+                  <p className="min-w-0 flex-1 text-muted-foreground">
+                    {c.why}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={decisions[c.id] === "rejected"}
+                    aria-label={`Reject change to ${c.file}`}
+                    onClick={() =>
+                      setDecisions((d) => ({ ...d, [c.id]: "rejected" }))
+                    }
+                  >
+                    <XIcon aria-hidden data-icon="inline-start" />
+                    Reject
                   </Button>
-                  <Button size="sm" variant="outline" aria-pressed={decisions[c.id] === "accepted"} aria-label={`Accept change to ${c.file}`} onClick={() => setDecisions((d) => ({ ...d, [c.id]: "accepted" }))}>
-                    <CheckIcon aria-hidden data-icon="inline-start" />Accept
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={decisions[c.id] === "accepted"}
+                    aria-label={`Accept change to ${c.file}`}
+                    onClick={() =>
+                      setDecisions((d) => ({ ...d, [c.id]: "accepted" }))
+                    }
+                  >
+                    <CheckIcon aria-hidden data-icon="inline-start" />
+                    Accept
                   </Button>
                 </div>
               </li>
@@ -102,9 +170,28 @@ export default function Clash() {
               : "Nothing changes until you accept it."}
           </p>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={Object.keys(decisions).length === 0} onClick={() => setDecisions({})}>Undo choices</Button>
-            <Button variant="outline" onClick={() => setDecisions({ lid: "rejected", test: "rejected" })}>Reject all</Button>
-            <Button onClick={() => setDecisions({ lid: "accepted", test: "accepted" })}>Accept all</Button>
+            <Button
+              variant="ghost"
+              disabled={Object.keys(decisions).length === 0}
+              onClick={() => setDecisions({})}
+            >
+              Undo choices
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                setDecisions({ lid: "rejected", test: "rejected" })
+              }
+            >
+              Reject all
+            </Button>
+            <Button
+              onClick={() =>
+                setDecisions({ lid: "accepted", test: "accepted" })
+              }
+            >
+              Accept all
+            </Button>
           </div>
         </div>
       </section>
