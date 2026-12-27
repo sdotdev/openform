@@ -176,3 +176,55 @@ test("what was saved does not come back as typed when the old values do", async 
   }
   await expect(currency).toHaveValue("GBP");
 });
+
+/** Sends events of one session's turn, as the core would. */
+const tell = (page: Page, list: [string, object][]) =>
+  page.evaluate((list) => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { command: string; args: { project_id: string } }[];
+      head?: number;
+    };
+    const project = w.sent.find((s) => s.command === "read_events")?.args.project_id;
+    const id = w.sent.map((s) => s.args?.project_id).find(Boolean) ?? project;
+    const events = list.map(([kind, payload]) => {
+      w.head = (w.head ?? 0) + 1;
+      return {
+        event_id: `e${w.head}`,
+        sequence: w.head,
+        timestamp: "2026-01-01T00:00:00Z",
+        source: "test",
+        schema_version: 1,
+        project_id: id,
+        session_id: "ses-1",
+        turn_id: "turn-1",
+        kind,
+        payload,
+      };
+    });
+    w.fake.tell({ stream: { stream: "project", project_id: id }, events, previews: [], head: w.head });
+  }, list);
+
+test("an agent is asked for prices, and its answer is taken when the turn ends", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await open(page, { buying, events: "live" });
+  const look = page.getByRole("region", { name: "Look for prices" });
+  await expect(look).toContainText("start one under Team");
+  await tab(page, "Team");
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);
+  await tab(page, "Buy");
+  await look.getByRole("button", { name: "Ask OpenCode to look for prices" }).click();
+  await expect(look).toContainText("It is looking.");
+  expect(await sent(page, "take_offers")).toEqual([]);
+  await tell(page, [
+    ["turn.started", { prompt: "openform asks you to look for prices.", asked_by: { who: "user" } }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  await expect(look).toContainText("1 offer was added.");
+  await look.getByText("Left out: 1").click();
+  await expect(look).toContainText("its price could not be read");
+  expect((await sent(page, "take_offers")).length).toBe(1);
+  const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
+  expect(found.violations).toEqual([]);
+});

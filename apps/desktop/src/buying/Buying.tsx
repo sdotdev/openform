@@ -8,6 +8,7 @@ import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
 import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
+import { Look } from "./Look";
 
 function useBuying() {
   const { opened } = useProject();
@@ -577,6 +578,7 @@ export function Buying() {
       {found && (
         <>
           <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
+          {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} />}
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
           {list && (
             <>

@@ -138,6 +138,15 @@ pub struct Buying {
     pub tally: Tally,
 }
 
+/// What openform took from an agent's answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OffersTaken {
+    pub buying: Buying,
+    pub added: u32,
+    /// Why each entry that was not added was left out, in words.
+    pub left_out: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Tally {
     pub lines: Vec<TallyLine>,

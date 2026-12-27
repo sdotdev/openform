@@ -8,12 +8,13 @@ use std::time::{Duration, Instant};
 
 use base64::prelude::*;
 use openform_contracts::artifact::Content;
+use openform_contracts::buying::{Buying, OffersTaken};
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
     SavedResult,
 };
 use openform_contracts::event::{Context, Draft, EVENT_SCHEMA_VERSION, Source, StreamId};
-use openform_contracts::id::{CommandId, ProjectId, SessionId};
+use openform_contracts::id::{CommandId, ProjectId, SessionId, TurnId};
 use openform_contracts::kinds::{Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported};
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
 use openform_contracts::record::RecordChange;
@@ -25,6 +26,7 @@ use crate::agents::{Agents, Computer, Place};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
+use crate::offers;
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::store::{Apart, ProjectStore};
@@ -377,6 +379,76 @@ impl Core {
         Ok(link)
     }
 
+    fn buying(&self, project_id: &ProjectId) -> Result<Buying, CommandError> {
+        let project_id = project_id.clone();
+        let found = self.run(&CommandId::new(), Command::ReadBuying { project_id })?;
+        let Answer::Buying(buying) = found else {
+            unreachable!("read_buying answers with the list");
+        };
+        Ok(*buying)
+    }
+
+    fn offers_request(&self, project_id: &ProjectId) -> Result<String, CommandError> {
+        let buying = self.buying(project_id)?;
+        let Some(list) = &buying.list else {
+            return Err(refused(
+                "There is no buying list yet.",
+                "Say what you pay in, in the Buy tab.",
+            ));
+        };
+        offers::request(list, &buying.tally).ok_or_else(|| {
+            refused(
+                "Every line that is bought has a current price.",
+                "There is nothing to look for.",
+            )
+        })
+    }
+
+    /// The answer comes from openform's own history, never from the page.
+    fn take_offers(
+        &self,
+        project_id: &ProjectId,
+        session_id: &SessionId,
+        turn_id: &TurnId,
+    ) -> Result<Answer, CommandError> {
+        let history = self.history_for_work(project_id)?;
+        let said = offers::said(&history, session_id, turn_id)?;
+        let buying = self.buying(project_id)?;
+        let Some(list) = buying.list.clone() else {
+            return Err(refused(
+                "There is no buying list any more.",
+                "Start the list again.",
+            ));
+        };
+        let taken = offers::take(list, &buying.tally, &said.reply, &said.agent, today())
+            .ok_or_else(|| {
+                refused(
+                    "The agent's answer held no list of offers that could be read.",
+                    "Ask it again.",
+                )
+            })?;
+        let buying = if taken.added == 0 {
+            buying
+        } else {
+            let (list, based_on) = (taken.list, buying.revision);
+            let project_id = project_id.clone();
+            let save = Command::SaveBuying {
+                project_id,
+                list: Box::new(list),
+                based_on,
+            };
+            let Answer::Buying(saved) = self.run(&CommandId::new(), save)? else {
+                unreachable!("save_buying answers with the list");
+            };
+            *saved
+        };
+        Ok(Answer::Offers(Box::new(OffersTaken {
+            buying,
+            added: taken.added,
+            left_out: taken.left_out,
+        })))
+    }
+
     fn run(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
         match command {
             Command::About => Ok(Answer::About(About {
@@ -526,6 +598,22 @@ impl Core {
                 self.work_begins(&mut all, &project_id, &session_id);
                 Ok(Answer::Session(session_id))
             }
+            Command::FindOffers {
+                project_id,
+                session_id,
+            } => {
+                self.history_for_work(&project_id)?;
+                self.once(id, || {
+                    let text = self.offers_request(&project_id)?;
+                    let turn = self.agents.prompt(&project_id, &session_id, &text)?;
+                    Ok(Answer::Turn(turn))
+                })
+            }
+            Command::TakeOffers {
+                project_id,
+                session_id,
+                turn_id,
+            } => self.take_offers(&project_id, &session_id, &turn_id),
             Command::Prompt {
                 project_id,
                 session_id,
@@ -804,6 +892,15 @@ impl Core {
 impl Drop for Core {
     fn drop(&mut self) {
         self.agents.close();
+    }
+}
+
+fn refused(message: &str, next_step: &str) -> CommandError {
+    CommandError {
+        code: ErrorCode::Invalid,
+        message: message.into(),
+        next_step: next_step.into(),
+        conflicts: vec![],
     }
 }
 

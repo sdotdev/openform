@@ -1608,3 +1608,69 @@ fn no_agent_starts_when_the_project_cannot_be_watched() {
     );
     assert_eq!(outcomes(&of(&core, &project)), []);
 }
+
+/// From the Buy tab: openform writes the request, the agent searches, and what
+/// it brings is a proposal under its name.
+#[test]
+fn offers_that_an_agent_looks_for_come_in_as_proposals() {
+    use openform_contracts::buying::{BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Supply};
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let list = BuyingList {
+        format: BUYING_FORMAT,
+        currency: "GBP".into(),
+        country: None,
+        units: 1,
+        items: vec![BuyingItem {
+            id: "screws".into(),
+            part: None,
+            // The fake agent picks its script by this.
+            name: "Screws fake:offers".into(),
+            each: 4,
+            supply: Supply::Bought,
+            offers: vec![],
+            chosen: None,
+        }],
+    };
+    let save = Command::SaveBuying {
+        project_id: project.clone(),
+        list: Box::new(list),
+        based_on: None,
+    };
+    ask(&core, save).unwrap();
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+
+    let find = Command::FindOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+    };
+    let Ok(Answer::Turn(turn)) = ask(&core, find) else {
+        panic!("not sent")
+    };
+    let take = Command::TakeOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+        turn_id: turn,
+    };
+    let asked = question(&core, &project);
+    let early = ask(&core, take.clone()).unwrap_err();
+    assert!(early.message.contains("not finished"), "{early:?}");
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+
+    let Ok(Answer::Offers(taken)) = ask(&core, take) else {
+        panic!("not taken")
+    };
+    assert_eq!((taken.added, taken.left_out.len()), (1, 0), "{taken:?}");
+    let offer = &taken.buying.list.as_ref().unwrap().items[0].offers[0];
+    assert_eq!(
+        offer.brought_by,
+        BroughtBy::Agent {
+            name: "OpenCode".into()
+        }
+    );
+    // A proposal: the line still has no price.
+    assert_eq!(taken.buying.tally.unpriced, 1);
+}

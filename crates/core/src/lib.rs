@@ -11,6 +11,7 @@ mod handler;
 pub mod history;
 mod journal;
 pub mod mass;
+mod offers;
 mod recorder;
 mod registry;
 mod rules;

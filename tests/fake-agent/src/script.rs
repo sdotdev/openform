@@ -385,6 +385,7 @@ built_in!(
     "ready",
     "left_running",
     "still_running",
+    "offers",
 );
 
 /// The script a session runs when the prompt names none.
