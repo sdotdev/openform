@@ -6,7 +6,7 @@ Opens CAD files in a web worker, on the user's own computer. Nothing is sent any
 import { CadClient } from "@openform/cad";
 
 const cad = new CadClient(() => new Worker(new URL("@openform/cad/worker", import.meta.url), { type: "module" }));
-const { bodies } = await cad.run({ job: "open_step", bytes });
+const { unit, size, bodies, not_read } = await cad.run({ job: "open", bytes });
 ```
 
 - **It starts with the first job** and stops after two minutes without one, or at once when it is idle and holds more than 400 MB. `close` stops it for good.
@@ -15,7 +15,21 @@ const { bodies } = await cad.run({ job: "open_step", bytes });
 - **Jobs run one at a time.** Everything a job makes is freed when it ends, also after an error.
 - **Import only `@openform/cad` in the page.** It is 3 KB. The worker's entry brings the engine in, so a project without CAD never loads it.
 
-For now a job gives the size and volume of each solid body in a STEP file. The rest of 3.1 comes next.
+## Opening a file
+
+It opens STEP and STL, binary or text, and goes by what is in the file, not by its name. The bytes are only read, so store the user's file as it came.
+
+- **`unit` can be `null`.** STL never says its unit, and a STEP file may leave it out. Then every `size_mm` and `volume_mm3` is `null` too. Ask the user, and show `size` to help: "Is it 60 mm or 60 inches long?" Then run the job again with `unit_mm`. A unit in the file wins over `unit_mm`.
+- **`bodies`** has one entry for each solid, with a part that is used twice in it twice. `part` and `name` are as the file has them, or `null`. `colours` has the one on most faces first.
+- **A body that is not closed has no volume.** `faults` says why, in sentences to show the user.
+- **`not_read`** lists what the file has and openform left out, such as tolerances, loose surfaces and damaged entries. Always show it.
+- STL needs no engine, so it opens without loading one.
+
+STEP names and colours come from the file's own text, because the engine as published leaves them out. Each solid is matched to its entry in the file by asking the engine what it made from that entry, not by comparing sizes.
+
+**What it cannot notice:** a digit that changed in a damaged file. The part is then sound and a little wrong. Names of materials are not read yet, and neither is where a part stands in an assembly's tree.
+
+Limits: 300 MB for any file, 2 million triangles and 1,000 bodies for STL.
 
 ## Size and memory
 
@@ -25,14 +39,14 @@ Measured in Chromium 159 on Linux, with the app's own content policy. The page i
 
 | | Time | Engine holds | Page holds |
 | --- | --- | --- | --- |
-| Loading the engine and opening a 0.25 MB part | 0.7 s | 100 MB | 290 MB |
-| The same part again | 0.2 s | 100 MB | |
+| Loading the engine and opening a 0.25 MB part | 0.9 s | 100 MB | 290 MB |
+| The same part again | 0.3 s | 100 MB | |
 | A file of 50 MB with 600 bodies | 10 s | 358 MB | 627 MB |
 | Stopped | | 0 | 185 MB, given back later by the browser |
 
 The engine takes 100 MB when it starts and never gives memory back until it stops. It may not take more than 1,024 MB. A part that needs more is refused in clear words.
 
-`pnpm test:browser` repeats this, and fails if the engine gets into the page or the policy blocks anything. Give it `webkit` to try that browser, and a STEP file to measure your own.
+`pnpm test:browser` repeats this, and fails if the engine gets into the page or the policy blocks anything. Give it `webkit` to try that browser, and a STEP file to measure your own. CI runs both browsers when this package changes.
 
 ## The app's content policy
 

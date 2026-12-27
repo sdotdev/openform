@@ -9,7 +9,7 @@ import { thread } from "./thread.ts";
 
 const file = (name: string) => new Uint8Array(readFileSync(new URL(`./files/${name}`, import.meta.url)));
 const nist = file("nist_ctc_03_asme1_rc.stp");
-const open = (bytes: Uint8Array) => ({ job: "open_step", bytes }) as const;
+const open = (bytes: Uint8Array) => ({ job: "open", bytes }) as const;
 const empty = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
@@ -61,10 +61,10 @@ test("a STEP file is measured in a real worker, and its bytes stay as they were"
   expect(bodies).toHaveLength(1);
   // CadQuery, which has its own full build of OpenCascade, says the same (trial 0.5).
   expect(bodies[0]?.volume_mm3).toBeCloseTo(331_938.272, 2);
-  expect(bodies[0]?.size_mm[1]).toBeCloseTo(485.4448, 3);
+  expect(bodies[0]?.size_mm?.[1]).toBeCloseTo(485.4448, 3);
   expect(nist).toEqual(before);
   const named = await client.run(open(file("assembly-named.step")));
-  expect(named.bodies.map((b) => Math.round(b.volume_mm3))).toEqual([1000, 512]);
+  expect(named.bodies.map((b) => Math.round(b.volume_mm3 ?? 0))).toEqual([1000, 512]);
 });
 
 test("the engine works where text may not be turned into code, as in the app", () => {
@@ -81,7 +81,7 @@ test("the engine works where text may not be turned into code, as in the app", (
     import { CadClient } from "../src/index.ts";
     import { thread } from "./thread.ts";
     const client = new CadClient(() => thread());
-    const { bodies } = await client.run({ job: "open_step", bytes: readFileSync("files/nist_ctc_03_asme1_rc.stp") });
+    const { bodies } = await client.run({ job: "open", bytes: readFileSync("files/nist_ctc_03_asme1_rc.stp") });
     console.log(Math.round(bodies[0].volume_mm3));
     client.close();
   `);
@@ -97,7 +97,7 @@ test("files that are not STEP, are cut off, or hold nothing are refused in plain
     crypto.getRandomValues(new Uint8Array(5000)),
   ]) {
     const error = await problem(client.run(open(bytes)));
-    expect(error.message).toMatch(/STEP file/);
+    expect(error.message).toMatch(/STEP|empty/);
     expect(error.kind).toBe("refused");
   }
   const half = await problem(client.run(open(nist.slice(0, nist.length / 2))));
