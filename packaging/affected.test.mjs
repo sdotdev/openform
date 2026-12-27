@@ -18,6 +18,7 @@ test("Rust, lockfiles, fixtures and workflows run everything", () => {
     "crates/contracts/ts/generated.ts",
     "apps/desktop/src-tauri/src/main.rs",
     "tests/fixtures/projects/v1/openform.json",
+    "tests/fixtures/projects/v1/brief.md",
     "Cargo.lock",
     "pnpm-lock.yaml",
     ".github/workflows/check.yml",

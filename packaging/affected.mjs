@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** Changes that no check reads. */
-const nothing = [/^docs\//, /^trials\//, /\.md$/, /^LICENSE$/, /^\.github\/workflows\/trial-[^/]*\.yml$/];
+/** Changes that no check reads. Tests do read Markdown further down, in project fixtures. */
+const nothing = [/^docs\//, /^trials\//, /^[^/]+\.md$/, /^LICENSE$/, /^\.github\/workflows\/trial-[^/]*\.yml$/];
 /** Changes that only the screen's side reads, so the Rust tests cannot change. */
 const screen = [/^apps\/desktop\/src\//, /^apps\/desktop\/index\.html$/, /^packages\//];
 
