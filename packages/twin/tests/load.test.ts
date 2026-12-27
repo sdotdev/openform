@@ -164,7 +164,7 @@ describe("the load at which a servo stalls", () => {
     // Exactly its strength, on a rack that goes down.
     const kg = (150 * Math.PI) / 180 / G;
     const rack = runFor(withServo(armOf(kg), lifting(drives("servo")), [0, 0, -1]), 1);
-    expect(stalls(rack)).toHaveLength(1);
+    expect(stalls(rack)).toMatchObject([{ text: expect.stringContaining("servo cannot hold its load back") }]);
   });
 
   describe("at its target with the pulses of a real sketch, which are never quite the same", () => {
@@ -185,14 +185,18 @@ describe("the load at which a servo stalls", () => {
     it("the pulses differ by more than a millionth of a second, and by less than openform's own figures", () => {
       const twin = b.twin(rack(0.1, 1, resting(b.nobodyKnows)));
       const seen: number[] = [];
+      const rests = new Set<number>();
       for (let n = 60; n < 200; n++) {
         twin.runTo(n / 100);
-        const pulse = reading(twin, "servo", "servo").pulse_seconds;
+        const { pulse_seconds: pulse, position } = reading(twin, "servo", "servo");
+        if (n > 100) rests.add(position);
         if (pulse !== undefined) seen.push(pulse * 1e6);
       }
       const spread = Math.max(...seen) - Math.min(...seen);
       expect(spread).toBeGreaterThan(1);
       expect(spread).toBeLessThan(2);
+      // So it does not follow them once it rests.
+      expect(rests.size).toBe(1);
     });
 
     it.each([
