@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use openform_contracts::event::Context;
 use openform_contracts::id::{AttemptId, ConflictId};
 use openform_contracts::kinds::{
     Body, ChangedBy, FileChange, MergeFinished, MergeResolved, Problem, ProblemKind,
@@ -128,6 +129,9 @@ struct PlacedRecord {
     before: Option<Box<ProjectRecord>>,
     after: Option<Revision>,
 }
+
+/// What to tell, and about whose work.
+type Trouble = (Context, String);
 
 enum Fit {
     Open(Vec<MergeConflict>),
@@ -375,6 +379,10 @@ impl Crew {
             {
                 // It starts again from what the user has.
                 row.left_out.push(told(Why::Obeyed));
+                if was_secret {
+                    // Not to be shown, and not this work's to remove.
+                    row.withheld.push((path.clone(), was.clone()));
+                }
                 match was.filter(|_| !was_secret) {
                     Some(old) => files.insert(path.clone(), old),
                     None => files.remove(path),
@@ -1274,7 +1282,7 @@ impl Crew {
             &self.tree(row.base.as_ref())?,
             &self.tree(row.work.as_ref())?,
         )?;
-        let others = self.no_longer_theirs(project, &row)?;
+        let (others, trouble) = self.no_longer_theirs(project, &row)?;
         let steers: Vec<ProjectPath> = files.iter().filter_map(|f| f.path.parse().ok()).collect();
         let steers = steers.into_iter().filter(steers_agents);
         row.attempt.state = AttemptState::Merged;
@@ -1288,6 +1296,17 @@ impl Crew {
             page.save_attempt(&self.project, &row)?;
             for other in &others {
                 page.save_attempt(&self.project, other)?;
+            }
+            for (about, message) in trouble {
+                let problem = Problem {
+                    kind: ProblemKind::Other,
+                    message,
+                };
+                let body = Body::ProblemReported(ProblemReported {
+                    problem,
+                    retrying: false,
+                });
+                self.say(page, about, body, now)?;
             }
             let at = &row.attempt;
             if !changes.is_empty() {
@@ -1329,34 +1348,47 @@ impl Crew {
     /// A merge of other work may have been stopped after it had put something in place.
     /// What this work made too is a part of it from now on, so putting the other work
     /// back must leave it. Of the same task, that is everything.
+    ///
+    /// The files of this work are in place by now, so nothing that is wrong with
+    /// another may end the merge. That is told instead.
     fn no_longer_theirs(
         &self,
         project: &mut ProjectStore,
         merged: &AttemptRow,
-    ) -> Result<Vec<AttemptRow>, CrewError> {
-        let mut changed = Vec::new();
+    ) -> Result<(Vec<AttemptRow>, Vec<Trouble>), CrewError> {
+        let (mut changed, mut trouble) = (Vec::new(), Vec::new());
         for mut row in self.attempts()? {
             if row.attempt.id == merged.attempt.id || (row.plan.is_none() && row.placed.is_none()) {
                 continue;
             }
-            self.look_back(project, &mut row)?;
-            // One that cannot be read must not hold this work up.
-            let mut placed = self.placed_by(&row).unwrap_or_default();
-            if row.attempt.task_id == merged.attempt.task_id {
-                placed = Placed::default();
-            }
-            placed.files.retain(|f| !merged.made.contains(&f.path));
-            placed
-                .records
-                .retain(|r| !merged.made_records.contains(&r.target));
-            row.placed = if placed == Placed::default() {
-                None
-            } else {
-                Some(self.store.put_json(&placed)?)
+            let mut narrow = || {
+                let known = self.look_back(project, &mut row);
+                // One that cannot be read offers nothing to put back.
+                let mut placed = self.placed_by(&row).unwrap_or_default();
+                if row.attempt.task_id == merged.attempt.task_id {
+                    placed = Placed::default();
+                }
+                placed.files.retain(|f| !merged.made.contains(&f.path));
+                placed
+                    .records
+                    .retain(|r| !merged.made_records.contains(&r.target));
+                row.placed = if placed == Placed::default() {
+                    None
+                } else {
+                    Some(self.store.put_json(&placed)?)
+                };
+                known
             };
+            if let Err(e) = narrow() {
+                let message = format!(
+                    "openform cannot tell how much of \"{}\" is in your project already. {e}",
+                    row.title
+                );
+                trouble.push((self.about(&row.attempt), message));
+            }
             changed.push(row);
         }
-        Ok(changed)
+        Ok((changed, trouble))
     }
 
     /// Puts files in place, each in one step. Gives those that hold neither what

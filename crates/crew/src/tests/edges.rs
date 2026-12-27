@@ -913,6 +913,76 @@ fn work_that_was_accepted_later_is_not_put_back() {
     }
 }
 
+#[test]
+fn one_damaged_attempt_does_not_hold_up_the_work_of_others() {
+    // One has changed a part when it stops, and what it started from is gone.
+    let stopped = |room| {
+        let mut bench = Bench::new();
+        let run = bench.start();
+        let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
+        work(&one);
+        put(&two.folder, "code/two.h", "two");
+        bench.hand_in(&one);
+        bench.hand_in(&two);
+        // So that the two do not start from the same.
+        put(bench.root(), "code/mine.h", "mine");
+        bench.fits(&one.attempt.id);
+        fault::room_for(Some(room));
+        let merged = bench.crew.merge(&mut bench.project, &one.attempt.id, at(2));
+        fault::room_for(None);
+        assert!(merged.is_err(), "it never stopped there");
+        let there = bench.read("parts/arm.json").contains("\"count\": 4");
+        there.then_some((bench, one, two))
+    };
+    let (mut bench, one, two) = (0..).find_map(stopped).unwrap();
+    let first = &one.attempt.id;
+    let row = bench.crew.attempt(first).unwrap();
+    assert!(row.plan.is_some());
+    fs::remove_file(bench.crew.store.path(&row.base.unwrap())).unwrap();
+
+    assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
+    assert_eq!(bench.read("code/two.h"), "two");
+    assert_eq!(bench.state("b"), TaskState::Accepted);
+    let told = bench.history.count(
+        |_, b| matches!(b, Body::ProblemReported(p) if p.problem.message.contains("\"Task a\"")),
+    );
+    assert_eq!(told, 1);
+}
+
+/// The first agent changed the settings, and the user chose its version over theirs,
+/// which held a key. That is no reason to remove them.
+#[test]
+fn settings_that_hold_a_secret_by_now_are_not_removed() {
+    let settings = ".claude/settings.json";
+    let mut bench = Bench::with(|root| put(root, settings, "old"));
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    put(&begun.folder, settings, "agent");
+    bench.hand_in(&begun);
+    let theirs = format!("mine {}", token());
+    put(bench.root(), settings, &theirs);
+    let Outcome::NotYet(Prepared::Conflicts(all)) = bench.merge(attempt) else {
+        panic!("nobody was asked");
+    };
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    let mine = crate::Answer::Attempt;
+    crew.resolve(store, &all[0].id, mine, &ChangedBy::User, at(3))
+        .unwrap();
+    bench.fits(attempt);
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    crew.send_back(store, attempt, "Again.", true, at(3))
+        .unwrap();
+    let again = bench.begin(&run, "a");
+    assert!(!again.folder.join(settings).exists());
+    put(&again.folder, "code/z.h", "new");
+    bench.hand_in(&again);
+    assert_eq!(bench.fits(&again.attempt.id).obeyed, []);
+    assert_eq!(bench.merge(&again.attempt.id), Outcome::Merged);
+    assert_eq!(bench.read(settings), theirs);
+    assert_eq!(bench.read("code/z.h"), "new");
+}
+
 /// In a thread of its own, so that a test that waits for ever fails instead.
 #[cfg(unix)]
 #[test]

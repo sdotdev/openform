@@ -301,14 +301,14 @@ enum Says {
 
 /// Code, where a value stands in quotes, or is a number.
 const SOURCE: &[&str] = &[
-    "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "rs", "py", "go", "c",
-    "h", "cc", "cpp", "cxx", "hpp", "hh", "ino", "java", "kt", "swift", "m", "cs", "rb", "php",
-    "lua", "dart", "scala", "ex", "exs", "zig",
+    "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "rs", "py", "go", "c", "h", "cc", "cpp",
+    "cxx", "hpp", "hh", "ino", "java", "kt", "swift", "m", "cs", "rb", "php", "lua", "dart",
+    "scala", "ex", "exs", "zig",
 ];
-/// Where a value needs no quotes.
-const SCRIPT: &[&str] = &["sh", "ps1", "bat"];
-/// Text that people write by hand. Named after secrets, it says nothing clear.
-const TEXT: &[&str] = &["html", "css", "scss", "md", "mdx", "rst", "sql"];
+/// Where a value needs no quotes. Named after secrets, they say nothing clear.
+const TEXT: &[&str] = &[
+    "html", "css", "scss", "md", "mdx", "rst", "sql", "vue", "svelte", "sh", "ps1", "bat",
+];
 
 fn name_says(path: &str) -> Says {
     let lower = path.to_ascii_lowercase();
@@ -328,7 +328,7 @@ fn name_says(path: &str) -> Says {
             || stem.ends_with(&format!("-{word}"))
             || stem.ends_with(&format!(".{word}"))
     });
-    let code = SOURCE.contains(&ending) || SCRIPT.contains(&ending);
+    let code = SOURCE.contains(&ending);
     if (code || TEXT.contains(&ending)) && !name.starts_with(".env") {
         // `arduino_secrets.h` and `credentials.ts`, but not `secrets_test.rs`.
         return match named {
@@ -424,45 +424,105 @@ fn has_secret(text: &str) -> bool {
 }
 
 /// Whether code that is named after secrets clearly holds none: no text in quotes, no
-/// long number, and in a script no value at all.
+/// long number, and no comment that could give one away. Only what is understood
+/// counts, because a wrong yes shows a secret, and a wrong no costs one question.
 fn holds_none(text: &str, ending: &str) -> bool {
     // In these, a single quote is for one letter, or names a lifetime.
     let one_letter = [
         "rs", "go", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "ino", "java", "kt", "swift", "m",
         "cs", "scala", "zig",
-    ];
-    let quotes: &[char] = if one_letter.contains(&ending) {
+    ]
+    .contains(&ending);
+    let quotes: &[char] = if one_letter {
         &['"', '`']
     } else {
         &['"', '\'', '`']
     };
-    let script = SCRIPT.contains(&ending);
-    !has_secret(text)
-        && text.lines().all(|line| {
-            let line = line.trim();
-            let lower = line.to_ascii_lowercase();
-            let starts = |words: &[&str]| words.iter().any(|w| lower.starts_with(w));
-            if starts(&["//", "/*", "*", "# ", "#!", "--", "rem ", "::"]) || lower == "#" {
-                // Unless it is a value that was put aside.
-                return !(names_one(&lower) && lower.contains(['=', ':']));
+    let marks: &[&str] = match ending {
+        "py" | "rb" | "ex" | "exs" => &["#"],
+        "php" => &["//", "#"],
+        "lua" => &["--"],
+        _ => &["//"],
+    };
+    // Text of many lines, each language in its own way.
+    let long: &[&str] = match ending {
+        "php" | "rb" => &["<<", "%q", "%w", "%Q", "%W", "=begin", "__END__"],
+        "ex" | "exs" => &["~"],
+        "lua" => &["[[", "[="],
+        "zig" => &["\\\\"],
+        _ => &[],
+    };
+    if has_secret(text) || long.iter().any(|start| text.contains(start)) {
+        return false;
+    }
+    let mut inside = false;
+    text.lines().all(|line| {
+        let mut line = line.trim();
+        if inside {
+            let Some((said, after)) = line.split_once("*/") else {
+                return says_nothing(line);
+            };
+            inside = false;
+            return says_nothing(said) && after.is_empty();
+        }
+        if says_where(line) {
+            return true;
+        }
+        let first = marks.iter().filter_map(|mark| line.find(mark)).min();
+        if let Some(at) = first {
+            if !says_nothing(&line[at..]) {
+                return false;
             }
-            // These say where other code is.
-            let elsewhere = starts(&["import ", "from ", "use ", "#include", "#import", "require"])
-                || (starts(&["export ", "}"]) && lower.contains(" from "));
-            let sets = script && line.contains('=');
-            elsewhere
-                || ((sets || no_text(line, quotes))
-                    && no_number(line)
-                    && !(script && gives_a_value(line)))
-        })
+            line = &line[..at];
+        }
+        if let Some((code, said)) = line.split_once("/*") {
+            line = code;
+            let said = match said.split_once("*/") {
+                Some((_, after)) if !after.is_empty() => return false,
+                Some((said, _)) => said,
+                None => {
+                    inside = first.is_none();
+                    said
+                }
+            };
+            if !says_nothing(said) {
+                return false;
+            }
+        }
+        no_text(line, quotes) && !(one_letter && has_letters(line)) && no_number(line)
+    })
 }
 
-fn names_one(lower: &str) -> bool {
-    [
-        "pass", "pwd", "secret", "token", "key", "pin", "auth", "cred",
-    ]
-    .iter()
-    .any(|word| lower.contains(word))
+/// Whether a comment is only words. A value that was put aside is more than that.
+fn says_nothing(comment: &str) -> bool {
+    let mut words = comment.split_whitespace();
+    let mixed = |w: &str| {
+        w.contains(|c: char| c.is_ascii_digit()) && w.contains(|c: char| c.is_ascii_alphabetic())
+    };
+    !comment.contains(['=', ':', '"', '`']) && !words.any(mixed) && no_number(comment)
+}
+
+/// Whether a line does nothing but say where other code is.
+fn says_where(line: &str) -> bool {
+    let line = line.trim_end_matches(';');
+    let Some(at) = line.find(['"', '\'']) else {
+        return false;
+    };
+    let (before, quoted) = line.split_at(at);
+    let quote = &quoted[..1];
+    let path = quoted[1..].strip_suffix(quote);
+    let before = before.trim_end();
+    let starts = |words: &[&str]| words.iter().any(|w| before.starts_with(w));
+    path.is_some_and(|p| !p.contains(quote) && !p.contains(char::is_whitespace))
+        && (matches!(before, "import" | "#include" | "#import" | "require")
+            || (before.ends_with(" from") && starts(&["import ", "export ", "}"])))
+}
+
+/// Whether letters stand there one by one, as `'h', 'u'`.
+fn has_letters(line: &str) -> bool {
+    let all: Vec<char> = line.chars().collect();
+    all.windows(3)
+        .any(|w| w[0] == '\'' && (w[1] == '\\' || w[2] == '\''))
 }
 
 /// Whether every text in quotes is empty, only stands for a value, or names where the
@@ -504,26 +564,14 @@ fn no_text(line: &str, quotes: &[char]) -> bool {
     true
 }
 
-/// A PIN, or a key that is written as a list of bytes.
+/// A PIN, or a key that is written as a list of bytes, maybe one on each line.
 fn no_number(line: &str) -> bool {
-    let mut words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    let long = |w: &str| w.len() >= 4 && w.chars().all(|c| c.is_ascii_digit() || c == '_');
-    !words.any(long) && line.matches("0x").count() < 4
-}
-
-/// Whether a line of a script sets something to more than another variable.
-fn gives_a_value(line: &str) -> bool {
-    let Some((_, value)) = line.split_once('=') else {
-        // Such as `setx NAME value`.
-        return names_one(&line.to_ascii_lowercase());
-    };
-    let value = value.trim().trim_matches(['"', '\'']);
-    let another = value.strip_prefix('$').is_some_and(|name| {
-        let name = name.trim_start_matches('{').trim_end_matches('}');
-        name.chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':')
-    });
-    !value.is_empty() && !another
+    let words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let numbers: Vec<&str> = words
+        .filter(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+        .collect();
+    let alone = line.trim_end_matches(',');
+    numbers.len() < 4 && numbers.iter().all(|w| w.len() < 4 && *w != alone)
 }
 
 /// Amazon's has no name of its own, only a length, so the words before it count.
@@ -641,7 +689,17 @@ mod tests {
                 "rs",
                 "pub fn key<'a>(all: &'a Keys) -> &'a Key { all.first() }",
             ),
-            ("sh", "#!/bin/sh\nset -e\nexport A=$B\nT=\"${C}\"\nN="),
+            (
+                "ts",
+                "import a from './a';\nexport { b } from \"@b/c\"\nimport './d';",
+            ),
+            ("ts", "import {\n  a, // The first one.\n} from './a';"),
+            (
+                "ts",
+                "/**\n * Reads them from the system's own store.\n */\nload();",
+            ),
+            ("c", "int n = 100; /* tries */\nfoo(n);"),
+            ("rs", "fn a<'a, 'b>(x: &'a str, y: &'b str) {}"),
         ] {
             assert!(holds_none(code, ending), "{code}");
         }
@@ -659,13 +717,39 @@ mod tests {
             ("py", "LOGIN = {'user': 'me', 'password': 'hunter2'}"),
             ("py", "KEY = \"\"\"\nabc\n\"\"\""),
             ("php", "define('DB_PASSWORD', 'hunter2');"),
-            ("sh", "export DB_PASSWORD=hunter2"),
-            ("sh", "export DB_PASSWORD=$abc!x"),
-            ("bat", "setx DB_PASSWORD hunter2"),
+            (
+                "ts",
+                "export const TOKEN = 'hunter2'; // from the dashboard",
+            ),
+            ("ts", "export const TOKEN = load(); // hunter2"),
+            ("ts", "import a from './a'; const b = 'hunter2'"),
+            ("ts", "import a from 'correct horse battery';"),
+            ("ts", "/*\nwifi: hunter\n*/"),
+            ("ts", "/*\nabc\n*/ const w = \"hunter\";"),
+            ("py", "from os import environ; PASSWORD = 'hunter2'"),
+            ("py", "import os; PASSWORD = 'hunter2'"),
+            ("py", "#PASSWORD=hunter"),
+            ("js", "require('dotenv').config({ password: 'hunter2' })"),
+            ("h", "/* wifi */ const char* w = \"hunter2\";"),
+            ("h", "*w = \"hunter2\";"),
+            ("h", "# define W \"hunter2\""),
+            ("h", "const char W[] = {'h','u','n','t','e','r'};"),
+            ("h", "const char W[] = {\n'h',\n'\\x75'};"),
+            ("h", "const char W[] = {104, 117, 110, 116};"),
+            ("h", "const char W[] = {\n104,\n117,\n};"),
+            ("php", "$w = <<<EOT\nhunter\nEOT;"),
+            ("lua", "w = [[hunter]]"),
         ] {
             assert!(!holds_none(code, ending), "{code}");
         }
-        assert_eq!(name_says("docs/secrets.md"), Says::Secret);
+        for name in [
+            "docs/secrets.md",
+            "secrets.sh",
+            "secrets.ps1",
+            "secrets.bat",
+        ] {
+            assert_eq!(name_says(name), Says::Secret, "{name}");
+        }
         assert_eq!(name_says("infra/terraform.tfstate.backup"), Says::Secret);
     }
 
