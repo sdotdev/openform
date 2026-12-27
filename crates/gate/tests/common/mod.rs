@@ -243,6 +243,8 @@ pub fn link_folder(to: &Path, at: &Path) {
     std::os::unix::fs::symlink(to, at).unwrap();
     #[cfg(windows)]
     {
+        // It takes a part that begins with "/" for an option.
+        let [at, to] = [at, to].map(|p| p.to_str().unwrap().replace('/', "\\"));
         let done = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
             .args([at, to])
@@ -252,9 +254,9 @@ pub fn link_folder(to: &Path, at: &Path) {
     }
 }
 
-pub fn unlink_folder(at: &Path) {
+pub fn unlink_folder(at: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
-    std::fs::remove_file(at).unwrap();
+    return std::fs::remove_file(at);
     #[cfg(windows)]
-    std::fs::remove_dir(at).unwrap();
+    return std::fs::remove_dir(at);
 }

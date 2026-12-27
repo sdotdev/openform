@@ -260,7 +260,7 @@ fn a_yes_for_a_folder_that_a_program_would_obey() {
             let refused = desk.ask(&Context::default(), wanted, Decision::AllowOnce);
             assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
         }
-        unlink_folder(&desk.path("harmless"));
+        unlink_folder(&desk.path("harmless")).unwrap();
     }
 }
 
@@ -353,7 +353,9 @@ fn a_link_that_appears_halfway() {
                 let made = std::os::windows::fs::symlink_dir(&theirs, &way);
                 if made.is_ok() {
                     std::thread::yield_now();
-                    unlink_folder(&way);
+                    // Windows keeps it while someone looks through it. Then the
+                    // next round takes it away.
+                    let _ = unlink_folder(&way);
                 }
             }
         });
