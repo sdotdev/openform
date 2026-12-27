@@ -128,8 +128,11 @@ pub mod fault {
     pub struct Watch {
         pub count: usize,
         pub stop: Option<(usize, Then)>,
-        pub unflushed: Vec<PathBuf>,
-        /// What was renamed before its contents were on the disk.
+        /// Files whose contents are not on the disk yet.
+        pub contents: Vec<PathBuf>,
+        /// Files whose arrival or removal is not on the disk yet.
+        pub names: Vec<PathBuf>,
+        /// What was renamed while something it stands for was not on the disk.
         pub too_early: Vec<PathBuf>,
     }
 
@@ -154,8 +157,11 @@ pub mod fault {
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.count += 1;
+            if what == "create" {
+                w.contents.push(path.to_owned());
+            }
             if what == "create" || what == "remove" || what == "replace" {
-                w.unflushed.push(path.to_owned());
+                w.names.push(path.to_owned());
             }
             match w.stop {
                 Some((n, Then::Die)) if n == w.count => std::process::exit(DIED),
@@ -168,16 +174,20 @@ pub mod fault {
 
     pub fn flushed(path: &Path) {
         WATCH.with(|w| {
-            w.borrow_mut()
-                .unflushed
-                .retain(|p| p != path && p.parent() != Some(path));
+            let mut w = w.borrow_mut();
+            w.contents.retain(|p| p != path);
+            // A folder's own list of names says nothing about what is in them.
+            w.names.retain(|p| p.parent() != Some(path));
         });
     }
 
     pub fn renamed(from: &Path, to: &Path) {
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
-            if w.unflushed.iter().any(|p| p == from) {
+            // The plan speaks for every file beside it, so their names count too.
+            let speaks_for_all = to.ends_with("plan.json");
+            let beside = |p: &PathBuf| p != to && p.parent() == from.parent();
+            if !w.contents.is_empty() || (speaks_for_all && w.names.iter().any(beside)) {
                 w.too_early.push(to.to_owned());
             }
         });

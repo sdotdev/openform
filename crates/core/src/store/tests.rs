@@ -670,8 +670,11 @@ fn a_journal_cannot_name_a_file_outside_the_project() {
         "parts/con.json",
         ".openform/lock",
     ] {
-        let dir = fixture();
-        let journal = dir.path().join(".openform/journal");
+        // One level down, so that "outside" is still a folder of this test's own.
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join("project");
+        copy(fixture().path(), &root);
+        let journal = root.join(".openform/journal");
         fs::create_dir_all(&journal).unwrap();
         fs::write(journal.join("0"), "x").unwrap();
         let after = fingerprint(b"x");
@@ -680,12 +683,12 @@ fn a_journal_cannot_name_a_file_outside_the_project() {
             "writes": [{ "file": path, "before": null, "after": after }], "removes": [],
         });
         fs::write(journal.join("plan.json"), plan.to_string()).unwrap();
-        let error = ProjectStore::open(dir.path()).err().unwrap();
+        let error = ProjectStore::open(&root).err().unwrap();
         assert!(
             error.to_string().contains("not part of a project"),
             "{path}: {error}"
         );
-        assert!(!dir.path().parent().unwrap().join("outside.json").exists());
+        assert!(!dir.path().join("outside.json").exists());
     }
 }
 
@@ -842,7 +845,7 @@ fn start(job: Job) -> TempDir {
         }
         Job::Recover => {
             // The moment the save counts, with nothing in place yet.
-            let step = (1..).find(|n| {
+            let step = (1..200).find(|n| {
                 let dir = start(Job::Save);
                 assert!(crash(Job::Save, *n, dir.path()));
                 dir.path().join(".openform/journal/plan.json").exists()
@@ -1013,8 +1016,9 @@ fn contents_reach_the_disk_before_their_names_do() {
         assert!(seen.count > 20);
         assert_eq!(seen.too_early, Vec::<PathBuf>::new(), "{job:?}");
         // The last step removes the journal, and nobody waits for that.
+        assert_eq!(seen.contents, Vec::<PathBuf>::new());
         let left: Vec<_> = seen
-            .unflushed
+            .names
             .iter()
             .filter(|p| !p.to_string_lossy().contains("journal"))
             .collect();

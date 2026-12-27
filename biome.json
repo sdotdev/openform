@@ -6,6 +6,7 @@
       "**",
       "!trials",
       "!docs",
+      "!**/*.md",
       "!.github",
       "!tests/fixtures",
       "!**/generated.ts",
