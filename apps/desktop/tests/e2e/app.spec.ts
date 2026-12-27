@@ -334,6 +334,24 @@ test("what the user says they want becomes the project's name and brief", async 
   await expect(page.getByRole("region", { name: "Chat" })).toContainText("A desk arm that lifts the lid of a box");
 });
 
+test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
+  await start(page, { example: true });
+  await accessible(page);
+  await page.getByRole("button", { name: "Open the desk arm" }).click();
+  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  expect(await sent(page, "create_example")).toEqual([
+    { command: "create_example", args: { parent: "/home/me/openform" } },
+  ]);
+  expect(await sent(page, "create_project")).toEqual([]);
+});
+
+test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
+  await start(page, { example: true, noPlace: true });
+  await page.getByRole("button", { name: "Open the desk arm" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
+});
+
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {
   // Narrow enough that the product view takes the list and not the map.
   await page.setViewportSize({ width: 1000, height: 700 });

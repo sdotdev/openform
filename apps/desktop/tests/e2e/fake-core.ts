@@ -35,6 +35,8 @@ export interface Core {
   notOpened?: string;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** The computer does not say where projects go. */
+  noPlace?: boolean;
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -74,7 +76,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, notOpened }) => {
+    ({ opened, events, live, stops, diskFull, buying, notOpened, noPlace }) => {
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -108,6 +110,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
+        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
         if (name === "projects_folder") return "/home/me/openform";
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
@@ -170,6 +173,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":
+          case "create_example":
           case "open_project":
             return project();
           case "change_project": {
@@ -429,6 +433,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       diskFull: core.diskFull === true,
       buying: core.buying,
       notOpened: core.notOpened,
+      noPlace: core.noPlace === true,
     },
   );
 }

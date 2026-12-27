@@ -1036,6 +1036,9 @@ pub fn requests() -> Vec<Request> {
             folder: "/work/Größe".into(),
             name: "Desk arm".into(),
         },
+        Command::CreateExample {
+            parent: "/work".into(),
+        },
         Command::OpenProject {
             folder: "/work".into(),
         },

@@ -1,0 +1,20 @@
+{
+  "id": "lid",
+  "part_id": "lid",
+  "name": "Lid",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0.0,
+      60.0,
+      0.0
+    ],
+    "turn": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  },
+  "held": false
+}

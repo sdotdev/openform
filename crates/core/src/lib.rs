@@ -5,6 +5,7 @@ mod agents;
 mod aside;
 mod buying;
 mod error;
+mod example;
 mod files;
 mod folder;
 mod handler;

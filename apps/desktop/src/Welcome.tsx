@@ -142,6 +142,14 @@ export function Welcome({
     }
   };
 
+  const [noPlace, setNoPlace] = useState(false);
+  const example = async () => {
+    setNoPlace(false);
+    // The folder for projects is not known on every computer. Then the user says where.
+    const place = parent || (await pickFolder().catch(() => setNoPlace(true)));
+    if (place) await session.createExample(place);
+  };
+
   return (
     <div className="mx-auto grid min-h-full w-full max-w-2xl content-center gap-6 px-6 py-8">
       <h1 ref={title} tabIndex={-1} className="text-center text-3xl font-semibold tracking-tight text-balance">
@@ -223,6 +231,32 @@ export function Welcome({
           </div>
         </details>
       </form>
+      <section
+        aria-labelledby="example"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3"
+      >
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 id="example" className="font-medium">
+            Or start with an example
+          </h2>
+          <p id="example-says" className="text-muted-foreground">
+            A desk arm that hits its own lid. Run it, see where, and let openform find a fix. It needs no account and no
+            internet.
+          </p>
+          <p role="alert" className="text-status-warn empty:hidden">
+            {noPlace && "The folder chooser did not open, so there is no place for the copy yet. Try again."}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          aria-describedby="example-says"
+          disabled={state.busy !== undefined}
+          onClick={() => void example()}
+        >
+          Open the desk arm
+        </Button>
+      </section>
       <details>
         <summary className="cursor-pointer text-muted-foreground">Open a folder</summary>
         <form
