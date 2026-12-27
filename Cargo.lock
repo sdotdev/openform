@@ -3069,9 +3069,11 @@ name = "openform-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "jiff 1.1.1",
  "openform-adapters",
  "openform-contracts",
+ "openform-engines",
  "openform-fake-agent",
  "openform-gate",
  "openform-processes",
@@ -3080,6 +3082,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tar",
  "tempfile",
  "thiserror 2.0.24",
 ]
