@@ -159,7 +159,7 @@ impl Unpacking<'_> {
             file.write_all(&buffer[..n])
                 .map_err(|e| Error::disk(to, e))?;
         }
-        permit(&file, program).map_err(|e| Error::disk(to, e))
+        set_mode(&file, program).map_err(|e| Error::disk(to, e))
     }
 }
 
@@ -182,7 +182,7 @@ pub(crate) fn safe(name: &str) -> Result<(), Error> {
 }
 
 #[cfg(unix)]
-pub(crate) fn permit(file: &File, program: bool) -> io::Result<()> {
+pub(crate) fn set_mode(file: &File, program: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     file.set_permissions(fs::Permissions::from_mode(if program {
         0o755
@@ -192,6 +192,6 @@ pub(crate) fn permit(file: &File, program: bool) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
-pub(crate) fn permit(_: &File, _: bool) -> io::Result<()> {
+pub(crate) fn set_mode(_: &File, _: bool) -> io::Result<()> {
     Ok(())
 }

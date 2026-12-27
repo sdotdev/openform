@@ -1,7 +1,7 @@
 //! openform's engines: the large tools it fetches the first time a project needs
 //! one, so that nobody installs anything by hand.
 //!
-//! This crate asks, downloads, checks, unpacks, measures and removes. It starts
+//! This crate puts the question to the gate, and on a yes downloads, checks, unpacks, measures and removes. It starts
 //! no program; that goes through the runtime (package 1.3).
 //!
 //! An engine counts as installed only once its whole download matched the pinned
@@ -17,4 +17,4 @@ mod unpack;
 pub use catalog::{Engine, Format, Keep, Part, Platform, node, ripgrep};
 pub use download::Progress;
 pub use error::Error;
-pub use store::{Consent, Engines, Installed, Offer};
+pub use store::{Engines, Installed, download_bytes, hosts, programs};
