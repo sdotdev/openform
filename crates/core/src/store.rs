@@ -29,6 +29,7 @@ use crate::upgrade;
 mod buying;
 mod outside;
 mod results;
+pub use buying::{Judged, judge_buying};
 pub use outside::Apart;
 pub use results::Figures;
 
@@ -599,6 +600,16 @@ impl ProjectStore {
             // It cannot be put right now, so what was known before stays.
             return Ok(vec![]);
         }
+        if self.guard.is_old() {
+            let before = self.records.clone();
+            self.go_by_the_copy()?;
+            self.catch_up(to_write)?;
+            let targets: BTreeSet<_> = before.keys().chain(self.records.keys()).collect();
+            let changed = targets
+                .into_iter()
+                .filter(|t| before.get(t) != self.records.get(t));
+            return Ok(changed.map(|t| at(t, self.records.get(t))).collect());
+        }
         let (files, left_out) = if in_place {
             folder::read_all(&self.root)?
         } else {
@@ -692,15 +703,16 @@ impl ProjectStore {
     pub fn hold_again(&mut self) {
         // If this fails, every later use tries again, and says why it cannot.
         let _ = self.keep_the_lock();
-        self.watch_again();
+    }
+
+    fn has_the_lock(&self) -> bool {
+        self.lock.as_ref().is_some_and(|l| l.is_in(&self.root))
     }
 
     /// Makes sure that the lock is still the one in the folder, and takes it again
     /// when it is not. If another window has it, this one goes on as a reader.
     pub(crate) fn keep_the_lock(&mut self) -> Result<(), ProjectError> {
-        if self.access != Access::ReadWrite
-            || self.lock.as_ref().is_some_and(|l| l.is_in(&self.root))
-        {
+        if self.access != Access::ReadWrite || self.has_the_lock() {
             return Ok(());
         }
         self.lock = None;
@@ -709,7 +721,10 @@ impl ProjectStore {
             return Err(ProjectError::NoFolder(self.root.display().to_string()));
         }
         match take_lock(&self.root)? {
-            Lock::Ours(lock) => self.lock = Some(lock),
+            Lock::Ours(lock) => {
+                self.lock = Some(lock);
+                self.guard.may_be_old();
+            }
             Lock::Theirs(why) => {
                 self.access = Access::ReadOnly { why };
                 self.guard.leave();
@@ -995,3 +1010,7 @@ mod result_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod outside_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod buying_tests;

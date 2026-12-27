@@ -28,6 +28,9 @@ enum Line {
         root: PathBuf,
         during: Vec<SessionId>,
         files: BTreeMap<String, String>,
+        /// `buying.json`, which is no record.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        list: Option<String>,
     },
     Joined {
         session: SessionId,
@@ -37,6 +40,11 @@ enum Line {
         files: BTreeMap<String, Option<String>>,
     },
     Placed,
+    /// The same two for `buying.json`.
+    NextList {
+        list: Option<String>,
+    },
+    PlacedList,
 }
 
 impl Line {
@@ -63,6 +71,9 @@ pub struct Watch {
     placed: BTreeMap<String, String>,
     /// What the last save was about to write.
     next: BTreeMap<String, Option<String>>,
+    /// `buying.json` as it is known to be in place.
+    list: Option<Vec<u8>>,
+    next_list: Option<Option<Vec<u8>>>,
     during: Vec<SessionId>,
     /// While one window holds this file, agents of its own may work in the project.
     held: Option<File>,
@@ -150,7 +161,13 @@ fn print(files: &Files) -> BTreeMap<String, String> {
 
 impl Watch {
     /// Notes what the project holds before an agent starts.
-    pub fn start(folder: &Path, root: &Path, project: &ProjectId, now: &Files) -> io::Result<Self> {
+    pub fn start(
+        folder: &Path,
+        root: &Path,
+        project: &ProjectId,
+        now: &Files,
+        list: Option<Vec<u8>>,
+    ) -> io::Result<Self> {
         let mut watch = Self {
             file: folder.join(format!("{}.log", name(root, project))),
             root: real(root),
@@ -158,6 +175,8 @@ impl Watch {
             first_size: 0,
             placed: BTreeMap::new(),
             next: BTreeMap::new(),
+            list,
+            next_list: None,
             during: vec![],
             held: None,
         };
@@ -186,6 +205,13 @@ impl Watch {
         self.file.with_extension("held")
     }
 
+    /// Takes the place of `old`, which was of the same project.
+    pub fn go_on_for(&mut self, old: Self) {
+        if self.held.is_none() {
+            self.held = old.held;
+        }
+    }
+
     /// Goes on being the one whose agents may work, though it does not watch any more.
     pub fn hold(self) -> Option<File> {
         self.held
@@ -199,6 +225,7 @@ impl Watch {
             root,
             during,
             files,
+            list: self.list.as_deref().map(packed),
         }
         .text()?;
         let draft = self.file.with_extension("new");
@@ -211,6 +238,7 @@ impl Watch {
         self.first_size = self.size;
         self.placed = print(now);
         self.next.clear();
+        self.next_list = None;
         Ok(())
     }
 
@@ -256,6 +284,7 @@ impl Watch {
             root,
             mut during,
             files,
+            list,
         } = first
         else {
             return Err(damaged());
@@ -264,6 +293,9 @@ impl Watch {
         for (path, text) in &files {
             placed.insert(path.clone(), bytes(text)?);
         }
+        let list_of = |list: &Option<String>| list.as_ref().map(bytes).transpose();
+        let mut list = list_of(&list)?;
+        let mut next_list = None;
         let mut size = first_size;
         let mut next: Option<BTreeMap<String, Option<String>>> = None;
         let put = |to: &mut Files, next: &BTreeMap<String, Option<String>>| -> io::Result<()> {
@@ -282,6 +314,8 @@ impl Watch {
                 Line::Joined { session } => during.push(session),
                 Line::Next { files } => next = Some(files),
                 Line::Placed => put(&mut placed, &next.take().unwrap_or_default())?,
+                Line::NextList { list } => next_list = Some(list_of(&list)?),
+                Line::PlacedList => list = next_list.take().unwrap_or(list),
             }
         }
         let mut then = placed.clone();
@@ -297,6 +331,8 @@ impl Watch {
                 .flatten()
                 .map(|(path, _)| (path.clone(), then.get(path).map(|b| fingerprint(b))))
                 .collect(),
+            list,
+            next_list,
             during,
             held: None,
         };
@@ -388,10 +424,52 @@ impl Watch {
                 None => self.placed.remove(&path),
             };
         }
+        self.shorten(now)
+    }
+
+    fn shorten(&mut self, now: &Files) -> io::Result<()> {
         if self.size > ENOUGH + 2 * self.first_size {
             self.write_anew(now)?;
         }
         Ok(())
+    }
+
+    pub fn list(&self) -> Option<&[u8]> {
+        self.list.as_deref()
+    }
+
+    /// `next` for `buying.json`.
+    pub fn next_list(&mut self, list: Option<&[u8]>) -> io::Result<()> {
+        self.add(&Line::NextList {
+            list: list.map(packed),
+        })?;
+        self.next_list = Some(list.map(<[u8]>::to_vec));
+        Ok(())
+    }
+
+    /// `placed` for `buying.json`.
+    pub fn placed_list(&mut self, now: &Files) -> io::Result<()> {
+        if let Some(list) = self.next_list.take() {
+            self.list = list;
+            self.add(&Line::PlacedList)?;
+        }
+        self.shorten(now)
+    }
+
+    /// Settles which list was the last that openform wrote, after a crash. When what is
+    /// there is neither, it is the one that was about to be written.
+    pub fn settle_list(&mut self, found: Option<&[u8]>) -> io::Result<()> {
+        let Some(next) = self.next_list.take() else {
+            return Ok(());
+        };
+        if found != self.list() {
+            self.list = next;
+        }
+        // Or else the next crash would ask the same again, about another file.
+        let list = self.list.clone();
+        self.next_list(list.as_deref())?;
+        self.next_list = None;
+        self.add(&Line::PlacedList)
     }
 
     /// No agent works any more, and what they did was looked at.

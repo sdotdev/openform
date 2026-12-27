@@ -348,7 +348,8 @@ test("a row does not move under the pointer when an agent begins to wait", async
           fake: { tell: (batch: unknown) => void };
           sent: { command: string; args?: { stream?: { project_id: string } } }[];
         };
-        const project = w.sent.find((s) => s.command === "read_events")?.args?.stream?.project_id;
+        const project = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+          ?.project_id;
         const event = { event_id: `ev-${sequence}`, sequence, timestamp: new Date().toISOString(), source: "test" };
         const ids = {
           schema_version: 1,
