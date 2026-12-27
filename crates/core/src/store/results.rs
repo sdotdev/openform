@@ -1240,13 +1240,12 @@ fn solids_in(artifact: &Artifact) -> impl Iterator<Item = (&ArtifactVersion, &St
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
 
     /// Some programs set the old date again after a change.
-    #[cfg(unix)]
     #[test]
     fn a_file_with_its_date_set_back_looks_different() {
         let dir = tempfile::TempDir::new().unwrap();
