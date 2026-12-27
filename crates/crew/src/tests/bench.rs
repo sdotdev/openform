@@ -126,6 +126,11 @@ impl Bench {
         bench
     }
 
+    /// For a test that takes the rest of this apart. The folder is removed with it.
+    pub fn keep(&mut self) -> Option<tempfile::TempDir> {
+        self._temp.take()
+    }
+
     pub fn open(base: &Path) -> Self {
         let (mut project, _) = ProjectStore::open(&base.join("desk arm")).unwrap();
         let id = project.project().manifest.id.clone();
