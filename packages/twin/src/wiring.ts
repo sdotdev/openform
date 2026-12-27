@@ -1,6 +1,7 @@
 import type { Pin, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
 import { MODELS } from "./parts/index.ts";
+import { windingOhms } from "./parts/motors.ts";
 import type { Problems } from "./problems.ts";
 import { inAmps, inVolts, known, type Piece, type PinKey, pieces, pinKey, range } from "./values.ts";
 
@@ -254,8 +255,24 @@ interface LoneJoin {
   piece: string;
   net: Net;
   /** All supplies that this circuit has, and those on the far side of the join. */
-  here: Set<string>;
-  there: Set<string>;
+  here: Side;
+  there: Side;
+}
+interface Side {
+  has(supply: string): boolean;
+  size: number;
+}
+
+/** Where the search below stands at one point. */
+interface Step {
+  point: string | Net;
+  from: string | Net | undefined;
+  /** When it got here, and the earliest point that can be reached from here without the line it came by. */
+  mine: number;
+  earliest: number;
+  /** How many supplies it had met before. */
+  met: number;
+  next: Iterator<string | Net> | undefined;
 }
 
 /** Finds the joins whose loss would leave a supply on both sides. In graph theory these are bridges. */
@@ -271,36 +288,51 @@ function loneJoins(all: readonly Piece[], net: (at: PinAt) => Net, suppliers: Re
     }
   }
   const order = new Map<string | Net, number>();
-  let found: Omit<LoneJoin, "here">[] = [];
-  /** Returns the earliest point that can be reached from here without the line it came by. */
-  const visit = (point: string | Net, from: string | Net | undefined, below: Set<string>): number => {
-    const mine = order.size;
-    order.set(point, mine);
-    if (typeof point === "string" && suppliers.has(point)) below.add(point);
-    let earliest = mine;
-    for (const next of lines.get(point) ?? []) {
-      if (next === from) continue;
-      const seen = order.get(next);
-      if (seen !== undefined) {
-        earliest = Math.min(earliest, seen);
-        continue;
-      }
-      const under = new Set<string>();
-      const reach = visit(next, point, under);
-      for (const id of under) below.add(id);
-      earliest = Math.min(earliest, reach);
-      if (reach <= mine || under.size === 0) continue;
-      if (typeof point === "string") found.push({ piece: point, net: next as Net, there: under });
-      else found.push({ piece: next as string, net: point, there: under });
-    }
-    return earliest;
+  /** The supplies, in the order they were met. Those beyond a point come one after another. */
+  const met = new Map<string, number>();
+  const between = (from: number, to: number) => {
+    const has = (id: string) => (met.get(id) ?? -1) >= from && (met.get(id) ?? -1) < to;
+    return { has, size: to - from };
   };
   const joins: LoneJoin[] = [];
-  for (const point of lines.keys()) {
-    if (order.has(point)) continue;
-    const here = new Set<string>();
-    found = [];
-    visit(point, undefined, here);
+  for (const start of lines.keys()) {
+    if (order.has(start)) continue;
+    const first = met.size;
+    const found: Omit<LoneJoin, "here">[] = [];
+    /** Goes deep into the circuit without calling itself, because a circuit can be thousands of pieces long. */
+    const way: Step[] = [];
+    const enter = (point: string | Net, from: string | Net | undefined) => {
+      way.push({
+        point,
+        from,
+        mine: order.size,
+        earliest: order.size,
+        met: met.size,
+        next: lines.get(point)?.values(),
+      });
+      order.set(point, order.size);
+      if (typeof point === "string" && suppliers.has(point)) met.set(point, met.size);
+    };
+    enter(start, undefined);
+    for (let step = way.at(-1); step; step = way.at(-1)) {
+      const next = step.next?.next();
+      if (next && !next.done) {
+        if (next.value === step.from) continue;
+        const seen = order.get(next.value);
+        if (seen === undefined) enter(next.value, step.point);
+        else step.earliest = Math.min(step.earliest, seen);
+        continue;
+      }
+      way.pop();
+      const before = way.at(-1);
+      if (!before) break;
+      before.earliest = Math.min(before.earliest, step.earliest);
+      if (step.earliest <= before.mine || step.met === met.size) continue;
+      const there = between(step.met, met.size);
+      if (typeof before.point === "string") found.push({ piece: before.point, net: step.point as Net, there });
+      else found.push({ piece: step.point as string, net: before.point, there });
+    }
+    const here = between(first, met.size);
     for (const join of found) if (join.there.size < here.size) joins.push({ ...join, here });
   }
   return joins;
@@ -345,6 +377,14 @@ export function checkWiring(
           `The simulation "${model.name}" needs a pin called ${list(absent.map((id) => `"${id}"`))}, and the record of ${instance.name} has none.`,
         );
       }
+      const unmarked = (model?.outputs ?? []).filter((id) => part.pins.some((p) => p.id === id && p.role !== "output"));
+      if (unmarked.length > 0) {
+        begin(
+          "wrong_pin",
+          `The simulation "${model?.name}" sets ${list(unmarked.map((id) => `"${id}"`))}, and the record of ${instance.name} does not mark ${unmarked.length > 1 ? "them as outputs" : "it as an output"}. Correct the record. Until then it does nothing here.`,
+          unmarked.map(at),
+        );
+      }
     } else if (part.twin_model === undefined && used.length > 0 && !part.pins.some((p) => p.role === "source")) {
       limits.add(`${instance.name} is wired, but its record names no simulation. What it does is not shown.`);
     }
@@ -362,7 +402,13 @@ export function checkWiring(
     }
     const zero = ground(instance.id);
     const [first] = part.pins.filter((p) => p.role === "ground");
-    if (!first && sources.length > 0) {
+    if (!first && instance.id === board?.id) {
+      begin(
+        "missing_ground",
+        `The record of ${instance.name} has no ground pin, so nothing can share its ground, and what it feeds stays off. Add that pin to the record.`,
+        sources.map(at),
+      );
+    } else if (!first && sources.length > 0) {
       begin(
         "unknown_value",
         `The record of ${instance.name} has no ground pin, so what its supply does is not simulated.`,
@@ -374,6 +420,14 @@ export function checkWiring(
         "missing_ground",
         `${name(at(first))} is not joined to ${name(zero)}. They need a shared ground, or neither can read the other's voltages.`,
         [at(first), zero],
+      );
+      continue;
+    }
+    if (first && !zero && instance.id !== board?.id && part.pins.some((p) => p.role === "supply")) {
+      begin(
+        "not_powered",
+        `${name(at(first))} is not joined to the ground of any supply, so ${instance.name} is off in the twin.`,
+        [at(first)],
       );
       continue;
     }
@@ -515,6 +569,8 @@ function checkMotors(
     return numbers.length > 0 ? Math.max(...numbers) : undefined;
   };
   const all = new Map<Net, Eaters>();
+  /** Without those whose current the circuit works out by itself. */
+  const besides = new Map<Net, Eaters>();
   const eat = (rail: Net, piece: Piece, at: PinAt, amps: number | undefined) => {
     const [from] = rails.get(rail)?.from ?? [];
     if (!from) return;
@@ -522,11 +578,14 @@ function checkMotors(
       limits.add(`How much current ${piece.instance.name} takes is not known, so ${name(from)} is not fully checked.`);
       return;
     }
-    const mine = all.get(rail) ?? { amps: 0, names: [], pins: [] };
-    all.set(rail, mine);
-    mine.amps += amps;
-    mine.names.push(piece.instance.name);
-    mine.pins.push(at);
+    const inCircuit = piece.part.twin_model === "dc-motor" && windingOhms(piece.part.actuator) !== undefined;
+    for (const on of inCircuit ? [all] : [all, besides]) {
+      const mine = on.get(rail) ?? { amps: 0, names: [], pins: [] };
+      on.set(rail, mine);
+      mine.amps += amps;
+      mine.names.push(piece.instance.name);
+      mine.pins.push(at);
+    }
   };
 
   for (const [place, rail] of rails) {
@@ -582,7 +641,7 @@ function checkMotors(
       );
     }
   }
-  return all;
+  return besides;
 }
 
 export const unknownGive = (pin: string) => `How much current ${pin} can give is not known.`;

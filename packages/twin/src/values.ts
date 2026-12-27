@@ -16,6 +16,10 @@ const round = (n: number) => String(Number(n.toPrecision(3)));
 export const inVolts = (n: number) => `${round(n)} V`;
 export const inAmps = (n: number) => (Math.abs(n) < 1 ? `${round(n * 1000)} mA` : `${round(n)} A`);
 
+/** Makers of small servos give kg·cm, so it says that too. */
+export const inStrength = (n: number, turns: boolean) =>
+  turns ? `${round(n)} N·mm (${round(n / 98.0665)} kg·cm)` : `${round(n)} N`;
+
 export type PinKey = string;
 export const pinKey = (at: PinAt): PinKey => `${at.instance_id}/${at.pin_id}`;
 

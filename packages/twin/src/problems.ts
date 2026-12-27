@@ -13,6 +13,7 @@ export type ProblemKind =
   | "backwards"
   | "same_address"
   | "too_fast"
+  | "stalled"
   | "unknown_value"
   | "no_model"
   | "not_simulated";
@@ -42,7 +43,11 @@ export class Problems {
     if (!old) {
       this.#all.set(key, { kind, text, pins, first_seconds: seconds, last_seconds: seconds, times: 1, now: true });
     } else {
-      if (!old.now) old.times++;
+      if (!old.now) {
+        old.times++;
+        // Its figures can be others this time.
+        old.text = text;
+      }
       old.now = true;
       old.last_seconds = seconds;
     }

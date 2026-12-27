@@ -84,6 +84,27 @@ function body(solid: Solid, part: string): Body {
 const xyz = ([x, y, z]: Vector) => ({ x, y, z });
 const xyzw = ([x, y, z, w]: Turn) => ({ x, y, z, w });
 
+/** How far a shape is pushed aside, in mm, when Rapier gives no answer. */
+const NUDGES = [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3].flatMap((by) =>
+  [-by, by].flatMap((x) => [-by, by].flatMap((y) => [-by, by].map((z): Vector => [x, y, z]))),
+);
+
+/**
+ * The distance between two shapes, below zero when they overlap. About once in
+ * 50,000 times Rapier gives none for shapes that are less than 0.02 mm apart.
+ * The same question a hair further on has an answer, which is as good.
+ */
+function gap(one: RAPIER.Shape, p: Pose, two: RAPIER.Shape, q: Pose): RAPIER.ShapeContact {
+  const ask = (aside: Vector) =>
+    one.contactShape(xyz(p.at), xyzw(p.turn), two, xyz(add(q.at, aside)), xyzw(q.turn), FAR);
+  let hit = ask([0, 0, 0]);
+  for (let n = 0; !hit && n < NUDGES.length; n++) hit = ask(NUDGES[n] as Vector);
+  if (!hit) {
+    throw new Error("The distance between two pieces could not be measured. Move one of them a little and run again.");
+  }
+  return hit;
+}
+
 function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: number; at: Vector } {
   let distance = Number.POSITIVE_INFINITY;
   let at: Vector = poseA.at;
@@ -91,8 +112,7 @@ function measure(a: Body[], poseA: Pose, b: Body[], poseB: Pose): { distance: nu
     const p = after(poseA, one.local);
     for (const two of b) {
       const q = after(poseB, two.local);
-      const hit = one.shape.contactShape(xyz(p.at), xyzw(p.turn), two.shape, xyz(q.at), xyzw(q.turn), FAR);
-      if (!hit) throw new Error("The distance between two pieces could not be measured.");
+      const hit = gap(one.shape, p, two.shape, q);
       if (hit.distance >= distance) continue;
       distance = hit.distance;
       const { point1, point2 } = hit;

@@ -14,7 +14,7 @@ import type {
   Wire,
 } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
-import { type Setup, type Shapes, Twin } from "../src/index.ts";
+import { type Setup, type Shapes, Twin, type Weights } from "../src/index.ts";
 import type { Vector } from "../src/space.ts";
 
 export const firmware = (name: string) => readFileSync(new URL(`./firmware/${name}.hex`, import.meta.url), "utf8");
@@ -155,22 +155,27 @@ export const servo = part(
   [pin("signal", "input", signal), pin("power", "supply", is(5, "V", 4.8, 6)), pin("ground", "ground", is(0, "V"))],
   { actuator: servoActuator() },
 );
+export const motorActuator = (
+  rating: Partial<Actuator["ratings"][number]> = {},
+  inertia: Quantity = nobodyKnows,
+): Actuator => ({
+  moves: "turns",
+  control: { control: "voltage" },
+  ratings: [
+    {
+      volts: is(12, "V"),
+      stall_strength: is(100, "N*mm"),
+      free_speed: is(1200, "deg/s"),
+      free_amps: is(0.1, "A"),
+      stall_amps: is(1, "A"),
+      idle_amps: nobodyKnows,
+      ...rating,
+    },
+  ],
+  inertia,
+});
 export const motor = part("motor", "dc-motor", [pin("a", "passive"), pin("b", "passive")], {
-  actuator: {
-    moves: "turns",
-    control: { control: "voltage" },
-    ratings: [
-      {
-        volts: is(12, "V"),
-        stall_strength: is(100, "N*mm"),
-        free_speed: is(1200, "deg/s"),
-        free_amps: is(0.1, "A"),
-        stall_amps: is(1, "A"),
-        idle_amps: nobodyKnows,
-      },
-    ],
-    inertia: nobodyKnows,
-  },
+  actuator: motorActuator(),
 });
 export const driver = part(
   "driver",
@@ -193,6 +198,30 @@ export const battery = part("battery", undefined, [
 ]);
 export const plain = (id: string) => part(id, undefined, []);
 
+/** The same part with a made-up mass in kg, a centre in mm, and moments in kg·mm² about that centre. */
+export const weighs = (of: Part, kg: number, at_mm: Vector, moments?: Vector): Part => ({
+  ...of,
+  mass: {
+    from: "supplied",
+    mass: is(kg, "kg"),
+    centre_of_gravity: { state: "known", at_mm, evidence },
+    inertia: moments
+      ? {
+          state: "known",
+          moments,
+          products: [0, 0, 0],
+          about_mm: at_mm,
+          axes: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ],
+          evidence,
+        }
+      : { state: "unknown", reason: "Test." },
+  },
+});
+
 export interface Plan {
   /** Pieces by id. The id is also the name. */
   pieces: Record<string, Part>;
@@ -205,9 +234,20 @@ export interface Plan {
   run?: Partial<Simulation>;
   hex?: string;
   shapes?: Shapes;
+  weights?: Weights;
 }
 
-export function plan({ pieces, wires = [], joints = [], at = {}, held = [], run = {}, hex, shapes }: Plan): Setup {
+export function plan({
+  pieces,
+  wires = [],
+  joints = [],
+  at = {},
+  held = [],
+  run = {},
+  hex,
+  shapes,
+  weights,
+}: Plan): Setup {
   const parts = [...new Map(Object.values(pieces).map((p) => [p.id, p])).values()];
   const instances: Instance[] = Object.entries(pieces).map(([id, { id: part_id }]) => {
     const place = at[id];
@@ -249,6 +289,7 @@ export function plan({ pieces, wires = [], joints = [], at = {}, held = [], run 
     simulation,
     firmware: board !== undefined && hex !== undefined ? { [board]: hex } : {},
     ...(shapes && { shapes }),
+    ...(weights && { weights }),
   };
 }
 

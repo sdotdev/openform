@@ -1,7 +1,7 @@
 // One simulated hour of the example project, with a button that never rests. Fails when memory grows.
 import { example } from "@openform/contracts/example";
 import { loadContact, Twin } from "../src/index.ts";
-import { armHex, box } from "./build.ts";
+import { armHex, box, plain, weighs } from "./build.ts";
 
 const HOUR = Number(process.argv[2] ?? 3600);
 const collect = globalThis.gc;
@@ -9,10 +9,14 @@ if (!collect) throw new Error("Run this with node --expose-gc.");
 await loadContact();
 const [simulation] = example.simulations;
 if (!simulation) throw new Error("The example has no run.");
+// Made up, so that the servo has something to lift.
+const { mass } = weighs(plain("arm"), 0.05, [40, 0, 0], [20, 60, 60]);
+if (mass.from !== "supplied") throw new Error("The arm has no mass.");
 const twin = new Twin({
   project: example,
   simulation: { ...simulation, inputs: [], seconds: HOUR },
   firmware: { board: armHex },
+  weights: { arm: mass },
   shapes: { arm: box(80, 6, 12, [0, 3, 0]), lid: box(10, 10, 40, [0, 5, 0]) },
 });
 
