@@ -111,14 +111,14 @@ async function measureRate(
   };
 }
 
-async function events(arm: ArmView, stream: Stream, quick: boolean) {
+async function events(arm: ArmView, stream: Stream, quick: boolean, save: (soFar: unknown[]) => Promise<void>) {
   const rates = [250, 1000, 2500, 5000, 10_000, 20_000, 40_000, 80_000];
   const transports = [
     { name: "Tauri event, one each", transport: "event" as const, batchMs: 0 },
     { name: "channel, one each", transport: "channel" as const, batchMs: 0 },
     { name: "channel, 8 ms batches", transport: "channel" as const, batchMs: 8 },
   ];
-  const out = [];
+  const out: unknown[] = [];
   for (const t of transports) {
     const runs = [];
     for (const rate of rates) {
@@ -141,6 +141,7 @@ async function events(arm: ArmView, stream: Stream, quick: boolean) {
       whileDrawing.push(await measureRate(arm, stream, t, rate, quick ? 2000 : 6000, true));
     }
     out.push({ transport: t.name, steady, whileDrawing, runs });
+    await save(out);
   }
   return out;
 }
@@ -208,7 +209,7 @@ export async function runBench(arm: ArmView, host: Host, config: BenchConfig) {
     page.finishedFrame = { frames: costs.length, meanMs: round(mean(costs)), p95Ms: round(percentile(costs, 0.95)) };
   }
 
-  if (scenario === "events" && host.stream) page.transports = await events(arm, host.stream, quick);
+  if (scenario === "events" && host.stream) page.transports = await events(arm, host.stream, quick, async (transports) => host.save?.({ ...page, transports }));
 
   await host.finish(page);
 }

@@ -1977,6 +1977,7 @@ checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
 ]
@@ -2069,6 +2070,8 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 name = "openform-trial"
 version = "0.1.0"
 dependencies = [
+ "objc2",
+ "objc2-foundation",
  "openform-trial-core",
  "openform-trial-meter",
  "serde",

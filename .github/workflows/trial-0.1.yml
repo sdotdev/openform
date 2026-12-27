@@ -28,7 +28,6 @@ env:
   # unless software drawing is allowed. WebView2 on Windows is Chromium as well.
   # Never ship these flags: Google names the second one unsafe.
   TRIAL_CHROMIUM_FLAGS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
-  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
 
 jobs:
   click-test:
@@ -83,6 +82,9 @@ jobs:
           retention-days: 7
 
   measure:
+    env:
+      # Not set for the click test: Edge's driver uses this variable itself.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --ignore-gpu-blocklist --enable-unsafe-swiftshader
     strategy:
       fail-fast: false
       matrix:

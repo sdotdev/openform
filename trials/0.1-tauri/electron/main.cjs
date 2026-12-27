@@ -32,6 +32,7 @@ for (const flag of (process.env.TRIAL_CHROMIUM_FLAGS ?? "").split(" ").filter(Bo
   app.commandLine.appendSwitch(flag.replace(/^--/, ""));
 }
 
+mark("process-running");
 app.whenReady().then(() => {
   const window = new BrowserWindow({
     width: 1280,
@@ -41,6 +42,7 @@ app.whenReady().then(() => {
     alwaysOnTop: Boolean(dir),
     webPreferences: { preload: join(__dirname, "preload.cjs"), backgroundThrottling: false },
   });
+  mark("window-created");
   window.removeMenu();
   window.loadFile(join(__dirname, "../dist/index.html"));
 });

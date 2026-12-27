@@ -14,6 +14,36 @@ struct Shell {
     bench_dir: Option<PathBuf>,
 }
 
+/// Asks macOS not to slow the app down while a stream runs. Without it the
+/// system stretches short sleeps once the user has been still for a while.
+struct Awake {
+    #[cfg(target_os = "macos")]
+    token: objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+}
+
+impl Awake {
+    #[cfg(target_os = "macos")]
+    fn hold() -> Self {
+        use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+        let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical;
+        let reason = NSString::from_str("Streaming simulation events");
+        Self { token: NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason) }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn hold() -> Self {
+        Self {}
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Awake {
+    fn drop(&mut self) {
+        // SAFETY: the token came from beginActivityWithOptions and is ended once.
+        unsafe { objc2_foundation::NSProcessInfo::processInfo().endActivity(&self.token) }
+    }
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Transport {
@@ -51,6 +81,7 @@ async fn start_stream(
     std::mem::replace(&mut *state.cancel.lock().unwrap(), cancel.clone()).store(true, Ordering::Relaxed);
     let clock = state.clock;
     tauri::async_runtime::spawn_blocking(move || {
+        let _awake = Awake::hold();
         run_stream(spec, clock, &cancel, &mut |events: Vec<JointEvent>| match transport {
             Transport::Event => app.emit("joints", events),
             Transport::Channel => channel.send(events),
@@ -85,15 +116,34 @@ fn bench_mark(state: State<'_, Shell>, name: String) -> Result<(), String> {
     }
 }
 
+fn save(state: &Shell, result: &serde_json::Value) -> Result<(), String> {
+    match &state.bench_dir {
+        Some(dir) => std::fs::write(dir.join("result.json"), result.to_string()).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn bench_save(state: State<'_, Shell>, result: serde_json::Value) -> Result<(), String> {
+    save(&state, &result)
+}
+
 /// Saves the page's results, tells the meter it is finished, and quits.
 #[tauri::command]
 fn bench_finish(app: AppHandle, state: State<'_, Shell>, result: serde_json::Value) -> Result<(), String> {
+    save(&state, &result)?;
     if let Some(dir) = &state.bench_dir {
-        std::fs::write(dir.join("result.json"), result.to_string()).map_err(|e| e.to_string())?;
         meter::append_mark(dir, "done").map_err(|e| e.to_string())?;
         app.exit(0);
     }
     Ok(())
+}
+
+/// Notes a moment during start, when being measured.
+pub fn note(name: &str) {
+    if let Some(dir) = std::env::var_os(meter::ENV_DIR) {
+        let _ = meter::append_mark(&PathBuf::from(dir), name);
+    }
 }
 
 pub fn run() {
@@ -111,9 +161,11 @@ pub fn run() {
             stop_stream,
             bench_config,
             bench_mark,
+            bench_save,
             bench_finish
         ])
         .setup(move |app| {
+            note("window-created");
             if benching {
                 // Web views stop drawing when their window is covered.
                 if let Some(w) = app.get_webview_window("main") {

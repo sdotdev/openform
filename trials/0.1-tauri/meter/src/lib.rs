@@ -208,15 +208,18 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
         "machine": machine(),
         "memoryMethod": memory::METHOD,
     });
-    let limit = Duration::from_secs(240);
 
     for scenario in &opts.scenarios {
         eprintln!("[{}] {scenario}", opts.label);
         if scenario == "start" {
             let mut times = vec![];
+            let mut steps: std::collections::BTreeMap<String, Vec<f64>> = Default::default();
             for _ in 0..if opts.quick { 3 } else { 6 } {
                 let l = launch(opts, scenario, Duration::from_secs(90))?;
                 ok &= l.error.is_none();
+                for m in &l.marks {
+                    steps.entry(m.name.clone()).or_default().push(m.epoch_ms - l.spawned_ms);
+                }
                 match l.marks.iter().find(|m| m.name == "first-frame") {
                     Some(m) => times.push(m.epoch_ms - l.spawned_ms),
                     None => ok = false,
@@ -226,9 +229,12 @@ pub fn run(opts: &Options) -> std::io::Result<bool> {
                 "firstLaunchMs": times.first(),
                 "laterMedianMs": median(times.get(1..).unwrap_or_default()),
                 "allMs": times,
+                "stepsMs": steps,
             });
             continue;
         }
+        // Working off a queue that built up can take minutes on a slow machine.
+        let limit = Duration::from_secs(if scenario == "events" { 720 } else { 240 });
         let l = launch(opts, scenario, limit)?;
         ok &= l.error.is_none();
         report[scenario] = json!({ "error": l.error, "usage": usage(&l), "page": l.result });

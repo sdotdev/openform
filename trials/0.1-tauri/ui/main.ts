@@ -6,12 +6,14 @@ if (import.meta.env.MODE === "e2e") await import("@wdio/tauri-plugin");
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const config = await host.benchConfig();
+if (config) await host.mark("page-running");
 if (config?.scenario === "blank") {
   const { runBlankBench } = await import("./bench");
   await runBlankBench(host, config);
 }
 const arm = await openView();
 arm.render();
+if (config) void host.mark("scene-drawn");
 
 const toggle = $<HTMLButtonElement>("toggle");
 async function openView() {

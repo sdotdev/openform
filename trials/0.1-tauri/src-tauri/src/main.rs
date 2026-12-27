@@ -7,6 +7,7 @@ mod shell;
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("--bench") {
+        shell::note("process-running");
         shell::run();
         return ExitCode::SUCCESS;
     }

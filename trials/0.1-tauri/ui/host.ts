@@ -37,6 +37,8 @@ export interface Host {
   benchConfig(): Promise<BenchConfig | null>;
   mark(name: string): Promise<void>;
   finish(result: unknown): Promise<void>;
+  /** Keeps what is measured so far, in case the rest never finishes. */
+  save?(result: unknown): Promise<void>;
   /** Absent where there is no Rust core behind the page. */
   stream?: {
     nowNs(): Promise<number>;
@@ -49,6 +51,7 @@ const tauri: Host = {
   benchConfig: () => invoke("bench_config"),
   mark: (name) => invoke("bench_mark", { name }),
   finish: (result) => invoke("bench_finish", { result }),
+  save: (result) => invoke("bench_save", { result }),
   stream: {
     nowNs: () => invoke("now_ns"),
     async start(transport, spec, onEvents) {
