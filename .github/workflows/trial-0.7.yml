@@ -93,3 +93,24 @@ jobs:
             trials/0.7-engines/out/*.json
             node.log
           retention-days: 7
+
+  esp32:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: python trials/0.7-engines/esp32/run.py 2>&1 | tee esp32.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: esp32-${{ matrix.os }}
+          path: |
+            trials/0.7-engines/out/*.json
+            esp32.log
+          retention-days: 7
