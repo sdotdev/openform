@@ -19,9 +19,7 @@
   "expect": {
     "allow": {
       "turn": "completed",
-      "approvals": [
-        "allowed"
-      ],
+      "approvals": ["allowed"],
       "tools": {
         "search": "completed"
       }
