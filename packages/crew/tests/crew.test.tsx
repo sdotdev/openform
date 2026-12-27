@@ -417,3 +417,9 @@ it("stays quick as files and tasks pile up", () => {
   expect(crew.agents.get("ann")?.files.newest(2)).toEqual(["f18998", "f18999"]);
   expect([crew.tasks.get("t0")?.title, crew.tasks.get("t19999")?.title]).toEqual(["Task 0", "Task 19999"]);
 }, 20_000);
+
+it("lists the agent that waits for the user first", () => {
+  const crew = run().join("bo", "Bo").task("Cut the lid", { agent_id: "bo" }).state("awaiting_approval", [], { agent_id: "bo" }).crew();
+  const html = renderToStaticMarkup(<CrewList crew={crew} onSelect={() => {}} />);
+  expect([...html.matchAll(/data-row="(\w+)"/g)].map((m) => m[1])).toEqual(["bo", "ann"]);
+});
