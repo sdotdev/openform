@@ -3,6 +3,7 @@
 
 import type { Made, Size, View } from "@openform/cad";
 import type { Artifact, ArtifactRef, Geometry, NewFile, Part, Project, StoredFile } from "@openform/contracts";
+import { safeName } from "../names";
 
 export type Point = [number, number, number];
 
@@ -116,19 +117,6 @@ export function isNeeded(project: Project, partId: string): boolean {
     instances.filter((i) => !own.includes(i)),
   ]);
   return [partId, ...own.map((i) => i.id)].some((id) => others.includes(JSON.stringify(id)));
-}
-
-/** A name that every system takes, or `otherwise` when nothing is left of it. */
-export function safeName(text: string, otherwise: string): string {
-  const name = text
-    .normalize("NFC")
-    .replace(/[\\/:<>"|?*\p{C}\p{Default_Ignorable_Code_Point}]/gu, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^[. _]+/, "")
-    .slice(0, 60)
-    .replace(/[. ]+$/, "");
-  const windows = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name.split(".")[0]?.trim() ?? "");
-  return !name || windows ? otherwise : name;
 }
 
 const ENDINGS = { STEP: /\.(step|stp)$/i, STL: /\.stl$/i };

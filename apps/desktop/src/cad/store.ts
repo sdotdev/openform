@@ -16,6 +16,7 @@ import {
   type SourceAt,
   type StoredFile,
 } from "@openform/contracts";
+import { safeName } from "../names";
 import type { Session } from "../session";
 import {
   codeName,
@@ -35,7 +36,6 @@ import {
   refOf,
   type ShapeFile,
   type SourceFile,
-  safeName,
   sourceFiles,
   stem,
   unpackView,

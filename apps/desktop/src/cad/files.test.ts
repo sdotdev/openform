@@ -1,6 +1,7 @@
 import type { Made } from "@openform/cad";
 import type { Geometry, Part, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
+import { folderName, safeName } from "../names";
 import {
   fileName,
   filesOf,
@@ -10,7 +11,6 @@ import {
   packView,
   readShape,
   readSource,
-  safeName,
   shapeFile,
   toBase64,
   unpackView,
@@ -124,6 +124,17 @@ it("makes names that every system takes", () => {
   // What is in the file counts, not what it is called.
   expect(fileName("lid.stl", "STEP")).toBe("lid.step");
   expect(fileName("part.solids.json", "STL")).toBe("part.solids.json.stl");
+});
+
+it("gives a new project a folder name that every system takes", () => {
+  expect(["Desk arm", " Größe: 2/3? ", "con", "COM1.v2", "...", "\u202eab"].map(folderName)).toEqual([
+    "desk-arm",
+    "größe-2-3",
+    "project-con",
+    "project-com1.v2",
+    "",
+    "ab",
+  ]);
 });
 
 describe("the results of a part", () => {
