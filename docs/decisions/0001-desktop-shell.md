@@ -29,7 +29,7 @@ Send events to the screen in batches, about every 8 ms. Batches carried 80,000 e
 
 The 3D scene fell from 60 to 30 fps after about a minute on macOS, and Electron did not. Apple's web engine halves the frame rate when macOS thinks the app's windows have stopped changing, and it does not count a 3D view as a change. Safari does the same.
 
-- While anything moves, change one pixel of the page every 20 seconds. This held 60 fps for five minutes, averaging 59.3, on GitHub's virtual Mac.
+- While anything moves, change one pixel of the page every 10 seconds. Every 20 seconds averaged 59 fps in two five-minute tests on GitHub's virtual Mac, but the slowdown once came 31 seconds after a change, so 10 is safer. We have not tested 10.
 - Never time the twin with page timers. They fall to one tick a second in the same state. Run it in a web worker.
 
 ## Still open
