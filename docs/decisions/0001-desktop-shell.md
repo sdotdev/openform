@@ -8,7 +8,7 @@ Build on Tauri 2. Keep every other part of openform free of Tauri, so that Elect
 
 ## Why
 
-Trial 0.1 ran the same screen in both shells on GitHub's Windows, macOS and Linux machines. Its findings will be in `docs/findings/0.1.md`.
+Trial 0.1 ran the same screen in both shells on GitHub's Windows, macOS and Linux machines. See the [findings](../findings/0.1.md).
 
 | | Tauri | Electron |
 | --- | --- | --- |
@@ -27,11 +27,11 @@ Send events to the screen in batches, about every 8 ms. Batches carried 80,000 e
 
 ## Still open
 
-- On macOS the 3D scene fell from 60 to 30 fps after about a minute in several runs. The cause is unknown, and so is whether Electron does the same.
+- **On macOS, Tauri's 3D scene falls from 59 to 30 fps after about 70 seconds.** A two-minute test showed that Electron holds 60 on the same machine. The cause is being traced now. Until it is known, only the thin desktop shell may depend on Tauri.
 - No real graphics card has been tested. The Windows and Linux machines draw in software, so their frame rates and memory say little about a real computer.
 - The first start on Windows took 6.9 to 7.9 seconds. The target is 3.
 - Linux idle memory is over the 350 MB limit in both shells.
 
 ## What would change this
 
-Switch to Electron if the macOS slowdown happens only in Tauri and cannot be fixed, or if a real computer misses the 3D target only in Tauri.
+Switch to Electron if the macOS slowdown has no supported fix, or if a real computer misses the 3D target only in Tauri.

@@ -33,11 +33,11 @@ For 2.1 to 2.4, 2.6 and 2.8, the named owner supplies the logic, commands and st
 
 Define the records that several packages share, so that nobody invents their own:
 
-- Pins, wires and joints, with stable ids.
+- Where each part sits in the product, pins, wires and joints, with stable ids.
 - Actuator data: torque, speed, current and voltage, each known or unknown.
 - Friction for a pair of materials.
 - Artifact and dependency records.
-- Task graph, attempt, lease, budget and merge conflict records.
+- Tasks that have no owner yet, the task graph, attempt (including interrupted), lease, budget and merge conflict records.
 
 Include a schema upgrade from 1.1 and one example project that every package tests against.
 
