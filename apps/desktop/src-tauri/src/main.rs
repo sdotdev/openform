@@ -4,6 +4,9 @@
 // A release build on Windows would otherwise open a console window as well.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close;
+#[cfg(target_os = "linux")]
+mod no_gpu;
 #[cfg(feature = "smoke")]
 mod smoke;
 #[cfg(any(feature = "smoke", feature = "e2e"))]
@@ -16,12 +19,13 @@ use openform_core::Core;
 use tauri::Manager;
 
 fn main() -> Result<(), tauri::Error> {
-    let builder = tauri::Builder::default();
-    // Lets a test drive the window over WebDriver. It listens on this computer
-    // only, and only when TAURI_WEBDRIVER_PORT is set.
-    #[cfg(feature = "e2e")]
-    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
-    builder
+    // Before the window: the web view reads the switch when it starts.
+    #[cfg(target_os = "linux")]
+    no_gpu::restart_if_needed();
+    let mut shell = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(close::Closing::default())
+        .on_window_event(close::on_window_event)
         .setup(|app| {
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
             let data = app.path().app_data_dir()?;
@@ -32,6 +36,24 @@ fn main() -> Result<(), tauri::Error> {
             smoke::watch(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![transport::request])
-        .run(tauri::generate_context!())
+        .invoke_handler(tauri::generate_handler![
+            transport::request,
+            transport::pick_folder,
+            close::page_listens,
+            close::close_answer
+        ]);
+    // Lets a test drive the window over WebDriver. It listens on this computer
+    // only, and only when TAURI_WEBDRIVER_PORT is set.
+    #[cfg(feature = "e2e")]
+    {
+        shell = shell.plugin(tauri_plugin_wdio_webdriver::init());
+    }
+    // Elsewhere there is no menu, and quitting is closing the window.
+    if cfg!(target_os = "macos") {
+        shell = shell.menu(close::menu).on_menu_event(close::on_menu_event);
+    }
+    shell
+        .build(tauri::generate_context!())?
+        .run(close::on_run_event);
+    Ok(())
 }

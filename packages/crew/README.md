@@ -31,7 +31,7 @@ const state = useCrewFeed(feed);
 - The pen in `CrewOverlay` works only with a pointer. Offer a list of the parts beside it for keyboard users, as the demo does, and add their marks to `yourDrawings`.
 - Pass `artifactName` to `CrewMap`, `CrewList` and `AgentDetails`, and `partName` to `AgentDetails`. Events hold only ids; the names are in the project's records. Without them a handoff reads "a result v2".
 - Call `feed.close()` when the project closes, and `feed.show(runId)` to look at another run from `state.runs`, which holds each run's name and how it ended. Without a choice, the feed follows the newest run.
-- Give `CrewMap` a parent with a height. Take hidden views off the page; the feed goes on without them.
+- Give `CrewMap` a parent with a height. It never opens with words under 12 px: in a small panel it shows part of the crew, and the user pans or uses the arrow keys for the rest. Take hidden views off the page; the feed goes on without them.
 - Supply the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.
 
 Why it reads the whole stream: [decision 0005](../../docs/decisions/0005-crew-from-the-whole-stream.md).

@@ -367,6 +367,53 @@ test("a new event does animate, and only its own things", async ({ page }) => {
   expect(fresh.sort()).toEqual(["false", "true"]);
 });
 
+for (const [width, height, agent] of [
+  [1440, 900, "lead"],
+  [800, 640, "lead"],
+  [420, 800, "lead"],
+  [420, 800, "sweep"],
+] as const)
+  test(`the map opens at a readable size with ${agent} in view: ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/?at=clash&agent=${agent}#map`);
+    await settle(page);
+    const look = () =>
+      page.evaluate((id) => {
+        const pane = document.querySelector(".react-flow")!.getBoundingClientRect();
+        const n = document.querySelector(`[data-agent="${id}"]`)!.getBoundingClientRect();
+        const scale = new DOMMatrix(getComputedStyle(document.querySelector(".react-flow__viewport")!).transform).a;
+        const sizes = [...document.querySelectorAll(".crew-node *, .crew-parcel")]
+          .filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()))
+          .map((e) => Number.parseFloat(getComputedStyle(e).fontSize) * scale);
+        const inside = n.left >= pane.left && n.right <= pane.right && n.top >= pane.top && n.bottom <= pane.bottom;
+        return { smallest: Math.min(...sizes), inside };
+      }, agent);
+    const opened = await look();
+    expect(opened.smallest).toBeGreaterThanOrEqual(12);
+    expect(opened.inside).toBe(true);
+    // A new size of the panel must not shrink it either.
+    await page.setViewportSize({ width: width - 40, height: height - 40 });
+    await settle(page);
+    expect((await look()).smallest).toBeGreaterThanOrEqual(12);
+    expect((await look()).inside).toBe(true);
+  });
+
+test("the button still shows the whole crew in a small panel", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.goto("/?at=clash#map");
+  await settle(page);
+  await page.getByRole("button", { name: "Show the whole crew" }).click();
+  await settle(page);
+  const out = await page.evaluate(() => {
+    const pane = document.querySelector(".react-flow")!.getBoundingClientRect();
+    return [...document.querySelectorAll("[data-agent]")].filter((e) => {
+      const n = e.getBoundingClientRect();
+      return n.left < pane.left || n.right > pane.right || n.top < pane.top || n.bottom > pane.bottom;
+    }).length;
+  });
+  expect(out).toBe(0);
+});
+
 test("zoomed in, arrow keys keep the focused agent in view", async ({ page }) => {
   await page.goto("/?at=clash#map");
   await settle(page);
