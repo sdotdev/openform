@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::Context;
 use openform_contracts::id::{AgentId, AttemptId, ProjectId, ReservationId, RunId, TurnId};
-use openform_contracts::kinds::{Body, ProblemKind, TurnEnded};
+use openform_contracts::kinds::{Body, PlanWindow, ProblemKind, TurnEnded};
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::run::{Cost, Tokens};
 use openform_core::ProjectStore;
@@ -28,6 +28,7 @@ use crate::budget::Day;
 use crate::crew::Crew;
 use crate::drive::{Do, Drive, News, Step, Turn};
 use crate::error::CrewError;
+use crate::models::{Usage, Window};
 use crate::{Doing, Model, Most, Paid, Refusal, Refused, RunState};
 
 /// How often the drive looks around when nothing happens.
@@ -290,9 +291,19 @@ enum Event {
     Uses(String, Option<String>),
     /// Something about who pays may have changed.
     Account,
+    /// How much of the plan is used.
+    Used(Vec<PlanWindow>),
     TurnEnded(TurnEnded),
     /// The program ended, for this reason.
     Closed(String),
+}
+
+fn window(reported: PlanWindow) -> Window {
+    Window {
+        name: reported.name,
+        used_percent: reported.used_percent.map(f64::from),
+        resets: reported.resets,
+    }
 }
 
 impl Event {
@@ -301,6 +312,7 @@ impl Event {
             Body::ReplyText(piece) => Self::Text(piece.block.clone(), piece.text.clone()),
             Body::SessionReady(ready) => Self::Uses(ready.provider.clone(), ready.model.clone()),
             Body::AccountChanged(_) => Self::Account,
+            Body::UsageReported(report) => Self::Used(report.windows.clone()),
             Body::TurnEnded(ended) => Self::TurnEnded(ended.clone()),
             Body::ConnectionClosed(closed) => Self::Closed(closed.problem.as_ref().map_or_else(
                 || "Its program ended.".to_owned(),
@@ -916,6 +928,16 @@ impl Work {
                 self.tell(id, News::Uses { provider, name });
             }
             Event::Account => self.look_who_pays(id),
+            Event::Used(windows) => {
+                if hand.model.paid == Paid::Plan {
+                    let usage = Usage {
+                        windows: windows.into_iter().map(window).collect(),
+                        at: self.around.now(),
+                    };
+                    // Only for what the user reads and for the order: nothing waits on it.
+                    let _ = self.crew.usage_reported(&hand.model.account(), usage);
+                }
+            }
             Event::TurnEnded(ended) => {
                 let said = std::mem::take(&mut hand.said.1);
                 let turn = turn(ended, said);

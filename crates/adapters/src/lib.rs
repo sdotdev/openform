@@ -27,6 +27,7 @@ pub mod registry;
 mod rpc;
 pub mod setup;
 mod turn;
+mod usage;
 
 use openform_contracts::kinds::{Body, Problem};
 use openform_contracts::stream::PreviewOf;
