@@ -1,7 +1,7 @@
 import type { Command, OpenedProject, Project, Reply, SourceAt, SourceRef } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { expect, it } from "vitest";
-import { added, lookUp, madeFrom, revisionOf, sourceName } from "./sources";
+import { added, asTheyAre, lookUp, madeFrom, revisionOf, sourceName } from "./sources";
 
 const simulation = example.simulations[0] as (typeof example.simulations)[number];
 const opened = (project: Project = example, revisions: OpenedProject["revisions"] = []) =>
@@ -55,7 +55,7 @@ it("looks them all up, and refuses when the folder no longer holds what is on sc
   if ("unknown" in tested) throw new Error(tested.unknown);
   expect(tested.sources.map((s) => s.source)).toEqual(madeFrom(example, simulation));
   expect(await lookUp(core('"id":"lid"'), opened(example, revisions), simulation)).toEqual({
-    unknown: "The project folder has changed since openform read it. Reload the project, and run again.",
+    unknown: "The project folder has changed since openform read it. Reload the project, and try again.",
   });
 });
 
@@ -85,6 +85,15 @@ it("says why, when the version of the firmware that ran cannot be read", async (
   const ask = async (command: Command) =>
     command.command === "read_versions" ? ({ command_id: "c", result: "failed", error } as Reply) : core()(command);
   expect(await lookUp(ask, opened(project), simulation)).toEqual({ unknown: "Version 1 is missing. Restore it." });
+});
+
+it("names a shape in the version on screen, which is the one that is read", async () => {
+  const [artifact] = example.artifacts;
+  const version = artifact?.latest;
+  if (!artifact || !version) throw new Error("The example has no result.");
+  // The core answers with another revision, as when another program has saved a newer version.
+  const tested = await asTheyAre(core(), opened(), [{ from: "artifact", artifact_id: artifact.id }]);
+  expect("sources" in tested && tested.sources[0]?.revision).toBe(await revisionOf(version));
 });
 
 it("finds what was added since, and says it in the user's words", () => {

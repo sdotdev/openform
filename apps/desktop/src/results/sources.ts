@@ -15,7 +15,7 @@ import { versionOf } from "./versions";
 /** The sources as they were before the run, or why nobody can say what they were. */
 export type Tested = { sources: SourceAt[] } | { unknown: string };
 
-const record = (target: RecordRef, ...fields: RecordField[]): SourceRef => ({ from: "record", target, fields });
+export const record = (target: RecordRef, ...fields: RecordField[]): SourceRef => ({ from: "record", target, fields });
 
 /**
  * All that would change a run. It has to grow with what the app gives to the
@@ -68,8 +68,32 @@ const key = (source: SourceRef) =>
 
 /** Asks for the sources before the run reads anything else, so that a change meanwhile shows. */
 export async function lookUp(ask: Ask, opened: OpenedProject, simulation: Simulation): Promise<Tested> {
+  const { project } = opened;
+  const found = await asTheyAre(ask, opened, madeFrom(project, simulation));
+  if ("unknown" in found) return found;
+  for (const { firmware } of simulation.boards) {
+    const source = found.sources.find(
+      ({ source: s }) => s.from === "artifact" && s.artifact_id === firmware.artifact_id,
+    );
+    if (!source) continue;
+    // The run names the version of its firmware. The folder can have a newer one, that this screen has not read yet.
+    try {
+      const used = await versionOf(ask, project, firmware);
+      if (used) source.revision = await revisionOf(used);
+    } catch (error) {
+      return { unknown: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  return found;
+}
+
+/**
+ * The sources as the folder has them, if it still holds what is on screen. A
+ * result is named in the version on screen, because that one is read. The folder
+ * can have a newer one, and then what is made from this one is out of date.
+ */
+export async function asTheyAre(ask: Ask, opened: OpenedProject, wanted: SourceRef[]): Promise<Tested> {
   const { project, revisions } = opened;
-  const wanted = madeFrom(project, simulation);
   // Each record as a whole too, to see that the folder still holds what is on screen.
   const whole = wanted.flatMap((s) => (s.from === "record" ? [record(s.target)] : []));
   const reply = await ask({
@@ -82,25 +106,23 @@ export async function lookUp(ask: Ask, opened: OpenedProject, simulation: Simula
   const [sources, now] = [reply.answer.value.slice(0, wanted.length), reply.answer.value.slice(wanted.length)];
   const read = new Map(revisions.map((r) => [key(record(r.target)), r.revision]));
   if (now.some(({ source, revision }) => read.has(key(source)) && read.get(key(source)) !== revision))
-    return { unknown: "The project folder has changed since openform read it. Reload the project, and run again." };
-  for (const { firmware } of simulation.boards) {
-    const source = sources.find(({ source: s }) => s.from === "artifact" && s.artifact_id === firmware.artifact_id);
-    // The run names the version of its firmware. The folder can have a newer one, that this screen has not read yet.
-    if (!source) continue;
-    try {
-      const used = await versionOf(ask, project, firmware);
-      if (used) source.revision = await revisionOf(used);
-    } catch (error) {
-      return { unknown: error instanceof Error ? error.message : String(error) };
-    }
+    return { unknown: "The project folder has changed since openform read it. Reload the project, and try again." };
+  for (const at of sources) {
+    const { source } = at;
+    const version = source.from === "artifact" && project.artifacts.find((a) => a.id === source.artifact_id)?.latest;
+    if (version) at.revision = await revisionOf(version);
   }
   return { sources };
 }
 
 /** What the run would be made from now, and the saved result was not. */
 export function added(project: Project, simulation: Simulation, sources: SourceAt[]): SourceRef[] {
+  return addedTo(sources, madeFrom(project, simulation));
+}
+
+export function addedTo(sources: SourceAt[], now: SourceRef[]): SourceRef[] {
   const had = new Set(sources.map(({ source }) => key(source)));
-  return madeFrom(project, simulation).filter((source) => !had.has(key(source)));
+  return now.filter((source) => !had.has(key(source)));
 }
 
 /** What the user calls a source. */

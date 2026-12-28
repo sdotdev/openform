@@ -61,8 +61,8 @@ const file = (artifact: Artifact, name: string) => artifact.latest.files.find((f
 export interface PartFiles {
   /** The user's own file. */
   source?: { artifact: Artifact; cad: StoredFile; said: StoredFile };
-  /** What was made from it. */
-  made?: { artifact: Artifact; shape: StoredFile; view: StoredFile };
+  /** What was made from it. Only a part made by code has `step`. */
+  made?: { artifact: Artifact; shape: StoredFile; view: StoredFile; step?: StoredFile };
 }
 
 export const refOf = (artifact: Artifact): ArtifactRef => ({
@@ -78,7 +78,10 @@ export function filesOf(project: Project, partId: string): PartFiles {
     const [said, shape, view] = [file(artifact, SOURCE), file(artifact, SHAPE), file(artifact, VIEW)];
     const cad = artifact.latest.files.find((f) => last(f.path) !== SOURCE);
     if (said && cad) found.source = { artifact, cad, said };
-    else if (shape && view) found.made = { artifact, shape, view };
+    else if (shape && view) {
+      const step = file(artifact, STEP);
+      found.made = { artifact, shape, view, ...(step && { step }) };
+    }
   }
   return found;
 }
