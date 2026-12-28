@@ -4,6 +4,7 @@
 import type { CommandError, InstanceId, OpenedProject, PartId, Project, Simulation } from "@openform/contracts";
 import type { Closeness, Shapes } from "@openform/twin";
 import { lookUp, type Tested } from "../results/sources";
+import { versionOf } from "../results/versions";
 import type { Ask } from "../session";
 import { made } from "./store";
 
@@ -48,7 +49,7 @@ export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = (
     async firmware(project, simulation) {
       const read = simulation.boards.map(async ({ instance_id, firmware }) => {
         const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);
-        const version = artifact?.versions.find((v) => v.version === firmware.version);
+        const version = await versionOf(ask, project, firmware);
         const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
         if (!file)
           throw new Error(

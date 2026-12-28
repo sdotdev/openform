@@ -7,7 +7,7 @@ import { tab } from "./panel";
 
 test.setTimeout(90_000);
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
   { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },

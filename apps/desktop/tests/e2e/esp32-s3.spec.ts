@@ -15,15 +15,13 @@ const program = (path: string): Artifact => ({
   id: "program",
   name: "Controls",
   kind: "firmware",
-  versions: [
-    {
-      version: 1,
-      made_at: "2026-12-28T10:00:00Z",
-      made_by: { who: "openform" },
-      sources: [],
-      files: [{ path, bytes: 1, sha256: "0".repeat(64) }],
-    },
-  ],
+  latest: {
+    version: 1,
+    made_at: "2026-12-28T10:00:00Z",
+    made_by: { who: "openform" },
+    sources: [],
+    files: [{ path, bytes: 1, sha256: "0".repeat(64) }],
+  },
 });
 const design = (pieces: b.Plan["pieces"], wires: string[], path: string): Project => ({
   ...b.plan({ pieces, wires }).project,

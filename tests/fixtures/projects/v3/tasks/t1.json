@@ -1,0 +1,19 @@
+{
+  "id": "t1",
+  "title": "Clear the lid",
+  "detail": "",
+  "state": "accepted",
+  "waits_for": [],
+  "requirements": [
+    "r1"
+  ],
+  "discipline": "mechanical",
+  "done_when": [
+    {
+      "text": "The lid clears the arm by 1 mm at every angle.",
+      "checked_by": {
+        "by": "reviewer"
+      }
+    }
+  ]
+}
