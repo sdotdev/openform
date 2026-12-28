@@ -138,7 +138,9 @@ try {
       const tab = await browser.newPage();
       tab.setDefaultTimeout(120_000);
       const errors = [];
-      tab.on("console", (line) => line.type() === "error" && errors.push(line.text()));
+      // Pyodide loads an empty text to see in which kind of worker it is, and goes on without it. WebKit reports that.
+      const probe = /Refused to load data:text\/javascript, because/;
+      tab.on("console", (line) => line.type() === "error" && !probe.test(line.text()) && errors.push(line.text()));
       tab.on("pageerror", (error) => errors.push(String(error)));
       await tab.goto(`http://localhost:${port}/`);
       await wait(1);
