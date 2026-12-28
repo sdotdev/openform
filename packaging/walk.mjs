@@ -99,13 +99,26 @@ async function startInstalled(program) {
     stdio: "ignore",
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
   });
+  let why;
   await until("the window answers", async () => {
     try {
       browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
       return true;
-    } catch {
+    } catch (error) {
+      why = String(error.message ?? error).split("\n")[0];
       return false;
     }
+  }).catch((error) => {
+    note("No debugging port", {
+      why,
+      appExit: app.exitCode,
+      listening: powershell(`(netstat -ano | Select-String LISTENING | Select-String ':${PORT}') -join [char]10`),
+      processes: powershell(
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'openform|webview2' } | " +
+          "ForEach-Object { $_.Name + ' ' + $_.CommandLine } | Out-String -Width 2000",
+      ),
+    });
+    throw error;
   });
   await until("there is a page", () => browser.contexts()[0]?.pages().length > 0);
   page = browser.contexts()[0].pages()[0];

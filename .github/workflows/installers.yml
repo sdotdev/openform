@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: installers-${{ github.ref }}
@@ -33,6 +34,7 @@ env:
 
 jobs:
   installers:
+    if: false # TEMPORARY while the walk is being made to work
     strategy:
       fail-fast: false
       matrix:
@@ -158,6 +160,8 @@ jobs:
         with:
           name: openform-unsigned-development-windows-x64
           path: ${{ runner.temp }}/installer
+          run-id: 52200304323
+          github-token: ${{ github.token }}
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       # Only for the program that drives the window.
       - run: pnpm install --frozen-lockfile
