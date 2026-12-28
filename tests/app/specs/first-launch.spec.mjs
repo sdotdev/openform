@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { button, closeProject, onDisk, ready, tab } from "../page.mjs";
+import { button, closeProject, key, more, onDisk, ready, results, tab } from "../page.mjs";
 import { projectsFolder as home } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -41,7 +41,9 @@ describe("the first launch", () => {
     this.timeout(150_000);
     await tab("Model");
     await expect($("#panel-view3d canvas")).toBeDisplayed();
-    await button("Start").click();
+    await key("Start").click();
+    await results();
+    await more("Arm hits Lid");
     await says("Arm hits Lid after ", 60_000);
     await says("when Shoulder is at ", 1_000);
     await says("Result saved as version 1,", 60_000);

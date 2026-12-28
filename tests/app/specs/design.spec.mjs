@@ -4,11 +4,14 @@
 import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, closeProject, createProject, firstRequest, onDisk, openProject, tab } from "../page.mjs";
+import { button, closeProject, createProject, firstRequest, onDisk, openProject, results, tab } from "../page.mjs";
 
 const wait = 60_000;
 const says = (id, text) => expect($(id)).toHaveText(expect.stringContaining(text), { wait });
-const model = () => tab("Model");
+const model = async () => {
+  await tab("Model");
+  await results();
+};
 
 describe("a design from the chat", () => {
   it("is added with parts that openform knows, and runs once it has a program", async function () {

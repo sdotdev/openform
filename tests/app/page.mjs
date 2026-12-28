@@ -21,6 +21,28 @@ export async function tab(name) {
   }
 }
 
+/** A key that has a picture and no words. */
+export const key = (name) => $(`button[aria-label="${name}"]`);
+
+async function unfold(selector) {
+  const it = $(selector);
+  await it.waitForExist({ timeout: 60_000 });
+  if ((await it.getAttribute("aria-expanded")) === "false") await it.click();
+}
+
+/** Opens what the run found, which starts closed: the one key of the run's bar that says it in words. */
+export const results = () => unfold('//*[@id="panel-run"]//button[@aria-expanded and not(@aria-label)]');
+
+/** Opens the list of pieces, which starts closed. */
+export const pieces = () => unfold('//button[@aria-expanded and starts-with(normalize-space(),"Pieces")]');
+
+/** Opens the words of a problem, which stand behind "More" on its card. */
+export async function more(title) {
+  const details = $(`//li[.//p[normalize-space()="${title}"]]//details`);
+  await details.waitForExist({ timeout: 60_000 });
+  if ((await details.getAttribute("open")) === null) await details.$("summary").click();
+}
+
 export async function ready() {
   // A first start on a computer with an AI program asks who helps.
   const skip = button("Look around first, without an AI");

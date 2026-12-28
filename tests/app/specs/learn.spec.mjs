@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject, tab } from "../page.mjs";
+import { button, key, more, onDisk, openProject, pieces, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -52,24 +52,29 @@ describe("learning mode", () => {
 
   it("points at the piece that is picked, and says what it does", async () => {
     await button("Explain").click();
+    await pieces();
     await piece("Arm").click();
     await says(() => $('section[aria-label^="Picked: "]'), "It turns on Shoulder servo, at the joint Shoulder.");
     await browser.waitUntil(async () => (await tip("arm")) !== null, { timeoutMsg: "there is no arrow to Arm" });
     const tall = await still();
     const at = await tip("arm");
+    await pieces();
     await piece("Arm").click();
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "false");
     // What is drawn where the arrow ended, by a click there.
     // Without the words under it the picture can be taller, and is then larger by as much.
     const by = (await still()) / tall;
     await $("canvas").click({ x: Math.round(at.x * by), y: Math.round(at.y * by) });
+    await pieces();
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "true");
-    await button("Pick nothing").click();
+    await key("Pick nothing").click();
   });
 
   it("checks a step of the user by a whole run", async function () {
     this.timeout(300_000);
-    await button("Start").click();
+    await key("Start").click();
+    await results();
+    await more("Arm hits Lid");
     const begin = $('button[aria-label="Do it yourself: Arm and Lid"]');
     await begin.waitForExist({ timeout: 60_000 });
     await begin.click();
@@ -78,15 +83,17 @@ describe("learning mode", () => {
       ["80", "Not yet. Arm hits Lid"],
       ["120", "Done, in the simulation."],
     ]) {
+      await pieces();
       await piece("Lid").click();
       await $(
         '//section[starts-with(@aria-label, "Picked: ")]//label[text()="Height above the base"]/following::input[1]',
       ).setValue(height);
       await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 80 mm`);
+      await results();
       await says(yourself, "Run it to the end to check it.");
-      await button("Start").click();
+      await key("Start").click();
+      await results();
       await says(yourself, answer, 90_000);
-      await button("Pick nothing").click();
     }
     await says(run, "This does not test the real thing.");
     expect(JSON.parse(onDisk(folder, "cad/Lid/source.json"))).toEqual({ format: 1, sizes: { height: 120 } });

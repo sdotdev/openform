@@ -3,11 +3,14 @@
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, closeProject, createProject, onDisk, openProject, tab } from "../page.mjs";
+import { button, closeProject, createProject, onDisk, openProject, results, tab } from "../page.mjs";
 
 const run = () => $("#panel-run");
 const says = (text, wait = 60_000) => expect(run()).toHaveText(expect.stringContaining(text), { wait });
-const model = () => tab("Model");
+const model = async () => {
+  await tab("Model");
+  await results();
+};
 
 describe("the first run of a new design", () => {
   let folder;
