@@ -105,6 +105,16 @@ pub enum Command {
         project_id: ProjectId,
         path: ProjectPath,
     },
+    /// Writes one text file of the project's folder, as the user saves what they
+    /// edited. Refused with `conflict` when the file is no longer what `based_on` says.
+    /// Leave that out only when there is none. Not for what openform keeps itself.
+    WriteFile {
+        project_id: ProjectId,
+        path: ProjectPath,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based_on: Option<Revision>,
+    },
     /// Reads what is noted of the versions of a result, newest first. `before` leaves
     /// out that version and all that came later. At most 100 come at once.
     ReadVersions {
@@ -463,6 +473,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_result", 60_000),
     ("list_files", 15_000),
     ("read_file", 15_000),
+    ("write_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("read_git", 15_000),

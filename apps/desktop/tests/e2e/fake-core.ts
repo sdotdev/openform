@@ -611,15 +611,54 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const folder = (request.args as { folder?: string }).folder;
             return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
           }
-          case "read_file": {
-            const { path } = request.args as { path: string };
-            const text = path.endsWith(".ino")
+          case "read_file":
+          case "write_file": {
+            const args = request.args as { path: string; text?: string; based_on?: string };
+            const { path } = args;
+            const plain = path.endsWith(".ino")
               ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
               : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            // What was saved, or what a test says another program wrote.
+            // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
+            const kept_on_page = window as any;
+            kept_on_page.openformDisk ??= {};
+            const disk = kept_on_page.openformDisk as Record<string, string | null>;
+            // `null` is a file that another program removed.
+            const there = disk[path] === null ? undefined : (disk[path] ?? plain);
+            const revisionOf = (text: string) => `${text.length}:${text}`;
+            if (request.command === "write_file") {
+              if (args.based_on !== (there === undefined ? undefined : revisionOf(there))) {
+                return failed({
+                  code: "conflict",
+                  message: "It was changed meanwhile.",
+                  next_step: "Compare, then save again.",
+                });
+              }
+              // A test can keep the answer back, to type while the save is on its way.
+              await kept_on_page.openformSaving;
+              disk[path] = args.text as string;
+            }
+            const text = request.command === "write_file" ? (args.text as string) : there;
+            if (text === undefined) {
+              return failed({
+                code: "not_found",
+                message: "There is nothing there.",
+                next_step: "Choose another one.",
+              });
+            }
             const binary = path.endsWith(".hex");
+            const kept = binary || path === "openform.json";
             return done({
               answer: "project_file",
-              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+              value: {
+                path,
+                size: text.length,
+                ...(binary ? {} : { text }),
+                binary,
+                cut: false,
+                cap: 1048576,
+                ...(kept ? {} : { revision: revisionOf(text) }),
+              },
             });
           }
           case "read_result":
