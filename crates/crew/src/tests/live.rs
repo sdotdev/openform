@@ -501,7 +501,7 @@ fn one_yes_for_the_run_starts_all_of_its_agents() {
             task("Second", "fake:ready", vec![]),
         ]);
         if provider == "codex" {
-            fs::write(desk.dir.path().join("bin/codex.account"), "plan").unwrap();
+            account(&desk, "plan");
             let choice = ConnectionChoice {
                 on: true,
                 pays: Some(Pays::Plan),
@@ -531,9 +531,19 @@ fn one_yes_for_the_run_starts_all_of_its_agents() {
     }
 }
 
+/// What the fake Codex says of its account, beside the program itself.
+fn account(desk: &Desk, says: &str) {
+    let name = if cfg!(windows) {
+        "bin/codex.exe.account"
+    } else {
+        "bin/codex.account"
+    };
+    fs::write(desk.dir.path().join(name), says).unwrap();
+}
+
 /// Codex on a plan, which starts without a question of the gate.
 fn on_codex(desk: &Desk, model: &str) -> NewRun {
-    fs::write(desk.dir.path().join("bin/codex.account"), "plan").unwrap();
+    account(desk, "plan");
     let choice = ConnectionChoice {
         on: true,
         pays: Some(Pays::Plan),
@@ -617,14 +627,14 @@ fn no_agent_starts_that_the_yes_to_the_run_did_not_cover() {
 /// What the user approved for the run is no yes to what they choose later.
 #[test]
 fn nothing_is_sent_to_a_program_that_would_pay_in_another_way() {
-    for (provider, account, paid) in [
-        ("codex", "key", Paid::Plan),
-        ("codex", "signed-out", Paid::Plan),
-        ("opencode", "", Paid::Plan),
+    for (provider, says, why) in [
+        ("codex", "key", "would use something else"),
+        ("codex", "signed-out", "is not signed in"),
+        ("opencode", "", "another way to pay"),
     ] {
         let desk = Desk::new(vec![task("Note", "fake:edit", vec![])]);
-        if !account.is_empty() {
-            fs::write(desk.dir.path().join("bin/codex.account"), account).unwrap();
+        if !says.is_empty() {
+            account(&desk, says);
         }
         let choice = ConnectionChoice {
             on: true,
@@ -637,12 +647,28 @@ fn nothing_is_sent_to_a_program_that_would_pay_in_another_way() {
             desk.ask(Command::ChooseConnection { provider, choice })
                 .unwrap();
         }
-        desk.start(with(&provider, paid)).unwrap();
-        let ends = Instant::now() + Duration::from_secs(4);
+        desk.start(with(&provider, Paid::Plan)).unwrap();
+        let over = |desk: &Desk| {
+            let all = desk.bodies();
+            all.iter().any(|b| matches!(b, Body::AttemptEnded(_)))
+        };
+        desk.until(yes, over);
+        // Nor a little later.
+        let ends = Instant::now() + Duration::from_secs(2);
         desk.until(yes, |_| Instant::now() > ends);
         let sent = |b: &Body| matches!(b, Body::TurnStarted(_));
-        assert!(!desk.bodies().iter().any(sent), "{provider} {account}");
-        assert_eq!(desk.programs(), 0, "{provider} {account}");
+        assert!(!desk.bodies().iter().any(sent), "{provider} {says}");
+        assert_eq!(desk.programs(), 0, "{provider} {says}");
+        // Each for its own reason, so that this fails when the account is not read.
+        let given = |b: Body| match b {
+            Body::AttemptEnded(ended) => ended.reason,
+            _ => None,
+        };
+        let reasons: Vec<_> = desk.bodies().into_iter().filter_map(given).collect();
+        assert!(
+            matches!(&reasons[..], [only] if only.contains(why)),
+            "{provider} {says}: {reasons:?}"
+        );
     }
 }
 
