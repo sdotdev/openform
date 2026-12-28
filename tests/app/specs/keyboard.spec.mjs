@@ -7,10 +7,12 @@ import { killAndRestart } from "../running.mjs";
 const panel = () => $("#panel-session");
 const asks = (who) => $(`//h2[starts-with(., "${who}")]`);
 const said = (text) => expect(panel()).toHaveText(expect.stringContaining(text));
-/** What the focus is on: a button by its words, a field by its id. */
+/** What the focus is on: a button or a tab by its words, a field by its id. */
 const focused = () =>
   browser.execute(() => {
     const el = document.activeElement;
+    // A tab has an id that says nothing.
+    if (el?.getAttribute("role") === "tab") return el.textContent?.trim() || "";
     return el?.id || el?.getAttribute("aria-label") || el?.textContent?.trim() || "";
   });
 
