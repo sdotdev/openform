@@ -75,6 +75,8 @@ describe("the first chat", () => {
 
   it("sends the words of the first screen with that one press", async () => {
     await closeProject();
+    // The first screen is drawn a moment after the project closes.
+    await $("#idea").waitForDisplayed();
     await $("#idea").setValue("A lid for a jar. fake:reply");
     await $('button[aria-label="Send message"]').click();
     await untilReady(panel, "Your turn.");

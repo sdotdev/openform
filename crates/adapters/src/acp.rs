@@ -1743,7 +1743,9 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // For a command, a location is only the folder that it runs in.
     if known.kind != ToolKind::Command {
         for path in &known.places {
-            if !files.iter().any(|f| f.path == *path) {
+            // Beside its changes, the project's own folder is where the tool runs, not a file.
+            let folder = !files.is_empty() && path == session;
+            if !folder && !files.iter().any(|f| f.path == *path) {
                 files.push(FileChange {
                     path: path.clone(),
                     diff: None,
