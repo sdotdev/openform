@@ -218,3 +218,49 @@ test("a question that waits is shown outside Settings too, and leads back to it"
   ]);
   await expect(line).toHaveCount(0);
 });
+
+test("a long question opens at its top, with Deny in view and focused", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  await open(page);
+  await expect(card(page, "Codex")).toContainText("Not checked");
+  // The user is far down, as after a press on one of the last cards.
+  await card(page, "Grok Build").scrollIntoViewIfNeeded();
+  const long = `Start a program that says ${"a great deal about itself ".repeat(30)}`;
+  await tell(page, { busy: "checking" }, [
+    ["connection.changed", { provider: "codex" }],
+    [
+      "approval.requested",
+      {
+        approval_id: "ask-1",
+        asked_by: "openform",
+        title: long,
+        details: { command: "run it\n".repeat(40), reason: "To check that it works ".repeat(20), raw: {} },
+        choices: ["allow_once", "refuse"],
+      },
+    ],
+  ]);
+  const asks = page.getByRole("region", { name: /openform asks/ });
+  await expect(asks.getByRole("button", { name: "Deny" })).toBeFocused();
+  await expect(asks.getByRole("button", { name: "Deny" })).toBeInViewport();
+  await expect(asks.getByRole("heading", { level: 2 })).toBeInViewport();
+  await accessible(page);
+});
+
+test("a choice shows at once, while the list is still being read", async ({ page }) => {
+  await open(page);
+  const mine = card(page, "Codex").getByRole("radio", { name: "My plan" });
+  await expect(mine).toBeVisible();
+  // The next reading of the list takes its time.
+  await page.evaluate(() => {
+    const w = window as unknown as { __TAURI_INTERNALS__: { invoke: (name: string, args: unknown) => unknown } };
+    const real = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (name, args) => {
+      const command = (args as { request?: { command: string } }).request?.command;
+      if (command === "read_connections") await new Promise((r) => setTimeout(r, 3000));
+      return real(name, args);
+    };
+  });
+  await mine.click();
+  await expect(mine).toBeChecked({ timeout: 1000 });
+  await expect(card(page, "Codex").getByRole("status")).toHaveText("Saving…");
+});
