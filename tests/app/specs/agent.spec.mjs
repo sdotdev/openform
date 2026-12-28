@@ -2,7 +2,7 @@
 // script that a request names.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { button, createProject, onDisk, openProject } from "../page.mjs";
+import { button, createProject, onDisk, openProject, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const panel = () => $("#panel-session");
@@ -75,9 +75,7 @@ describe("an agent in the app", () => {
     });
 
     // What it did is also where the agents of the project are.
-    const team = $('[role="tab"][aria-label="Team"]');
-    await team.waitForExist();
-    await team.click();
+    await tab("Team");
     await expect($("#panel-agents")).toHaveText(expect.stringContaining("Chat 1"));
     await expect($("#panel-agents")).not.toHaveText(expect.stringContaining("No agent has worked"));
   });

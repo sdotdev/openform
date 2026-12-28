@@ -119,8 +119,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Look at them" }).press("Enter");
     await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
     // Colours count once nothing fades: the dialog that came in, and what lies behind it, such as
-    // the chat's Start button, which turns on only once the AI programs have been read.
-    await expect(page.locator('[aria-describedby="start-note"]')).toBeEnabled();
+    // the chat's agent picker, which names a program only once the AI programs have been read.
+    await expect(page.locator("#provider")).toHaveAttribute("value", /./);
     await page.evaluate(() =>
       Promise.allSettled(
         document
