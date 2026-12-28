@@ -31,3 +31,18 @@ export function folderName(name: string): string {
     .replace(/^[-.]+|[-.]+$/g, "");
   return keptByWindows(folder) ? `project-${folder}` : folder;
 }
+
+/** "@" and a whole label, at the start or after a space, and not the start of a longer word. */
+const mention = (label: string) =>
+  new RegExp(`(?<!\\S)@${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+
+/** The project that the words name with "@", the longest name first. */
+export const namedProject = <P extends { label: string }>(words: string, projects: P[]) =>
+  [...projects].sort((a, b) => b.label.length - a.label.length).find((p) => mention(p.label).test(words));
+
+/** The words for that project, without its name. */
+export const without = (words: string, label: string) =>
+  words
+    .replace(mention(label), "")
+    .replace(/[^\S\n]{2,}/g, " ")
+    .trim();
