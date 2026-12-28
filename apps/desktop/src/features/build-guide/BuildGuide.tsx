@@ -53,9 +53,9 @@ function useGuide() {
         args: {
           project_id: id,
           step_id: step.id,
-          done: change.done ?? step.done,
-          note: change.note ?? step.note,
-          ...(change.photo === undefined ? {} : { photo: change.photo }),
+          revision: step.revision,
+          // Only what changed, so that a note and a tick sent together both stay.
+          ...change,
         },
       });
       if (result.result === "failed") return setProblem(result.error.message);
@@ -169,11 +169,7 @@ function One({ step: shown, mark }: { step: GuideStep; mark: Mark }) {
       <Button
         variant={ticked ? "secondary" : "default"}
         aria-pressed={ticked}
-        // A changed step is ticked anew: off first, so that the tick is of these words.
-        onClick={async () => {
-          if (changed) await mark(shown, { done: false });
-          await mark(shown, { done: !ticked });
-        }}
+        onClick={() => void mark(shown, { done: !ticked })}
       >
         <Check aria-hidden />
         {ticked ? "Done" : "Mark as done"}
@@ -293,7 +289,7 @@ function Yours({ shown, photo, mark }: { shown: GuideStep; photo: string | undef
             if (!file) return;
             setProblem("");
             try {
-              await mark(shown, { note, photo: await smallJpeg(file) });
+              await mark(shown, { photo: await smallJpeg(file) });
             } catch {
               setProblem("This file could not be read as a picture.");
             }

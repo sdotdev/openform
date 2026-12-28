@@ -1009,12 +1009,13 @@ impl Core {
             Command::MarkStep {
                 project_id,
                 step_id,
+                revision,
                 done,
                 note,
                 photo,
             } => self.with(&project_id, |store| {
                 store
-                    .mark_step(&step_id, done, &note, photo.as_deref())
+                    .mark_step(&step_id, &revision, done, note.as_deref(), photo.as_deref())
                     .map(|g| Answer::Guide(Box::new(g)))
             }),
             Command::ReadShapes { project_id } => {

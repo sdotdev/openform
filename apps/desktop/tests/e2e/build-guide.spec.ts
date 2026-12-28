@@ -9,6 +9,7 @@ const box = (x: number, y: number, z: number) => [{ solid: "box", half_mm: [x / 
 const step = (id: string, title: string, instruction: string, rest: object = {}) => ({
   id,
   step: { title, instruction, ...rest },
+  revision: id,
   cautions: [] as string[],
   done: false,
   changed: false,
@@ -77,6 +78,7 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   await panel.getByText("What you need (2)").click();
   await panel.getByText("Your note and photo").click();
   await panel.getByLabel("Note").fill("Tight fit.");
+  await panel.getByLabel("Note").blur();
   await panel.getByLabel("Photo of this step").setInputFiles({
     name: "p.png",
     mimeType: "image/png",
@@ -84,7 +86,10 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   });
   await expect(panel.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
   await expect.poll(async () => (await sent(page, "mark_step")).length).toBeGreaterThan(1);
-  expect((await sent(page, "mark_step")).at(-1)).toMatchObject({ args: { step_id: "b", note: "Tight fit." } });
+  const marks = (await sent(page, "mark_step")).map((m) => m.args as { note?: string; done?: boolean });
+  expect(marks.find((m) => m.note === "Tight fit.")).toBeDefined();
+  // A note or a photo never carries a tick with it.
+  expect(marks.filter((m) => m.done !== undefined)).toHaveLength(1);
   await expect(panel.locator("canvas")).toHaveAttribute("data-shown", /\d/);
   await page.screenshot({ path: info.outputPath("guide.png") });
   await panel.getByText("1 gap in the steps").click();

@@ -579,8 +579,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
             return done({ answer: "guide", value: read_guide() });
           case "mark_step": {
             const { step_id, done: ticked, note, photo } = request.args;
-            const kept = marks[step_id] as { photo?: string } | undefined;
-            marks[step_id] = { done: ticked, note, photo: photo === "" ? undefined : (photo ?? kept?.photo) };
+            const kept = marks[step_id] as { done?: boolean; note?: string; photo?: string } | undefined;
+            marks[step_id] = {
+              done: ticked ?? kept?.done ?? false,
+              note: note ?? kept?.note ?? "",
+              photo: photo === "" ? undefined : (photo ?? kept?.photo),
+            };
             return done({ answer: "guide", value: read_guide() });
           }
           case "read_brand": {

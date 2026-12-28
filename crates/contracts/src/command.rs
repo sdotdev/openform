@@ -185,12 +185,17 @@ pub enum Command {
         project_id: ProjectId,
     },
     /// Keeps what the user says of one step. Only the user's own press sends it.
+    /// What is left out stays as it is, so one change never undoes another.
     MarkStep {
         project_id: ProjectId,
         step_id: String,
-        done: bool,
-        note: String,
-        /// A JPEG file in base64. Empty removes the one there is, and without it that one stays.
+        /// The `revision` of the step as it was on screen.
+        revision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// A JPEG file in base64. Empty removes the one there is.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         photo: Option<String>,
     },

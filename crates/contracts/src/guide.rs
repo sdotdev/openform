@@ -56,6 +56,8 @@ pub struct Step {
 pub struct GuideStep {
     pub id: String,
     pub step: Step,
+    /// What the step's file is now. A tick gives it back, so that it is of the words the user saw.
+    pub revision: String,
     /// openform's own warnings, whatever the step's writer said.
     pub cautions: Vec<String>,
     pub done: bool,

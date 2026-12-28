@@ -553,9 +553,13 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, done: boolean, note: string, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
 /**
- * A JPEG file in base64. Empty removes the one there is, and without it that one stays.
+ * The `revision` of the step as it was on screen.
+ */
+revision: string, done?: boolean, note?: string, 
+/**
+ * A JPEG file in base64. Empty removes the one there is.
  */
 photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
@@ -1190,6 +1194,10 @@ gaps: Array<string>, };
  * One step, with what openform adds and what the user keeps for it.
  */
 export type GuideStep = { id: string, step: Step, 
+/**
+ * What the step's file is now. A tick gives it back, so that it is of the words the user saw.
+ */
+revision: string, 
 /**
  * openform's own warnings, whatever the step's writer said.
  */
@@ -2027,9 +2035,13 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, done: boolean, note: string, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
 /**
- * A JPEG file in base64. Empty removes the one there is, and without it that one stays.
+ * The `revision` of the step as it was on screen.
+ */
+revision: string, done?: boolean, note?: string, 
+/**
+ * A JPEG file in base64. Empty removes the one there is.
  */
 photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**

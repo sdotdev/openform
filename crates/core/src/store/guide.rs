@@ -87,6 +87,7 @@ impl ProjectStore {
                         .as_ref()
                         .is_some_and(|was| *was != fingerprint(&bytes)),
                     done: mark.done.is_some(),
+                    revision: fingerprint(&bytes),
                     note: mark.note,
                     photo: mark.photo,
                     id,
@@ -104,32 +105,41 @@ impl ProjectStore {
     pub fn mark_step(
         &mut self,
         step: &str,
-        done: bool,
-        note: &str,
+        revision: &str,
+        done: Option<bool>,
+        note: Option<&str>,
         photo: Option<&str>,
     ) -> Result<Guide, ProjectError> {
         let refuse = |why: &str| Err(ProjectError::Invalid(why.into()));
         if !guide::valid_id(step) {
             return refuse("there is no such step");
         }
-        if note.chars().count() > MOST_NOTE {
+        if note.is_some_and(|n| n.chars().count() > MOST_NOTE) {
             return refuse("the note is over 2000 characters");
         }
         if let Some(why) = photo.filter(|p| !p.is_empty()).and_then(picture_problem) {
             return refuse(why);
         }
         let found = guide::read(self.root(), self.project())?;
-        let Some((.., bytes)) = found.steps.iter().find(|(id, ..)| id == step) else {
+        if !found.steps.iter().any(|(id, ..)| id == step) {
             return refuse("there is no such step");
-        };
+        }
+        // A fingerprint is short. Anything longer is none.
+        if revision.len() > 128 {
+            return refuse("there is no such step");
+        }
         let Some(file) = self.mark_file(step) else {
             return refuse("openform has no folder of its own for this project");
         };
         let before = self.mark(step);
         let mark = Mark {
-            // A tick stays with the step it was made for, until it is taken off.
-            done: done.then(|| before.done.unwrap_or_else(|| fingerprint(bytes))),
-            note: note.to_owned(),
+            // Of the words the user saw, even when the file has changed since.
+            done: match done {
+                Some(true) => Some(revision.to_owned()),
+                Some(false) => None,
+                None => before.done,
+            },
+            note: note.map_or(before.note, str::to_owned),
             photo: match photo {
                 Some("") => None,
                 Some(new) => Some(new.to_owned()),
@@ -171,15 +181,22 @@ mod tests {
         fs::create_dir_all(folder.path().join("steps")).unwrap();
         fs::write(&step, r#"{ "title": "A", "instruction": "Do it." }"#).unwrap();
 
-        let marked = store.mark_step("a", true, "Tight.", None).unwrap();
+        let seen = store.read_guide().unwrap().steps[0].revision.clone();
+        let mut mark = |done, note| store.mark_step("a", &seen, done, note, None);
+        let marked = mark(Some(true), None).unwrap();
         assert!(marked.steps[0].done && !marked.steps[0].changed);
-        assert_eq!(marked.steps[0].note, "Tight.");
+        // A note saved on its own leaves the tick, and a tick leaves the note.
+        assert!(mark(None, Some("Tight.")).unwrap().steps[0].done);
+        assert_eq!(mark(Some(true), None).unwrap().steps[0].note, "Tight.");
+        // The file changes while the old words are still on screen.
         fs::write(&step, r#"{ "title": "A", "instruction": "Do it twice." }"#).unwrap();
-        assert!(store.read_guide().unwrap().steps[0].changed);
-        // A note saved later does not move the tick to the new words.
-        assert!(store.mark_step("a", true, "Still.", None).unwrap().steps[0].changed);
-        assert!(!store.mark_step("a", false, "", None).unwrap().steps[0].done);
-        assert!(store.mark_step("nothing", true, "", None).is_err());
+        assert!(mark(Some(true), None).unwrap().steps[0].changed);
+        assert!(!mark(Some(false), None).unwrap().steps[0].done);
+        assert!(
+            store
+                .mark_step("nothing", &seen, Some(true), None, None)
+                .is_err()
+        );
     }
 
     #[test]
