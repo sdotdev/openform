@@ -45,7 +45,7 @@ export function recordedChat(head: number) {
     };
     const step = async (call: string, label: string, output: string, tool = "command") => {
       tell([["tool.started", { call, tool, label }]]);
-      await wait(2000);
+      await wait(4000);
       tell([
         ["tool.output", { call, first_piece: 0, last_piece: 0, text: output }],
         ["tool.ended", { call, outcome: "completed", interrupted: false }],
@@ -59,7 +59,10 @@ export function recordedChat(head: number) {
     await say(`a${turn}`, "This is a recorded example, not a real AI. First I look at what the project holds.");
     await step(`b${turn}`, "openform_app: overview", "4 parts, 5 wires", "other");
     await step(`w${turn}`, "openform_app: wiring", "5 wires, no problem found", "other");
+    await step(`r${turn}`, "Read firmware/arm.ino (5 - 7)", "3 lines read", "read");
     await step(`c${turn}`, "Edit /work/desk-arm/firmware/arm.ino", "1 file written", "edit");
+
+    await step(`p${turn}`, "Edit /work/desk-arm/wires/light-power.json", "1 file written", "edit");
 
     const approval_id = `example-ap-${turn}`;
     tell([
