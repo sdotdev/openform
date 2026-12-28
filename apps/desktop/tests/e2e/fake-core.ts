@@ -149,12 +149,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
-      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "wires" | "artifacts"> = {
+      const lists: Record<
+        string,
+        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts"
+      > = {
         material: "materials",
         part: "parts",
         instance: "instances",
         joint: "joints",
         wire: "wires",
+        simulation: "simulations",
         artifact: "artifacts",
       };
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
