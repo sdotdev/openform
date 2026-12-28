@@ -8,12 +8,27 @@ const node = {
   name: "Node",
   version: "24.0.0",
   licence: "MIT",
+  programs: [
+    { name: "node", version: "24.0.0", sha256: "a" },
+    { name: "pnpm", version: "11.0.0", sha256: "b" },
+  ],
+  hosts: ["nodejs.org", "registry.npmjs.org"],
   source: "https://nodejs.org",
   downloadBytes: 30_000_000,
   installedBytes: 120_000_000,
   state: "absent",
   receivedBytes: 0,
 };
+
+/** All that the gate's question would show, which each Download button stands beside. */
+const shown = [
+  "node 24.0.0, pnpm 11.0.0",
+  "30 MB",
+  "120 MB",
+  "MIT",
+  "https://nodejs.org",
+  "nodejs.org, registry.npmjs.org",
+];
 
 async function open(page: Page, list?: object[]) {
   const problems: string[] = [];
@@ -59,7 +74,7 @@ test("without an engine manager nothing about engines is shown", async ({ page }
 test("an engine asks once, with its size and licence, and Not now has the focus", async ({ page }) => {
   const problems = await open(page, [{ ...node, state: "wanted" }]);
   const ask = page.getByRole("dialog", { name: "Download Node?" });
-  for (const words of ["30 MB", "120 MB", "MIT", "https://nodejs.org"]) await expect(ask).toContainText(words);
+  for (const words of shown) await expect(ask).toContainText(words);
   await expect(ask.getByRole("button", { name: "Not now" })).toBeFocused();
   await accessible(page);
   await page.keyboard.press("Escape");
@@ -91,6 +106,7 @@ test("a download shows how far it is, can be stopped, and says why it failed", a
   expect(await done(page)).toEqual(["install node", "cancel node", "cancel node"]);
   await change(page, { state: "failed", problem: "The file did not match, so it was not used." });
   await expect(heard).toHaveText("Node was not downloaded. The file did not match, so it was not used.");
+  for (const words of shown) await expect(page.locator("dl")).toContainText(words);
   await page.getByRole("button", { name: "Try again" }).press("Enter");
   expect(await done(page)).toContain("install node");
   await change(page, { state: "installed" });
@@ -106,6 +122,8 @@ test("storage says what each engine takes, and removes it", async ({ page }) => 
   await dialog.getByRole("button", { name: "Remove Node" }).press("Enter");
   expect(await done(page)).toEqual(["remove node"]);
   await expect(dialog).toContainText("Not installed");
+  for (const words of shown) await expect(dialog).toContainText(words);
+  await accessible(page);
 });
 
 test("removing everything names what goes, says projects stay, and keeps by default", async ({ page }) => {
@@ -115,10 +133,16 @@ test("removing everything names what goes, says projects stay, and keeps by defa
     localStorage.setItem("openform.draft.p", "typed and not saved");
   });
   await settings(page);
-  const start = page.getByRole("button", { name: "Remove engines, caches, settings and saved secrets…" });
+  const start = page.getByRole("button", { name: "Remove engines, caches and screen settings…" });
   await start.press("Enter");
   const ask = page.getByRole("dialog", { name: "Remove all of this from this computer?" });
-  for (const words of ["Node (120 MB)", "Caches (5 MB)", "settings", "Secrets", "Your projects stay where they are"])
+  for (const words of [
+    "Node (120 MB)",
+    "Caches (5 MB)",
+    "settings",
+    "AI connections",
+    "Your projects stay where they are",
+  ])
     await expect(ask).toContainText(words);
   const keep = ask.getByRole("button", { name: "Keep everything" });
   await expect(keep).toBeFocused();
@@ -153,7 +177,7 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   const dialog = await settings(page);
   await dialog.getByRole("button", { name: "Light" }).press("Enter");
   await expect(page.locator("html")).toHaveClass(/light/);
-  await dialog.getByRole("button", { name: "Remove engines, caches, settings and saved secrets…" }).press("Enter");
+  await dialog.getByRole("button", { name: "Remove engines, caches and screen settings…" }).press("Enter");
   await page.getByRole("button", { name: "Remove it all" }).press("Enter");
   await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);

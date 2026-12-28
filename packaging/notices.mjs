@@ -98,17 +98,23 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`;
 /**
  * For a package published without its licence file. Apache-2.0 and MPL-2.0 are
  * the same words for everyone, so they are taken from a package that has them.
- * MIT and BSD name the holder, so the package's authors are put in.
+ * MIT and BSD name the holder, so the package's authors are put in. A licence
+ * joined with AND asks for every part, so it has no text unless each part has one.
  */
 export function standardText({ name, licence, authors }, borrowed) {
-  const offered = String(licence ?? "")
-    .replaceAll("/", " OR ")
-    .split(/[()\s]+/);
   const holder = `the authors of ${name}${authors ? `: ${authors}` : ""}`;
-  for (const id of ["Apache-2.0", "MPL-2.0"]) if (offered.includes(id) && borrowed[id]) return borrowed[id];
-  if (offered.includes("MIT")) return MIT(holder);
-  if (offered.includes("BSD-3-Clause")) return BSD3(holder);
-  return undefined;
+  const one = (part) => {
+    const offered = part.split(/[()\s]+/);
+    for (const id of ["Apache-2.0", "MPL-2.0"]) if (offered.includes(id) && borrowed[id]) return borrowed[id];
+    if (offered.includes("MIT")) return MIT(holder);
+    if (offered.includes("BSD-3-Clause")) return BSD3(holder);
+    return undefined;
+  };
+  const texts = String(licence ?? "")
+    .replaceAll("/", " OR ")
+    .split(/\bAND\b/)
+    .map(one);
+  return texts.every(Boolean) ? texts.join("\n\n") : undefined;
 }
 
 /** One entry per distinct text, naming every package that it is for. Throws when one has none. */

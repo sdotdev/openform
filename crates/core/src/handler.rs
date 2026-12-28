@@ -22,6 +22,7 @@ use openform_gate::Gate;
 use openform_processes::Launcher;
 
 use crate::agents::{Agents, Computer, Place};
+use crate::engines::{self, Manager};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
@@ -38,8 +39,9 @@ const PATIENCE: Duration = Duration::from_secs(1);
 
 pub struct Core {
     registry: Registry,
-    histories: Arc<Histories>,
+    pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
+    pub(crate) engines: Manager,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -111,6 +113,7 @@ impl Core {
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(&app_data, histories.clone(), source, computer),
+            engines: Manager::new(app_data.join("engines"), engines::catalog()),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -155,6 +158,7 @@ impl Core {
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         self.agents.close();
+        self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
         // after a crash, and the app must not hang when its window is gone.
         let begun = Instant::now();
@@ -497,6 +501,23 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
+            Command::InstallEngine { engine_id } => {
+                self.engines.install(self.gate(), &engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::CancelEngine { engine_id } => {
+                self.engines.cancel(&engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveEngine { engine_id } => {
+                self.engines.remove(&engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveEverything => {
+                self.engines.remove_all()?;
+                Ok(Answer::Done)
+            }
             Command::StartSession {
                 project_id,
                 provider,
