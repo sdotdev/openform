@@ -698,7 +698,10 @@ impl Worker {
             start.program.folder = folder;
             start.open.folder = name;
         }
-        let secrets = start.provider.secrets(&start.program.environment);
+        let mut secrets = start.provider.secrets(&start.program.environment);
+        // So that the key of its tool server is not kept when a program prints it.
+        let key = start.open.asks.as_ref().map(|at| at.key.clone());
+        secrets.extend(key.map(Secret::new));
         start.record = Hiding::before(start.record, secrets.clone());
         let quiet = calls.clone();
         // It must never wait: a full queue means that the program is not quiet.

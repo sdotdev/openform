@@ -23,7 +23,9 @@ use std::{env, fs};
 
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
 use openform_adapters::setup::{self, Crew};
-use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
+use openform_adapters::{
+    Access, AsksAt, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start,
+};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
     ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
@@ -573,7 +575,12 @@ impl Agents {
             .asks
             .open(session.as_str(), place.project.clone(), &root)
             .ok()
-            .and_then(|folder| folder.to_str().map(str::to_owned));
+            .and_then(|given| {
+                Some(AsksAt {
+                    folder: given.folder.to_str()?.to_owned(),
+                    key: given.key,
+                })
+            });
         let start = Start {
             provider,
             gate: self.gate.clone(),
@@ -1057,7 +1064,10 @@ impl Agents {
     /// Returns when nothing of the turn goes on.
     pub fn stop(&self, project: &ProjectId, session: &SessionId) -> Result<(), CommandError> {
         match self.live(project, session) {
-            Some(live) => live.connection.stop(),
+            Some(live) => {
+                self.asks.cancel(session.as_str());
+                live.connection.stop()
+            }
             None => Ok(()),
         }
     }

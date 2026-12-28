@@ -24,6 +24,7 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use openform_adapters::AsksAt;
 use openform_adapters::setup::{self, State};
 use openform_adapters::{Access, Connection, Provider};
 use openform_contracts::id::{AgentId, TurnId};
@@ -31,6 +32,8 @@ use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, Decision,
     ProblemKind, ToolOutcome, TurnOutcome,
 };
+use openform_core::Next;
+use openform_core::asks::Asks;
 use openform_processes::Environment;
 use serde_json::{Value, json};
 
@@ -1642,9 +1645,13 @@ fn openforms_tools_answer_in_every_program() {
         .unwrap();
         let mut wanted = place.wanted(None);
         wanted.tools = Some(server.clone());
-        let asks = place.desk.home().join("asks");
-        fs::create_dir_all(&asks).unwrap();
-        wanted.asks = Some(asks.to_str().unwrap().to_owned());
+        let window = Asks::new(place.desk.home().join("asks"));
+        let id = serde_json::from_value(json!("pad")).unwrap();
+        let given = window.open("chat", id, &place.desk.work()).unwrap();
+        wanted.asks = Some(AsksAt {
+            folder: given.folder.to_str().unwrap().to_owned(),
+            key: given.key,
+        });
         let agent = place.desk.open(wanted);
         let turn = agent
             .prompt(&model::steps(&json!([{ "say": "Hi" }])))
@@ -1693,7 +1700,8 @@ fn openforms_tools_answer_in_every_program() {
 
         // A tool that asks openform's window, which the test stands in for. The
         // server has to be told its folder, and be let write there.
-        let window = std::thread::spawn(move || window_answers_once(&asks));
+        // The window stays open until the program has read the answer.
+        let answered = std::thread::spawn(move || (window_answers_once(&window), window));
         let step = match provider {
             Provider::Codex => json!({ "use": ["wiring", {}, "mcp__openform_app"] }),
             Provider::Claude => json!({ "use": ["mcp__openform_app__wiring", {}] }),
@@ -1706,7 +1714,7 @@ fn openforms_tools_answer_in_every_program() {
         assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
         assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
         assert!(
-            window.join().unwrap(),
+            answered.join().unwrap().0,
             "{}: nothing was asked",
             place.name()
         );
@@ -1721,16 +1729,11 @@ fn openforms_tools_answer_in_every_program() {
 
 /// Stands in for openform's window: takes one question and answers it. Says no
 /// when none came.
-fn window_answers_once(asks: &Path) -> bool {
-    let question = asks.join("question.json");
+fn window_answers_once(window: &Asks) -> bool {
     for _ in 0..600 {
-        if let Ok(text) = fs::read_to_string(&question) {
-            let said: Value = serde_json::from_str(&text).unwrap();
-            fs::remove_file(&question).unwrap();
+        if let Some(Next::Question(asked)) = window.next() {
             let reply = json!({ "answer": "answered by the window of the test" });
-            let answer = json!({ "id": said["id"], "reply": reply });
-            fs::write(asks.join("answer.new"), answer.to_string()).unwrap();
-            fs::rename(asks.join("answer.new"), asks.join("answer.json")).unwrap();
+            window.answer(&asked.id, reply);
             return true;
         }
         std::thread::sleep(Duration::from_millis(100));

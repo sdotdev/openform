@@ -22,3 +22,8 @@ it("shows a flat square from the top and the corner, and not from its edge", () 
   expect(top).toBeGreaterThan(50_000);
   expect(corner).toBeGreaterThan(10_000);
 });
+
+it("says no to a shape with too many faces", () => {
+  const triangles = new Uint32Array(3 * 200_001);
+  expect(() => draw({ positions: square.positions, triangles })).toThrow("too many faces");
+});

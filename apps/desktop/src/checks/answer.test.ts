@@ -47,14 +47,16 @@ function twin(): WorkerLike {
 /** Stands in for Python, which needs a page. What it leaves was written by build123d. */
 const brep = readFileSync(new URL("../../../../packages/cad/tests/files/plate.brep", import.meta.url), "utf8");
 const asked: unknown[] = [];
-const checks = new Checks(() => thread(), twin, {
-  run: async (script) => {
+let ended = 0;
+const boxes = () => ({
+  run: async (script: { code: string }) => {
     asked.push(script);
     if (script.code === "bad") throw new ScriptProblem("refused", "The script of this part has an error in line 2.");
     return { sizes: [], shapes: [{ brep, name: "Plate" }] };
   },
-  end: () => {},
+  end: () => void ended++,
 });
+const checks = new Checks(() => thread(), twin, boxes);
 afterAll(() => checks.close());
 /** The shapes have a folder of their own. The rest of the desk arm is in the one beside it. */
 const read: Context["read"] = async (_, path) => {
@@ -156,6 +158,27 @@ describe("wiring", () => {
 });
 
 describe("shape", () => {
+  test("gives an agent's scripts a box of their own, which ends with the question", async () => {
+    const before = ended;
+    await ask({ check: "shape", code: box(20, 10, 5) });
+    expect(ended).toBe(before + 1);
+  });
+
+  test("says so when no picture could be made, and gives the rest", async () => {
+    const drawing = new Checks(
+      () => thread(),
+      twin,
+      boxes,
+      async () => {
+        throw new Error("drawing took too long.");
+      },
+    );
+    const reply = await drawing.answer({ check: "shape", code: box(20, 10, 5) }, context());
+    drawing.close();
+    expect(reply).toHaveProperty("answer");
+    expect(reply.not_checked[0]).toBe("What it looks like, as no picture was made: drawing took too long.");
+  });
+
   test("says how big code makes a part, and where it stands", async () => {
     const said = good(await ask({ check: "shape", code: box(20, 10, 5) }));
     expect(said).toMatchObject({

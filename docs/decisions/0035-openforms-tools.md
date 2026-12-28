@@ -15,7 +15,11 @@ Every agent gets a tool server from openform, in the Model Context Protocol, wit
 
 ## How a question reaches the window
 
-Not a socket or a named pipe: a folder for each open session, in openform's own data folder, with 32 random characters in its name and mode 0700, removed when the session ends and at the next start after a crash. The server, told its path in a variable of its environment, puts a question there. The window asks the core for the next one and the answer is put beside it. Both are written beside their place and then renamed, links are never followed, a question is at most 64 KB and an answer 8 MB. A question not taken in 10 seconds means the window is closed. It needs no unsafe code and is the same on all three systems.
+Not a socket or a named pipe: a folder for each open session, in openform's own data folder, with a long random name and mode 0700, removed when the session ends and at the next start after a crash. Each start of openform has a folder of its own for them, with a lock on it, so that a second openform leaves the first one's alone. The server, told the path and a key of 32 random bytes in variables of its environment, puts a question there, sealed with the key (ChaCha20-Poly1305). The window asks the core for the next one and the answer is put beside it, sealed too. Another session, or anything else that can list the folders, can neither read them nor make one up, and the key is hidden in the history. An agent that reads another server's environment gets past this.
+
+Both files are written beside their place and then renamed, links are never followed, a question is at most 64 KB and an answer 8 MB. Each session has one question waiting and the window has one at a time, the oldest first. A question not taken in 10 seconds means the window is closed. Which project is asked about is the session's own, and records that name another are refused. A stopped turn stops its check.
+
+In the window, a check of a shape, fit or run waits up to a minute while the user's own simulation runs. An agent's scripts run in a Python of their own that ends with the question, never the user's, and the picture of a shape is drawn in a worker that is stopped after 10 seconds. A check only reads. It needs no unsafe code and is the same on all three systems.
 
 ## Limits
 

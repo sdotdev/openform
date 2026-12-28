@@ -1,7 +1,7 @@
 //! What each tool says. Text from the project's files is passed on as data, in
 //! JSON, and openform's own words are apart from it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use openform_core::asks::{self, Unanswered};
@@ -160,13 +160,18 @@ fn data(value: &Value) -> String {
 }
 
 /// Asks openform's window, whose answer is what the tabs would show.
-fn in_the_window(asks: Option<&Path>, check: &str, arguments: &Value) -> Result<Answered, String> {
+fn in_the_window(
+    asks: Option<&(PathBuf, String)>,
+    check: &str,
+    arguments: &Value,
+) -> Result<Answered, String> {
     const CLOSED: &str = "openform's window is closed, so this was not checked.";
-    let folder = asks.ok_or(CLOSED)?;
+    let (folder, key) = asks.ok_or(CLOSED)?;
     let mut question = arguments.as_object().cloned().unwrap_or_default();
     question.insert("check".into(), check.into());
     let mut reply = asks::ask(
         folder,
+        key,
         &question.into(),
         Duration::from_secs(10),
         Duration::from_secs(280),
@@ -174,6 +179,9 @@ fn in_the_window(asks: Option<&Path>, check: &str, arguments: &Value) -> Result<
     .map_err(|why| match why {
         Unanswered::Closed => CLOSED,
         Unanswered::TooLong => "openform took too long, so this was not checked.",
+        Unanswered::Busy => {
+            "Another question of this session still waits, so this was not checked. Ask one at a time."
+        }
         Unanswered::TooBig => {
             "The question is too long, so this was not checked. Give less code at once."
         }
@@ -191,7 +199,7 @@ fn in_the_window(asks: Option<&Path>, check: &str, arguments: &Value) -> Result<
         .collect();
     Ok(Answered {
         failed: reply.get("problem").is_some(),
-        text: data(&reply),
+        text: checked(reply),
         pictures,
     })
 }
@@ -204,6 +212,17 @@ pub(crate) struct Answered {
     pub failed: bool,
 }
 
+/// What was not checked, when and about which state come first and are never cut.
+/// Only the answer itself is shortened.
+fn checked(mut reply: Value) -> String {
+    let answer = reply
+        .as_object_mut()
+        .and_then(|reply| reply.remove("answer").or_else(|| reply.remove("problem")));
+    let answer = data(&answer.unwrap_or_default());
+    let answer = answer.strip_prefix(DATA).unwrap_or(&answer);
+    format!("{DATA}{reply}\n{answer}")
+}
+
 /// An error names files and fields, which are the project's words.
 fn unreadable(what: &str, why: &dyn std::fmt::Display) -> String {
     let why = data(&json!({ "error": why.to_string() }));
@@ -212,7 +231,7 @@ fn unreadable(what: &str, why: &dyn std::fmt::Display) -> String {
 
 pub(crate) fn call(
     root: &Path,
-    asks: Option<&Path>,
+    asks: Option<&(PathBuf, String)>,
     name: &str,
     arguments: &Value,
 ) -> Result<Answered, String> {

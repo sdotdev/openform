@@ -22,10 +22,12 @@ pub fn run(folder: &OsStr) -> ExitCode {
     let Some(root) = decoded(folder) else {
         return ExitCode::from(2);
     };
-    let asks = std::env::var_os(crate::ASKS).map(PathBuf::from);
+    let asks = std::env::var_os(crate::ASKS)
+        .zip(std::env::var(crate::ASKS_KEY).ok())
+        .map(|(folder, key)| (PathBuf::from(folder), key));
     match serve(
         &root,
-        asks.as_deref(),
+        asks.as_ref(),
         io::stdin().lock(),
         io::stdout().lock(),
     ) {
@@ -36,7 +38,7 @@ pub fn run(folder: &OsStr) -> ExitCode {
 
 pub fn serve(
     root: &Path,
-    asks: Option<&Path>,
+    asks: Option<&(PathBuf, String)>,
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> io::Result<()> {
@@ -70,7 +72,7 @@ fn failed(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Nothing for a notification, or for an answer to a question that was never asked.
-fn answer(root: &Path, asks: Option<&Path>, message: &Value) -> Option<Value> {
+fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     let params = &message["params"];

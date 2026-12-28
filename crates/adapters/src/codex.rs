@@ -205,8 +205,11 @@ impl Codex {
             // A check builds shapes and runs the product, which takes longer than
             // the minute that Codex gives a tool.
             let mut server = json!({ "command": program, "args": args, "tool_timeout_sec": 300 });
-            if let Some(folder) = &self.open.asks {
-                server["env"] = json!({ (crate::TOOLS_ASKS): folder });
+            if let Some(at) = &self.open.asks {
+                server["env"] = json!({
+                    (crate::TOOLS_ASKS): at.folder,
+                    (crate::TOOLS_ASKS_KEY): at.key,
+                });
             }
             params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
         }

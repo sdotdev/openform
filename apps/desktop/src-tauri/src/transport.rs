@@ -7,7 +7,7 @@ use std::time::Duration;
 use openform_contracts::command::{Reply, Request};
 use openform_contracts::id::ProjectId;
 use openform_contracts::stream::Batch;
-use openform_core::{Asked, Core};
+use openform_core::{Core, Next};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -23,7 +23,7 @@ pub async fn request(core: State<'_, Arc<Core>>, request: Request) -> Result<Rep
 
 /// The next question that an agent's tools have for the window, waited for a while.
 #[tauri::command]
-pub async fn next_question(core: State<'_, Arc<Core>>) -> Result<Option<Asked>, String> {
+pub async fn next_question(core: State<'_, Arc<Core>>) -> Result<Option<Next>, String> {
     let core = Arc::clone(&core);
     tauri::async_runtime::spawn_blocking(move || core.next_question(Duration::from_secs(20)))
         .await

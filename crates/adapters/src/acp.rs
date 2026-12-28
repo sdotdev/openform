@@ -824,7 +824,12 @@ impl Acp {
                 .open
                 .asks
                 .iter()
-                .map(|folder| json!({ "name": crate::TOOLS_ASKS, "value": folder }))
+                .flat_map(|at| {
+                    [
+                        json!({ "name": crate::TOOLS_ASKS, "value": at.folder }),
+                        json!({ "name": crate::TOOLS_ASKS_KEY, "value": at.key }),
+                    ]
+                })
                 .collect();
             json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": env })
         });

@@ -1,7 +1,9 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
+
 import type { Project, Simulation } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
+import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
 import type { Read, TwinSupply } from "./supply";
 
@@ -143,11 +145,13 @@ export class TwinStore {
     clearTimeout(this.#idle);
     this.#client?.close();
     this.#client = undefined;
+    userRuns(this, false);
   }
 
   /** A finished run needs no worker, and a paused one only for a while. */
   #rest(frame: Frame, running: boolean) {
     clearTimeout(this.#idle);
+    userRuns(this, running);
     if (running) return;
     if (this.#finished(frame)) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);

@@ -27,7 +27,7 @@ use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
 use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
-use crate::asks::Asked;
+use crate::asks::Next;
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
@@ -391,7 +391,7 @@ impl Core {
     /// Tells the user something about an open project with the next answer about it.
     /// The next question that an agent's tools have for openform's window, waited
     /// for no longer than `wait`.
-    pub fn next_question(&self, wait: Duration) -> Option<Asked> {
+    pub fn next_question(&self, wait: Duration) -> Option<Next> {
         let start = Instant::now();
         loop {
             let asked = self.agents.asks.next();

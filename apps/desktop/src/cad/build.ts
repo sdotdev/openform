@@ -21,7 +21,9 @@ export type Scripts = Pick<ScriptBox, "run" | "end">;
  * One for the whole app, as each takes about 500 MB while it is there. A script can change the Python
  * that the next one gets, so it ends with the project.
  */
-export const scripts: Scripts = new ScriptBox(async () => (await import("@openform/script/app")).load());
+export const newScripts = (): Scripts => new ScriptBox(async () => (await import("@openform/script/app")).load());
+
+export const scripts: Scripts = newScripts();
 
 export async function build(
   { cad, scripts }: { cad: CadClient; scripts: Scripts },

@@ -3,14 +3,14 @@
 import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
 import type { ArtifactRef, Project } from "@openform/contracts";
 import { checkWires, type WorkerLike } from "@openform/twin";
-import { build, type Scripts, scripts } from "../cad/build";
+import { build, newScripts, type Scripts } from "../cad/build";
 import { filesOf, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
 import { today } from "../cad/store";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
-import type { picture } from "./picture";
+import type { picture } from "./picture-client";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
 import { run, type VersionOf } from "./run";
 
@@ -74,14 +74,19 @@ function openPoints(list: string[]): string[] {
 
 export class Checks {
   readonly #client: CadClient;
-  readonly #scripts: Scripts;
+  readonly #scripts: () => Scripts;
 
   readonly #twin: () => WorkerLike;
 
   readonly #draw: typeof picture | undefined;
 
   /** They have workers of their own, so that a question never stands in the way of what the user does. */
-  constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts, draws?: typeof picture) {
+  constructor(
+    worker: () => CadWorker,
+    twin: () => WorkerLike,
+    own: () => Scripts = newScripts,
+    draws?: typeof picture,
+  ) {
     this.#draw = draws;
     this.#twin = twin;
     this.#scripts = own;
@@ -104,9 +109,9 @@ export class Checks {
         case "wiring":
           return wiring(context.project);
         case "shape":
-          return await this.#shape(question, context.stop);
+          return await this.#boxed((box) => this.#shape(question, box, context.stop));
         case "fit":
-          return await this.#fit(question.shapes ?? [], context);
+          return await this.#boxed((box) => this.#fit(question.shapes ?? [], box, context));
         case "run":
           return await run(context.project, question.simulation_id, { ...context, worker: this.#twin });
       }
@@ -117,23 +122,46 @@ export class Checks {
     }
   }
 
+  /**
+   * A script can change the Python that runs it. So an agent's scripts get one of their
+   * own, never the user's, and it ends with the question.
+   */
+  async #boxed(check: (box: Scripts) => Promise<Reply>): Promise<Reply> {
+    const box = this.#scripts();
+    try {
+      return await check(box);
+    } finally {
+      box.end();
+    }
+  }
+
   /** Builds parts from code that share one limit of time. Gives back how much of it is left, too. */
-  #timed(stop: AbortSignal) {
+  #timed(scripts: Scripts, stop: AbortSignal) {
     const start = performance.now();
     const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
-    const builders = { cad: this.#client, scripts: this.#scripts };
+    const builders = { cad: this.#client, scripts };
     return { left, build: (code: PartCode) => build(builders, code, today(), left(), stop, SLOW) };
   }
 
-  async #shape(code: PartCode, stop: AbortSignal): Promise<Reply> {
-    const run = this.#timed(stop);
+  async #shape(code: PartCode, box: Scripts, stop: AbortSignal): Promise<Reply> {
+    const run = this.#timed(box, stop);
     const built = await run.build(code);
     const made = await this.#client.run({ job: "make", bytes: built.step, date: today() }, run.left(), stop, SLOW);
     const { min, max } = boxOf(made);
     const { volume, centre } = made.geometry;
     const contact = contactDoubt(made.contact);
+    // Without a picture the rest of the answer still holds.
+    let drawn: { pictures?: string[]; why?: string } = {};
+    if (this.#draw) {
+      try {
+        drawn = { pictures: [await this.#draw(made.view, stop)] };
+      } catch (error) {
+        stop.throwIfAborted();
+        drawn = { why: `What it looks like, as no picture was made: ${said(error)}` };
+      }
+    }
     return {
-      ...(this.#draw && { pictures: [await this.#draw(made.view)] }),
+      ...(drawn.pictures && { pictures: drawn.pictures }),
       answer: {
         makes_a_shape: true,
         size_mm: min.map((from, i) => round((max[i] as number) - from)),
@@ -149,11 +177,15 @@ export class Checks {
         sizes: built.sizes,
         notes: [...made.notes, ...(contact ? [contact] : [])],
       },
-      not_checked: [...NOT_CHECKED.shape],
+      not_checked: [...(drawn.why ? [drawn.why] : []), ...NOT_CHECKED.shape],
     };
   }
 
-  async #fit(shapes: ({ part_id: string } & PartCode)[], { project, read, stop }: Context): Promise<Reply> {
+  async #fit(
+    shapes: ({ part_id: string } & PartCode)[],
+    box: Scripts,
+    { project, read, stop }: Context,
+  ): Promise<Reply> {
     const partOf = (id: string) => project.parts.find((p) => p.id === id);
     for (const { part_id } of shapes) {
       if (!partOf(part_id)) throw new BadQuestion(`The project has no part with the id "${part_id}".`);
@@ -168,7 +200,7 @@ export class Checks {
       (id) => tried.has(id) || exactOf(project, id) !== undefined,
       (id) => filesOf(project, id).made !== undefined,
     );
-    const run = this.#timed(stop);
+    const run = this.#timed(box, stop);
     const ids = [...new Set(pieces.map((p) => p.part_id))];
     const parts = [];
     for (const id of ids) {

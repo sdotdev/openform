@@ -21,6 +21,8 @@ pub const FLAG: &str = "--tools";
 
 /// The variable with the folder where questions for the window are put.
 pub const ASKS: &str = "OPENFORM_ASKS";
+/// The variable with the key that they are sealed with.
+pub const ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 
 /// The name under which every program gets the server. The programs put it before
 /// each tool's name.

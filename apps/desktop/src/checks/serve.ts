@@ -3,11 +3,13 @@
 import type { CadWorker } from "@openform/cad";
 import type { ArtifactRef, Project } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
+import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
 import { versionOf } from "../results/versions";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
-import { picture } from "./picture";
+import { userIsDone } from "./first";
+import { picture } from "./picture-client";
 
 export interface Asked {
   id: string;
@@ -17,9 +19,14 @@ export interface Asked {
   question: unknown;
 }
 
+/** A question of which nobody waits for the answer any more. */
+export interface Stopped {
+  stop: string;
+}
+
 export interface Desk {
   /** Waits a while for a question. */
-  next(): Promise<Asked | null>;
+  next(): Promise<Asked | Stopped | null>;
   answer(id: string, reply: Reply): Promise<unknown>;
 }
 
@@ -34,17 +41,26 @@ export async function serveQuestions(
   checks: Pick<Checks, "answer">,
   stop: AbortSignal = new AbortController().signal,
 ): Promise<void> {
+  const open = new Map<string, AbortController>();
   while (!stop.aborted) {
     const since = performance.now();
-    let asked: Asked | null = null;
+    let asked: Asked | Stopped | null = null;
     try {
       asked = await desk.next();
     } catch (error) {
       reportError(error);
     }
-    // Not awaited: an agent of another session may ask while this one is answered.
-    if (asked) void respond(desk, ask, checks, asked, stop).catch(reportError);
-    else if (!stop.aborted && performance.now() - since < PAUSE_MS)
+    // Not awaited, so that a stop is heard while a check goes on. The core hands out
+    // one question at a time.
+    if (asked && "stop" in asked) open.get(asked.stop)?.abort();
+    else if (asked) {
+      const own = new AbortController();
+      const { id } = asked;
+      open.set(id, own);
+      void respond(desk, ask, checks, asked, AbortSignal.any([stop, own.signal]))
+        .catch(reportError)
+        .finally(() => open.delete(id));
+    } else if (!stop.aborted && performance.now() - since < PAUSE_MS)
       await new Promise((done) => setTimeout(done, PAUSE_MS));
   }
 }
@@ -59,6 +75,9 @@ async function bytesOf(ask: Ask, project_id: string, result: ArtifactRef, path: 
 
 async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, asked: Asked, stop: AbortSignal) {
   const { id, project, project_id, question } = asked;
+  // Only the wiring is quick enough to do beside the user's own run.
+  if ((question as { check?: unknown } | null)?.check !== "wiring") await userIsDone(stop);
+  if (stop.aborted) return;
   const context: Context = {
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, project_id, result, path),
@@ -72,6 +91,6 @@ export const windowChecks = () =>
   new Checks(
     () => new Worker(new URL("@openform/cad/worker", import.meta.url), { type: "module" }) as unknown as CadWorker,
     () => new Worker(new URL("@openform/twin/worker", import.meta.url), { type: "module" }) as unknown as WorkerLike,
-    undefined,
+    newScripts,
     picture,
   );

@@ -173,6 +173,7 @@ fn the_adapters_use_the_same_names() {
         openform_tools::TOOLS.map(|(name, _)| name)
     );
     assert_eq!(openform_adapters::TOOLS_ASKS, openform_tools::ASKS);
+    assert_eq!(openform_adapters::TOOLS_ASKS_KEY, openform_tools::ASKS_KEY);
 }
 
 /// What the app would not open, or only for reading, is not called fine.

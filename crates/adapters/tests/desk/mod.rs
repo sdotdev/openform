@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use openform_adapters::{Access, Connection, Disk, Limits, Open, Provider, Record, Start};
+use openform_adapters::{Access, AsksAt, Connection, Disk, Limits, Open, Provider, Record, Start};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{ProjectId, SessionId, TurnId};
@@ -194,7 +194,7 @@ pub struct Wanted {
     pub limits: Limits,
     pub access: Access,
     pub tools: Option<String>,
-    pub asks: Option<String>,
+    pub asks: Option<AsksAt>,
 }
 
 impl Wanted {

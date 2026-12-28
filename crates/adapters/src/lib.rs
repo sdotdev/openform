@@ -78,7 +78,23 @@ pub struct Open {
     /// has one. See `openform-tools`.
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
-    pub asks: Option<String>,
+    pub asks: Option<AsksAt>,
+}
+
+/// Where a session's tool server asks, and the key that only it is told.
+#[derive(Clone, PartialEq)]
+pub struct AsksAt {
+    pub folder: String,
+    pub key: String,
+}
+
+impl std::fmt::Debug for AsksAt {
+    /// Without the key, so that no log holds it.
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AsksAt")
+            .field("folder", &self.folder)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The name of openform's tool server, and the argument that starts it. They are
@@ -88,6 +104,7 @@ pub const TOOLS_FLAG: &str = "--tools";
 /// The variable that tells the server where to put its questions. Not an
 /// argument, which others on the computer can read.
 pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
+pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.

@@ -3,7 +3,7 @@
 import type { Made } from "@openform/cad";
 
 type Vector = [number, number, number];
-type View = Pick<Made["view"], "positions" | "triangles">;
+export type View = Pick<Made["view"], "positions" | "triangles">;
 
 /** For each, the ways to the right, up and towards the viewer. z is up. */
 export const SIDES: readonly { name: string; right: Vector; up: Vector; towards: Vector }[] = [
@@ -24,8 +24,14 @@ const EDGE = 24;
 
 const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+/** Above these a picture takes too long, or too much memory, to be worth making. */
+const MOST_TRIANGLES = 200_000;
+const MOST_TRIES = 100_000_000;
+
 /** RGBA of the four sides in two rows, all at one scale. */
 export function draw({ positions, triangles }: View) {
+  if (triangles.length / 3 > MOST_TRIANGLES) throw new Error("the shape has too many faces to draw.");
+  let tries = 0;
   const width = 2 * SIDE;
   const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
   const corners: Vector[] = [];
@@ -64,6 +70,9 @@ export function draw({ positions, triangles }: View) {
       const light = 70 + 150 * facing;
       const from = (i: 0 | 1) => Math.max(0, Math.floor(Math.min(a[i], b[i], c[i])));
       const to = (i: 0 | 1) => Math.min(SIDE - 1, Math.ceil(Math.max(a[i], b[i], c[i])));
+      // Many large faces over one another, which no real part has.
+      tries += Math.max(0, to(0) - from(0) + 1) * Math.max(0, to(1) - from(1) + 1);
+      if (tries > MOST_TRIES) throw new Error("the shape has too much detail to draw.");
       for (let y = from(1); y <= to(1); y++) {
         for (let x = from(0); x <= to(0); x++) {
           const [px, py] = [x + 0.5, y + 0.5];
@@ -94,8 +103,8 @@ export function draw({ positions, triangles }: View) {
   return pixels;
 }
 
-/** The same as a PNG file in base64, with each side named. Needs the window. */
-export async function picture(view: View): Promise<string> {
+/** The same as a PNG file in base64, with each side named. Needs OffscreenCanvas. */
+export async function paint(view: View): Promise<string> {
   const canvas = new OffscreenCanvas(2 * SIDE, 2 * SIDE);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("this window cannot draw a picture.");
