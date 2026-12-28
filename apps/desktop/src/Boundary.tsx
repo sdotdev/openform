@@ -1,10 +1,13 @@
 import { Button, Textarea } from "@openform/ui";
 import { Component, type ReactNode, useSyncExternalStore } from "react";
 import { CopyText } from "./CopyText";
-import type { Session } from "./session";
+import type { Projects } from "./projects";
 
-function Broken({ session }: { session: Session }) {
-  const { brief } = useSyncExternalStore(session.subscribe, session.getState);
+function Broken({ projects }: { projects: Projects }) {
+  const { open, shown } = useSyncExternalStore(projects.subscribe, projects.getState);
+  // One after another, because text of any of them would be lost with the window.
+  const session = open.find((one) => one.getState().brief.text !== one.getState().brief.saved) ?? shown;
+  const { brief, opened } = useSyncExternalStore(session.subscribe, session.getState);
   const unsaved = brief.text !== brief.saved;
   return (
     <main className="mx-auto flex h-full max-w-2xl flex-col gap-3 overflow-auto p-6">
@@ -12,7 +15,10 @@ function Broken({ session }: { session: Session }) {
       <p role="alert">Saved work is safe. Reload the window to carry on.</p>
       {unsaved && (
         <>
-          <label htmlFor="rescued">This part of the brief is not saved:</label>
+          <label htmlFor="rescued">
+            {opened ? `This part of the brief of ${opened.project.manifest.name}` : "This part of the brief"} is not
+            saved:
+          </label>
           <Textarea id="rescued" className="min-h-40 font-mono" readOnly value={brief.text} />
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void session.save()}>Try saving</Button>
@@ -31,7 +37,7 @@ function Broken({ session }: { session: Session }) {
 }
 
 /** Keeps a fault in one screen from blanking the window, and typed text with it. */
-export class Boundary extends Component<{ session: Session; children: ReactNode }, { broken: boolean }> {
+export class Boundary extends Component<{ projects: Projects; children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
 
   static getDerivedStateFromError() {
@@ -39,6 +45,6 @@ export class Boundary extends Component<{ session: Session; children: ReactNode 
   }
 
   render() {
-    return this.state.broken ? <Broken session={this.props.session} /> : this.props.children;
+    return this.state.broken ? <Broken projects={this.props.projects} /> : this.props.children;
   }
 }

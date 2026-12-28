@@ -12,6 +12,7 @@ import { useRef } from "react";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
+import type { Projects } from "./projects";
 import type { Session } from "./session";
 
 /** For a command that opens a window of its own. */
@@ -27,9 +28,11 @@ export function Palette({
   open,
   onOpenChange,
   session,
+  projects,
   views,
   onSettings,
 }: {
+  projects: Projects;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   session: Session;
@@ -43,6 +46,11 @@ export function Palette({
   // A scale's reading can be saved only to a project that has parts and takes changes.
   const opened = session.getState().opened;
   const weighable = opened !== undefined && opened.access.mode !== "read_only" && opened.project.parts.length > 0;
+
+  const others = projects.getState().open.flatMap((one) => {
+    const { opened } = one.getState();
+    return opened && one !== session ? [{ one, opened }] : [];
+  });
 
   const run = (action: () => void, focus?: string) => () => {
     next.current = focus;
@@ -112,6 +120,19 @@ export function Palette({
                 <CommandItem onSelect={() => run(() => void session.close())()}>Close project</CommandItem>
               </CommandGroup>
             </>
+          )}
+          {others.length > 0 && (
+            <CommandGroup heading="Open projects">
+              {others.map(({ one, opened }) => (
+                <CommandItem
+                  key={opened.project.manifest.id}
+                  value={`Go to ${opened.project.manifest.name} ${opened.folder}`}
+                  onSelect={() => run(() => projects.show(one), ELSEWHERE)()}
+                >
+                  Go to {opened.project.manifest.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
           )}
           <CommandGroup heading="openform">
             <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>Settings</CommandItem>

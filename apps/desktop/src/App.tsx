@@ -1,6 +1,15 @@
 import type { About } from "@openform/contracts";
 import { useTheme } from "@openform/ui";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
@@ -9,9 +18,10 @@ import { FirstRun } from "./features/connect/FirstRun";
 import { Header } from "./features/shell/Header";
 import type { Views } from "./features/shell/views";
 import { Palette } from "./Palette";
+import type { Projects } from "./projects";
 import { noteRecent } from "./recent";
 import { Settings } from "./Settings";
-import type { Ask, Session } from "./session";
+import type { Ask } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
 
@@ -29,29 +39,30 @@ function toStartBox() {
 }
 
 export function App({
-  session,
+  projects,
   ask,
   onBatch,
   pickFolder,
   projectsFolder,
 }: {
-  session: Session;
+  projects: Projects;
   ask: Ask;
   onBatch: OnBatch;
   pickFolder: PickFolder;
   projectsFolder: () => Promise<string>;
 }) {
+  const { open, shown: session } = useSyncExternalStore(projects.subscribe, projects.getState);
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [status, setStatus] = useState({ text: "Starting…", failed: false });
   const [about, setAbout] = useState<About>();
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [slot, setSlot] = useState<HTMLUListElement | null>(null);
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   const { opened } = state;
-  // After a project closes, focus goes to the first screen's heading, not nowhere.
+  // After a project closes or is left, focus goes to the first screen's heading, not nowhere.
   const wasOpen = useRef(false);
   if (opened) wasOpen.current = true;
   const openSettings = useCallback(() => setSettings(true), []);
@@ -86,7 +97,7 @@ export function App({
       }
     };
     // Text not saved yet is sent off when the window is hidden or closed.
-    const flush = () => void session.save();
+    const flush = () => void projects.save();
     addEventListener("keydown", onKey);
     addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", flush);
@@ -95,7 +106,7 @@ export function App({
       removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, [session]);
+  }, [projects, session]);
 
   // A file that is dropped where nothing takes it would replace the whole app.
   useEffect(() => {
@@ -118,7 +129,7 @@ export function App({
         opened={opened !== undefined}
         dark={dark}
         slot={setSlot}
-        onHome={() => (opened ? void session.close() : toStartBox())}
+        onHome={() => (opened ? projects.home() : toStartBox())}
         onCommands={() => setPalette(true)}
         onTheme={() => setTheme(dark ? "light" : "dark")}
         onSettings={openSettings}
@@ -130,21 +141,24 @@ export function App({
         </Suspense>
       )}
       <main className="min-h-0 flex-1 overflow-auto">
-        {opened ? (
-          <OpenConnections value={openSettings}>
-            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-              <Workspace
-                key={opened.project.manifest.id}
-                session={session}
-                state={state}
+        <OpenConnections value={openSettings}>
+          <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+            {/* One that is not on screen shows only its tab, and what works in it goes on. */}
+            {open.map((one) => (
+              <Project
+                key={one.getState().opened?.project.manifest.id}
+                session={one}
+                shown={one === session}
                 ask={ask}
                 onBatch={onBatch}
                 onReady={onReady}
+                onShow={() => projects.show(one)}
                 header={slot}
               />
-            </Suspense>
-          </OpenConnections>
-        ) : (
+            ))}
+          </Suspense>
+        </OpenConnections>
+        {!opened && (
           <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
             <Welcome
               returning={wasOpen.current}
@@ -162,6 +176,7 @@ export function App({
         open={palette}
         onOpenChange={setPalette}
         session={session}
+        projects={projects}
         views={views}
         onSettings={() => setSettings(true)}
       />
@@ -176,4 +191,10 @@ export function App({
       />
     </div>
   );
+}
+
+/** One open project. Its state is read here, so that one does not draw the others again. */
+function Project({ session, ...rest }: Omit<ComponentProps<typeof Workspace>, "state">) {
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  return <Workspace session={session} state={state} {...rest} />;
 }

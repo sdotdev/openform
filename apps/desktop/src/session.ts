@@ -1,4 +1,4 @@
-// The one open project, as the screen knows it. The core holds the truth: this
+// An open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
 import type {
   Command,
@@ -449,6 +449,11 @@ export class Session {
   async saved() {
     await this.save();
     return this.#state.brief.text === this.#state.brief.saved;
+  }
+
+  /** Takes text again, because the window stays open after all. */
+  goOn() {
+    if (this.#state.busy === CLOSING) this.#set({ busy: undefined });
   }
 
   /** Typed text that is not on disk, whether or not it can be saved now. */

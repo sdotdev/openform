@@ -13,6 +13,7 @@ import { useProject } from "../context";
 import { Conversation } from "../features/chat/Conversation";
 import { readReply } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
+import { useKept } from "../kept";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
@@ -69,7 +70,7 @@ function Sessions({ store }: { store: SessionStore }) {
   const readOnly = opened.access.mode === "read_only";
   const session: AgentSession | undefined = store.current();
   /** What was typed while there is no session to keep it in. */
-  const [unsent, setUnsent] = useState("");
+  const [unsent, setUnsent] = useKept("unsent", "");
   // Read after a start, which takes a while, so that nothing typed meanwhile is lost.
   const latest = useRef(unsent);
   latest.current = unsent;

@@ -14,7 +14,7 @@ import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
-import { SessionsContext, useSessionStore } from "./sessions/context";
+import { SessionsContext, useAsks, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
@@ -27,8 +27,13 @@ export function Workspace({
   ask,
   onBatch,
   onReady,
+  onShow,
+  shown,
   header,
 }: {
+  /** Whether it is on screen. If not, only its tab is, and its agents go on. */
+  shown: boolean;
+  onShow: () => void;
   /** Where in the header the project's tab goes. */
   header: HTMLElement | null;
   session: Session;
@@ -58,9 +63,10 @@ export function Workspace({
   views.current ??= new Views();
   const show = views.current.show;
   useEffect(() => {
+    if (!shown) return;
     onReady(views.current);
     return () => onReady(undefined);
-  }, [onReady]);
+  }, [shown, onReady]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
@@ -74,27 +80,34 @@ export function Workspace({
     }
     seen.current = state.refused;
   }, [state.refused, state.refusedBy, show]);
+  const asks = useAsks(sessions);
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      <WithCad session={session} kept={kept} onFiles={() => show("parts")}>
+      {header &&
+        createPortal(
+          <ProjectTab
+            name={opened.project.manifest.name}
+            folder={opened.folder}
+            readOnly={access.mode === "read_only"}
+            busy={state.busy}
+            shown={shown}
+            asks={asks}
+            titleRef={arrived}
+            onShow={onShow}
+            onClose={async () => {
+              // What keeps it open is said on its own screen.
+              if (!(await session.close())) onShow();
+            }}
+            onReload={() => void session.reload()}
+          />,
+          header,
+        )}
+      <WithCad session={session} kept={kept} shown={shown} onFiles={() => show("parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
-          {header &&
-            createPortal(
-              <ProjectTab
-                name={opened.project.manifest.name}
-                folder={opened.folder}
-                readOnly={access.mode === "read_only"}
-                busy={state.busy}
-                titleRef={arrived}
-                onClose={() => void session.close()}
-                onReload={() => void session.reload()}
-              />,
-              header,
-            )}
           <div aria-live="polite">
             {access.mode === "read_only" && (
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>

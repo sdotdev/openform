@@ -15,8 +15,8 @@ export function Header({
 }: {
   opened: boolean;
   dark: boolean;
-  /** The open project puts its tab here. */
-  slot: (element: HTMLDivElement | null) => void;
+  /** Each open project puts its tab here, in the order in which they were opened. */
+  slot: (element: HTMLUListElement | null) => void;
   onHome: () => void;
   onCommands: () => void;
   onTheme: () => void;
@@ -37,7 +37,7 @@ export function Header({
       >
         <HouseIcon aria-hidden />
       </Button>
-      <div ref={slot} className="flex min-w-0 items-center gap-1.5" />
+      <ul ref={slot} aria-label="Open projects" className="-my-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] empty:hidden" />
       <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={onHome}>
         <PlusIcon aria-hidden />
       </Button>
