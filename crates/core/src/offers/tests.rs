@@ -9,6 +9,7 @@ fn today() -> Date {
 
 fn list() -> BuyingList {
     BuyingList {
+        selling: None,
         format: BUYING_FORMAT,
         currency: "GBP".into(),
         country: Some("GB".into()),
