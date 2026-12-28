@@ -14,10 +14,10 @@ import { afterEach, expect, test } from "vitest";
 const script = fileURLToPath(new URL("../../../../crates/core/src/preview/serve.mjs", import.meta.url));
 const vite = dirname(fileURLToPath(import.meta.resolve("vite/package.json")));
 
-const ends: (() => void)[] = [];
-afterEach(() => {
+const ends: (() => unknown)[] = [];
+afterEach(async () => {
   // The last one first, so that a server is gone before its folder.
-  for (const end of ends.splice(0).reverse()) end();
+  for (const end of ends.splice(0).reverse()) await end();
 });
 
 function project(files: Record<string, string>) {
@@ -34,7 +34,6 @@ function project(files: Record<string, string>) {
 /** Starts the script, and gives what it says, line by line. */
 function serve(folder: string) {
   const server = spawn(process.execPath, [script, folder], { cwd: folder, stdio: ["pipe", "pipe", "inherit"] });
-  ends.push(() => server.kill());
   server.stdin.write("word\n");
   const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   const says = async (): Promise<Record<string, unknown>> => {
@@ -46,6 +45,8 @@ function serve(folder: string) {
     }
   };
   const ended = new Promise((done) => server.once("exit", done));
+  // A server that is still going writes into its folder, so it is waited for.
+  ends.push(() => server.kill() && ended);
   return { server, says, ended };
 }
 

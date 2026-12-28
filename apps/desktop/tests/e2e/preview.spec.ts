@@ -28,6 +28,29 @@ const set = (page: Page, state: Preview["state"]) =>
     (window as unknown as { openformPreview: Preview }).openformPreview.state = state;
   }, state);
 
+/** One event of the open project. */
+const tell = (page: Page, sequence: number, kind: string, payload: object, ids: object) =>
+  page.evaluate(
+    (event) => {
+      const w = window as unknown as {
+        fake: { tell: (batch: unknown) => void };
+        sent: { command: string; args?: { stream?: { project_id?: string } } }[];
+      };
+      const stream = w.sent.find((s) => s.args?.stream?.project_id)?.args?.stream;
+      const whole = {
+        event_id: `ev-${event.sequence}`,
+        timestamp: "2026-01-01T00:00:00Z",
+        source: "test",
+        schema_version: 1,
+        project_id: stream?.project_id,
+        session_id: "ses-1",
+        ...event,
+      };
+      w.fake.tell({ stream, events: [whole], previews: [], head: event.sequence });
+    },
+    { sequence, kind, payload, ...ids },
+  );
+
 const button = (page: Page) => page.getByRole("button", { name: "Preview", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Preview" });
 
@@ -81,29 +104,18 @@ test("while an agent works beside a running preview, the screen says what that m
   const start = page.getByRole("button", { name: "Start a session" });
   await expect(start).toBeEnabled();
   await start.press("Enter");
+  // The agent program says that its session is open, and only then can it be asked.
+  await tell(page, 1, "session.ready", { provider: "opencode", model: "fake", resumed: false }, {});
   await page.getByRole("textbox", { name: "Request" }).fill("Change the button");
   await page.getByRole("button", { name: "Send" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      fake: { tell: (batch: unknown) => void };
-      sent: { command: string; args?: { stream?: { project_id?: string } } }[];
-    };
-    const stream = w.sent.find((s) => s.args?.stream?.project_id)?.args?.stream;
-    const turn = {
-      event_id: "ev-1",
-      sequence: 1,
-      timestamp: "2026-01-01T00:00:00Z",
-      source: "test",
-      schema_version: 1,
-      project_id: stream?.project_id,
-      session_id: "ses-1",
-      turn_id: "turn-1",
-      kind: "turn.started",
-      payload: { prompt: "Change the button", asked_by: { who: "user" } },
-    };
-    w.fake.tell({ stream, events: [turn], previews: [], head: 1 });
-  });
+  await tell(
+    page,
+    2,
+    "turn.started",
+    { prompt: "Change the button", asked_by: { who: "user" } },
+    { turn_id: "turn-1" },
+  );
   await expect(warning).toBeVisible();
   await page.getByRole("button", { name: "Stop the preview" }).press("Enter");
   await expect(warning).toHaveCount(0);
