@@ -5,6 +5,8 @@
 // - the pretend "reading your context" run removed: openform does not know what an agent reads
 // - `label`, `canAttach`, `allowEmpty`, `disabled`, `keepOnSubmit` and `onValueChange` added;
 //   no @, model menu or hint bar where there is nothing to point at, pick or add
+// - the model menu can be driven from outside, take more items and say why one cannot be picked;
+//   `tools` stands beside it
 // - `value`, `readOnly`, `inputRef` and `stopping` added, so that the chat keeps the text
 // - Esc no longer stops the agent, and typing while it works does not say that it does
 // - palette classes and hex colours replaced by theme tokens
@@ -68,6 +70,9 @@ export interface ComposerSource {
 
 export interface ComposerModel {
   name: string;
+  /** What is picked, where that is not the name. */
+  value?: string;
+  disabled?: boolean;
   /** One line under the name in the menu. */
   description?: string;
   /** The maker's mark. Claude models get theirs without it. */
@@ -139,6 +144,13 @@ interface AIComposerProps
   readOnly?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   stopping?: boolean;
+  model?: string;
+  onModelChange?: (model: string) => void;
+  modelLabel?: string;
+  modelEmpty?: string;
+  modelExtra?: ReactNode;
+  /** Buttons beside the model menu. */
+  tools?: ReactNode;
   disabled?: boolean;
   /** The text stays after Send, for a send that can fail. */
   keepOnSubmit?: boolean;
@@ -832,12 +844,22 @@ function ModelMenu({
   models,
   selected,
   onSelect,
+  label = "Model",
+  empty = "",
+  extra,
 }: {
+  /** What is picked here, as the menu's heading and in the button's name. */
+  label?: string;
+  /** What the button says while nothing can be picked. */
+  empty?: string;
+  /** More items, under the choices. */
+  extra?: ReactNode;
   models: ComposerModel[];
   selected: string;
   onSelect: (model: string) => void;
 }) {
-  const current = models.find((model) => model.name === selected);
+  const current = models.find((model) => (model.value ?? model.name) === selected);
+  const shown = current?.name ?? empty;
   const icon = current && iconOf(current);
   const hasIcons = models.some(iconOf);
   return (
@@ -845,6 +867,9 @@ function ModelMenu({
     // primitives the host's shadcn setup uses.
     <Menu.Root>
       <Menu.Trigger
+        aria-label={`${label}: ${shown}`}
+        id="provider"
+        value={selected}
         className={cn(
   "group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-2 pl-2.5 text-foreground/70 text-xs ",
   "hover:bg-foreground/5 hover:text-foreground data-popup-open:bg-foreground/5 data-popup-open:text-foreground",
@@ -863,10 +888,10 @@ function ModelMenu({
               className="col-start-1 row-start-1 truncate font-medium"
               exit={{ opacity: 0, filter: "blur(2px)" }}
               initial={{ opacity: 0, filter: "blur(2px)" }}
-              key={selected}
+              key={shown}
               transition={{ duration: 0.15, ease: EASE_OUT }}
             >
-              {selected}
+              {shown}
             </motion.span>
           </AnimatePresence>
         </span>
@@ -895,14 +920,15 @@ function ModelMenu({
               value={selected}
             >
               <Menu.GroupLabel className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground ">
-                Model
+                {label}
               </Menu.GroupLabel>
               {models.map((model) => (
                 <Menu.RadioItem
-                  className="relative flex cursor-default select-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground "
+                  className="relative flex cursor-default select-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground data-disabled:opacity-60 "
                   closeOnClick
-                  key={model.name}
-                  value={model.name}
+                  key={model.value ?? model.name}
+                  value={model.value ?? model.name}
+                  disabled={model.disabled}
                 >
                   {hasIcons ? (
                     <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
@@ -926,12 +952,13 @@ function ModelMenu({
                     aria-hidden="true"
                     className={cn(
   "size-3.5 shrink-0 text-foreground ",
-                      model.name !== selected && "invisible"
+                      (model.value ?? model.name) !== selected && "invisible"
                     )}
                   />
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
+            {extra}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -1271,6 +1298,12 @@ export default function AIComposer({
   readOnly = false,
   inputRef,
   stopping = false,
+  model: heldModel,
+  onModelChange,
+  modelLabel,
+  modelEmpty,
+  modelExtra,
+  tools,
   disabled = false,
   keepOnSubmit = false,
   accept,
@@ -1297,11 +1330,16 @@ export default function AIComposer({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
   const [keyDown, setKeyDown] = useState(false);
-  const [model, setModel] = useState(() =>
+  const [ownModel, setOwnModel] = useState(() =>
     models.some((m) => m.name === defaultModel)
       ? defaultModel
       : (models[0]?.name ?? defaultModel)
   );
+  const model = heldModel ?? ownModel;
+  const setModel = (next: string) => {
+    setOwnModel(next);
+    onModelChange?.(next);
+  };
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => textareaRef.current as HTMLTextAreaElement);
   const abortRef = useRef<AbortController | null>(null);
@@ -1817,7 +1855,17 @@ export default function AIComposer({
                 <AtSign aria-hidden="true" className="size-4" />
               </button>
               )}
-              {models.length > 0 && <ModelMenu models={models} onSelect={setModel} selected={model} />}
+              {(models.length > 0 || modelExtra) && (
+                <ModelMenu
+                  models={models}
+                  onSelect={setModel}
+                  selected={model}
+                  label={modelLabel}
+                  empty={modelEmpty}
+                  extra={modelExtra}
+                />
+              )}
+              {tools}
               <div className="flex-1" />
               <SendKey
                 enabled={busy ? !stopping : canSend}

@@ -51,7 +51,7 @@ describe("the first chat", () => {
     await untilReady(card, "Ready");
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.
-    await expect($("#provider")).toHaveValue("codex");
+    await expect($("#provider")).toHaveAttribute("value", "codex");
     await button("Start a session").click();
     await untilReady(panel, "Codex is ready and waits for you.");
 

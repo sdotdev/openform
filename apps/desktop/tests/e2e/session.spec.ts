@@ -124,7 +124,9 @@ test("with no session it says what is needed, and offers only what can be starte
   await open(page);
   const panel = page.locator("#panel-session");
   await expect(panel).toContainText("openform does not include an AI.");
-  const all = page.getByLabel("Agent program").getByRole("option");
+  // The programs are in the message box, behind the name of the one picked.
+  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  const all = page.getByRole("menuitemradio");
   // Nobody has said who pays, so only the one that does not ask can be started.
   await expect(all).toHaveText([
     "Codex (choose who pays)",
@@ -133,9 +135,11 @@ test("with no session it says what is needed, and offers only what can be starte
     "Gemini (Antigravity) (off)",
     "Grok Build (off)",
   ]);
-  await accessible(page);
   for (const option of await all.all())
     await expect(option).toBeEnabled({ enabled: (await option.textContent()) === "OpenCode" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await accessible(page);
   await start(page);
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
@@ -152,7 +156,7 @@ test("the program that the user has set up is offered first", async ({ page }) =
   ] as const) {
     await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
     await open(page);
-    await expect(page.getByLabel("Agent program")).toHaveValue(first);
+    await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", first);
   }
 });
 
@@ -165,7 +169,8 @@ test("with no program set up, nothing is started and the chat opens the connecti
   const start = page.getByRole("button", { name: "Start a session" });
   await expect(page.locator("#panel-session")).toContainText("None is set up yet.");
   await expect(start).toBeDisabled();
-  await page.getByRole("button", { name: "AI connections" }).press("Enter");
+  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("menuitem", { name: "AI connections" }).press("Enter");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const codex = settings.getByRole("listitem", { name: "Codex" });
   await codex.getByRole("radio", { name: "My plan" }).check();
@@ -209,7 +214,7 @@ for (const saved of ["constructor", "codex"])
   test(`${saved}, chosen before, is not one that openform can start`, async ({ page }) => {
     await page.addInitScript((name) => localStorage.setItem("openform.provider", name), saved);
     await open(page);
-    await expect(page.getByLabel("Agent program")).toHaveValue("opencode");
+    await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", "opencode");
   });
 
 test("storage that is refused changes nothing", async ({ page }) => {
@@ -221,7 +226,7 @@ test("storage that is refused changes nothing", async ({ page }) => {
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  await expect(page.getByLabel("Agent program")).toHaveValue("opencode");
+  await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", "opencode");
 });
 
 test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({
@@ -244,8 +249,23 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   });
   await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
-  await start(page);
+  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("menuitem", { name: /^Start a new session/ }).press("Enter");
   await expect(box).toHaveValue("");
+});
+
+test("with no session, sending starts one and the request goes to it", async ({ page }) => {
+  await open(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("A macropad");
+  await box.press("Enter");
+  await expect(box).toHaveValue("A macropad");
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
+  await ready(page);
+  await expect(box).toHaveValue("");
+  expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
+    { session_id: "ses-1", text: briefed("A macropad") },
+  ]);
 });
 
 test("the newest words stay in view, unless the user has scrolled up to read", async ({ page }) => {
