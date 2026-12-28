@@ -21,6 +21,18 @@ use serde::Deserialize;
 
 use crate::hold;
 
+/// Whether the preview's window may go to this address, as WebView2 writes it.
+/// `origin` is the preview's, such as `http://127.0.0.1:5173`. Text is compared,
+/// so an address that Rust's `url` cannot read is refused like any other.
+pub fn preview_keeps(origin: &str, address: &str, frame: bool) -> bool {
+    let address = address.strip_prefix("blob:").unwrap_or(address);
+    let ours = address
+        .strip_prefix(origin)
+        .is_some_and(|rest| rest.starts_with('/'));
+    // A frame may be empty, or filled by the page itself: it has no address to go to.
+    ours || (frame && matches!(address, "about:blank" | "about:srcdoc"))
+}
+
 /// openform's own script, which starts the project's Vite.
 const SERVE: &str = include_str!("preview/serve.mjs");
 /// Marks its lines among whatever the project's code prints, together with a word
