@@ -38,6 +38,7 @@ impl Place {
     /// A folder in this one, held open by itself.
     pub fn inside(&self, name: &str) -> Result<Self, GitError> {
         let path = locate(&self.path, name);
+        fault::before("inside", &path);
         let dir = self.dir.open_dir_nofollow(name).at(&path)?;
         Ok(Self { path, dir })
     }

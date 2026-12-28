@@ -658,6 +658,8 @@ fn only_a_press_on_this_computer_makes_commits() {
     fs::write(there.join("brief.md"), "Holds a cup").unwrap();
     let folder = there.to_str().unwrap().into();
     project(&bench.core, Command::OpenProject { folder }).unwrap();
+    let name = "openform".to_owned();
+    assert_eq!(bench.read().kept, GitKept::ByOpenform { on: true, name });
     let now = bench.on();
     assert_eq!(
         (now.trouble, now.newest.unwrap().subject.as_str()),
@@ -724,6 +726,8 @@ fn what_git_ignored_stays_out_until_the_user_says_so() {
     bench.save("Everything").unwrap();
     let files = bench.git(&["ls-tree", "-r", "--name-only", "HEAD"]);
     assert!(files.contains("mine.txt") && files.contains("notes/deep/x.txt"));
+    let rules = bench.git(&["show", "HEAD:.gitignore"]);
+    assert_eq!(rules, "/new.txt\n!/mine.txt");
 }
 
 #[test]

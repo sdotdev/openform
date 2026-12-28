@@ -915,6 +915,15 @@ mod swapped {
         symlink(theirs.at(".git"), ours.at(".git")).unwrap();
         let _ = save(&found, &["new"], "openform", "Saved");
         assert_eq!(theirs.count(), "1");
+        // Also when it happens just before it is opened.
+        fs::remove_file(ours.at(".git")).unwrap();
+        fs::rename(ours.at("moved"), ours.at(".git")).unwrap();
+        let (at, to) = (ours.at(".git"), theirs.at(".git"));
+        fault::meanwhile("inside", ".git", move || {
+            fs::rename(&at, at.with_file_name("moved")).unwrap();
+            symlink(to, at).unwrap();
+        });
+        assert!(Repository::find(ours.dir.path()).is_err());
     }
 
     #[test]
