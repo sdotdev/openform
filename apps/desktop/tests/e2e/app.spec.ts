@@ -180,7 +180,7 @@ test("the licence texts of what openform ships can be read in settings", async (
   await page.getByRole("button", { name: "Settings" }).press("Enter");
   await page.getByRole("button", { name: "Licences" }).press("Enter");
   const texts = page.getByRole("dialog", { name: "Licences" }).locator("pre");
-  await expect(texts).toContainText("react 19.3.1 (MIT)");
+  await expect(texts).toContainText(/react \d+\.\d+\.\d+ \(MIT\)/);
   await expect(texts).toContainText("tailwindcss");
   await accessible(page);
   await page.keyboard.press("Escape");

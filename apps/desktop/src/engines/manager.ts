@@ -1,27 +1,25 @@
-// What the engine screens need from the app. The engine manager (1.7) is not
-// built yet and the contracts have nothing for it, so these shapes are the
-// screen's proposal, and nothing is shown. The browser tests put a stand-in here.
+// What the engine screens need from the app, and how they get it from the core.
+// The browser tests put a stand-in here.
+//
+// Every place with a Download button shows `Details`, because that press is the
+// user's yes (decision 0010).
 
-export interface Engine {
-  id: string;
-  name: string;
-  version: string;
-  /** The licence's name, such as "GPL-3.0". */
-  licence: string;
-  /** Where it comes from. */
-  source: string;
+import type { Command, Engine as Listed } from "@openform/contracts";
+import { send } from "../transport";
+
+/**
+ * `wanted` means that a project needs it and the user has not been asked yet.
+ * `installed` engines may be running; the manager stops them by itself.
+ */
+export type Engine = Omit<Listed, "state" | "problem" | "download_bytes" | "installed_bytes" | "received_bytes"> & {
   downloadBytes: number;
   installedBytes: number;
-  /**
-   * `wanted` means that a project needs it and the user has not been asked yet.
-   * `installed` engines may be running; the manager stops them by itself.
-   */
-  state: "absent" | "wanted" | "downloading" | "installed" | "failed";
+  state: Listed["state"] | "wanted";
   /** How much has arrived, while it downloads or after it was stopped. */
   receivedBytes: number;
   /** Why it failed, and what to do. */
   problem: string | undefined;
-}
+};
 
 export interface Engines {
   list: readonly Engine[];
@@ -41,22 +39,76 @@ export interface EnginesManager {
   /** Stops a download and keeps what has arrived. */
   cancel(id: string): Promise<void>;
   remove(id: string): Promise<void>;
-  /** Engines, caches, settings and saved secrets. Projects stay. */
+  /** Engines, caches and screen settings. Projects and AI choices stay. */
   removeEverything(): Promise<void>;
 }
 
-const none: Engines = { list: [], cacheBytes: 0 };
-const notYet = async () => {
-  throw new Error("This openform has no engine manager.");
-};
+let engines: Engines = { list: [], cacheBytes: 0 };
+const listeners = new Set<() => void>();
+let again: ReturnType<typeof setTimeout> | undefined;
+
+async function ask(command: Command) {
+  const reply = await send(command);
+  if (reply.result === "failed") throw new Error(`${reply.error.message} ${reply.error.next_step}`);
+  return reply.answer;
+}
+
+let asked = 0;
+
+/**
+ * Reads the engines, and goes on reading while one downloads, or while the last
+ * read failed and what is shown may be old.
+ */
+async function refresh() {
+  clearTimeout(again);
+  const mine = ++asked;
+  let read = false;
+  try {
+    const answer = await ask({ command: "read_engines" });
+    read = true;
+    // An answer that comes after a later question is out of date.
+    if (mine !== asked || answer.answer !== "engines") return;
+    engines = {
+      cacheBytes: answer.value.cache_bytes,
+      list: answer.value.list.map(({ download_bytes, installed_bytes, received_bytes, problem, ...engine }) => ({
+        ...engine,
+        downloadBytes: download_bytes,
+        installedBytes: installed_bytes,
+        receivedBytes: received_bytes,
+        problem,
+      })),
+    };
+    for (const changed of listeners) changed();
+  } finally {
+    if (mine === asked && (!read || engines.list.some((e) => e.state === "downloading"))) {
+      clearTimeout(again);
+      // A failure of these is not reported again every time.
+      again = setTimeout(() => void refresh().catch(() => {}), read ? 500 : 2000);
+    }
+  }
+}
+
+/** Does one thing, and then shows what became of it, also when it failed. */
+async function change(command: Command) {
+  try {
+    await ask(command);
+  } finally {
+    await refresh();
+  }
+}
 
 export const link: EnginesManager = {
-  runs: false,
-  get: () => none,
-  subscribe: () => () => {},
-  install: notYet,
-  decline: notYet,
-  cancel: notYet,
-  remove: notYet,
-  removeEverything: notYet,
+  runs: true,
+  get: () => engines,
+  subscribe(changed) {
+    listeners.add(changed);
+    void refresh().catch(reportError);
+    return () => void listeners.delete(changed);
+  },
+  install: (engine_id) => change({ command: "install_engine", args: { engine_id } }),
+  // Nothing asks by itself yet, so there is nothing to take back.
+  decline: async () => {},
+  cancel: (engine_id) => change({ command: "cancel_engine", args: { engine_id } }),
+  remove: (engine_id) => change({ command: "remove_engine", args: { engine_id } }),
+  removeEverything: () => change({ command: "remove_everything" }),
 };

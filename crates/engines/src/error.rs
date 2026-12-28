@@ -24,6 +24,8 @@ pub enum Error {
     NoLicence(String),
     #[error("another install or removal of {0} is still running. Wait for it to finish")]
     Busy(String),
+    #[error("{0} is a link, so openform left it alone. Remove that link and try again")]
+    Link(PathBuf),
     #[error("could not use {path}: {source}")]
     Disk { path: PathBuf, source: io::Error },
 }
