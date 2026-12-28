@@ -11,6 +11,7 @@
     "start": "pnpm --filter @openform/desktop start",
     "preview:ui": "pnpm --filter @openform/desktop preview:ui",
     "check": "node scripts/check.mjs",
+    "quick": "node scripts/quick.mjs",
     "test": "node scripts/test.mjs",
     "smoke": "pnpm --filter @openform/desktop smoke",
     "contracts": "node scripts/contracts.mjs",
