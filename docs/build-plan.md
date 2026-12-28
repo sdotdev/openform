@@ -247,7 +247,9 @@ House rules:
 - **One owner per folder.** Another agent asks for a change instead of making it.
 - **Contracts change only through the lead.** Every agent that depends on one is told in the same step.
 - **One design system.** No agent invents a colour, spacing or component outside it.
-- **At most five builder threads at once, plus their helpers.** More than that and reviews become the bottleneck.
+- **Look it up, do not guess.** Before an agent builds something, it looks at how one good product or open project does the same, and reads the current official documents. What failed twice is searched for before a third try. Each pull request says what was looked at and what was taken, with licences kept.
+- **Short sessions.** An agent that has run long hands over in writing and stops, and a fresh one goes on. Nobody carries more context than the work needs.
+- **Small pull requests, one owner for each folder.** Reviews are the bottleneck, so what waits for a review stays small.
 - **Written decisions.** Each lasting choice gets a short record in the repository, so a new agent starts with the same facts.
 - **Honest status.** Nothing fake is shown as working. Sample data and replays are labelled.
 - **You are asked only for real decisions:** spending, accounts, publishing, direction, and anything that cannot be undone.
@@ -272,17 +274,17 @@ Phases 0 to 6 are an order, not a calendar. Phase 0 will give the first real evi
 
 A full audit of the interface, the experience and the animation, asked for by the owner. It sits outside the order above: it can run alongside any phase and repeats after one adds screens. Release needs one full pass. The look is a technical drawing that runs, in dark mode, with a matching light theme. The [brief](briefs/design-audit.md) has the direction, the rules and packages D.1 to D.5.
 
-**On 28 December the owner gave a complete new design, [the handoff](openform-ui-handoff/), to be followed exactly.** It takes the place of the look above: calm surfaces, one orange, pills and cards, the chat on the left and the views as tabs. Everything on the screen comes from component libraries (shadcn on Base UI, KokonutUI, assistant-ui), not from parts of our own. That is package D.6, in five steps, each merged as it is ready: foundation, shell, home, chat, views. No feature, warning or permission check goes with the old look without the owner's yes.
+**On 28 December the owner gave a complete new design, [the handoff](openform-ui-handoff/), to be followed exactly.** It takes the place of the look above: calm surfaces, one accent (dark blue since the owner tried the app on 28 December, no longer orange), pills and cards, the chat on the left and the views as tabs. Everything on the screen comes from component libraries (shadcn on Base UI, KokonutUI, assistant-ui), not from parts of our own. That is package D.6, in five steps, each merged as it is ready: foundation, shell, home, chat, views. No feature, warning or permission check goes with the old look without the owner's yes.
 
 ## Work packages
 
 Each row is one brief for one agent. Together they cover every workspace in the vision document.
 
-**One product, not a set of studios.** Packages 2.9 to 2.17 come before any further studio. A package is done only when a user can reach it in the app, an agent in the chat can see and use what it adds, and it leads the user to the next step.
+**One product, not a set of studios.** Packages 2.9 to 2.20 come before any further studio. A package is done only when a user can reach it in the app, an agent in the chat can see and use what it adds, and it leads the user to the next step.
 
 **Every phase ends with an audit,** by a thread that built none of it. It uses the app as a newcomer would, reads the code, and compares both with what the owner asked for. What it finds goes into this plan, and the phase counts as done only when the audit finds it fully there (package A of each phase after the trials). Smaller pieces get a quick look after they are merged, which holds up nothing.
 
-**The order from here:** 2.9 to 2.17 with D.6 beside them, then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
+**The order from here:** D.7 first among the screens, 2.9 to 2.20 beside it, and 4.6 as the owner asked for it on 28 December. Then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
 
 | ID | Package | Agent | Done when |
 | --- | --- | --- | --- |
@@ -320,6 +322,9 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.15 | An AI with one press | AI connections, Release and docs | On a computer without any AI program, one press in openform fetches the chosen one from its maker, checks it and leads to the sign-in. No command line and no unzipping |
 | 2.16 | See the files | App shell | Code, text and what an agent changed can be read inside the app, with each change beside what was there. A sketch can be edited and saved |
 | 2.17 | Shapes and circuits by a script | CAD, AI tools | An agent can make a part in a widely used scripting language for CAD, and a circuit in one for circuits, as one way beside the others. Which languages is decided by a trial in which fresh agents write the same parts and circuits in each. A skill for each says when to use it and when not. The script stays with the part and its sizes can be changed, and a circuit is a proposal until the user adds it |
+| 2.18 | The AI shows you things | AI tools, App shell | The chat's AI opens a view and lights a part, a wire or a material with a cursor that the user can see. It presses nothing that changes, saves, buys or allows, and never moves what the user is touching |
+| 2.19 | The best AI by itself | AI connections, Crew engine | Any number of AIs are connected. "Auto" is the default for the chat and for each agent, picks by the task, the plan and what is left of it, says what it chose in one line, and can be overruled. Work never moves from a plan to a paid key without a yes |
+| 2.20 | Printable parts and the whole product | CAD | One view shows only the parts to print, one shows them with boards, parts and wires. One press opens the files in Bambu Studio, the Arduino IDE or a CAD program that the user has |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean. An agent that is handed the clash does the same |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |
