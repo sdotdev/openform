@@ -126,6 +126,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::Prompt { .. }
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
+        | Command::PickInPreview { .. }
         | Command::ReadPreview { .. }
         | Command::Answer { .. }
         | Command::Stop { .. } => false,
@@ -298,6 +299,8 @@ mod tests {
             let args = id(&mine);
             assert!(!may_look(&of(name, args), &mine), "{name}");
         }
+        let pick = serde_json::json!({ "project_id": mine, "on": true });
+        assert!(!may_look(&of("pick_in_preview", pick), &mine));
         let change = serde_json::json!({ "project_id": mine, "edits": [] });
         assert!(!may_look(&of("change_project", change), &mine));
         let events = |stream| serde_json::json!({ "stream": stream, "after": 0 });
