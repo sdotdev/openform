@@ -88,6 +88,28 @@
   }
 }
 
+/*
+ * Thin scrollbars that are seen only while the pointer or the keyboard is in the
+ * box. They keep their room, so nothing moves when one appears. A view still
+ * scrolls while its bar is unseen.
+ */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover,
+  *:focus-within {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  /* A finger has no pointer to rest over a box. */
+  @media (hover: none) {
+    * {
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+  }
+}
+
 /* Progress as a measured line, in the drawing's ink and not the system's colour. */
 progress {
   appearance: none;
@@ -111,6 +133,12 @@ progress::-moz-progress-bar {
 :focus-visible {
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
+}
+
+/* A text field shows that it has the keyboard by its own thin edge, not by a second, thicker ring. */
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible {
+  outline: none !important;
 }
 
 /* A field inside a rounded box of its own: the box shows the ring. */

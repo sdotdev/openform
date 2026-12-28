@@ -42,13 +42,7 @@ export function Header({
         <PlusIcon aria-hidden />
       </Button>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Button
-          variant="outline"
-          size="sm"
-          className="bg-transparent dark:border-border dark:bg-transparent"
-          onClick={onCommands}
-          aria-keyshortcuts="Control+K Meta+K"
-        >
+        <Button variant="outline" size="sm" onClick={onCommands} aria-keyshortcuts="Control+K Meta+K">
           <SearchIcon aria-hidden />
           <span className="sr-only sm:not-sr-only">Search or do anything</span>
           <kbd className="rounded-sm bg-muted px-1 font-mono text-muted-foreground text-xs">

@@ -28,9 +28,11 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 
 ## Consistency
 - Colours come from CSS variables only. No hex values or `zinc-*` / `violet-*` classes in our code, and replace them in registry files.
-- **The owner changed the accent on 28 December 2026: dark blue, no longer orange.** Red is for danger, orange for warnings and green for good, and no more of them than that. The exact blues are the tokens in `packages/ui`.
-- Dark: background #0b0b0c, card #161618, text #f4f4f5, muted #98989f, lines white 9%.
-- Light: background #fafafa, card #ffffff, text #18181b, muted #66666e, lines black 9%.
+- Dark: background #0b0b0c, card #161618, text #f4f4f5, muted #98989f, lines white 5%, accent #2b59c3 (as words #8fb0ff).
+- Light: background #fafafa, card #ffffff, text #18181b, muted #66666e, lines black 7%, accent #1e40af.
+- **The owner changed the accent on 28 December 2026: dark blue, no longer orange** (`reference/` still shows orange). Red is for danger, orange for warnings and green for good, and no more of them than that. The exact blues are the tokens in `packages/ui`.
+- Buttons and fields are filled, without a grey outline. A field with the keyboard has one thin accent edge.
+- Scrollbars are thin and seen only under the pointer or the keyboard.
 - Radius: pills for buttons and tabs, 16px for cards, 8px for small controls. Define these as tokens.
 - One font (Geist, bundled with the app, never loaded from a CDN). Monospace only for code and key combinations.
 - Sentence case everywhere. No all-caps labels.
