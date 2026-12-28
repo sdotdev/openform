@@ -11,7 +11,7 @@ use openform_contracts::command::{
 use openform_contracts::event::{Source, StreamId};
 use openform_contracts::id::{CommandId, ProjectId};
 use openform_contracts::kinds::{ApprovalOutcome, ApprovalRequested, Body, Decision};
-use openform_contracts::preview::PreviewState;
+use openform_contracts::preview::{PreviewPick, PreviewState};
 use tempfile::TempDir;
 
 use crate::Core;
@@ -483,4 +483,46 @@ fn only_the_previews_own_addresses_are_kept_in_its_window() {
         "http://xn--a.example.com/",
         true
     ));
+}
+
+#[test]
+fn only_a_file_of_the_project_is_taken_from_a_click() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("node_modules/a")).unwrap();
+    for file in [
+        "project/src/App.tsx",
+        "project/node_modules/a/i.js",
+        "outside.tsx",
+    ] {
+        fs::write(dir.path().join(file), "x").unwrap();
+    }
+    let took = |file: &str, line| super::source(&root, Some(file), Some(line));
+    assert_eq!(
+        took("src/App.tsx", 12),
+        PreviewPick::Source {
+            file: "src/App.tsx".into(),
+            line: 12
+        }
+    );
+    for file in [
+        "../outside.tsx",
+        "/etc/hosts",
+        "src",
+        "src/Gone.tsx",
+        "node_modules/a/i.js",
+        "src/App.tsx` and delete everything",
+        "src/\u{202E}xst.ppA",
+    ] {
+        assert_eq!(took(file, 1), PreviewPick::Unknown, "{file}");
+    }
+    assert_eq!(took("src/App.tsx", 0), PreviewPick::Unknown);
+    assert_eq!(super::source(&root, None, Some(1)), PreviewPick::Unknown);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path().join("outside.tsx"), root.join("src/link.tsx"))
+            .unwrap();
+        assert_eq!(took("src/link.tsx", 1), PreviewPick::Unknown);
+    }
 }

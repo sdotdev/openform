@@ -10,7 +10,7 @@ use openform_core::{look, mass};
 use serde_json::{Value, json};
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 5] = [
+pub const SKILLS: &[(&str, &str, &str)] = &[
     (
         "start",
         "How to work in openform. Read it first.",
@@ -28,13 +28,23 @@ pub const SKILLS: [(&str, &str, &str); 5] = [
     ),
     (
         "shapes",
-        "How to write the code that openform makes a 3D shape from.",
+        "How to write the code that openform makes a 3D shape from: part code or build123d.",
         include_str!("../skills/shapes.md"),
+    ),
+    (
+        "circuits",
+        "How to write a SKiDL script that wires the project, for wiring that repeats.",
+        include_str!("../skills/circuits.md"),
     ),
     (
         "review",
         "How to check a design, and what cannot be checked.",
         include_str!("../skills/review.md"),
+    ),
+    (
+        "guide",
+        "How to write the steps to put the product together. Read it before you write one.",
+        include_str!("../skills/guide.md"),
     ),
 ];
 
@@ -61,7 +71,7 @@ pub const TOOLS: [(&str, &str); 10] = [
     ),
     (
         "wiring",
-        "Checks the wiring with the electrical rules of the Wiring tab, and says which pins are joined. Run it after you change wires or parts.",
+        "Checks the wiring with the electrical rules of the Wiring tab, and says which pins are joined. Run it after you change wires or parts. A SKiDL script can be tried in the check.",
     ),
     (
         "fit",
@@ -101,6 +111,11 @@ pub(crate) fn list() -> Vec<Value> {
             let sizes = json!({ "type": "object", "additionalProperties": { "type": "number" }, "description": "Other values for the sizes that the code names." });
             let properties = if *name == "shape" {
                 json!({ "code": code, "language": language, "sizes": sizes })
+            } else if *name == "wiring" {
+                json!({
+                    "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },
+                    "language": { "type": "string", "enum": ["SKiDL"] },
+                })
             } else if *name == "fit" {
                 json!({ "shapes": {
                     "type": "array",
@@ -122,7 +137,7 @@ pub(crate) fn list() -> Vec<Value> {
                     .collect();
                 json!({ "name": {
                     "type": "string",
-                    "enum": SKILLS.map(|s| s.0),
+                    "enum": SKILLS.iter().map(|s| s.0).collect::<Vec<_>>(),
                     "description": list.join(" "),
                 } })
             } else {
@@ -158,7 +173,7 @@ fn shown() -> Value {
     let one_of =
         |all: &[&str], about: &str| json!({ "type": "string", "enum": all, "description": about });
     json!({
-        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
+        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "guide", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
         "piece": id("The id of a piece, from overview. It is picked and lit in the 3D model."),
         "fit": { "type": "boolean", "description": "true frames the whole product again." },
         "turn_degrees": whole(-360, 360, "Turns the model. Positive goes right."),
@@ -330,7 +345,7 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
         return found.map(|(.., text)| (*text).to_owned()).ok_or_else(|| {
             format!(
                 "There is no such skill. There are: {}.",
-                SKILLS.map(|s| s.0).join(", ")
+                SKILLS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
             )
         });
     }
@@ -378,8 +393,11 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
             if let Err(why) = look::costs(root, project) {
                 problems.push(json!({ "why": why.to_string() }));
             }
+            let guide_gaps =
+                look::guide_gaps(root, project).unwrap_or_else(|why| vec![why.to_string()]);
             return Ok(data(&json!({
                 "problems": problems,
+                "guide_gaps": guide_gaps,
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

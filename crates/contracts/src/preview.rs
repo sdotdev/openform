@@ -11,6 +11,25 @@ pub struct PreviewNow {
     pub state: PreviewState,
     /// Whether the project has what a preview needs, so that the screen offers one.
     pub available: bool,
+    /// The next click in the preview is taken as what the user means.
+    pub picking: bool,
+    /// What was clicked, until picking is turned on or off again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub picked: Option<PreviewPick>,
+}
+
+/// What the preview's page says was clicked. The page is the project's, so this
+/// can be invented: it is only ever a file that is in the project, and a line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "found", rename_all = "snake_case")]
+pub enum PreviewPick {
+    Source {
+        file: String,
+        line: u32,
+    },
+    /// openform cannot tell which file it comes from.
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

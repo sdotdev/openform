@@ -1,11 +1,13 @@
 name: App tests
 
 # The whole-app tests (tests/app) drive the real app, which takes too long for
-# every pull request on every system. A pull request runs them on Linux (check.yml).
-# Here they run on each push to main and once a night. After a push the Mac runs
-# them with its other checks (mac.yml).
+# every pull request on every system. A pull request and a push to main run them on
+# Linux (check.yml). Here a push to main runs them on Windows, and once a night on
+# all three. After a push the Mac runs them with its other checks (mac.yml).
 #
 # A screen that no longer matches its accepted picture is reported and does not fail.
+#
+# The crew's long kill tests run by night, and by hand only with "kills" ticked.
 #
 # To take new screen pictures, start this by hand on the branch that changes the
 # look, with "pictures" ticked, then download the three "screens-" artifacts into
@@ -21,6 +23,10 @@ on:
     inputs:
       pictures:
         description: Take new screen pictures, and offer them as downloads
+        type: boolean
+        default: false
+      kills:
+        description: Run the crew's long kill tests too, which take about an hour and a half
         type: boolean
         default: false
 
@@ -41,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -63,7 +69,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Pull requests read it too (the journey in check.yml).
+          # The journey in check.yml shares it, and writes the Linux one on a push.
           shared-key: app-tests
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
@@ -93,9 +99,10 @@ jobs:
           path: tests/app/results/
 
   # The crew's full kill test ends it at every change it makes to the disk, which
-  # takes too long for a pull request (crates/crew/src/tests/kills.rs). Nightly.
+  # takes too long for a pull request (crates/crew/src/tests/kills.rs). Nightly, and
+  # by hand when asked for.
   kills:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && !inputs.pictures
+    if: github.event_name == 'schedule' || inputs.kills
     strategy:
       fail-fast: false
       matrix:

@@ -25,6 +25,7 @@ use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::firmware::FirmwareBuild;
 use crate::git::GitNow;
+use crate::guide::Guide;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
     TaskId, TurnId,
@@ -179,6 +180,30 @@ pub enum Command {
         file: Box<BrandFile>,
         based_on: Option<Revision>,
     },
+    /// The build guide: the steps, their gaps and what the user ticked.
+    ReadGuide {
+        project_id: ProjectId,
+    },
+    /// The user's photo of one step, a JPEG file in base64, or nothing.
+    ReadStepPhoto {
+        project_id: ProjectId,
+        step_id: String,
+    },
+    /// Keeps what the user says of one step. Only the user's own press sends it.
+    /// What is left out stays as it is, so one change never undoes another.
+    MarkStep {
+        project_id: ProjectId,
+        step_id: String,
+        /// The `revision` of the step as it was on screen.
+        revision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// A JPEG file in base64. Empty removes the one there is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        photo: Option<String>,
+    },
     /// The shape of every part that has one.
     ReadShapes {
         project_id: ProjectId,
@@ -235,8 +260,9 @@ pub enum Command {
         after: u64,
     },
 
-    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
-    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// Builds the sketch in the project's `firmware` folder for its board, an
+    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
         project_id: ProjectId,
@@ -428,6 +454,12 @@ pub enum Command {
     ReadPreview {
         project_id: ProjectId,
     },
+    /// Turns picking on or off in a preview that is on. While it is on, one click
+    /// in the preview's window names a file and a line for the user's request.
+    PickInPreview {
+        project_id: ProjectId,
+        on: bool,
+    },
     /// To an approval from an agent or from openform itself.
     Answer {
         approval_id: ApprovalId,
@@ -475,6 +507,9 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
     ("read_brand", 15_000),
+    ("read_guide", 15_000),
+    ("mark_step", 15_000),
+    ("read_step_photo", 15_000),
     ("save_brand", 15_000),
     ("save_buying", 15_000),
     ("find_offers", 15_000),
@@ -519,6 +554,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // openform ends a program that has not stopped after 10 seconds.
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
+    ("pick_in_preview", 15_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),
     ("decide_work", 60_000),
@@ -576,6 +612,8 @@ pub enum Answer {
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
     Brand(Brand),
+    Guide(Box<Guide>),
+    StepPhoto(Option<String>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),

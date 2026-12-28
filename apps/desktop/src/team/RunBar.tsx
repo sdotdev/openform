@@ -80,16 +80,23 @@ export function RunBar({
           run === null && (
             <>
               <span className="text-muted-foreground">
-                {toDo === 0 && !bare
-                  ? "No agent works now. Let one plan the work, or add a task yourself."
-                  : "No agent works now."}
+                {toDo > 0
+                  ? "No agent works now."
+                  : bare
+                    ? "No agent works now. Let one plan the work."
+                    : "No agent works now. Let one plan the work, or add a task yourself."}
               </span>
               {writable && (
                 <span className="ml-auto flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setStarting("plan")}>
+                  <Button size="sm" variant={toDo === 0 ? "default" : "outline"} onClick={() => setStarting("plan")}>
                     Plan the work
                   </Button>
-                  <Button size="sm" disabled={toDo === 0} onClick={() => setStarting("work")}>
+                  <Button
+                    size="sm"
+                    variant={toDo === 0 ? "outline" : "default"}
+                    disabled={toDo === 0}
+                    onClick={() => setStarting("work")}
+                  >
                     Start work
                   </Button>
                 </span>
