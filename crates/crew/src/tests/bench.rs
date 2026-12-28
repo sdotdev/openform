@@ -231,6 +231,7 @@ impl Bench {
             budget,
             limits,
             allowed: vec![],
+            only: vec![],
         };
         self.crew.start_run(&mut self.project, plan, at(0)).unwrap()
     }

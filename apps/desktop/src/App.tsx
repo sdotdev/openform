@@ -165,7 +165,15 @@ export function App({
         views={views}
         onSettings={() => setSettings(true)}
       />
-      <Settings open={settings} onOpenChange={setSettings} about={about} views={views} ask={ask} onBatch={onBatch} />
+      <Settings
+        open={settings}
+        onOpenChange={setSettings}
+        about={about}
+        views={views}
+        ask={ask}
+        onBatch={onBatch}
+        project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
+      />
     </div>
   );
 }

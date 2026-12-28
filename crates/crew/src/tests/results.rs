@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use openform_contracts::artifact::ArtifactRef;
+use openform_contracts::artifact::{ArtifactKind, ArtifactRef};
 use openform_contracts::kinds::{Body, ChangedBy};
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef, Revision};
@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use super::bench::{Bench, at, put};
 use crate::crew::Begun;
-use crate::leave_out::Why;
 use crate::{CrewError, Outcome};
+use openform_core::leave_out::Why;
 
 const FIRST: &str = "solid lid\nendsolid lid\n";
 
@@ -108,6 +108,43 @@ fn a_new_result_comes_into_the_project_with_its_file() {
         );
         assert_eq!(latest["made_at"], json!(at(1)));
         assert_eq!(told(&mut bench), 1, "the history names what is not there");
+    }
+}
+
+/// What agents are told is what works, word for word.
+#[test]
+fn an_agent_that_does_what_it_is_told_hands_in_a_result() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let told = crate::drive::HOW_TO_WORK;
+    let example = told.lines().find(|line| line.starts_with('{')).unwrap();
+    for (task, version, text) in [("a", 1, FIRST), ("b", 2, "solid next\n")] {
+        let begun = bench.begin(&run, task);
+        let sha256 = crate::disk::hash(text.as_bytes());
+        put(&begun.folder, &format!("artifacts/files/{sha256}"), text);
+        let mut record = example
+            .replace("its SHA-256", &sha256)
+            .replace("1234", &text.len().to_string());
+        if version == 2 {
+            assert!(told.contains(r#"add "follows": "before" to latest"#));
+            record = record.replace(r#""version": 1"#, r#""version": 2, "follows": "before""#);
+        }
+        put(&begun.folder, "artifacts/lid-shape.json", &record);
+        bench.finish(&begun);
+        assert_eq!(contents(&mut bench, version), text);
+        assert_eq!(bench.read("out/lid.stl"), text);
+    }
+}
+
+/// Each kind that agents are told of exists.
+#[test]
+fn the_kinds_of_results_are_the_right_ones() {
+    let told = crate::drive::HOW_TO_WORK;
+    let (_, rest) = told.split_once("kind is one of ").unwrap();
+    let (kinds, _) = rest.split_once('.').unwrap();
+    for kind in kinds.split(", ").flat_map(|k| k.split(" or ")) {
+        let known = serde_json::from_value::<ArtifactKind>(json!(kind));
+        assert!(known.is_ok(), "{kind}");
     }
 }
 

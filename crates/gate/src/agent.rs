@@ -31,6 +31,8 @@ pub struct Agent {
     /// Set when `program` runs files that are not its own: the folder with all of them.
     /// The yes is for these as they are now, too.
     pub loads: Option<PathBuf>,
+    /// The folder that it is told to work in, where it starts in another one.
+    pub works_in: Option<PathBuf>,
     pub sandbox: Sandbox,
     /// It is known to ask openform before it acts.
     pub asks_first: bool,
@@ -44,6 +46,10 @@ pub struct Agent {
 }
 
 impl Agent {
+    fn works_in(&self) -> &Path {
+        self.works_in.as_deref().unwrap_or(&self.program.folder)
+    }
+
     /// What the user must know and agree to first. Empty when the agent has a
     /// sandbox and asks.
     pub fn warnings(&self) -> Vec<String> {
@@ -51,8 +57,8 @@ impl Agent {
         let mut all = vec![];
         if self.sandbox == Sandbox::None {
             all.push(format!(
-                "{name} has no sandbox on this computer. It can change any file that you can, \
-                 run any program and use the network"
+                "{name} has no sandbox on this computer. This program can read and change \
+                 anything your account can, run any program and use the network"
             ));
         }
         if !self.asks_first {
@@ -61,7 +67,7 @@ impl Agent {
             ));
         }
         let real = |path: &Path| std::fs::canonicalize(path).ok();
-        let folder = real(&self.program.folder);
+        let folder = real(self.works_in());
         let mut programs = std::iter::once(&self.program).chain(&self.speaks_for);
         if folder.is_some_and(|folder| {
             programs.any(|program| real(&program.path).is_some_and(|p| p.starts_with(&folder)))
@@ -110,14 +116,23 @@ impl Gate {
         if warnings.is_empty() {
             // The others are asked about, and that question names the folder.
             let crew = agent.in_crew.as_ref();
-            if crew.is_some_and(|crew| !crew.is_at(&agent.program.folder)) {
+            if crew.is_some_and(|crew| !crew.is_at(agent.works_in())) {
                 return Err(Refused::Unclear(
                     "its folder is not the copy that openform made for it any more".into(),
                 ));
             }
             self.by_hand(context, wanted)
         } else {
-            let terms = [warnings, agent.model_note(), agent.notes.clone()].concat();
+            let place = agent.works_in.iter();
+            // Terms are compared as well, so a yes is not for work in another folder.
+            let place = place.map(|folder| format!("It works in {}", folder.display()));
+            let terms = [
+                warnings,
+                place.collect(),
+                agent.model_note(),
+                agent.notes.clone(),
+            ]
+            .concat();
             self.ask(context, wanted.on_terms(terms))
         }
     }

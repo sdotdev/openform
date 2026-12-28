@@ -222,6 +222,7 @@ fn an_agent_without_a_sandbox_starts_only_after_a_warning() {
         asks_first: true,
         speaks_for: None,
         loads: None,
+        works_in: None,
         in_crew: None,
         notes: vec![],
         model: None,

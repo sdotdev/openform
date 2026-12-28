@@ -18,6 +18,24 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     flush(&file, path)
 }
 
+/// Opens an ordinary file to read, and nothing else. What looked like one a moment
+/// ago can be a pipe by now, and opening a pipe would wait for ever.
+pub fn open(path: &Path) -> io::Result<File> {
+    let mut how = File::options();
+    how.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        how.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = how.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::other("it is not an ordinary file"))
+    }
+}
+
 /// Reads a file that another program may take away at any moment.
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     fault::before("read", path);
@@ -42,7 +60,7 @@ pub fn append(path: &Path, size: u64, bytes: &[u8]) -> io::Result<()> {
 
 /// The only place that waits for the disk. The tests count these calls, and on
 /// Linux they check that the system saw as many.
-fn flush(file: &File, path: &Path) -> io::Result<()> {
+pub fn flush(file: &File, path: &Path) -> io::Result<()> {
     file.sync_all()?;
     fault::flushed(path);
     Ok(())
@@ -50,8 +68,17 @@ fn flush(file: &File, path: &Path) -> io::Result<()> {
 
 /// Moves a file over another in one step. Nobody ever sees half of it.
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    replace_by(from, to, || fs::rename(from, to))
+}
+
+/// The same, with another way to reach the two.
+pub fn replace_by(
+    from: &Path,
+    to: &Path,
+    rename: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
     fault::step("replace", to)?;
-    patiently(|| fs::rename(from, to))?;
+    patiently(rename)?;
     fault::renamed(from, to);
     Ok(())
 }
@@ -106,8 +133,13 @@ pub fn move_away(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 pub fn remove(path: &Path) -> io::Result<()> {
+    remove_by(path, || fs::remove_file(path))
+}
+
+/// The same, with another way to reach it.
+pub fn remove_by(path: &Path, remove: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     fault::step("remove", path)?;
-    match patiently(|| fs::remove_file(path)) {
+    match patiently(remove) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
     }
@@ -191,7 +223,7 @@ pub fn fingerprint(bytes: &[u8]) -> String {
 
 /// Outside of tests, all of this is nothing.
 #[cfg(not(test))]
-mod fault {
+pub mod fault {
     use std::path::Path;
 
     #[inline(always)]

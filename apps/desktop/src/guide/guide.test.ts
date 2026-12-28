@@ -6,7 +6,7 @@ import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test } from "vitest";
 import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
-import { asked, BRIEFING, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { asked, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
 const block = (value: unknown) => `Here.\n\`\`\`openform\n${JSON.stringify(value)}\n\`\`\`\nDone.`;
@@ -407,4 +407,42 @@ test("hidden characters that the JSON spells out are made safe too, but not the 
   const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
   expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
   expect(shown.parts[0]?.shape).toBe("// \u202E");
+});
+
+describe("a change against a clash", () => {
+  const good = {
+    kind: "fix",
+    pieces: ["arm", "lid"],
+    summary: "A higher lid.",
+    sizes: [{ part: "lid", size: "height", to: 100 }],
+  };
+  const move = { piece: "lid", to: [0, 60, 50] };
+
+  test("is read, with sizes of one part or with moves and stops", () => {
+    expect(readReply(block(good)).block).toEqual({ ...good, moves: [], stops: [] });
+    const other = { ...good, sizes: undefined, moves: [move], stops: [{ joint: "shoulder-turn", highest: 40 }] };
+    expect(readReply(block(other)).block).toMatchObject({ sizes: [], moves: [move], stops: [{ highest: 40 }] });
+  });
+
+  test.each([
+    ["one piece", { pieces: ["arm"] }, "pieces: between 2 and 2"],
+    ["the same piece twice", { pieces: ["arm", "arm"] }, "two different pieces"],
+    ["an id that no record can have", { pieces: ["arm", "a lid"] }, "pieces[1]: must be an id"],
+    ["nothing to change", { sizes: [] }, "give sizes, moves or stops"],
+    ["a size and a move", { moves: [move] }, "not both"],
+    ["sizes of two parts", { sizes: [good.sizes[0], { part: "arm", size: "x", to: 1 }] }, "sizes of one part only"],
+    ["a size twice", { sizes: [good.sizes[0], good.sizes[0]] }, "each size only once"],
+    ["a size in words", { sizes: [{ part: "lid", size: "height", to: "100 mm" }] }, "sizes[0].to: must be a number"],
+    ["a stop without a figure", { sizes: [], stops: [{ joint: "shoulder-turn" }] }, "give lowest, highest or both"],
+    ["a field nobody knows", { works: true }, 'does not know, "works"'],
+  ])("with %s says where and why", (_, more, why) => {
+    const read = readReply(block({ ...good, ...more }));
+    expect(read.block).toBeUndefined();
+    expect(read.broken?.why).toContain(why);
+  });
+});
+
+test("a build block is read, and holds nothing but its kind", () => {
+  expect(readReply(BUILD_EXAMPLE).block).toEqual({ kind: "build" });
+  expect(readReply('```openform\n{"kind":"build","run":"x"}\n```').broken?.why).toContain('"run"');
 });

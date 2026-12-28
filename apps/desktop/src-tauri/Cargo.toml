@@ -30,6 +30,15 @@ tauri-plugin-updater = { version = "2.14", optional = true }
 # Tauri needs it to read the test configuration that names the update server.
 serde_json = { version = "1", optional = true }
 
+# The system's own web view, for what Tauri has no hook for in the preview's
+# window (`preview_guards.rs`). Tauri depends on the same versions.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [dev-dependencies]
 openform-adapters = { path = "../../../crates/adapters" }
 

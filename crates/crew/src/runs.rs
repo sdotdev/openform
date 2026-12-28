@@ -271,6 +271,7 @@ impl Runs {
             limits,
             without_cap: new.without_cap,
             allowed: new.allowed,
+            only: new.only,
         };
         let run = self.with(id, &crew, |project| {
             crew.approve(project, &approved, &ChangedBy::User)?;
@@ -332,6 +333,19 @@ impl Runs {
         let place = self.place(id)?;
         let mut inside = place.hold();
         let crew = self.open_and_say(&place, &mut inside, id)?;
+        let task = crew
+            .attempt(attempt)
+            .map_err(CommandError::from)?
+            .attempt
+            .task_id;
+        let for_others = inside.goes_on()?.is_some() && !inside.does(&task)?;
+        if decision == WorkDecision::CheckAgain && for_others {
+            return Err(refused(
+                ErrorCode::Invalid,
+                "The run that goes on now is only for other tasks, such as planning. It does not check this work.",
+                "Wait until it ends, and start work again. That checks this work first.",
+            ));
+        }
         if decision == WorkDecision::CheckAgain && inside.goes_on()?.is_none() {
             return Err(refused(
                 ErrorCode::Invalid,
@@ -353,12 +367,12 @@ impl Runs {
         // Asked again, because the run can have ended just before the decision was written
         // down. Afterwards it sees the decision before it ends.
         match inside.goes_on()? {
-            Some(runner) => {
+            Some(runner) if inside.does(&task)? => {
                 runner.settled(attempt.clone());
                 runner.changed();
                 Ok(())
             }
-            None => self.with(id, &crew, |project| {
+            _ => self.with(id, &crew, |project| {
                 crew.merge_if_open(project, attempt, now)
             }),
         }
@@ -595,6 +609,14 @@ impl Inside {
         let ended = self.now()?.is_none_or(|now| now.state == RunState::Ended);
         let runner = self.run.as_ref().map(|(_, runner)| runner);
         Ok(runner.filter(|runner| !ended && !runner.is_over()))
+    }
+
+    /// Whether the run is for this task. One for planning is for no other.
+    fn does(&self, task: &TaskId) -> Result<bool, CommandError> {
+        let (Some((run, _)), Some(crew)) = (&self.run, &self.crew) else {
+            return Ok(false);
+        };
+        Ok(crew.run(run)?.does(task))
     }
 
     fn now(&self) -> Result<Option<RunNow>, CommandError> {

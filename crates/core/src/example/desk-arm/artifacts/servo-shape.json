@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-28T00:00:00Z",
+    "made_at": "2026-12-28T12:00:00Z",
     "made_by": {
       "who": "openform"
     },
@@ -22,29 +22,29 @@
           "from": "artifact",
           "artifact_id": "servo-code"
         },
-        "revision": "1736c34001aa5530647b1122fbf6dce6d193f9f6300f7d9c7865dc52ea3bf09f"
+        "revision": "81c4a4014ba1278f92c090a67c426aa92e717f0240281fb878e1552677dcad79"
       }
     ],
     "files": [
       {
         "path": "cad/Servo/made/view.bin",
-        "bytes": 14664,
-        "sha256": "94a4691c8e078969076d81ed799e0f06083ae3fcd9e1c58e101d46d014a211c7"
+        "bytes": 32952,
+        "sha256": "87d6651a7149d8b6a8469a1e59c6b7ae37c20eb26b438c8df4c95697edc891c0"
       },
       {
         "path": "cad/Servo/made/part.solids.json",
-        "bytes": 8807,
-        "sha256": "9403433aa778358670fbb27dbc47aaf2064c373956ea6c825dc6a64724985ab7"
+        "bytes": 21705,
+        "sha256": "a66125cad23c3f4b23929dc2dbe64013d91d24d60d66a25215735e14bbb8bdfe"
       },
       {
         "path": "cad/Servo/made/shape.json",
-        "bytes": 1291,
-        "sha256": "9357a62ff64503509f544052bc9587069fc92bde74e744ddc4d3d5ee2e0bd208"
+        "bytes": 1243,
+        "sha256": "d5029a46a3d6d93bacfdc1f3d59cc84a4bf3db0e65e33a6e24bdcb09f3fa410a"
       },
       {
         "path": "cad/Servo/made/part.step",
-        "bytes": 57114,
-        "sha256": "e5dd089c69057a30bf26abc1af597a6076c273a351a6498b90f1b1f2f4b59238"
+        "bytes": 69341,
+        "sha256": "6d08b4af868b57cf4ead18cc5c3f6d3669aabea04d5dd9ade7a2f01ce8d13628"
       }
     ]
   }

@@ -151,3 +151,62 @@ jobs:
             apps/desktop/playwright-report/
             apps/desktop/test-results/
           retention-days: 14
+
+  # The real app, driven through what a user does: a first chat, a design from one
+  # sentence, parts, wiring, a run, a clash and its repair. Main runs the same on
+  # Windows and the Mac too (app-tests.yml, mac.yml).
+  journey:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev xvfb
+      - run: rustup toolchain install
+      # The cache that the app tests on main write, because the build is the same.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: app-tests
+          save-if: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - name: Drive the app
+        run: pnpm --filter @openform/app-tests e2e
+        env:
+          OPENFORM_SCREENS: report
+      # A screenshot, the page, what the app printed, and the pictures that changed.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && (failure() || hashFiles('tests/app/results/*.now.png') != '') }}
+        with:
+          name: journey
+          path: tests/app/results/
+          retention-days: 14
+
+  # One answer for the whole of this workflow, whatever ran and whatever was left
+  # out, so that a rule on main has one name to wait for.
+  ready:
+    name: ready to merge
+    needs: [changes, check, browser, journey]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Everything that ran has passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$CHANGES" = success ]
+          for result in $RESULTS; do
+            [ "$result" = success ] || [ "$result" = skipped ]
+          done

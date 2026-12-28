@@ -242,9 +242,15 @@ function chip() {
   ];
 }
 
+/** The drawings of parts in the picture of the wiring, copied from a package that is not installed. */
+function drawings() {
+  const texts = read(join(root, "apps/desktop/src/wiring/pictures/LICENSE.txt"));
+  return [{ name: "Wokwi Elements (drawings of parts)", version: "1.9.2", licence: "MIT", texts }];
+}
+
 export function collect() {
   const packages = scripts();
-  return notices([...crates(), ...packages, ...example(packages), ...python(), ...chip()]);
+  return notices([...crates(), ...packages, ...example(packages), ...drawings(), ...python(), ...chip()]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
