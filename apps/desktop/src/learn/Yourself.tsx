@@ -11,7 +11,7 @@ import { show } from "../dock";
 import { DockContext } from "../NextStep";
 import { made, type TwinState, type TwinStore } from "../twin/store";
 import { goalOf } from "./check";
-import { answer, useYourself } from "./yourself";
+import { answer, useYourself } from "./step";
 
 const list = new Intl.ListFormat("en", { type: "disjunction" });
 
