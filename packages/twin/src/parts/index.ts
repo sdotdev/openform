@@ -1,5 +1,6 @@
 import type { Part } from "@openform/contracts";
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
+import { colourScreen } from "./colour-screen.ts";
 import type { PartModel } from "./model.ts";
 import { driver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
@@ -7,9 +8,20 @@ import { button, dial, endlessKnob, keySwitch, light, resistor } from "./simple.
 
 /** Every part that the twin can run, by the `twin_model` in its record. */
 export const MODELS: ReadonlyMap<string, PartModel> = new Map(
-  [button, keySwitch, resistor, light, dial, endlessKnob, servo, motor, driver, characterScreen, pixelScreen].map(
-    (m) => [m.name, m],
-  ),
+  [
+    button,
+    keySwitch,
+    resistor,
+    light,
+    dial,
+    endlessKnob,
+    servo,
+    motor,
+    driver,
+    characterScreen,
+    pixelScreen,
+    colourScreen,
+  ].map((m) => [m.name, m]),
 );
 
 /** Every board that the twin runs, by the `twin_model` in its part, with the kind of file that it runs. */
