@@ -153,12 +153,12 @@ function Sessions({ store }: { store: SessionStore }) {
       className="flex h-full min-h-0 flex-col gap-2 p-3 focus-visible:-outline-offset-2"
       // Whatever moves here, by palette or notice, lands on Deny while a question waits.
       onFocus={(e) => {
-        if (e.target === e.currentTarget) deny.current?.focus();
+        if (e.target === e.currentTarget) deny.current?.focus({ preventScroll: true });
       }}
     >
       {/* Above the conversation, where new words cannot move an answer under the pointer. */}
       {approvals.length > 0 && (
-        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto [@media(max-height:600px)]:max-h-none">
+        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
           {approvals.map((approval, at) => (
             <ApprovalCard
               key={approval.id}

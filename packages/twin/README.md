@@ -39,6 +39,7 @@ A package that imports this one needs `allowImportingTsExtensions` in its `tscon
 
 - **Moving a piece that stands still,** the shortest way along x, y or z that has 1 mm of room for the whole run.
 - **Stopping the joint** at the last place with that room.
+- **Another size of a part,** when somebody can make its shape. `client.lookAtSize(pieces, resized)` says from the geometry alone whether a size is enough, so many can be asked. `client.trySize(pieces, resized)` then tries one in a whole run. `records` is empty, because a new size also takes a new shape.
 
 Each change is tried in a whole new run. `works` is true only when the two stay apart and that run has no contact and no problem that was not there before. A move that would end inside another piece that stands still is left out before that, because no run sees two pieces that do not move past each other. A change that is not enough stays in the list, with `why_not`. Always show `look_at`: it says what nobody checked, such as whether a moved lid still fits where it is fixed.
 

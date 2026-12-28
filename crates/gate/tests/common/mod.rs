@@ -160,6 +160,10 @@ impl Desk {
         })
     }
 
+    pub fn question_soon(&self) -> Option<ApprovalRequested> {
+        self.questions.lock().unwrap().recv_timeout(SHORT).ok()
+    }
+
     pub fn next_question(&self) -> ApprovalRequested {
         self.questions.lock().unwrap().recv_timeout(LONG).unwrap()
     }

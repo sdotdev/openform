@@ -1,6 +1,8 @@
 // Runs a twin behind messages: at a chosen speed, in small pieces, with honest reports of how fast it really goes.
+
+import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
-import { findFixes } from "./fixes.ts";
+import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -36,6 +38,8 @@ export function serve(host: Host): (message: ToTwin) => void {
   let marks: { real: number; simulated: number }[] = [];
   let sent = Number.NEGATIVE_INFINITY;
   let waiting = false;
+  /** Kept for the next question about the same two pieces, because it takes a whole run. */
+  let searched: Search | undefined;
 
   const pace = (): Pace => {
     const [first] = marks;
@@ -72,6 +76,11 @@ export function serve(host: Host): (message: ToTwin) => void {
   const fail = (error: unknown, answer?: number) => {
     const message = error instanceof Error ? error.message : String(error);
     host.send({ say: "failed", message, ...(answer !== undefined && { answer }) });
+  };
+
+  const searchFor = (setup: Setup, pieces: [InstanceId, InstanceId]) => {
+    if (searched?.setup !== setup || searched.pieces.join(" ") !== pieces.join(" ")) searched = search(setup, pieces);
+    return searched;
   };
 
   const work = () => {
@@ -113,6 +122,7 @@ export function serve(host: Host): (message: ToTwin) => void {
     if (message.say === "open") {
       stop();
       setup = message.setup;
+      searched = undefined;
       twin = undefined;
       await loadContact();
       twin = new Twin(setup);
@@ -160,8 +170,18 @@ export function serve(host: Host): (message: ToTwin) => void {
       case "fix": {
         stop();
         const { pieces, today, answer } = message;
-        const fixes = findFixes(setup, pieces, today, (text) => host.send({ say: "trying", text, answer }));
+        const tell = (text: string) => host.send({ say: "trying", text, answer });
+        tell("Looking at how the two move past each other.");
+        const fixes = findFixes(searchFor(setup, pieces), today, tell);
         host.send({ say: "fixes", fixes, answer });
+        break;
+      }
+      case "size": {
+        stop();
+        const { pieces, resized, in_a_run, answer } = message;
+        const from = searchFor(setup, pieces);
+        if (in_a_run) host.send({ say: "tried", fix: trySize(from, resized), answer });
+        else host.send({ say: "fits", fit: lookAtSize(from, resized), answer });
         break;
       }
       default:

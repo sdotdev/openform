@@ -25,7 +25,7 @@ fn thread(id: &str, cwd: &Path) -> Value {
     let seconds = now() / 1000;
     json!({
         "id": id, "sessionId": id, "cliVersion": "0.180.0", "createdAt": seconds, "updatedAt": seconds,
-        "cwd": cwd, "ephemeral": false, "modelProvider": "fake", "preview": "", "projectId": null,
+        "cwd": cwd, "ephemeral": false, "modelProvider": "openai", "preview": "", "projectId": null,
         "source": "appServer", "status": { "type": "idle" }, "turns": [],
     })
 }
@@ -69,7 +69,7 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             host.save(&session_id, session);
             let model = params["model"].as_str().unwrap_or("fake-model");
             reply(json!({
-                "thread": thread(&session_id, &cwd), "model": model, "modelProvider": "fake",
+                "thread": thread(&session_id, &cwd), "model": model, "modelProvider": "openai",
                 "cwd": cwd, "approvalPolicy": policy.unwrap_or("never"), "approvalsReviewer": "user",
                 "sandbox": { "type": "workspaceWrite" },
             }));

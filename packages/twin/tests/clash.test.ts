@@ -1,14 +1,23 @@
 // What the twin says of a clash, and the changes that it offers against it.
-import type { Project } from "@openform/contracts";
+import type { InstanceId, Project } from "@openform/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clashes } from "../src/clash.ts";
-import { type Fixes, findFixes, withRecords } from "../src/fixes.ts";
+import {
+  type Fixes,
+  findFixes as fixesOf,
+  lookAtSize,
+  type Resized,
+  search,
+  trySize,
+  withRecords,
+} from "../src/fixes.ts";
 import { loadContact, type Setup, type Shapes, Twin } from "../src/index.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
 
 const DAY = "2026-12-27";
+const findFixes = (setup: Setup, pieces: [InstanceId, InstanceId], day: string) => fixesOf(search(setup, pieces), day);
 const exact = (shapes: Shapes) => Object.fromEntries(Object.keys(shapes).map((id) => [id, { past_mm: 0, mesh_mm: 0 }]));
 const run = (setup: Setup) => {
   const twin = new Twin(setup);
@@ -301,5 +310,80 @@ describe("a fix", () => {
     const { fixes, none } = findFixes(rail(), ["base", "box"], DAY);
     expect(fixes).toEqual([]);
     expect(none).toBe("base and box do not touch in this run, so there is nothing to fix.");
+  });
+});
+
+describe("another size of a part", () => {
+  const LID = (up: number): Shapes[string] => b.box(100, 4, 70, [0, up, 0]);
+  const before = desk(LID(20));
+  const sized = (solids: Shapes[string], id = "lid"): Resized => {
+    const part = before.project.parts.find((p) => p.id === id);
+    if (!part) throw new Error("The example has no such part.");
+    return { part, solids, closeness: { past_mm: 0, mesh_mm: 0 }, size: "Height", before: "20 mm", after: "57.3 mm" };
+  };
+  let from: ReturnType<typeof search>;
+  beforeAll(() => {
+    from = search(before, ["arm", "lid"]);
+  });
+
+  // The arm turns about y 34 and reaches from 40 to 160 mm from there, and 6 mm to each side.
+  // Straight up, it is under the lid, whose underside is at y 58 when it is not raised.
+  const NEEDS = 34 + Math.hypot(160, 6) + 1 - 58;
+
+  it("is enough once the arm's furthest corner passes with 1 mm of room", () => {
+    expect(lookAtSize(from, sized(LID(NEEDS + 0.05)))).toEqual({ enough: true, inside: false });
+    expect(lookAtSize(from, sized(LID(NEEDS - 0.05))).enough).toBe(false);
+    // Where the surface lies further out than the solids, it needs that much more.
+    const rough = { ...sized(LID(NEEDS + 0.05)), closeness: { past_mm: 0, mesh_mm: 0.1 } };
+    expect(lookAtSize(from, rough).enough).toBe(false);
+  });
+
+  it("is only a fix when a whole run with it is clean", () => {
+    const fix = trySize(from, sized(LID(140)));
+    expect(fix).toMatchObject({
+      kind: "resize_part",
+      text: 'Change "Height" of Lid from 20 mm to 57.3 mm.',
+      changes: [{ what: "Height of Lid", before: "20 mm", after: "57.3 mm" }],
+      records: [],
+      works: true,
+      tried: { clashes: [], new_problems: [] },
+    });
+    expect(fix.look_at.join()).toContain("not at how it looks or how it is held");
+    const less = trySize(from, sized(LID(40)));
+    expect(less.works).toBe(false);
+    expect(less.why_not).toMatch(/^Arm hits Lid after/);
+  });
+
+  it("runs with the new weight of a part that moves", () => {
+    const small = sized(b.box(20, 12, 16, [10, 0, 0]), "arm");
+    const heavy = { ...small, part: b.weighs(small.part, 40, [10, 0, 0], [1, 1, 1]) };
+    expect(trySize(from, small).look_at.join()).toContain("check that it still reaches what it has to");
+    expect(trySize(from, sized(LID(140))).look_at.join()).not.toContain("still reaches");
+    expect(trySize(from, small).why_not ?? "").not.toContain("stalls");
+    const fix = trySize(from, heavy);
+    expect(fix.works).toBe(false);
+    expect(fix.why_not).toContain("stalls");
+  });
+
+  it("sees a part grow into one that it is joined to, and not one that was in it before", () => {
+    // The base's top is at y 10, and the lid's place at y 60. The arm is 8 mm to each side, so it passes the leg.
+    const legs = (down: number): Shapes[string] => [...LID(140), ...b.box(4, 100 + down, 4, [0, 0, 15])];
+    expect(lookAtSize(from, sized(legs(0))).inside).toBe(false);
+    expect(lookAtSize(from, sized(legs(4))).inside).toBe(true);
+    const joined = search(desk(legs(4)), ["arm", "lid"]);
+    expect(lookAtSize(joined, sized(legs(4))).inside).toBe(false);
+    expect(lookAtSize(joined, sized(legs(8))).inside).toBe(true);
+  });
+
+  it("sees it also when they only meet while the joint between them moves", () => {
+    // The servo's top is 20 mm under the line that the arm turns about. What sticks out
+    // behind that line lies flat at first, and points down once the arm is up.
+    const shapes = { ...ARM, lid: LID(20), servo: b.box(20, 8, 20) };
+    const above = search(desk(LID(20), { shapes, closeness: exact(shapes) }), ["arm", "lid"]);
+    const tail = (mm: number) => sized(b.box(20 + mm, 12, 16, [-30 - mm / 2, 0, 0]), "arm");
+    expect(lookAtSize(above, tail(15))).toEqual({ enough: true, inside: false });
+    expect(lookAtSize(above, tail(30))).toEqual({ enough: true, inside: true });
+    // No run sees that, because it does not look at pieces that meet at a joint.
+    expect(trySize(above, tail(30)).tried.clashes.map((c) => c.pieces)).not.toContainEqual(["arm", "shoulder"]);
   });
 });

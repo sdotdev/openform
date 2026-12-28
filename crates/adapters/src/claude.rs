@@ -27,6 +27,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: None,
     session: Some(session),
     wakes: false,
+    too_new: None,
 };
 
 /// Its list of steps, which the adapter passes on as a plan.

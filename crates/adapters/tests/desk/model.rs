@@ -28,6 +28,8 @@ pub struct Model {
     pub address: String,
     /// Every request about a prompt, for tests that ask what a program sent.
     pub asked: Arc<Mutex<Vec<Value>>>,
+    /// The others, such as for a title.
+    pub beside: Arc<Mutex<Vec<Value>>>,
     /// A status line and an answer to give in place of the steps.
     pub refuses: Arc<Mutex<Option<Refusal>>>,
     /// How long the conversation is said to be, to Claude Code. It is short again once
@@ -43,6 +45,8 @@ impl Model {
         let address = format!("http://{}/v1", listener.local_addr().unwrap());
         let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = asked.clone();
+        let beside: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let others = beside.clone();
         let refuses: Arc<Mutex<Option<Refusal>>> = Arc::default();
         let refuse = refuses.clone();
         let tokens = Arc::new(AtomicU64::new(1));
@@ -50,16 +54,18 @@ impl Model {
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let (kept, refuse, long) = (kept.clone(), refuse.clone(), long.clone());
+                let others = others.clone();
                 // An error means that the program hung up, as after a Stop.
                 thread::spawn(move || {
                     let refuse = || refuse.lock().unwrap().clone();
-                    serve(stream, &kept, refuse, &long)
+                    serve(stream, (&kept, &others), refuse, &long)
                 });
             }
         });
         Self {
             address,
             asked,
+            beside,
             refuses,
             tokens,
         }
@@ -68,7 +74,7 @@ impl Model {
 
 fn serve(
     mut stream: TcpStream,
-    asked: &Mutex<Vec<Value>>,
+    (asked, beside): (&Mutex<Vec<Value>>, &Mutex<Vec<Value>>),
     refuses: impl Fn() -> Option<Refusal>,
     tokens: &AtomicU64,
 ) -> Result<()> {
@@ -90,8 +96,13 @@ fn serve(
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-    if !offered(&body).is_empty() {
-        asked.lock().unwrap().push(body.clone());
+    if first.starts_with("POST ") {
+        let kept = if offered(&body).is_empty() {
+            beside
+        } else {
+            asked
+        };
+        kept.lock().unwrap().push(body.clone());
     }
     if first.starts_with("POST ")
         && let Some((status, error)) = refuses()

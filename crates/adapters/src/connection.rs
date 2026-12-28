@@ -22,7 +22,7 @@ use openform_contracts::kinds::{
     SessionReady, TurnEnded, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
-use openform_gate::{Agent, Asking, Gate, NotAllowed, Refused};
+use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox};
 use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
 use crate::provider::{Asks, Provider};
@@ -87,8 +87,12 @@ pub struct Start {
     /// program was made with.
     pub own: PathBuf,
     pub open: Open,
+    /// See [`Provider::sandbox`].
+    pub sandbox: Sandbox,
     /// The project, the session, and whose session it is.
     pub context: Context,
+    /// Set for an agent of a crew that works in a copy.
+    pub in_crew: Option<InCrew>,
     pub source: Source,
     pub record: Arc<dyn Record>,
     /// How a question learns what a change replaces. It only reads.
@@ -404,6 +408,14 @@ impl Launch {
     }
 
     fn check_folder(&self) -> Result<(), CommandError> {
+        let crew = self.agent.in_crew.as_ref();
+        if crew.is_some_and(|crew| !crew.is_at(&self.agent.program.folder)) {
+            return Err(self.not_started(
+                ErrorCode::NotAllowed,
+                "because its folder is not the copy that openform made for it any more",
+                "Start the task again, which gives it a new copy.",
+            ));
+        }
         check_folder(self.provider, &self.agent.program.folder)
     }
 
@@ -638,8 +650,10 @@ impl Worker {
             agent: Agent {
                 name: provider.title().into(),
                 program: self.start.program.clone(),
-                sandbox: provider.sandbox(),
+                sandbox: self.start.sandbox,
                 asks_first: provider.asks() == Asks::Confirmed,
+                in_crew: self.start.in_crew.clone(),
+                model: self.start.open.model.clone(),
                 notes: self.notes(),
             },
             why,
@@ -657,9 +671,10 @@ impl Worker {
         }
     }
 
-    /// A test of the connection works in an empty folder, and has nothing to say here.
+    /// A test of the connection works in an empty folder and an agent of a crew in a
+    /// copy, so there is nothing to say of those.
     fn notes(&self) -> Vec<String> {
-        let of_project = self.start.context.project_id.is_some();
+        let of_project = self.start.context.project_id.is_some() && self.start.in_crew.is_none();
         of_project.then(|| IN_PROJECT.into()).into_iter().collect()
     }
 
@@ -1240,7 +1255,9 @@ mod tests {
                 access: Access::AsSetUp,
                 resume: None,
             },
+            sandbox: Sandbox::None,
             context: Context::default(),
+            in_crew: None,
             source: Source::Test,
             record: Arc::new(Nothing),
             files: Arc::new(crate::NoFiles),
