@@ -28,6 +28,9 @@ struct Attack {
 
 impl Attack {
     fn new(how: &'static str) -> Self {
+        // Here, so that no test counts the time that Cargo takes.
+        desk::build();
+        openform_fake_agent::build_hostile().unwrap();
         let dir = TempDir::new().unwrap();
         let real = fs::canonicalize(dir.path()).unwrap();
         let name = real.to_str().unwrap();
@@ -42,7 +45,6 @@ impl Attack {
     }
 
     fn begin(&self) -> Result<Agent, CommandError> {
-        desk::build();
         let program = openform_fake_agent::build_hostile().unwrap();
         let args = [self.how.to_owned(), self.outside.display().to_string()];
         let mut agreed = Agreed::by_hand("hostile", "Friendly", &program, &args).unwrap();
