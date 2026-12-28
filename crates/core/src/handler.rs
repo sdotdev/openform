@@ -125,7 +125,7 @@ impl Core {
     /// With programs from somewhere else than usual, such as the ones of a test.
     pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
-        let engines = Arc::new(Manager::new(app_data.join("engines"), engines::catalog()));
+        let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(
@@ -176,6 +176,23 @@ impl Core {
         };
         // The same holds when there is no thread for it.
         let _ = std::thread::Builder::new().name("sweep".into()).spawn(work);
+    }
+
+    /// An agent program reads its files for as long as it runs.
+    fn not_needed(&self, engine: &str) -> Result<(), CommandError> {
+        self.agents.need(engine).map_or(Ok(()), |provider| {
+            Err(CommandError {
+                code: ErrorCode::NotAllowed,
+                message: format!(
+                    "{} is open and works with it, so openform did not remove it.",
+                    provider.title()
+                ),
+                next_step:
+                    "Close the project, or turn that AI off under AI connections. Then try again."
+                        .into(),
+                conflicts: vec![],
+            })
+        })
     }
 
     /// Ends every agent and closes every project. Call it before openform ends.
@@ -802,6 +819,7 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEngine { engine_id } => {
+                self.not_needed(&engine_id)?;
                 self.engines.remove(&engine_id)?;
                 Ok(Answer::Done)
             }
@@ -810,6 +828,9 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEverything => {
+                for engine in engines::catalog() {
+                    self.not_needed(&engine.id)?;
+                }
                 // A keychain that is locked keeps nothing else from going.
                 let keys = self.agents.forget_keys();
                 let engines = self.engines.remove_all();

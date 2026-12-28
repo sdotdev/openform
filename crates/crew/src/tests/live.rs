@@ -122,6 +122,7 @@ impl Desk {
     fn open(&mut self) {
         let data = self.dir.path().join("data");
         let computer = Computer {
+            engines: |_| openform_adapters::installed::Engines::default(),
             path: self.dir.path().join("bin").into(),
             home: self.dir.path().join("home"),
             supervisor: supervisor(),

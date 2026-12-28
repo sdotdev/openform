@@ -566,16 +566,112 @@ fn a_key_that_is_not_accepted_is_never_ready() {
     }
 }
 
-/// How many browser programs run on Windows, where a stand-in on the `PATH` proves
-/// nothing.
-fn windows() -> usize {
-    if !cfg!(windows) {
-        return 0;
-    }
-    let all = std::process::Command::new("tasklist").output().unwrap();
-    let all = String::from_utf8_lossy(&all.stdout).to_lowercase();
+/// The browsers that this program or its helpers opened while `work` ran. On Windows,
+/// where a stand-in on the `PATH` proves nothing. A browser that Windows opens by itself
+/// is not among them.
+#[cfg(windows)]
+fn browsers_of<T>(program: &Path, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::AtomicBool;
+
+    /// By number and beginning, because Windows gives a number out again.
+    type All = BTreeMap<(u64, String), Value>;
+    let look = |all: &mut All| {
+        let ask = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,@{n='At';e={$_.CreationDate.ToFileTimeUtc().ToString('D20')}} | ConvertTo-Json -Compress";
+        let told = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", ask])
+            .output()
+            .unwrap();
+        let now: Vec<Value> = serde_json::from_str(&String::from_utf8_lossy(&told.stdout)).unwrap();
+        for one in now {
+            let at = one["At"].as_str().unwrap_or_default().to_owned();
+            all.insert((one["ProcessId"].as_u64().unwrap(), at), one);
+        }
+    };
+    let mut before = All::new();
+    look(&mut before);
+    let mut all = before.clone();
+    let done = AtomicBool::new(false);
+    let result = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                look(&mut all);
+            }
+            // One that was opened at the very end.
+            thread::sleep(Duration::from_secs(1));
+            look(&mut all);
+        });
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        done.store(true, Ordering::Release);
+        result
+    });
+    let result = result.unwrap_or_else(|why| std::panic::resume_unwind(why));
+
+    let text = |one: &Value, name: &str| one[name].as_str().unwrap_or_default().to_lowercase();
+    let program = program.to_string_lossy().to_lowercase();
+    let program = program.trim_start_matches(r"\\?\").to_owned();
+    // The one with the parent's number that began last before it.
+    let parent = |one: &Value| {
+        let number = one["ParentProcessId"].as_u64()?;
+        let at = text(one, "At");
+        let known = all.range((number, String::new())..=(number, at));
+        known.map(|(_, one)| one).next_back()
+    };
+    let from_program = |one: &Value| {
+        let mut above = Some(one);
+        for _ in 0..20 {
+            let Some(now) = above else { return false };
+            if text(now, "ExecutablePath") == program {
+                return true;
+            }
+            above = parent(now);
+        }
+        false
+    };
     let browsers = ["msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe"];
-    browsers.iter().map(|name| all.matches(name).count()).sum()
+    let new = all.iter().filter(|(key, one)| {
+        !before.contains_key(key) && browsers.contains(&text(one, "Name").as_str())
+    });
+    // A helper can come and go unseen, and then the page tells whose it is.
+    let theirs =
+        new.filter(|(_, one)| from_program(one) || text(one, "CommandLine").contains("x.ai"));
+    let theirs = theirs.map(|(_, one)| format!("{one}, from {:?}", parent(one)));
+    (result, theirs.collect())
+}
+
+#[cfg(not(windows))]
+fn browsers_of<T>(_: &Path, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    (work(), vec![])
+}
+
+/// The test after this one is worth something only if a browser would be noticed.
+#[cfg(windows)]
+#[test]
+#[ignore = "opens a browser"]
+fn a_browser_that_a_program_opens_is_noticed() {
+    let shell = PathBuf::from(std::env::var_os("ComSpec").unwrap());
+    let own = tempfile::tempdir().unwrap();
+    // One with a folder of its own does not hand the page to one that runs already.
+    let own_folder = format!("--user-data-dir={}", own.path().display());
+    let open = || {
+        let mut shell = Command::new(&shell);
+        // It waits a little, as Grok does, which goes on after it opened one.
+        let open = ["start", "msedge", &own_folder, "about:blank"];
+        shell.arg("/c").args(open);
+        shell.args(["&", "ping", "-n", "6", "127.0.0.1"]);
+        assert!(shell.output().unwrap().status.success());
+    };
+    let (_, opened) = browsers_of(&shell, open);
+    assert!(!opened.is_empty());
+    let other = Path::new(r"C:\nowhere\grok.exe");
+    let (_, opened) = browsers_of(other, open);
+    assert_eq!(opened, [""; 0]);
+    // Only what this test opened, on a computer that is thrown away.
+    if std::env::var_os("CI").is_some() {
+        let _ = Command::new("taskkill")
+            .args(["/f", "/im", "msedge.exe"])
+            .output();
+    }
 }
 
 /// A stored sign-in that is none. Grok Build opens the browser when it is told to use
@@ -617,14 +713,15 @@ fn looking_at_a_signed_out_grok_opens_no_window() {
     let real = wanted.real.as_mut().unwrap();
     real.environment = environment;
     real.model = None;
-    let before = windows();
+    let program = real.path.clone();
+    let start = place.desk.start(wanted);
     // One that waits for a browser says nothing until openform gives up, and then it
     // is not called signed out.
-    let found = setup::look(place.desk.start(wanted), &[]);
+    let (found, windows) = browsers_of(&program, || setup::look(start, &[]));
     assert_eq!(found.state, State::SignedOut, "{found:?}");
     assert_eq!(found.account, AccountStatus::SignedOut);
     assert!(!opened.exists());
-    assert!(windows() <= before);
+    assert!(windows.is_empty(), "Grok opened {windows:#?}");
 }
 
 /// Codex uses whatever its user is signed in with. The sign-in here is made up.
