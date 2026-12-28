@@ -22,6 +22,8 @@ async function settings(page: Page) {
 const asked = (page: Page) => sent(page, "keep_in_git");
 
 async function accessible(page: Page) {
+  // A button that fades back in has too little contrast for a moment.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
