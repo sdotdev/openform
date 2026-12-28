@@ -82,7 +82,7 @@ export function beginning(text: string, lines: number, letters: number) {
 
 /** What openform says of its own start that is no danger. It is in the details only.
  * The words are the gate's (`wanted.rs`). Whatever is not known here is shown. */
-const harmless = [/^It is given its own [\w, ]+$/, /^\S.* is a link to \S.*$/];
+const harmless = [/^It is given its own [\w, ]+$/, /^(?:\/|\\\\|[A-Za-z]:[\\/]).* is a link to \S.*$/];
 
 /** What can go wrong, always in sight beside the buttons. */
 export function risks({ askedBy, details }: { askedBy: ApprovalAsker; details: ApprovalDetails }): string[] {

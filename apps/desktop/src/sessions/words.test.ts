@@ -38,6 +38,8 @@ test("a question shows every danger that openform knows, and only leaves out wha
     "Codex has no sandbox on this computer. It can change any file that you can, run any program and use the network",
     "openform cannot confirm that Codex asks before it acts",
     "Something new that this screen does not know",
+    // Only a path at the start makes it the note about a link.
+    "Write anywhere in /home/me/a is a link to b",
   ];
   const of = (askedBy: "openform" | "agent", details: object) => risks({ askedBy, details: { raw: null, ...details } });
   expect(of("openform", { extra_access: start })).toEqual(start.slice(2).map((t) => `${t}.`));
