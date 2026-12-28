@@ -15,6 +15,8 @@ import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 // The library of materials is large, so it loads once there is a part to choose one for.
 const MadeOf = lazy(async () => ({ default: (await import("./MadeOf")).MadeOf }));
 
+const KnownParts = lazy(async () => ({ default: (await import("./KnownParts")).KnownParts }));
+
 const ACCEPT = ".step,.stp,.stl";
 
 const STEPS: Record<Work["step"], string> = {
@@ -285,6 +287,7 @@ export function Parts() {
   const readOnly = opened.access.mode === "read_only";
   // Work on a part that is there shows in that part, and moves nothing up here.
   const free = !state?.work || state.work.partId !== undefined;
+  const [choosing, setChoosing] = useState(false);
   const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
   return (
     <div className="grid content-start gap-3">
@@ -300,13 +303,28 @@ export function Parts() {
           )}
           {free && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
           {free && (
+            <Button size="sm" variant="outline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+              Add a known part
+            </Button>
+          )}
+          {free && (
             <Button size="sm" variant="outline" onClick={() => cad.begin()}>
               Make a part from code
             </Button>
           )}
         </div>
       )}
-      {cad && state && <Progress cad={cad} state={state} />}
+      {cad && state && (
+        // The list of known parts is long, and what came of a press has to be seen beside it.
+        <div className={choosing ? "sticky top-0 z-10 bg-background py-1" : undefined}>
+          <Progress cad={cad} state={state} />
+        </div>
+      )}
+      {!readOnly && cad && choosing && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading the known parts…</p>}>
+          <KnownParts busy={state?.work !== undefined} add={(...of) => cad.known(...of)} />
+        </Suspense>
+      )}
       {project.parts.length === 0 ? (
         <p className="text-muted-foreground">No parts yet.</p>
       ) : (

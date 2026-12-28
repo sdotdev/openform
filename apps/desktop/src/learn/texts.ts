@@ -97,6 +97,10 @@ export const PART: Record<string, Text> = {
     checked: "esp32_s3",
   },
   "push-button": { text: "Joins two wires while it is pressed, and parts them when it is let go.", checked: "switch" },
+  "key-switch": {
+    text: "The switch under a key of a keyboard. It joins its two pins for as long as the key is down.",
+    checked: "switch",
+  },
   resistor: { text: "Limits the current, for example so that a light does not burn out.", checked: "resistor" },
   light: {
     text: "An LED. Current passes one way only, from the long leg to the short one, and more current makes it brighter. It needs something that limits the current.",

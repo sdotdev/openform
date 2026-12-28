@@ -28,6 +28,7 @@ import {
   type SourceRef,
   type StoredFile,
 } from "@openform/contracts";
+import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
@@ -149,6 +150,15 @@ const MOST_BYTES = 50 * 2 ** 20;
 /** Room between parts that stand side by side, in mm. */
 const GAP = 20;
 
+/** A quarter turn about x. The shapes of known parts are drawn with z up, and in most projects y points up. */
+const UPRIGHT: Turn = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+const AS_DRAWN: Turn = [0, 0, 0, 1];
+/** The same between pieces of one part that are added together. */
+const ROW_GAP = 5;
+const MOST_PIECES = 100;
+
+type Turn = [number, number, number, number];
+
 const NO_MATERIAL = "No material has been chosen yet.";
 
 export const today = () => new Date().toLocaleDateString("sv-SE");
@@ -158,6 +168,18 @@ const said = (error: unknown) => (error instanceof Error ? error.message : Strin
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const utf8 = (text: string) => new TextEncoder().encode(text);
+
+const BESIDE = " It stands beside the other parts, because nobody has said yet where it belongs.";
+const addedText = (name: string, count: number) =>
+  count === 1 ? `${name} was added.` : `${count} pieces of ${name} were added.`;
+
+/** The same text for the same content, whatever order the fields came in. */
+const inOrder = (value: unknown): string =>
+  JSON.stringify(value, (_, one: unknown) =>
+    one !== null && typeof one === "object" && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  );
 
 /** The changed sizes that another version of the code still has, and allows. */
 function stillThere(changed: Record<string, number> = {}, sizes: Size[]): Record<string, number> {
@@ -327,6 +349,89 @@ export class Cad {
         },
       });
     });
+  }
+
+  /** Adds pieces of a part that openform knows, with its pins, figures and simple shape. A part that is there already gets more pieces. */
+  known(entry: Known, count: number, chosen: Record<string, number>) {
+    this.#add({
+      file: entry.name,
+      run: async (stop) => {
+        const wrong = wrongChoice(entry, chosen);
+        if (wrong) throw new Refusal(wrong);
+        if (!Number.isInteger(count) || count < 1 || count > MOST_PIECES) {
+          throw new Refusal(`The number of pieces must be a whole number from 1 to ${MOST_PIECES}.`);
+        }
+        const bytes = utf8(entry.shape);
+        const same = await this.#sameKnown(entry, chosen, bytes);
+        if (same) return this.#more(same, count);
+        const source = { name: codeName(nameFor(entry, chosen)), bytes, said: { format: 1 as const } };
+        const shaped = await this.#make(source, stop);
+        this.#step("saving");
+        return this.#save(source, shaped, undefined, {
+          count,
+          turn: this.#upright(),
+          record: (id, name) => recordOf(entry, id, name, count, chosen),
+        });
+      },
+    });
+  }
+
+  /** A part of the project that is this entry still, unchanged, with its shape. */
+  async #sameKnown(entry: Known, chosen: Record<string, number>, code: Uint8Array): Promise<Part | undefined> {
+    const hash = await crypto.subtle.digest("SHA-256", code as Uint8Array<ArrayBuffer>);
+    const sha256 = [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, "0")).join("");
+    // The user may weigh it and rename it, and it stays the same part.
+    const figures = ({ pins, joined_pins, shared_limits, settings, actuator, twin_model }: Part) =>
+      inOrder({ pins, joined_pins, shared_limits, settings, actuator, twin_model });
+    const wanted = figures(recordOf(entry, "", "", 1, chosen));
+    return this.#project().parts.find(
+      (part) =>
+        this.files(part.id).source?.cad.sha256 === sha256 &&
+        this.#state.shapes[part.id]?.read === "done" &&
+        figures(part) === wanted,
+    );
+  }
+
+  async #more(part: Part, more: number): Promise<News> {
+    this.#step("saving");
+    const shape = this.#state.shapes[part.id];
+    if (shape?.read !== "done") throw new Refusal("The shape of this part is not read yet. Try again in a moment.");
+    const { pieces } = this.#pieces(part.id, part.name, shape.shape.box_mm, more, this.#upright());
+    const placed = this.#project().instances.filter((i) => i.part_id === part.id).length;
+    this.#must(
+      await this.session.write([
+        { record: "part", value: { ...part, count: Math.max(part.count, placed + more) } },
+        ...pieces.map((value) => ({ record: "instance" as const, value })),
+      ]),
+    );
+    return { good: true, text: `${addedText(part.name, more)}${BESIDE}` };
+  }
+
+  /** How a shape that is drawn with z up stands in this project. */
+  #upright = (): Turn => (this.#project().manifest.up[1] === 1 ? UPRIGHT : AS_DRAWN);
+
+  /** New pieces of a part, in a row beside all that is there. */
+  #pieces(partId: string, name: string, box: { min: number[]; max: number[] }, count: number, turn: Turn) {
+    const [left, right] = [box.min[0] ?? 0, box.max[0] ?? 0];
+    const { at_mm, beside } = this.#placeFor(left);
+    const taken = new Set(this.#project().instances.map((i) => i.name.toLowerCase()));
+    const pieces = Array.from({ length: count }, (_, at): Instance => {
+      let called = name;
+      for (let n = 2; taken.has(called.toLowerCase()); n++) called = `${name} ${n}`;
+      taken.add(called.toLowerCase());
+      return {
+        id: newCommandId(),
+        part_id: partId,
+        name: called,
+        place: {
+          state: "known",
+          at_mm: [at_mm[0] + at * Math.ceil(right - left + ROW_GAP), at_mm[1], at_mm[2]],
+          turn,
+        },
+        held: false,
+      };
+    });
+    return { pieces, beside };
   }
 
   /** The code of a part. */
@@ -796,26 +901,28 @@ export class Cad {
 
   // Saving
 
-  async #save(source: Source, shaped: Shaped, into: string | undefined): Promise<News> {
+  async #save(
+    source: Source,
+    shaped: Shaped,
+    into: string | undefined,
+    { count, turn, record }: { count: number; turn: Turn; record(id: string, name: string): Part } = {
+      count: 1,
+      turn: AS_DRAWN,
+      record: newPart,
+    },
+  ): Promise<News> {
     const there = into === undefined ? undefined : this.#part(into);
     const partId = there?.id ?? newCommandId();
     const name = there?.name ?? this.#freeName(stem(source.name).trim() || "Part");
     const old = there && this.files(partId).source;
     let beside = false;
     if (!there) {
-      const place = this.#placeFor(shaped.made);
-      beside = place.beside;
-      const piece: Instance = {
-        id: newCommandId(),
-        part_id: partId,
-        name,
-        place: { state: "known", at_mm: place.at_mm, turn: [0, 0, 0, 1] },
-        held: false,
-      };
+      const added = this.#pieces(partId, name, boxOf(shaped.made), count, turn);
+      beside = added.beside;
       this.#must(
         await this.session.write([
-          { record: "part", value: newPart(partId, name) },
-          { record: "instance", value: piece },
+          { record: "part", value: record(partId, name) },
+          ...added.pieces.map((value) => ({ record: "instance" as const, value })),
         ]),
       );
     }
@@ -837,7 +944,7 @@ export class Cad {
     await this.#saveShape(partId, await this.#sourceAt(sourceId), shaped);
     const text = there
       ? `${name} was made again${isCode(source.name) ? "" : ` from ${source.name}`}.`
-      : `${name} was added.${beside ? " It stands beside the other parts, because nobody has said yet where it belongs." : ""}`;
+      : `${addedText(name, count)}${beside ? BESIDE : ""}`;
     return { good: true, text, ...(into !== undefined && { about: into }) };
   }
 
@@ -921,7 +1028,7 @@ export class Cad {
   }
 
   /** The first part stands where its file has it. Later ones stand to the right of all that is there. */
-  #placeFor(made: Made): { at_mm: Point; beside: boolean } {
+  #placeFor(left: number): { at_mm: Point; beside: boolean } {
     const { instances } = this.#project();
     const { shapes } = this.#state;
     let right: number | undefined;
@@ -929,14 +1036,10 @@ export class Cad {
       if (place.state !== "known") continue;
       const shape = shapes[part_id];
       const box = shape?.read === "done" ? shape.shape.box_mm : undefined;
-      // However it is turned, it reaches no further than its furthest corner.
-      const reach = box ? Math.max(...corners(box).map((c) => Math.hypot(...c))) : 0;
-      const straight = place.turn[0] === 0 && place.turn[1] === 0 && place.turn[2] === 0;
-      right = Math.max(right ?? -Infinity, place.at_mm[0] + (box && straight ? box.max[0] : reach));
+      const across = box ? corners(box).map((corner) => turned(corner, place.turn)[0]) : [0];
+      right = Math.max(right ?? -Infinity, place.at_mm[0] + Math.max(...across));
     }
     if (right === undefined) return { at_mm: [0, 0, 0], beside: false };
-    let left = Infinity;
-    for (let at = 0; at < made.view.positions.length; at += 3) left = Math.min(left, made.view.positions[at] as number);
     return { at_mm: [Math.ceil(right + GAP - left), 0, 0], beside: true };
   }
 
@@ -1080,6 +1183,25 @@ export class Cad {
     if (!part) throw new Refusal("That part is no longer in the project.");
     return part;
   }
+}
+
+/** A point turned about zero by a quaternion. */
+function turned([x, y, z]: Point, [a, b, c, w]: Turn): Point {
+  const [p, q, r] = [2 * (b * z - c * y), 2 * (c * x - a * z), 2 * (a * y - b * x)];
+  return [x + w * p + b * r - c * q, y + w * q + c * p - a * r, z + w * r + a * q - b * p];
+}
+
+function boxOf({ view: { positions } }: Made) {
+  const [min, max] = [
+    [Infinity, Infinity, Infinity],
+    [-Infinity, -Infinity, -Infinity],
+  ];
+  for (let at = 0; at < positions.length; at++) {
+    const [axis, value] = [at % 3, positions[at] as number];
+    min[axis] = Math.min(min[axis] as number, value);
+    max[axis] = Math.max(max[axis] as number, value);
+  }
+  return { min, max };
 }
 
 function newPart(id: string, name: string): Part {

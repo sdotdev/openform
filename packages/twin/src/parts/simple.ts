@@ -5,15 +5,16 @@ import type { PartModel } from "./model.ts";
 /** No contact is perfect, and a perfect one cannot be calculated with. */
 const LEAST_OHMS = 0.01;
 
-export const button: PartModel = {
-  name: "push-button",
-  pins: ["a1", "a2", "b1", "b2"],
+/** Something with one contact that is closed for as long as it is pressed. */
+const pressed = (name: string, pins: string[], closes: [string, string]): PartModel => ({
+  name,
+  pins,
   settings: {},
-  closes: [["a1", "b1"]],
+  closes: [closes],
   currents: "It passes whatever the circuit gives it, with no resistance of its own.",
   leavesOut: ["A real button bounces: it opens and closes for a few milliseconds. This one does not."],
   start(around) {
-    const contact = around.add({ kind: "switch", a: around.net("a1"), b: around.net("b1"), closed: false });
+    const contact = around.add({ kind: "switch", a: around.net(closes[0]), b: around.net(closes[1]), closed: false });
     return {
       input(input) {
         if (input.input !== "press" && input.input !== "let_go") return;
@@ -24,7 +25,12 @@ export const button: PartModel = {
       read: () => ({ kind: "switch", closed: contact.closed }),
     };
   },
-};
+});
+
+export const button = pressed("push-button", ["a1", "a2", "b1", "b2"], ["a1", "b1"]);
+
+/** The switch under a key of a keyboard, which has two pins only. */
+export const keySwitch = pressed("key-switch", ["a", "b"], ["a", "b"]);
 
 export const resistor: PartModel = {
   name: "resistor",

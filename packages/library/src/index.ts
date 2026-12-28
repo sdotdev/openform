@@ -1,0 +1,113 @@
+// Parts that openform knows, complete enough to be wired, drawn and run.
+import type { Evidence, Part, Quantity } from "@openform/contracts";
+import { boards } from "./boards.ts";
+import { evidence, type Kind, type Known, type Source } from "./known.ts";
+import { chosenFrom, parts } from "./parts.ts";
+
+export type { Choice, Kind, Known, Source } from "./known.ts";
+
+/** In the order in which they are shown. */
+export const LIBRARY: readonly Known[] = [...boards, ...parts];
+
+export const KINDS: Record<Kind, string> = {
+  board: "Boards",
+  input: "To press and turn",
+  output: "Lights",
+  screen: "Screens",
+  motor: "Motors",
+  basic: "Basic parts",
+};
+
+export const known = (id: string): Known | undefined => LIBRARY.find((k) => k.id === id);
+
+/** Every word that is typed has to be found, in any order. */
+export function find(text: string): Known[] {
+  const asked = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return LIBRARY.filter((k) => {
+    const all = [k.name, k.product, KINDS[k.kind], ...k.words].join(" ").toLowerCase();
+    return asked.every((word) => all.includes(word));
+  });
+}
+
+/** What is wrong with a chosen figure, in words for whoever chose it. */
+export function wrongChoice(entry: Known, chosen: Record<string, number>): string | undefined {
+  for (const [setting, value] of Object.entries(chosen)) {
+    const choice = entry.choices.find((c) => c.setting === setting);
+    if (!choice) {
+      const all = entry.choices.map((c) => `"${c.setting}"`).join(", ");
+      return `${entry.name} has no figure called "${setting}" to choose. ${all ? `It has ${all}.` : "It has none."}`;
+    }
+    if (!(value >= choice.least && value <= choice.most)) {
+      return `${choice.label} must be between ${choice.least} and ${choice.most} ${unitOf(choice.unit)}.`;
+    }
+  }
+  return undefined;
+}
+
+/** What a part is called with its chosen figures, such as "Resistor 4.7 kΩ". */
+export function nameFor({ name, choices }: Known, chosen: Record<string, number> = {}): string {
+  const figures = choices.map(({ setting, unit, usual }) => {
+    const number = chosen[setting] ?? usual;
+    const [by, letter] = number >= 1e6 ? [1e6, "M"] : number >= 1e3 ? [1e3, "k"] : [1, ""];
+    return `${Number((number / by).toPrecision(4))} ${letter}${unitOf(unit)}`;
+  });
+  return [name, ...figures].join(" ");
+}
+
+export const unitOf = (unit: string) => (unit === "ohm" ? "Ω" : unit);
+
+/** The record of a part, ready to be saved. What is not chosen gets its usual figure. */
+export function recordOf(entry: Known, id: string, name: string, count = 1, chosen: Record<string, number> = {}): Part {
+  const wrong = wrongChoice(entry, chosen);
+  if (wrong) throw new Error(wrong);
+  const figures = structuredClone(entry.figures);
+  for (const { setting, usual, unit } of entry.choices) {
+    const number = chosen[setting] ?? usual;
+    const from = chosenFrom(entry.id);
+    if (from) figures.settings[setting] = { kind: "measured", value: { state: "known", number, unit, evidence: from } };
+  }
+  return { id, name, count, ...figures };
+}
+
+/** All documents that an entry's figures are from, each once. */
+export function sourcesOf(entry: Known): Source[] {
+  const found = new Map<string, Source>();
+  const add = ({ source, supplied_by, obtained, licence }: Evidence) => {
+    if (source && supplied_by !== "openform") {
+      found.set(source, { source, supplied_by, obtained, ...(licence !== undefined && { licence }) });
+    }
+  };
+  const look = (value: unknown): void => {
+    if (value === null || typeof value !== "object") return;
+    if ((value as Quantity).state === "known") add((value as Quantity & { state: "known" }).evidence);
+    else for (const one of Object.values(value)) look(one);
+  };
+  look(recordOf(entry, "part", entry.name));
+  for (const from of entry.sizes.from) add(evidence(from));
+  return [...found.values()];
+}
+
+/** "d0 to d13" for d0, d1 and so on, as a list of 60 pins costs an agent much to read. */
+function short(pins: string[]): string {
+  const runs: string[][] = [];
+  for (const pin of pins) {
+    const last = runs.at(-1)?.at(-1);
+    const [, name, n] = /^(.*?)(\d+)$/.exec(pin) ?? [];
+    const follows = last !== undefined && name !== undefined && last === `${name}${Number(n) - 1}`;
+    if (follows) runs.at(-1)?.push(pin);
+    else runs.push([pin]);
+  }
+  return runs.flatMap((run) => (run.length > 2 ? [`${run[0]} to ${run.at(-1)}`] : run)).join(", ");
+}
+const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
+/** What an agent needs to use these parts by their ids: one line for each. */
+export function listForAgents(): string {
+  return LIBRARY.map((entry) => {
+    const { id, name, product, choices, notes, figures } = entry;
+    const joined = figures.joined_pins.map((group) => ` ${group.join(", ")} are joined inside.`).join("");
+    const chosen = choices.map((c) => ` Choose "${c.setting}" in ${unitOf(c.unit)}, or it is ${c.usual}.`).join("");
+    const pins = short(figures.pins.map((p) => p.id).sort(byNumber));
+    return `- ${id}: ${name} (${product}). Pins: ${pins}.${joined}${chosen} ${notes.join(" ")}`;
+  }).join("\n");
+}
