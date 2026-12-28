@@ -67,8 +67,10 @@ pub struct Core {
     build_stops: AtomicU64,
     previews: Previews,
     pub(crate) ports: Arc<dyn board::Ports>,
-    /// What listens to a real board. Whoever opens or writes a port holds it, so
-    /// only one thing has the port at a time.
+    /// Held by whatever opens or writes a port, so that only one does at a time.
+    board_use: Mutex<()>,
+    /// What listens to a real board. Held only for a moment, and never while
+    /// waiting for `open`: what closes a project holds that and takes this.
     board: Mutex<board::Monitor>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
@@ -224,6 +226,7 @@ impl Core {
             build_stops: AtomicU64::new(0),
             previews: Previews::new(app_data.join("preview")),
             ports: Arc::new(board::System),
+            board_use: Mutex::default(),
             board: Mutex::default(),
             histories,
             apart: Apart::new(&app_data),
@@ -1691,8 +1694,8 @@ impl Core {
         let image = board::image(&text, firmware::Board::Uno.room().0 as usize)
             .map_err(|why| board_broke(why, "Build the firmware again."))?;
         // Held to the end, so that nothing else opens a port meanwhile.
-        let mut monitor = hold(&self.board);
-        monitor.leave();
+        let _one = hold(&self.board_use);
+        hold(&self.board).leave();
         let mut line = self.open_board(
             project_id,
             "Put the firmware on the board",
@@ -1730,9 +1733,10 @@ impl Core {
                 "Choose the speed that the sketch gives Serial.begin.",
             ));
         }
-        let mut monitor = hold(&self.board);
-        monitor.leave();
+        let _one = hold(&self.board_use);
+        hold(&self.board).leave();
         let line = self.open_board(project_id, "Listen to the board", port, baud)?;
+        let mut monitor = hold(&self.board);
         monitor.listen(port, project_id.as_str(), line);
         Ok(Answer::Said(monitor.said(u64::MAX)))
     }
