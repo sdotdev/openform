@@ -64,7 +64,8 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
   for (const setting of Object.keys(model?.settings ?? {})) expect(Object.keys(part.settings)).toContain(setting);
 });
 
-describe("in a run", () => {
+// A whole run takes as long as the computer needs for it, so the usual 5 seconds are no limit here.
+describe("in a run", { timeout: 60_000 }, () => {
   it("the knob dims the light on the Uno", () => {
     const pieces = {
       uno: take("arduino-uno-r3"),
@@ -119,6 +120,25 @@ describe("in a run", () => {
     twin.runTo(1.4);
     // The sketch asks for 135 degrees with the pulses of Arduino's own library, 0.544 to 2.4 ms.
     expect(angle()).toBeCloseTo(((0.000544 + (0.0024 - 0.000544) * 0.75 - 0.0005) / 0.0019) * 180, 0);
+  });
+
+  it("the endless knob counts up and down on the Uno, wired as its notes say", () => {
+    const pieces = { uno: take("arduino-uno-r3"), knob: take("knob-endless") };
+    const wires = [
+      "uno.d2 knob.a",
+      "uno.d3 knob.b",
+      "uno.d4 knob.press_1",
+      "knob.common uno.gnd-1",
+      "knob.press_2 uno.gnd-2",
+    ];
+    const project = design({ pieces, wires }, "knob.hex");
+    expect(serious(project)).toEqual([]);
+    const { answer, twin } = starts(project, "uno", b.firmware("knob"));
+    twin.runTo(answer.simulation.seconds);
+    const { serial, problems } = twin.frame();
+    expect(problems).toEqual([]);
+    const lines = serial.text.trim().split(/\r?\n/);
+    expect([lines.slice(0, 4), lines[26], lines.at(-1)]).toEqual([["ready", "pressed", "let go", "1"], "24", "0"]);
   });
 
   it("both screens show what the program writes", () => {
