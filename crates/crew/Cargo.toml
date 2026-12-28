@@ -12,8 +12,11 @@ crc32fast = "1"
 flate2 = "1"
 ignore = "0.4"
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+openform-adapters = { path = "../adapters" }
 openform-contracts.workspace = true
 openform-core.workspace = true
+openform-gate = { path = "../gate" }
+openform-processes.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,6 +30,7 @@ thiserror.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
+openform-fake-agent = { path = "../../tests/fake-agent" }
 tempfile.workspace = true
 
 [lints]

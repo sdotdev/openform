@@ -1,0 +1,63 @@
+{
+  "id": "arm",
+  "name": "Arm",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 5759.999999999999,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          -6.214164985054697e-16,
+          3,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          86400,
+          3141120,
+          3089280
+        ],
+        "products": [
+          2.3283064365386963e-10,
+          2.3283064365386963e-10,
+          4.656612873077393e-10
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

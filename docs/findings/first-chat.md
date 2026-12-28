@@ -1,6 +1,6 @@
 # A first conversation in the app, on Windows
 
-Written on 27 December 2026 from the code on main, for someone who is not a developer. **Nobody has done these steps with a real account yet.** So a step can fail, and then what the app says is worth writing down.
+Written on 27 December 2026 from the code on main, for someone who is not a developer. On 28 December the owner of the project did them with Codex 0.167.0 and a ChatGPT plan. The first try failed with "no rollout found for thread id", and a new session then answered. The cause and the repair are [below](#no-rollout-found).
 
 ## What is not closed
 
@@ -61,7 +61,7 @@ The button on OpenCode's own site gives version 2, which openform refuses for no
 1. Close Settings. Make a new project, or open one that you can do without. An agent works in the project's own folder.
 2. In the chat, choose the program and press "Start a session".
 3. openform asks whether it may start the program. It says that the program has no sandbox on this computer, which means that it could change any file that you can. On Windows that is always said. Read it, then press "Allow once", or "Deny" if you do not want that.
-4. When the session is ready, write a message, for example "What is in this project? Change nothing." Press Enter.
+4. Write a message, for example "What is in this project? Change nothing." Press Enter. If the session is not ready yet, the message is sent as soon as it is.
 5. If the agent wants to run a command or change a file, it asks, and nothing happens until you answer. "Deny" is always safe.
 
 ## 5. Stop it
@@ -93,9 +93,15 @@ Each of these was looked at in the code, and has a test that fails when the rule
 
 Two more were tried by hand with the real programs and made-up keys, and have no test yet: a file named `.env` in the project does not give OpenCode 1.19.6 a key, and one in Codex's own folder does not sign Codex 0.180.0 in.
 
+## "No rollout found"
+
+Codex gives a session its name at once, but keeps it only from the first request on. openform kept that name, and after its project was closed it asked Codex to go on with a session that Codex had never kept. Codex 0.167.0 and 0.180.0 both refuse that, and so does Claude Code in its own words. OpenCode, Antigravity and Grok keep such a session.
+
+Now openform opens a new session in that case and says that the agent remembers nothing of before. A message to a session that has ended starts it again and is sent when it is ready. The tests `a_session_that_nobody_used_can_be_gone_on_with` and `a_session_cut_off_in_its_first_turn_can_be_gone_on_with` do that with the real programs, Codex 0.167.0 among them, with made-up keys and a stand-in for the AI.
+
 ## Not tested
 
-- Any of this on a real Windows computer with a real account.
+- The repair with a real account, and by hand on Windows.
 - How Codex 0.180.0 says that a real ChatGPT plan is in use. If it says so in another way than openform expects, no session opens, and nothing is paid.
 - Whether Codex tells openform at once when its sign-in changes in another window.
 

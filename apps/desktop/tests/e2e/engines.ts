@@ -52,6 +52,10 @@ export const link: EnginesManager = {
   decline: command("decline", (id) => set(id, { state: "absent" })),
   cancel: command("cancel", (id) => set(id, { state: "absent" })),
   remove: command("remove", (id) => set(id, { state: "absent", receivedBytes: 0 })),
+  removeLeftovers: command("leftovers", (id) => set(id, { leftoverBytes: 0 })),
+  look() {
+    for (const each of listeners) each();
+  },
   removeEverything: () =>
     command("everything", () => {
       for (const e of get().list) set(e.id, { state: "absent", receivedBytes: 0 });

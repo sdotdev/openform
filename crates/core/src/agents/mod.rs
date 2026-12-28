@@ -6,6 +6,7 @@
 
 mod book;
 mod choices;
+mod keys;
 mod setups;
 #[cfg(test)]
 mod tests;
@@ -22,25 +23,29 @@ use std::{env, fs};
 
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
+use openform_adapters::{Installed, NEEDS_RIPGREP, USUAL};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
-    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
+    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
 };
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew, Sandbox};
-use openform_processes::{Launcher, Program};
+use openform_gate::{BadAnswer, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
+use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
+use crate::engines::Manager;
 use crate::error::At as _;
 use crate::history::Stream;
 use crate::recorder::Histories;
 use crate::{files, folder, hold, registry};
 pub use book::Heard;
-use book::{Book, Books};
+use book::{Book, Books, Question};
+use keys::Keys;
+pub use keys::Opening;
 use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
@@ -93,11 +98,33 @@ struct Live {
     run: Option<RunId>,
     /// See [`Agents::is_apart`].
     apart: bool,
+    /// It works for a crew, which alone gives it work.
+    by_crew: bool,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
+    /// What `resume` needs, with the program's name for the session as it was saved last.
+    kept: Mutex<Kept>,
     /// Waits for the session to open.
     watch: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Live {
+    /// Saves the program's name for the session, when it has another one now.
+    fn save_name(&self, note: &Path) -> Result<(), CommandError> {
+        let mut kept = hold(&self.kept);
+        let name = self.connection.name();
+        if name.is_none() || name == kept.name {
+            return Ok(());
+        }
+        let now = Kept {
+            name,
+            ..kept.clone()
+        };
+        save(note, &now)?;
+        *kept = now;
+        Ok(())
+    }
 }
 
 /// One agent of a crew, and where it works.
@@ -132,6 +159,10 @@ pub struct Computer {
     pub supervisor: PathBuf,
     /// What keeps the commands of each program in check here.
     pub sandbox: fn(Provider) -> Sandbox,
+    /// Where programs are put for everyone who uses the computer.
+    pub usual: &'static [&'static str],
+    /// Where keys are kept.
+    pub keychain: keys::Opening,
 }
 
 impl Computer {
@@ -143,6 +174,8 @@ impl Computer {
             // It is beside openform. Windows needs none.
             supervisor: openform.with_file_name("openform-supervisor"),
             sandbox: Provider::sandbox,
+            usual: USUAL,
+            keychain: keys::system(),
         }
     }
 }
@@ -152,7 +185,10 @@ pub struct Agents {
     path: OsString,
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
+    usual: &'static [&'static str],
+    keys: Keys,
     launcher: Launcher,
+    pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
     books: Arc<Books>,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
@@ -172,6 +208,7 @@ impl Agents {
         histories: Arc<Histories>,
         source: Source,
         computer: Computer,
+        engines: Arc<Manager>,
     ) -> Self {
         let books = Arc::new(Books::new(source, histories.clone()));
         Self {
@@ -179,12 +216,17 @@ impl Agents {
             path: computer.path,
             home: computer.home,
             sandbox: computer.sandbox,
+            usual: computer.usual,
+            keys: Keys {
+                open: computer.keychain,
+            },
             launcher: Launcher {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
             },
             gate: Arc::new(Gate::new(books.clone())),
             books,
+            engines,
             live: Mutex::default(),
             setups: Arc::default(),
             choosing: Mutex::default(),
@@ -362,6 +404,21 @@ impl Agents {
         self.end_those(|live| live.project == *project && live.run.as_ref() == Some(run));
     }
 
+    /// Asks for something that openform does in a project without an agent, and waits
+    /// for the answer.
+    pub fn ask(&self, place: &Place, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate.ask(context, wanted)
+    }
+
+    /// Waits until a session is open, or says why it never will be. It returns when
+    /// the session is ended meanwhile.
+    pub fn wait(&self, project: &ProjectId, session: &SessionId) -> Result<(), CommandError> {
+        let live = self.live(project, session).ok_or_else(closed)?;
+        live.connection.session().map(drop)
+    }
+
     /// Ends one session, and returns when its program is gone.
     pub fn end_session(&self, project: &ProjectId, session: &SessionId) {
         if let Some(live) = self.live(project, session) {
@@ -440,6 +497,7 @@ impl Agents {
         kept: Kept,
         OfCrew { heard, in_crew }: OfCrew,
     ) -> Result<(), CommandError> {
+        let by_crew = heard.is_some();
         let root = kept.folder.clone().unwrap_or(place.root);
         let (program, own) = self.program(provider, access, &root)?;
         let folder = root.to_str().ok_or_else(|| {
@@ -500,8 +558,10 @@ impl Agents {
             access,
             run: context.run_id.clone(),
             apart,
+            by_crew,
             connection,
             closing: AtomicBool::new(false),
+            kept: Mutex::new(kept),
             watch: Mutex::default(),
         });
         live.insert(session.clone(), agent.clone());
@@ -512,15 +572,12 @@ impl Agents {
             .name("session".into())
             .spawn(move || {
                 let told = match watched.connection.session() {
-                    Ok(name) => {
-                        let name = Some(name.to_owned());
-                        save(&note, &Kept { name, ..kept }).err().map(|why| {
-                            format!(
-                                "openform cannot go on with this session after a restart. {}",
-                                why.message
-                            )
-                        })
-                    }
+                    Ok(_) => watched.save_name(&note).err().map(|why| {
+                        format!(
+                            "openform cannot go on with this session after a restart. {}",
+                            why.message
+                        )
+                    }),
                     Err(_) if watched.closing.load(Ordering::Acquire) => None,
                     // Whoever asked for the start had their reply long ago.
                     Err(why) => Some(format!("{} {}", why.message, why.next_step)),
@@ -543,17 +600,81 @@ impl Agents {
         Ok(())
     }
 
+    /// The program that the user has, with openform's ripgrep if it needs one.
+    fn installed(&self, provider: Provider) -> Result<Installed, CommandError> {
+        let own = self.engines.ripgrep();
+        provider.installed_with(&self.path, &self.home, own.as_deref(), self.usual)
+    }
+
     fn program(
         &self,
         provider: Provider,
         access: Access,
         folder: &Path,
     ) -> Result<(Program, PathBuf), CommandError> {
-        let found = provider.installed(&self.path, &self.home)?;
+        let found = self.installed(provider).inspect_err(|why| {
+            if why.next_step == NEEDS_RIPGREP {
+                self.engines.want("ripgrep");
+            }
+        })?;
         let own = self.folder.join(provider.name());
         let place = (&*own, access);
-        let program = provider.program(found.path, vec![], folder.into(), place, found.environment);
+        let environment = self.with_key(provider, access, found.environment)?;
+        let program = provider.program(found.path, vec![], folder.into(), place, environment);
         Ok((program, own))
+    }
+
+    /// The key goes only to the program that it is for, and only when the user chose it.
+    fn with_key(
+        &self,
+        provider: Provider,
+        access: Access,
+        environment: Environment,
+    ) -> Result<Environment, CommandError> {
+        match provider.key_name() {
+            Some(name) if access == Access::Key && keys::keeps(provider) => {
+                let key = self.keys.give(&self.key_list(), provider)?;
+                Ok(environment.with(name, key.reveal()))
+            }
+            _ => Ok(environment),
+        }
+    }
+
+    fn key_list(&self) -> PathBuf {
+        self.folder.join("keys.json")
+    }
+
+    /// Keeps the key that the user typed, in the place of an earlier one.
+    pub fn keep_key(&self, provider: &str, key: TypedKey) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        let changed = || self.other_key(provider);
+        let done = self.keys.keep(&self.key_list(), provider, key, changed);
+        self.changed(provider);
+        done
+    }
+
+    pub fn forget_key(&self, provider: &str) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        let changed = || self.other_key(provider);
+        let done = self.keys.forget(&self.key_list(), provider, changed);
+        self.changed(provider);
+        done
+    }
+
+    /// For "Remove everything".
+    pub fn forget_keys(&self) -> Result<(), CommandError> {
+        let mut kept = Provider::ALL.into_iter().filter(|&p| keys::keeps(p));
+        kept.try_for_each(|provider| self.forget_key(provider.name()))
+    }
+
+    /// What was found and allowed was with the earlier key, which may be another
+    /// account's.
+    fn other_key(&self, provider: Provider) {
+        self.setups.forget(provider);
+        self.end_those(|live| live.provider == provider && live.access == Access::Key);
+        self.gate.forget_agent(provider.title());
     }
 
     /// What there is to connect, for the setup screens. It starts nothing.
@@ -572,8 +693,10 @@ impl Agents {
             says: None,
             check: None,
         };
-        let now = match provider.installed(&self.path, &self.home) {
-            Err(why) => Checked {
+        // With only ripgrep missing it can still be started, and that is what makes
+        // openform ask about its own.
+        let now = match self.installed(provider) {
+            Err(why) if why.next_step != NEEDS_RIPGREP => Checked {
                 state: match why.code {
                     ErrorCode::NotSupported => ConnectionState::NotSupported,
                     _ => ConnectionState::NotInstalled,
@@ -581,8 +704,17 @@ impl Agents {
                 says: Some(format!("{} {}", why.message, why.next_step)),
                 check: None,
             },
-            Ok(_) if !choice.on => simple(ConnectionState::Off),
-            Ok(_) => checked.unwrap_or_else(|| simple(ConnectionState::NotChecked)),
+            found => {
+                let mut now = if choice.on {
+                    checked.unwrap_or_else(|| simple(ConnectionState::NotChecked))
+                } else {
+                    simple(ConnectionState::Off)
+                };
+                if let Err(why) = found {
+                    now.says = Some(format!("{} {}", why.message, why.next_step));
+                }
+                now
+            }
         };
         ConnectionSetup {
             provider: provider.name().into(),
@@ -591,6 +723,7 @@ impl Agents {
             says: now.says,
             busy,
             check: now.check,
+            key_since: keys::since(&self.key_list(), provider),
             choice,
             facts: facts(provider),
         }
@@ -629,7 +762,7 @@ impl Agents {
             ));
         }
         let start = self.trial(provider, access)?;
-        let found = provider.installed(&self.path, &self.home)?;
+        let found = self.installed(provider)?;
         let plain = Program {
             path: found.path,
             args: vec![],
@@ -764,6 +897,13 @@ impl Agents {
         if live.connection.is_closed() {
             return Err(closed());
         }
+        if live.by_crew && matches!(asked_by, Asker::User) {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "This agent works on a task of a run, so only the run gives it work. Your request was not sent.",
+                "Change the task, or stop the run. Then look at its work and send it back with what you want.",
+            ));
+        }
         if !live.connection.is_ready() {
             // It would wait for the user's answer, for as long as that takes.
             return Err(error(
@@ -772,14 +912,17 @@ impl Agents {
                 "If openform asks whether it may start, answer that first. Then send your request again.",
             ));
         }
+        // After a Stop it can have begun anew. What it is asked now is kept under that
+        // name alone.
+        live.save_name(&self.note(session))?;
         live.connection.prompt(text, asked_by)
     }
 
     /// The project of an open question. None when it is of no project.
     pub fn asked_in(&self, approval: &ApprovalId) -> Result<Option<ProjectId>, CommandError> {
-        let (session, _) = self.books.asked(approval).ok_or_else(answered)?;
-        let Some(session) = session else {
-            return Ok(None);
+        let of = self.books.asked(approval).ok_or_else(answered)?;
+        let Some(session) = of.session else {
+            return Ok(of.project);
         };
         let live = hold(&self.live);
         let live = live.get(&session).ok_or_else(answered)?;
@@ -787,7 +930,7 @@ impl Agents {
     }
 
     pub fn answer(&self, approval: &ApprovalId, decision: Decision) -> Result<(), CommandError> {
-        let (session, by) = self.books.asked(approval).ok_or_else(answered)?;
+        let Question { session, by, .. } = self.books.asked(approval).ok_or_else(answered)?;
         if by == ApprovalAsker::Openform {
             return self
                 .gate
@@ -837,6 +980,7 @@ impl Agents {
     /// Ends every agent of one project, and returns when nothing of them is left.
     pub fn close_project(&self, project: &ProjectId) {
         self.gate.close_project(project);
+        self.books.close_project(project);
         self.end_those(|live| live.project == *project);
     }
 
@@ -925,7 +1069,9 @@ fn facts(provider: Provider) -> ConnectionFacts {
         at_start: format!("{IN_PROJECT}."),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
+        takes_plan: choices::takes_plan(provider),
         takes_key: choices::takes_key(provider),
+        keeps_key: keys::keeps(provider),
         crew_warning: match facts.crew {
             Crew::Yes => None,
             Crew::KeyUnlessAgreed(why) => Some(why.into()),

@@ -30,12 +30,16 @@ export const when = (at: string) =>
 /** True until the user said who pays, where the program asks. The core starts none before that. */
 export const unpaid = (c: ConnectionSetup) => c.facts.asks_who_pays && !c.choice.pays;
 
+/** A key is to pay, and openform, which would keep it, has none. */
+export const keyless = (c: ConnectionSetup) => c.facts.keeps_key && c.choice.pays === "key" && !c.key_since;
+
 /** Why a session cannot be started with it now, in a few words. Undefined when it can. */
 export function whyNot(c: ConnectionSetup): string | undefined {
   if (c.state === "not_supported") return "not yet";
   if (c.state === "not_installed") return "not installed";
   if (!c.choice.on) return "off";
   if (unpaid(c)) return "choose who pays";
+  if (keyless(c)) return "add your key";
   return undefined;
 }
 
@@ -46,4 +50,6 @@ export const testCost = (c: ConnectionSetup) =>
       ? "A test sends one short request, which is charged to your key."
       : c.choice.pays === "plan"
         ? "A test sends one short request, which uses your plan."
-        : "A test sends one short request, which uses your plan or your key.";
+        : c.facts.takes_plan
+          ? "A test sends one short request, which uses your plan or your key."
+          : "A test sends one short request, which will be charged to your key.";

@@ -8,6 +8,9 @@
 //! sends its own with each session, and leaves out the user's and the project's:
 //! both can allow everything, and run hooks and tool servers of their own.
 
+use std::io;
+use std::path::Path;
+
 use openform_processes::Environment;
 use serde_json::{Value as Json, json};
 
@@ -76,7 +79,14 @@ fn session() -> Json {
     }}})
 }
 
-pub fn environment(environment: Environment) -> Environment {
+pub fn environment(environment: Environment, own: &Path) -> Environment {
+    // Its own way needs a sandbox on Linux, and where that cannot be started, each
+    // command fails.
+    let (name, value) = if cfg!(target_os = "linux") {
+        ("CLAUDE_ENV_FILE", own.join(COMMANDS).into_os_string())
+    } else {
+        ("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", "1".into())
+    };
     environment
         .with("CLAUDE_AGENT_ACP_PROTOCOL", "v1")
         // Commands that go on after the turn. openform could not say when they end.
@@ -86,4 +96,19 @@ pub fn environment(environment: Environment) -> Environment {
         .with("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         // Usage reports, and changing itself in the middle of a session.
         .with("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+        // The commands that it runs do not get the user's key.
+        .with(name, value)
+}
+
+/// Before each command, where the program's own way is not used.
+const WITHOUT_KEY: &str = "unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN\n";
+const COMMANDS: &str = "commands.sh";
+
+pub fn prepare(own: &Path) -> io::Result<()> {
+    if cfg!(target_os = "linux") {
+        // A session that runs now may read it at any moment, and must never find it
+        // empty. This puts it there whole, and leaves the same one alone.
+        crate::own::write(&own.join(COMMANDS), WITHOUT_KEY)?;
+    }
+    Ok(())
 }

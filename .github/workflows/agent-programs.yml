@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - "crates/adapters/**"
+      - "crates/crew/src/live.rs"
+      - "crates/crew/src/tests/live.rs"
       - "crates/gate/**"
       - "crates/processes/**"
       - "tests/fake-agent/**"
@@ -57,3 +59,5 @@ jobs:
         working-directory: crates/adapters/programs
       # Only two at a time, because each starts programs of several hundred MB.
       - run: cargo test --locked -p openform-adapters --test programs -- --ignored --test-threads 2
+      # A whole run of a crew with two of them.
+      - run: cargo test --locked -p openform-crew --lib a_run_with_the_real_programs -- --ignored

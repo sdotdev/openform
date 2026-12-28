@@ -25,7 +25,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
           setAsking(true);
         }}
       >
-        Remove engines, caches and screen settings…
+        Remove engines, keys, caches and screen settings…
       </Button>
       <p role="status">{done && "Removed. Your projects are as they were."}</p>
       <Dialog open={asking} onOpenChange={setAsking}>
@@ -34,15 +34,16 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
             <DialogTitle>Remove all of this from this computer?</DialogTitle>
             <DialogDescription>
               This cannot be undone. Your projects stay where they are, with any text in them that is not saved yet. So
-              do your choices for the AI connections, and their sign-ins.
+              do your choices for the AI connections, and the sign-ins of their programs.
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc pl-5">
             <li>
               Engines: {installed.length ? installed.map((e) => e.name).join(", ") : "none installed"}
-              {installed.length > 0 && ` (${size(installed.reduce((sum, e) => sum + e.installedBytes, 0))})`}, and
-              unfinished downloads
+              {installed.length > 0 && ` (${size(installed.reduce((sum, e) => sum + e.installedBytes, 0))})`},
+              unfinished downloads and older files ({size(list.reduce((sum, e) => sum + e.leftoverBytes, 0))})
             </li>
+            <li>API keys that you gave openform, from your system's keychain</li>
             <li>Caches ({size(cacheBytes)})</li>
             <li>Screen settings, such as the theme, the panel layout and recent projects</li>
           </ul>
@@ -118,6 +119,14 @@ export default function Storage({ onRemoved }: { onRemoved: () => void }) {
                     Remove what arrived
                   </Button>
                 )}
+              </span>
+            )}
+            {e.leftoverBytes > 0 && (
+              <span className="flex basis-full flex-wrap items-center gap-2">
+                {size(e.leftoverBytes)} of older files
+                <Button size="sm" variant="outline" onClick={() => void run(() => link.removeLeftovers(e.id))}>
+                  Remove older files of {e.name}
+                </Button>
               </span>
             )}
             {e.state !== "installed" && e.state !== "downloading" && (

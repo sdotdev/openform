@@ -46,7 +46,7 @@ describe("an agent in the app", () => {
     expect(onDisk(folder, "notes.txt")).not.toBe("");
 
     await send("fake:approve");
-    await expect(asks("The agent asks", "approved.txt")).toExist();
+    await expect(asks("The agent asks", "Run a command")).toExist();
     await button("Deny").click();
     await said("Refused");
     await button("Send").waitForEnabled({ reverse: true });
@@ -64,14 +64,10 @@ describe("an agent in the app", () => {
     }
     expect(existsSync(join(folder, "approved.txt"))).toBe(false);
 
-    // It goes on where it was.
+    // It goes on where it was, and the request goes out once the agent is there again.
     await send("fake:recall");
-    await said("This session is not open.");
-    await button("Resume this session").click();
     await expect(asks("openform asks", "Start OpenCode")).toExist();
     await allow();
-    await started();
-    await button("Send").click();
     // The agent repeats what it was asked first, so it is there twice.
     await browser.waitUntil(async () => (await panel().getText()).split("Note it down. fake:edit").length > 2, {
       timeoutMsg: "the agent forgot what was said before",

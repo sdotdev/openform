@@ -167,6 +167,11 @@ export class Session {
     return this.#show("Creating the project…", { command: "create_project", args: { folder, name } });
   }
 
+  /** A copy of the example that comes with openform, in a new folder in `parent`. */
+  createExample(parent: string) {
+    return this.#show("Copying the example…", { command: "create_example", args: { parent } });
+  }
+
   async open(folder: string) {
     return this.#show("Opening the project…", { command: "open_project", args: { folder } });
   }
