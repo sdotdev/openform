@@ -13,7 +13,7 @@ use rustix::process::Signal;
 use crate::supervisor::{Message, STOP};
 use crate::sweep::{self, MARK};
 use crate::tree;
-use crate::{Ended, LIMIT, Launcher, Program, Rest, Running, StartError, State, WORD};
+use crate::{Caps, Ended, LIMIT, Launcher, Program, Rest, Running, StartError, State, WORD};
 
 /// A Mac with too much to do has taken more than 30 seconds.
 const START: Duration = Duration::from_secs(60);
@@ -84,7 +84,7 @@ impl Supervisor {
     }
 }
 
-pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartError> {
+pub fn start(launcher: &Launcher, program: &Program, caps: Caps) -> Result<Running, StartError> {
     let unwatched = |why| StartError::NotWatched {
         program: program.path.clone(),
         why,
@@ -102,6 +102,8 @@ pub fn start(launcher: &Launcher, program: &Program) -> Result<Running, StartErr
     command
         .arg("watch")
         .arg(&note)
+        .arg(caps.memory.to_string())
+        .arg(caps.file.to_string())
         .arg(&program.path)
         .args(&program.args)
         .current_dir(&program.folder)
