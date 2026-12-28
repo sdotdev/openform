@@ -8,14 +8,14 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
-import { Button, type Draw, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
 import { createContext, memo, type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
-import { Reply } from "../../sessions/Reply";
+import { DRAW, Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { toolState, turnEndText } from "../../sessions/words";
@@ -119,8 +119,6 @@ function Answered() {
   const { store, by, onAnswer } = useShown();
   return <Answer turn={turn} store={store} by={by} onAnswer={onAnswer?.turn === turn.id ? onAnswer.send : undefined} />;
 }
-
-const DRAW: Draw = { words: (text) => <Reply text={text} />, plain: visible };
 
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {

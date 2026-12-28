@@ -36,6 +36,7 @@ import {
   type ToolOutcome,
   type TurnOutcome,
 } from "@openform/contracts";
+import { readable, stepName } from "@openform/ui/readable";
 import { addNames, Grow, type Names } from "./grow";
 
 /** A point in a part's own space, in millimetres. */
@@ -169,8 +170,12 @@ export interface LogLine {
   sequence: number;
   at: string;
   agentId: AgentId | undefined;
-  /** Read it with `lineText`, which puts in the name of the artifact. */
+  /** One sentence. Read it with `lineText`, which puts in the name of the artifact. */
   text: string;
+  /** What came of a step, what was said or what a test found, as it was sent: Markdown or JSON. */
+  body: string | undefined;
+  /** Set for an action of an agent, which has one line from its start to its end. */
+  step: { call: string; name: string; outcome: ToolOutcome | "running" | "interrupted" } | undefined;
   artifact: ArtifactRef | undefined;
   /** True for the few that a person would want to be told of at once. */
   news: boolean;
@@ -384,9 +389,12 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
   const base = source === crew.source && stale === crew.message ? crew : { ...crew, source, message: stale };
 
   const after = isKnown(e) ? change(base, e) : { ...base, unreadable: base.unreadable + 1 };
-  const text = describe(after, e, () => ARTIFACT);
+  const step = isKnown(e) ? stepOf(crew, e) : undefined;
+  const text = describe(after, e, () => ARTIFACT, step);
   if (after === crew && text === undefined) return crew;
   const line = text !== undefined && {
+    body: isKnown(e) ? bodyOf(e) : undefined,
+    step,
     id: e.event_id,
     sequence: e.sequence,
     at: e.timestamp,
@@ -396,7 +404,9 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
     artifact:
       isKnown(e) && (e.kind === "handoff.sent" || e.kind === "artifact.published") ? e.payload.artifact : undefined,
   };
-  return { ...after, sequence: e.sequence, log: line ? [...crew.log.slice(1 - LOG_LIMIT), line] : crew.log };
+  // The end of an action takes the place of its start.
+  const log = step && step.outcome !== "running" ? crew.log.filter((l) => l.step?.call !== step.call) : crew.log;
+  return { ...after, sequence: e.sequence, log: line ? [...log.slice(1 - LOG_LIMIT), line] : crew.log };
 }
 
 /**
@@ -850,7 +860,24 @@ export const waitingWords = (crew: Crew, w: Waiting): string =>
         ? "A task that nobody has yet"
         : w.on === "limit"
           ? "A usage limit"
-          : w.label;
+          : stepName(w.label).name;
+
+/**
+ * The first line of what a program or an agent wrote, without its Markdown
+ * marks. Empty when it is data, which is never shown as it is.
+ */
+export function oneLine(text: string): string {
+  if (readable(text)) return "";
+  const first =
+    text
+      .replaceAll("\\n", "\n")
+      .split("\n")
+      .find((l) => l.trim()) ?? "";
+  return first
+    .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+)/, "")
+    .replace(/(\*\*|__|`)/g, "")
+    .trim();
+}
 
 /** One plain line on what an agent is doing, from its own events. */
 export const activityOf = (crew: Crew, a: Agent): string =>
@@ -860,12 +887,15 @@ function doing(crew: Crew, a: Agent): string {
   const title = a.task?.title;
   const question = a.questions[0];
   if (question) return question.title;
-  if (a.status === "working" && a.tools.length) return a.trouble?.message ?? (a.tools.at(-1)?.label as string);
-  if (a.status === "done" || a.status === "review")
-    return (a.lastTool?.outcome === "completed" && a.lastTool.summary) || (title ?? "");
+  if (a.status === "working" && a.tools.length)
+    return a.trouble?.message ?? stepName(a.tools.at(-1)?.label as string).name;
+  const last = a.lastTool;
+  // An answer that is data says nothing in one line, so the step is named instead.
+  const result = last?.summary ? oneLine(last.summary) || stepName(last.label).name : undefined;
+  if (a.status === "done" || a.status === "review") return (last?.outcome === "completed" && result) || (title ?? "");
   if (a.status === "interrupted") return a.task?.reason ?? cutOff;
   if (a.status === "returned") return a.task?.reason ?? title ?? "";
-  if (a.status === "failed") return a.task?.reason ?? a.lastTool?.summary ?? title ?? "";
+  if (a.status === "failed") return a.task?.reason ?? result ?? title ?? "";
   if (a.trouble) return a.trouble.message;
   if (a.status === "blocked" || a.status === "queued") {
     const tasks = waitsFor(crew, a);
@@ -915,13 +945,38 @@ const runWords: Record<RunEnd["outcome"], string> = {
   interrupted: "The run was interrupted",
 };
 const toolWords: Record<ToolOutcome, string> = {
-  completed: "finished",
+  completed: "",
   refused: "was refused",
   stopped: "was stopped",
   withdrawn: "did not start",
   failed: "failed",
 };
-const andThen = (text: string | undefined) => (text ? `: ${text}` : "");
+const andThen = (text: string | undefined) => {
+  const line = text && oneLine(text);
+  return line ? `: ${line}` : "";
+};
+
+/** What a line can be opened to show. */
+function bodyOf(e: Extract<ReceivedEvent, Event>): string | undefined {
+  if (e.kind === "tool.ended") return e.payload.summary || undefined;
+  if (e.kind === "message.public") return e.payload.text || undefined;
+  if (e.kind === "test.recorded") return e.payload.evidence || undefined;
+  return undefined;
+}
+
+/** The action a line is about. `before` is the crew before the event, which still has an ended action. */
+function stepOf(before: Crew, e: Extract<ReceivedEvent, Event>): LogLine["step"] {
+  if (e.kind === "tool.started")
+    return { call: callKey(e, e.payload.call), name: stepName(e.payload.label).name, outcome: "running" };
+  if (e.kind !== "tool.ended") return undefined;
+  const call = callKey(e, e.payload.call);
+  const label = e.agent_id && before.agents.get(e.agent_id)?.tools.find((t) => t.key === call)?.label;
+  return {
+    call,
+    name: label ? stepName(label).name : "A step",
+    outcome: e.payload.interrupted ? "interrupted" : e.payload.outcome,
+  };
+}
 
 /** openform is named only when the event says so. */
 const byOpenform = (e: ReceivedEvent) =>
@@ -934,7 +989,12 @@ const byOpenform = (e: ReceivedEvent) =>
 export const describeEvent = (crew: Crew, e: ReceivedEvent, artifactName?: ArtifactName) =>
   describe(crew, e, (a) => artifactWords(a, artifactName));
 
-function describe(crew: Crew, e: ReceivedEvent, artifact: (a: ArtifactRef) => string): string | undefined {
+function describe(
+  crew: Crew,
+  e: ReceivedEvent,
+  artifact: (a: ArtifactRef) => string,
+  step = isKnown(e) ? stepOf(crew, e) : undefined,
+): string | undefined {
   // openform can ask something inside an agent's session, and then it is still openform that asks.
   const who = byOpenform(e) ? "openform" : e.agent_id ? nameOf(crew, e.agent_id) : "Unknown";
   if (!isKnown(e)) return `${who}: something this version of openform cannot read (${e.kind})`;
@@ -981,15 +1041,17 @@ function describe(crew: Crew, e: ReceivedEvent, artifact: (a: ArtifactRef) => st
       return words && `${who}: ${e.payload.problem?.message ?? words}`;
     }
     case "tool.started":
-      return `${who}: ${e.payload.label}`;
-    case "tool.ended":
-      return `${who} ${e.payload.interrupted ? "was interrupted" : toolWords[e.payload.outcome]}${andThen(e.payload.summary)}`;
+      return `${who}: ${stepName(e.payload.label).name}`;
+    case "tool.ended": {
+      const how = e.payload.interrupted ? "was interrupted" : toolWords[e.payload.outcome];
+      return `${who}: ${step?.name}${how && ` ${how}`}`;
+    }
     case "cursor.pointed":
       return `${who} pointed at a part`;
     case "cursor.left":
       return `${who} stepped back`;
     case "message.public":
-      return `${who}${e.payload.to ? ` to ${askerName(crew, e.payload.to)}` : ""}: ${e.payload.text}`;
+      return `${who}${e.payload.to ? ` to ${askerName(crew, e.payload.to)}` : ""}${andThen(e.payload.text)}`;
     case "handoff.sent":
       return `${who} handed ${artifact(e.payload.artifact)} to ${nameOf(crew, e.payload.to)}`;
     case "drawing.added":
@@ -1004,7 +1066,7 @@ function describe(crew: Crew, e: ReceivedEvent, artifact: (a: ArtifactRef) => st
     case "artifact.published":
       return `${who} published ${artifact(e.payload.artifact)}`;
     case "test.recorded":
-      return `${e.payload.name} ${e.payload.passed ? "passed" : "failed"}: ${e.payload.evidence}`;
+      return `${e.payload.name} ${e.payload.passed ? "passed" : "failed"}${andThen(e.payload.evidence)}`;
     case "problem.reported":
       return `${who}: ${e.payload.problem.message}`;
     case "provider.unknown":

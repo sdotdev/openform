@@ -20,6 +20,7 @@ import { Button } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "./context";
 import { ToBrief } from "./NextStep";
+import { DRAW } from "./sessions/Reply";
 
 /** Below this width the whole crew fits only as small print. */
 const MAP_NEEDS_PX = 760;
@@ -129,6 +130,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
                   if (id) select(id);
                 }}
                 artifactName={artifactName}
+                draw={DRAW}
               />
             )}
           </div>
@@ -142,6 +144,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
             agentId={chosen}
             artifactName={artifactName}
             partName={partName}
+            draw={DRAW}
             partOfFile={partOfFile}
             onStop={stop}
             readChange={(sequence, path) => feed.readChange(sequence, path)}

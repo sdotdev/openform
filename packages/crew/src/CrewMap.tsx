@@ -25,7 +25,7 @@ import {
   useState,
 } from "react";
 import { AgentCharacter } from "./AgentCharacter";
-import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, waitsFor } from "./crew";
+import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, oneLine, waitsFor } from "./crew";
 import { layoutCrew, NODE, neighbour, type Place } from "./map-layout";
 import { useReducedMotion, useShownBefore } from "./motion";
 import { StatusMark } from "./StatusMark";
@@ -391,7 +391,7 @@ function AgentNodeView({ data }: NodeProps<AgentNode>) {
       lookY={look.y}
       selected={s.selectedId === a.id}
       tabStop={s.tabStop === a.id}
-      said={said?.text}
+      said={(said && oneLine(said.text)) || undefined}
       saidTo={said?.to && (said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id))}
       saidAt={said?.sequence}
       onLeft={s.placeOf(a.id).x > 1}

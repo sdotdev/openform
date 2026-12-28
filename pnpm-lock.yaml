@@ -171,6 +171,9 @@ importers:
       '@openform/contracts':
         specifier: workspace:*
         version: link:../../crates/contracts/ts
+      '@openform/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@xyflow/react':
         specifier: 13.1.0
         version: 13.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
