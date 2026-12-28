@@ -18,6 +18,7 @@ const VIEW: Record<NonNullable<Show["view"]>, ViewId> = {
   files: "files",
   parts: "parts",
   buy: "buy",
+  guide: "guide",
   team: "agents",
 };
 
