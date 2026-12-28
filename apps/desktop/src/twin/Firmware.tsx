@@ -6,6 +6,7 @@ import { useProject } from "../context";
 import { link as engines } from "../engines/manager";
 import { useEngines } from "../engines/use";
 import { send } from "../transport";
+import { visible } from "../sessions/visible";
 
 /** `waiting` is for the compiler, after a press that found none. */
 type State = { busy?: boolean; waiting?: boolean; built?: FirmwareBuild; problem?: string };
@@ -57,7 +58,10 @@ export function useBuild() {
     if (state.waiting && compiler === "installed") goOn();
   }, [state.waiting, compiler]);
 
-  return { ...state, build, locked: state.busy || opened.access.mode !== "read_write" };
+  /** The build then says itself that it was stopped. */
+  const stop = () => void send({ command: "stop_build" }).catch(() => {});
+
+  return { ...state, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
 }
 
 export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
@@ -72,11 +76,11 @@ export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
         <li key={`${m.file}:${m.line}:${m.column}:${m.text}`} className="border-l-2 border-status-clash pl-3">
           {m.file && (
             <span className="block text-xs text-muted-foreground">
-              {m.file}
+              {visible(m.file)}
               {m.line !== undefined && `, line ${m.line}`}
             </span>
           )}
-          <span className="break-words whitespace-pre-wrap">{m.text}</span>
+          <span className="break-words whitespace-pre-wrap">{visible(m.text)}</span>
         </li>
       ))}
     </ul>
@@ -86,7 +90,7 @@ export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
 /** The button under the run, and what came of it. */
 export function Firmware({ simulation }: { simulation?: Simulation }) {
   const { opened } = useProject();
-  const { built, busy, problem, build, locked } = useBuild();
+  const { built, busy, problem, build, stop, locked } = useBuild();
 
   return (
     <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
@@ -97,6 +101,11 @@ export function Firmware({ simulation }: { simulation?: Simulation }) {
       <Button variant="outline" onClick={() => void build()} disabled={locked}>
         {busy ? "Building…" : "Build firmware"}
       </Button>
+      {busy && (
+        <Button variant="outline" onClick={stop}>
+          Stop the build
+        </Button>
+      )}
       {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">
           {problem}

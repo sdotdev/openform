@@ -26,39 +26,43 @@ pub(crate) fn join(tabs: &[(String, String)]) -> String {
     if !out.ends_with('\n') {
         out.push('\n');
     }
+    // The functions are in order, so the text and its directives are gone through
+    // once for all of them.
+    let lines = places(&all);
+    let place = |at: usize| lines[lines.partition_point(|l| l.0 <= at) - 1];
+    let mut open = Vec::new();
+    let mut ahead = directives.iter().copied().peekable();
     for (at, declaration) in &found {
-        let (path, line) = place(&all, *at);
+        let (_, path, line) = place(*at);
+        while let Some(hash) = ahead.next_if(|&hash| hash < *at) {
+            branch(&mut open, &all[hash..]);
+        }
         // Declared only where it is defined: its types may exist nowhere else.
-        let around = around(&all, &directives, *at);
-        for condition in around.iter().flatten() {
+        for condition in open.iter().flatten() {
             out.push_str(condition);
             out.push('\n');
         }
         out.push_str(&format!("#line {line} \"{path}\"\n{declaration};\n"));
-        out.push_str(&"#endif\n".repeat(around.len()));
+        out.push_str(&"#endif\n".repeat(open.len()));
     }
-    let (path, line) = place(&all, first);
+    let (_, path, line) = place(first);
     out.push_str(&format!("#line {line} \"{path}\"\n{after}"));
     out
 }
 
-/// The `#if`s that are open at `at`, outermost first, each with the lines of its
-/// branches up to there.
-fn around(all: &str, directives: &[usize], at: usize) -> Vec<Vec<String>> {
-    let mut open: Vec<Vec<String>> = Vec::new();
-    for &hash in directives.iter().take_while(|&&hash| hash < at) {
-        let word = all[hash + 1..].trim_start();
-        if word.starts_with("if") {
-            open.push(vec![whole(&all[hash..])]);
-        } else if word.starts_with("el") {
-            if let Some(branches) = open.last_mut() {
-                branches.push(whole(&all[hash..]));
-            }
-        } else if word.starts_with("endif") {
-            open.pop();
+/// Keeps `open`, the `#if`s that are open, outermost first, each with the lines
+/// of its branches, after the directive that `from` starts with.
+fn branch(open: &mut Vec<Vec<String>>, from: &str) {
+    let word = from[1..].trim_start();
+    if word.starts_with("if") {
+        open.push(vec![whole(from)]);
+    } else if word.starts_with("el") {
+        if let Some(branches) = open.last_mut() {
+            branches.push(whole(from));
         }
+    } else if word.starts_with("endif") {
+        open.pop();
     }
-    open
 }
 
 /// A directive with the lines that go on from it, without a comment at its end.
@@ -89,14 +93,13 @@ fn conditional(all: &str, directives: &[usize], at: usize) -> Option<usize> {
     open.first().copied()
 }
 
-/// The tab and line of a byte of the joined text.
-fn place(all: &str, at: usize) -> (&str, usize) {
+/// Where each line of the joined text starts, with its tab and its number there.
+fn places(all: &str) -> Vec<(usize, &str, usize)> {
     let (mut path, mut line) = ("", 1);
     let mut start = 0;
+    let mut found = Vec::new();
     for text in all.split_inclusive('\n') {
-        if start + text.len() > at {
-            break;
-        }
+        found.push((start, path, line));
         start += text.len();
         match text
             .strip_prefix("#line 1 \"")
@@ -106,7 +109,86 @@ fn place(all: &str, at: usize) -> (&str, usize) {
             None => line += 1,
         }
     }
-    (path, line)
+    found.push((start, path, line));
+    found
+}
+
+/// The text with its comments blank, and the lines that go on joined. With each
+/// line, the number of the first line that it was made of.
+fn logical(text: &str) -> Vec<(u32, String)> {
+    let mut lines = Vec::new();
+    let (mut now, mut began, mut number) = (String::new(), 1_u32, 1_u32);
+    let mut quote = None;
+    let mut comment = None;
+    let mut letters = text.chars().filter(|c| *c != '\r').peekable();
+    while let Some(c) = letters.next() {
+        if c == '\\' && letters.peek() == Some(&'\n') {
+            letters.next();
+            number += 1;
+            continue;
+        }
+        if c == '\n' {
+            number += 1;
+            // A comment of many lines does not end the line that it is on.
+            if comment == Some('*') {
+                continue;
+            }
+            (quote, comment) = (None, None);
+            lines.push((began, std::mem::take(&mut now)));
+            began = number;
+            continue;
+        }
+        match (comment, quote) {
+            (Some('*'), _) if c == '*' && letters.peek() == Some(&'/') => {
+                letters.next();
+                comment = None;
+                now.push(' ');
+            }
+            (Some(_), _) => {}
+            (None, Some(end)) => {
+                now.push(c);
+                if c == '\\' {
+                    now.extend(letters.next_if(|c| *c != '\n'));
+                } else if c == end {
+                    quote = None;
+                }
+            }
+            (None, None) => match (c, letters.peek()) {
+                ('/', Some('/' | '*')) => comment = letters.next(),
+                _ => {
+                    if c == '"' || c == '\'' {
+                        quote = Some(c);
+                    } else if c == '<' && now.trim_end().ends_with("include") {
+                        // `<a//b>` holds no comment.
+                        quote = Some('>');
+                    }
+                    now.push(c);
+                }
+            },
+        }
+    }
+    lines.push((began, now));
+    lines
+}
+
+/// The first line with a directive that names a file by its path from the top of
+/// this computer or another: `#include`, `__has_include` and `GCC dependency`.
+/// A name that a macro makes is not seen here.
+pub(crate) fn absolute_include(text: &str) -> Option<u32> {
+    logical(text).into_iter().find_map(|(number, line)| {
+        let line = line.trim_start();
+        let directive = line.starts_with('#') || line.starts_with("%:");
+        if !directive || !(line.contains("include") || line.contains("dependency")) {
+            return None;
+        }
+        let absolute = line.match_indices(['"', '<']).any(|(at, _)| {
+            let mut path = line[at + 1..].chars();
+            let first = path.next();
+            matches!(first, Some('/' | '\\'))
+                || (first.is_some_and(|c| c.is_ascii_alphabetic()) && path.next() == Some(':'))
+        });
+        absolute.then_some(number)
+    })
 }
 
 /// The text with comments, the insides of strings, and preprocessor lines made
@@ -347,6 +429,32 @@ mod tests {
                 .contains("#if A\n#elif B &&   C\n#line 5 \"firmware/a.ino\"\nvoid b();\n#endif\n"),
             "{joined}"
         );
+    }
+
+    #[test]
+    fn a_path_from_the_top_is_found_however_it_is_written() {
+        for text in [
+            "#include \"/x\"",
+            "  # include </dev/zero>",
+            "#include/**/\"//server/x.h\"",
+            "#inc\\\nlude \"C:/x.h\"",
+            "#include /* a\n b */ \"/x\"",
+            "#if __has_include(\"//server/x.h\")\n#endif",
+            "#pragma GCC dependency \"/x\"",
+            "%:include \"\\\\s\\x\"",
+        ] {
+            assert!(absolute_include(text).is_some(), "{text}");
+        }
+        for text in [
+            "#include \"a.h\" // as \"/x\"",
+            "#include <avr/io.h>",
+            "// #include \"/x\"",
+            "const char *s = \"#include </x>\";",
+            "#if A < 3\n#endif",
+        ] {
+            assert_eq!(absolute_include(text), None, "{text}");
+        }
+        assert_eq!(absolute_include("\n\n#include \"/x\""), Some(3));
     }
 
     #[test]

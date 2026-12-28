@@ -5,6 +5,7 @@ use std::mem::{offset_of, size_of, zeroed};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -17,10 +18,10 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-    TerminateJobObject,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+    SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -101,6 +102,15 @@ impl Handle {
     }
 }
 
+impl Handle {
+    /// Caps the memory of each program in the box.
+    pub fn limit_memory(&self, memory: u64) {
+        self.0.memory.store(memory, Ordering::Relaxed);
+        // Without it the program still runs, only without a cap.
+        let _ = self.0.limit(false);
+    }
+}
+
 impl Drop for Handle {
     fn drop(&mut self) {
         self.0.terminate();
@@ -112,6 +122,8 @@ impl Drop for Handle {
 struct Job {
     job: OwnedHandle,
     ending: Mutex<()>,
+    /// The most memory that each program may take, or 0 for no cap.
+    memory: AtomicU64,
 }
 
 impl Job {
@@ -126,6 +138,7 @@ impl Job {
             let job = Self {
                 job: OwnedHandle::from_raw_handle(job),
                 ending: Mutex::default(),
+                memory: AtomicU64::new(0),
             };
             job.limit(false)?;
             Ok(job)
@@ -138,6 +151,11 @@ impl Job {
         unsafe {
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let memory = self.memory.load(Ordering::Relaxed);
+            if memory > 0 {
+                limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+                limits.ProcessMemoryLimit = usize::try_from(memory).unwrap_or(usize::MAX);
+            }
             if full {
                 limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
                 limits.BasicLimitInformation.ActiveProcessLimit = 1;

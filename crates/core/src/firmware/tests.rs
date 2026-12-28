@@ -211,22 +211,31 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     // The text could be taken for an error line, if the compiler quoted it.
     fs::write(&secret, "const char secret[] = \"error: hidden\";\n").unwrap();
     let secret = secret.to_str().unwrap().replace('\\', "/");
-    for include in [secret.as_str(), "../../../secret.h"] {
-        let sketch = format!("#include \"{include}\"\nvoid setup() {{}}\nvoid loop() {{}}\n");
+    for include in [
+        format!("#define P \"{secret}\"\n#include P"),
+        "#include \"../../../secret.h\"".into(),
+    ] {
+        let sketch = format!("{include}\nvoid setup() {{}}\nvoid loop() {{}}\n");
         bench.sketch(&[("main.ino", &sketch)]);
         let refused = bench.refused();
         assert!(refused.text.contains("includes a file"), "{refused:?}");
     }
     // Nor when so many includes come first that the list of them is cut off.
     let many = format!(
-        "{}#include \"{secret}\"\nvoid setup() {{}}\nvoid loop() {{}}\n",
-        "#include \"empty.h\"\n".repeat(60_000)
+        "{}#define P \"{secret}\"\n#include P\nvoid setup() {{}}\nvoid loop() {{}}\n",
+        "#include \"many.h\"\n".repeat(60)
     );
-    bench.sketch(&[("main.ino", &many), ("empty.h", "")]);
+    bench.sketch(&[
+        ("main.ino", &many),
+        ("empty.h", ""),
+        ("many.h", &"#include \"empty.h\"\n".repeat(1_000)),
+    ]);
     let refused = bench.refused();
     assert!(refused.text.contains("more often"), "{refused:?}");
     the_five_ways_to_read_another_file(&bench, &secret);
     another_name_and_a_prepared_header(&bench, &secret);
+    #[cfg(unix)]
+    another_file_than_was_checked(&bench, &secret);
 
     assert!(
         !Path::new(&bench.dir.path().join("data/builds"))
@@ -268,7 +277,10 @@ fn the_five_ways_to_read_another_file(bench: &Bench, secret: &str) {
     // 1. A header of the sketch named like one of the compiler's own. The sketch
     // sees nothing in it, and the compiler's own files would.
     let mine = format!("#define MINE\n#include <Arduino.h>\n{main}");
-    for hidden in [asm(".incbin"), format!("#include \"{secret}\"")] {
+    for hidden in [
+        asm(".incbin"),
+        format!("#define P \"{secret}\"\n#include P"),
+    ] {
         let header =
             format!("#pragma once\n#include_next <stdlib.h>\n#ifndef MINE\n{hidden}\n#endif\n");
         bench.sketch(&[("main.cpp", &mine), ("stdlib.h", &header)]);
@@ -298,10 +310,14 @@ fn the_five_ways_to_read_another_file(bench: &Bench, secret: &str) {
     assert!(found[0].text.contains("link-time"), "{found:?}");
     // 4. An include after more than openform reads of the list of them.
     let many = format!(
-        "{}#include \"{secret}\"\n{main}",
-        "#include \"empty.h\"\n".repeat(60_000)
+        "{}#define P \"{secret}\"\n#include P\n{main}",
+        "#include \"many.h\"\n".repeat(60)
     );
-    bench.sketch(&[("main.ino", &many), ("empty.h", "")]);
+    bench.sketch(&[
+        ("main.ino", &many),
+        ("empty.h", ""),
+        ("many.h", &"#include \"empty.h\"\n".repeat(1_000)),
+    ]);
     let found = kept_out("a cut list of includes");
     assert!(found[0].text.contains("more often"), "{found:?}");
     // 5. A mistake that is said to be in another file, whose line the compiler quoted.
@@ -328,7 +344,7 @@ fn another_name_and_a_prepared_header(bench: &Bench, secret: &str) {
     let header = bench.dir.path().join("arm").join("h.h");
     fs::write(&header, "int hidden(void) { return 1; }\n").unwrap();
     let cpp = format!(
-        "#include \"{}\"\n#include <Arduino.h>\n{main}",
+        "#define P \"{}\"\n#include P\n#include <Arduino.h>\n{main}",
         header.to_str().unwrap().replace('\\', "/")
     );
     bench.sketch(&[("main.cpp", &cpp)]);
@@ -366,6 +382,113 @@ fn what_the_assembler_opened_is_read() {
         ["user0.s", "/a b/x", "C:\\y"]
     );
     assert!(listed(b"").is_none());
-    assert_eq!(network_include("\n#  include <\\\\s\\x.h>"), Some(2));
-    assert_eq!(network_include("#include \"a.h\" // as \"//\""), None);
+
+    let folders = ["/e/bin/../inc/".to_owned(), "firmware/".to_owned()];
+    assert!(only_below(
+        b". /e/bin/../inc/a.h\n.. firmware/b.h\n./openform+first.h\n",
+        &folders
+    ));
+    for other in [
+        &b". /x"[..],
+        b". firmware/../x",
+        b". /e/bin/../inc/../x",
+        b". firmware/a\xff",
+        b"! firmware/a.h.gch",
+        b"..x firmware/a.h.gch",
+    ] {
+        assert!(!only_below(other, &folders), "{other:?}");
+    }
+    assert!(listed(b"a: /x\xff").is_none());
+}
+
+/// What the security read of PR 195 tried: a look at the disk after gcc could
+/// find another file than gcc had opened.
+#[cfg(unix)]
+fn another_file_than_was_checked(bench: &Bench, secret: &str) {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::symlink;
+
+    let main = "void setup() {}\nvoid loop() {}\n";
+    let project = bench.dir.path().join("arm");
+    let project = project.to_str().unwrap();
+    let ours = header_of_the_compiler(&bench.dir.path().join("data"));
+
+    // A name that is no UTF-8, beside the one that it reads as.
+    let read_as = Path::new(project).join("a\u{fffd}");
+    let opened = Path::new(project).join(std::ffi::OsStr::from_bytes(b"a\xff"));
+    symlink(&ours, &read_as).unwrap();
+    symlink(secret, &opened).unwrap();
+    let sketch = format!("#line 1 \"{project}/a\\377\"\n#include __FILE__\n{main}");
+    bench.sketch(&[("main.cpp", &sketch)]);
+    let found = bench.refused();
+    assert!(found.text.contains("includes a file"), "{found:?}");
+
+    // A link that could lead to the compiler's header at one look and elsewhere
+    // at the next is refused by its name.
+    let link = Path::new(project).join("r.h");
+    symlink(&ours, &link).unwrap();
+    let sketch = format!("#define P \"{}\"\n#include P\n{main}", link.display());
+    bench.sketch(&[("main.cpp", &sketch)]);
+    let found = bench.refused();
+    assert!(found.text.contains("includes a file"), "{found:?}");
+
+    // Written so, it is refused before the compiler runs. So is what would take
+    // all the memory there is.
+    for include in [secret, "/dev/zero"] {
+        bench.sketch(&[("main.ino", &format!("#include \"{include}\"\n{main}"))]);
+        let found = bench.refused();
+        assert!(found.text.contains("from the top"), "{found:?}");
+    }
+    // And through a macro, the memory is capped.
+    bench.sketch(&[(
+        "main.ino",
+        &format!("#define Z \"/dev/zero\"\n#include Z\n{main}"),
+    )]);
+    assert!(bench.refused().file.is_none());
+
+    let link = format!("asm(\".section .gnu_debuglink\\n.asciz \\\"x\\\"\\n.text\");\n{main}");
+    bench.sketch(&[("main.ino", &link)]);
+    let found = bench.refused();
+    assert!(found.text.contains("linker"), "{found:?}");
+}
+
+#[test]
+fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
+    let dir = TempDir::new().unwrap();
+    let engine = dir.path().join("engine");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    let allow = |_: &Path, _: &Program| -> Result<EnginePermit, Refused> {
+        panic!("nothing is run for a sketch that is too large");
+    };
+    let build = Build {
+        allow: &allow,
+        launcher: &launcher,
+        engine,
+        work: dir.path().join("work"),
+        stopped: &|| true,
+        begun: Instant::now(),
+    };
+    let large = [("firmware/a.ino".to_owned(), " ".repeat(LETTERS + 1))];
+    let Err(Failed::Sketch(found)) = build.run(&large) else {
+        panic!("built");
+    };
+    assert!(found[0].text.contains("larger than"), "{found:?}");
+}
+
+/// `Arduino.h` of the installed compiler, wherever it was unpacked to.
+#[cfg(unix)]
+fn header_of_the_compiler(folder: &Path) -> PathBuf {
+    fn find(folder: &Path) -> Option<PathBuf> {
+        fs::read_dir(folder).ok()?.flatten().find_map(|entry| {
+            let path = entry.path();
+            match path.is_dir() {
+                true => find(&path),
+                false => path.ends_with("Arduino.h").then_some(path),
+            }
+        })
+    }
+    find(folder).expect("the compiler holds Arduino.h")
 }

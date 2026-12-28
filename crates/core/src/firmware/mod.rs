@@ -7,6 +7,11 @@
 //! the compiler, so that a build never copies another file of this computer into
 //! the project, or shows it in a mistake. For that:
 //!
+//! - Only a copy of the sketch, in openform's own folder, is compiled.
+//! - What gcc and the assembler say they opened is judged by its name alone: it
+//!   starts with a folder that openform passed, and never goes up. openform does
+//!   not look the name up, where it could find another file than was opened.
+//! - No include may be written as a path from the top of this or another computer.
 //! - Each file of the sketch is compiled to assembler text, that text is checked,
 //!   and exactly that text is assembled. It gets no link-time optimisation, which
 //!   would compile it a second time, unchecked. The assembler says which files it
@@ -41,6 +46,15 @@ const FLASH: u32 = 32_256;
 const RAM: u32 = 2_048;
 /// The longest that one step of a build may take.
 const LONGEST: Duration = Duration::from_secs(60);
+/// The longest that a whole build may take.
+const WHOLE: Duration = Duration::from_secs(300);
+/// The most memory that a program of the compiler may take, and the largest file
+/// that it may write.
+const MEMORY: u64 = 2 << 30;
+const LARGEST: u64 = 256 << 20;
+/// The most files and letters that a sketch may have.
+const FILES: usize = 200;
+const LETTERS: usize = 1 << 20;
 /// The most that is read of what a step says.
 const SAID: u64 = 1 << 20;
 
@@ -75,8 +89,15 @@ const REFUSED: [&str; 7] = [
 const FIRST: &str = "openform+first.h";
 /// The largest object file of the sketch that is read. An Uno holds far less.
 const OBJECT: u64 = 16 << 20;
-/// What marks an object file that the linker compiles again.
-const LTO: [&[u8]; 2] = [b".gnu.lto", b"__gnu_lto"];
+/// What an object file of the sketch may not hold, and what it would do.
+const MARKS: [(&[u8], &str); 4] = [
+    (b".gnu.lto", LTO),
+    (b"__gnu_lto", LTO),
+    (b".gnu_debuglink", LINK),
+    (b".gnu_debugaltlink", LINK),
+];
+const LTO: &str = "code for the compiler's link-time optimisation, which openform cannot check";
+const LINK: &str = "the name of another file for the linker to open";
 /// How many of the compiler's own files are compiled at once.
 const AT_ONCE: usize = 4;
 
@@ -106,6 +127,10 @@ pub(crate) struct Build<'a> {
     pub engine: PathBuf,
     /// An empty folder of openform's own, which the caller removes.
     pub work: PathBuf,
+    /// Whether the user has stopped this build.
+    pub stopped: &'a (dyn Fn() -> bool + Sync),
+    /// When it was begun.
+    pub begun: Instant,
 }
 
 /// Whether a file in the sketch's folder belongs to the sketch.
@@ -145,6 +170,8 @@ struct Ran {
     err: String,
     /// It said more than is read, so `err` is only its beginning.
     cut: bool,
+    /// `err` as it was written, for the names of files.
+    raw: Vec<u8>,
 }
 
 struct Compiler<'a> {
@@ -170,11 +197,13 @@ impl Compiler<'_> {
             folder: work.clone(),
             environment: environment.with("LC_ALL", "C"),
         };
+        self.go_on()?;
         let mut running = self
             .permit
             .start(self.build.launcher, &program)
             .map_err(broken)?;
         running.close_input();
+        running.limit(MEMORY, LARGEST);
         let read = |from: Option<Box<dyn Read + Send>>| {
             thread::spawn(move || {
                 let mut said = Vec::new();
@@ -185,7 +214,7 @@ impl Compiler<'_> {
                     let rest = std::io::copy(&mut from, &mut std::io::sink());
                     cut = rest.map_or(true, |bytes| bytes > 0);
                 }
-                (String::from_utf8_lossy(&said).into_owned(), cut)
+                (said, cut)
             })
         };
         let out = read(running.stdout.take().map(|s| Box::new(s) as _));
@@ -194,6 +223,10 @@ impl Compiler<'_> {
         let ended = loop {
             if let Some(ended) = running.ended() {
                 break ended;
+            }
+            if let Err(stopped) = self.go_on() {
+                running.stop();
+                return Err(stopped);
             }
             if begun.elapsed() > LONGEST {
                 running.stop();
@@ -205,13 +238,27 @@ impl Compiler<'_> {
         };
         let (out, _) = out.join().unwrap_or_default();
         // A reader that failed saw nothing, which is as good as cut off.
-        let (err, cut) = err.join().unwrap_or((String::new(), true));
+        let (raw, cut) = err.join().unwrap_or((Vec::new(), true));
         Ok(Ran {
             ok: ended.code == Some(0),
-            out,
-            err,
+            out: String::from_utf8_lossy(&out).into_owned(),
+            err: String::from_utf8_lossy(&raw).into_owned(),
             cut,
+            raw,
         })
+    }
+
+    /// Fails once the user has stopped the build, or it has taken too long.
+    fn go_on(&self) -> Result<(), Failed> {
+        if (self.build.stopped)() {
+            return Err(mistake("The build was stopped."));
+        }
+        if self.build.begun.elapsed() > WHOLE {
+            return Err(mistake(
+                "The build took longer than five minutes, so it was stopped.",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -228,18 +275,23 @@ impl Build<'_> {
             .filter(|(path, _)| path.ends_with(".ino"))
             .cloned()
             .collect();
+        let letters: usize = sources.iter().map(|(_, text)| text.len()).sum();
+        if sources.len() > FILES || letters > LETTERS {
+            return Err(mistake(format!(
+                "The sketch is larger than openform builds: at most {FILES} files and 1 MB together."
+            )));
+        }
         // An include is opened before it can be refused, and on Windows one of
         // another computer would make this one contact it.
         if let Some((path, line)) = sources
             .iter()
-            .find_map(|(path, text)| Some((path, network_include(text)?)))
+            .find_map(|(path, text)| Some((path, sketch::absolute_include(text)?)))
         {
             return Err(Failed::Sketch(vec![Mistake {
                 file: Some(path.clone()),
                 line: Some(line),
                 column: None,
-                text: "An include cannot start with // or \\\\, which can name another computer."
-                    .into(),
+                text: "An include cannot name a path from the top of this or another computer. Name a file of the sketch or of the compiler.".into(),
             }]));
         }
         let mut units = Vec::new();
@@ -287,17 +339,30 @@ impl Build<'_> {
         let mut own = includes.clone();
         own.push(format!("-I{FOLDER}"));
 
+        // The folders that the sketch's files may come from, as gcc writes them.
+        let mut ask: Vec<String> = ["-E", "-v", "-x", "c++", "-mmcu=atmega328p", "-o", "first.i"]
+            .map(String::from)
+            .into();
+        ask.extend(own.iter().cloned());
+        ask.push(FIRST.into());
+        let ran = compiler.run("g++", ask)?;
+        let mut folders = searched(&ran.err);
+        if !ran.ok || folders.is_empty() {
+            return Err(broken("it did not say where its own files are"));
+        }
+        folders.push(format!("{FOLDER}/"));
+
         // The user's files first: they are where mistakes are.
         let mut objects = Vec::new();
         let mut mistakes = Vec::new();
         for (index, unit) in units.iter().enumerate() {
             let checked = format!("user{index}.s");
-            let found = self.check(&compiler, unit, &checked, &own)?;
+            let found = self.check(&compiler, unit, &checked, &own, &folders)?;
             if !found.is_empty() {
                 mistakes.extend(found);
             } else if mistakes.is_empty() {
                 let object = format!("user{index}.o");
-                mistakes.extend(self.assemble(&compiler, unit, &checked, &object)?);
+                mistakes.extend(self.assemble(&compiler, unit, &checked, &object, &folders)?);
                 objects.push(object);
             }
         }
@@ -382,18 +447,6 @@ impl Build<'_> {
             .map_err(broken)
     }
 
-    /// Whether a file, named from the work folder, is the sketch's or the
-    /// compiler's.
-    fn inside(&self, name: &str) -> bool {
-        let roots = [self.work.join(FOLDER), self.engine.clone()];
-        fs::canonicalize(self.work.join(name)).is_ok_and(|at| {
-            roots
-                .iter()
-                .filter_map(|root| fs::canonicalize(root).ok())
-                .any(|root| at.starts_with(root))
-        })
-    }
-
     /// Compiles a file of the user's to the assembler text `to`, and checks every
     /// file that it included, and that text.
     fn check(
@@ -402,22 +455,11 @@ impl Build<'_> {
         unit: &str,
         to: &str,
         includes: &[String],
+        folders: &[String],
     ) -> Result<Vec<Mistake>, Failed> {
         let extra = ["-S", "-fno-lto", "-H", "-include", FIRST, "-o", to];
         let ran = run_compiler(compiler, unit, &extra, includes)?;
-        // Dots and a space mark an included file, and `!` a prepared header that
-        // was loaded, which openform never takes. The list that gcc may add
-        // after them, of headers without guards, holds paths alone.
-        let outside = ran.err.lines().any(|line| {
-            let rest = line.trim_start_matches('.');
-            let dots = rest.len() < line.len();
-            rest.starts_with('!')
-                || (dots && rest.starts_with("x "))
-                || (dots
-                    && rest.strip_prefix(' ').is_some_and(|name| {
-                        name.trim_start_matches("./") != FIRST && !self.inside(name)
-                    }))
-        });
+        let outside = !only_below(&ran.raw, folders);
         // What was not read could name such a file.
         if ran.cut {
             return Ok(vec![Mistake {
@@ -462,6 +504,7 @@ impl Build<'_> {
         unit: &str,
         checked: &str,
         object: &str,
+        folders: &[String],
     ) -> Result<Vec<Mistake>, Failed> {
         let opened = format!("{object}.d");
         let list = format!("-Wa,--MD,{opened}");
@@ -492,7 +535,7 @@ impl Build<'_> {
         let ours = fs::read(self.work.join(opened)).ok().is_some_and(|list| {
             listed(&list).is_some_and(|files| {
                 files.iter().all(|file| {
-                    file == checked || file == unit || file == name || self.inside(file)
+                    file == checked || file == unit || file == name || below(file, folders)
                 })
             })
         });
@@ -519,12 +562,12 @@ impl Build<'_> {
         }
         let bytes = fs::read(made).map_err(broken)?;
         let holds = |mark: &[u8]| bytes.windows(mark.len()).any(|at| at == mark);
-        if LTO.iter().any(|mark| holds(mark)) {
+        if let Some((_, what)) = MARKS.iter().find(|(mark, _)| holds(mark)) {
             return Ok(vec![Mistake {
                 file: None,
                 line: None,
                 column: None,
-                text: "The sketch holds code for the compiler's link-time optimisation, which openform cannot check, so it does not build it.".into(),
+                text: format!("The sketch holds {what}, so openform does not build it."),
             }]);
         }
         Ok(Vec::new())
@@ -576,25 +619,61 @@ impl Build<'_> {
     }
 }
 
-/// The first line that includes a path which starts with two slashes, either way.
-fn network_include(source: &str) -> Option<u32> {
-    let found = source.lines().position(|line| {
-        line.find(['"', '<']).is_some_and(|at| {
-            let (before, path) = line.split_at(at);
-            let before: String = before.split_whitespace().collect();
-            let slash = |c: char| c == '/' || c == '\\';
-            before.starts_with('#')
-                && (before.ends_with("include") || before.ends_with("include_next"))
-                && path.chars().skip(1).take(2).filter(|c| slash(*c)).count() == 2
-        })
-    })?;
-    u32::try_from(found + 1).ok()
+/// The folders that gcc takes files from, as it writes them, from what `-v`
+/// makes it say. Each ends with a slash.
+fn searched(said: &str) -> Vec<String> {
+    said.lines()
+        .skip_while(|line| !line.starts_with("#include <...> search starts here:"))
+        .skip(1)
+        .take_while(|line| !line.starts_with("End of search list."))
+        .filter_map(|line| line.strip_prefix(' '))
+        .filter(|folder| Path::new(folder).is_absolute())
+        .map(|folder| format!("{}/", slashed(folder.trim_end_matches('\r'))))
+        .collect()
+}
+
+/// Windows's compiler writes both kinds of slash.
+fn slashed(path: &str) -> String {
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        false => path.to_owned(),
+    }
+}
+
+/// Whether a name that gcc or the assembler wrote is below one of these folders.
+/// Only the name is judged: a look at the disk could find another file.
+fn below(name: &str, folders: &[String]) -> bool {
+    let name = slashed(name);
+    folders.iter().any(|folder| {
+        name.strip_prefix(folder.as_str())
+            .is_some_and(|rest| !rest.is_empty() && rest.split('/').all(|part| part != ".."))
+    })
+}
+
+/// Whether gcc's list of included files, from `-H`, holds only files below these
+/// folders. Dots and a space mark a file, and `!` a prepared header that was
+/// loaded, which openform never takes. The list that gcc may add after them, of
+/// headers without guards, holds paths alone.
+fn only_below(said: &[u8], folders: &[String]) -> bool {
+    said.split(|byte| *byte == b'\n').all(|line| {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let dots = line.iter().take_while(|byte| **byte == b'.').count();
+        let rest = &line[dots..];
+        if rest.starts_with(b"!") || (dots > 0 && rest.starts_with(b"x ")) {
+            return false;
+        }
+        match rest.strip_prefix(b" ") {
+            Some(name) if dots > 0 => std::str::from_utf8(name)
+                .is_ok_and(|name| name.trim_start_matches("./") == FIRST || below(name, folders)),
+            _ => true,
+        }
+    })
 }
 
 /// The files in the assembler's list of what it opened, which is written for
 /// `make`: `object: files`, with `\ ` for a space.
 fn listed(list: &[u8]) -> Option<Vec<String>> {
-    let list = String::from_utf8_lossy(list);
+    let list = std::str::from_utf8(list).ok()?;
     let (_, files) = list.split_once(':')?;
     let files = files
         .replace("\\\r\n", " ")
@@ -660,6 +739,8 @@ fn run_compiler(
         "-ffunction-sections",
         "-fdata-sections",
         "-fno-diagnostics-show-caret",
+        // A file is named by the folder it was found in, not by where links lead.
+        "-fno-canonical-system-headers",
     ];
     let mut args: Vec<String> = always
         .iter()

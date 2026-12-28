@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -55,6 +55,8 @@ pub struct Core {
     pub(crate) engines: Arc<Manager>,
     /// openform's own folder for builds. Held for one build at a time.
     building: Mutex<PathBuf>,
+    /// How often the user has pressed Stop for a build.
+    build_stops: AtomicU64,
     previews: Previews,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
@@ -150,6 +152,7 @@ impl Core {
             ),
             engines,
             building: Mutex::new(app_data.join("builds")),
+            build_stops: AtomicU64::new(0),
             previews: Previews::new(app_data.join("preview")),
             histories,
             apart: Apart::new(&app_data),
@@ -868,6 +871,10 @@ impl Core {
                 let state = self.previews.read(&project_id);
                 Ok(preview_of(project_id, state))
             }
+            Command::StopBuild => {
+                self.build_stops.fetch_add(1, Ordering::SeqCst);
+                Ok(Answer::Done)
+            }
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
                 self.engines.install(self.gate(), &engine_id)?;
@@ -1268,6 +1275,9 @@ impl Core {
         let allow = |engine: &Path, first: &openform_processes::Program| {
             self.agents.engine_by_hand(&place, &context, engine, first)
         };
+        // A press on Stop from here on is meant for this build, also while it waits.
+        let stops = self.build_stops.load(Ordering::SeqCst);
+        let stopped = move || self.build_stops.load(Ordering::SeqCst) != stops;
         let held = hold(&self.building);
         // One folder for each openform that runs, emptied before and after.
         let work = held.join(std::process::id().to_string());
@@ -1279,6 +1289,8 @@ impl Core {
             // The compiler cannot read its own path when it has other letters.
             engine: openform_processes::plain_path(&engine),
             work: openform_processes::plain_path(&work),
+            stopped: &stopped,
+            begun: std::time::Instant::now(),
         };
         let built = build.run(&sources);
         let _ = std::fs::remove_dir_all(&work);

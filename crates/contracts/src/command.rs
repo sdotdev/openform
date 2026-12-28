@@ -190,6 +190,10 @@ pub enum Command {
         project_id: ProjectId,
     },
 
+    /// Stops the builds of firmware that run or wait. Each then says that it was
+    /// stopped.
+    StopBuild,
+
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
     /// Downloads an engine, or carries on with a download that was stopped. This
