@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { Awake, loadContact, MODELS, type Setup, TwinClient, type WorkerLike } from "../src/index.ts";
+import {
+  Awake,
+  type Frame,
+  loadContact,
+  MODELS,
+  type Reading,
+  type Setup,
+  TwinClient,
+  type WorkerLike,
+} from "../src/index.ts";
 import { type Host, serve } from "../src/serve.ts";
-import type { FromTwin } from "../src/wire.ts";
+import type { FromTwin, ToTwin } from "../src/wire.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -298,6 +307,57 @@ it("refuses what is not a message and a step that is too long, and goes on", asy
   expect(worker.sent.at(-1)).toMatchObject({ message: expect.stringContaining("10 simulated seconds at most") });
   await worker.say({ say: "step", seconds: 0.01 });
   expect(worker.frame().frame.seconds).toBeCloseTo(0.01, 9);
+});
+
+it("the picture of a colour screen is sent only when it changed, and the page's side has it all the same", {
+  timeout: 60_000,
+}, async () => {
+  const pins = { data: "d11", clock: "d13", select: "d10", command: "d9", reset: "d8", power: "5v", ground: "gnd-1" };
+  const setup = b.plan({
+    pieces: { uno: b.uno, screen: b.colours },
+    wires: Object.entries(pins).map(([pin, to]) => `uno.${to} screen.${pin}`),
+    hex: b.firmware("colour"),
+  });
+  const shown: Extract<Reading, { kind: "colours" }>[] = [];
+  const bytes: number[] = [];
+  const hears: WorkerLike = { postMessage: () => {}, onmessage: null, onerror: null, terminate: () => {} };
+  const listener = {
+    frame: ({ readings: { screen } }: Frame) => {
+      if (screen?.kind === "colours") shown.push(screen);
+    },
+    failed: (why: string) => {
+      throw new Error(why);
+    },
+  };
+  new TwinClient(hears, listener, undefined);
+  const worker = pretend(0);
+  const say = async (message: ToTwin) => {
+    const before = worker.sent.length;
+    await worker.say(message);
+    for (const data of worker.sent.slice(before)) {
+      if (data.say === "frame" && data.frame.readings.screen?.kind === "colours") {
+        bytes.push(data.frame.readings.screen.rgba.length);
+      }
+      hears.onmessage?.({ data });
+    }
+  };
+  const step = { say: "step", seconds: 0.1 } as const;
+  await say({ say: "open", setup });
+  await say({ say: "step", seconds: 1.5 });
+  await say(step);
+  await say(step);
+  const whole = 4 * 240 * 240;
+  expect(bytes).toEqual([0, whole, 0, 0]);
+  expect(shown.map((one) => one.rgba.length)).toEqual([0, whole, whole, whole]);
+  // The page draws again only when it gets another one.
+  expect(shown[3]).toBe(shown[1]);
+  await say({ say: "give", input: { input: "serial", instance_id: "uno", text: "o" } });
+  await say(step);
+  expect(shown.at(-1)).toMatchObject({ on: false, rgba: new Uint8ClampedArray() });
+  await say({ say: "reset" });
+  await say({ say: "step", seconds: 1.5 });
+  expect(bytes.at(-1)).toBe(whole);
+  expect(shown.at(-1)).toMatchObject({ on: true });
 });
 
 it("the page's side waits while the page is hidden, and then goes on", () => {

@@ -121,7 +121,7 @@ function one(token: Token, depth: number): ReactNode {
       return (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
         <div tabIndex={0} className="overflow-x-auto">
-          <table className="border-collapse text-sm">
+          <table className="border-collapse text-sm wrap-break-word">
             <thead>
               <tr>
                 {header.map((c, at) => (
@@ -170,8 +170,8 @@ export const Reply = memo(function Reply({ text }: { text: string }) {
   const shown = visible(text.replace(/\r\n/g, "\n"));
   const all = parts(shown);
   return all ? (
-    <div className="grid min-w-0 gap-2 break-words">{draw(all, 0)}</div>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 wrap-anywhere">{draw(all, 0)}</div>
   ) : (
-    <p className="break-words whitespace-pre-wrap">{shown}</p>
+    <p className="wrap-anywhere whitespace-pre-wrap">{shown}</p>
   );
 });
