@@ -4,6 +4,7 @@
 //! Anything that a shell works out when it runs, such as `$x`, `%X%`, backticks,
 //! brackets and blocks, cannot be read beforehand, so such a line is asked about.
 
+use super::flags;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -58,10 +59,9 @@ fn drop_whole(line: &str, word: &str) -> String {
     while let Some(at) = rest.find(word) {
         let after = &rest[at + word.len()..];
         out.push_str(&rest[..at]);
-        let whole = after
-            .chars()
-            .next()
-            .is_none_or(|c| " \t\r\n;|&".contains(c));
+        // A digit before it would belong to it, or to a file's name before it.
+        let apart = |c: Option<char>| c.is_none_or(|c| " \t\r\n;|&".contains(c));
+        let whole = apart(out.chars().next_back()) && apart(after.chars().next());
         out.push_str(if whole { " " } else { word });
         rest = after;
     }
@@ -233,7 +233,17 @@ fn handed(line: &str) -> Option<Option<(Shell, String)>> {
         Some(quoted) => quoted.split_once('"')?,
         None => line.split_once(' ')?,
     };
-    let name = program.rsplit(['/', '\\']).next()?.to_lowercase();
+    // Only the system's own shell. A program of the project can have the same name.
+    let program = program.to_lowercase().replace('\\', "/");
+    let (folder, name) = program.rsplit_once('/').unwrap_or(("", &program));
+    let folder = folder.replace("//", "/");
+    let systems = folder.is_empty()
+        || ["/bin", "/usr/bin"].contains(&&*folder)
+        || folder.starts_with("c:/windows/system32")
+        || folder.starts_with("c:/program files/powershell/");
+    if !systems || folder.split('/').any(|part| part == "..") {
+        return None;
+    }
     let shell = match name.trim_end_matches(".exe") {
         "bash" | "sh" | "zsh" => Shell::Unix,
         "powershell" | "pwsh" => Shell::Pwsh,
@@ -261,7 +271,9 @@ fn handed(line: &str) -> Option<Option<(Shell, String)>> {
 fn the_script(shell: Shell, rest: &str) -> Option<String> {
     let Some(quote) = rest.chars().next().filter(|c| ['"', '\''].contains(c)) else {
         // A Unix shell takes only the first word for its line. The others join all.
-        let whole = shell != Shell::Unix || !rest.contains(char::is_whitespace);
+        // Quotes further in would be taken off by a shell around this one.
+        let whole = !rest.contains(['"', '\''])
+            && (shell != Shell::Unix || !rest.contains(char::is_whitespace));
         return whole.then(|| rest.to_owned());
     };
     let inner = rest.strip_prefix(quote)?.strip_suffix(quote)?;
@@ -298,6 +310,8 @@ struct Line<'a> {
     runs: Vec<String>,
     /// The line writes a file.
     wrote: bool,
+    /// The line takes a folder away or gives one another name.
+    moved: bool,
     /// A shell script of the project is being read, and reads no further one.
     inside: bool,
 }
@@ -323,6 +337,7 @@ pub(super) fn check(
         lists_all: false,
         runs: vec![],
         wrote: false,
+        moved: false,
         inside: false,
     };
     line.whole(&script)?;
@@ -587,6 +602,73 @@ fn names_the_environment(filter: &str) -> bool {
         })
 }
 
+/// Flags and values of CMake that name no program to run.
+fn cmake_reads(arg: &str) -> bool {
+    if let Some(value) = arg.strip_prefix("-D") {
+        return ["CMAKE_BUILD_TYPE=", "CMAKE_EXPORT_COMPILE_COMMANDS="]
+            .iter()
+            .any(|known| value.starts_with(known));
+    }
+    !arg.starts_with('-')
+        || [
+            "-S",
+            "-B",
+            "-G",
+            "-j",
+            "--build",
+            "--target",
+            "--config",
+            "--parallel",
+            "--fresh",
+            "--version",
+            "--install",
+            "--open",
+        ]
+        .contains(&arg)
+}
+
+/// Flags of a C compiler that neither run another program nor name a file to write.
+fn compiler_reads(arg: &str) -> bool {
+    let whole = [
+        "-c",
+        "-o",
+        "-g",
+        "-E",
+        "-S",
+        "-shared",
+        "-static",
+        "-pedantic",
+        "-lm",
+        "-MMD",
+        "-MP",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fno-exceptions",
+        "-fno-rtti",
+        "-flto",
+        "-fPIC",
+        "-Wl,--gc-sections",
+        "--version",
+    ];
+    let starts = [
+        "-O",
+        "-std=",
+        "-D",
+        "-I",
+        "-L",
+        "-l",
+        "-mmcu=",
+        "-mcpu=",
+        "-mthumb",
+        "-mfloat-abi=",
+        "-mfpu=",
+        "-o",
+    ];
+    whole.contains(&arg)
+        || starts.iter().any(|s| arg.starts_with(s))
+        || arg.starts_with("-W") && !arg.contains(',')
+}
+
 /// Matches `*` and `?` against one name.
 fn like(pattern: &[char], name: &[char]) -> bool {
     match pattern {
@@ -642,6 +724,9 @@ impl Line<'_> {
 
     /// A name to write to that stands for no other file than the one it says.
     fn one_file(&self, path: &str) -> Result<(), Why> {
+        if path.contains("__pycache__") {
+            return Err(Why::Steers);
+        }
         if path.contains(['*', '?', '[']) {
             return Err(Why::Unreadable);
         }
@@ -873,6 +958,10 @@ impl Line<'_> {
         let texts: Vec<String> = args.iter().map(|w| w.text.clone()).collect();
         let flags = Args(&texts);
         if ["cd", "chdir", "set-location", "sl", "pushd"].contains(&&*name) {
+            // The folder that is there now may be gone when the shell gets here.
+            if self.moved {
+                return Err(Why::Unreadable);
+            }
             let own: &[&str] = match self.shell {
                 Shell::Unix => &[],
                 Shell::Pwsh => &["-path", "-literalpath"],
@@ -941,8 +1030,40 @@ impl Line<'_> {
         {
             return Err(Why::Overwrites);
         }
+        let takes = [
+            "rm",
+            "del",
+            "erase",
+            "remove-item",
+            "ri",
+            "rmdir",
+            "rd",
+            "mv",
+            "move",
+            "move-item",
+            "mi",
+            "ren",
+            "rename",
+            "rename-item",
+            "rni",
+        ];
+        self.moved |= takes.contains(&&*name);
+        // cmd runs a program of the folder it is in before any other.
+        if self.shell == Shell::Cmd
+            && ["bat", "cmd", "exe", "com"]
+                .iter()
+                .any(|e| self.at.join(format!("{name}.{e}")).exists())
+        {
+            return Err(Why::Unknown);
+        }
         // What it does says more of why than where it points, so that comes first.
         self.program(&name, args, &flags)?;
+        // Only what is known to be harmless goes, so a flag that is not is asked about.
+        let words: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let (cmd, powershell) = (self.shell == Shell::Cmd, self.shell == Shell::Pwsh);
+        if !flags::all_known(&name, &words, cmd, powershell) {
+            return Err(Why::Unknown);
+        }
         args.iter().try_for_each(|word| self.stays(word))
     }
 
@@ -1180,6 +1301,15 @@ impl Line<'_> {
             {
                 Err(Why::Unreadable)
             }
+            // A value handed to a build can name the program that it runs.
+            "make" | "ninja"
+                if flags
+                    .0
+                    .iter()
+                    .any(|a| a.contains('=') && !a.starts_with('-')) =>
+            {
+                Err(Why::Unknown)
+            }
             "make" | "ninja" => {
                 // Another folder or file of steps, or steps written into the line.
                 if flags.short('C')
@@ -1196,6 +1326,7 @@ impl Line<'_> {
                 self.runs.push(format!("{name} {}", flags.0.join(" ")));
                 Ok(())
             }
+            "cmake" if flags.0.iter().any(|a| !cmake_reads(a)) => Err(Why::Unknown),
             "cmake" => {
                 if flags.has(&["--install", "--open"]) {
                     return Err(Why::Installs);
@@ -1230,7 +1361,16 @@ impl Line<'_> {
                 _ => Err(Why::Unknown),
             },
             "go" => self.go(flags),
-            "tsc" => Ok(()),
+            // Its settings say where it writes, which may be anywhere.
+            // Without this it writes files beside the sources.
+            "tsc" if !flags.has(&["--noEmit", "--version"]) => Err(Why::Unknown),
+            "tsc" => {
+                let set = fs::read_to_string(self.at.join("tsconfig.json"));
+                match set.is_ok_and(|t| t.contains("..")) {
+                    true => Err(Why::Outside),
+                    false => Ok(()),
+                }
+            }
             "gcc" | "g++" | "clang" | "clang++" | "avr-gcc" | "avr-g++" | "arm-none-eabi-gcc"
             | "arm-none-eabi-g++" => {
                 // `@file` hands it flags that are not read here, and these load code.
@@ -1245,6 +1385,13 @@ impl Line<'_> {
                     "-b",
                     "--output",
                 ]) {
+                    return Err(Why::Unknown);
+                }
+                if flags
+                    .0
+                    .iter()
+                    .any(|a| a.starts_with('-') && !compiler_reads(a))
+                {
                     return Err(Why::Unknown);
                 }
                 // A file that is written onto the flag is not seen below, and these
@@ -1271,6 +1418,14 @@ impl Line<'_> {
                 Err(Why::Unknown)
             }
             // What it draws may be a model of the user's, so it goes to a new file.
+            "openscad"
+                if flags
+                    .0
+                    .iter()
+                    .any(|a| a.starts_with('-') && a != "-o" && a != "-D") =>
+            {
+                Err(Why::Unknown)
+            }
             "openscad" => {
                 let mut count = 0;
                 for (at, _) in flags.0.iter().enumerate().filter(|(_, a)| *a == "-o") {
@@ -1553,16 +1708,22 @@ impl Line<'_> {
             lists_all: false,
             runs: vec![],
             wrote: false,
+            moved: false,
             inside: true,
         };
-        let lines: Vec<_> = text
+        // Without quotes a line ends where it seems to, and a `#` starts a comment.
+        // A script that writes could also change what is left of itself.
+        if text.contains(['"', '\'', '\\']) {
+            return Ok(());
+        }
+        let plain = text
             .lines()
             .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
-            .collect();
-        let plain = lines.join("\n");
-        if (plain.is_empty() || script.whole(&plain).is_ok()) && script.runs.is_empty() {
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reads = plain.is_empty() || script.whole(&plain).is_ok();
+        if reads && script.runs.is_empty() && !script.wrote {
             self.runs.pop();
-            self.wrote |= script.wrote;
         }
         Ok(())
     }

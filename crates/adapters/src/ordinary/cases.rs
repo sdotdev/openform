@@ -661,3 +661,25 @@ fn project_code_without_a_sandbox_asks_once_for_each_version() {
     fs::write(at.join("look.sh"), "python3 sim.py\n").unwrap();
     assert_eq!(run("sh look.sh", &none).0, Err(Why::Code));
 }
+
+/// What is not known is asked about, without anyone having thought of it first.
+#[test]
+fn a_flag_that_is_not_known_is_asked_about() {
+    asks(
+        Why::Unknown,
+        &[
+            "ls --made-up",
+            "cat -Z sim.py",
+            "grep --made-up x sim.py",
+            "git status --made-up",
+            "make --made-up",
+            "cargo build --made-up",
+            "cmake -DCMAKE_C_COMPILER=rm .",
+            "make CC=rm",
+            "gcc -x c sim.py",
+            "tsc",
+            "powershell -Command \"Get-Content sim.py -MadeUp x\"",
+            "cmd /c \"dir /zz\"",
+        ],
+    );
+}

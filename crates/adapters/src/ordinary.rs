@@ -12,9 +12,12 @@
 //! one is asked about, once for each version of the project's code.
 
 mod commands;
+mod flags;
 
 #[cfg(test)]
 mod attacks;
+#[cfg(test)]
+mod attacks_later;
 #[cfg(test)]
 mod cases;
 
@@ -193,7 +196,8 @@ pub fn check(wish: &Wish) -> Result<(), Why> {
                 return Ok(());
             }
             // Asked once for each version of the code that this would run.
-            let version = version(&project.root, &runs).ok_or(Why::Code)?;
+            let line = format!("{folder}\n{command}");
+            let version = version(&project.root, &line, &runs).ok_or(Why::Code)?;
             wish.version.set(Some(version));
             match wish.approved.contains(&version) {
                 true => Ok(()),
@@ -204,14 +208,21 @@ pub fn check(wish: &Wish) -> Result<(), Why> {
     }
 }
 
-/// One number for what would run: the commands, and every file of the project that
-/// could be part of it, as they are now. `None` where there is too much to read.
-fn version(root: &Path, runs: &[String]) -> Option<u64> {
-    const ENDINGS: [&str; 24] = [
-        "py", "sh", "bash", "js", "mjs", "cjs", "ts", "mts", "ps1", "bat", "cmd", "rs", "go", "c",
-        "h", "cpp", "hpp", "cc", "ino", "mk", "cmake", "toml", "ini", "pl",
+/// One number for what would run: the line, the commands in it, and every file of
+/// the project that could be part of it, as they are now. Only plain data is left
+/// out, because a program can take its orders from a file of almost any name.
+/// `None` where there is too much to read.
+fn version(root: &Path, line: &str, runs: &[String]) -> Option<u64> {
+    const DATA: [&str; 16] = [
+        "txt", "md", "csv", "tsv", "log", "json", "png", "jpg", "jpeg", "gif", "svg", "pdf", "stl",
+        "3mf", "step", "stp",
     ];
-    const NAMES: [&str; 4] = ["makefile", "package.json", "cmakelists.txt", "build.ninja"];
+    const NOT_DATA: [&str; 4] = [
+        "package.json",
+        "tsconfig.json",
+        "cmakelists.txt",
+        "requirements.txt",
+    ];
     let mut found = vec![];
     let mut folders = vec![root.to_path_buf()];
     let (mut seen, mut bytes) = (0, 0);
@@ -224,18 +235,17 @@ fn version(root: &Path, runs: &[String]) -> Option<u64> {
             let path = file.path();
             let name = file.file_name().to_string_lossy().to_lowercase();
             if file.file_type().ok()?.is_dir() {
-                if name != ".git" && name != "__pycache__" {
+                // openform's own records change by themselves.
+                if ![".git", ".openform", "__pycache__"].contains(&&*name) {
                     folders.push(path);
                 }
                 continue;
             }
-            let code = path
+            let data = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| ENDINGS.contains(&&*e.to_lowercase()))
-                || NAMES.contains(&&*name)
-                || runs.iter().any(|r| Path::new(r) == path);
-            if code {
+                .is_some_and(|e| DATA.contains(&&*e.to_lowercase()));
+            if !data || NOT_DATA.contains(&&*name) || runs.iter().any(|r| Path::new(r) == path) {
                 bytes += file.metadata().ok()?.len();
                 if bytes > 16 * 1024 * 1024 {
                     return None;
@@ -246,6 +256,7 @@ fn version(root: &Path, runs: &[String]) -> Option<u64> {
     }
     found.sort();
     let mut all = DefaultHasher::new();
+    line.hash(&mut all);
     runs.hash(&mut all);
     for path in found {
         path.hash(&mut all);
