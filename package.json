@@ -10,6 +10,7 @@
   "scripts": {
     "start": "pnpm --filter @openform/desktop start",
     "check": "node scripts/check.mjs",
+    "quick": "node scripts/quick.mjs",
     "test": "node scripts/test.mjs",
     "smoke": "pnpm --filter @openform/desktop smoke",
     "contracts": "node scripts/contracts.mjs",
