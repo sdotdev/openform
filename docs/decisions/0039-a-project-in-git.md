@@ -34,4 +34,4 @@ The plan says: "With one press a project is kept in Git, and its versions are co
 
 ## Measured
 
-On Linux: 5,000 records and a 200 MB file take 0.4 s the first time, and 0.2 s with one record and the large file changed. 60 changed sizes of the first plate are 7 MB in the project, and add 1.5 MB to the repository (0.7 MB after `git gc`).
+On Linux: 5,000 records and a 200 MB file take 0.4 s the first time, and 0.2 s when one record changed and the large file has to be read again. 60 changed sizes of the first plate are 7 MB in the project, and add 1.5 MB to the repository (0.7 MB after `git gc`).
