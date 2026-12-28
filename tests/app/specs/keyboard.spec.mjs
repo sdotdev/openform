@@ -1,0 +1,85 @@
+// The safety and recovery screens of 1.9, worked by keyboard alone against the
+// real core, with the fake agent as the user's OpenCode. Projects are made and
+// opened as everywhere else: only the screens under test are held to the keys.
+import { createProject, openProject } from "../page.mjs";
+import { killAndRestart } from "../running.mjs";
+
+const panel = () => $("#panel-session");
+const asks = (who) => $(`//h2[starts-with(., "${who}")]`);
+const said = (text) => expect(panel()).toHaveText(expect.stringContaining(text));
+/** What the focus is on: a button by its words, a field by its id. */
+const focused = () =>
+  browser.execute(() => {
+    const el = document.activeElement;
+    return el?.id || el?.getAttribute("aria-label") || el?.textContent?.trim() || "";
+  });
+
+/** Presses Tab until the focus is there, as a person would. */
+async function tabTo(name) {
+  for (let presses = 0; presses < 80; presses++) {
+    if ((await focused()) === name) return;
+    await browser.keys("Tab");
+  }
+  throw new Error(`Tab never reached "${name}".`);
+}
+
+async function press(name) {
+  await $(`button=${name}`).waitForEnabled();
+  await tabTo(name);
+  await browser.keys("Enter");
+}
+
+async function send(text) {
+  await tabTo("prompt");
+  await browser.keys(text.split(""));
+  await browser.keys("Enter");
+}
+
+describe("by keyboard alone", () => {
+  let folder;
+
+  it("answers openform's question and the agent's, with Deny first", async () => {
+    folder = await createProject("By keyboard");
+    await press("Start a session");
+    await expect(asks("openform asks")).toExist();
+    await browser.waitUntil(async () => (await focused()) === "Deny", { timeoutMsg: "Deny did not take the focus." });
+    await press("Allow once");
+    await expect(asks("openform asks")).not.toExist();
+    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
+
+    await send("fake:approve");
+    await expect(asks("The agent asks")).toExist();
+    await press("Deny");
+    await said("Refused");
+  });
+
+  it("says when the agent is silent, and stops it", async () => {
+    await send("fake:silence");
+    await said("One moment.");
+    // Two minutes are too long to sit through, so the page's clock is put forward.
+    await browser.execute(() => {
+      const now = Date.now;
+      Date.now = () => now() + 180_000;
+    });
+    await said("Nothing from the agent for");
+    await press("Stop the agent");
+    await said("Stopped.");
+  });
+
+  it("says that work was cut off, and goes on only when asked", async () => {
+    await send("fake:silence");
+    await said("One moment.");
+    await killAndRestart();
+    await openProject(folder);
+    await said("Cut off: openform ended while the agent was working.");
+
+    await send("Note it down. fake:edit");
+    await press("Resume this session");
+    await press("Allow once");
+    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
+    await send("");
+    await expect(asks("The agent asks")).toExist();
+    await press("Allow once");
+    await said("Done.");
+  });
+});

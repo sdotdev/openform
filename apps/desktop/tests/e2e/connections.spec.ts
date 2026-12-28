@@ -186,3 +186,35 @@ test("openform's own question is asked here, and the card follows the answer", a
   await expect(codex.getByRole("status")).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test("a question that waits is shown outside Settings too, and leads back to it", async ({ page }) => {
+  await open(page);
+  await expect(card(page, "Codex")).toContainText("Not checked");
+  const line = page.getByRole("button", { name: "Show the question" });
+  await tell(page, { busy: "checking" }, [
+    ["connection.changed", { provider: "codex" }],
+    [
+      "approval.requested",
+      {
+        approval_id: "ask-1",
+        asked_by: "openform",
+        title: "Start Codex",
+        details: { raw: {} },
+        choices: ["allow_once", "refuse"],
+      },
+    ],
+  ]);
+  // The screen that asks is open, so there is no second notice.
+  await expect(line).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(line).toBeVisible();
+  await accessible(page);
+  await line.press("Enter");
+  await expect(page.getByRole("button", { name: "Deny" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await tell(page, { busy: undefined }, [
+    ["approval.closed", { approval_id: "ask-1", asked_by: "openform", outcome: "refused" }],
+    ["connection.changed", { provider: "codex" }],
+  ]);
+  await expect(line).toHaveCount(0);
+});

@@ -1,14 +1,20 @@
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useMeshes } from "../cad/use-meshes";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
 import { Cursors } from "./Cursors";
-import { useChosen } from "./chosen";
+import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
+
+// It brings the weights along, so it loads with the first piece that is picked.
+const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
+
+/** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
+const STILL = 4;
 
 /** Radians for one press of a key or button. */
 const TURN = 0.2;
@@ -122,12 +128,17 @@ export function View3d() {
   }, [view, store, project, shapes, meshes, preview]);
 
   const [chosen] = useChosen(store);
+  const [pickedId, pick] = usePicked(store);
+  // It may have been taken out of the project since.
+  const picked = project.instances.find((i) => i.id === pickedId);
+  const lit = picked?.id;
+  const pressed = useRef<{ x: number; y: number }>(undefined);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
-    () => view?.light(new Set(preview ? Object.keys(preview.places) : run ? chosen : [])),
-    [view, chosen, run, shapes, meshes, preview],
+    () => view?.light(new Set(preview ? Object.keys(preview.places) : [...(run ? chosen : []), ...(lit ? [lit] : [])])),
+    [view, chosen, run, lit, shapes, meshes, preview],
   );
 
   const press = (key: string) => {
@@ -173,13 +184,28 @@ export function View3d() {
           ref={canvas}
           tabIndex={0}
           role="img"
-          aria-label={`3D view of ${drawn} of ${project.instances.length} pieces. Arrow keys turn it, plus and minus zoom.`}
+          aria-label={`3D view of ${drawn} of ${project.instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list below.`}
           className="absolute inset-0 size-full touch-none"
           onKeyDown={(e) => {
             if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
           }}
-          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+          }}
+          onPointerUp={(e) => {
+            const from = pressed.current;
+            pressed.current = undefined;
+            if (!from) return;
+            const { left, top } = e.currentTarget.getBoundingClientRect();
+            pick(view?.at(e.clientX - left, e.clientY - top));
+          }}
+          onPointerCancel={() => {
+            pressed.current = undefined;
+          }}
           onPointerMove={(e) => {
+            const from = pressed.current;
+            if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) pressed.current = undefined;
             if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
           }}
           onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
@@ -233,7 +259,14 @@ export function View3d() {
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
         {project.instances.map((i) => (
           <li key={i.id} className="flex justify-between gap-3">
-            <span>{i.name}</span>
+            <button
+              type="button"
+              aria-pressed={i.id === picked?.id}
+              className="min-h-6 cursor-pointer rounded-sm px-1 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info"
+              onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
+            >
+              {i.name}
+            </button>
             <span className="text-muted-foreground">
               {!shaped(i.part_id)
                 ? (state.unread[i.part_id] ?? "no 3D shape yet")
@@ -247,6 +280,11 @@ export function View3d() {
           </li>
         ))}
       </ul>
+      {picked && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
+          <Picked key={picked.id} piece={picked} close={() => pick(undefined)} />
+        </Suspense>
+      )}
     </div>
   );
 }
