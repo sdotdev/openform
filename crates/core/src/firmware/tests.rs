@@ -207,9 +207,14 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     assert!(big.text.contains("too big"), "{big:?}");
 
     // Nothing else of this computer gets into the firmware.
-    let secret = bench.dir.path().join("secret.h");
+    // In a folder with a plain name: Windows's compiler cannot open a path with
+    // other letters, and it is to be refused, not to fail.
+    let outside = TempDir::new().unwrap();
+    let secret = outside.path().join("secret.h");
     // The text could be taken for an error line, if the compiler quoted it.
     fs::write(&secret, "const char secret[] = \"error: hidden\";\n").unwrap();
+    // The same beside the project, for the include that goes up to it.
+    fs::copy(&secret, bench.dir.path().join("secret.h")).unwrap();
     let secret = secret.to_str().unwrap().replace('\\', "/");
     for include in [
         format!("#define P \"{secret}\"\n#include P"),
@@ -343,10 +348,8 @@ fn another_name_and_a_prepared_header(bench: &Bench, secret: &str) {
     // A header from outside, made ready beside the file that includes it.
     let header = bench.dir.path().join("arm").join("h.h");
     fs::write(&header, "int hidden(void) { return 1; }\n").unwrap();
-    let cpp = format!(
-        "#define P \"{}\"\n#include P\n#include <Arduino.h>\n{main}",
-        header.to_str().unwrap().replace('\\', "/")
-    );
+    // From the build's folder up to the project's.
+    let cpp = format!("#include \"../../../../arm/h.h\"\n#include <Arduino.h>\n{main}");
     bench.sketch(&[("main.cpp", &cpp)]);
     let found = bench.refused();
     assert!(found.text.contains("includes a file"), "{found:?}");
