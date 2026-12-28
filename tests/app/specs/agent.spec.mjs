@@ -26,7 +26,6 @@ async function said(text) {
   await expect(panel()).toHaveText(expect.stringContaining(text));
 }
 
-
 describe("an agent in the app", () => {
   it("asks first, does what is allowed, stops, and is found again", async () => {
     const folder = await createProject("With an agent");
