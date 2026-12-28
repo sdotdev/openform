@@ -1,15 +1,14 @@
 use std::fs;
 
-use openform_contracts::artifact::{ArtifactKind, Content, NewFile, NewResult, SourceRef, Tool};
 use openform_contracts::id::AgentId;
 use openform_contracts::kinds::{Body, ChangedBy, TaskState};
 use openform_contracts::project::{Checker, PassCondition};
-use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
+use openform_contracts::record::{ProjectRecord, RecordRef};
 use openform_contracts::run::{AttemptState, ConflictAt, Kept, Side};
 
-use super::bench::{Bench, SKETCH, at, edit, put};
+use super::bench::{Bench, SKETCH, at, edit, id, put};
 use crate::merge::Answer;
-use crate::{Begun, CrewError, Outcome, Prepared};
+use crate::{Choice, CrewError, Cut, Outcome, Prepared};
 
 fn text(side: &Side) -> &str {
     match side {
@@ -65,151 +64,6 @@ fn work_on_different_things_is_joined() {
             .count(|_, b| matches!(b, Body::MergeFinished(_))),
         2
     );
-}
-
-/// The agent's work is tried on copies that hold no contents of results. They sign
-/// a figure as the project would.
-fn volume(number: f64) -> serde_json::Value {
-    serde_json::json!({
-        "state": "known", "number": number, "unit": "mm3",
-        "evidence": {
-            "supplied_by": "openform", "obtained": "calculated",
-            "source": "The shape of the part", "date": "2026-12-27",
-        },
-    })
-}
-
-/// A project with a shape of the arm that openform measured at 7.5, and an agent that
-/// claims a volume as openform's. The shape was made from a CAD file, or from another
-/// result that was.
-fn claims(claimed: f64, through: bool) -> (Bench, Begun) {
-    let mut bench = Bench::with(|root| {
-        fs::create_dir_all(root.join("cad")).unwrap();
-        fs::write(root.join("cad/arm.scad"), "cube(1);\n").unwrap();
-    });
-    let arm: serde_json::Value = serde_json::from_str(&bench.read("parts/arm.json")).unwrap();
-    let mut geometry = arm["mass"]["geometry"].clone();
-    geometry["volume"] = volume(7.5);
-    let mut save = |id: &str, source: SourceRef, content: serde_json::Value| {
-        let shape = NewResult {
-            id: id.parse().unwrap(),
-            name: id.into(),
-            kind: ArtifactKind::Shape,
-            about: Some(RecordRef::Part("arm".parse().unwrap())),
-            tool: Some(Tool {
-                name: "openform CAD".into(),
-                version: "1".into(),
-            }),
-            sources: bench.project.look_up_sources(&[source]).unwrap(),
-            files: vec![NewFile {
-                path: format!("out/{id}/shape.json").parse().unwrap(),
-                content: Content::Text(content.to_string()),
-            }],
-        };
-        let saved = bench.project.save_result(shape, &ChangedBy::User, at(1));
-        saved.unwrap();
-    };
-    let mut source = SourceRef::File {
-        path: "cad/arm.scad".parse().unwrap(),
-    };
-    if through {
-        save("first", source, serde_json::json!({}));
-        source = SourceRef::Artifact {
-            artifact_id: "first".parse().unwrap(),
-        };
-    }
-    save("made", source, serde_json::json!({ "geometry": geometry }));
-    let run = bench.start();
-    let one = bench.begin(&run, "a");
-    let file = one.folder.join("parts/arm.json");
-    let mut arm: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    arm["mass"]["geometry"]["volume"] = volume(claimed);
-    fs::write(&file, arm.to_string()).unwrap();
-    (bench, one)
-}
-
-/// Who the project says gave the volume, when the history of the merge names what is
-/// in the project.
-fn signed(bench: &mut Bench, claimed: f64) -> String {
-    let arm: serde_json::Value = serde_json::from_str(&bench.read("parts/arm.json")).unwrap();
-    let found = &arm["mass"]["geometry"]["volume"];
-    assert_eq!(found["number"], claimed);
-    let target = RecordRef::Part("arm".parse().unwrap());
-    let now = bench.project.read(&[target]).unwrap().records.remove(0);
-    let merged = bench.history.count(|_, b| {
-        matches!(b, Body::MergeFinished(m)
-            if m.changes.iter().any(|c| c.revision.as_ref() == Some(&now.revision)))
-    });
-    assert_eq!(merged, 1, "the history names what is not there");
-    found["evidence"]["supplied_by"].as_str().unwrap().into()
-}
-
-#[test]
-fn figures_that_openform_measured_stay_its_own_in_an_agents_work() {
-    for (claimed, expected) in [(7.5, "openform"), (7.6, "agent")] {
-        let (mut bench, one) = claims(claimed, true);
-        bench.finish(&one);
-        assert_eq!(signed(&mut bench, claimed), expected);
-    }
-}
-
-#[test]
-fn figures_of_a_shape_whose_file_the_same_work_changes_are_not_openforms() {
-    for through in [false, true] {
-        for text in [Some("cube(200);\n"), None] {
-            let (mut bench, one) = claims(7.5, through);
-            let file = one.folder.join("cad/arm.scad");
-            match text {
-                Some(text) => fs::write(file, text).unwrap(),
-                None => fs::remove_file(file).unwrap(),
-            }
-            bench.finish(&one);
-            assert_eq!(signed(&mut bench, 7.5), "agent", "{through} {text:?}");
-        }
-    }
-}
-
-#[test]
-fn such_a_merge_that_was_cut_short_is_finished_at_the_next_start() {
-    for changes_the_file in [false, true] {
-        let (mut bench, one) = claims(7.5, false);
-        if changes_the_file {
-            fs::write(one.folder.join("cad/arm.scad"), "cube(200);\n").unwrap();
-        }
-        bench.hand_in(&one);
-        let id = &one.attempt.id;
-        bench.crew.planned(&mut bench.project, id, at(2)).unwrap();
-        // Everything is put in place, and the end is not written.
-        if changes_the_file {
-            fs::write(bench.root().join("cad/arm.scad"), "cube(200);\n").unwrap();
-        }
-        let target = RecordRef::Part("arm".parse().unwrap());
-        let now = bench.project.read(&[target]).unwrap().records.remove(0);
-        let ProjectRecord::Part(mut part) = now.record else {
-            panic!("no part")
-        };
-        let mut mass = serde_json::to_value(&part.mass).unwrap();
-        mass["geometry"]["volume"] = volume(7.5);
-        part.mass = serde_json::from_value(mass).unwrap();
-        let write = Edit::Write {
-            record: Box::new(ProjectRecord::Part(part)),
-            based_on: Some(now.revision),
-        };
-        let by = ChangedBy::Agent {
-            agent_id: one.attempt.agent_id.clone(),
-        };
-        bench.project.change(&[write], &by).unwrap();
-
-        let mut bench = bench.restart();
-        let state = bench.crew.attempt(id).unwrap().attempt.state;
-        assert_eq!(state, AttemptState::Merged, "{changes_the_file}");
-        let expected = if changes_the_file {
-            "agent"
-        } else {
-            "openform"
-        };
-        assert_eq!(signed(&mut bench, 7.5), expected);
-    }
 }
 
 #[test]
@@ -1030,4 +884,110 @@ fn a_merge_that_was_cut_short_is_finished_at_the_next_start() {
     assert!(bench.read("parts/arm.json").contains("\"count\": 2"));
     assert_eq!(bench.state("a"), TaskState::Accepted);
     assert!(!begun.folder.exists());
+}
+
+#[test]
+fn new_conditions_count_only_when_the_user_agrees_to_them() {
+    let mut bench = Bench::new();
+    let fits_well = PassCondition {
+        text: "It fits".into(),
+        checked_by: Checker::User,
+    };
+    bench.conditions("a", vec![fits_well.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    bench.hand_in(&begun);
+    let attempt = &begun.attempt.id;
+    assert_eq!(bench.fits(attempt).conditions_before, None);
+    // Somebody takes the check away, and by itself nothing would be open any more.
+    bench.conditions("a", vec![]);
+    let fits = bench.fits(attempt);
+    assert_eq!(fits.conditions_before, Some(vec![fits_well]));
+    assert!(fits.unmet.is_empty());
+    let merged = bench
+        .crew
+        .merge(&mut bench.project, attempt, at(3))
+        .unwrap();
+    assert!(matches!(merged, Outcome::NotYet(_)), "{merged:?}");
+
+    let mut agree = |seen: &str, by: &ChangedBy| {
+        let Bench { crew, project, .. } = &mut bench;
+        crew.agree_to_conditions(project, attempt, seen, by, at(4))
+    };
+    let agent = ChangedBy::Agent {
+        agent_id: begun.attempt.agent_id.clone(),
+    };
+    assert!(matches!(
+        agree(&fits.seen, &agent),
+        Err(CrewError::NotForAgents(_))
+    ));
+    let e = agree("something else", &ChangedBy::User);
+    assert!(matches!(e, Err(CrewError::OutOfDate)));
+    agree(&fits.seen, &ChangedBy::User).unwrap();
+    let merged = bench
+        .crew
+        .merge(&mut bench.project, attempt, at(5))
+        .unwrap();
+    assert!(matches!(merged, Outcome::Merged), "{merged:?}");
+}
+
+/// Between the last comparison with the history and the crew's own change to the same.
+#[test]
+fn what_another_program_changed_is_told_before_the_change_that_covers_it() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    let told = bench.history.events().len();
+    let mut files = fs::read_dir(bench.root().join("tasks")).unwrap();
+    let file = files
+        .find_map(|file| {
+            let path = file.unwrap().path();
+            let text = fs::read_to_string(&path).unwrap();
+            text.contains("\"Task a\"").then_some((path, text))
+        })
+        .unwrap();
+    fs::write(&file.0, file.1.replace("\"Task a\"", "\"By another\"")).unwrap();
+    bench.project.read(&[]).unwrap();
+    bench.hand_in(&begun);
+    let events = bench.history.events().split_off(told);
+    let of_task = |e: &openform_contracts::event::Event| match e.known() {
+        Some(Body::ProjectChanged(c))
+            if c.changes
+                .iter()
+                .any(|c| c.target == RecordRef::Task(id("a"))) =>
+        {
+            Some(c.by.clone())
+        }
+        _ => None,
+    };
+    let by: Vec<_> = events.iter().filter_map(of_task).collect();
+    assert_eq!(by, [ChangedBy::Outside, ChangedBy::Openform]);
+}
+
+/// Otherwise an agent would get easier ones by being cut short.
+#[test]
+fn work_that_goes_on_keeps_the_question_about_its_conditions() {
+    let mut bench = Bench::new();
+    let fits_well = PassCondition {
+        text: "It fits".into(),
+        checked_by: Checker::User,
+    };
+    bench.conditions("a", vec![fits_well.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    let Bench { crew, project, .. } = &mut bench;
+    let attempt = &begun.attempt.id;
+    crew.cut(project, attempt, Cut::Stopped, "You stopped it.", at(1))
+        .unwrap();
+    bench.conditions("a", vec![]);
+    let Bench { crew, project, .. } = &mut bench;
+    crew.choose(project, &id("a"), Choice::Continue, at(2))
+        .unwrap();
+    let again = bench.begin(&run, "a");
+    bench.hand_in(&again);
+    let fits = bench.fits(&again.attempt.id);
+    assert_eq!(fits.conditions_before, Some(vec![fits_well]));
 }

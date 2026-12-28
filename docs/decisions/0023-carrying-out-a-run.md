@@ -15,6 +15,7 @@
 
 ## What it never does
 
+- **It never starts an agent that the yes to the run did not cover.** Codex starts without a question of the gate, so the crew itself keeps what the user agreed to at the start: the programs, the model of each, how each is paid for, and how many at once. It looks once more right before each start. When something differs, nobody starts, the run pauses, and the user reads that it needs a new yes.
 - **It never answers a question.** Each start and each check goes through the gate. A start that the user denies is not tried again. The task waits for the user.
 - **It never sends anything to a program that may use a key nobody chose.** A program is asked how it pays before every prompt, and after every word on its account, because the user can sign in to something else in the middle. When that is no longer what they chose, the program is ended. Work that was approved on a plan does not begin when the answer is "a key", and not when it is "not known" either. OpenCode is such a one, because the user sets up its models in OpenCode itself. It has to be allowed as a paid key, with a limit or a clear yes to go without one.
 - **It never takes a missing report for nothing.** When a program does not say what a prompt cost, all that was set aside for it counts.
@@ -31,7 +32,23 @@ An agent starts only when the memory that is free now is enough for three things
 - Free memory is only read when an agent starts. One that grows later, or starts a big compiler, is not held back.
 - Each open project counts only its own agents that still grow. Two projects that start agents in the same minute can together take more than is free.
 - With less than 600 MB free, only Codex starts, also as the first agent of a run.
-- Without a wider yes in the gate, the user is asked for each agent, because each works in another folder. One yes for all work copies of a run comes with the way that a live session takes a folder from outside.
+- The user is asked for each command that checks work. A yes for the whole run is only offered for a script in the project that is started by itself, and counts for its contents as they are now. A program from elsewhere, such as `npm test`, or one that is given a file, can do something else the next time although it looks the same.
+- What a merge brings into `buying.json` is not judged yet (0024).
+- A task that another agent should review waits for the user, because no reviewer can be started yet.
+
+## In the app
+
+`openform_crew::join` puts the crews beside the core. The core knows them only as the trait `Crews`, because the crew is built on the core.
+
+- **Every agent is a session of the core,** with the core's one way to start it. The user can say yes once for all agents of a run. With nothing to warn of, starting the run is that yes.
+- **A check runs in the folder that was made for it,** without a keyboard, with a clean environment, and for an hour at most. Its last words are kept as the evidence. A program named with a folder must lie inside that copy.
+- **One busy project keeps no other waiting,** and not the end of openform either.
+- **Locks go one way.** The crews may hold their own lock and then ask the core for a project. The core calls the crews while it holds one only to read what they have yet to tell, and that needs no lock.
+- **What others changed is written down before the crew touches it.** The core compares the folder with the history each time before a crew gets the project. What comes in between is kept by the store, and the crew writes it down before its own change. So nobody can pass off a change as openform's.
+- **New conditions need the user.** When what has to be so for a task changes while an agent works on it, nothing of its work is checked or merged. The user sees the old and the new conditions, and agrees or puts them back. That holds for whoever changed them, because openform cannot tell an agent's program from another one. While an agent without a sandbox works, the old conditions are put back at once, by the rules of 0024.
+- **Only the run prompts its agents.** A prompt of the user's own would count in no limit.
+- **The core notices a lost project for the crews.** When another window takes it, the next step of the run finds that out and ends its agents.
+- **What a crew writes is recorded once.** The core reads the crew's own events before it looks for changes by others. What the crew has changed and not yet told, as after a crash or on a full disk, the core leaves to the crew, and only for as long as the project holds exactly that.
 
 ## What the screen asks for
 

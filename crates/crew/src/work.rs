@@ -20,7 +20,7 @@ use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::record::{Edit, ProjectRecord, RecordChange, RecordRef, Revision};
 use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Side};
-use openform_core::{Figures, ProjectError, ProjectStore};
+use openform_core::{ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
 use crate::RunState;
@@ -70,6 +70,10 @@ pub struct Fits {
     /// What is in the agent's copy and was not taken. The user says what becomes of
     /// each, because the copy goes when the work is merged.
     pub left_out: Vec<LeftOut>,
+    /// What had to be so when this work began, when somebody has changed that since.
+    /// Nothing is checked or merged until the user agrees to the new conditions, or an
+    /// agent could take away the check of its own work.
+    pub conditions_before: Option<Vec<PassCondition>>,
     /// The fingerprint of all this. Whoever checks it asks [`Crew::to_check`] for a
     /// folder with it, and passes it back with the result, so that nothing passes for
     /// what was checked before.
@@ -108,6 +112,27 @@ pub enum Outcome {
 struct Plan {
     files: Vec<FileStep>,
     batches: Vec<Batch>,
+}
+
+impl Plan {
+    fn changes(&self) -> impl Iterator<Item = RecordChange> {
+        let edits = self
+            .batches
+            .iter()
+            .flat_map(|b| b.edits.iter().zip(&b.after));
+        edits.map(|(edit, after)| RecordChange {
+            target: edit.target(),
+            revision: after.clone(),
+        })
+    }
+}
+
+/// What a merge that has begun does to the records.
+pub(crate) fn planned_changes(
+    store: &crate::tree::Store,
+    plan: &str,
+) -> Result<Vec<RecordChange>, CrewError> {
+    Ok(store.read_json::<Plan>(plan)?.changes().collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -552,7 +577,6 @@ impl Crew {
         // As the files say now, which the user may just have changed.
         self.deliver(project)?;
         self.note(project.read(&[])?.notices);
-        let figures = project.figures()?;
         let conditions = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
@@ -586,7 +610,6 @@ impl Crew {
                 None => &base,
             };
             let mut old = Rehearsal::new(self.stage("base"), vetted, &self.store)?;
-            old.sign_like(figures);
             let mut new = Rehearsal::new(self.stage("work"), &tree, &self.store)?;
             let same = |a: &Rehearsal, b: &Rehearsal| {
                 let (a, b) = (&a.project().manifest, &b.project().manifest);
@@ -752,11 +775,6 @@ impl Crew {
         if !open.is_empty() {
             return Ok((Fit::Open(open), row));
         }
-        // The files are placed before the records, so the shape of a file that this work
-        // changes is out of date by then.
-        let mut figures = project.figures()?;
-        with_files(&mut figures, &today, &merged.files);
-        trial.sign_like(figures);
         let (batches, tree) = self.rehearse(&mut row, merged, trial, &today_records)?;
         self.check_places(&today, &tree)?;
         let plan = Plan {
@@ -765,6 +783,8 @@ impl Crew {
         };
         let marks = Marks::of(&today, &tree);
         let seen = marks.with(&done_when);
+        let before = row.conditions.clone();
+        let conditions_before = before.filter(|before| *before != done_when);
         let unmet: Vec<PassCondition> = done_when
             .into_iter()
             .filter(|c| {
@@ -817,6 +837,7 @@ impl Crew {
             obeyed,
             steers,
             left_out,
+            conditions_before,
             seen,
         };
         Ok((Fit::Fits { fits, plan }, row))
@@ -1172,6 +1193,34 @@ impl Crew {
         self.deliver(project)
     }
 
+    /// Notes that the user agrees to what has to be so now, where that was changed while
+    /// an agent worked. It counts for exactly what they saw.
+    pub fn agree_to_conditions(
+        &self,
+        project: &mut ProjectStore,
+        attempt: &AttemptId,
+        seen: &str,
+        by: &ChangedBy,
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        if *by != ChangedBy::User {
+            return Err(CrewError::NotForAgents("change how its work is judged"));
+        }
+        // It also finds out whether anything has changed since they saw it.
+        let (Fit::Fits { fits, .. }, row) = self.fit(project, attempt, now)? else {
+            return Err(CrewError::OutOfDate);
+        };
+        if fits.seen != seen {
+            return Err(CrewError::OutOfDate);
+        }
+        let conditions = self.task(project, &row.attempt.task_id)?.done_when;
+        self.book.change(|page| {
+            let mut row = page.attempt(attempt)?;
+            row.conditions = Some(conditions);
+            page.save_attempt(&self.project, &row)
+        })
+    }
+
     /// Takes the user's decision about something that is in the copy and was not
     /// taken. The program of the agent must have ended.
     pub fn decide(
@@ -1266,7 +1315,8 @@ impl Crew {
                 Fit::Fits { fits, plan }
                     if fits.unmet.is_empty()
                         && fits.obeyed.is_empty()
-                        && fits.left_out.is_empty() =>
+                        && fits.left_out.is_empty()
+                        && fits.conditions_before.is_none() =>
                 {
                     plan
                 }
@@ -1329,11 +1379,12 @@ impl Crew {
             records_late |= !self.put_records(project, batch, &mut outside)?;
         }
         if !outside.is_empty() {
+            let during = project.during();
             self.book.change(|page| {
                 let body = Body::ProjectChanged(ProjectChanged {
                     by: ChangedBy::Outside,
                     changes: outside,
-                    during: vec![],
+                    during,
                 });
                 let mut about = self.about_run(&row.attempt.run_id);
                 about.run_id = None;
@@ -1371,19 +1422,7 @@ impl Crew {
                 .change(|page| page.save_attempt(&self.project, &row))?;
             return Ok(false);
         }
-        let changes: Vec<RecordChange> = plan
-            .batches
-            .iter()
-            .flat_map(|b| {
-                b.edits
-                    .iter()
-                    .zip(&b.after)
-                    .map(|(edit, after)| RecordChange {
-                        target: edit.target(),
-                        revision: after.clone(),
-                    })
-            })
-            .collect();
+        let changes: Vec<RecordChange> = plan.changes().collect();
         let files = self.diffs(
             &self.tree(row.base.as_ref())?,
             &self.tree(row.work.as_ref())?,
@@ -1668,6 +1707,8 @@ impl Crew {
                 None => placed.files.push(step),
             }
         }
+        // The agent's work, although it is not all there. The next plan leaves it out.
+        let mut done: Vec<RecordChange> = Vec::new();
         let edits = || {
             let all = plan.batches.iter();
             all.flat_map(|b| b.edits.iter().zip(&b.after))
@@ -1690,6 +1731,14 @@ impl Crew {
                 let base = base.records()?;
                 for (edit, after) in made {
                     let target = edit.target();
+                    let change = RecordChange {
+                        target: target.clone(),
+                        revision: after.clone(),
+                    };
+                    let known = |r: &PlacedRecord| r.target == target && r.after == *after;
+                    if !placed.records.iter().any(known) {
+                        done.push(change);
+                    }
                     match placed.records.iter_mut().find(|r| r.target == target) {
                         Some(first) => first.after.clone_from(after),
                         None => placed.records.push(PlacedRecord {
@@ -1707,8 +1756,19 @@ impl Crew {
         } else {
             Some(self.store.put_json(&placed)?)
         };
-        self.book
-            .change(|page| page.save_attempt(&self.project, row))
+        self.book.change(|page| {
+            page.save_attempt(&self.project, row)?;
+            if !done.is_empty() {
+                let body = Body::ProjectChanged(ProjectChanged {
+                    by: agent(&row.attempt.agent_id),
+                    changes: done,
+                    during: vec![],
+                });
+                let now = jiff::Timestamp::now();
+                self.say(page, self.about(&row.attempt), body, now)?;
+            }
+            Ok(())
+        })
     }
 
     /// What of this attempt is in the project although it was not merged, because the
@@ -2155,16 +2215,6 @@ fn files_changed(old: &Tree, new: &Tree) -> Vec<FileStep> {
             after: new.get(path).cloned(),
         })
         .collect()
-}
-
-/// Counts with the files as they will be once `new` is in the place of `old`.
-fn with_files(figures: &mut Figures, old: &Tree, new: &Tree) {
-    for path in old.keys().filter(|p| !new.contains_key(*p)) {
-        figures.with_file(path.clone(), None);
-    }
-    for (path, entry) in new {
-        figures.with_file(path.clone(), Some(entry.sha256.clone()));
-    }
 }
 
 /// How a conflict ends that nobody decided, because it no longer comes up.

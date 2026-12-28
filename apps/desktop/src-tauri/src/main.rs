@@ -17,6 +17,7 @@ mod update_test;
 
 use std::sync::Arc;
 
+use openform_contracts::event::Source;
 use openform_core::Core;
 use tauri::Manager;
 
@@ -34,10 +35,12 @@ fn main() -> Result<(), tauri::Error> {
             #[cfg(any(feature = "smoke", feature = "e2e"))]
             let data = test_data::data_folder()?;
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
-            let core = Core::new(data);
+            let (core, source) = (Core::new(data.clone()), Source::Live);
             #[cfg(any(feature = "smoke", feature = "e2e"))]
-            let core = Core::for_tests(data);
-            app.manage(Arc::new(core));
+            let (core, source) = (Core::for_tests(data.clone()), Source::Test);
+            let core = Arc::new(core);
+            openform_crew::join(&core, data, source);
+            app.manage(core);
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
             #[cfg(feature = "update-test")]

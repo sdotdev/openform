@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use openform_adapters::Record;
 use openform_contracts::command::CommandError;
 use openform_contracts::event::{Context, Draft, Source};
-use openform_contracts::id::{ApprovalId, SessionId};
+use openform_contracts::id::{ApprovalId, ProjectId, SessionId};
 use openform_contracts::kinds::{ApprovalAsker, Body, Problem, ProblemKind, ProblemReported};
 use openform_contracts::stream::PreviewOf;
 
@@ -41,17 +41,30 @@ impl Book {
 /// All of them, and who asked each open question.
 pub struct Books {
     all: Mutex<HashMap<SessionId, Book>>,
+    /// For what openform does in a project without an agent, such as a check.
+    projects: Mutex<HashMap<ProjectId, Arc<Stream>>>,
     asked: Asked,
     histories: Arc<Histories>,
     source: Source,
 }
 
-type Asked = Arc<Mutex<HashMap<ApprovalId, (Option<SessionId>, ApprovalAsker)>>>;
+type Asked = Arc<Mutex<HashMap<ApprovalId, Question>>>;
+
+/// Who asked, and about what.
+#[derive(Debug, Clone)]
+pub struct Question {
+    /// Absent when it is about no agent.
+    pub session: Option<SessionId>,
+    /// Absent when it is about no project either.
+    pub project: Option<ProjectId>,
+    pub by: ApprovalAsker,
+}
 
 impl Books {
     pub fn new(source: Source, histories: Arc<Histories>) -> Self {
         Self {
             all: Mutex::default(),
+            projects: Mutex::default(),
             asked: Arc::default(),
             histories,
             source,
@@ -69,11 +82,20 @@ impl Books {
 
     pub fn close(&self, session: &SessionId) {
         hold(&self.all).remove(session);
-        hold(&self.asked).retain(|_, (of, _)| of.as_ref() != Some(session));
+        hold(&self.asked).retain(|_, of| of.session.as_ref() != Some(session));
     }
 
-    /// Who asked it, while it is open. Without a session it is openform's own.
-    pub fn asked(&self, approval: &ApprovalId) -> Option<(Option<SessionId>, ApprovalAsker)> {
+    /// From now on, questions about this project can be recorded without an agent.
+    pub fn open_project(&self, project: &ProjectId, history: Arc<Stream>) {
+        hold(&self.projects).insert(project.clone(), history);
+    }
+
+    pub fn close_project(&self, project: &ProjectId) {
+        hold(&self.projects).remove(project);
+    }
+
+    /// Who asked it, while it is open.
+    pub fn asked(&self, approval: &ApprovalId) -> Option<Question> {
         hold(&self.asked).get(approval).cloned()
     }
 }
@@ -89,7 +111,10 @@ impl openform_gate::History for Books {
             }
             // What openform does for all projects, such as fetching an engine.
             (None, None) => self.histories.app().map_err(|why| why.to_string())?,
-            (None, Some(_)) => return Err("it is of no session".into()),
+            (None, Some(project)) => {
+                let history = hold(&self.projects).get(project).cloned();
+                history.ok_or("its project is closed")?
+            }
         };
         let drafts: Vec<_> = events
             .into_iter()
@@ -180,7 +205,11 @@ fn noted<T>(
     // can be quick.
     for event in events {
         if let Body::ApprovalRequested(new) = &event.body {
-            let who = (event.context.session_id.clone(), new.asked_by);
+            let who = Question {
+                session: event.context.session_id.clone(),
+                project: event.context.project_id.clone(),
+                by: new.asked_by,
+            };
             hold(asked).insert(new.approval_id.clone(), who);
         }
     }

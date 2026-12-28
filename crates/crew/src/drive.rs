@@ -252,6 +252,8 @@ pub struct Drive {
     free: Option<u64>,
     /// Tasks that wait for memory, which the user knows.
     short: BTreeSet<TaskId>,
+    /// Commands that check work and are not gone yet.
+    commands: usize,
     /// openform closes, so nothing begins any more.
     closing: bool,
 }
@@ -275,6 +277,7 @@ impl Drive {
             failed_starts: BTreeMap::new(),
             free: None,
             short: BTreeSet::new(),
+            commands: 0,
             closing: false,
         })
     }
@@ -283,6 +286,12 @@ impl Drive {
     /// other having to give some back. When nobody can tell, nothing waits for it.
     pub const fn memory_free(&mut self, bytes: Option<u64>) {
         self.free = bytes;
+    }
+
+    /// Say this before each step too: how many commands of checks still run, or wait for
+    /// the user. The run does not end before them.
+    pub const fn commands_out(&mut self, commands: usize) {
+        self.commands = commands;
     }
 
     /// Whether an agent's program may still run. Until this is empty, openform must
@@ -1000,6 +1009,19 @@ impl Drive {
                 Ok(Some(Outcome::NotYet(Prepared::Conflicts(_)))) => merging.checks.clear(),
                 // Some of it can wait for the user's own yes. They see that when they
                 // look at the work, and the checks need not wait for it.
+                Ok(Some(Outcome::NotYet(Prepared::Fits(fits))))
+                    if fits.conditions_before.is_some() =>
+                {
+                    merging.checks.clear();
+                    let now = of(&id).and_then(|r| crew.wanted(project, &r.attempt.task_id).ok());
+                    if let Some(now) = now {
+                        step.problems.push(CrewError::Conditions {
+                            title: now.title,
+                            before: in_a_line(&fits.conditions_before.unwrap_or_default()),
+                            now: in_a_line(&now.done_when),
+                        });
+                    }
+                }
                 Ok(Some(Outcome::NotYet(Prepared::Fits(fits)))) => {
                     let commands: Vec<(PassCondition, String)> = fits
                         .unmet
@@ -1238,7 +1260,7 @@ impl Drive {
         crew: &Crew,
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
-        if !self.hands.is_empty() {
+        if !self.hands.is_empty() || self.commands > 0 {
             return Ok(());
         }
         let over = match crew.run(&self.run)?.state {
@@ -1258,6 +1280,26 @@ impl Drive {
         }
         Ok(())
     }
+}
+
+/// Each condition with its command, because that can be all that is different.
+fn in_a_line(conditions: &[PassCondition]) -> String {
+    if conditions.is_empty() {
+        return "nothing.".into();
+    }
+    let each = conditions.iter().map(|c| match &c.checked_by {
+        Checker::Command { program, arguments } => {
+            let command: Vec<_> = std::iter::once(program).chain(arguments).cloned().collect();
+            format!(
+                "\u{201C}{}\u{201D}, checked by {}",
+                c.text,
+                command.join(" ")
+            )
+        }
+        Checker::Reviewer => format!("\u{201C}{}\u{201D}, checked by a reviewer", c.text),
+        Checker::User => format!("\u{201C}{}\u{201D}, judged by you", c.text),
+    });
+    format!("{}.", each.collect::<Vec<_>>().join("; "))
 }
 
 const DROPPED: &str = "You dropped this task.";

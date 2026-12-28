@@ -1402,7 +1402,8 @@ fn a_link_in_place_of_a_copy_starts_nobody() {
             allow_start(&core, &project, 1);
         }
         ready(&core, &project, 1);
-        prompt(&core, &project, &session, "fake:stop_ignored");
+        core.prompt_seat(&project, &session, "fake:stop_ignored", AgentId::new())
+            .unwrap();
         swap(&bench, &copy);
         stop(&core, &project, &session).unwrap();
         refused(&core, &project, 1);

@@ -98,7 +98,7 @@ const USUAL: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// The first of these programs that is there. `places` are more folders in the user's
 /// own.
-pub(crate) fn find(path: &OsStr, home: &Path, names: &[&str], places: &[&str]) -> Option<PathBuf> {
+pub fn find(path: &OsStr, home: &Path, names: &[&str], places: &[&str]) -> Option<PathBuf> {
     std::env::split_paths(path)
         .chain(places.iter().chain(OWN).map(|place| home.join(place)))
         .chain(USUAL.iter().map(PathBuf::from))

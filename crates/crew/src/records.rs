@@ -9,7 +9,7 @@ use openform_contracts::kinds::ChangedBy;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Access, Project};
 use openform_contracts::record::{CurrentRecord, Edit, ProjectRecord, RecordRef, Revision};
-use openform_core::{Figures, ProjectError, ProjectStore};
+use openform_core::{ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
 use crate::disk;
@@ -125,11 +125,6 @@ impl Rehearsal {
 
     pub fn records(&mut self) -> Result<Records, CrewError> {
         all(&mut self.project)
-    }
-
-    /// It has no contents of results, so it is told which figures are openform's.
-    pub fn sign_like(&mut self, figures: Figures) {
-        self.project.sign_like(figures);
     }
 
     pub fn change(&mut self, edits: Vec<Edit>, by: ChangedBy) -> Result<Batch, CrewError> {
