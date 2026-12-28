@@ -1590,7 +1590,7 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
     prompt(&core, &project, &session, "fake:reply");
     assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
     // It gets openform's tools, and openform makes the file for what it calls.
-    let called = bench.data().join("agents/sessions");
+    let called = bench.data().join("agents").join("sessions");
     let called = called.join(format!("{}.called", session.as_str()));
     assert_eq!(fs::read(&called).unwrap(), b"");
     let hex = openform_adapters::tools_folder(called.to_str().unwrap());
