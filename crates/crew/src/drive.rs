@@ -1360,6 +1360,9 @@ const fn by_the_agent(e: &CrewError) -> bool {
 const HOW_TO_WORK: &str = "
 ## How to work
 
+- openform is an app for designing a physical product together with its software. The user sees the files of this folder as tabs: requirements, parts, wiring, a 3D model and others.
+- openform may give you tools of its own, listed as \"openform\". If you have them, read the skill \"records\" before you write a record and \"shapes\" before part code, and run \"check\" before you end your turn.
+- Never make up a figure or a test result. What you do not know is unknown, with the reason.
 - Work only in this folder. It is your own copy of the project, and other agents have theirs.
 - The product is in openform.json, brief.md and one .json file for each part, wire, joint and so on. Keep their form and their ids.
 - Do not commit, and do not change the task itself. openform takes what is in the folder when you end your turn.
