@@ -5,6 +5,6 @@ const config = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", i
 
 it("allows the app's own files, the worker and WebAssembly, and nothing broader", () => {
   expect(config.app.security.csp).toBe(
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
   );
 });

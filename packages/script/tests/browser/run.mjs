@@ -25,6 +25,9 @@ await build({
 const config = JSON.parse(
   readFileSync(new URL("../../../../apps/desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 );
+const [, policy] = /Policy" content="([^"]+)"/.exec(
+  readFileSync(new URL("../../src/frame.html", import.meta.url), "utf8"),
+);
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
 /** Every address that was asked for, so that a script that gets out is seen. */
 const asked = [];
@@ -35,7 +38,10 @@ const server = createServer((ask, answer) => {
   if (!existsSync(path) || !statSync(path).isFile()) return answer.writeHead(404).end();
   answer.writeHead(200, {
     "content-type": types[extname(path)] ?? "application/octet-stream",
-    "content-security-policy": config.app.security.csp,
+    // As the app's own protocol does it.
+    "content-security-policy": /frame.*\.html$/.test(path)
+      ? `sandbox allow-scripts; ${policy}`
+      : config.app.security.csp,
     // The app's own protocol answers a frame without an origin too.
     "access-control-allow-origin": "*",
   });

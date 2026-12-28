@@ -1,6 +1,6 @@
 // The CAD engine in the app's own web view, with the app's own content policy:
 // a dropped file becomes a part on disk, and is read back after a restart.
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
 import { button, createProject, onDisk, ready } from "../page.mjs";
@@ -134,14 +134,5 @@ describe("the user's own CAD files", () => {
     await shows("nist was added.", 120);
     console.log(`The NIST part with 139 faces opened in ${((Date.now() - started) / 1000).toFixed(1)} s.`);
     await shows("Contact not to be trusted");
-  });
-
-  it("can be a build123d script, in the web view that the app really has", async () => {
-    await tab("Parts");
-    await button("Make a part from a Python script").click();
-    await browser.waitUntil(() => existsSync(join(folder, "cad/Plate 2/made/shape.json")), { timeout: 60_000 });
-    const { sizes, box_mm } = JSON.parse(onDisk(folder, "cad/Plate 2/made/shape.json"));
-    expect(sizes.map((size) => size.id)).toEqual(["width", "depth", "height", "hole"]);
-    expect(box_mm.max.map((most, i) => Math.round(most - box_mm.min[i]))).toEqual([60, 40, 5]);
   });
 });

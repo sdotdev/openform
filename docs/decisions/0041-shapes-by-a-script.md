@@ -25,10 +25,11 @@ So the language does not decide whether such a part is right. build123d was chos
 
 ## How the box holds
 
-- The app's content policy gains one thing: `worker-src blob:`. The frame has a stricter policy of its own, `default-src 'none'`, which the worker takes over.
+- **The app's own content policy stays as it is.** The frame is a file of the app with a policy of its own: `default-src 'none'`, the one small script in it by its SHA-256, WebAssembly, and a worker made from text. The worker takes that policy over. Tauri gives every file one policy, so openform opens its window itself and answers for this one file with the stricter one.
 - The page hands every file to the box, so nothing in it ever asks for an address.
-- Text is never turned into JavaScript. Pyodide does that in five places, which are replaced by plain functions when it is packed.
-- Nine ways out are tried in the tests in Chromium and WebKit: requests from JavaScript and Python, a socket, a script from outside, storage, code from text, the page and its messages. The server sees none of them.
+- Text is never turned into JavaScript. Pyodide does that in five places, which are replaced by plain functions before it starts.
+- Nine ways out are tried in Chromium and WebKit: requests from JavaScript and Python, a socket, a script from outside, storage, code from text, the page and its messages. The server sees none of them.
+- `tests/app/specs/script.spec.mjs` tries the real app: Tauri's commands and message ways, the app's own files, the network and storage. It also runs a script that takes memory without end and one that never ends. The app goes on.
 - **Limits:** 768 MB for Python and its shapes, 3 minutes for all that one change sets off, 1,000,000 letters of code from a file and 200,000 in an agent's question. Past a limit the box ends, and the part stays as it was.
 
 ## What it costs
@@ -39,17 +40,21 @@ So the language does not decide whether such a part is right. build123d was chos
 | On disk | About 33 MB more |
 | First script after a pause | 6 seconds |
 | A changed size after that | 0.2 to 1.2 seconds |
-| Memory while it works | About 0.8 GB for the whole page, with the CAD engine |
-| Memory 15 seconds after the last script | None |
+| Memory while it works | 0.9 GB for the whole page, with the CAD engine |
+| Memory 15 seconds after the last script | None for the box |
 
-Measured in Chromium on Linux. The app's own web view on Linux runs it too.
+Measured in Chromium on Linux. In the app's own web view there (WebKitGTK, a test build) the first part takes 12 seconds and another size 1.5. The page goes from 0.2 to 1.4 GB, and to 0.5 GB when the box is gone and the CAD engine still waits.
+
+## Licences
+
+build123d and most of what is with it are Apache-2.0, Pyodide is MPL-2.0, Python has its own licence. **Open CASCADE here is another build than the CAD engine's:** version 8.0.2, LGPL-2.1 with its exception, from the wheel nanocct 8.0.2.2 without changes to its source. `tools/trim.py` leaves out whole libraries, those for pictures, documents and files, and changes none that stays. All texts and where the source is are in the app's notices, made by `packaging/notices.mjs`. Whoever publishes a build has to offer that source, as for the CAD engine.
 
 ## Limits
 
 - **Python cannot send anything, but it can waste memory** through JavaScript, which a browser does not let a page limit. The time limit ends it.
 - **Some of build123d is left out** to keep it small: lettering, files, 3MF, SVG and DXF. Three small functions of ours stand in for the parts of scipy that common scripts need. scipy itself is 14 MB.
 - **One box for each open project.** An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.
-- A new version of build123d or Pyodide can move what is left out or replaced. The packing stops if it does not find what it replaces.
+- A new version of build123d or Pyodide can move what is left out or replaced. The tests of `packages/script` notice it.
 - That a script makes a sound part does not say that it is the right part.
 
 ## Not chosen

@@ -29,6 +29,14 @@ const licences: Plugin = {
 // Python and build123d, for parts that a script makes. They are made here from pinned downloads, not kept in Git.
 const scripts: Plugin = {
   name: "scripts",
+  // The one file with a policy of its own, which is in it. The app does the same (src-tauri/src/main.rs).
+  configurePreviewServer(server) {
+    server.middlewares.use((ask, answer, next) => {
+      if (!/^\/assets\/frame-[^/]*\.html$/.test(ask.url ?? "")) return next();
+      const file = `${server.config.root}/${server.config.build.outDir}${ask.url}`;
+      answer.setHeader("Content-Type", "text/html").end(readFileSync(file));
+    });
+  },
   async config() {
     if (!process.env.VITEST) await ensurePack();
   },

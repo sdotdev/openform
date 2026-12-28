@@ -18,7 +18,7 @@ const sources = {
   "replicad-opencascadejs": `This is Open CASCADE Technology, built as a WebAssembly file of its own, which you may
 replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and
 the files that build it at https://github.com/sgenoud/replicad (packages/replicad-opencascadejs).`,
-  nanocct: `This holds Open CASCADE Technology as WebAssembly libraries of their own, in site.zip, which you
+  nanocct: `This holds Open CASCADE Technology 8.0.2, unchanged, as WebAssembly libraries of their own, in site.zip, which you
 may replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and the
 files that build it at https://github.com/build123d/nanocct. The parts for pictures, documents and
 files are left out, so FreeImage and FreeType are not in openform.`,

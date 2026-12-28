@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  The sealed frame of a script. It has no origin, and all it does is to start the worker, which gets this policy:
+  no network, no files of the app, and no other code. Text and files come from the page, because the frame can load
+  nothing. The app sends the same policy with this file (apps/desktop/src-tauri/src/main.rs), and a test there compares
+  them. The long name in the policy is the SHA-256 of the script below: a browser says the new one when it changes.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+HPG+32OZ+dZ4Uvv3bFi9tfuCk5c2zbBUTEQyKvyiF4=' 'wasm-unsafe-eval'; worker-src blob:">
+    <title>Runs a script</title>
+    <script>
+addEventListener(
+  "message",
+  ({ data, ports: [port] }) => {
+    const worker = new Worker(URL.createObjectURL(new Blob([data], { type: "text/javascript" })));
+    worker.onmessage = (event) => port.postMessage(event.data);
+    worker.onerror = (event) => port.postMessage({ say: "ended", why: event.message });
+    port.onmessage = (event) => worker.postMessage(event.data, event.data.files ? Object.values(event.data.files) : []);
+  },
+  { once: true },
+);
+parent.postMessage("ready", "*");
+</script>
+  </head>
+</html>

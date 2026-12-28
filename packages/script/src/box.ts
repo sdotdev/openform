@@ -1,7 +1,7 @@
 import type { BoxFiles, FromBox, ToBox } from "./wire.ts";
 
 export interface Loaded {
-  /** The address of `frame.js`, the one script that the frame may load. */
+  /** The address of `frame.html`. */
   frame: string;
   worker: string;
   files: BoxFiles;
@@ -140,8 +140,7 @@ export class ScriptBox {
     frame.setAttribute("sandbox", "allow-scripts");
     const { port1: port, port2 } = new MessageChannel();
     const ready = (async () => {
-      const { frame: script, worker, files } = await this.#load();
-      const policy = `default-src 'none'; script-src 'wasm-unsafe-eval' ${script}; worker-src blob:`;
+      const { frame: address, worker, files } = await this.#load();
       const loaded = new Promise<void>((done) => {
         const hear = ({ source, data }: MessageEvent) => {
           if (source !== frame.contentWindow || data !== "ready") return;
@@ -150,7 +149,8 @@ export class ScriptBox {
         };
         addEventListener("message", hear);
       });
-      frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><script src="${script}"></script>`;
+      // Its own policy comes with it, and the app's policy stays as strict as it is.
+      frame.src = address;
       document.body.append(frame);
       await loaded;
       await new Promise<void>((done, failed) => {

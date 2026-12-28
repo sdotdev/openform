@@ -5,7 +5,7 @@ import library from "../pack/python_stdlib.zip?url&no-inline";
 import site from "../pack/site.zip?url&no-inline";
 import worker from "../pack/worker.js?url&no-inline";
 import type { Loaded } from "./box.ts";
-import frame from "./frame.js?url&no-inline";
+import frame from "./frame.html?url&no-inline";
 
 async function get(address: string): Promise<Response> {
   const answer = await fetch(address);
@@ -22,7 +22,7 @@ export async function load(): Promise<Loaded> {
     bytes(site),
   ]);
   return {
-    frame: new URL(frame, document.baseURI).href,
+    frame,
     worker: text,
     files: { wasm: files[0], library: files[1], site: files[2] },
   };
