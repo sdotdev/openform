@@ -3,6 +3,7 @@ import { example } from "@openform/contracts/example";
 import type { Fix, WorkerLike } from "@openform/twin";
 import { withRecords } from "@openform/twin";
 import { expect, it } from "vitest";
+import type { Remedy } from "../guide/blocks";
 import { TwinStore } from "../twin/store";
 import type { Offer, Shaper } from "./sizes";
 import { FixStore } from "./store";
@@ -20,12 +21,15 @@ const fix: Fix = {
   tried: { seconds: 3, clashes: [], new_problems: [], contact_unsure: [] },
 };
 
+const changeOf = (message: unknown) => (message as { change: Pick<Fix, "text" | "records"> }).change;
+const asked: Remedy = { kind: "fix", pieces: ["arm", "lid"], summary: "Higher.", sizes: [], moves: [], stops: [] };
+
 /** A project that keeps what is written, and workers that answer when they are told to. */
 function make(shaper?: Shaper) {
   let project: Project = structuredClone(example);
   const [first] = project.simulations;
   if (first) project.simulations.push({ ...first, id: "other", name: "Another run" });
-  const workers: (WorkerLike & { asked: number; ended: boolean })[] = [];
+  const workers: (WorkerLike & { asked: number; ended: boolean; change?: unknown })[] = [];
   const twin = new TwinStore(
     {
       firmware: async () => ({}),
@@ -40,6 +44,7 @@ function make(shaper?: Shaper) {
         ended: false,
         postMessage: (message) => {
           if (message.say === "fix") worker.asked = message.answer;
+          if (message.say === "change") Object.assign(worker, { asked: message.answer, change: message });
         },
         terminate: () => {
           worker.ended = true;
@@ -70,6 +75,13 @@ function make(shaper?: Shaper) {
     answer: async (n: number) => {
       const worker = workers[n];
       worker?.onmessage?.({ data: { say: "fixes", fixes: { fixes: [fix] }, answer: worker.asked } });
+      await settle();
+    },
+    tried: async (n: number, fix: Partial<Fix>) => {
+      const worker = workers[n];
+      worker?.onmessage?.({
+        data: { say: "tried", fix: { ...changeOf(worker.change), ...fix } as Fix, answer: worker.asked },
+      });
       await settle();
     },
     change: (records: ProjectRecord[]) => {
@@ -240,4 +252,66 @@ it("still offers the other changes when sizes cannot be tried", async () => {
     fixes: [fix],
     sizes: "openform could not try other sizes. The file is damaged.",
   });
+});
+
+it("offers a change of an AI only after a run of it, and writes nothing before the yes", async () => {
+  const { store, workers, settle, tried, written } = make();
+  void store.propose({ ...asked, moves: [{ piece: "lid", to: [0, 60, 44] }] });
+  await settle();
+  expect(workers[0]?.change).toMatchObject({
+    pieces: ["arm", "lid"],
+    change: { text: "Move Lid to x 0, y 60, z 44 mm." },
+  });
+  expect(store.getState()).toMatchObject({ looking: true, found: undefined });
+  await tried(0, { works: true, tried: fix.tried });
+  const [offer] = store.getState().found?.fixes ?? [];
+  expect(store.getState()).toMatchObject({ failed: undefined, found: { fixes: [{ works: true }], sizes: "" } });
+  expect(written).toEqual([]);
+  if (offer) await store.apply(offer);
+  expect(written).toEqual([[{ record: "instance", value: moved }]]);
+});
+
+it("keeps why a change of an AI is no use, for the AI to read", async () => {
+  const { store, workers, settle, tried } = make();
+  void store.propose({ ...asked, stops: [{ joint: "shoulder-turn", highest: 40 }] });
+  await settle();
+  await tried(0, { works: false, why_not: "Arm hits Lid.", tried: fix.tried });
+  expect(store.getState().failed).toBe("Stop Shoulder at 40 degrees. In a run of 3 s with it: Arm hits Lid.");
+  // What was never tried has no run to speak of.
+  void store.propose({ ...asked, moves: [{ piece: "roof", to: [0, 0, 0] }] });
+  await settle();
+  expect(store.getState()).toMatchObject({
+    looking: false,
+    failed: 'There is no piece "roof".',
+    problem: 'This change cannot be tried. There is no piece "roof".',
+  });
+  expect(workers[1]?.change).toBeUndefined();
+  expect(workers[1]?.ended).toBe(true);
+  // A new search has nothing to do with it.
+  void store.look(["arm", "lid"]);
+  expect(store.getState().failed).toBeUndefined();
+  store.stop();
+});
+
+it("tries sizes that an AI asks for with the part that they make, and saves just those", async () => {
+  const lid = lidByCode();
+  const made = { contact: { solids: ["higher"], past_mm: 0, mesh_mm: 0 }, geometry: {}, view: { of: "higher" } };
+  const { store, workers, settle, tried } = make({
+    ...lid.shaper,
+    sized: async (id) => {
+      const sized = await lid.shaper.sized(id);
+      return sized && { ...sized, make: async () => made as never };
+    },
+  });
+  void store.propose({ ...asked, sizes: [{ part: "lid", size: "height", to: 108 }] });
+  await settle();
+  expect(workers[0]?.change).toMatchObject({ resized: { solids: ["higher"], before: "60 mm", after: "108 mm" } });
+  await tried(0, { works: true, tried: fix.tried });
+  const [offer] = store.getState().found?.fixes ?? [];
+  expect(offer).toMatchObject({
+    text: 'Change "Height" of Lid from 60 mm to 108 mm.',
+    size: { mesh: { of: "higher" } },
+  });
+  if (offer) await store.apply(offer);
+  expect(lid.saved).toEqual([{ height: 108 }]);
 });

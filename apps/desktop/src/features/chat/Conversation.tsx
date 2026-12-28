@@ -9,7 +9,17 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { Button } from "@openform/ui";
-import { createContext, memo, type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  createContext,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
@@ -19,6 +29,9 @@ import { Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { toolState, turnEndText } from "../../sessions/words";
+
+// The twin's code loads only when there is something for it.
+const Proposal = lazy(() => import("../../clash/Proposal"));
 
 /** A turn is two messages: what was asked, and what came back. */
 interface Said {
@@ -86,6 +99,11 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "fix" && (
+        <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
+          <Proposal block={block} />
+        </Suspense>
+      )}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>

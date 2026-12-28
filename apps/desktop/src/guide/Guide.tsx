@@ -167,7 +167,7 @@ export function Broken({
 }) {
   return (
     <div className={card}>
-      <p className="font-medium">openform could not read this plan.</p>
+      <p className="font-medium">openform could not read this proposal.</p>
       <details>
         <summary className="cursor-pointer text-muted-foreground">What it said</summary>
         <p className="mt-1 break-words">{why}</p>
