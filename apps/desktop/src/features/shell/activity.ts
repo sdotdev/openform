@@ -119,7 +119,11 @@ export function activityOf(
   if (!session || !turn || turn.ended || !state.open.has(session.id)) return undefined;
   if (state.stopping.has(session.id)) return undefined;
   if (state.approvals.some((a) => a.sessionId === session.id)) return { key: "asks", words: "Waiting for you" };
-  for (let at = turn.items.length - 1; at >= 0; at--) {
+  // Of steps side by side, one that still runs goes before one that is over.
+  const over = turn.items.at(-1);
+  const runs = turn.items.findLastIndex((i) => i.kind === "tool" && i.outcome === undefined && !i.interrupted);
+  const newest = over?.kind === "tool" && over.outcome !== undefined && runs >= 0 ? runs : turn.items.length - 1;
+  for (let at = newest; at >= 0; at--) {
     const item = turn.items[at];
     if (!item) continue;
     if (item.kind === "reply") {

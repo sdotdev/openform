@@ -179,7 +179,8 @@ test("an answer that was stopped is not added by itself, and one press adds it",
     await chat.getByRole("button", { name: "Undo these changes" }).press("Enter");
     await expect(chat).toContainText("Undone: ");
     await add.press("Enter");
-    await expect(chat).toContainText("Changed in your project: ");
+    // Listed once its shapes are made again, which takes a while on a busy machine.
+    await expect(chat).toContainText("Changed in your project: ", { timeout: 30_000 });
     await expect(chat.getByRole("button", { name: "Undo these changes" })).toBeVisible({ timeout: 30_000 });
   }
 });

@@ -1766,9 +1766,12 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // OpenCode asks for these first, and then once more for the command itself.
     let outside = asked["rawInput"]["directories"].as_array();
     let outside = outside.into_iter().flatten().filter_map(Json::as_str);
+    // Its title need not say so, and a path alone looks like any other change.
+    let gone = (known.called.as_deref() == Some("delete")).then(|| "This deletes files".to_owned());
     let outside: Vec<_> = outside
         .map(|folder| format!("Use a folder outside the project: {folder}"))
         .chain(known.wider.iter().cloned())
+        .chain(gone)
         .collect();
     // A name that the agent made up must not stand for a command.
     let title = if known.kind == ToolKind::Command && command.is_none() && says_what {

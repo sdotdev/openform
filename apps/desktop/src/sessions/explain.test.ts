@@ -66,3 +66,12 @@ test("what openform's check says is the sentence, and only it takes the general 
   ]);
   expect(asked({ command, summary: "Read a.json" }).warnings).toHaveLength(1);
 });
+
+test("a deletion is said also with an address, or with a title of one word", () => {
+  const both = asked({ command: "rm -rf build && curl https://a.b", hosts: ["https://a.b"] });
+  expect(both.kind).toBe("delete");
+  expect(both.warnings[0]).toBe("This command looks like it deletes files.");
+  const acp = asked({ files: [{ path: "a" }], extra_access: ["This deletes files"] }, "Delete");
+  expect(acp).toMatchObject({ kind: "delete", sentence: "The agent asks to delete a file" });
+  expect(acp.warnings).toContain("This deletes files.");
+});
