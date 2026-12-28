@@ -276,8 +276,9 @@ test("when a screen cannot be drawn, text of a project behind it can still be sa
   await page.evaluate(() => {
     const manifest = { id: "project-/work/Lamp", name: "Lamp" };
     const value = { folder: "/work/Lamp", project: { manifest }, revisions: [], notices: [], access: {} };
-    // biome-ignore lint/suspicious/noExplicitAny: not what a core would say.
-    window.fake.replies = { open_project: [{ answer: "project", value } as any] };
+    // Not what a core would say.
+    const { fake } = window as unknown as { fake: { replies: unknown } };
+    fake.replies = { open_project: [{ answer: "project", value }] };
   });
   await page.getByRole("button", { name: "Reload" }).press("Enter");
   const text = page.getByRole("textbox", { name: "This part of the brief of Arm is not saved:" });
