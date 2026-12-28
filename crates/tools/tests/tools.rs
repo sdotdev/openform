@@ -98,7 +98,7 @@ fn it_starts_as_the_programs_ask() {
 fn every_example_in_a_skill_is_a_good_record() {
     let folder = project();
     let mut examples = 0;
-    for (name, _, text) in openform_tools::SKILLS {
+    for &(name, _, text) in openform_tools::SKILLS {
         let mut rest = text;
         while let Some((_, after)) = rest.split_once("```json file=") {
             let (file, after) = after.split_once('\n').unwrap();
@@ -110,7 +110,7 @@ fn every_example_in_a_skill_is_a_good_record() {
             rest = after;
         }
     }
-    assert_eq!(examples, 10);
+    assert_eq!(examples, 11);
     let report = answered(folder.path(), "check");
     assert_eq!(report["problems"], json!([]));
     assert_eq!(

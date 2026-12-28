@@ -26,13 +26,20 @@ use crate::watch::Watch;
 pub struct Apart {
     watched: PathBuf,
     aside: PathBuf,
+    /// What the user ticked and noted in each project's build guide.
+    guide: PathBuf,
 }
 
 impl Apart {
+    pub(super) fn guide(&self) -> &Path {
+        &self.guide
+    }
+
     pub fn new(app_data: &Path) -> Self {
         Self {
             watched: app_data.join("watched"),
             aside: app_data.join("aside"),
+            guide: app_data.join("guide"),
         }
     }
 
@@ -52,7 +59,7 @@ struct Refused {
 /// What a watch does for an open project.
 #[derive(Default)]
 pub(super) struct Guard {
-    apart: Option<Apart>,
+    pub(super) apart: Option<Apart>,
     watch: Option<Watch>,
     /// What the history has not been told yet.
     told: Vec<ChangesSetAside>,
