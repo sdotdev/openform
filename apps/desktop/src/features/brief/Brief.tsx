@@ -19,9 +19,10 @@ const SAVE_AFTER_MS = 800;
 
 const priority = { must: "Must", should: "Should", could: "Could" } as const;
 
-// Markdown and the drawing load when the brief is first shown.
+// Markdown, the picture and the drawing load when the brief is first shown.
 const Markdown = lazy(() => import("./Markdown"));
 const Sketch = lazy(() => import("./Sketch"));
+const Render = lazy(() => import("./Render"));
 
 export function BriefPanel() {
   const { session, state, opened } = useProject();
@@ -77,6 +78,11 @@ export function BriefPanel() {
   const drawing = (
     <Suspense fallback={null}>
       <Sketch />
+    </Suspense>
+  );
+  const picture = (
+    <Suspense fallback={null}>
+      <Render />
     </Suspense>
   );
   const musts = (requirements.length > 0 || editing) && (
@@ -180,6 +186,7 @@ export function BriefPanel() {
         {dossier ? (
           <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="min-w-0 space-y-6">
+              {picture}
               <Concepts concepts={dossier.concepts} by={dossier.by} />
               {drawing}
             </div>
@@ -213,6 +220,7 @@ export function BriefPanel() {
         ) : (
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
             {words}
+            {picture}
             {drawing}
             {musts}
             {!readOnly && !editing && (
