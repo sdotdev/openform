@@ -1,6 +1,6 @@
 import type { ManifoldToplevel } from "manifold-3d";
 import type { QuickJSWASMModule } from "quickjs-emscripten-core";
-import { build } from "./code.ts";
+import { build, take } from "./code.ts";
 import type { Engine } from "./engine.ts";
 import { exportTo } from "./export.ts";
 import { fit } from "./fit.ts";
@@ -30,6 +30,8 @@ async function work(job: Job, engine: () => Promise<Engine>, { manifold, quick }
   switch (job.job) {
     case "build":
       return build(await engine(), quick, job);
+    case "take":
+      return take(await engine(), job);
     case "export":
       return exportTo(engine, job);
     case "fit":

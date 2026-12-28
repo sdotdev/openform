@@ -19,7 +19,8 @@ use std::sync::Arc;
 
 use openform_contracts::event::Source;
 use openform_core::Core;
-use tauri::Manager;
+use tauri::http::header::{CONTENT_SECURITY_POLICY, HeaderValue};
+use tauri::{Manager, WebviewWindowBuilder};
 
 /// The name of the web view's store that goes with a test data folder.
 #[cfg(feature = "e2e")]
@@ -34,6 +35,16 @@ fn store_of(data: &std::path::Path) -> [u8; 16] {
     name[..8].copy_from_slice(&half(1));
     name[8..].copy_from_slice(&half(2));
     name
+}
+
+/// The policy of the sealed frame that runs scripts for parts (decision 0041). It is stricter than the app's,
+/// and only this one file gets it. The frame has the same one in itself.
+const SCRIPT_FRAME: &str = "sandbox allow-scripts; default-src 'none'; script-src 'sha256-BIfbpsWVJniTiy3FBL+YX9iQd7mt/3Gihje4NppR264=' 'wasm-unsafe-eval'; worker-src blob:";
+
+/// Whether this is `packages/script/src/frame.html`, by the name that the build gives it.
+fn is_script_frame(path: &str) -> bool {
+    path.strip_prefix("/assets/frame-")
+        .is_some_and(|rest| rest.ends_with(".html") && !rest.contains('/'))
 }
 
 fn main() -> Result<std::process::ExitCode, tauri::Error> {
@@ -63,6 +74,19 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             let core = Arc::new(core);
             openform_crew::join(&core, data, source);
             app.manage(core);
+            // The windows of the configuration are opened here and not by Tauri, which gives every file one policy.
+            for window in &app.config().app.windows {
+                WebviewWindowBuilder::from_config(app, window)?
+                    .on_web_resource_request(|request, response| {
+                        if is_script_frame(request.uri().path()) {
+                            response.headers_mut().insert(
+                                CONTENT_SECURITY_POLICY,
+                                HeaderValue::from_static(SCRIPT_FRAME),
+                            );
+                        }
+                    })
+                    .build()?;
+            }
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
             #[cfg(feature = "update-test")]
@@ -103,4 +127,28 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
     }
     shell.build(context)?.run(close::on_run_event);
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sealed_frame_has_its_own_policy_and_nothing_else_does() {
+        let frame = include_str!("../../../../packages/script/src/frame.html");
+        let own = SCRIPT_FRAME
+            .strip_prefix("sandbox allow-scripts; ")
+            .unwrap();
+        assert!(frame.contains(&format!("content=\"{own}\"")));
+        assert!(is_script_frame("/assets/frame-Ab_1-x.html"));
+        for other in [
+            "/index.html",
+            "/",
+            "/assets/frame-a.js",
+            "/assets/frame-a/b.html",
+            "/x/assets/frame-a.html",
+        ] {
+            assert!(!is_script_frame(other), "{other}");
+        }
+    }
 }

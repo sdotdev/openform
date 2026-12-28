@@ -1,0 +1,46 @@
+<!doctype html>
+<!--
+  The sealed frame of a script. It has no origin, and all it does is to start the worker, which gets this policy:
+  no network, no files of the app, and no other code. Text and files come from the page, because the frame can load
+  nothing. No code of a script may ever run in this window itself: on Windows, Tauri puts the key to its commands into
+  every frame, and only the worker is without it. The app sends the same policy with this file (apps/desktop/src-tauri/src/main.rs), and a test there compares
+  them. The long name in the policy is the SHA-256 of the script below: a browser says the new one when it changes.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BIfbpsWVJniTiy3FBL+YX9iQd7mt/3Gihje4NppR264=' 'wasm-unsafe-eval'; worker-src blob:">
+    <title>Runs a script</title>
+    <script>
+// The script behind the worker can say anything, so only what was asked for goes on to the app, once and not too long.
+addEventListener(
+  "message",
+  ({ data, ports: [port] }) => {
+    const worker = new Worker(URL.createObjectURL(new Blob([data], { type: "text/javascript" })));
+    const ended = (why) => {
+      worker.onmessage = worker.onerror = null;
+      worker.terminate();
+      port.postMessage({ say: "ended", why: String(why).slice(0, 1000) });
+    };
+    let asked;
+    worker.onmessage = ({ data }) => {
+      if (data?.say === "ready") port.postMessage({ say: "ready" });
+      else if (data?.say !== "done") ended(typeof data?.why === "string" ? data.why : "it gave no reason");
+      else if (asked !== undefined && data.id === asked && typeof data.answer === "string" && data.answer.length <= 50_000_000) {
+        asked = undefined;
+        port.postMessage({ say: "done", id: data.id, answer: data.answer });
+      } else ended("its answer cannot be read");
+    };
+    worker.onerror = (event) => ended(event.message);
+    port.onmessage = ({ data }) => {
+      if (data.end) return worker.terminate();
+      asked = data.id;
+      worker.postMessage(data, data.files ? Object.values(data.files) : []);
+    };
+  },
+  { once: true },
+);
+parent.postMessage("ready", "*");
+</script>
+  </head>
+</html>

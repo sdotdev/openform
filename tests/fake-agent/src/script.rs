@@ -389,6 +389,7 @@ built_in!(
     "still_running",
     "offers",
     "offers_local",
+    "design",
 );
 
 /// The script a session runs when the prompt names none.

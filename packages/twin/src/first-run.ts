@@ -121,7 +121,9 @@ function otherBoard(project: Project, all: Piece[]): Piece | undefined {
 }
 
 function inputsFor(all: Piece[], before: number): { inputs: TimedInput[]; does: string[]; until: number } {
-  const [buttons, dials] = ["push-button", "dial"].map((model) => all.filter((p) => p.part.twin_model === model));
+  const [buttons, dials] = [["push-button", "key-switch"], ["dial"]].map((models) =>
+    all.filter((p) => models.includes(p.part.twin_model ?? "")),
+  );
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;

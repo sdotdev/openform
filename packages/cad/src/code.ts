@@ -7,9 +7,9 @@ import {
 import type { Shape3D } from "replicad";
 import { INSIDE } from "./code-inside.ts";
 import type { Engine } from "./engine.ts";
-import { openStep } from "./open-step.ts";
+import { inspect, openStep } from "./open-step.ts";
 import { Refused } from "./refused.ts";
-import type { Built, Size } from "./wire.ts";
+import type { Built, Jobs, Size } from "./wire.ts";
 
 /*
  * Runs the code of a part, which an agent wrote, so it is taken for hostile.
@@ -234,7 +234,7 @@ export async function build(
   { code, sizes = {}, date }: { code: string; sizes?: Record<string, number>; date: string },
 ): Promise<Built> {
   if (typeof code !== "string" || code.length > LIMITS.letters) throw new Refused("The code of this part is too long.");
-  if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw new Refused("Give the date as 2026-12-31.");
+  if (!DATE.test(date)) throw new Refused("Give the date as 2026-12-31.");
   const bench = new Bench(engine);
   // A new box for each part. It is thrown away whole, with all that the code left behind.
   const runtime = (await quick()).newRuntime();
@@ -256,16 +256,56 @@ export async function build(
   }
   // The code may have caught the error and gone on.
   if (bench.broken) throw new Refused(FAULT, true);
-  const [listed, shapes] = made;
+  return finish(engine, ...made, date);
+}
+
+async function finish(engine: Engine, sizes: Size[], shapes: Shaped[], date: string): Promise<Built> {
   try {
     const step = await exportStep(engine, shapes, date);
-    return { sizes: listed, step, opened: openStep(engine, step, undefined) };
+    return { sizes, step, opened: openStep(engine, step, undefined) };
   } catch (error) {
     if (engine.full()) throw error;
     throw new Refused(FAULT, !(error instanceof Refused));
   }
 }
 
+/** Takes over the bodies of a script, which has run somewhere else. */
+export async function take(engine: Engine, { shapes, sizes, changed = {}, date }: Jobs["take"]["ask"]): Promise<Built> {
+  if (!DATE.test(date)) throw new Refused("Give the date as 2026-12-31.");
+  if (!shapes.length || shapes.length > LIMITS.bodies) {
+    throw new Refused(`A script has to leave between 1 and ${LIMITS.bodies} bodies.`);
+  }
+  if (!Array.isArray(sizes)) throw new Refused("The sizes of this script cannot be read.");
+  const read = readSizes(new Map(sizes.map((size: Partial<Size> | null) => [String(size?.id), size])), changed);
+  engine.keep.most = LIMITS.held;
+  const taken = shapes.map(({ brep, name, colour }, at): Shaped => {
+    let shape: Shape3D;
+    try {
+      shape = engine.cad.deserializeShape(brep) as Shape3D;
+    } catch (error) {
+      if (engine.full()) throw error;
+      throw new Refused(FAULT, true);
+    }
+    return { shape, ...described(name, colour, at) };
+  });
+  // Its figures would be off, or missing, and nothing would say so. Writing it to a file can hide a fault or bring one
+  // out, so it is looked at before and after.
+  const unsound = (name: string, why: string) =>
+    new Refused(
+      `The body "${name}" that this script leaves is not sound. ${why} Build it from simpler steps, or change the sizes where faces meet.`,
+    );
+  const apart = "Some of its faces do not meet, so its figures would be wrong.";
+  for (const { shape, name } of taken) {
+    const { closed, faults } = inspect(engine, shape);
+    if (!closed) throw unsound(name, "Its surface has gaps, so it has no volume.");
+    if (faults.length) throw unsound(name, apart);
+  }
+  const built = await finish(engine, read, taken, date);
+  for (const { part, faults } of built.opened.bodies) if (faults.length) throw unsound(part ?? "", apart);
+  return built;
+}
+
+const DATE = /^\d{4}-\d\d-\d\d$/;
 const FAULT =
   "The CAD engine could not finish the part that this code describes. Try simpler shapes, or build it up one step at a time.";
 const NESTED =
@@ -291,7 +331,9 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
   const found = text("openform.js", `JSON.stringify([typeof main, typeof sizes === "undefined" ? {} : sizes])`);
   const [main, listed] = JSON.parse(box.getString(found)) as [string, unknown];
   if (main !== "function") throw new Refused("The code has no function `main(cad, sizes)` that returns the part.");
-  const sizes = readSizes(listed, given);
+  if (typeof listed !== "object" || listed === null || Array.isArray(listed))
+    throw new Refused("`sizes` has to be a list by name.");
+  const sizes = readSizes(new Map(Object.entries(listed)), given);
   const values = Object.fromEntries(sizes.map((s) => [s.id, s.value]));
   const end = text("openform.js", `(start) => start(${JSON.stringify(values)}, main)`, [start]);
   const answer = JSON.parse(box.getString(end)) as unknown;
@@ -300,20 +342,24 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
   }
   const shapes = answer.map((one: Record<string, unknown>, at): Shaped => {
     const { ref, name, colour } = one ?? {};
-    if (colour !== undefined && !(typeof colour === "string" && /^#[0-9a-f]{6}$/i.test(colour))) {
-      throw new Refused("A colour has to look like #ff8800.");
-    }
-    return {
-      shape: bench.shape(ref),
-      name: (typeof name === "string" && [...plain(name)].slice(0, 100).join("")) || `Part ${at + 1}`,
-      ...(colour !== undefined && { colour }),
-    };
+    return { shape: bench.shape(ref), ...described(name, colour, at) };
   });
   // The file would hold it once, and nobody would know where the other one went.
   if (new Set(shapes.map((s) => s.shape)).size < shapes.length) {
     throw new Refused("`main` returned the same shape twice. Move one of them, or return it once.");
   }
   return [sizes, shapes];
+}
+
+/** The name and the colour that the code gave a shape, checked. */
+function described(name: unknown, colour: unknown, at: number): Omit<Shaped, "shape"> {
+  if (colour !== undefined && !(typeof colour === "string" && /^#[0-9a-f]{6}$/i.test(colour))) {
+    throw new Refused("A colour has to look like #ff8800.");
+  }
+  return {
+    name: (typeof name === "string" && [...plain(name)].slice(0, 100).join("")) || `Part ${at + 1}`,
+    ...(colour !== undefined && { colour }),
+  };
 }
 
 /**
@@ -356,10 +402,8 @@ function checked(box: QuickJSContext, result: Result): QuickJSHandle {
 }
 
 /** The list of sizes in the code, with the values that were asked for. */
-function readSizes(listed: unknown, given: Record<string, number>): Size[] {
-  if (typeof listed !== "object" || listed === null || Array.isArray(listed))
-    throw new Refused("`sizes` has to be a list by name.");
-  const all = Object.entries(listed as Record<string, Partial<Size> | null>);
+function readSizes(listed: Map<string, Partial<Size> | null>, given: Record<string, number>): Size[] {
+  const all = [...listed];
   if (all.length > LIMITS.sizes) throw new Refused(`A part can have ${LIMITS.sizes} sizes at most.`);
   const sizes = all.map(([id, size]): Size => {
     if (!/^[a-z_]\w{0,40}$/i.test(id) || id === "__proto__")

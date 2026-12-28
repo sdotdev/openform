@@ -1,8 +1,9 @@
 // Answers an agent's question with openform's own checks, those that the tabs use. It writes nothing to the
 // project, and says with every answer what it did not look at.
-import { CadClient, CadProblem, type CadWorker, type Job, type Made, type Result } from "@openform/cad";
+import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
 import type { ArtifactRef, Project } from "@openform/contracts";
 import { checkWires, type WorkerLike } from "@openform/twin";
+import { build, type Scripts, scripts } from "../cad/build";
 import { filesOf, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
 import { today } from "../cad/store";
@@ -27,6 +28,7 @@ export type Reply = ({ answer: object } | { problem: string }) & { not_checked: 
 
 /** For all the code of one question, as for one change in the app. */
 const CODE_S = 180;
+const SLOW = `This took longer than ${CODE_S / 60} minutes, so it was stopped. The code may never end, or its part may be too large or have too much detail.`;
 const FIT_S = 180;
 /** An answer is read by a model, so it stays short: this many letters, and never cut in the middle. */
 const MOST = 50_000;
@@ -54,14 +56,27 @@ function within<T>(list: T[], most: number): { kept: T[]; left: number } {
   return end < 0 ? { kept: list, left: 0 } : { kept: list.slice(0, end), left: list.length - end };
 }
 
+/** Sentences on what was not looked at. One with many names is shortened between them and its reason, never dropped. */
+function openPoints(list: string[]): string[] {
+  const short = list.map((text) =>
+    text.length > 1500
+      ? `${text.slice(0, 1000)} … (${text.length - 1400} letters left out) … ${text.slice(-400)}`
+      : text,
+  );
+  const { kept, left } = within(short, MOST / 10);
+  return left ? [...kept, `${left} more points that were not checked were left out here.`] : kept;
+}
+
 export class Checks {
   readonly #client: CadClient;
+  readonly #scripts: Scripts;
 
   readonly #twin: () => WorkerLike;
 
   /** They have workers of their own, so that a question never stands in the way of what the user does. */
-  constructor(worker: () => CadWorker, twin: () => WorkerLike) {
+  constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts) {
     this.#twin = twin;
+    this.#scripts = own;
     this.#client = new CadClient(worker, { idle_s: 20 });
   }
 
@@ -94,25 +109,18 @@ export class Checks {
     }
   }
 
-  /** Runs jobs of code that share one limit of time. */
+  /** Builds parts from code that share one limit of time. Gives back how much of it is left, too. */
   #timed(stop: AbortSignal) {
-    let used = 0;
-    return async <N extends "build" | "make">(job: Extract<Job, { job: N }>): Promise<Result<N>> => {
-      const start = performance.now();
-      try {
-        const slow = `This took longer than ${CODE_S / 60} minutes, so it was stopped. The code may never end, or its part may be too large or have too much detail.`;
-        return await this.#client.run<N>(job, Math.max(1, CODE_S - used), stop, slow);
-      } finally {
-        used += (performance.now() - start) / 1000;
-      }
-    };
+    const start = performance.now();
+    const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
+    const builders = { cad: this.#client, scripts: this.#scripts };
+    return { left, build: (code: PartCode) => build(builders, code, today(), left(), stop, SLOW) };
   }
 
-  async #shape({ code, sizes }: PartCode, stop: AbortSignal): Promise<Reply> {
+  async #shape(code: PartCode, stop: AbortSignal): Promise<Reply> {
     const run = this.#timed(stop);
-    const date = today();
-    const built = await run<"build">({ job: "build", code, date, ...(sizes && { sizes }) });
-    const made = await run<"make">({ job: "make", bytes: built.step, date });
+    const built = await run.build(code);
+    const made = await this.#client.run({ job: "make", bytes: built.step, date: today() }, run.left(), stop, SLOW);
     const { min, max } = boxOf(made);
     const { volume, centre } = made.geometry;
     const contact = contactDoubt(made.contact);
@@ -157,11 +165,8 @@ export class Checks {
     for (const id of ids) {
       const shape = tried.get(id);
       if (shape) {
-        const { code, sizes } = shape;
         try {
-          parts.push({
-            bytes: (await run<"build">({ job: "build", code, date: today(), ...(sizes && { sizes }) })).step,
-          });
+          parts.push({ bytes: (await run.build(shape)).step });
         } catch (error) {
           throw new CadProblem("refused", `The code for the part "${id}": ${said(error)}`);
         }
@@ -184,7 +189,7 @@ export class Checks {
     return {
       answer: { summary: summary(report), pairs: kept, ...(left && { pairs_left_out: left }) },
       not_checked: [
-        ...within(leftOpen(project, report), MOST / 10).kept,
+        ...openPoints(leftOpen(project, report)),
         ...NOT_CHECKED.fit,
         ...(tried.size ? ["The code that you gave was only tried. The project does not have it yet."] : []),
         'Code of a part that was changed in its file, and that openform has not made into a shape yet. Give it in "shapes" to try it.',
