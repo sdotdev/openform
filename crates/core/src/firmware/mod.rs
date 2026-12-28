@@ -5,7 +5,14 @@
 //! The sketch is every `.ino`, `.cpp`, `.c` and `.h` file directly in the
 //! project's `firmware` folder. It may include only its own files and those of
 //! the compiler, so that a build never copies another file of this computer into
-//! the project.
+//! the project, or shows it in a mistake. For that:
+//!
+//! - Each file of the sketch is compiled to assembler text, that text is checked,
+//!   and exactly that text is assembled. It gets no link-time optimisation, which
+//!   would compile it a second time, unchecked.
+//! - The compiler's own files are compiled without the sketch's folder to include
+//!   from.
+//! - Mistakes never quote a source file.
 
 mod sketch;
 #[cfg(test)]
@@ -14,6 +21,7 @@ mod tests;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,8 +57,12 @@ const CPP: [&str; 5] = [
     "-Wno-error=narrowing",
 ];
 /// Assembler directives that could copy a file into the firmware, and those that
-/// could spell one of them.
-const REFUSED: [&str; 5] = [".incbin", ".include", ".macro", ".irp", ".altmacro"];
+/// could spell one of them or write it another way. The assembler ignores case.
+const REFUSED: [&str; 6] = [".incbin", ".include", ".macro", ".irp", ".altmacro", ".mri"];
+/// What marks an object file that the linker compiles again.
+const LTO: [&[u8]; 2] = [b".gnu.lto", b"__gnu_lto"];
+/// How many of the compiler's own files are compiled at once.
+const AT_ONCE: usize = 4;
 
 /// One file of the sketch: its path in the project, and its text.
 pub(crate) type Source = (String, String);
@@ -72,7 +84,7 @@ pub(crate) enum Failed {
 pub(crate) struct Build<'a> {
     /// Asks the gate to let the compiler's programs run. Given the engine's
     /// folder and the first program.
-    pub allow: &'a dyn Fn(&Path, &Program) -> Result<EnginePermit, Refused>,
+    pub allow: &'a (dyn Fn(&Path, &Program) -> Result<EnginePermit, Refused> + Sync),
     pub launcher: &'a Launcher,
     /// The installed compiler.
     pub engine: PathBuf,
@@ -239,19 +251,22 @@ impl Build<'_> {
         ];
         let library = |name: &str| self.engine.join(UNO_LIBRARIES).join(name).join("src");
         includes.extend(libraries.iter().map(|l| format!("-I{}", text(&library(l)))));
-        includes.push(format!("-I{FOLDER}"));
+        // Only the sketch may include from its folder: a header there named like
+        // one of the compiler's must not reach the compiler's own files.
+        let mut own = includes.clone();
+        own.push(format!("-I{FOLDER}"));
 
         // The user's files first: they are where mistakes are.
         let mut objects = Vec::new();
         let mut mistakes = Vec::new();
         for (index, unit) in units.iter().enumerate() {
-            mistakes.extend(self.look(&compiler, unit, &includes)?);
-            if mistakes.is_empty() {
+            let checked = format!("user{index}.s");
+            let found = self.check(&compiler, unit, &checked, &own)?;
+            if !found.is_empty() {
+                mistakes.extend(found);
+            } else if mistakes.is_empty() {
                 let object = format!("user{index}.o");
-                let ran = compile(&compiler, unit, &object, &includes)?;
-                if !ran.ok {
-                    mistakes.extend(self.said(&ran.err));
-                }
+                mistakes.extend(self.assemble(&compiler, unit, &checked, &object)?);
                 objects.push(object);
             }
         }
@@ -260,28 +275,24 @@ impl Build<'_> {
             return Err(Failed::Sketch(mistakes));
         }
 
+        let mut theirs = Vec::new();
         for name in &libraries {
             for source in files(&library(name)) {
-                let object = format!("lib{}.o", objects.len());
-                let ran = compile(&compiler, &text(&source), &object, &includes)?;
-                if !ran.ok {
-                    return Err(broken(ran.err));
-                }
-                objects.push(object);
+                let object = format!("lib{}.o", theirs.len());
+                theirs.push((source, object));
             }
         }
+        objects.extend(theirs.iter().map(|(_, object)| object.clone()));
         let mut core = vec!["rcs".to_owned(), "core.a".to_owned()];
-        for (index, source) in files(&self.engine.join(UNO_CORE)).iter().enumerate() {
+        for (index, source) in files(&self.engine.join(UNO_CORE)).into_iter().enumerate() {
             let object = format!("core{index}.o");
-            let ran = compile(&compiler, &text(source), &object, &includes)?;
-            if !ran.ok {
-                return Err(broken(ran.err));
-            }
-            core.push(object);
+            core.push(object.clone());
+            theirs.push((source, object));
         }
+        compile_all(&compiler, &theirs, &includes)?;
         let ran = compiler.run("gcc-ar", core)?;
         if !ran.ok {
-            return Err(broken(ran.err));
+            return Err(broken("it could not put its own files together"));
         }
 
         let mut link: Vec<String> = [
@@ -290,6 +301,7 @@ impl Build<'_> {
             "-g",
             "-flto",
             "-fuse-linker-plugin",
+            "-fno-diagnostics-show-caret",
             "-Wl,--gc-sections",
             "-mmcu=atmega328p",
             "-o",
@@ -305,7 +317,7 @@ impl Build<'_> {
         }
         let ran = compiler.run("size", vec!["-A".into(), "firmware.elf".into()])?;
         if !ran.ok {
-            return Err(broken(ran.err));
+            return Err(broken("it could not measure the firmware"));
         }
         let (flash, ram) = sizes(&ran.out);
         for (used, most, what) in [(flash, FLASH, "program space"), (ram, RAM, "memory")] {
@@ -325,7 +337,7 @@ impl Build<'_> {
         ];
         let ran = compiler.run("objcopy", args.map(String::from).into())?;
         if !ran.ok {
-            return Err(broken(ran.err));
+            return Err(broken("it could not write the firmware"));
         }
         let hex = fs::read(self.work.join("firmware.hex")).map_err(broken)?;
         Ok(Built { hex, flash, ram })
@@ -339,15 +351,16 @@ impl Build<'_> {
             .map_err(broken)
     }
 
-    /// Before a file of the user's is compiled for real: every file that it
-    /// includes, and the assembler text that it makes.
-    fn look(
+    /// Compiles a file of the user's to the assembler text `to`, and checks every
+    /// file that it included, and that text.
+    fn check(
         &self,
         compiler: &Compiler<'_>,
         unit: &str,
+        to: &str,
         includes: &[String],
     ) -> Result<Vec<Mistake>, Failed> {
-        let extra = ["-S", "-fno-lto", "-H", "-o", "look.s"];
+        let extra = ["-S", "-fno-lto", "-H", "-o", to];
         let ran = run_compiler(compiler, unit, &extra, includes)?;
         let inside = |name: &str| {
             let at = self.work.join(name);
@@ -383,7 +396,8 @@ impl Build<'_> {
         if !ran.ok {
             return Ok(self.said(&ran.err));
         }
-        let made = fs::read_to_string(self.work.join("look.s")).map_err(broken)?;
+        let made = fs::read_to_string(self.work.join(to)).map_err(broken)?;
+        let made = made.to_ascii_lowercase();
         if let Some(word) = REFUSED.iter().find(|word| made.contains(*word)) {
             return Ok(vec![Mistake {
                 file: None,
@@ -397,22 +411,75 @@ impl Build<'_> {
         Ok(Vec::new())
     }
 
-    /// The mistakes in what a step said. Only the sketch's own are passed on.
+    /// Makes the object file of the text that was checked, and of nothing else.
+    fn assemble(
+        &self,
+        compiler: &Compiler<'_>,
+        unit: &str,
+        checked: &str,
+        object: &str,
+    ) -> Result<Vec<Mistake>, Failed> {
+        let args = ["-c", "-mmcu=atmega328p", "-o", object, checked];
+        let ran = compiler.run("gcc", args.map(String::from).into())?;
+        if !ran.ok {
+            let mut found = self.said(&ran.err);
+            for mistake in &mut found {
+                if mistake.file.is_none() {
+                    mistake.text =
+                        format!("The assembler code in {unit} is wrong: {}", mistake.text);
+                }
+            }
+            return Ok(found);
+        }
+        // Compiled code for link-time optimisation, written by hand, would reach
+        // the linker's compiler without any check.
+        let bytes = fs::read(self.work.join(object)).map_err(broken)?;
+        let holds = |mark: &[u8]| bytes.windows(mark.len()).any(|at| at == mark);
+        if LTO.iter().any(|mark| holds(mark)) {
+            return Ok(vec![Mistake {
+                file: None,
+                line: None,
+                column: None,
+                text: "The sketch holds code for the compiler's link-time optimisation, which openform cannot check, so it does not build it.".into(),
+            }]);
+        }
+        Ok(Vec::new())
+    }
+
+    /// The mistakes in what a step said. Only the words of the compiler's own
+    /// error lines are passed on, without paths of this computer.
     fn said(&self, err: &str) -> Vec<Mistake> {
-        let mut found: Vec<_> = err.lines().filter_map(parse).collect();
+        // The linker names files by the folder's real path.
+        let real = fs::canonicalize(&self.work).unwrap_or_else(|_| self.work.clone());
+        let folders = [
+            format!("{}/", text(&real)),
+            format!("{}/", text(&self.work)),
+        ];
+        let lines: Vec<String> = err
+            .lines()
+            .map(|line| {
+                folders
+                    .iter()
+                    .fold(line.to_owned(), |line, folder| line.replace(folder, ""))
+            })
+            .collect();
+        let mut found: Vec<_> = lines.iter().filter_map(|l| parse(l)).collect();
         found.dedup();
         if found.is_empty() {
             // Such as a function that is declared and never written.
-            let work = text(&self.work);
-            let lines: Vec<_> = err
-                .lines()
-                .filter(|l| l.contains("error:") || l.contains("undefined reference"))
+            let words: Vec<_> = lines
+                .iter()
+                .filter_map(|line| {
+                    ["error: ", "Error: "]
+                        .iter()
+                        .find_map(|mark| line.split_once(mark).map(|(_, words)| words))
+                        .or_else(|| line.find("undefined reference").map(|at| &line[at..]))
+                })
                 .take(5)
-                .map(|l| l.replace(&work, ""))
                 .collect();
-            let text = match lines.is_empty() {
+            let text = match words.is_empty() {
                 true => "The compiler stopped without saying why.".into(),
-                false => lines.join("\n"),
+                false => words.join("\n"),
             };
             found.push(Mistake {
                 file: None,
@@ -428,8 +495,11 @@ impl Build<'_> {
 /// `firmware/a.ino:3:5: error: ...`, and the linker's `firmware/a.ino:3:
 /// undefined reference to ...`.
 fn parse(line: &str) -> Option<Mistake> {
-    let at = line.find(&format!("{FOLDER}/"))?;
-    let (file, rest) = line[at..].split_once(':')?;
+    // Only a file of the sketch, by the path that it has in the project.
+    if !line.starts_with(&format!("{FOLDER}/")) {
+        return None;
+    }
+    let (file, rest) = line.split_once(':')?;
     let (number, rest) = rest.split_once(':')?;
     let line_number = number.parse().ok()?;
     let (column, rest) = match rest.split_once(':') {
@@ -460,7 +530,16 @@ fn run_compiler(
         Some("S") => ("gcc", &["-x", "assembler-with-cpp"]),
         _ => ("gcc", &C),
     };
-    let mut args: Vec<String> = ["-g", "-Os", "-w", "-ffunction-sections", "-fdata-sections"]
+    // A caret line quotes the source file, which `#line` can point anywhere.
+    let always = [
+        "-g",
+        "-Os",
+        "-w",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fno-diagnostics-show-caret",
+    ];
+    let mut args: Vec<String> = always
         .iter()
         .chain(flags)
         .chain(&DEFINES)
@@ -472,13 +551,32 @@ fn run_compiler(
     compiler.run(tool, args)
 }
 
-fn compile(
+/// Compiles the compiler's own files, a few at once.
+fn compile_all(
     compiler: &Compiler<'_>,
-    source: &str,
-    object: &str,
+    files: &[(PathBuf, String)],
     includes: &[String],
-) -> Result<Ran, Failed> {
-    run_compiler(compiler, source, &["-c", "-flto", "-o", object], includes)
+) -> Result<(), Failed> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        while let Some((source, object)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let extra = ["-c", "-flto", "-o", object];
+            let ran = run_compiler(compiler, &text(source), &extra, includes)?;
+            if !ran.ok {
+                return Err(broken("it did not compile its own files"));
+            }
+        }
+        Ok(())
+    };
+    let at_once = thread::available_parallelism().map_or(1, |n| n.get().min(AT_ONCE));
+    thread::scope(|scope| {
+        let workers: Vec<_> = (0..at_once).map(|_| scope.spawn(work)).collect();
+        workers.into_iter().try_for_each(|worker| {
+            worker
+                .join()
+                .unwrap_or_else(|_| Err(broken("a step of the build ended early")))
+        })
+    })
 }
 
 /// Every source file below a folder of the compiler, in order of its path.

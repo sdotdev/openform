@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -40,7 +41,11 @@ fn ask(core: &Core, command: Command) -> Result<Answer, CommandError> {
 
 impl Bench {
     fn new() -> Self {
-        let dir = TempDir::new().unwrap();
+        // A user's folder can have such a name, and openform's own is below it.
+        let dir = tempfile::Builder::new()
+            .prefix("é ü 日 ")
+            .tempdir()
+            .unwrap();
         let mut computer = Computer::this();
         computer.supervisor = supervisor();
         let core = Core::on(dir.path().join("data"), Source::Test, computer);
@@ -108,10 +113,11 @@ fn what_the_compiler_says_is_read() {
         (found.file.as_deref(), found.line, found.column),
         (Some("firmware/a.ino"), Some(3), Some(5))
     );
-    let found = parse("/tmp/x/firmware/a.ino:7: undefined reference to `go()'").unwrap();
+    let found = parse("firmware/a.ino:7: undefined reference to `go()'").unwrap();
     assert_eq!((found.line, found.column), (Some(7), None));
     assert!(parse("firmware/a.ino:3:5: note: declared here").is_none());
     assert!(parse("/usr/include/stdio.h:3:5: error: no").is_none());
+    assert!(parse("/x/firmware/a.ino:3:5: error: no").is_none());
     assert_eq!(sizes(".data 4 8\n.text 100 0\n.bss 2 0\n"), (104, 6));
     assert!(is_source("arm.ino") && is_source("keys.h"));
     for other in ["arm.hex", "-x.cpp", ".hidden.ino", "a\nb.c", "boot.S"] {
@@ -155,7 +161,10 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
         ("move.ino", MOVE),
         ("angle.h", "#pragma once\nconst int angle = 90;\n"),
     ]);
+    let begun = std::time::Instant::now();
     let built = bench.build().unwrap();
+    let _ =
+        std::io::stdout().write_all(format!("a build took {:.1?}\n", begun.elapsed()).as_bytes());
     assert_eq!(built.mistakes, []);
     assert!(
         built.flash_bytes > 1_000 && built.ram_bytes > 9,
@@ -198,7 +207,8 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
 
     // Nothing else of this computer gets into the firmware.
     let secret = bench.dir.path().join("secret.h");
-    fs::write(&secret, "const char secret[] = \"hidden\";\n").unwrap();
+    // The text could be taken for an error line, if the compiler quoted it.
+    fs::write(&secret, "const char secret[] = \"error: hidden\";\n").unwrap();
     let secret = secret.to_str().unwrap().replace('\\', "/");
     for include in [secret.as_str(), "../../../secret.h"] {
         let sketch = format!("#include \"{include}\"\nvoid setup() {{}}\nvoid loop() {{}}\n");
@@ -214,11 +224,7 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     bench.sketch(&[("main.ino", &many), ("empty.h", "")]);
     let refused = bench.refused();
     assert!(refused.text.contains("more often"), "{refused:?}");
-    let copy =
-        format!("void setup() {{ asm(\".inc\" \"bin \\\"{secret}\\\"\"); }}\nvoid loop() {{}}\n");
-    bench.sketch(&[("main.ino", &copy)]);
-    let refused = bench.refused();
-    assert!(refused.text.contains(".incbin"), "{refused:?}");
+    the_five_ways_to_read_another_file(&bench, &secret);
 
     assert!(
         !Path::new(&bench.dir.path().join("data/builds"))
@@ -226,4 +232,80 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
             .unwrap()
             .any(|_| true)
     );
+}
+
+/// What the security read of 28 December tried. `secret` holds
+/// "hidden".
+fn the_five_ways_to_read_another_file(bench: &Bench, secret: &str) {
+    // The bytes of "hidden" as the firmware file would hold them.
+    const HIDDEN: &str = "68696464656E";
+    let kept_out = |what: &str| {
+        let built = bench.build().unwrap();
+        let said = format!("{:?}", built.mistakes);
+        assert!(!said.contains("hidden"), "{what}: {said}");
+        if let Some(saved) = built.saved {
+            let read = Command::ReadResult {
+                project_id: bench.project.clone(),
+                result: saved.result,
+                path: "firmware.hex".parse().unwrap(),
+            };
+            let Ok(Answer::File(Content::Text(hex))) = ask(&bench.core, read) else {
+                panic!("no firmware");
+            };
+            let data: String = hex
+                .lines()
+                .map(|l| &l[9..l.len().saturating_sub(2).max(9)])
+                .collect();
+            assert!(!data.contains(HIDDEN), "{what}");
+        }
+        built.mistakes
+    };
+    let main = "void setup() {}\nvoid loop() {}\n";
+    let asm = |directive: &str| format!("asm(\"{directive} \\\"{secret}\\\"\");");
+
+    // 1. A header of the sketch named like one of the compiler's own. The sketch
+    // sees nothing in it, and the compiler's own files would.
+    let mine = format!("#define MINE\n#include <Arduino.h>\n{main}");
+    for hidden in [asm(".incbin"), format!("#include \"{secret}\"")] {
+        let header =
+            format!("#pragma once\n#include_next <stdlib.h>\n#ifndef MINE\n{hidden}\n#endif\n");
+        bench.sketch(&[("main.cpp", &mine), ("stdlib.h", &header)]);
+        kept_out("a header named like the compiler's");
+    }
+    // 2. Capital letters.
+    for directive in [".incbin", ".INCBIN", ".InClUdE"] {
+        let sketch = format!("void setup() {{ {} }}\nvoid loop() {{}}\n", asm(directive));
+        bench.sketch(&[("main.ino", &sketch)]);
+        let found = kept_out(directive);
+        assert!(found[0].text.contains("assembler's"), "{found:?}");
+    }
+    // 3. Code that only link-time optimisation would have brought back.
+    let late = format!(
+        "int g();\nvoid setup() {{ int v = g(); if (__builtin_constant_p(v)) {} }}\nvoid loop() {{}}\n",
+        asm(".incbin")
+    );
+    bench.sketch(&[("main.ino", &late), ("a.cpp", "int g() { return 1; }\n")]);
+    kept_out("link-time optimisation");
+    // The same, as compiled code for the linker's compiler, written by hand.
+    bench.sketch(&[(
+        "main.ino",
+        "asm(\".section .gnu.lto_.opts,\\\"e\\\",@progbits\\n.byte 0\\n.text\");\n\
+         void setup() {}\nvoid loop() {}\n",
+    )]);
+    let found = kept_out("handwritten link-time code");
+    assert!(found[0].text.contains("link-time"), "{found:?}");
+    // 4. An include after more than openform reads of the list of them.
+    let many = format!(
+        "{}#include \"{secret}\"\n{main}",
+        "#include \"empty.h\"\n".repeat(60_000)
+    );
+    bench.sketch(&[("main.ino", &many), ("empty.h", "")]);
+    let found = kept_out("a cut list of includes");
+    assert!(found[0].text.contains("more often"), "{found:?}");
+    // 5. A mistake that is said to be in another file, whose line the compiler quoted.
+    let pointed =
+        format!("void setup() {{\n#line 1 \"{secret}\"\n  nope();\n}}\nvoid loop() {{}}\n");
+    bench.sketch(&[("main.ino", &pointed)]);
+    let found = kept_out("a mistake in another file");
+    assert!(found[0].text.contains("nope"), "{found:?}");
 }
