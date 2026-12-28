@@ -53,7 +53,8 @@ const change = (page: Page, value: object) =>
   page.evaluate((value) => window.openformEngines?.change?.("node", value), value);
 const settings = async (page: Page) => {
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  return page.getByRole("dialog", { name: "Settings" });
+  await page.getByRole("tab", { name: "Engines and storage" }).click();
+  return page.getByRole("region", { name: "Settings" });
 };
 
 async function accessible(page: Page) {
@@ -74,10 +75,9 @@ async function accessible(page: Page) {
 
 test("without an engine manager nothing about engines is shown", async ({ page }) => {
   await open(page);
-  const dialog = await settings(page);
-  // The section would load by itself, so give it the time to.
-  await page.waitForLoadState("networkidle");
-  await expect(dialog.getByText("Loading…")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  const dialog = page.getByRole("region", { name: "Settings" });
+  await expect(dialog.getByRole("tab", { name: "About" })).toBeVisible();
   await expect(dialog.getByText("Engines and storage")).toHaveCount(0);
 });
 
@@ -193,8 +193,10 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   await tab(page, "Materials");
   await expect(brief).toHaveAttribute("aria-selected", "false");
   const dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Appearance" }).click();
   await dialog.getByRole("button", { name: "Light" }).press("Enter");
   await expect(page.locator("html")).toHaveClass(/light/);
+  await dialog.getByRole("tab", { name: "Engines and storage" }).click();
   await dialog.getByRole("button", { name: "Remove engines, keys, caches and screen settings…" }).press("Enter");
   await page.getByRole("button", { name: "Remove it all" }).press("Enter");
   await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();

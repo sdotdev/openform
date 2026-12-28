@@ -1,22 +1,17 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
-import type { Priority } from "@openform/contracts";
-import { Button, Input, Label, Status, Textarea } from "@openform/ui";
-import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
+import { Button, Status } from "@openform/ui";
+import { lazy, type ReactNode, Suspense, useContext } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { BriefPanel } from "./features/brief/Brief";
 import { ToBrief } from "./NextStep";
-import { Problem } from "./Problem";
-import { CLOSING } from "./session";
 import { taskStateText, taskTone } from "./words";
 
-/** How long typing must stop before the brief is saved. */
-const SAVE_AFTER_MS = 800;
-
-function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section
       id={`panel-${id}`}
@@ -30,100 +25,6 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 }
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
-
-function BriefPanel() {
-  const { session, state, opened } = useProject();
-  const { brief } = state;
-  const readOnly = opened.access.mode === "read_only";
-  const unsaved = brief.text !== brief.saved;
-  const stuck = readOnly || brief.problem !== undefined || brief.theirs !== undefined;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: typing must start the wait again.
-  useEffect(() => {
-    if (!unsaved || readOnly || brief.theirs || brief.problem) return;
-    const timer = setTimeout(() => void session.save(), SAVE_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [session, brief.text, brief.theirs, brief.problem, unsaved, readOnly]);
-
-  return (
-    <Panel id="brief" title="Brief">
-      {/* One column in the middle of the paper, as a page to read. */}
-      <div className="mx-auto flex h-full w-full max-w-[640px] flex-col gap-3 py-3">
-        <p className="text-center text-2xl font-semibold tracking-tight break-words">{opened.project.manifest.name}</p>
-        <div className="flex min-h-7 items-center justify-between gap-2">
-          <label htmlFor="brief" className="font-medium">
-            What the product is, in your words
-          </label>
-          <p role="status" className="text-xs text-muted-foreground">
-            {brief.saving
-              ? "Saving…"
-              : !unsaved
-                ? readOnly
-                  ? "Read only"
-                  : "Saved"
-                : stuck
-                  ? "Not saved"
-                  : "Not saved yet"}
-          </p>
-        </div>
-        <Problem error={brief.problem} />
-        {state.offered && (
-          <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
-            <p>Text typed here earlier was never saved. It has not been put in the brief.</p>
-            <pre
-              id="draft"
-              className="my-2 max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
-            >
-              {state.offered.text || "(empty)"}
-            </pre>
-            <div className="flex flex-wrap gap-2">
-              {!readOnly && <Button onClick={() => session.takeDraft()}>Use this text</Button>}
-              <CopyText text={state.offered.text} field="draft" />
-              <Button variant="outline" onClick={() => session.dropDraft()}>
-                Throw this text away
-              </Button>
-            </div>
-          </div>
-        )}
-        {unsaved && stuck && (
-          <div className="flex flex-wrap gap-2">
-            {brief.problem && !readOnly && <Button onClick={() => void session.save()}>Try saving again</Button>}
-            <CopyText text={brief.text} field="brief" />
-            {!brief.theirs && (
-              <Button variant="outline" onClick={() => session.discard()}>
-                Discard the unsaved text
-              </Button>
-            )}
-          </div>
-        )}
-        {brief.theirs && (
-          <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
-            <p>The brief changed in the folder while you were typing. Your text is below, and has not been saved.</p>
-            <pre className="my-2 max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
-              {brief.theirs.text || "(empty)"}
-            </pre>
-            <div className="flex gap-2">
-              {!readOnly && <Button onClick={() => void session.keepMine()}>Keep my text</Button>}
-              <Button variant="outline" onClick={() => session.keepTheirs()}>
-                Use the folder's text
-              </Button>
-            </div>
-          </div>
-        )}
-        <Textarea
-          id="brief"
-          className="min-h-40 flex-1 resize-none rounded-2xl bg-card p-4 dark:bg-card"
-          value={brief.text}
-          readOnly={readOnly || state.busy === CLOSING}
-          placeholder="A desk arm that lifts a flag when I press a button"
-          onChange={(e) => session.type(e.target.value)}
-          onBlur={() => void session.save()}
-        />
-        <Requirements />
-      </div>
-    </Panel>
-  );
-}
 
 // Weights come from the materials package, so it loads when first shown.
 const Parts = lazy(async () => ({ default: (await import("./cad/PartsPanel")).Parts }));
@@ -179,97 +80,6 @@ function BuyPanel() {
     <Panel id="buy" title="Buy">
       <Buying />
     </Panel>
-  );
-}
-
-const priority = { must: "Must", should: "Should", could: "Could" } as const;
-
-function AddRequirement() {
-  const { session, state, opened } = useProject();
-  const { requirement } = state;
-  const readOnly = opened.access.mode === "read_only";
-  const locked = state.busy === CLOSING;
-  return (
-    <form
-      aria-label="Add a requirement"
-      className="mt-3 flex flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void session.addRequirement();
-      }}
-    >
-      <Problem error={requirement.problem} />
-      <div className="grid min-w-40 flex-1 gap-1.5">
-        <Label htmlFor="requirement">New requirement</Label>
-        <Input
-          id="requirement"
-          value={requirement.text}
-          readOnly={readOnly || locked}
-          onChange={(e) => session.typeRequirement({ text: e.target.value })}
-          autoComplete="off"
-          required
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="priority">Priority</Label>
-        <select
-          id="priority"
-          className="h-8 rounded-lg border border-input bg-background px-2"
-          value={requirement.priority}
-          disabled={readOnly || locked}
-          onChange={(e) => session.typeRequirement({ priority: e.target.value as Priority })}
-        >
-          {Object.entries(priority).map(([value, word]) => (
-            <option key={value} value={value}>
-              {word}
-            </option>
-          ))}
-        </select>
-      </div>
-      {!readOnly && (
-        <Button type="submit" disabled={state.busy !== undefined || requirement.adding}>
-          Add
-        </Button>
-      )}
-      {requirement.text && (
-        <>
-          {(readOnly || requirement.problem) && <CopyText text={requirement.text} field="requirement" />}
-          <Button type="button" variant="ghost" onClick={() => session.discardRequirement()}>
-            Discard
-          </Button>
-          <span className="w-full text-muted-foreground">Not added yet.</span>
-        </>
-      )}
-    </form>
-  );
-}
-
-function Requirements() {
-  const { opened, state } = useProject();
-  const { requirements } = opened.project;
-  const readOnly = opened.access.mode === "read_only";
-  return (
-    <section
-      id="panel-requirements"
-      tabIndex={-1}
-      aria-label="Requirements"
-      className="max-h-2/5 shrink-0 overflow-auto rounded-2xl border bg-card p-4"
-    >
-      <h2 className="font-medium">Requirements</h2>
-      {requirements.length === 0 ? (
-        <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
-      ) : (
-        <ul className="divide-y">
-          {requirements.map((r) => (
-            <li key={r.id} className="flex gap-3 py-2">
-              <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-              <span>{r.text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(!readOnly || state.requirement.text !== "") && <AddRequirement />}
-    </section>
   );
 }
 

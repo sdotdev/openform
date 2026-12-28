@@ -21,8 +21,17 @@ async function open(page: Page, given = list) {
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  await unfold(page);
   return problems;
+}
+
+/** Opens the row of every program, which starts shut. */
+async function unfold(page: Page) {
+  const rows = page.getByRole("list", { name: "Connections" }).locator("> li > details");
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all())
+    if ((await row.getAttribute("open")) === null) await row.locator("> summary").click();
 }
 
 const card = (page: Page, name: string) => page.getByRole("listitem", { name });
@@ -285,7 +294,7 @@ test("a question that waits is shown outside Settings too, and leads back to it"
   await page.keyboard.press("Escape");
   await expect(line).toBeVisible();
   // While Settings still fades out, its colours are too weak for the check.
-  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
   await accessible(page);
   await line.press("Enter");
   await expect(page.getByRole("button", { name: "Deny" })).toBeFocused();
