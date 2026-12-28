@@ -51,6 +51,15 @@ test("what needs a look comes first, and nothing is said to fit", () => {
   ]);
 });
 
+test("the place of an overlap keeps its sign, and is never minus zero", () => {
+  const at = (x: number) =>
+    pairText({ ...overlap(1), box_mm: { min: [x, x, 3], max: [x, x, 3] } } as FitReport["pairs"][number]);
+  expect(at(-0.5)).toContain("around -0.5, -0.5, 3 mm");
+  expect(at(-0.0994)).toContain("around -0.099, -0.099, 3 mm");
+  expect(at(-0.0001)).toContain("around 0, 0, 3 mm");
+  expect(at(-12.5)).toContain("around -12.5, -12.5, 3 mm");
+});
+
 test("a report that was changed by hand is read only when all of it is there", () => {
   const good = report([overlap(1), touch, apart(1), unsure], { not_checked: [{ piece: "e", why: "No shape." }] });
   expect(readFit(JSON.stringify(good))).toEqual(good);

@@ -120,12 +120,14 @@ export function readFit(text: string): FitReport {
 const mm = (n: number) => `${n.toLocaleString("en", { maximumFractionDigits: 3 })} mm`;
 const short = (n: number, digits: number) =>
   Number(n.toPrecision(digits)).toLocaleString("en", { maximumFractionDigits: 6 });
+/** To 0.001 mm. Adding 0 takes the sign from minus zero, and from nothing else. */
+const place = (n: number) => short(Math.round(n * 1000) / 1000 + 0, 3);
 
 export function pairText(pair: FitPair): string {
   switch (pair.fit) {
     case "overlap": {
       const { min, max } = pair.box_mm;
-      const middle = min.map((v, i) => short((v + (max[i] as number)) / 2, 3).replace("-0", "0"));
+      const middle = min.map((v, i) => place((v + (max[i] as number)) / 2));
       return `They share ${short(pair.shared_mm3, 3)} mm³, about ${short(pair.thick_mm, 2)} mm thick, around ${middle.join(", ")} mm.`;
     }
     case "touch":

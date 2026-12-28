@@ -82,7 +82,11 @@ export async function lookUp(ask: Ask, opened: OpenedProject, simulation: Simula
   return found;
 }
 
-/** The sources as the folder has them, if it still holds what is on screen. */
+/**
+ * The sources as the folder has them, if it still holds what is on screen. A
+ * result is named in the version on screen, because that one is read. The folder
+ * can have a newer one, and then what is made from this one is out of date.
+ */
 export async function asTheyAre(ask: Ask, opened: OpenedProject, wanted: SourceRef[]): Promise<Tested> {
   const { project, revisions } = opened;
   // Each record as a whole too, to see that the folder still holds what is on screen.
@@ -98,6 +102,12 @@ export async function asTheyAre(ask: Ask, opened: OpenedProject, wanted: SourceR
   const read = new Map(revisions.map((r) => [key(record(r.target)), r.revision]));
   if (now.some(({ source, revision }) => read.has(key(source)) && read.get(key(source)) !== revision))
     return { unknown: "The project folder has changed since openform read it. Reload the project, and try again." };
+  for (const at of sources) {
+    const { source } = at;
+    const version =
+      source.from === "artifact" && project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1);
+    if (version) at.revision = await revisionOf(version);
+  }
   return { sources };
 }
 
