@@ -12,7 +12,7 @@ import { Box, ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import { folderName } from "./names";
-import { forget, IDEA, keep, onForgotten, read } from "./own";
+import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -189,7 +189,10 @@ export function Welcome({
     // Asked again, as a quick press comes before the first answer.
     const usual = parent || (await projectsFolder().catch(() => ""));
     const place = usual || (await pickFolder().catch(() => setNoPlace(true)));
-    if (place) await session.createExample(place);
+    if (!place) return;
+    // It is there to be looked at, whatever view the last project was left in.
+    keep(TAB, "view3d");
+    await session.createExample(place);
   };
 
   const busy = state.busy !== undefined;

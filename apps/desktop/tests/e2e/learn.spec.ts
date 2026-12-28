@@ -62,26 +62,34 @@ async function rest(page: Page, key: string) {
   return at;
 }
 
-/** Records the colour of the drawing at the end of an arrow, in the very frame that it was drawn for. */
+/**
+ * Records the colour of the drawing at the end of an arrow, in the very frame that it was drawn for,
+ * and of the five by five pixels around it.
+ */
 const record = (page: Page, key: string) =>
   page.evaluate((wanted) => {
     const canvas = document.querySelector("canvas");
-    const small = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-    const seen: { x: number; y: number; colour: number[] }[] = [];
+    const small = new OffscreenCanvas(5, 5).getContext("2d", { willReadFrequently: true });
+    const seen: { x: number; y: number; colour: number[]; around: number[][] }[] = [];
     Object.assign(window, { seen });
     if (!canvas || !small) return;
     new MutationObserver(() => {
       const head = document.querySelector<SVGElement>(`.view-arrows polygon[data-arrow="${wanted}"]:not([hidden])`);
       const [x, y] = (head?.getAttribute("points")?.split(" ")[0] ?? "").split(",").map(Number);
       if (x === undefined || y === undefined || !head) return;
-      const by = canvas.width / canvas.clientWidth;
-      small.clearRect(0, 0, 1, 1);
-      small.drawImage(canvas, x * by, y * by, 1, 1, 0, 0, 1, 1);
-      seen.push({ x, y, colour: [...small.getImageData(0, 0, 1, 1).data] });
+      // The picture can still be of the size from before the page around it changed. It is then stretched.
+      const [across, down] = [canvas.width / canvas.clientWidth, canvas.height / canvas.clientHeight];
+      small.clearRect(0, 0, 5, 5);
+      small.drawImage(canvas, Math.floor(x * across) - 2, Math.floor(y * down) - 2, 5, 5, 0, 0, 5, 5);
+      const { data } = small.getImageData(0, 0, 5, 5);
+      const pixels = Array.from({ length: 25 }, (_, i) => [...data.slice(4 * i, 4 * i + 4)]);
+      seen.push({ x, y, colour: pixels[12] ?? [], around: pixels });
     }).observe(canvas, { attributeFilter: ["data-drawn"] });
   }, key);
 const recorded = (page: Page) =>
-  page.evaluate(() => (window as unknown as { seen: { x: number; y: number; colour: number[] }[] }).seen);
+  page.evaluate(
+    () => (window as unknown as { seen: { x: number; y: number; colour: number[]; around: number[][] }[] }).seen,
+  );
 /** A picked piece is lit in blue. */
 const blue = ([r = 0, , b = 0]: number[]) => b > r + 50;
 
@@ -209,8 +217,9 @@ test("an arrow stays on its piece while the piece moves", async ({ page }) => {
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const seen = await recorded(page);
   expect(new Set(seen.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`)).size).toBeGreaterThan(6);
-  const off = seen.filter((s) => !blue(s.colour));
-  expect(off).toEqual([]);
+  // It may end on one of the thin light lines along the arm's edges, with the lit arm beside it.
+  const off = seen.filter((s) => !blue(s.colour) && s.around.filter(blue).length < 5);
+  expect(off.map(({ x, y, colour }) => ({ x, y, colour }))).toEqual([]);
 });
 
 const measured: Evidence = { supplied_by: "user", obtained: "measured", date: "2026-12-27" };

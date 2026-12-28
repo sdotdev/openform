@@ -334,10 +334,12 @@ test("what the user says they want becomes the project's name and brief", async 
 });
 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
+  // The last project was left in its Team view.
+  await page.addInitScript(() => localStorage.setItem("openform.tab", "agents"));
   await start(page, { example: true });
   await accessible(page);
   await page.getByRole("button", { name: "Open an example" }).click();
-  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
   expect(await sent(page, "create_example")).toEqual([
     { command: "create_example", args: { parent: "/home/me/openform" } },
   ]);
@@ -352,14 +354,14 @@ test("the example opens with one click, as a copy in the folder for projects", a
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
   await start(page, { example: true, noPlace: true });
   await page.getByRole("button", { name: "Open an example" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
 });
 
 test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
   await start(page, { example: true, noPlace: "late" });
   await page.getByRole("button", { name: "Open an example" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
 });
 
