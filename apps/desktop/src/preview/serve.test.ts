@@ -142,6 +142,8 @@ test.each([
   ["hmr: { port: 24_999 }"],
   ["ws: { port: 24_999 }"],
   ["middlewareMode: true"],
+  ["cors: true"],
+  ["allowedHosts: true"],
 ])(
   "a plugin that sets %s ends it before anything listens",
   async (setting) => {

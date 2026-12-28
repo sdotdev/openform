@@ -7,7 +7,7 @@
 //
 // This is no sandbox: the config and every plugin run with all of the user's rights.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -27,7 +27,8 @@ const word = await new Promise((done) => {
 });
 process.stdin.resume();
 
-const say = (line) => process.stdout.write(`openform-preview ${word} ${JSON.stringify(line)}\n`);
+// On a line of its own, also after output of the project's that ended in none.
+const say = (line) => process.stdout.write(`\nopenform-preview ${word} ${JSON.stringify(line)}\n`);
 const end = async (line, server) => {
   say(line);
   // A server that does not close in a second is left to the end of the process.
@@ -39,6 +40,10 @@ const end = async (line, server) => {
 const local = (server) =>
   server.host === "127.0.0.1" &&
   !server.middlewareMode &&
+  server.cors === false &&
+  Array.isArray(server.allowedHosts) &&
+  // Vite adds the address that it serves on.
+  server.allowedHosts.every((host) => host === "127.0.0.1") &&
   [server.ws, server.hmr].every(
     (own) =>
       typeof own !== "object" ||
@@ -53,6 +58,9 @@ const CONFIGS = ["js", "mjs", "ts", "cjs", "mts", "cts"].map((type) => join(root
 
 const read = (path) => {
   try {
+    // As openform does before the start: an ordinary file of a modest size.
+    const found = statSync(path);
+    if (!found.isFile() || found.size > 4 << 20) return "not read";
     return readFileSync(path, "latin1");
   } catch {
     return undefined;

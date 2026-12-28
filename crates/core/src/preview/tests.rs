@@ -408,3 +408,36 @@ fn an_old_vite_is_not_asked_about() {
     assert!(why.contains("6.0.9"), "{why}");
     assert!(bench.questions().is_empty());
 }
+
+#[test]
+fn a_config_that_cannot_be_checked_whole_is_not_asked_about() {
+    let bench = Bench::new(true);
+    let folder = bench.folder();
+    let refused = |words: &str| {
+        let PreviewState::Off { why: Some(why), .. } = bench.start() else {
+            panic!("it was started");
+        };
+        assert!(why.contains(words), "{why}");
+        assert!(bench.questions().is_empty());
+        bench.stop();
+    };
+    let config = folder.join("vite.config.js");
+
+    fs::write(&config, " ".repeat((4 << 20) + 1)).unwrap();
+    refused("it is too large");
+
+    let mut names = String::new();
+    for at in 0..600 {
+        fs::write(folder.join(format!("m{at}.js")), "").unwrap();
+        names += &format!("import './m{at}';\n");
+    }
+    fs::write(&config, names).unwrap();
+    refused("more files");
+
+    fs::remove_file(&config).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/dev/zero", &config).unwrap();
+        refused("not an ordinary file");
+    }
+}

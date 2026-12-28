@@ -38,14 +38,20 @@ const CONFIGS: [&str; 6] = [
     "vite.config.cts",
 ];
 /// Also run by Vite, or by what it starts with, before anything is served.
-const ALSO_READ: [&str; 10] = [
+const MOST_FILES: usize = 500;
+/// No config comes near this, and reading stops there.
+const MOST_OF_ONE: u64 = 4 << 20;
+const MOST_IN_ALL: u64 = 32 << 20;
+const ALSO_READ: [&str; 12] = [
     "package.json",
     "postcss.config.js",
     "postcss.config.cjs",
     "postcss.config.mjs",
     "postcss.config.ts",
+    "postcss.config.mts",
     ".postcssrc",
     "tailwind.config.js",
+    "tailwind.config.mjs",
     "tailwind.config.ts",
     "node_modules/vite/package.json",
     "node_modules/vite/dist/node/index.js",
@@ -183,8 +189,8 @@ impl Previews {
 
     /// What to run and what it will read, or why this project has no preview.
     fn prepare(&self, root: &Path, node: Option<&Path>) -> Result<(Program, Files), String> {
-        let vite = fs::read(root.join("node_modules/vite/package.json")).map_err(
-            |_| "openform cannot preview this project yet. It needs Vite installed in its folder.",
+        let vite = held(&root.join("node_modules/vite/package.json"))?.ok_or(
+            "openform cannot preview this project yet. It needs Vite installed in its folder.",
         )?;
         if version(&vite).is_none_or(|found| found < OLDEST_VITE) {
             let (major, minor, patch) = OLDEST_VITE;
@@ -201,7 +207,7 @@ impl Previews {
             folder: root.to_owned(),
             environment: Environment::clean(),
         };
-        Ok((program, seen(root)))
+        Ok((program, seen(root)?))
     }
 
     /// Returns when nothing of it runs.
@@ -245,8 +251,35 @@ fn version(package: &[u8]) -> Option<(u64, u64, u64)> {
     Some((next()?, next()?, next()?))
 }
 
-/// The configs, what they name by a path of their own, and Vite's way in.
-fn seen(root: &Path) -> Files {
+/// What a file holds, or nothing when there is none. Only an ordinary file of a
+/// modest size is read, because a link can lead to something that never ends.
+fn held(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let refused = |why: &str| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        Err(format!(
+            "openform did not start the preview, because it cannot check {} first: {why}.",
+            short(&name)
+        ))
+    };
+    match fs::metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return refused("it cannot be read"),
+        Ok(found) if !found.is_file() => return refused("it is not an ordinary file"),
+        Ok(_) => {}
+    }
+    let mut bytes = Vec::new();
+    let read =
+        fs::File::open(path).and_then(|file| file.take(MOST_OF_ONE + 1).read_to_end(&mut bytes));
+    match read {
+        Err(_) => refused("it cannot be read"),
+        Ok(_) if bytes.len() as u64 > MOST_OF_ONE => refused("it is too large"),
+        Ok(_) => Ok(Some(bytes)),
+    }
+}
+
+/// The configs, what they name by a path of their own, and Vite's way in. All of
+/// them, or a reason why the preview cannot be started.
+fn seen(root: &Path) -> Result<Files, String> {
     const ENDINGS: [&str; 10] = [
         "",
         ".js",
@@ -260,18 +293,26 @@ fn seen(root: &Path) -> Files {
         "/index.ts",
     ];
     let mut files = Files::new();
-    let mut next: Vec<PathBuf> = CONFIGS.iter().map(|name| root.join(name)).collect();
-    for name in ALSO_READ {
-        files.insert(root.join(name), fs::read(root.join(name)).ok());
-    }
+    let mut in_all = 0;
+    let mut next: Vec<PathBuf> = ALSO_READ
+        .iter()
+        .chain(&CONFIGS)
+        .map(|name| root.join(name))
+        .collect();
     while let Some(path) = next.pop() {
-        if files.len() > 500 || files.contains_key(&path) {
+        if files.contains_key(&path) {
             continue;
         }
-        let held = fs::read(&path).ok();
-        if let (Some(held), Some(folder)) = (&held, path.parent()) {
+        let bytes = held(&path)?;
+        in_all += bytes.as_ref().map_or(0, |bytes| bytes.len() as u64);
+        if files.len() >= MOST_FILES || in_all > MOST_IN_ALL {
+            return Err("openform did not start the preview, because the Vite config names more files, or larger ones, than openform can check first.".into());
+        }
+        // Only what a config names is followed, and what those name in turn.
+        let follows = !ALSO_READ.iter().any(|name| path == root.join(name));
+        if let (true, Some(bytes), Some(folder)) = (follows, &bytes, path.parent()) {
             // Whatever is quoted and starts with a dot and a slash may be run by it.
-            for named in String::from_utf8_lossy(held).split(['"', '\'', '`']) {
+            for named in String::from_utf8_lossy(bytes).split(['"', '\'', '`']) {
                 if !(named.starts_with("./") || named.starts_with("../")) || named.len() > 300 {
                     continue;
                 }
@@ -283,9 +324,9 @@ fn seen(root: &Path) -> Files {
                 }
             }
         }
-        files.insert(path, held);
+        files.insert(path, bytes);
     }
-    files
+    Ok(files)
 }
 
 impl Job {
@@ -343,7 +384,7 @@ impl Job {
             ));
         }
         // The yes was for these files as they were when it was asked.
-        if seen(&program.folder) != *files {
+        if seen(&program.folder).ok().as_ref() != Some(files) {
             return off(
                 "The preview was not started, because a file that Vite reads first changed while openform was asking. Start it again.",
             );
