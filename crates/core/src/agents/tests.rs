@@ -1538,12 +1538,25 @@ fn own_agent(bench: &Bench) -> (PathBuf, AgentFrom) {
 #[test]
 fn an_agent_that_the_user_adds_works_like_the_others() {
     let bench = Bench::new();
-    let core = bench.core();
-    let (path, from) = own_agent(&bench);
+    let core = || {
+        let tools = Some("/openform".to_owned());
+        let computer = Computer {
+            tools,
+            ..bench.computer()
+        };
+        Core::on(bench.data(), Source::Test, computer)
+    };
+    let reopened = core;
+    let core = core();
+    let (path, mut from) = own_agent(&bench);
+    let log = bench.dir.path().join("log");
+    if let AgentFrom::Program { args, .. } = &mut from {
+        args.extend(["--log".into(), log.to_str().unwrap().into()]);
+    }
     let read = describe(&core, &from).unwrap();
     assert_eq!(read.provider, "other/my-agent");
     assert!(read.warnings[0].contains("anything your account can"));
-    assert_eq!(read.command, [path.to_str().unwrap(), "acp"]);
+    assert_eq!(read.command[..2], [path.to_str().unwrap(), "acp"]);
     assert_eq!(read.cannot_add, None);
     // Reading about it is no yes.
     assert_eq!(names(&core), [""; 0]);
@@ -1558,9 +1571,6 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
         (now.title.as_str(), now.state),
         ("My Agent (added by you)", ConnectionState::NotChecked)
     );
-    assert!(now.facts.at_start.contains("own tools yet"), "{now:?}");
-    let before = read.warnings.join(" ");
-    assert!(before.contains("own tools yet"), "{before}");
     let empty = bench.data().join("agents").join("empty");
     fs::create_dir_all(empty.join("node_modules")).unwrap();
     let why = start(&core, &project, &read.provider).unwrap_err();
@@ -1579,10 +1589,18 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
     allow_start(&core, &project, 1);
     prompt(&core, &project, &session, "fake:reply");
     assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    // It gets openform's tools, and openform makes the file for what it calls.
+    let called = bench.data().join("agents").join("sessions");
+    let called = called.join(format!("{}.called", session.as_str()));
+    assert_eq!(fs::read(&called).unwrap(), b"");
+    let hex = openform_adapters::tools_folder(called.to_str().unwrap());
+    let sent = fs::read_to_string(&log).unwrap();
+    assert!(sent.contains(&format!("\"--called\",\"{hex}\"")), "{sent}");
     drop(core);
+    assert!(!called.exists());
 
     // The yes outlives openform. Without the agent, there is nothing to go on with.
-    let core = bench.core();
+    let core = reopened();
     bench.project(&core);
     resume(&core, &project, &session).unwrap();
     allow_start(&core, &project, 2);
