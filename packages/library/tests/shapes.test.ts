@@ -26,7 +26,7 @@ test("every entry has a size to be checked against", () => {
 
 test.each(LIBRARY.map((k) => [k.id, k] as const))(
   "%s is one solid piece with the size of the maker's drawing, and its pins are on it",
-  async (id, { shape, figures }) => {
+  async (id, { shape, figures, box_mm }) => {
     const { step } = await client.run({ job: "build", code: shape, date: "2026-12-28" });
     const opened = await client.run({ job: "open", bytes: step });
     expect(opened.bodies).toHaveLength(1);
@@ -34,6 +34,10 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))(
     const along = (axis: number) => made.view.positions.filter((_, n) => n % 3 === axis);
     const min = [0, 1, 2].map((axis) => Math.min(...along(axis)));
     const size = min.map((least, axis) => Math.max(...along(axis)) - least);
+    for (const axis of [0, 1, 2]) {
+      expect(min[axis]).toBeCloseTo(box_mm.min[axis] as number, 1);
+      expect(Math.max(...along(axis))).toBeCloseTo(box_mm.max[axis] as number, 1);
+    }
     // The simulation finds contact with it.
     expect(made.contact.solids.length).toBeGreaterThan(0);
     const wanted = SIZES[id];

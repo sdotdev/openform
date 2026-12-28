@@ -3,6 +3,7 @@
 // not exactly right is shown as the plain text that it is (record 0034).
 
 import type { PinRole, Priority } from "@openform/contracts";
+import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
 
 export interface Question {
   id: string;
@@ -30,6 +31,10 @@ export interface DesignPart {
   name: string;
   count: number;
   pins: DesignPin[];
+  /** The id of a part that openform knows. Its pins, figures and shape then come from the library. */
+  known?: string;
+  /** The figures that are chosen for it, such as a resistance. */
+  chosen?: Record<string, number>;
   /** The code of its shape, in openform's form. */
   shape?: string;
   /** Where each piece stands, in mm. Only as many as are given. */
@@ -104,6 +109,28 @@ const whole = (value: unknown, at: string, least: number, most: number): number 
   );
   return value as number;
 };
+/** The name, pins and chosen figures of a part that openform knows. */
+function library(p: Json, here: string): Pick<DesignPart, "known" | "chosen" | "pins"> & { usual: string } {
+  const entry = typeof p.known === "string" ? known(p.known) : undefined;
+  if (!entry) throw new Wrong(`${here}.known: one of ${LIBRARY.map((k) => k.id).join(", ")}`);
+  for (const field of ["pins", "shape"]) {
+    must(p[field] === undefined, `${here}.${field}`, "leave it out, because openform has it for a known part");
+  }
+  const chosen = object(
+    p.chosen ?? {},
+    `${here}.chosen`,
+    entry.choices.map((c) => c.setting),
+  ) as Record<string, number>;
+  must(
+    Object.values(chosen).every((v) => typeof v === "number"),
+    `${here}.chosen`,
+    "each figure must be a number",
+  );
+  const wrong = wrongChoice(entry, chosen);
+  must(!wrong, `${here}.chosen`, wrong ?? "");
+  const pins = entry.figures.pins.map(({ id, label, role }) => ({ id, label, role }));
+  return { known: entry.id, chosen, pins, usual: nameFor(entry, chosen) };
+}
 const id = (value: unknown, at: string): string => {
   must(typeof value === "string" && ID.test(value), at, "1 to 40 letters, digits, - or _");
   return value as string;
@@ -140,7 +167,9 @@ function questions(raw: Json): Questions {
 function design(raw: Json): Design {
   const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
     const here = `parts[${n}]`;
-    const p = object(entry, here, ["id", "name", "count", "pins", "shape", "at"]);
+    const p = object(entry, here, ["id", "name", "count", "known", "chosen", "pins", "shape", "at"]);
+    must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
+    const from = p.known === undefined ? undefined : library(p, here);
     const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
     const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
       const at = `${here}.pins[${i}]`;
@@ -165,9 +194,10 @@ function design(raw: Json): Design {
     });
     return {
       id: id(p.id, `${here}.id`),
-      name: text(p.name, `${here}.name`, 60),
+      name: text(p.name ?? from?.usual, `${here}.name`, 60),
       count,
-      pins,
+      pins: from?.pins ?? pins,
+      ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
     };

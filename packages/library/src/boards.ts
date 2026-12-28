@@ -128,6 +128,7 @@ const uno: Known = {
     from: [UNO_PAGE, KICAD],
     estimates: "The thickness of the board and the heights of its sockets.",
   },
+  box_mm: { min: [-6.35, 0, 0], max: [68.58, 53.34, 12.6] },
   shape: `// An Arduino Uno R3, drawn simply. All sizes are in mm. It lies on z = 0, and x goes along
 // it from the end with the cables. The outline and the places of the pins and sockets are
 // figures of KiCad's footprint of the board. The heights are usual ones.
@@ -267,6 +268,7 @@ const devkit: Known = {
     from: [DEVKIT_SIZES],
     estimates: "The thickness of the board, the heights of what is on it and the length of its pins.",
   },
+  box_mm: { min: [0, -0.8, -8.5], max: [25.4, 68.9, 4.7] },
   shape: `// An ESP32-S3-DevKitC-1 v1.1, drawn simply. All sizes are in mm. The board lies on z = 0
 // with its pins below, and y goes along it from the end with the cables. The outline and
 // the places of the pins are the maker's. The heights are usual ones.

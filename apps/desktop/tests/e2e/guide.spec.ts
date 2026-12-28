@@ -119,9 +119,10 @@ test("questions one at a time, then a first design that one press adds and one t
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
   await expect(chat).toContainText("Nothing is added yet");
-  await expect(chat).toContainText("GP2 of Microcontroller board with USB to 1 of Key switch");
+  await expect(chat).toContainText("4 of ESP32-S3 board to 1 of Key switch");
+  await expect(chat).toContainText("openform knows it, with its pins, figures and shape: Cherry MX Red");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
-  await expect(chat).toContainText("2 parts, 1 shape, 0 wires");
+  await expect(chat).toContainText("3 parts, 2 shapes, 2 wires");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
   await accessible(page);
   expect(await sent(page, "change_project")).toEqual([]);

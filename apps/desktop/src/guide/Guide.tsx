@@ -5,6 +5,7 @@ import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
 import type { CommandError, RecordRef } from "@openform/contracts";
 import { AgentCharacter } from "@openform/crew";
+import { known } from "@openform/library";
 import { Button, Input, Label } from "@openform/ui";
 import { type ReactNode, useContext, useId, useState } from "react";
 import { useCad, useCadState } from "../cad/context";
@@ -280,7 +281,7 @@ export function Plan({
     }
     setBusy(false);
   };
-  const shaped = wanted.parts.filter((p) => p.shape).length;
+  const shaped = wanted.parts.filter((p) => p.shape || p.known).length;
   return (
     <div className={card}>
       <Speaker>{added ? "Added to your project." : "Here is a first plan. Nothing is added yet."}</Speaker>
@@ -319,6 +320,11 @@ export function Plan({
                   {p.count > 1 ? `${p.count} × ` : ""}
                   {p.name}
                   {p.shape ? " (with a shape, made from code)" : ""}
+                  {p.known && (
+                    <span className="block text-muted-foreground">
+                      openform knows it, with its pins, figures and shape: {known(p.known)?.product}
+                    </span>
+                  )}
                 </label>
               </div>
               {p.shape && (
@@ -350,6 +356,8 @@ export function Plan({
       </details>
       <p className="text-xs text-muted-foreground">
         A first sketch by {by}. Sizes, parts and wiring are its proposal, and nobody has checked them.
+        {wanted.parts.some((p) => p.known) &&
+          " The figures of the parts that openform knows are from their makers' documents."}
       </p>
       <Problem error={problem} />
       {added ? (

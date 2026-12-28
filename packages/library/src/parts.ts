@@ -52,6 +52,7 @@ const button: Known = {
     settings: {},
   },
   sizes: { from: [B3F], estimates: "None." },
+  box_mm: { min: [-3.4, -3, -3.5], max: [3.4, 3, 4.3] },
   shape: `// A push button of 6 by 6 mm, Omron B3F-1000, drawn simply. All sizes are in mm and the
 // maker's. It lies on z = 0, with its legs below.
 function main(cad) {
@@ -97,6 +98,7 @@ const key: Known = {
     settings: {},
   },
   sizes: { from: [MX], estimates: "How far the upper half leans in, and how thick the pins are." },
+  box_mm: { min: [-7.8, -7.8, -3.3], max: [7.8, 7.8, 15.2] },
   shape: `// The switch of a key, Cherry MX, drawn simply. All sizes are in mm. It stands on a circuit
 // board at z = 0, with its pins below. 15.6 wide, 14 in the plate, 5 below the rim, 11.6 to
 // the top of the case and 3.6 more to the top of the stem are the maker's.
@@ -152,6 +154,7 @@ const led: Known = {
     },
   },
   sizes: { from: [KINGBRIGHT], estimates: "None. The longer leg is drawn 5 mm shorter than it is sold." },
+  box_mm: { min: [-2.95, -2.94, -22], max: [2.95, 2.94, 8.6] },
   shape: `// A light of 5 mm, Kingbright WP7113, drawn simply. All sizes are in mm and the maker's. The
 // rim lies on z = 0, with the legs below. The long one is plus. They are cut to 22 and 20.5.
 function main(cad) {
@@ -196,6 +199,7 @@ const resistor: Known = {
     settings: {},
   },
   sizes: { from: [CMF], estimates: "Where the wires are bent and how long they are." },
+  box_mm: { min: [-5.4, -1.14, -3.5], max: [5.4, 1.14, 2.29] },
   shape: `// A resistor, Vishay CMF55, drawn simply. All sizes are in mm. 6.1 long, 2.29 thick and
 // wires of 0.64 are the maker's. It lies on z = 0, with its wires bent down 10.16 apart.
 function main(cad) {
@@ -242,6 +246,7 @@ const knob: Known = {
     },
   },
   sizes: { from: [PTV], estimates: "The upper face is drawn flat, and the shaft round without its flat side." },
+  box_mm: { min: [-5, -7.2, -3.5], max: [5, 5.5, 20] },
   shape: `// A knob, Bourns PTV09A, drawn simply. All sizes are in mm. It lies on z = 0 with its pins
 // below. The case of 10 by 11, 6.8 high, and a shaft that ends 20 up are the maker's.
 function main(cad) {
@@ -307,6 +312,7 @@ const screen: Known = {
     from: [OLED, OLED_SIZES],
     estimates: "The thickness of the board, and how thick the glass is and where it lies on it.",
   },
+  box_mm: { min: [-20.6, -13.1, 0], max: [20.6, 13.1, 3.1] },
   shape: `// A small screen, DFRobot DFR0486, drawn simply. All sizes are in mm. It lies on z = 0 and
 // shows upwards. The board of 41.2 by 26.2 with its corners, the holes 35 by 20 apart and the
 // lit area of 21.74 by 10.86 are the maker's.
@@ -355,6 +361,7 @@ const letters: Known = {
     from: [LCD],
     estimates: "The window, and how the 18 mm are shared between the frame, the board and what is under it.",
   },
+  box_mm: { min: [-41, -17.5, 0], max: [41, 17.5, 18] },
   shape: `// A screen for two lines of letters, DFRobot DFR0063, drawn simply. All sizes are in mm. It
 // lies on z = 0 and shows upwards. 82 by 35 by 18 is the maker's, and the rest is usual.
 function main(cad) {
@@ -458,6 +465,7 @@ const servo: Known = {
   },
   sizes: { from: [LUXOR], estimates: "Where the shaft is along the case, and the thickness of the ears." },
   shaft: { at_mm: [0, 0, 29.5], axis: [0, 0, 1] },
+  box_mm: { min: [-21.2, -6.2, 0], max: [10.8, 6.2, 29.5] },
   shape: `// A small servo, SG90, drawn simply. All sizes are in mm. It stands on z = 0 with its shaft
 // up, and the shaft is on the line x = 0, y = 0. 22.8 by 12.4, 32 with its ears, 15.6 to the
 // ears and 26.7 to the top of the case are the maker's.

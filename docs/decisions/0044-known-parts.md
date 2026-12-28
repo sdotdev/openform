@@ -36,7 +36,10 @@ Under a piece that is picked in the model are "Place and turn it" and "What hold
 
 It is not a way to draw an assembly by dragging, and it does not check whether pieces are inside each other. "Check fit" and a run do that.
 
+## In the chat
+
+An agent is told of every entry before the first request of a session: its id, the exact product, how far its shape reaches and the ids of its pins. In a design (decision 0034) a part then says `"known": "push-button"`, and `"chosen": {"resistance": 330}` for a figure that is its to choose. openform takes the pins, figures and shape from the library. A name that is not in the library, a pin that the part does not have or a figure out of reach is refused in words that the agent can act on, and the user sends them back with one press.
+
 ## Next
 
-1. A part in an agent's design names an entry by its id instead of inventing pins.
-2. A rotary encoder and a colour screen (ST7789), which need models first.
+1. A rotary encoder and a colour screen (ST7789), which need models first.

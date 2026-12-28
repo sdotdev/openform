@@ -2,6 +2,7 @@
 // user's press writes them, in one change, and one more takes them out again.
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
+import { known, recordOf } from "@openform/library";
 import type { Design } from "./blocks";
 
 export interface Shape {
@@ -72,10 +73,14 @@ export function planned(design: Design, by: string, project: Project, newId: () 
       shared_limits: [],
       settings: {},
     };
-    records.push({ record: "part", value });
-    if (part.shape) shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
+    const entry = part.known === undefined ? undefined : known(part.known);
+    records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
+    // The library's own code, letter for letter, so that openform still sees which part it is.
+    if (entry) shapes.push({ partId: id, name, code: entry.shape });
+    else if (part.shape)
+      shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
     // A piece is what a wire or a shape on screen needs. A part that is only on the list needs none.
-    if (!part.shape && !pins.length) continue;
+    if (!entry && !part.shape && !pins.length) continue;
     const all: string[] = [];
     for (let n = 0; n < part.count; n++) {
       const piece = newId();

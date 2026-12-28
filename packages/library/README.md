@@ -9,7 +9,7 @@ Ten parts that openform knows well enough to wire, draw and run: an Arduino Uno,
 | Make the record of a part | `recordOf(entry, id, name, count, chosen)` |
 | Name it | `nameFor(entry, chosen)` gives "Resistor 4.7 kΩ" |
 | Show where its figures are from | `sourcesOf(entry)`, `entry.notes`, `entry.sizes.estimates` |
-| Tell an agent what there is | `listForAgents()`, one line for each part with its id and its pins |
+| Tell an agent what there is | `listForAgents()`, one line for each part with its id, how far its shape reaches and its pins |
 
 `entry.shape` is part code for `packages/cad`, with z up, standing on what it is mounted on. The places of the pins are in the same space.
 
@@ -18,4 +18,4 @@ Ten parts that openform knows well enough to wire, draw and run: an Arduino Uno,
 1. Find the maker's own document. Read each figure there, and give it with `is(number, unit, source, "as printed")`. A figure that no document gives is `NOT_GIVEN` or `unknown("the reason.")`. When a run cannot do without it, it is an `estimate` that says why.
 2. Give the pins the ids that the model in `packages/twin` lists.
 3. Draw the shape from the maker's dimensions. Do not copy a maker's CAD file. Say in `sizes.estimates` which sizes are not the maker's.
-4. Add its size to `tests/shapes.test.ts`, and a run with a real program to `tests/runs.test.ts`.
+4. Give `box_mm`, the box around the shape, which an agent places it by. Add its size to `tests/shapes.test.ts`, and a run with a real program to `tests/runs.test.ts`.

@@ -111,13 +111,14 @@ function short(pins: string[]): string {
 }
 const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
-/** What an agent needs to use these parts by their ids: one line for each. */
+/** What an agent needs to use and place these parts by their ids: one line for each. */
 export function listForAgents(): string {
   return LIBRARY.map((entry) => {
-    const { id, name, product, choices, notes, figures } = entry;
+    const { id, name, product, choices, notes, figures, box_mm } = entry;
     const joined = figures.joined_pins.map((group) => ` ${group.join(", ")} are joined inside.`).join("");
     const chosen = choices.map((c) => ` Choose "${c.setting}" in ${unitOf(c.unit)}, or it is ${c.usual}.`).join("");
     const pins = short(figures.pins.map((p) => p.id).sort(byNumber));
-    return `- ${id}: ${name} (${product}). Pins: ${pins}.${joined}${chosen} ${notes.join(" ")}`;
+    const reach = ["x", "y", "z"].map((axis, n) => `${axis} ${box_mm.min[n]} to ${box_mm.max[n]}`).join(", ");
+    return `- ${id}: ${name} (${product}). Reaches ${reach}. Pins: ${pins}.${joined}${chosen} ${notes.join(" ")}`;
   }).join("\n");
 }

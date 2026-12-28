@@ -1,0 +1,16 @@
+{
+  "about": "Hands over a first design, of parts that openform knows.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": [
+        "Here is a first plan.\n```openform\n{\"kind\": \"design\", \"summary\": \"A lamp on an Arduino Uno. It shines while you hold the button.\", \"requirements\": [{\"text\": \"The light is on while the button is held.\", \"priority\": \"must\"}], \"parts\": [{\"id\": \"board\", \"known\": \"arduino-uno-r3\", \"at\": [[0, 0, 0]]}, {\"id\": \"button\", \"known\": \"push-button\", \"at\": [[90, 10, 3.5]]}, {\"id\": \"light\", \"known\": \"led-red-5mm\", \"at\": [[90, 40, 22]]}, {\"id\": \"resistor\", \"known\": \"resistor\", \"chosen\": {\"resistance\": 330}, \"at\": [[110, 25, 3.5]]}], \"wires\": [{\"from\": {\"part\": \"board\", \"pin\": \"d2\"}, \"to\": {\"part\": \"button\", \"pin\": \"a1\"}}, {\"from\": {\"part\": \"button\", \"pin\": \"b1\"}, \"to\": {\"part\": \"board\", \"pin\": \"gnd-1\"}}, {\"from\": {\"part\": \"board\", \"pin\": \"d13\"}, \"to\": {\"part\": \"resistor\", \"pin\": \"a\"}}, {\"from\": {\"part\": \"resistor\", \"pin\": \"b\"}, \"to\": {\"part\": \"light\", \"pin\": \"plus\"}}, {\"from\": {\"part\": \"light\", \"pin\": \"minus\"}, \"to\": {\"part\": \"board\", \"pin\": \"gnd-2\"}}], \"next\": \"Look at it in the Model tab.\"}\n```\nTell me if you want it another way."
+      ]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

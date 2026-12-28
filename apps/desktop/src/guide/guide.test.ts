@@ -1,4 +1,7 @@
+import type { Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
+import { LIBRARY, recordOf } from "@openform/library";
+import { firstRun } from "@openform/twin";
 import { describe, expect, test } from "vitest";
 import { changedSince, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
@@ -30,7 +33,7 @@ test("a block that has not ended is not shown as code", () => {
 });
 
 describe("a block that is not exactly right says where and why", () => {
-  const good = { ...design };
+  const good = JSON.parse(DESIGN_EXAMPLE.split("\n").slice(1, -1).join("\n"));
   const wire = (from: object) => block({ ...good, wires: [{ from, to: { part: "switch", pin: "a" } }] });
   test.each([
     ["not JSON", "```openform\n{oops\n```", "not valid JSON"],
@@ -40,7 +43,7 @@ describe("a block that is not exactly right says where and why", () => {
       wire({ part: "board", pin: "x" }),
       'wires[0].from.pin: the part "board" has no pin "x"',
     ],
-    ["a piece that is not there", wire({ part: "board", pin: "gnd", piece: 2 }), "wires[0].from.piece"],
+    ["a piece that is not there", wire({ part: "board", pin: "io4", piece: 2 }), "wires[0].from.piece"],
     [
       "too many of a part",
       block({ ...good, parts: [{ id: "a", name: "A", count: 1e9 }], wires: [] }),
@@ -50,6 +53,47 @@ describe("a block that is not exactly right says where and why", () => {
       "a long label",
       block({ ...good, parts: [{ id: "a", name: "A", pins: [{ id: "p", label: "x".repeat(21), role: "input" }] }] }),
       "parts[0].pins[0].label: at most 20 letters",
+    ],
+    [
+      "a known part that openform does not know",
+      block({ ...good, parts: [{ id: "a", known: "arduino-mega" }], wires: [] }),
+      "parts[0].known: one of arduino-uno-r3, esp32-s3-devkitc-1,",
+    ],
+    [
+      "pins for a known part",
+      block({ ...good, parts: [{ id: "a", known: "resistor", pins: [] }], wires: [] }),
+      "parts[0].pins: leave it out",
+    ],
+    [
+      "code for a known part",
+      block({ ...good, parts: [{ id: "a", known: "resistor", shape: "x" }], wires: [] }),
+      "parts[0].shape: leave it out",
+    ],
+    [
+      "a figure that the known part does not have",
+      block({ ...good, parts: [{ id: "a", known: "resistor", chosen: { volts: 3 } }], wires: [] }),
+      'does not know, "volts"',
+    ],
+    [
+      "a figure out of reach",
+      block({ ...good, parts: [{ id: "a", known: "resistor", chosen: { resistance: -1 } }], wires: [] }),
+      "parts[0].chosen: Resistance must be between",
+    ],
+    [
+      "a figure in words",
+      block({ ...good, parts: [{ id: "a", known: "resistor", chosen: { resistance: "330" } }], wires: [] }),
+      "each figure must be a number",
+    ],
+    [
+      "a chosen figure without a known part",
+      block({ ...good, parts: [{ id: "a", name: "A", chosen: { resistance: 330 } }], wires: [] }),
+      "parts[0].chosen: only for a known part",
+    ],
+    ["a part with no name", block({ ...good, parts: [{ id: "a" }], wires: [] }), "parts[0].name: must be text"],
+    [
+      "a pin that the known part does not have",
+      wire({ part: "board", pin: "io35" }),
+      'the part "board" has no pin "io35"',
     ],
     ["a field nobody knows", block({ ...good, price: 3 }), 'does not know, "price"'],
     [
@@ -66,11 +110,9 @@ describe("a block that is not exactly right says where and why", () => {
 
 test("a part that is left out takes its wires and pieces along", () => {
   const less = without(design, new Set(["switch"]));
-  expect(less.parts.map((p) => p.id)).toEqual(["board", "case"]);
-  expect(less.wires).toEqual([]);
-  expect(wireWords(design, design.wires[0] as Design["wires"][number])).toBe(
-    "GP2 of Microcontroller board with USB to 1 of Key switch",
-  );
+  expect(less.parts.map((p) => p.id)).toEqual(["board", "buzzer", "case"]);
+  expect(less.wires).toHaveLength(2);
+  expect(wireWords(design, design.wires[0] as Design["wires"][number])).toBe("4 of ESP32-S3 board to 1 of Key switch");
 });
 
 test("what the user changed or added since is named before it is taken out", () => {
@@ -99,7 +141,7 @@ test("the example design becomes these records", async () => {
   await expect(`${JSON.stringify(plan.records, null, 2)}\n`).toMatchFileSnapshot(
     "../../../../tests/fixtures/guide/design.json",
   );
-  expect(plan.shapes.map((s) => s.name)).toEqual(["Case"]);
+  expect(plan.shapes.map((s) => s.name)).toEqual(["ESP32-S3 board", "Key switch", "Case"]);
 });
 
 test("names that are taken get a number, and nothing is measured or priced", () => {
@@ -110,7 +152,71 @@ test("names that are taken get a number, and nothing is measured or priced", () 
     r.record === "part" ? [r.value.name] : [],
   );
   expect(names).toContain("Case 2");
-  expect(JSON.stringify(first.records)).not.toContain('"known","number"');
+  const own = parts.filter((p) => p.twin_model === undefined);
+  expect(own.map((p) => p.name)).toEqual(["Small buzzer", "Case"]);
+  expect(JSON.stringify(own)).not.toContain('"known","number"');
+});
+
+describe("a part that openform knows", () => {
+  const lamp = readReply(
+    block({
+      kind: "design",
+      summary: "A light with a button.",
+      requirements: [{ text: "The button switches the light.", priority: "must" }],
+      parts: [
+        { id: "uno", known: "arduino-uno-r3", at: [[0, 0, 0]] },
+        { id: "button", known: "push-button", at: [[80, 0, 0]] },
+        { id: "led", known: "led-red-5mm", name: "Status light", count: 2 },
+        { id: "r", known: "resistor", count: 2, chosen: { resistance: 330 } },
+      ],
+      wires: [
+        { from: { part: "uno", pin: "d2" }, to: { part: "button", pin: "a1" } },
+        { from: { part: "button", pin: "b1" }, to: { part: "uno", pin: "gnd-1" } },
+        ...[1, 2].flatMap((piece) => [
+          { from: { part: "uno", pin: `d${piece + 11}` }, to: { part: "r", piece, pin: "a" } },
+          { from: { part: "r", piece, pin: "b" }, to: { part: "led", piece, pin: "plus" } },
+          { from: { part: "led", piece, pin: "minus" }, to: { part: "uno", pin: "gnd-2" } },
+        ]),
+      ],
+    }),
+  ).block as Design;
+  const empty = { ...example, parts: [], instances: [], wires: [], joints: [], simulations: [], artifacts: [] };
+  const { records, shapes } = planned(lamp, "Codex", empty, counter());
+
+  test("comes with the library's own record and shape", () => {
+    const parts = records.flatMap((r) => (r.record === "part" ? [r.value] : []));
+    expect(parts.map((p) => p.name)).toEqual(["Arduino Uno", "Push button", "Status light", "Resistor 330 Ω"]);
+    for (const [n, part] of parts.entries()) {
+      const { known, chosen } = lamp.parts[n] as Design["parts"][number];
+      const entry = LIBRARY.find((k) => k.id === known);
+      if (!entry) throw new Error(`${known} is not in the library.`);
+      expect(part).toEqual(recordOf(entry, part.id, part.name, part.count, chosen));
+      expect(shapes[n]).toEqual({ partId: part.id, name: part.name, code: entry.shape });
+    }
+  });
+
+  test("lacks only its program before it can run", () => {
+    const project: Project = { ...empty };
+    for (const { record, value } of records) {
+      if (record === "part") project.parts = [...project.parts, value];
+      if (record === "instance") project.instances = [...project.instances, value];
+      if (record === "wire") project.wires = [...project.wires, value];
+    }
+    const plan = firstRun(project);
+    expect(plan.ready ? [] : plan.missing.map((m) => m.text)).toEqual([expect.stringContaining("Arduino Uno")]);
+    const files = [{ path: "firmware/light.hex", bytes: 1, sha256: "0".repeat(64) }];
+    const made = { version: 1, made_at: "2026-12-28T10:00:00Z", made_by: { who: "openform" as const }, sources: [] };
+    const program = { id: "program", name: "Light", kind: "firmware" as const, versions: [{ ...made, files }] };
+    expect(firstRun({ ...project, artifacts: [program] })).toMatchObject({ ready: true });
+  });
+
+  test("each is in what the agent is told, with its pins", () => {
+    for (const { id, figures } of LIBRARY) {
+      const line = BRIEFING.split("\n").find((l) => l.startsWith(`- ${id}: `));
+      expect(line).toContain(`Pins: `);
+      expect(line).toContain(figures.pins.map((p) => p.id).sort()[0]);
+    }
+  });
 });
 
 test("taking it out takes the wires first, then the pieces and the parts", () => {
