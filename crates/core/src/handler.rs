@@ -1774,6 +1774,7 @@ mod tests {
         let keeper = core.asker(&slow).unwrap();
         for command in [
             Command::StartSession {
+                continues: None,
                 project_id: slow.clone(),
                 provider: "nobody".into(),
                 model: None,
