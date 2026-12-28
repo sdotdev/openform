@@ -11,6 +11,7 @@ import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
+import { useTurnChanges } from "./guide/TurnChanges";
 import { Problem } from "./Problem";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
@@ -50,9 +51,9 @@ export function Workspace({
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   useFollow(session, opened?.project.manifest.id, onBatch);
+  useTurnChanges(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
-  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -68,6 +69,8 @@ export function Workspace({
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const showChat = useCallback(() => views.current?.fill(false), []);
+  const preview = usePreview(opened?.project.manifest.id, ask, showChat, shown);
   const byAgent = views.current.shown;
   const full = useSyncExternalStore(views.current.subscribe, views.current.full);
   useEffect(() => {

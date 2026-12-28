@@ -14,10 +14,19 @@ A preview runs two things openform did not write: the project's dev server, and 
 ## What the window may reach
 
 - **May:** the preview's own address, `http://127.0.0.1:<port>`, taken from the core and never from a page. What its page loads from the network or this computer, as in a browser.
-- **May not:** call any command of openform's or Tauri's, reach `tauri://`, `ipc://` or `asset://`, go to another address, open a window, download, print (Linux), go fullscreen (Linux, Windows), be given a permission, or keep web data. It closes when the preview ends or openform's window goes. Nothing it says reaches openform. Part 4 adds one message, through the dev server.
+- **May not:** call any command of openform's or Tauri's, reach `tauri://`, `ipc://` or `asset://`, go to another address, open a window, download, print (Linux), go fullscreen (Linux, Windows), be given a permission, or keep web data. It closes when the preview ends or openform's window goes. Nothing it says reaches openform, apart from picking (below), which goes through the dev server.
 - **The window goes to the page only once it is guarded.** It starts empty. Tauri has no hook for printing or fullscreen, and lets through an address that Rust's `url` cannot read, so those are asked of the system's web view itself (`preview_guards.rs`). WebView2 sends a navigation's request without waiting for the refusal ([WebView2Feedback 4765](https://github.com/MicrosoftEdge/WebView2Feedback/issues/4765)), so on Windows a document from elsewhere is answered inside openform and never sent.
 - **One window at a time.** Opening what is open brings it to the front.
 - **Tried by the smoke test:** the commands, those three schemes, a new window, a download, printing (Linux), leaving (also to an address `url` cannot read, and in frames), web data, and opening twice. Fullscreen was tried by hand on Linux: the window keeps its size and title. Permissions are set and not tried.
+
+## Picking: a click becomes a request
+
+The user presses "Point at what to change" in openform, then clicks in the preview. openform writes "In `src/App.tsx`, line 12: " in the chat's box. The user says what to change and sends it, or does not.
+
+- **The source mark** is added in development by openform's plugin, which stands in for `react/jsx-dev-runtime` in the project's own files. The files do not change. Only elements that React draws in the browser get one; for anything else openform says that it cannot tell the file.
+- **The page is not trusted.** It can name any file and line at any time. openform takes one, only while picking is on, and only a file that is really in the project (not through a link that leads out, not in `node_modules`) with a name that hides nothing. No text of the page is taken.
+- **Nothing is sent by itself.** What goes to the agent is what the user sees in the box.
+- **Left:** a hostile page can name another file of the project than the one clicked. The user reads it before sending. A project that turns off Vite's connection (`server.ws: false`) cannot be picked in.
 
 ## Node's permission model: tried, not used
 

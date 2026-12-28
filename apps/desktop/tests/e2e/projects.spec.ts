@@ -197,6 +197,34 @@ test("an agent works in each of two projects, and the one that needs an answer s
   await expect(page.getByRole("region", { name: "Chat" })).not.toContainText("Make it brighter");
 });
 
+test("a click in the preview of a project behind goes into its own chat, when the user is back in it", async ({
+  page,
+}) => {
+  await start(page);
+  await make(page, "Arm");
+  await another(page, "Lamp");
+  await request(page).fill("Of the lamp");
+  await page.evaluate(() =>
+    Object.assign(window, {
+      openformPreview: {
+        available: true,
+        state: { state: "on", url: "http://127.0.0.1:5173/" },
+        clicked_in: "project-/work/Arm",
+        picked: { found: "source", file: "src/App.tsx", line: 12 },
+      },
+    }),
+  );
+  const reads = async () =>
+    (await sent(page, "read_preview")).filter((s) => JSON.stringify(s).includes("/work/Arm")).length;
+  const before = await reads();
+  await expect.poll(reads, { timeout: 20_000 }).toBeGreaterThan(before + 1);
+  await expect(request(page)).toHaveValue("Of the lamp");
+  await other(page, "Arm").press("Enter");
+  await expect(request(page)).toHaveValue("In `src/App.tsx`, line 12: ");
+  await show(page, "Lamp");
+  await expect(request(page)).toHaveValue("Of the lamp");
+});
+
 test("a project that cannot be closed comes on screen and says why", async ({ page }) => {
   await start(page);
   await make(page, "Arm");

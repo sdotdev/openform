@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
-import type { Project } from "@openform/contracts";
+import type { OpenedProject, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
 import { firstRun, Twin } from "@openform/twin";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readParts, readReply, shownReply } from "./blocks";
 import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
+import { changeAt, changeKey, keepChange, MOST_KEPT } from "./kept-changes";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
 const block = (value: unknown) => `Here.\n\`\`\`openform\n${JSON.stringify(value)}\n\`\`\`\nDone.`;
@@ -589,4 +591,82 @@ describe("a change against a clash", () => {
 test("a build block is read, and holds nothing but its kind", () => {
   expect(readReply(BUILD_EXAMPLE).block).toEqual({ kind: "build" });
   expect(readReply('```openform\n{"kind":"build","run":"x"}\n```').broken?.why).toContain('"run"');
+});
+
+describe("what a turn changed", () => {
+  const at = (project: Project, revisions: Record<string, string>): OpenedProject =>
+    ({
+      project,
+      revisions: Object.entries(revisions).map(([key, revision]) => {
+        const [record, id] = key.split("/");
+        return { target: id ? { record, id } : { record }, revision };
+      }),
+    }) as unknown as OpenedProject;
+  const part = (id: string, name: string) => ({ ...(example.parts[0] as Project["parts"][number]), id, name });
+  const bare: Project = {
+    ...example,
+    requirements: [],
+    parts: [],
+    instances: [],
+    wires: [],
+    joints: [],
+    artifacts: [],
+  };
+  const before = at({ ...bare, parts: [part("a", "Lid"), part("b", "Arm")] }, { "part/a": "1", "part/b": "1" });
+  const after = at({ ...bare, parts: [part("a", "Cover"), part("c", "Knob")] }, { "part/a": "2", "part/c": "1" });
+  const change = turnChange(before, after) as TurnChange;
+
+  test("is named", () => {
+    expect([change.added, change.changed, change.removed].map((all) => all.map((one) => one.name))).toEqual([
+      ["part Knob"],
+      ["part Cover"],
+      ["part Arm"],
+    ]);
+    expect(turnChange(before, before)).toBeUndefined();
+  });
+
+  test("is put back as it was", () => {
+    const undo = undoOf(change, after);
+    expect(undo.since).toEqual([]);
+    expect(undo.gone).toEqual([{ record: "part", id: "c" }]);
+    expect(undo.write.map((r) => (r.value as { name: string }).name).sort()).toEqual(["Arm", "Lid"]);
+  });
+
+  test("names what was changed and is gone since, which would come back", () => {
+    const later = at({ ...bare, parts: [part("c", "Knob")] }, { "part/c": "1" });
+    expect(undoOf(change, later).since).toEqual(["part Cover"]);
+  });
+
+  test("names what another turn lists too", () => {
+    const other = turnChange(before, at({ ...bare, parts: [part("a", "Lid 2")] }, { "part/a": "9" })) as TurnChange;
+    expect(listedToo(change, [other])).toEqual(["part Cover", "part Arm"]);
+  });
+
+  test("is kept within bounds, and listed without how it was when there is no room", () => {
+    const store = new Map<string, string>();
+    let full = false;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) throw new Error("full");
+        store.set(key, value);
+      },
+      removeItem: (key: string) => store.delete(key),
+    });
+    for (let n = 0; n <= MOST_KEPT; n++) keepChange(changeKey("p", `t${n}`), change);
+    expect(changeAt(changeKey("p", "t0"))).toBeUndefined();
+    expect(changeAt(changeKey("p", `t${MOST_KEPT}`))).toEqual(change);
+    expect(store.size).toBeLessThanOrEqual(MOST_KEPT + 1);
+    full = true;
+    keepChange(changeKey("p", "late"), change);
+    const listed = changeAt(changeKey("p", "late"));
+    expect(listed?.unkept).toBe(true);
+    expect(listed?.removed).toEqual([{ target: { record: "part", id: "b" }, name: "part Arm" }]);
+    vi.unstubAllGlobals();
+  });
+
+  test("names what was changed again since", () => {
+    const later = at(after.project, { "part/a": "3", "part/c": "1" });
+    expect(undoOf(change, later).since).toEqual(["part Cover"]);
+  });
 });

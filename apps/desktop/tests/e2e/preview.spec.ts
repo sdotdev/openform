@@ -125,3 +125,39 @@ test("while an agent works beside a running preview, the screen says what that m
   await page.getByRole("button", { name: "Stop the preview" }).press("Enter");
   await expect(warning).toHaveCount(0);
 });
+
+test("what is clicked in the preview goes into the request box, for the user to send", async ({ page }) => {
+  const problems = await open(page, { available: true, state: { state: "on", url: "http://127.0.0.1:5173/" } }, true);
+  await startSession(page);
+  await button(page).press("Enter");
+  await dialog(page).getByRole("button", { name: "Point at what to change" }).press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => sent(page, "open_preview")).toHaveLength(1);
+  // The chat comes back when a view fills the window.
+  await page.getByRole("button", { name: "Fill the window" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Chat" })).toBeHidden();
+
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { openformPreview: object }).openformPreview, {
+      picking: false,
+      picked: { found: "source", file: "src/App.tsx", line: 12 },
+    }),
+  );
+  const box = page.getByRole("textbox", { name: "Request" });
+  await expect(box).toHaveValue("In `src/App.tsx`, line 12: ");
+  await expect(box).toBeFocused();
+  // Nothing was sent: that is the user's to do.
+  expect(await sent(page, "prompt")).toHaveLength(0);
+  expect(problems).toEqual([]);
+});
+
+test("a click that names no file says so, and adds nothing", async ({ page }) => {
+  await open(page, { available: true, state: { state: "on", url: "http://127.0.0.1:5173/" } });
+  await expect(button(page)).toBeVisible();
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { openformPreview: object }).openformPreview, {
+      picked: { found: "unknown" },
+    }),
+  );
+  await expect(dialog(page)).toContainText("openform cannot tell which file that comes from.");
+});

@@ -1063,6 +1063,12 @@ impl Core {
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
             }
+            Command::PickInPreview { project_id, on } => {
+                self.look_for_preview(&project_id)?;
+                self.previews.pick(&project_id, on);
+                let state = self.previews.read(&project_id);
+                Ok(self.preview_of(project_id, state))
+            }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
                 let state = self.previews.read(&project_id);
@@ -1589,16 +1595,25 @@ impl Core {
         }
     }
 
+    /// How many clicks were taken in the preview, for the shell to know when to
+    /// come to the front.
+    pub fn preview_picks(&self, project: &ProjectId) -> u64 {
+        self.previews.picks(project)
+    }
+
     fn preview_of(&self, project_id: ProjectId, state: PreviewState) -> Answer {
         let root = hold(&self.open)
             .get(&project_id)
             .map(|project| project.store.root().to_owned());
         let available =
             root.is_some_and(|root| root.join("node_modules/vite/package.json").is_file());
+        let (picking, picked) = self.previews.picked(&project_id);
         Answer::Preview(PreviewNow {
             project_id,
             state,
             available,
+            picking,
+            picked,
         })
     }
 
