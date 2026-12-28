@@ -40,6 +40,16 @@ pub struct Model {
 type Refusal = (&'static str, Value);
 
 impl Model {
+    /// The name that openform's tool server has in this session, as the model reads it.
+    pub fn tool_server(&self) -> String {
+        let asked = self.asked.lock().unwrap();
+        let told = asked.last().unwrap().to_string();
+        let from = told.find("openform_app").unwrap();
+        let is_name = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+        let name: String = told[from..].chars().take_while(is_name).collect();
+        name.split("__").next().unwrap().to_owned()
+    }
+
     pub fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}/v1", listener.local_addr().unwrap());

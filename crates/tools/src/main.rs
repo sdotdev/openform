@@ -4,10 +4,8 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    match (args.next(), args.next()) {
-        (Some(flag), Some(folder)) if flag == openform_tools::FLAG => {
-            openform_tools::run(folder.as_ref())
-        }
+    match args.next() {
+        Some(flag) if flag == openform_tools::FLAG => openform_tools::run(args),
         _ => ExitCode::from(2),
     }
 }

@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What a file holds at this moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +22,13 @@ pub trait Files: Send + Sync {
     /// Where it leads when every link in it is followed. The last parts of it need
     /// not be there.
     fn real(&self, path: &str) -> String;
+    /// The time, in thousandths of a second since 1970.
+    fn clock(&self) -> u64 {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        since.map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+    }
 }
 
 /// For a recording, which has no files.
