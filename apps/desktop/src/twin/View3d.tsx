@@ -268,7 +268,7 @@ export function View3d() {
           pieces and the run below stay in sight. */}
       <div
         data-empty={drawn === 0 || undefined}
-        className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "min-h-40 flex-1"}`}
+        className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "h-[max(16rem,calc(100cqh-8rem))] shrink-0"}`}
       >
         <canvas
           key={up}
