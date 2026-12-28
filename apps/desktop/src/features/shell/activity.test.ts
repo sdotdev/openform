@@ -61,6 +61,11 @@ describe("what the agent is doing", () => {
       expect(at([tool(label)])).toMatchObject({ words: "Checking the wiring", view: "wiring" });
   });
 
+  it("stays with a step that still runs when one beside it is over", () => {
+    const items = [tool("openform_app: run"), tool("openform_app: wiring", { outcome: "completed" })];
+    expect(at(items)?.words).toBe("Running the simulation");
+  });
+
   it("reads what a reply is writing", () => {
     const design = '```openform\n{"kind":"design","parts":[{"name":"Base"},{"id":"h","name":"Lamp head","pins":[';
     expect(at([reply(design)])).toMatchObject({ words: "Designing: Lamp head", view: "view3d" });

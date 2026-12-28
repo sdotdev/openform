@@ -32,7 +32,7 @@ export interface Job {
 const ARTIFACTS: Partial<Record<ArtifactKind, JobKind>> = {
   shape: "model",
   motion: "model",
-  sketch: "brief",
+  sketch: "program",
   firmware: "program",
   parts_list: "parts",
   cost: "parts",
