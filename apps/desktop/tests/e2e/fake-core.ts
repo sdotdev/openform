@@ -188,6 +188,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
               ...structuredClone(opened),
               revisions: [
                 { target: { record: "brief" }, revision: `r${revision}` },
+                ...opened.project.requirements.map((r) => ({
+                  target: { record: "requirement", id: r.id },
+                  revision: `q-${r.text}`,
+                })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
                   opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
                 ),
@@ -264,14 +268,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
-            if (lists[edit.record.record]) {
-              for (const { record } of request.args.edits) {
-                // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
-                const list = opened.project[lists[record.record] as "parts"] as any[];
-                const at = list.findIndex((r) => r.id === record.value.id);
-                if (at < 0) list.push(record.value);
-                else list[at] = record.value;
-              }
+            // One change may hold records of several kinds.
+            for (const { record } of request.args.edits.filter(
+              (e: { record?: { record: string } }) => e.record && lists[e.record.record],
+            )) {
+              // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+              const list = opened.project[lists[record.record] as "parts"] as any[];
+              const at = list.findIndex((r) => r.id === record.value.id);
+              if (at < 0) list.push(record.value);
+              else list[at] = record.value;
             }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)

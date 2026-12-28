@@ -23,6 +23,7 @@ import {
   type TurnId,
 } from "@openform/contracts";
 import { link as engines } from "../engines/manager";
+import { asked, briefed } from "../guide/briefing";
 import type { Ask } from "../session";
 
 /** How much of a tool's output is kept for the screen. The history holds all of it. */
@@ -65,6 +66,8 @@ export interface AgentSession {
   since: Record<string, number>;
   /** How many times it opened or could not be opened. */
   openings: number;
+  /** Whether openform's words went with a request since the program last opened the session. */
+  told: boolean;
 }
 
 export interface Approval {
@@ -266,7 +269,9 @@ export class SessionStore {
     if (!text?.trim()) return;
     const args = { project_id: this.projectId, session_id: id };
     this.#set({ busy: true, problem: undefined });
-    const sent = await this.#send({ command: "prompt", args: { ...args, text } });
+    // openform's words go with the first request after every opening, however the session was opened.
+    const told = this.#state.sessions.find((s) => s.id === id)?.told;
+    const sent = await this.#send({ command: "prompt", args: { ...args, text: told ? text : briefed(text) } });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;
@@ -375,7 +380,17 @@ export class SessionStore {
     const have = this.#state.sessions;
     const found = have.find((s) => s.id === id);
     const next = change(
-      found ?? { id, provider: "", model: undefined, turns: [], trouble: undefined, heard: 0, since: {}, openings: 0 },
+      found ?? {
+        id,
+        provider: "",
+        model: undefined,
+        turns: [],
+        trouble: undefined,
+        heard: 0,
+        since: {},
+        openings: 0,
+        told: false,
+      },
     );
     return found ? have.map((s) => (s === found ? next : s)) : [...have, next];
   }
@@ -444,6 +459,7 @@ export class SessionStore {
             provider: e.payload.provider,
             model: e.payload.model,
             trouble: undefined,
+            told: false,
             turns: e.payload.resumed
               ? s.turns
               : s.turns.map((t, at) => (at === s.turns.length - 1 ? { ...t, forgotten: true } : t)),
@@ -456,7 +472,13 @@ export class SessionStore {
       case "turn.started":
         if (!sid || !tid) return;
         this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
-        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: undefined })) });
+        this.#set({
+          sessions: this.#with(sid, (s) => ({
+            ...s,
+            trouble: undefined,
+            told: s.told || asked(e.payload.prompt).told,
+          })),
+        });
         return;
       case "reply.text": {
         if (!sid || !tid) return;
