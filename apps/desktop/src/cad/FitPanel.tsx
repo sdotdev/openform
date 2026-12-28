@@ -1,9 +1,13 @@
 // How the pieces fit, by their exact shapes: the check, its answers, and what it says nothing about.
 import type { FitPair } from "@openform/cad";
 import { Button, Status, type Tone } from "@openform/ui";
+import { LocateFixedIcon } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
 import { useProject } from "../context";
+import { PutInChat } from "../sessions/PutInChat";
+import { visible } from "../sessions/visible";
 import { useCad, useCadState } from "./context";
-import { FIT, inOrder, leftOpen, pairText, summary } from "./fit";
+import { FIT, fixRequest, inOrder, leftOpen, pairShort, pairText, summary } from "./fit";
 import { Progress } from "./PartsPanel";
 
 const TONES: Record<FitPair["fit"], [Tone, string]> = {
@@ -12,6 +16,17 @@ const TONES: Record<FitPair["fit"], [Tone, string]> = {
   touch: ["info", "Touch"],
   apart: ["idle", "Apart"],
 };
+
+/** The results, under one line when they are of an earlier design. */
+function Fold({ old, children }: { old: boolean; children: ReactNode }) {
+  if (!old) return children;
+  return (
+    <details>
+      <summary className="cursor-pointer font-medium">Results for the earlier design</summary>
+      <div className="grid gap-3 pt-2">{children}</div>
+    </details>
+  );
+}
 
 /** `shown` is the pair that is lit in the model. */
 export function FitPanel({
@@ -36,6 +51,12 @@ export function FitPanel({
     fit.made_at &&
     new Date(fit.made_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
   const since = fit?.read === "done" ? fit.since : undefined;
+  const old = since !== undefined && since.length > 0;
+  // A pair of the earlier design is put out of the picture when the design changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the report becomes old.
+  useEffect(() => {
+    if (old) show(undefined);
+  }, [old]);
   return (
     <section data-under aria-label="How the pieces fit" className="grid content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -66,32 +87,51 @@ export function FitPanel({
       )}
       {cad && state && <Progress cad={cad} state={state} partId={FIT} />}
       {fit?.read === "failed" && <p className="text-status-warn">The last check cannot be shown. {fit.why}</p>}
+      {report && old && (
+        <p className="text-status-warn">
+          This is about an earlier design. Changed since: {since.slice(0, 3).join(", ")}
+          {since.length > 3 && ` and ${since.length - 3} more`}. Check again.
+        </p>
+      )}
       {report && (
-        <>
+        // What was true of an earlier design is kept, folded away so that it is not read as true now.
+        <Fold old={old}>
           <p>{summary(report)}</p>
-          {since && since.length > 0 && (
-            <p className="text-status-warn">
-              This is about an earlier design. Changed since: {since.slice(0, 3).join(", ")}
-              {since.length > 3 && ` and ${since.length - 3} more`}. Check again.
-            </p>
-          )}
           {report.pairs.length > 0 && (
             <ul aria-label="Pairs of pieces" className="divide-y">
               {inOrder(report.pairs).map((pair) => {
                 const [tone, word] = TONES[pair.fit];
                 const key = pair.pieces.join(" ");
+                const names = pair.pieces.map(name).join(" and ");
                 return (
                   <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
                     <Status tone={tone}>{word}</Status>
                     <button
                       type="button"
                       aria-pressed={key === shown?.join(" ")}
+                      title="Show in the model"
                       className="min-h-6 cursor-pointer rounded-sm px-1 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info"
                       onClick={() => show(key === shown?.join(" ") ? undefined : pair.pieces)}
                     >
-                      {pair.pieces.map(name).join(" and ")}
+                      <LocateFixedIcon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+                      {names}
                     </button>
-                    <span className="text-muted-foreground">{pairText(pair)}</span>
+                    <span className="text-muted-foreground">{pairShort(pair)}</span>
+                    {pair.fit === "overlap" && !old && (
+                      <PutInChat
+                        quiet
+                        label={(agent) => `Ask ${agent} to fix`}
+                        about={names}
+                        text={() => fixRequest(visible(names), pairText(pair))}
+                        look={{ size: "sm" }}
+                      />
+                    )}
+                    {pair.fit === "overlap" && (
+                      <details className="basis-full text-xs text-muted-foreground">
+                        <summary className="cursor-pointer">Numbers</summary>
+                        {pairText(pair)}
+                      </details>
+                    )}
                   </li>
                 );
               })}
@@ -115,7 +155,7 @@ export function FitPanel({
             {when && ` Checked ${when}, saved as version ${fit?.read === "done" ? fit.version : ""}.`}
             {access.mode === "read_only" && " Not saved, because this project is open for reading only."}
           </p>
-        </>
+        </Fold>
       )}
     </section>
   );

@@ -139,6 +139,14 @@ export function pairText(pair: FitPair): string {
   }
 }
 
+/** One glance at it. The rest of an overlap's numbers are behind "Numbers". */
+export const pairShort = (pair: FitPair) =>
+  pair.fit === "overlap" ? `About ${short(pair.thick_mm, 2)} mm into each other.` : pairText(pair);
+
+/** What to ask the AI about one overlap. The user reads it in the chat's box before it is sent. */
+export const fixRequest = (names: string, numbers: string) =>
+  `openform's fit check says that these pieces overlap: ${names.replace(/\s+/g, " ")}. ${numbers} Please change the design so that they no longer do, unless the overlap is meant. Then run "check" and "fit", and tell me in a few words what you changed.`;
+
 const ORDER = { overlap: 0, not_checked: 1, touch: 2, apart: 3 };
 
 /** What needs a look first: the largest overlap, and the smallest gap. */

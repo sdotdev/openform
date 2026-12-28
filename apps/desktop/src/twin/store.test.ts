@@ -217,3 +217,15 @@ it("waits for the user's yes before the agent touches a run of theirs", async ()
   latest().frame(3);
   expect(twin.getState().ended).toBeDefined();
 });
+
+it("keeps in mind what a run found when a change ends it, until the next run or a reset", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(1);
+  const [first, ...others] = example.instances;
+  twin.use({ ...example, instances: [{ ...first, name: "Renamed" }, ...others] } as typeof example);
+  expect(twin.getState().frame).toBeUndefined();
+  expect(twin.getState().earlier).toEqual({ seconds: 1, problems: [] });
+  twin.reset();
+  expect(twin.getState().earlier).toBeUndefined();
+});

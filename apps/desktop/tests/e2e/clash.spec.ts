@@ -91,6 +91,7 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   await expect(saved).toContainText("It is about the project as it is now.");
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s");
   // The 3D view goes on drawing with the project that was read again.
+  await openPieces(page);
   await expect(
     view.getByRole("list", { name: "Pieces" }).getByRole("listitem").filter({ hasText: "Lid" }),
   ).toContainText("drawn");
@@ -116,6 +117,7 @@ test("a change that is looked at is lit alone, and what was picked comes back af
   const lit = (ids: string) => expect(page.locator("canvas")).toHaveAttribute("data-lit", ids);
   const pieces = page.getByRole("list", { name: "Pieces" });
   // A piece and the problem were picked: both are lit.
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Base", exact: true }).click();
   await lit("base");
   // The problems are read with the piece still picked.
@@ -133,6 +135,7 @@ test("a change that is looked at is lit alone, and what was picked comes back af
   await show.click();
   await lit("lid");
   // Another piece can be picked meanwhile, and is lit once the change is no longer looked at.
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Lid", exact: true }).click();
   await lit("lid");
   // The picked piece's panel stands there now, so the problems are asked for again.
@@ -145,6 +148,7 @@ test("a change that is looked at is lit alone, and what was picked comes back af
   await problem.click();
   await lit("lid");
   // Lid is still picked. It is put down in the list.
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Lid", exact: true }).click();
   await lit("");
 });

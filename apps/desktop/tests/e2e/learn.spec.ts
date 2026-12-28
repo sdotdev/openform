@@ -15,6 +15,12 @@ const piece = (page: Page, name: string) =>
   page.getByRole("list", { name: "Pieces" }).getByRole("button", { name, exact: true });
 const box = (x: number, y: number, z: number) => [{ solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: [0, 0, 0] }];
 
+/** The same, after the list is opened: a press anywhere else closes it. */
+const listed = async (page: Page, name: string) => {
+  await openPieces(page);
+  return piece(page, name);
+};
+
 async function open(page: Page, core: Core = { extra: deskArm() }, supply: object = {}) {
   const problems: string[] = [];
   page.on("console", (m) => {
@@ -29,7 +35,7 @@ async function open(page: Page, core: Core = { extra: deskArm() }, supply: objec
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
-  await expect(piece(page, "Lid").locator("xpath=..")).toContainText("drawn", { timeout: 60_000 });
+  await expect((await listed(page, "Lid")).locator("xpath=..")).toContainText("drawn", { timeout: 60_000 });
   return problems;
 }
 
@@ -100,14 +106,14 @@ const turn = async (page: Page, key: string, times: number) => {
 
 /** Another height of the lid, as the user would make it. */
 async function height(page: Page, mm: string) {
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   await picked(page).getByLabel("Height above the base").fill(mm);
   await expect(page.getByTestId("time")).toContainText("0.00 of 3", { timeout: 60_000 });
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   await expect(yourself(page)).toContainText("Something is changed. Run it to the end to check it.", {
     timeout: 60_000,
   });
-  await expect(piece(page, "Lid").locator("xpath=..")).toContainText("drawn", { timeout: 60_000 });
+  await expect((await listed(page, "Lid")).locator("xpath=..")).toContainText("drawn", { timeout: 60_000 });
 }
 
 async function accessible(page: Page) {
@@ -123,7 +129,7 @@ test("learning mode is off until it is asked for, and then explains the piece th
   const problems = await open(page);
   const explain = page.getByRole("button", { name: "Explain" });
   await expect(explain).toHaveAttribute("aria-pressed", "false");
-  await piece(page, "Arm").click();
+  await (await listed(page, "Arm")).click();
   await expect(picked(page)).not.toContainText("What it does here");
   await expect(page.locator(".view-arrows b")).toHaveCount(0);
 
@@ -138,7 +144,7 @@ test("learning mode is off until it is asked for, and then explains the piece th
   await expect(picked(page)).toContainText("It touched Lid before.");
   await accessible(page);
 
-  await piece(page, "Shoulder servo").click();
+  await (await listed(page, "Shoulder servo")).click();
   await expect(picked(page)).toContainText("Signal by the orange wire to Uno ~9");
   // Its own plug is on a loose lead, so nothing says where that is.
   await expect(picked(page)).toContainText("Look for the printed name.");
@@ -178,6 +184,7 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
     ["ArrowDown", 9],
   ] as const) {
     await turn(page, key, times);
+    await openPieces(page);
     if ((await arm.getAttribute("aria-pressed")) !== "true") await arm.click();
     await page.waitForTimeout(700);
     const at = await tip(page, "arm");
@@ -189,6 +196,7 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
     seen++;
     // What is in front there is found by the click of the user, which asks the picture itself.
     await clickAfterLettingGo(page, "Arm", at);
+    await openPieces(page);
     await expect(arm).toHaveAttribute("aria-pressed", "true");
   }
   expect(seen).toBeGreaterThan(3);
@@ -197,7 +205,7 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
 test("each wired pin of the example's Uno has its own arrow", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Uno").click();
+  await (await listed(page, "Uno")).click();
   await expect(picked(page)).not.toContainText("Look for the printed name");
   const names = await page.locator(".view-arrows b:not([hidden])").allTextContents();
   expect(names.sort()).toEqual(["Uno", "Base, holds it", "5V", "GND", "GND", "2", "13", "~9"].sort());
@@ -206,7 +214,7 @@ test("each wired pin of the example's Uno has its own arrow", async ({ page }) =
 test("an arrow stays on its piece while the piece moves", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Arm").click();
+  await (await listed(page, "Arm")).click();
   // From above, where the arm comes out of the lid and goes over it.
   await turn(page, "ArrowUp", 4);
   await rest(page, "arm");
@@ -282,7 +290,7 @@ const shapes = {
 test("an arrow to a pin ends at the place that the project gives, and says when it is hidden", async ({ page }) => {
   await open(page, { change: withPins }, { shapes });
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Shoulder servo").click();
+  await (await listed(page, "Shoulder servo")).click();
   const label = page.locator(".view-arrows b:not([hidden])");
   await expect(label.filter({ hasText: "Uno ~9" })).toHaveCount(1);
   // Of its other pins nobody knows the place, so none has an arrow.
@@ -297,8 +305,8 @@ test("an arrow to a pin ends at the place that the project gives, and says when 
     const at = await rest(page, nine);
     // The cube that sits there is what the user would click.
     await page.locator("canvas").click({ position: at });
-    await expect(piece(page, "Button")).toHaveAttribute("aria-pressed", "true");
-    await piece(page, "Shoulder servo").click();
+    await expect(await listed(page, "Button")).toHaveAttribute("aria-pressed", "true");
+    await (await listed(page, "Shoulder servo")).click();
   }
   // Once the words have come, or there would be none to look at.
   await rest(page, nine);
@@ -313,7 +321,7 @@ test("an arrow to a pin ends at the place that the project gives, and says when 
 test("an arrow to a pin goes along with its piece", async ({ page }) => {
   await open(page, { change: withPins }, { shapes });
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Arm").click();
+  await (await listed(page, "Arm")).click();
   await rest(page, "arm end");
   await record(page, "arm end");
   await page.getByLabel("Speed", { exact: true }).selectOption("0.1");
@@ -402,8 +410,8 @@ async function clickAfterLettingGo(page: Page, name: string, at: { x: number; y:
   const canvas = page.locator("canvas");
   const width = async () => (await canvas.boundingBox())?.width ?? 0;
   const before = await width();
-  await piece(page, name).click();
-  await expect(piece(page, name)).toHaveAttribute("aria-pressed", "false");
+  await (await listed(page, name)).click();
+  await expect(await listed(page, name)).toHaveAttribute("aria-pressed", "false");
   // The panel closes, or gives way to another, a moment after.
   await page.waitForTimeout(300);
   // The buttons and the list lie over parts of the picture. A user would turn the model out from under
@@ -421,7 +429,8 @@ async function clickAfterLettingGo(page: Page, name: string, at: { x: number; y:
 async function pointedAt(page: Page, names: Record<string, string>) {
   const right: string[] = [];
   for (const [key, name] of Object.entries(names)) {
-    if ((await piece(page, name).getAttribute("aria-pressed")) !== "true") await piece(page, name).click();
+    if ((await (await listed(page, name)).getAttribute("aria-pressed")) !== "true")
+      await (await listed(page, name)).click();
     await page.waitForTimeout(700);
     const at = await tip(page, key);
     if (!at) {
@@ -429,7 +438,7 @@ async function pointedAt(page: Page, names: Record<string, string>) {
       continue;
     }
     await clickAfterLettingGo(page, name, at);
-    await expect(piece(page, name), `${name} at ${at.x}, ${at.y}`).toHaveAttribute("aria-pressed", "true");
+    await expect(await listed(page, name), `${name} at ${at.x}, ${at.y}`).toHaveAttribute("aria-pressed", "true");
     right.push(name);
   }
   return right;
@@ -458,14 +467,14 @@ test("in a picture that is cut open, an arrow ends on what the cut shows", async
   expect(found.length).toBeGreaterThan(9);
   // Low down the cut takes the whole arm and lid away, and turning the picture brings neither back.
   expect(found.filter((it) => it.startsWith("height 10"))).toEqual(["height 10 Base"]);
-  await piece(page, "Arm").click();
+  await (await listed(page, "Arm")).click();
   await expect(picked(page)).toContainText("Turn the picture, or move the cut, to see more.");
 });
 
 test("an arrow to a pin is gone when the cut takes its place away, and comes back", async ({ page }) => {
   await open(page, { change: withPins }, { shapes });
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Shoulder servo").click();
+  await (await listed(page, "Shoulder servo")).click();
   await rest(page, "board d9");
   await page.getByRole("button", { name: "Section" }).click();
   await page.getByLabel("Cut across").selectOption("depth");
@@ -483,7 +492,7 @@ test("what the cut takes away hides no pin, and the face of the cut does", async
   await open(page, { change: withPins }, { shapes: { ...shapes, lid: box(300, 60, 300) } });
   await page.getByRole("button", { name: "Explain" }).click();
   await turn(page, "ArrowUp", 4);
-  await piece(page, "Shoulder servo").click();
+  await (await listed(page, "Shoulder servo")).click();
   const hidden = picked(page).getByText(/Dashed arrow to [^.]*Uno ~9/);
   await expect(hidden).toBeVisible();
   await page.getByRole("button", { name: "Section" }).click();
@@ -511,7 +520,7 @@ test("a lid that is seen through hides a pin only where it is cut", async ({ pag
   await open(page, { change: clearLid }, { shapes: { ...shapes, lid: box(300, 60, 300) } });
   await page.getByRole("button", { name: "Explain" }).click();
   await turn(page, "ArrowUp", 4);
-  await piece(page, "Shoulder servo").click();
+  await (await listed(page, "Shoulder servo")).click();
   const hidden = picked(page).getByText(/Dashed arrow to [^.]*Uno ~9/);
   await rest(page, "board d9");
   await expect(hidden).toHaveCount(0);
@@ -535,7 +544,11 @@ test("the face of a cut belongs to its piece, hides what is behind it and keeps 
   expect(await pointedAt(page, { arm: "Arm", base: "Base" })).toEqual(["Base"]);
   await rest(page, "base");
   await record(page, "base");
-  await turn(page, "ArrowUp", 3);
+  // One at a time, so that each has a drawing of its own to be looked at.
+  for (let i = 0; i < 3; i++) {
+    await turn(page, "ArrowUp", 1);
+    await page.waitForTimeout(100);
+  }
   await page.waitForTimeout(700);
   const seen = await recorded(page);
   expect(seen.length).toBeGreaterThan(1);
@@ -545,14 +558,14 @@ test("the face of a cut belongs to its piece, hides what is behind it and keeps 
 test("arrows go along when the pieces are moved apart", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   const before = await rest(page, "lid");
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   await page.getByRole("button", { name: "Explode" }).click();
   await page.getByRole("slider", { name: "How far apart" }).fill("100");
   await expect(page.locator("canvas")).toHaveAttribute("data-apart", "1");
   expect(await pointedAt(page, PARTS)).toEqual(["Arm", "Lid", "Base"]);
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   const after = await rest(page, "lid");
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(10);
 });
@@ -566,7 +579,7 @@ test("a label has room again in a picture that became narrower", async ({ page }
   await open(page, { extra: deskArm(), change });
   const explain = page.getByRole("button", { name: "Explain" });
   await explain.click();
-  await piece(page, long).click();
+  await (await listed(page, long)).click();
   const labels = page.locator(".view-arrows b:not([hidden])");
   await rest(page, "arm");
   const width = () => page.locator("canvas").evaluate((canvas) => canvas.clientWidth);
@@ -586,7 +599,7 @@ test("a label has room again in a picture that became narrower", async ({ page }
 test("Check fit and an explained piece take turns", async ({ page }) => {
   const problems = await open(page);
   await page.getByRole("button", { name: "Explain" }).click();
-  await piece(page, "Arm").click();
+  await (await listed(page, "Arm")).click();
   await rest(page, "arm");
   const fit = page.getByRole("button", { name: "Check fit" });
   await fit.click();
@@ -596,9 +609,9 @@ test("Check fit and an explained piece take turns", async ({ page }) => {
   // The panel says what to do now, and a second hint beside it would not help.
   await expect(page.getByText("Pick a piece in the picture or the list.", { exact: false })).toHaveCount(0);
   await openPieces(page);
-  await expect(piece(page, "Arm")).toHaveAttribute("aria-pressed", "false");
+  await expect(await listed(page, "Arm")).toHaveAttribute("aria-pressed", "false");
   // Learning mode is still on, for the next piece.
-  await piece(page, "Lid").click();
+  await (await listed(page, "Lid")).click();
   await expect(fit).toHaveAttribute("aria-expanded", "false");
   await expect(picked(page)).toContainText("What it does here");
   await rest(page, "lid");

@@ -271,6 +271,12 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               {found}
               <span className="sr-only @md:not-sr-only">{found === 1 ? "problem" : "problems"}</span>
             </>
+          ) : !frame && state.earlier?.problems.length ? (
+            <>
+              <TriangleAlertIcon aria-hidden className="text-status-warn" />
+              {state.earlier.problems.length}
+              <span className="sr-only @md:not-sr-only">before the change</span>
+            </>
           ) : (
             <>
               <ListIcon aria-hidden />
@@ -298,6 +304,25 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
+          {!frame && state.earlier && (
+            <section aria-label="From the earlier run" className="grid gap-1">
+              <p className="text-status-warn">
+                The design changed after the last run, of {state.earlier.seconds.toFixed(2)} s. Run it again.
+              </p>
+              {state.earlier.problems.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer text-muted-foreground">
+                    What it found then ({state.earlier.problems.length})
+                  </summary>
+                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                    {state.earlier.problems.map((text) => (
+                      <li key={text}>{text}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
+          )}
           <section aria-labelledby="problems">
             {found === 0 ? (
               <p className="text-muted-foreground">

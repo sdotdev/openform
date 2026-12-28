@@ -18,6 +18,8 @@ export interface TwinState {
   error: string | undefined;
   /** The run on screen, once it has reached its end. */
   ended: Ended | undefined;
+  /** What the last run found, after a change to the design has ended it. */
+  earlier: { seconds: number; problems: string[] } | undefined;
   shapes: Shapes;
   /** Why a part's shape could not be read. */
   unread: Read["failed"];
@@ -26,7 +28,14 @@ export interface TwinState {
 /** How often the words on screen follow a running twin. The 3D view gets every frame. */
 const WORDS_EVERY_MS = 100;
 
-const empty = { opening: false, frame: undefined, pace: undefined, error: undefined, ended: undefined } as const;
+const empty = {
+  opening: false,
+  frame: undefined,
+  pace: undefined,
+  error: undefined,
+  ended: undefined,
+  earlier: undefined,
+} as const;
 
 /** A paused twin keeps the computer's memory this long, then its worker ends. */
 export const IDLE_MS = 2 * 60 * 1000;
@@ -117,9 +126,15 @@ export class TwinStore {
     if (now === this.#made) return;
     this.#made = now;
     const asked = this.#asked;
+    const { frame } = this.#state;
+    // A change ends the run, but what it found is not forgotten.
+    const earlier =
+      frame && frame.seconds > 0
+        ? { seconds: frame.seconds, problems: frame.problems.map((p) => p.text) }
+        : this.#state.earlier;
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];
-    this.#set({ ...empty, simulation, shapes: {}, unread: {} });
+    this.#set({ ...empty, earlier, simulation, shapes: {}, unread: {} });
     const generation = this.#generation;
     this.supply.shapes(project).then(
       ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
@@ -188,6 +203,7 @@ export class TwinStore {
           if (client !== this.#client || frame.seconds < this.#until - SAME) return;
           this.#until = 0;
           if (pace.running || frame.seconds > 0) this.#asked = false;
+          if (frame.seconds > 0) this.#state = { ...this.#state, earlier: undefined };
           const soon = pace.running && this.#state.pace?.running && performance.now() - this.#told < WORDS_EVERY_MS;
           this.#state = { ...this.#state, opening: false };
           if (soon) {
@@ -289,7 +305,7 @@ export class TwinStore {
     this.#stepped = 0;
     this.#until = 0;
     // With no worker there is nothing to reset but what is on screen.
-    this.#set(this.#client ? { error: undefined } : { ...empty });
+    this.#set(this.#client ? { error: undefined, earlier: undefined } : { ...empty });
     this.#client?.reset();
   }
 
