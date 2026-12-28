@@ -151,7 +151,7 @@ export function Workspace({
                   <SessionsContext.Provider value={sessions}>
                     <Split
                       chat={
-                        <ShowTab.Provider value={(panel) => views.current?.show(panel as ViewId)}>
+                        <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
                           <Chat />
                         </ShowTab.Provider>
                       }

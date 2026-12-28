@@ -2,8 +2,9 @@
 
 import type { Made, Size } from "@openform/cad";
 import type { InstanceId, Part, PartId, Project } from "@openform/contracts";
-import { type Fix, type Resized, sizeText, standsStill, type TwinClient } from "@openform/twin";
+import { type Change, type Fix, type Resized, sizeText, standsStill, type TwinClient } from "@openform/twin";
 import type { Mesh } from "../cad/files";
+import type { Remedy } from "../guide/blocks";
 
 /** The sizes of a part that differ from its code. */
 export type Changed = Record<string, number>;
@@ -43,8 +44,11 @@ const NICE = 0.5;
 /** How many sizes of one part are tried in a run of their own. */
 const TRIES = 2;
 
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+const said = (ids: string[]) => list.format(ids.map((id) => `"${id}"`));
+
 const unit = { mm: " mm", deg: " degrees", count: "" };
-const words = (value: number, size: Size) => `${Number(value.toFixed(3))}${unit[size.unit]}`;
+export const words = (value: number, size: Size) => `${Number(value.toFixed(3))}${unit[size.unit]}`;
 
 /** What a part would be with other sizes, as the twin takes it. Nothing when nobody can tell what it touches. */
 function resized(part: Part, size: Size, value: number, made: Made): Resized | undefined {
@@ -58,6 +62,71 @@ function resized(part: Part, size: Size, value: number, made: Made): Resized | u
     size: size.label,
     before: words(size.value, size),
     after: words(value, size),
+  };
+}
+
+/**
+ * The sizes that an AI asks for, made but not tried yet. Gives back what is
+ * wrong with them in words that the AI can act on.
+ */
+export async function askedSizes(
+  project: Project,
+  { pieces, sizes }: Pick<Remedy, "pieces" | "sizes">,
+  shaper: Shaper,
+  stop: AbortSignal,
+): Promise<{ change: Change; resized: Resized; size: SizeChange } | { wrong: string }> {
+  const part = project.parts.find((p) => p.id === sizes[0]?.part);
+  if (!part) return { wrong: `There is no part "${sizes[0]?.part}".` };
+  if (!pieces.some((id) => project.instances.find((i) => i.id === id)?.part_id === part.id))
+    return { wrong: `${part.name} is not one of the two that touch. Change a size of one of those.` };
+  const sized = await shaper.sized(part.id);
+  stop.throwIfAborted();
+  if (!sized) return { wrong: `${part.name} is not made by code in openform, so it has no sizes that can be changed.` };
+  const after = { ...sized.changed };
+  const steps: { size: Size; to: number }[] = [];
+  for (const { size: id, to } of sizes) {
+    const size = sized.sizes.find((s) => s.id === id);
+    if (!size) return { wrong: `${part.name} has no size "${id}". It has ${said(sized.sizes.map((s) => s.id))}.` };
+    if (to < size.min || to > size.max)
+      return {
+        wrong: `"${size.label}" of ${part.name} goes from ${size.min} to ${words(size.max, size)}, not to ${to}.`,
+      };
+    if (size.unit === "count" && !Number.isInteger(to))
+      return { wrong: `"${size.label}" of ${part.name} is a whole number.` };
+    if (to === size.value) return { wrong: `"${size.label}" of ${part.name} is ${words(to, size)} already.` };
+    after[id] = to;
+    steps.push({ size, to });
+  }
+  const [first] = steps;
+  if (!first) return { wrong: "It changes nothing." };
+  let made: Made;
+  try {
+    made = await sized.make(after, stop);
+  } catch (error) {
+    stop.throwIfAborted();
+    if ((error as { kind?: unknown }).kind !== "refused") throw error;
+    return { wrong: `${part.name} cannot be made with that. ${(error as Error).message}` };
+  }
+  const shape = resized(part, first.size, first.to, made);
+  if (!shape) return { wrong: `openform cannot tell what ${part.name} would touch with that shape.` };
+  return {
+    resized: shape,
+    size: { part_id: part.id, before: sized.changed, after, mesh: made.view },
+    change: {
+      kind: "resize_part",
+      text: steps
+        .map(({ size, to }) =>
+          sizeText({ part, size: size.label, before: words(size.value, size), after: words(to, size) }),
+        )
+        .join(" "),
+      changes: steps.map(({ size, to }) => ({
+        what: `${size.label} of ${part.name}`,
+        before: words(size.value, size),
+        after: words(to, size),
+      })),
+      records: [],
+      look_at: [],
+    },
   };
 }
 

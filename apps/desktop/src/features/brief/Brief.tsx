@@ -5,6 +5,7 @@ import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { CopyText } from "../../CopyText";
 import { useProject } from "../../context";
+import { AskAbout, SinceAsked } from "../../guide/Point";
 import { Problem } from "../../Problem";
 import { Panel } from "../../panels";
 import { CLOSING } from "../../session";
@@ -80,11 +81,13 @@ export function BriefPanel() {
   const musts = (requirements.length > 0 || editing) && (
     <section id="panel-requirements" tabIndex={-1} aria-label="Requirements" className="space-y-1">
       <Heading count={requirements.length}>What it must do</Heading>
+      <SinceAsked record="requirement" />
       <ul>
         {requirements.map((r) => (
           <li key={r.id} className="flex gap-4 py-1.5">
             <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
             <span className="min-w-0 flex-1 break-words">{r.text}</span>
+            <AskAbout subject={{ record: "requirement", id: r.id }} />
           </li>
         ))}
       </ul>

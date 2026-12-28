@@ -4,9 +4,14 @@ import { type Clash, clashes, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StartYourself } from "../learn/Yourself";
+import { PutInChat } from "../sessions/PutInChat";
 import type { TwinStore } from "../twin/store";
+import { clashText, failedText } from "./ask";
 import type { Offer } from "./sizes";
 import { useFixes } from "./use-fixes";
+
+/** Where the changes that are tried are shown. */
+export const TRIED = "tried-changes";
 
 const both = (a: readonly string[] | undefined, b: readonly string[]) => a?.every((id) => b.includes(id)) === true;
 
@@ -55,11 +60,37 @@ export function Clashes({
           {!(mine && (state.looking || state.found)) && (
             <StartYourself twin={twin} project={project} clash={clash} names={names} />
           )}
+          {!(mine && state.looking) && <AskToFix twin={twin} project={project} clash={clash} names={names} />}
         </span>
         {mine && <Found twin={twin} />}
       </li>
     );
   });
+}
+
+/** Hands the clash to the AI in the chat, with all that it needs to propose a change. */
+function AskToFix({ twin, project, clash, names }: { twin: TwinStore; project: Project; clash: Clash; names: string }) {
+  const { store, state } = useFixes(twin);
+  const tried = both(state.pieces, clash.pieces) && !state.failed ? (state.found?.fixes ?? []) : [];
+  const text = async () => {
+    const { simulation } = twin.getState();
+    if (!simulation) return clash.text;
+    const parts = clash.pieces.flatMap((id) => project.instances.find((i) => i.id === id)?.part_id ?? []);
+    // Without the sizes, the AI can still move a piece.
+    const shaper = await store.shaper().catch(() => undefined);
+    const sizes = await Promise.all(
+      parts.map(async (id) => [id, await shaper?.sized(id).catch(() => undefined)] as const),
+    );
+    return clashText({ project, simulation, clash, sizes: Object.fromEntries(sizes), tried });
+  };
+  return (
+    <PutInChat
+      label={(agent) => `Ask ${agent} to fix it`}
+      about={names}
+      text={text}
+      look={{ size: "sm", className: "mt-1" }}
+    />
+  );
 }
 
 function Words({ clash }: { clash: Clash }) {
@@ -85,10 +116,10 @@ function Elapsed({ since }: { since: number }) {
 
 function Found({ twin }: { twin: TwinStore }) {
   const { store, state } = useFixes(twin);
-  const { looking, doing, found, problem } = state;
+  const { looking, doing, found, problem, failed } = state;
   const place = useFocus<HTMLDivElement>(looking);
   return (
-    <div ref={place} tabIndex={-1} className="mt-2 grid gap-2 outline-none">
+    <div ref={place} id={TRIED} tabIndex={-1} className="mt-2 grid gap-2 outline-none">
       <p role="status" className="empty:hidden">
         {doing?.text}
         {found?.none}
@@ -120,6 +151,13 @@ function Found({ twin }: { twin: TwinStore }) {
         </>
       )}
       <Alert problem={problem} />
+      {failed && (
+        <PutInChat
+          label={(agent) => `Tell ${agent} what came of it`}
+          text={() => failedText(failed)}
+          look={{ size: "sm", className: "justify-self-start" }}
+        />
+      )}
     </div>
   );
 }

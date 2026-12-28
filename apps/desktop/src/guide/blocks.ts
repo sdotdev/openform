@@ -1,5 +1,6 @@
 // What an agent may hand openform in a reply: questions for the user, a first
-// design, or the brief written up. The text is untrusted, so everything is checked, and anything that is
+// design, the brief written up, or a change against a clash that it was asked about. The text is
+// untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
 import type { Dossier, PinRole, Priority } from "@openform/contracts";
@@ -87,7 +88,18 @@ export interface Writeup extends Omit<Dossier, "by"> {
   requirements: { text: string; priority: Priority }[];
 }
 
-export type Block = Questions | Design | Writeup;
+/** A change that is to keep two pieces of a run apart, by the ids of the project's records. */
+export interface Remedy {
+  kind: "fix";
+  pieces: [string, string];
+  summary: string;
+  /** Of one part that is made by code. Nothing else changes then. */
+  sizes: { part: string; size: string; to: number }[];
+  moves: { piece: string; to: [number, number, number] }[];
+  stops: { joint: string; lowest?: number; highest?: number }[];
+}
+
+export type Block = Questions | Design | Writeup | Remedy;
 
 export interface Reply {
   before: string;
@@ -409,6 +421,64 @@ function writeup(raw: Json): Writeup {
   };
 }
 
+/** An id of a record in the project. */
+const recordId = (value: unknown, at: string): string => {
+  must(typeof value === "string" && /^[a-z0-9_][a-z0-9_-]{0,63}$/i.test(value), at, "must be an id of the project");
+  return value as string;
+};
+const number = (value: unknown, at: string): number => {
+  must(typeof value === "number" && Math.abs(value) <= 100_000, at, "must be a number");
+  return value as number;
+};
+
+function remedy(raw: Json): Remedy {
+  const [a, b] = list(raw.pieces, "pieces", 2, 2).map((p, n) => recordId(p, `pieces[${n}]`)) as [string, string];
+  must(a !== b, "pieces", "two different pieces");
+  const sizes = list(raw.sizes ?? [], "sizes", 0, 20).map((entry, n) => {
+    const at = `sizes[${n}]`;
+    const s = object(entry, at, ["part", "size", "to"]);
+    return {
+      part: recordId(s.part, `${at}.part`),
+      size: text(s.size, `${at}.size`, 64),
+      to: number(s.to, `${at}.to`),
+    };
+  });
+  must(new Set(sizes.map((s) => s.part)).size <= 1, "sizes", "sizes of one part only");
+  once(
+    sizes.map((s) => s.size),
+    "sizes",
+    "size",
+  );
+  const moves = list(raw.moves ?? [], "moves", 0, 20).map((entry, n) => {
+    const at = `moves[${n}]`;
+    const m = object(entry, at, ["piece", "to"]);
+    return { piece: recordId(m.piece, `${at}.piece`), to: point(m.to, `${at}.to`) };
+  });
+  once(
+    moves.map((m) => m.piece),
+    "moves",
+    "piece",
+  );
+  const stops = list(raw.stops ?? [], "stops", 0, 20).map((entry, n) => {
+    const at = `stops[${n}]`;
+    const s = object(entry, at, ["joint", "lowest", "highest"]);
+    must(s.lowest !== undefined || s.highest !== undefined, at, "give lowest, highest or both");
+    return {
+      joint: recordId(s.joint, `${at}.joint`),
+      ...(s.lowest !== undefined && { lowest: number(s.lowest, `${at}.lowest`) }),
+      ...(s.highest !== undefined && { highest: number(s.highest, `${at}.highest`) }),
+    };
+  });
+  once(
+    stops.map((s) => s.joint),
+    "stops",
+    "joint",
+  );
+  must(sizes.length + moves.length + stops.length, "the block", "give sizes, moves or stops");
+  must(!sizes.length || !(moves.length + stops.length), "the block", "give sizes, or moves and stops, not both");
+  return { kind: "fix", pieces: [a, b], summary: text(raw.summary, "summary", 400), sizes, moves, stops };
+}
+
 function read(source: string): Block | { wrong: string } {
   try {
     const raw: unknown = JSON.parse(source);
@@ -421,7 +491,9 @@ function read(source: string): Block | { wrong: string } {
       const fields = ["kind", "tagline", "summary", "concepts", "areas"];
       return writeup(object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements"]));
     }
-    return { wrong: 'the block: "kind" must be "questions", "design" or "brief"' };
+    if (kind === "fix")
+      return remedy(object(raw, "the block", ["kind", "pieces", "summary", "sizes", "moves", "stops"]));
+    return { wrong: 'the block: "kind" must be "questions", "design", "brief" or "fix"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };
