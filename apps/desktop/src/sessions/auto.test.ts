@@ -1,6 +1,6 @@
 import type { ConnectionSetup, ConnectionState, Pays } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
-import { autoName, autoPick } from "./auto";
+import { autoName, autoPick, LIMIT_MS, withLimits } from "./auto";
 
 const one = (provider: string, state: ConnectionState, pays?: Pays, on = true): ConnectionSetup => ({
   provider,
@@ -41,6 +41,15 @@ describe("Auto", () => {
 
   it("prefers one that works over one that was never checked", () => {
     expect(picked(one("codex", "not_checked", "plan"), one("claude", "ready", "plan"))).toBe("claude");
+  });
+
+  it("moves on when a chat was told of a limit, until it answers again or an hour passes", () => {
+    const list = [one("codex", "ready", "plan"), one("claude", "ready", "plan")];
+    const at = (limitedAt: number, answeredAt: number, now: number) =>
+      autoPick(withLimits(list, [{ provider: "codex", limitedAt, answeredAt }], now))?.provider;
+    expect(at(1000, 0, 2000)).toBe("claude");
+    expect(at(1000, 1500, 2000)).toBe("codex");
+    expect(at(1000, 0, 1000 + LIMIT_MS)).toBe("codex");
   });
 
   it("says in a few words what it chose", () => {

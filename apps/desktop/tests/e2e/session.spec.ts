@@ -740,6 +740,24 @@ test("with Auto, a program at its limit is offered to another, which starts only
   expect(await sent(page, "start_session")).toHaveLength(1);
 });
 
+test("with Auto, a limit reported during the chat offers the other plan", async ({ page }) => {
+  // Ten minutes after the time that the test's events carry: a limit counts for an hour.
+  await page.clock.setFixedTime("2026-01-01T00:10:00Z");
+  const list = two.map((c) =>
+    c.provider === "claude" ? { ...c, choice: { ...c.choice, on: true, pays: "plan" } } : c,
+  );
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+  await open(page);
+  await start(page);
+  const panel = page.locator("#panel-session");
+  await expect(panel).not.toContainText("is at its limit");
+  await events(page, [
+    ["problem.reported", { problem: { kind: "usage_limit", message: "Limit reached." }, retrying: false }],
+  ]);
+  await expect(panel).toContainText("is at its limit.");
+  await expect(panel).toContainText("can go on in a new session");
+});
+
 test("a Stop pressed as the turn ends does not send what is in the box", async ({ page }) => {
   await open(page);
   await begin(page);

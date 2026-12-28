@@ -4,8 +4,31 @@
 
 import type { ConnectionSetup } from "@openform/contracts";
 import { whyNot } from "../connections/words";
+import type { AgentSession } from "./store";
 
 export const AUTO = "auto";
+
+/** As long as openform waits before it tries a limit with no named end again (0016). */
+export const LIMIT_MS = 60 * 60 * 1000;
+
+/**
+ * The list with what the chats themselves were told: a program that reported a
+ * usage limit counts as limited, until a turn of it completes or an hour passes.
+ * The list alone only knows what its last check in Settings found.
+ */
+export function withLimits(
+  list: readonly ConnectionSetup[],
+  sessions: readonly Pick<AgentSession, "provider" | "limitedAt" | "answeredAt">[],
+  now: number,
+): ConnectionSetup[] {
+  return list.map((c) => {
+    const own = sessions.filter((s) => s.provider === c.provider);
+    const limited = Math.max(0, ...own.map((s) => s.limitedAt));
+    const answered = Math.max(0, ...own.map((s) => s.answeredAt));
+    const holds = limited > answered && now - limited < LIMIT_MS;
+    return holds && (c.state === "ready" || c.state === "not_checked") ? { ...c, state: "limited" } : c;
+  });
+}
 
 /** A plan that could be used: now, after a check, or when its limit ends. */
 const connectedPlan = (c: ConnectionSetup) =>

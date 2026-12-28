@@ -16,7 +16,7 @@ import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
-import { AUTO, autoName, autoPick } from "./auto";
+import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
@@ -57,8 +57,9 @@ function Sessions({ store }: { store: SessionStore }) {
   // The one picked before, while it can still be started. Else Auto, which is the default.
   const named = startable.find((c) => c.provider === picked);
   const auto = named === undefined;
-  const best = autoPick(connections.list ?? []);
-  const chosen = named ?? best;
+  const known = withLimits(connections.list ?? [], sessions, Date.now());
+  const best = autoPick(known);
+  const chosen = named ?? startable.find((c) => c.provider === best?.provider);
   /** Another program, picked while a session is open. It takes a new session. */
   const [other, setOther] = useState<{ session: string; provider: string }>();
   const deny = useRef<HTMLButtonElement>(null);
@@ -88,10 +89,13 @@ function Sessions({ store }: { store: SessionStore }) {
     other && other.session === session?.id ? startable.find((c) => c.provider === other.provider) : undefined;
   /** With Auto, the program to go on with while the session's own is at its limit. */
   const atLimit =
-    auto && session && connections.list?.find((c) => c.provider === session.provider)?.state === "limited"
+    auto &&
+    session &&
+    known.find((c) => c.provider === session.provider)?.state === "limited" &&
+    best?.state !== "limited"
       ? chosen
       : undefined;
-  const another = asked ?? (atLimit?.state === "limited" ? undefined : atLimit);
+  const another = asked ?? atLimit;
   /** What a new session would start with. */
   const fresh = another ?? chosen;
   /** The programs to pick from. With a session, its own comes with its model, whatever its state. */
