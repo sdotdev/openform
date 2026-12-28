@@ -1,4 +1,12 @@
-import type { Action, Decision, RunLimits, ToolOutcome, TurnEnded } from "@openform/contracts";
+import type {
+  Action,
+  ApprovalAsker,
+  ApprovalDetails,
+  Decision,
+  RunLimits,
+  ToolOutcome,
+  TurnEnded,
+} from "@openform/contracts";
 
 // The names the core knows them by.
 export const providers: Record<string, string> = {
@@ -64,3 +72,43 @@ export const allowText = (choice: Exclude<Decision, "refuse">, run: RunLimits | 
 
 export const runText = ({ allows, times }: RunLimits) =>
   `${covered(allows)}, ${times ? `${times} times` : "until the run ends"}`;
+
+/** The first part of a text, and whether anything was left out. */
+export function beginning(text: string, lines: number, letters: number) {
+  const short = text.split("\n").slice(0, lines).join("\n").slice(0, letters);
+  const cut = short.length < text.trimEnd().length;
+  return { text: cut ? `${short}…` : short, cut };
+}
+
+/** What openform says of its own start that is no danger. It is in the details only.
+ * The words are the gate's (`wanted.rs`). Whatever is not known here is shown. */
+const harmless = [/^It is given its own [\w, ]+$/, /^(?:\/|\\\\|[A-Za-z]:[\\/]).* is a link to \S.*$/];
+
+/** What can go wrong, always in sight beside the buttons. */
+export function risks({ askedBy, details }: { askedBy: ApprovalAsker; details: ApprovalDetails }): string[] {
+  const ended = (text: string) => (/[.!]$/.test(text) ? text : `${text}.`);
+  const told = details.extra_access ?? [];
+  if (askedBy === "openform") {
+    const hosts = details.hosts?.length ? [`It connects to ${details.hosts.join(", ")}.`] : [];
+    return [...told.filter((t) => !harmless.some((h) => h.test(t))).map(ended), ...hosts];
+  }
+  const files = details.files?.length ?? 0;
+  const own = [
+    details.hosts?.length && `What it sends to ${details.hosts.join(", ")} leaves this computer.`,
+    // With an address, the question is about the network and not about the command.
+    details.command &&
+      !details.hosts?.length &&
+      "A command can change or delete your files, and can start other programs.",
+    files > 0 && `This changes ${files === 1 ? "a file" : `${files} files`} on this computer.`,
+  ].filter((r) => typeof r === "string");
+  const all = [...told.map(ended), ...own];
+  return all.length > 0 ? all : ["openform does not know what this can do. Look at the details first."];
+}
+
+/** Whether the last words of an answer are a question to the user. */
+export function asksBack(items: readonly { kind: string; text?: string }[]) {
+  const last = items.at(-1);
+  if (last?.kind !== "reply") return false;
+  // Only the end is a question that still waits. Marks for bold and the like may close it.
+  return /[?？][\s*_)"'”’`]*$/.test((last.text ?? "").slice(-200));
+}

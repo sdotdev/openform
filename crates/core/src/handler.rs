@@ -649,6 +649,7 @@ impl Core {
         let opens = matches!(
             command,
             Command::CreateProject { .. }
+                | Command::CreateExample { .. }
                 | Command::OpenProject { .. }
                 | Command::MakeIndependent { .. }
                 | Command::CloseProject { .. }
@@ -670,6 +671,13 @@ impl Core {
             Command::CreateProject { folder, name } => self.opened(full_path(&folder)?, |f| {
                 let (mut store, mut notices) =
                     ProjectStore::create(f, &name, jiff::Timestamp::now())?;
+                store.start_apart(&self.apart);
+                notices.extend(store.untold());
+                Ok((store, notices))
+            }),
+            Command::CreateExample { parent } => self.opened(full_path(&parent)?, |parent| {
+                let (mut store, mut notices) =
+                    ProjectStore::create_example(parent, jiff::Timestamp::now())?;
                 store.start_apart(&self.apart);
                 notices.extend(store.untold());
                 Ok((store, notices))

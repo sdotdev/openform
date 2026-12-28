@@ -484,6 +484,26 @@ fn stop_ends_the_agents_and_takes_their_questions_back() {
 }
 
 #[test]
+fn a_crew_can_work_in_the_example_as_soon_as_it_is_made() {
+    let mut desk = Desk::new(vec![]);
+    let parent = desk.dir.path().to_str().unwrap().to_owned();
+    match desk.ask(Command::CreateExample { parent }) {
+        Ok(Answer::Project(opened)) => desk.project = opened.project.manifest.id.clone(),
+        other => panic!("{other:?}"),
+    }
+    let command = Command::ChangeProject {
+        project_id: desk.project.clone(),
+        edits: vec![Edit::Write {
+            record: Box::new(ProjectRecord::Task(task("Note", "fake:edit", vec![]))),
+            based_on: None,
+        }],
+    };
+    desk.ask(command).unwrap();
+    desk.start(with("opencode", Paid::Key)).unwrap();
+    assert!(desk.now().is_some());
+}
+
+#[test]
 fn a_no_to_the_start_sends_nothing_and_says_so() {
     let desk = Desk::new(vec![task("Note", "fake:edit", vec![])]);
     desk.start(with("opencode", Paid::Key)).unwrap();

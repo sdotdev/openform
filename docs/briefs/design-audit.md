@@ -30,7 +30,7 @@ Limits:
 - A label or a trail shows a real value from the project or the run. An unknown value says unknown. Nothing is drawn for decoration.
 - Plain words come first. A symbol never stands alone: "Shoulder torque", not only a letter.
 - The drawing style belongs to the product views. Forms, lists and settings stay ordinary and quiet.
-- The interface keeps Geist. A maths style is only for symbols on the drawing, if D.2 shows it helps.
+- The interface is set in Instrument Sans, and sizes in IBM Plex Mono ([0020](../decisions/0020-new-look.md)). A maths style is only for symbols on the drawing, if D.2 shows it helps.
 
 ## Simple and understandable
 
@@ -57,7 +57,7 @@ Every screen must pass these:
 | --- | --- | --- |
 | D.1 | Audit every screen and movement | Five newcomer jobs are walked through with their steps and moments of doubt counted: make a project, add a requirement, give a part a material, run the arm and find the clash, answer an agent. Each screen and state is captured from the real app, in both themes, at 1280×800 and at the smallest window size, with a recording of each movement. Each finding has a picture, a reason, a severity and an owner. |
 | D.2 | The direction, shown | Mock-ups of first launch, the workspace, the 3D and run view and the agent map, and a moving sketch of one run. The lead picks unless the owner has replied. |
-| D.3 | Shared tokens and parts | Line, type, spacing and motion tokens, and the drawing parts (dimension, label, joint mark, ground, trail) are in `packages/ui`, with contrast tests |
+| D.3 | Shared tokens and parts | Colour, line, font and motion tokens are in `packages/ui` with contrast tests, one written type and spacing scale in [design.md](../design.md) is what screens keep to, and no drawing part is left unused. Parts that only the 3D view draws live there. A joint mark comes when a screen needs one |
 | D.4 | Fix the screens | Every blocker and major finding is fixed, in small pull requests that start with the 3D and run view and first launch |
 | D.5 | Check it with fresh eyes | A separate reviewer passes new captures, the five jobs take fewer steps and doubts than in D.1, journeys 1 to 3 work by keyboard and with reduced motion, and the speed and idle limits are measured |
 

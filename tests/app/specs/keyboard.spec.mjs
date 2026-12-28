@@ -68,7 +68,11 @@ describe("by keyboard alone", () => {
 
   it("says that work was cut off, and goes on only when asked", async () => {
     await send("fake:silence");
-    await said("One moment.");
+    // The agent said the same in the test before, so its second answer is what counts.
+    await browser.waitUntil(async () => (await panel().getText()).split("One moment.").length === 3, {
+      timeout: 10_000,
+      timeoutMsg: "The agent did not answer the second time.",
+    });
     await killAndRestart();
     await openProject(folder);
     await said("Cut off: openform ended while the agent was working.");

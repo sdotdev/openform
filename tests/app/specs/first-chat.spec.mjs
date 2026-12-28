@@ -60,7 +60,7 @@ describe("the first chat", () => {
     await openProject(folder);
     await says("This session has ended. Send a request to go on with it.");
     await send("Make a macropad. fake:reply");
-    await untilReady(panel, "Ready for your next request.");
+    await untilReady(panel, "Your turn.");
     await expect(prompt()).toHaveValue("");
     await expect(panel()).not.toHaveText(expect.stringContaining("not sent"));
 
@@ -68,7 +68,7 @@ describe("the first chat", () => {
     await closeAndRestart();
     await openProject(folder);
     await send("fake:recall");
-    await untilReady(panel, "Ready for your next request.");
+    await untilReady(panel, "Your turn.");
     await remembers("Make a macropad. fake:reply", 2);
     await expect(panel()).not.toHaveText(expect.stringContaining("began anew"));
   });

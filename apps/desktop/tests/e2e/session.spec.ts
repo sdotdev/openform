@@ -445,11 +445,89 @@ test("hidden characters are shown, and long text says it is long", async ({ page
   const card = page.getByRole("region", { name: /^The agent asks/ });
   await expect(card.getByRole("heading")).toContainText("Run [U+202E]txt.exe");
   await expect(card.getByRole("heading")).not.toContainText("END");
-  await expect(card).toContainText("END");
+  await expect(card).toContainText("Only the beginning is shown.");
   await expect(card).toContainText("exa[U+200B]mple.org");
+  await expect(card).not.toContainText("END");
+  await card.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(card).toContainText("END");
   await expect(card).toContainText("48 lines, scroll to read all of it.");
   await expect(page.getByText(/^Waiting for your answer/)).toContainText("[U+202E]");
   await accessible(page);
+});
+
+test("a question is small, says the danger, and keeps the rest behind Details", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [
+    [
+      "approval.requested",
+      {
+        approval_id: "ap-1",
+        asked_by: "openform",
+        title: "Start Codex",
+        details: {
+          command: "/opt/codex app-server",
+          folder: "/work/desk-arm",
+          reason: "You asked for a session.",
+          extra_access: [
+            "It is given its own PATH",
+            "Codex has no sandbox on this computer. It can change any file that you can, run any program and use the network",
+          ],
+          raw: null,
+        },
+        choices: ["allow_once", "refuse"],
+      },
+    ],
+    approval("ap-2", "rm -r build"),
+  ]);
+  const [first, second] = [
+    page.getByRole("region", { name: "openform asks: Start Codex" }),
+    page.getByRole("region", { name: "The agent asks: Run a command" }),
+  ];
+  await expect(first.getByText("Codex has no sandbox on this computer.")).toBeVisible();
+  await expect(first.getByText("/opt/codex app-server")).toBeHidden();
+  await expect(first.getByText("It is given its own PATH")).toBeHidden();
+  expect((await first.boundingBox())?.height).toBeLessThan(200);
+  await expect(second.getByText("rm -r build").first()).toBeVisible();
+  await expect(second.getByText("A command can change or delete your files")).toBeVisible();
+  // The wider yes is not beside the narrow one.
+  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeHidden();
+  await accessible(page);
+
+  const allow = first.getByRole("button", { name: "Allow once" });
+  const before = await allow.boundingBox();
+  await first.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(first.getByText("/opt/codex app-server")).toBeVisible();
+  await expect(first.getByText("It is given its own PATH")).toBeVisible();
+  expect(await allow.boundingBox()).toEqual(before);
+  await second.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(second.getByText("To start again")).toBeVisible();
+  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeVisible();
+  await accessible(page);
+});
+
+test("an answer is drawn with its form, and says what to do next", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("request", (r) => r.url().includes("evil") && problems.push(r.url()));
+  await open(page);
+  await begin(page);
+  const text =
+    "## Plan\n\n1. **Clarify** the reach\n2. Pick a `servo`\n\n| Part | Cost |\n|---|---|\n| Servo | 4 |\n\n![x](https://evil.example/p.png) [here](https://evil.example/)\n\nHow far should it reach?";
+  await events(page, [
+    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list.getByRole("heading", { name: "Plan" })).toBeVisible();
+  await expect(list.getByRole("cell", { name: "Servo" })).toBeVisible();
+  await expect(list.locator("strong")).toHaveText("Clarify");
+  await expect(list).not.toContainText("##");
+  await expect(list.locator("a, img")).toHaveCount(0);
+  await expect(list).toContainText("here (https://evil.example/)");
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat.getByText("The agent asked you something. Write your answer, then press Send.")).toBeVisible();
+  await accessible(page);
+  expect(problems).toEqual([]);
 });
 
 test("each session keeps its own typed text", async ({ page }) => {

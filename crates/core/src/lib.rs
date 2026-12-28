@@ -7,6 +7,7 @@ mod buying;
 mod crews;
 mod engines;
 mod error;
+mod example;
 mod files;
 mod firmware;
 mod folder;
