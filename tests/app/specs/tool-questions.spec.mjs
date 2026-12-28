@@ -50,15 +50,24 @@ const script = (code) => ({ code, language: "build123d" });
 const skill = readFileSync(new URL("../../../crates/tools/skills/shapes.md", import.meta.url), "utf8");
 // The neck and the shade are the examples that the skill "shapes" shows an agent.
 const [neck, shade] = [...skill.matchAll(/^```python\r?\n([\s\S]*?)^```/gm)].map(([, code]) => code);
-/** Name, where it stands with z up, and its code. */
+/** Name, where each piece stands with z up, and its code. */
 const LAMP = [
-  ["Base", [0, 0, 0], { code: "function main(cad) { return cad.makeCylinder(60, 18, [0, 0, 0]); }" }],
-  ["Neck", [0, 0, 16], script(neck)],
-  ["Shade", [0, -110, 143], script(shade)],
+  ["Base", [[0, 0, 0]], { code: "function main(cad) { return cad.makeCylinder(60, 18, [0, 0, 0]); }" }],
+  ["Neck", [[0, 0, 16]], script(neck)],
+  ["Shade", [[0, -110, 143]], script(shade)],
   [
     "Bulb",
-    [0, -110, 188],
+    [[0, -110, 188]],
     { code: "function main(cad) { return cad.makeSphere(20).fuse(cad.makeCylinder(9, 30, [0, 0, 0])); }" },
+  ],
+  // One part with two pieces.
+  [
+    "Foot",
+    [
+      [-35, 0, -4],
+      [35, 0, -4],
+    ],
+    { code: "function main(cad) { return cad.makeCylinder(8, 6, [0, 0, 0]); }" },
   ],
 ];
 
@@ -93,12 +102,13 @@ describe("the questions of an agent's tools", () => {
     expect(Buffer.from(shape.pictures[0], "base64").subarray(1, 4).toString()).toBe("PNG");
     // A desk lamp with a curved neck and a hollow shade, saved and then seen as a whole.
     for (const [name, at, how] of LAMP) {
-      const saved = await tools.call("save_shape", { name, at: [at], ...how });
+      const saved = await tools.call("save_shape", { name, at, ...how });
       expect(saved.text).toContain('"saved":{');
       expect(saved.pictures).toHaveLength(1);
     }
     const look = await tools.call("look", { cut: { across: "width", at: 50 } });
     for (const [name] of LAMP) expect(look.text).toContain(`"name":"${name}"`);
+    expect(look.text).toContain('"name":"Foot 2"');
     expect(look.text).not.toContain("apart_from_all_others");
     expect(look.pictures).toHaveLength(1);
     // For a person to look at, when asked for.

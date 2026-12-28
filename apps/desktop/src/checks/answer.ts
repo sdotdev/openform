@@ -41,6 +41,8 @@ export interface Keeping {
   built: FromCode;
   /** Where the pieces stand, with z up, one for each. */
   at?: Point[];
+  /** The agent's turn. Once it is stopped, nothing is written any more. */
+  stop: AbortSignal;
 }
 
 export interface Kept {
@@ -301,6 +303,7 @@ export class Checks {
       code: asked,
       made,
       built,
+      stop,
     });
     if ("problem" in reply) return reply;
     return {
