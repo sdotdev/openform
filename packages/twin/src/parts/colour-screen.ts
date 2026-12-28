@@ -1,4 +1,4 @@
-// A colour screen on SPI, written from the Sitronix ST7789V datasheet, version 1.6.
+// A colour screen on SPI, written from the Sitronix ST7789VW datasheet, version 1.0, chapters 8.12, 8.14 and 9.1.
 import { range, settingNumber } from "../values.ts";
 import type { PartModel, SpiDevice, Surroundings } from "./model.ts";
 
@@ -36,6 +36,7 @@ export const colourScreen: PartModel = {
   leavesOut: [
     "The waits that it needs after a reset and after it wakes, how fast it can take the data, and the SPI mode.",
     "How bright and how true its colours are, and its modes for a part of the picture and for eight colours.",
+    "What it shows where the sketch has not painted yet. That is chance on a real one, and black here.",
     "It never answers. A sketch that reads from it gets nothing.",
     "With no wire on its reset, select or backlight pin, that pin counts as high, as on the usual board.",
   ],
@@ -86,15 +87,15 @@ export const colourScreen: PartModel = {
     let figures: number[] = [];
     let picture: Uint8ClampedArray | undefined;
 
-    const wake = () => {
+    /** What both resets do. The order 0x01 leaves how the picture is turned and how a colour is written. */
+    const beginAgain = () => {
       asleep = true;
       on = false;
       inverted = false;
       order = 0;
-      turned = 0;
-      colours = 6;
-      across = [0, COLUMNS - 1];
-      down = [0, ROWS - 1];
+      const [wide, high] = turned & 0x20 ? [ROWS, COLUMNS] : [COLUMNS, ROWS];
+      across = [0, wide - 1];
+      down = [0, high - 1];
       rolls = { top: 0, height: ROWS, start: 0 };
       figures = [];
       picture = undefined;
@@ -102,7 +103,7 @@ export const colourScreen: PartModel = {
 
     const two = (at: number) => ((figures[at] ?? 0) << 8) | (figures[at + 1] ?? 0);
     const obey = () => {
-      if (order === 0x01) wake();
+      if (order === 0x01) beginAgain();
       else if (order === 0x10) asleep = true;
       else if (order === 0x11) asleep = false;
       else if (order === 0x20 || order === 0x21) inverted = order === 0x21;
@@ -190,7 +191,11 @@ export const colourScreen: PartModel = {
       spi,
       changed() {
         const isRunning = isHigh("reset") !== false;
-        if (running && !isRunning) wake();
+        if (running && !isRunning) {
+          turned = 0;
+          colours = 6;
+          beginAgain();
+        }
         running = isRunning;
         if (!chosen()) bits = 0;
         const now = isHigh("clock");

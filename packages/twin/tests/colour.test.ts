@@ -185,6 +185,30 @@ describe("the screen's own orders", () => {
     expect(screen.see().on).toBe(false);
   });
 
+  it("keeps how the picture is turned after the order for a reset, and not after the reset pin", () => {
+    const screen = start();
+    const begin = () => {
+      for (const order of [0x11, 0x21, 0x29]) screen.say(order);
+    };
+    screen.say(0x36, 0x40);
+    screen.say(0x01);
+    begin();
+    screen.say(0x2c, ...one);
+    expect(screen.lit()).toEqual(["239,0"]);
+
+    screen.volts.reset = 0;
+    screen.run.changed?.();
+    expect(screen.see().on).toBe(false);
+    begin();
+    screen.volts.reset = 5;
+    screen.run.changed?.();
+    expect(screen.see().on).toBe(false);
+    begin();
+    // Three bytes for a colour again.
+    screen.say(0x2c, ...one, 0xff);
+    expect(screen.lit()).toEqual(["0,0", "239,0"]);
+  });
+
   it("fills a window from left to right and begins again at its end", () => {
     const screen = start();
     screen.say(0x2a, ...window(10, 11));
