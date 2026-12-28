@@ -192,6 +192,25 @@ fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Goes into a folder of this name, and makes it when there is none. A link is not one.
+fn own_folder(folder: &mut PathBuf, name: &str) -> Result<(), String> {
+    folder.push(name);
+    match fs::symlink_metadata(&*folder) {
+        Ok(found) if found.is_dir() => Ok(()),
+        Ok(_) => Err(format!("{} is not a folder.", folder.display())),
+        Err(_) => fs::create_dir(folder).map_err(|e| e.to_string()),
+    }
+}
+
+/// Whether a file is there. A link or a folder in its place is refused.
+fn ordinary_or_none(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(found) if found.is_file() => Ok(true),
+        Ok(_) => Err(format!("{} is not a file.", path.display())),
+        Err(_) => Ok(false),
+    }
+}
+
 /// Copies a sketch to `exports/arduino/<name>/<name>.ino`, because the Arduino IDE
 /// wants a sketch in a folder of its own name. A copy that somebody has changed
 /// stays as it is. Gives the copy, and whether it was left alone.
@@ -203,14 +222,13 @@ fn copy_sketch(root: &Path, files: &[String]) -> Result<(PathBuf, bool), String>
     let stem = name.trim_end_matches(".ino");
     let mut folder = root.to_owned();
     for part in ["exports", "arduino", stem] {
-        folder.push(part);
-        match fs::symlink_metadata(&folder) {
-            Ok(found) if found.is_dir() => {}
-            Ok(_) => return Err(format!("{} is not a folder.", folder.display())),
-            Err(_) => fs::create_dir(&folder).map_err(|e| e.to_string())?,
-        }
+        own_folder(&mut folder, part)?;
     }
+    // A file keeps its place beside the .ino, so that `#include "src/x.h"` works.
+    let beside = main.strip_suffix(name.as_str()).unwrap_or_default();
     let note = folder.join(NOTE);
+    // Looked at before it is read or written, so that neither follows a link.
+    ordinary_or_none(&note)?;
     let written = fs::read_to_string(&note).unwrap_or_default();
     let mut new_note = String::new();
     let mut kept = false;
@@ -220,21 +238,27 @@ fn copy_sketch(root: &Path, files: &[String]) -> Result<(PathBuf, bool), String>
             return Err(format!("{path} is too large for a sketch."));
         }
         let bytes = fs::read(&source).map_err(|e| e.to_string())?;
-        let name = file_name(path);
-        let to = folder.join(&name);
+        let name = match path.strip_prefix(beside) {
+            Some(below) => below.to_owned(),
+            None => file_name(path),
+        };
+        let mut to = folder.clone();
+        let mut parts = name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            if parts.peek().is_some() {
+                own_folder(&mut to, part)?;
+            } else {
+                to.push(part);
+            }
+        }
         let before = written
             .lines()
             .find_map(|l| l.strip_suffix(name.as_str())?.strip_suffix(' '));
-        let theirs = match fs::symlink_metadata(&to) {
-            // A link is never written through.
-            Ok(found) if !found.is_file() => {
-                return Err(format!("{} is not a file.", to.display()));
-            }
-            Ok(_) => {
-                let now = hash(&fs::read(&to).map_err(|e| e.to_string())?);
-                now != hash(&bytes) && before != Some(now.as_str())
-            }
-            Err(_) => false,
+        let theirs = if ordinary_or_none(&to)? {
+            let now = hash(&fs::read(&to).map_err(|e| e.to_string())?);
+            now != hash(&bytes) && before != Some(now.as_str())
+        } else {
+            false
         };
         if theirs {
             kept = true;
@@ -375,6 +399,34 @@ mod tests {
         fs::write(root.join("arm.ino"), "x").unwrap();
         assert!(copy_sketch(root, &["arm.ino".to_owned()]).is_err());
         assert!(!elsewhere.path().join("arduino").exists());
+    }
+
+    #[test]
+    fn a_sketch_keeps_its_folders() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        fs::create_dir_all(root.join("firmware/src")).unwrap();
+        fs::write(root.join("firmware/arm.ino"), "main").unwrap();
+        fs::write(root.join("firmware/src/arm.h"), "header").unwrap();
+        let files = ["firmware/arm.ino", "firmware/src/arm.h"].map(str::to_owned);
+        let (copy, _) = copy_sketch(root, &files).unwrap();
+        let header = copy.parent().unwrap().join("src").join("arm.h");
+        assert_eq!(fs::read_to_string(header).unwrap(), "header");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_note_of_a_copy_is_not_written_through_a_link() {
+        let project = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let theirs = elsewhere.path().join("theirs");
+        fs::write(&theirs, "keep").unwrap();
+        let root = project.path();
+        fs::write(root.join("arm.ino"), "x").unwrap();
+        fs::create_dir_all(root.join("exports/arduino/arm")).unwrap();
+        std::os::unix::fs::symlink(&theirs, root.join("exports/arduino/arm").join(NOTE)).unwrap();
+        assert!(copy_sketch(root, &["arm.ino".to_owned()]).is_err());
+        assert_eq!(fs::read_to_string(&theirs).unwrap(), "keep");
     }
 
     #[test]
