@@ -288,3 +288,15 @@ for (const scheme of ["dark", "light"] as const) {
     await page.screenshot({ path: `test-results/twin-${scheme}.png` });
   });
 }
+
+test("a problem that the run finds is said beside the run, with the way to it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, { firmware: true, shapes: true });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  const said = page.getByRole("button", { name: /problems? found/ });
+  await expect(said).toBeInViewport({ ratio: 1, timeout: 60_000 });
+  await said.press("Enter");
+  await expect(page.getByRole("heading", { name: "Problems" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
+});

@@ -52,6 +52,11 @@ test("a higher lid is found, shown, made and tested, and taken back", async ({ p
   await expect(view).toContainText("117.5 mm high");
   await expect(page.locator("canvas")).toHaveAttribute("data-lit", "lid");
   await page.screenshot({ path: "test-results/lid-after.png" });
+  await lid.getByRole("button", { name: /^Show after in 3D/ }).click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-lit", "");
+  await expect(view).not.toContainText("117.5 mm high");
+  await lid.getByRole("button", { name: /^Show after in 3D/ }).click();
+  await expect(view).toContainText("117.5 mm high");
   expect(await sent(page, "change_project")).toEqual([]);
   expect(await sent(page, "save_result")).toEqual([]);
 

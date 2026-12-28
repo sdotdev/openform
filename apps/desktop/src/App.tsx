@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenConnections } from "./connections/open";
+import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { Palette } from "./Palette";
@@ -105,7 +106,7 @@ export function App({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b glass px-3">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b bg-card px-3">
         <span className="text-[15px] font-semibold tracking-tight">openform</span>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">
@@ -125,6 +126,7 @@ export function App({
           </Button>
         </div>
       </header>
+      <Waiting ask={ask} onBatch={onBatch} hidden={settings} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>
           <Downloads />

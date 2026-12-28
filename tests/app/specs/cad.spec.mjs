@@ -69,6 +69,17 @@ describe("the user's own CAD files", () => {
     expect(JSON.parse(onDisk(folder, "cad/Plate/source.json"))).toEqual({ format: 1, sizes: { width: 125 } });
   });
 
+  it("can be picked in the model and changed there", async () => {
+    await tab("Model");
+    const picked = $('//section[starts-with(@aria-label,"Picked")]');
+    await $('//ul[@aria-label="Pieces"]//button[text()="Plate"]').click();
+    await expect(picked).toHaveText(expect.stringContaining("125 × 40 × 5 mm"));
+    await picked.$('.//label[text()="Width"]/following::input[1]').setValue("130");
+    await expect(picked).toHaveText(expect.stringContaining("130 × 40 × 5 mm"), { wait: 30_000 });
+    expect(JSON.parse(onDisk(folder, "cad/Plate/source.json"))).toEqual({ format: 1, sizes: { width: 130 } });
+    await tab("Parts");
+  });
+
   it("can have many faces", async function () {
     this.timeout(150_000);
     const started = Date.now();

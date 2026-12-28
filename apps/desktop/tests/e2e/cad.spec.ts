@@ -347,10 +347,20 @@ test("a weight that could not follow the new shape says so, and is put right", a
   await page.getByRole("button", { name: "Add the part" }).click();
   await expect(lid).toContainText("20 × 10 × 10 mm");
   await expect(lid).toContainText("Weight out of date");
+  // Also where it is picked in the model, beside the new size.
+  await tab(page, "Model");
+  await page.getByRole("list", { name: "Pieces" }).getByRole("button", { name: "lid" }).click();
+  const picked = page.getByRole("region", { name: "Picked: lid" });
+  await expect(picked).toContainText("20 × 10 × 10 mm");
+  await expect(picked).toContainText("Weight out of date");
+  await tab(page, "Parts");
   await page.evaluate(() => Object.assign(window, { refuseChange: false }));
   await lid.getByRole("button", { name: "Make its shape again" }).click();
   await expect(lid).toContainText(/5\.4\d? g/);
   await expect(lid).not.toContainText("Weight out of date");
+  await tab(page, "Model");
+  await expect(picked).toContainText(/5\.4\d? g/);
+  await expect(picked).not.toContainText("Weight out of date");
 });
 
 test("a part without files can be removed", async ({ page }) => {

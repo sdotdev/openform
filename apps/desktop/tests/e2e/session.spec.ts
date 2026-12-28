@@ -73,8 +73,15 @@ const approval = (id: string, title: string) =>
     },
   ] as [string, object];
 
+/** The button is off until the AIs that can be used have been read, and `press` does not wait for that. */
+async function start(page: Page) {
+  const button = page.getByRole("button", { name: "Start a session" });
+  await expect(button).toBeEnabled();
+  await button.press("Enter");
+}
+
 async function begin(page: Page) {
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await start(page);
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
@@ -112,7 +119,7 @@ test("with no session it says what is needed, and offers only what can be starte
   await accessible(page);
   for (const option of await all.all())
     await expect(option).toBeEnabled({ enabled: (await option.textContent()) === "OpenCode" });
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await start(page);
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
 
@@ -160,7 +167,7 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await open(page);
   await tab(page, "Brief");
   await page.locator("#panel-brief textarea").first().fill("A desk arm that lifts a lid");
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await start(page);
   const box = page.getByRole("textbox", { name: "Request" });
   await expect(box).toHaveValue("A desk arm that lifts a lid");
   await box.press("End");
@@ -170,7 +177,7 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await box.press("Enter");
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
   // A second session starts with an empty box: the brief was for the first.
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await start(page);
   await expect(box).toHaveValue("");
 });
 

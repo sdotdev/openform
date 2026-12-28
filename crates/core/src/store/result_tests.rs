@@ -871,8 +871,13 @@ fn kept_aside(notices: &[Notice]) -> Vec<&str> {
 #[test]
 fn an_edit_during_a_save_is_kept() {
     let kind = ArtifactKind::Document;
-    // Before the old copy moves, and in the moment when nothing is there.
-    for (what, at) in [("flush contents", "out/x.txt"), ("flush folder", "out")] {
+    // Before the old copy moves, in the time when nothing is there, and in the last
+    // moment of it.
+    for (what, at) in [
+        ("flush contents", "out/x.txt"),
+        ("flush folder", "out"),
+        ("put in free place", "out/x.txt"),
+    ] {
         let dir = fixture();
         let mut store = open(dir.path());
         make(&mut store, "doc", kind, &[], &[("out/x.txt", "one")]).unwrap();
@@ -1347,6 +1352,82 @@ fn a_clone_keeps_an_old_file_that_was_put_back() {
     fs::remove_dir_all(dir.path().join(".openform")).unwrap();
     open(dir.path());
     assert_eq!(text(dir.path(), "out/b"), "b");
+}
+
+/// The same, but git does not hold the file that the result has now. The first opening
+/// makes that one, and can be ended at any moment.
+#[test]
+fn a_clone_without_the_copies_keeps_an_old_file_that_was_put_back() {
+    let clone = fixture();
+    let mut store = open(clone.path());
+    let kind = ArtifactKind::Document;
+    let both = [("out/a", "a"), ("out/b", "b")];
+    make(&mut store, "parts", kind, &[], &both).unwrap();
+    make(&mut store, "parts", kind, &[], &both[..1]).unwrap();
+    drop(store);
+    fs::write(clone.path().join("out/b"), "b").unwrap();
+    fs::remove_file(clone.path().join("out/a")).unwrap();
+    fs::remove_dir_all(clone.path().join(".openform")).unwrap();
+    for n in 1.. {
+        let dir = tempfile::TempDir::new().unwrap();
+        copy(clone.path(), dir.path());
+        fault::watch(Some((n, Then::Fail)));
+        let _ = ProjectStore::open(dir.path());
+        let ended = fault::seen().count < n;
+        let mut store = open(dir.path());
+        assert_eq!(text(dir.path(), "out/a"), "a", "step {n}");
+        assert_eq!(text(dir.path(), "out/b"), "b", "step {n}");
+        if ended {
+            assert!(n > 5, "{n}");
+            // From here on openform knows what it put there, and takes it away again.
+            make(&mut store, "parts", kind, &[], &[("out/c", "c")]).unwrap();
+            assert!(!dir.path().join("out/a").exists());
+            assert_eq!(text(dir.path(), "out/c"), "c");
+            break;
+        }
+    }
+}
+
+/// `git pull` brings a result that is new here, and an old file of it that somebody
+/// put back.
+#[test]
+fn a_new_result_from_outside_comes_with_its_old_file() {
+    for has_copy in [false, true] {
+        let dir = fixture();
+        let mut store = open(dir.path());
+        let kind = ArtifactKind::Document;
+        let record = dir.path().join("artifacts/parts.json");
+        let both = [("out/a", "a"), ("out/b", "b")];
+        make(&mut store, "parts", kind, &[], &both).unwrap();
+        make(&mut store, "parts", kind, &[], &both[..1]).unwrap();
+        let parts = fs::read(&record).unwrap();
+        fs::remove_file(&record).unwrap();
+        change_part(&mut store, "servo", |p| p.count += 1);
+        fs::write(&record, &parts).unwrap();
+        fs::write(dir.path().join("out/b"), "b").unwrap();
+        if !has_copy {
+            fs::remove_file(dir.path().join("out/a")).unwrap();
+        }
+        change_part(&mut store, "servo", |p| p.count += 1);
+        assert_eq!(text(dir.path(), "out/a"), "a", "{has_copy}");
+        assert_eq!(text(dir.path(), "out/b"), "b", "{has_copy}");
+    }
+}
+
+/// On some disks a file gets its place as a second name. After a crash the first can
+/// still be there.
+#[test]
+fn a_draft_that_is_a_copy_in_its_place_is_not_written_to() {
+    let dir = fixture();
+    let mut store = open(dir.path());
+    let kind = ArtifactKind::Document;
+    make(&mut store, "one", kind, &[], &[("out/a", "a")]).unwrap();
+    let draft = dir.path().join(".openform/copy.new");
+    fs::hard_link(dir.path().join("out/a"), &draft).unwrap();
+    make(&mut store, "two", kind, &[], &[("out/b", "b")]).unwrap();
+    assert_eq!(text(dir.path(), "out/a"), "a");
+    assert_eq!(text(dir.path(), "out/b"), "b");
+    assert!(!draft.exists());
 }
 
 /// Two results change places in one change. Nobody edited anything.

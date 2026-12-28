@@ -110,6 +110,33 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   expect(problems).toEqual([]);
 });
 
+test("a change that is looked at is lit alone, and what was picked comes back after it", async ({ page }) => {
+  await clash(page);
+  const lit = (ids: string) => expect(page.locator("canvas")).toHaveAttribute("data-lit", ids);
+  const pieces = page.getByRole("list", { name: "Pieces" });
+  // A piece and the problem were picked: both are lit.
+  await pieces.getByRole("button", { name: "Base", exact: true }).click();
+  await lit("base");
+  const problem = run(page).getByRole("button", { name: /^Show in 3D: Arm and Lid/ });
+  await problem.click();
+  await lit("arm lid base");
+  await look(page);
+  const show = changes(page)
+    .nth(0)
+    .getByRole("button", { name: /^Show after in 3D/ });
+  await show.click();
+  await lit("lid");
+  // Another piece can be picked meanwhile, and is lit once the change is no longer looked at.
+  await pieces.getByRole("button", { name: "Lid", exact: true }).click();
+  await lit("lid");
+  await show.click();
+  await lit("arm lid");
+  await problem.click();
+  await lit("lid");
+  await page.getByRole("button", { name: "Pick nothing" }).click();
+  await lit("");
+});
+
 test("a search can be stopped, and a change that cannot be saved is not called applied", async ({ page }) => {
   await clash(page, {}, ["lid"]);
   await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
