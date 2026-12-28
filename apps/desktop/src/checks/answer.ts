@@ -78,7 +78,7 @@ export class Checks {
 
   readonly #twin: () => WorkerLike;
 
-  readonly #draw?: typeof picture;
+  readonly #draw: typeof picture | undefined;
 
   /** They have workers of their own, so that a question never stands in the way of what the user does. */
   constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts, draws?: typeof picture) {
