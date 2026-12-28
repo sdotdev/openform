@@ -133,14 +133,28 @@ function runToEnd(worker: WorkerLike, setup: Parameters<TwinClient["open"]>[0], 
   });
 }
 
-/** Without the dots of a screen, which say little to a reader of words and take a thousand numbers. */
+/** The colours that most of a screen has. A reader of words gets more from these than from the dots. */
+function mostly({ rgba }: Extract<Reading, { kind: "colours" }>) {
+  const counts = new Map<string, number>();
+  for (let at = 0; at < rgba.length; at += 4) {
+    const colour = `#${[0, 1, 2].map((i) => (rgba[at + i] ?? 0).toString(16).padStart(2, "0")).join("")}`;
+    counts.set(colour, (counts.get(colour) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 6)
+    .map(([colour, dots]) => ({ colour, percent: round((400 * dots) / rgba.length) }));
+}
+
+/** Without the dots of a screen, which say little to a reader of words and take thousands of numbers. */
 function reading(name: string, now: Reading) {
   const { kind, ...rest } = now;
-  const plain = Object.entries(rest).filter(([key]) => !["bits", "drawn"].includes(key));
+  const plain = Object.entries(rest).filter(([key]) => !["bits", "rgba", "drawn"].includes(key));
   return {
     piece: name,
     kind,
     ...Object.fromEntries(plain.map(([key, value]) => [key, typeof value === "number" ? round(value) : value])),
+    ...(now.kind === "colours" && now.on && { mostly: mostly(now) }),
   };
 }
 

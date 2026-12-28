@@ -75,6 +75,15 @@ export interface I2cDevice {
   read(): number;
 }
 
+/** Listens on the wires of SPI. It gets whole bytes, because a bit at a time would take too long. */
+export interface SpiDevice {
+  /** No select when it listens all the time. */
+  readonly pins: { data: string; clock: string; select?: string };
+  write(bytes: Uint8Array): void;
+  /** So many bytes went past it: it was not chosen, or they went over other wires. */
+  missed(why: "not_chosen" | "other_wires", count: number): void;
+}
+
 export type Reading =
   | { kind: "switch"; closed: boolean }
   | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: "yes" | "no" | "unknown" }
@@ -111,6 +120,14 @@ export type Reading =
       height: number;
       /** One byte for eight pixels, left to right and top to bottom, with the first pixel in the highest bit. */
       bits: Uint8Array;
+    }
+  | {
+      kind: "colours";
+      on: boolean;
+      width: number;
+      height: number;
+      /** Red, green, blue and 255 for each pixel, left to right and top to bottom. Empty when the screen is off. */
+      rgba: Uint8ClampedArray;
     };
 
 export interface PartRun {
@@ -121,6 +138,7 @@ export interface PartRun {
   input?(input: Input): void;
   readonly motor?: Motor;
   readonly i2c?: I2cDevice;
+  readonly spi?: SpiDevice;
   read(): Reading;
 }
 

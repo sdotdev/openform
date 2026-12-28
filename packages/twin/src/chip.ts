@@ -12,6 +12,12 @@ export interface I2cBus {
   stop(): void;
 }
 
+/** Hears what a chip sends over SPI. Nothing answers it yet, so the chip reads ones. */
+export interface SpiBus {
+  /** `selects` are the pins with which the chip itself chooses a part, and that are low now. */
+  send(bytes: Uint8Array, wires: { data: string[]; clock: string[]; selects: string[] }): void;
+}
+
 /**
  * A simulated chip with the board around it. Everything outside it is reached
  * through pins, by the ids that the part record uses, so another chip fits the
@@ -40,6 +46,7 @@ export interface Chip {
   /** The voltage on an input pin. Undefined when nothing sets it. */
   setVolts(pin: string, volts: number | undefined): void;
   bus: I2cBus | undefined;
+  spi: SpiBus | undefined;
   onSerial: (byte: number) => void;
   sendSerial(text: string): void;
   /** The computer at the other end of the USB cable, for a chip that is a USB device by itself. */

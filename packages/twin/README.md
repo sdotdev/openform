@@ -73,6 +73,7 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |
 | `character-screen` | `data`, `clock`, `power`, `ground` | `address`, `columns`, `rows` | Only what its record says |
 | `ssd1306` | `data`, `clock`, `power`, `ground` | `address`, `width`, `height` | Only what its record says |
+| `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground`, and `select` and `backlight` when it has them | `width`, `height`, `inverted_glass` | Only what its record says |
 
 The board itself is `uno-r3`, with pins `d0` to `d13` and `a0` to `a5`. Its power and ground pins can have any id, because their `role` says what they are. The two screens need `i2c_data` and `i2c_clock` in their pins' `can`, so that swapped wires are found. A supply needs a pin with the role `source` and one with the role `ground`. An input pin needs a range in its `volts`, and the low end is where it starts to count as high.
 

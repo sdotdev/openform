@@ -144,6 +144,26 @@ export const pixels = part("pixels", "ssd1306", i2c, {
   settings: { address: whole(0x3c), width: whole(128), height: whole(64) },
 });
 
+/** For a chip of 3.3 V and for one of 5 V. */
+export const colours = part(
+  "colours",
+  "st7789",
+  [
+    ...["data", "clock", "select", "command", "reset", "backlight"].map((id) =>
+      pin(
+        id,
+        "input",
+        is(3.3, "V", 2.3, 5.5),
+        nobodyKnows,
+        id === "data" ? ["spi_data"] : id === "clock" ? ["spi_clock"] : [],
+      ),
+    ),
+    pin("power", "supply", is(3.3, "V", 3, 5.5), is(0.02, "A")),
+    pin("ground", "ground", is(0, "V")),
+  ],
+  { settings: { width: whole(240), height: whole(240), inverted_glass: whole(1) } },
+);
+
 /** The same screen for a chip of 3.3 V. */
 export const pixels3: Part = {
   ...pixels,
