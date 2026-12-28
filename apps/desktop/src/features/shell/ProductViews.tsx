@@ -7,7 +7,8 @@ import { PANELS } from "../../panels";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
 const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, team: Users };
-const DRAWN = new Set<string>(["brief", "model", "circuit"]);
+/** The views with the grid behind them. The circuit puts it behind its drawing alone. */
+const DRAWN = new Set<ViewId>(["brief", "view3d"]);
 const PILL =
   "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
@@ -40,8 +41,9 @@ export function ProductViews({ views }: { views: Views }) {
       {GROUPS.map((g) => (
         <TabsContent
           key={g.id}
-          value={g.id} // The grid stands behind what is drawn, not behind lists to read.
-          className={`flex min-h-0 flex-col ${DRAWN.has(g.id) ? "paper" : ""}`}
+          value={g.id}
+          // The grid stands behind what is drawn, not behind lists to read.
+          className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >
           {g.views.length === 1 ? (
             <View id={g.views[0]} />

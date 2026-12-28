@@ -86,6 +86,8 @@ declare global {
       app: Partial<Event>[];
       /** The command that fails. */
       refuse?: string;
+      /** The list is never answered. */
+      hang?: boolean;
     };
   }
 }
@@ -397,6 +399,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const agent = (window as any).openformAgent;
             if (!agent) break;
             if (agent.hang === request.command) return new Promise(() => {});
+            // Held until the test calls `agent.release()`.
+            if (agent.hold === request.command) await new Promise<void>((release) => Object.assign(agent, { release }));
             if (agent.refuse === request.command)
               return failed({
                 code: "internal",
@@ -496,6 +500,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "close_project":
             return done({ answer: "done" });
           case "read_connections":
+            if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });
           case "check_connection":
           case "sign_in":

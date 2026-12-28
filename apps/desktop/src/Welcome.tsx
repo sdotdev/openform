@@ -210,6 +210,7 @@ export function Welcome({
             key={round}
             className="composer-glow max-w-none py-0"
             label="What do you want to make?"
+            inputId="idea"
             placeholder="A macropad, a plant that asks for water, a lid that lifts itself"
             defaultValue={idea}
             canAttach={false}
@@ -266,7 +267,7 @@ export function Welcome({
               </div>
             </details>
             <p className="min-w-0 truncate" title={newFolder}>
-              {newFolder ? `Saves to ${newFolder}` : "Your files stay on this computer."}
+              {newFolder ? `Send makes a new project. Saves to ${newFolder}` : "Your files stay on this computer."}
             </p>
           </div>
         </form>

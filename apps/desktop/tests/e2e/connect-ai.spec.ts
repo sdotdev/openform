@@ -31,6 +31,15 @@ test("who pays is never chosen for the user, and the screen can be passed", asyn
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
 });
 
+test("while the programs are looked for it says so, and can be passed", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformConnections: { list: [], app: [], hang: true } }));
+  await fakeCore(page, { firstRun: true });
+  await page.goto("/");
+  await expect(page.getByText("Looking for your AI programs…")).toBeVisible();
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("textbox", { name: "What do you want to make?" })).toBeVisible();
+});
+
 test("with no program on the computer, the start screen comes at once", async ({ page }) => {
   await open(page, [connection({ state: "not_installed" })]);
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();

@@ -20,6 +20,14 @@ const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Wor
 
 const Downloads = lazy(() => import("./engines/Downloads"));
 
+/** On the start screens, Home and New project lead to where a project is started. */
+function toStartBox() {
+  const box = document.getElementById("idea");
+  if (box) box.focus();
+  // On the first screen the box is one press further on.
+  else document.getElementById("look-around")?.click();
+}
+
 export function App({
   session,
   ask,
@@ -110,7 +118,7 @@ export function App({
         opened={opened !== undefined}
         dark={dark}
         slot={setSlot}
-        onHome={() => (opened ? void session.close() : document.getElementById("idea")?.focus())}
+        onHome={() => (opened ? void session.close() : toStartBox())}
         onCommands={() => setPalette(true)}
         onTheme={() => setTheme(dark ? "light" : "dark")}
         onSettings={openSettings}

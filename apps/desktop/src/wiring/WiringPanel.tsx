@@ -224,7 +224,7 @@ export function Wiring() {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
           tabIndex={0}
           aria-label="Drawing of the wiring"
-          className="mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
+          className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
         >
           <Drawing
             project={project}

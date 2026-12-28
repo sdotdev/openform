@@ -1,6 +1,13 @@
 // @ts-nocheck: from a component registry, which does not use our stricter options.
 "use client";
 
+// Edited for openform:
+// - the message box, follow ups and suggestions removed: openform's own box stands outside the thread
+// - `label` and `listLabel` added, the box that scrolls is a named section and the messages a list
+// - `viewport` added, so that the caller can keep the newest words in view itself
+// - `UserMessage` and `Header` can be given by the caller
+// - the history skeleton and "load earlier" left out of the thread
+
 import {
   ComposerAddAttachment,
   ComposerAttachments,

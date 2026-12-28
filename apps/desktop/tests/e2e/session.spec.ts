@@ -692,3 +692,79 @@ test("in the smallest window the message box stays inside the chat", async ({ pa
   await inside("Start a session");
   await inside(/^Agent program/);
 });
+
+/** Two programs that a session can be started with. */
+const two = usual.map((c) => (c.provider === "codex" ? { ...c, choice: { ...c.choice, pays: "plan" } } : c));
+
+test("the box names the program that gets the text, and another one needs a new session", async ({ page }) => {
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), two);
+  await page.addInitScript(() => localStorage.setItem("openform.provider", "codex"));
+  await open(page);
+  await start(page);
+  await events(page, [
+    ["session.ready", { provider: "codex", model: "fake-model", resumed: false }, { turn_id: undefined }],
+  ]);
+  const picker = page.getByRole("button", { name: /^Agent program/ });
+  await expect(picker).toContainText("Codex, fake-model");
+  await picker.press("Enter");
+  await page.getByRole("menuitemradio", { name: "OpenCode" }).press("Enter");
+  // Still the one that gets what is sent.
+  await expect(picker).toContainText("Codex, fake-model");
+  await expect(page.locator("#panel-session")).toContainText(
+    "What you write here goes to Codex. OpenCode needs a new session.",
+  );
+  await accessible(page);
+  await page.getByRole("textbox", { name: "Request" }).fill("For Codex");
+  await page.getByRole("textbox", { name: "Request" }).press("Enter");
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1" });
+  await page.getByRole("button", { name: "Start a new session with OpenCode" }).press("Enter");
+  expect((await sent(page, "start_session")).at(-1)?.args).toMatchObject({ provider: "opencode" });
+});
+
+test("a Stop pressed as the turn ends does not send what is in the box", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await page.getByRole("textbox", { name: "Request" }).fill("half a tho");
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const at = (await stop.boundingBox()) as { x: number; y: number; width: number; height: number };
+  await page.clock.install();
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
+  const send = page.getByRole("button", { name: "Send message" });
+  await expect(send).toBeDisabled();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  await page.clock.fastForward(1000);
+  await expect(send).toBeEnabled();
+});
+
+test("what is typed while a session starts is kept", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { openformAgent: object }).openformAgent, { hold: "start_session" }),
+  );
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("A lamp");
+  await start(page);
+  await box.pressSequentially(" with a dimmer");
+  await page.evaluate(() => (window as unknown as { openformAgent: { release: () => void } }).openformAgent.release());
+  await ready(page);
+  await expect(box).toHaveValue("A lamp with a dimmer");
+});
+
+test("a question says where it runs even when no folder was given", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const [kind, payload] = approval("ap-1", "Look something up");
+  await events(page, [[kind, { ...payload, details: { reason: "To look" } }]]);
+  await expect(page.locator("dl").first()).toContainText("WhereNot stated");
+});
+
+// Words for a screen reader, inside a view that scrolls, once made the window taller than itself.
+test("with the model open the window is no taller than itself, so a question cannot move it", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
+  await open(page, { example: true });
+  await tab(page, "Model");
+  await expect(page.locator("canvas").first()).toBeVisible();
+  const spare = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  await expect.poll(spare).toBe(0);
+});

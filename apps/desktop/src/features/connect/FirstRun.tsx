@@ -86,7 +86,21 @@ function ConnectAI({
     if (shown) title.current?.focus();
   }, [shown]);
   if (none.current) return children;
-  if (!list) return null;
+  if (!list)
+    return (
+      <div className="flex min-h-full flex-col items-center justify-center gap-3 px-6 py-8">
+        <p>Looking for your AI programs…</p>
+        <Button variant="outline" onClick={() => void store?.read()}>
+          Look again
+        </Button>
+        <Button id="look-around" variant="link" className="text-muted-foreground" onClick={onDone}>
+          Look around first, without an AI
+        </Button>
+        <p id="status" role="status" className="sr-only">
+          {status}
+        </p>
+      </div>
+    );
   const programs = offered(list);
   const chosen =
     programs.find((c) => c.provider === picked) ??
@@ -96,7 +110,7 @@ function ConnectAI({
   const box = "rounded-xl border bg-card px-3 py-2 text-center";
   const boxes = [
     [chosen?.title ?? "", "AI program"],
-    ["openform", "asks before commands"],
+    ["openform", "you say what runs"],
     ["Your folder", "plain files"],
   ];
   return (
@@ -131,7 +145,7 @@ function ConnectAI({
               key={c.provider}
               variant="outline"
               aria-pressed={c === chosen}
-              className="h-auto justify-between rounded-2xl bg-card px-4 py-3 text-left aria-pressed:border-primary dark:bg-card"
+              className="h-auto justify-between rounded-2xl bg-card px-4 py-3 text-left aria-pressed:border-primary dark:bg-card dark:aria-pressed:border-primary"
               onClick={() => setPicked(c.provider)}
             >
               <span className="grid min-w-0">
@@ -163,7 +177,7 @@ function ConnectAI({
             Continue with {chosen.title}
           </Button>
         )}
-        <Button variant="link" className="text-muted-foreground" onClick={onDone}>
+        <Button id="look-around" variant="link" className="text-muted-foreground" onClick={onDone}>
           Look around first, without an AI
         </Button>
         <p id="status" role="status" className="sr-only">

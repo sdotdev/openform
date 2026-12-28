@@ -105,7 +105,7 @@ export function ApprovalCard({
   const cut = head.cut || start?.cut || dangers.some((d) => d.cut);
   // Where it runs and what it reaches stand in view. No answer is not a "no".
   const where: [string, string | undefined][] = [
-    ["Where", details.folder && visible(details.folder)],
+    ["Where", details.folder ? visible(details.folder) : "Not stated"],
     ["Internet", details.hosts?.length ? visible(details.hosts.join(", ")) : own ? undefined : "Not stated"],
   ];
   const asksEveryTime = !approval.choices.some((c) => c === "allow_for_session" || c === "allow_for_run");
@@ -150,20 +150,20 @@ export function ApprovalCard({
         </p>
       )}
       {where.some(([, value]) => value) && (
-        <dl className="my-1 grid grid-cols-[auto_1fr] gap-x-4 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs">
+        <dl className="my-1 flex flex-wrap gap-x-5 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs">
           {where.map(
             ([name, value]) =>
               value && (
-                <div key={name} className="contents">
+                <div key={name} className="flex min-w-0 gap-2">
                   <dt className="text-muted-foreground">{name}</dt>
-                  <dd className="[overflow-wrap:anywhere]">{value}</dd>
+                  <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
                 </div>
               ),
           )}
         </dl>
       )}
       {/* Above the details, so that opening them moves no button. */}
-      <div className="sticky top-0 flex flex-wrap items-center justify-end gap-2 bg-card pt-1">
+      <div className="sticky top-0 bottom-0 flex flex-wrap items-center justify-end gap-2 bg-card py-1">
         {asksEveryTime && <span className="mr-auto text-xs text-muted-foreground">Asks every time</span>}
         {/* Never off and never ignored: saying no must always work. */}
         <Button ref={deny} variant="ghost" onClick={() => onAnswer("refuse")}>

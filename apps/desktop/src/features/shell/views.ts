@@ -1,6 +1,7 @@
 // Which view of the product is on screen, and everything the app does to the
 // views, so that the keyboard can do all of it.
 import { createContext } from "react";
+import { keep, read, TAB } from "../../own";
 
 /** A view has its own section, `panel-<id>`. */
 export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
@@ -18,7 +19,7 @@ export const GROUPS = [
 export const groupOf = (view: ViewId) => GROUPS.find((g) => (g.views as readonly ViewId[]).includes(view)) ?? GROUPS[0];
 
 export class Views {
-  #current: ViewId = "brief";
+  #current: ViewId = GROUPS.flatMap((g) => g.views as readonly ViewId[]).find((v) => v === read(TAB)) ?? "brief";
   readonly #listeners = new Set<() => void>();
 
   subscribe = (changed: () => void) => {
@@ -30,6 +31,7 @@ export class Views {
   go = (view: ViewId) => {
     if (view === this.#current) return;
     this.#current = view;
+    keep(TAB, view);
     for (const changed of this.#listeners) changed();
   };
 

@@ -61,6 +61,8 @@ function Sessions({ store }: { store: SessionStore }) {
     startable.find((c) => c.choice.pays) ??
     startable.find((c) => c.provider === "opencode") ??
     startable[0];
+  /** Another program, picked while a session is open. It takes a new session. */
+  const [other, setOther] = useState<{ session: string; provider: string }>();
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
@@ -68,6 +70,9 @@ function Sessions({ store }: { store: SessionStore }) {
   const session: AgentSession | undefined = store.current();
   /** What was typed while there is no session to keep it in. */
   const [unsent, setUnsent] = useState("");
+  // Read after a start, which takes a while, so that nothing typed meanwhile is lost.
+  const latest = useRef(unsent);
+  latest.current = unsent;
   const draft = session ? (drafts[session.id] ?? "") : unsent;
   const cannotStart = busy || readOnly || !chosen;
   const turn = session?.turns.at(-1);
@@ -81,13 +86,21 @@ function Sessions({ store }: { store: SessionStore }) {
     () => (last?.kind === "reply" ? readReply(last.text.replace(/\r\n/g, "\n")).block?.kind : undefined),
     [last],
   );
+  const another =
+    other && other.session === session?.id ? startable.find((c) => c.provider === other.provider) : undefined;
+  /** What a new session would start with. */
+  const fresh = another ?? chosen;
+  /** The programs to pick from. With a session, its own comes with its model, whatever its state. */
+  const listed = (connections.list ?? []).map((c) => ({ provider: c.provider, why: whyNot(c) }));
+  if (session && !listed.some((c) => c.provider === session.provider))
+    listed.push({ provider: session.provider, why: undefined });
   const halting = session !== undefined && stopping.has(session.id);
   // What the user came to make waits in the box, to send or to change.
-  const start = async () => {
-    if (!chosen) return;
-    await store.start(chosen.provider, idea);
-    if (unsent.trim() && store.current()) {
-      store.type(unsent);
+  const start = async (provider = fresh?.provider) => {
+    if (!provider) return;
+    await store.start(provider, idea);
+    if (latest.current.trim() && store.current()) {
+      store.type(latest.current);
       setUnsent("");
     }
   };
@@ -252,6 +265,24 @@ function Sessions({ store }: { store: SessionStore }) {
           </p>
           {readOnly && <Status tone="locked">Read only</Status>}
         </div>
+        {session && another && another.provider !== session.provider && (
+          <div className="grid gap-1 rounded-xl border px-3 py-2 text-xs">
+            <p>
+              What you write here goes to {providerName(session.provider)}. {providerName(another.provider)} needs a new
+              session.
+            </p>
+            <p className="text-muted-foreground">{another.facts.at_start}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="justify-self-start"
+              disabled={cannotStart}
+              onClick={() => void start(another.provider)}
+            >
+              Start a new session with {providerName(another.provider)}
+            </Button>
+          </div>
+        )}
         <AIComposer
           className="max-w-none py-0"
           label="Request"
@@ -278,18 +309,21 @@ function Sessions({ store }: { store: SessionStore }) {
           stopping={halting}
           onStop={() => session && void store.stop(session.id)}
           onSubmit={() => void send()}
-          models={(connections.list ?? []).map((c) => {
-            const why = whyNot(c);
+          models={listed.map(({ provider, why }) => {
+            const own = provider === session?.provider;
+            const model = own && session?.model ? `, ${visible(session.model)}` : "";
             return {
-              value: c.provider,
-              name: why ? `${providerName(c.provider)} (${why})` : providerName(c.provider),
-              disabled: why !== undefined,
+              value: provider,
+              name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
+              disabled: why !== undefined && !own,
             };
           })}
-          model={chosen?.provider ?? ""}
+          // With a session, this is who gets the text.
+          model={session ? session.provider : (chosen?.provider ?? "")}
           onModelChange={(provider) => {
             setPicked(provider);
             keepProvider(provider);
+            if (session) setOther(provider === session.provider ? undefined : { session: session.id, provider });
           }}
           modelLabel="Agent program"
           modelEmpty={connections.list ? "None is set up" : "Looking…"}
@@ -299,9 +333,11 @@ function Sessions({ store }: { store: SessionStore }) {
                 <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
                   <Plus aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0">
-                    <span className="block text-xs">Start a new session</span>
+                    <span className="block text-xs">
+                      Start a new session{fresh && ` with ${providerName(fresh.provider)}`}
+                    </span>
                     {/* The core's words for what an agent can do, so that they follow the core. */}
-                    <span className="block text-[11px] text-muted-foreground">{chosen?.facts.at_start}</span>
+                    <span className="block text-[11px] text-muted-foreground">{fresh?.facts.at_start}</span>
                   </span>
                 </Menu.Item>
               )}

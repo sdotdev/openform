@@ -10,6 +10,7 @@
 // - the keys under the text wrap in a narrow column
 // - `value`, `readOnly`, `inputRef`, `inputId` and `stopping` added, so that the chat keeps the text
 // - Esc no longer stops the agent, and typing while it works does not say that it does
+// - Send stays off for a moment after a run ends, so that a late Stop press sends nothing
 // - palette classes and hex colours replaced by theme tokens
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
@@ -727,6 +728,9 @@ function RunStatus({ run, startedAt }: { run: Run; startedAt: number }) {
 
 type KeyFace = "send" | "newline" | "stop";
 
+/** How long Send stays off after a run ends, where Stop was a moment before. */
+const SEND_AFTER_MS = 700;
+
 const KEY_FACES: { face: KeyFace; label: string; key: string }[] = [
   { face: "send", label: "Send", key: "↵" },
   { face: "stop", label: "Stop", key: "■" },
@@ -734,7 +738,7 @@ const KEY_FACES: { face: KeyFace; label: string; key: string }[] = [
 ];
 
 /**
- * Send, drawn as the key that sends: Send ↵. It turns into Stop esc while
+ * Send, drawn as the key that sends: Send ↵. It turns into Stop ■ while
  * a run goes, reads "New line ⇧↵" while Shift is held, and goes down when
  * Enter is pressed on the keyboard, so the two keys feel like one.
  */
@@ -771,7 +775,7 @@ function SendKey({
 
   return (
     <button
-      aria-keyshortcuts={face === "stop" ? "Escape" : "Enter"}
+      aria-keyshortcuts={face === "stop" ? undefined : "Enter"}
       aria-label={face === "stop" ? "Stop" : "Send message"}
       className={cn(
         "relative h-8 shrink-0 rounded-full pr-1 pl-3 font-medium text-xs outline-hidden [@media(pointer:coarse)]:px-3.5",
@@ -1679,6 +1683,20 @@ export default function AIComposer({
     }
   };
 
+  // The run can end just as Stop is pressed. The same key is then Send, so it
+  // stays off for a moment, as Allow does.
+  const [wasBusy, setWasBusy] = useState(busy);
+  const [ended, setEnded] = useState(false);
+  if (wasBusy !== busy) {
+    setWasBusy(busy);
+    setEnded(!busy);
+  }
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => setEnded(false), SEND_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [ended]);
+
   let keyFace: KeyFace = "send";
   if (busy) {
     keyFace = "stop";
@@ -1873,7 +1891,7 @@ export default function AIComposer({
               {tools}
               <div className="flex-1" />
               <SendKey
-                enabled={busy ? !stopping : canSend}
+                enabled={busy ? !stopping : canSend && !ended}
                 face={keyFace}
                 onClick={busy ? stop : submit}
                 pressed={keyDown}

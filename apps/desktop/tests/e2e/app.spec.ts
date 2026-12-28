@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, type Switches, sent } from "./fake-core";
+import { tab } from "./panel";
 
 async function start(page: Page, core: Core = {}) {
   await fakeCore(page, core);
@@ -246,7 +247,7 @@ test("in a very small window the panels keep their room and settings can be reac
   await expect(reset).toBeInViewport();
 });
 
-test("a narrow agent list is not cut off", async ({ page }) => {
+test("no divider draws over Settings, and a narrow agent list is not cut off", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
@@ -254,6 +255,19 @@ test("a narrow agent list is not cut off", async ({ page }) => {
   const list = page.getByRole("region", { name: "Agent list" });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const divider = page.getByRole("separator", { name: "Width of the chat" });
+  const at = (await divider.boundingBox()) as { x: number; y: number; width: number; height: number };
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // Down the whole of the divider, what is on top is the window over it, never the divider.
+  const over = await page.evaluate(
+    ({ x, top, height }) =>
+      [0.02, 0.25, 0.5, 0.75, 0.98].filter((part) =>
+        document.elementFromPoint(x, top + height * part)?.closest('[role="separator"]'),
+      ),
+    { x: at.x + at.width / 2, top: at.y, height: at.height },
+  );
+  expect(over).toEqual([]);
 });
 
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
@@ -450,4 +464,24 @@ test("a narrow window has the chat after the product, and a reset gives the chat
   expect(await chatFirst()).toBe(true);
   await page.setViewportSize({ width: 560, height: 800 });
   await expect.poll(chatFirst).toBe(false);
+});
+
+test("on the start screen, Home and New project lead to the box", async ({ page }) => {
+  await start(page);
+  const box = page.getByRole("textbox", { name: "What do you want to make?" });
+  for (const name of ["Home", "New project"]) {
+    await page.getByRole("button", { name: "Settings" }).focus();
+    await page.getByRole("button", { name, exact: true }).press("Enter");
+    await expect(box).toBeFocused();
+  }
+});
+
+test("the tab that was open last is open again", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await tab(page, "Team");
+  await page.getByRole("button", { name: "Close project" }).click();
+  await page.reload();
+  await create(page);
+  await expect(page.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
 });
