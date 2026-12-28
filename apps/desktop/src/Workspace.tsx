@@ -54,7 +54,6 @@ export function Workspace({
   useTurnChanges(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
-  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -70,6 +69,8 @@ export function Workspace({
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const showChat = useCallback(() => views.current?.fill(false), []);
+  const preview = usePreview(opened?.project.manifest.id, ask, showChat);
   const byAgent = views.current.shown;
   const full = useSyncExternalStore(views.current.subscribe, views.current.full);
   useEffect(() => {

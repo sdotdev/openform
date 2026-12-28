@@ -18,7 +18,8 @@ const failed = (message: string): CommandError => ({ code: "internal", message, 
 export type Preview = ReturnType<typeof usePreview>;
 
 /** What the core says of the preview, asked again and again, because it sends no event of it. */
-export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
+/** `showChat` brings the chat back when a view fills the window. */
+export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat: () => void) {
   const [now, setNow] = useState<PreviewNow>();
   const [problem, setProblem] = useState<CommandError>();
   const [shown, setShown] = useState(false);
@@ -81,15 +82,19 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
     if (picked.found === "unknown") {
       setShown(true);
       setUnknown(true);
-    } else say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
+    } else {
+      showChat();
+      say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
+    }
     void send("pick_in_preview");
-  }, [picked, send]);
+  }, [picked, send, showChat]);
 
   return {
     now: now && now.project_id === projectId ? now : undefined,
     problem,
     shown,
     unknown,
+    showChat,
     show(open: boolean) {
       setProblem(undefined);
       setUnknown(false);
@@ -138,6 +143,7 @@ export function PreviewButton({ preview }: { preview: Preview }) {
     if (then?.state.state !== "asking") return;
     // The question is in the chat, and its Deny takes the focus.
     preview.show(false);
+    preview.showChat();
     setTimeout(() => document.getElementById("panel-session")?.focus());
   };
   const point = async () => {
