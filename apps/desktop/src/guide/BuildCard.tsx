@@ -4,7 +4,7 @@ import type { FirmwareBuild } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { useContext } from "react";
 import { visible } from "../sessions/visible";
-import { Mistakes, sizesInWords, useBuild } from "../twin/Firmware";
+import { Building, Mistakes, sizesInWords, useBuild } from "../twin/Firmware";
 import { ShowTab } from "./context";
 
 /** What the agent is told of a build that failed. The mistakes repeat the sketch's own words. */
@@ -18,7 +18,7 @@ export function mistakesFor({ mistakes }: FirmwareBuild): string {
 }
 
 export function BuildCard({ onSend }: { onSend: ((words: string) => void) | undefined }) {
-  const { built, busy, problem, build, stop, locked } = useBuild();
+  const { built, busy, problem, step, build, stop, locked } = useBuild();
   const show = useContext(ShowTab);
   return (
     <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-3">
@@ -31,6 +31,7 @@ export function BuildCard({ onSend }: { onSend: ((words: string) => void) | unde
           Stop the build
         </Button>
       )}
+      {busy && <Building step={step} />}
       {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">
           {problem}

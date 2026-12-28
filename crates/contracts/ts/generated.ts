@@ -96,6 +96,7 @@ export const TIME_LIMITS_MS = {
   install_engine: 15000,
   cancel_engine: 15000,
   stop_build: 5000,
+  read_build: 5000,
   remove_engine: 60000,
   remove_leftovers: 60000,
   build_firmware: 180000,
@@ -195,7 +196,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -450,6 +451,24 @@ export type BroughtBy = { "who": "user" } | { "who": "agent", name: string, } | 
 export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
 
 /**
+ * What a running build is at.
+ */
+export type BuildStage = "sketch" | "arduino" | "link";
+
+/**
+ * How far a running build is.
+ */
+export type BuildStep = { stage: BuildStage, 
+/**
+ * Files of this stage that are built, and how many it has. Both 0 while linking.
+ */
+done: number, total: number, 
+/**
+ * The file that was begun last, by its name.
+ */
+file?: string, };
+
+/**
  * The list and what openform makes of it.
  */
 export type Buying = { 
@@ -556,7 +575,7 @@ branch?: string, } } | { "command": "list_set_aside", "args": { project_id: Proj
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */
@@ -2009,7 +2028,7 @@ branch?: string, } } | { "command": "list_set_aside", "args": { project_id: Proj
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */

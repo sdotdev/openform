@@ -1,4 +1,4 @@
-import type { FirmwareBuild, Project, Simulation } from "@openform/contracts";
+import type { BuildStep, FirmwareBuild, Project, Simulation } from "@openform/contracts";
 import { firstRun, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -58,10 +58,60 @@ export function useBuild() {
     if (state.waiting && compiler === "installed") goOn();
   }, [state.waiting, compiler]);
 
+  const step = useBuildStep(state.busy === true);
+
   /** The build then says itself that it was stopped. */
   const stop = () => void send({ command: "stop_build" }).catch(() => {});
 
-  return { ...state, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
+  return { ...state, step, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
+}
+
+/** How often a running build is asked how far it is. */
+const ASK_MS = 200;
+
+/** How far the running build is, as the core says it. */
+function useBuildStep(busy: boolean) {
+  const [step, setStep] = useState<BuildStep>();
+  useEffect(() => {
+    if (!busy) return setStep(undefined);
+    let over = false;
+    let next: ReturnType<typeof setTimeout>;
+    const ask = async () => {
+      // A step that cannot be read leaves the last one on screen.
+      const reply = await send({ command: "read_build" }).catch(() => undefined);
+      if (over) return;
+      if (reply?.result === "done" && reply.answer.answer === "building" && reply.answer.value) {
+        setStep(reply.answer.value);
+      }
+      next = setTimeout(ask, ASK_MS);
+    };
+    next = setTimeout(ask, ASK_MS);
+    return () => {
+      over = true;
+      clearTimeout(next);
+    };
+  }, [busy]);
+  return step;
+}
+
+/** A sketch is checked first, then Arduino's own files are built, and all is put together. */
+function howFar({ stage, done, total }: BuildStep) {
+  if (stage === "link") return { words: "Putting the firmware together", share: 0.95 };
+  const part = total ? done / total : 0;
+  if (stage === "sketch") return { words: "Checking your sketch", share: 0.15 * part };
+  return { words: `Building Arduino's own files, ${done} of ${total}`, share: 0.15 + 0.75 * part };
+}
+
+/** What the build is at, while it runs. */
+export function Building({ step }: { step: BuildStep | undefined }) {
+  const { words, share } = step ? howFar(step) : { words: "Starting the compiler", share: 0 };
+  return (
+    <div className="grid w-full max-w-md gap-1">
+      <progress aria-label="Build" max={1} value={share} className="build-progress" />
+      <p className="text-sm">{words}</p>
+      <p className="h-4 truncate font-mono text-xs text-muted-foreground">{step?.file && visible(step.file)}</p>
+    </div>
+  );
 }
 
 export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
@@ -90,7 +140,7 @@ export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
 /** The button under the run, and what came of it. */
 export function Firmware({ simulation }: { simulation?: Simulation }) {
   const { opened } = useProject();
-  const { built, busy, problem, build, stop, locked } = useBuild();
+  const { built, busy, problem, step, build, stop, locked } = useBuild();
 
   return (
     <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
@@ -106,6 +156,7 @@ export function Firmware({ simulation }: { simulation?: Simulation }) {
           Stop the build
         </Button>
       )}
+      {busy && <Building step={step} />}
       {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">
           {problem}

@@ -346,6 +346,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
               return failed({ code: "not_found", message: "The compiler is not here.", next_step: "Download it." });
             }
             return done({ answer: "built", value: build });
+          case "read_build":
+            return done({ answer: "building", value: null });
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":

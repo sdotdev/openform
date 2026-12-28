@@ -921,3 +921,60 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   for (const raw of ['{"', "\\n", "**"]) await expect(list).not.toContainText(raw);
   await accessible(page);
 });
+
+test("the cursor goes where the agent works, and lets go when the user takes over", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  const step = (call: string, tool: string, label: string, ended?: object) =>
+    events(page, [
+      ["tool.started", { call, tool, label }, now()],
+      ...(ended
+        ? [
+            ["tool.ended", { call, outcome: "completed", interrupted: false, ...ended }, now()] as unknown as [
+              string,
+              object,
+            ],
+          ]
+        : []),
+    ]);
+  const cursor = page.getByTestId("agent-cursor");
+  const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+  await events(page, [["turn.started", { prompt: "Write the program" }, now()]]);
+  await expect(cursor).toContainText("Thinking");
+  await selected("Brief");
+
+  await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
+  await expect(cursor).toContainText("Writing arm.ino");
+  await selected("Code and files");
+
+  await step("c1", "other", "openform_app: wiring", {});
+  await expect(cursor).toContainText("Checked the wiring");
+  await selected("Circuit");
+
+  // A reply that is writing a design says what it is at, and opens nothing.
+  const design = '```openform\n{"kind":"design","parts":[{"id":"head","name":"Lamp head",';
+  await events(
+    page,
+    [],
+    [{ session_id: "ses-1", turn_id: "turn-1", of: "reply", block: "b1", piece: 0, text: design }],
+  );
+  await expect(cursor).toContainText("Designing: Lamp head");
+  await selected("Circuit");
+
+  // The user goes elsewhere: the agent's work no longer takes them away. A press
+  // right after the agent changed the view is not acted on, so this one waits.
+  await page.waitForTimeout(800);
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await step("c2", "other", "openform_app: fit", {});
+  await expect(cursor).toContainText("Checked the fit");
+  await selected("Brief");
+  await page.getByRole("button", { name: "Follow the AI" }).click();
+  await selected("3D model");
+
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
+  await expect(cursor).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
+});

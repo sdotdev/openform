@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/component
 import { Box, CircuitBoard, CodeXml, FileText, Package, Tag } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
-import { AgentCursor } from "./AgentCursor";
+import { AgentCursor, useActivity } from "./AgentCursor";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
@@ -18,11 +18,12 @@ const PILL =
 export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
   const group = groupOf(view);
-  const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
+  const { held, left } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
+  const working = useActivity() !== undefined;
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
@@ -74,14 +75,19 @@ export function ProductViews({ views }: { views: Views }) {
       onKeyDownCapture={views.shown.touched}
       onWheelCapture={views.shown.touched}
     >
-      <AgentCursor shown={views.shown} />
+      <AgentCursor views={views} side={side} />
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
           ))}
         </TabsList>
-        <span role="status" className="ml-auto">
+        <span role="status" data-show="rest" className="ml-auto flex min-w-6 justify-end gap-2">
+          {left && working && held.length === 0 && (
+            <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
+              Follow the AI
+            </Button>
+          )}
           {held.length > 0 && (
             <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
               Show me

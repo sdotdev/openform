@@ -57,10 +57,14 @@ export interface ShownState {
   asked: Asked | undefined;
   /** What waits for the user's yes. */
   held: readonly Show[];
+  /** The user took over while the agent worked, so its work is no longer followed. */
+  left: boolean;
+  /** The file that the agent works on, to be opened where files are shown. */
+  file: { path: string; number: number } | undefined;
 }
 
 export class Shown {
-  #state: ShownState = { asked: undefined, held: [] };
+  #state: ShownState = { asked: undefined, held: [], left: false, file: undefined };
   /** What the panels may still take, oldest first. */
   #open: Asked[] = [];
   #number = 0;
@@ -92,6 +96,25 @@ export class Shown {
     this.moved();
     this.#touches += 1;
     this.#open = [];
+    if (!this.#state.left) this.#set({ ...this.#state, left: true });
+  };
+
+  /**
+   * Opens what the agent works on, unless the user is busy or has taken over.
+   * Says whether that view is now the one on screen.
+   */
+  follow = (view: ViewId, file?: string) => {
+    if (this.#state.left || Date.now() < this.#busyUntil || this.atWork()) return false;
+    if (this.views.go(view, true)) this.#switched = Date.now();
+    // Also when the same file is written again, so that it is read again.
+    if (file) this.#set({ ...this.#state, file: { path: file, number: ++this.#number } });
+    return true;
+  };
+
+  /** The user's wish to be taken along again. */
+  followAgain = () => {
+    this.#busyUntil = Number.NEGATIVE_INFINITY;
+    this.#set({ ...this.#state, left: false, file: undefined });
   };
 
   /** Says from now on whether the user has taken over, for what moves over several frames. */
@@ -134,6 +157,7 @@ export class Shown {
     this.#open = [];
     this.#touches += 1;
     this.forget();
+    this.#set({ ...this.#state, left: false, file: undefined });
   };
 
   /** The user's yes to what waits. */

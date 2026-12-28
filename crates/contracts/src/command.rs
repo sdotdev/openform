@@ -23,7 +23,7 @@ use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
-use crate::firmware::FirmwareBuild;
+use crate::firmware::{BuildStep, FirmwareBuild};
 use crate::git::GitNow;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
@@ -245,6 +245,9 @@ pub enum Command {
     /// Stops the builds of firmware that run or wait. Each then says that it was
     /// stopped.
     StopBuild,
+
+    /// How far the build that runs is. Ask again while one does.
+    ReadBuild,
 
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
@@ -499,6 +502,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
     ("stop_build", 5_000),
+    ("read_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
@@ -575,6 +579,8 @@ pub enum Answer {
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),
+    /// To `read_build`. Null when nothing is being built.
+    Building(Option<BuildStep>),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),

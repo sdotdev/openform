@@ -471,6 +471,7 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
         launcher: &launcher,
         engine,
         work: dir.path().join("work"),
+        tell: &|_| {},
         stopped: &|| true,
         begun: Instant::now(),
     };
