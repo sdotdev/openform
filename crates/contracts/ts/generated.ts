@@ -1368,7 +1368,11 @@ block: string,
  */
 piece: number, text: string, };
 
-export type PreviewNow = { project_id: ProjectId, state: PreviewState, };
+export type PreviewNow = { project_id: ProjectId, state: PreviewState, 
+/**
+ * Whether the project has what a preview needs, so that the screen offers one.
+ */
+available: boolean, };
 
 export type PreviewOf = "reply" | "thinking" | "tool_output";
 

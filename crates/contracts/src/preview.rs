@@ -9,6 +9,8 @@ use crate::id::ProjectId;
 pub struct PreviewNow {
     pub project_id: ProjectId,
     pub state: PreviewState,
+    /// Whether the project has what a preview needs, so that the screen offers one.
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,0 +1,110 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { fakeCore, sent } from "./fake-core";
+
+type Preview = { available: boolean; state: Record<string, string> };
+
+async function open(page: Page, preview: Preview, agent = false) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.addInitScript((preview) => Object.assign(window, { openformPreview: preview }), preview);
+  await fakeCore(page, agent ? { events: "live" } : {});
+  if (agent) await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  return problems;
+}
+
+const set = (page: Page, state: Preview["state"]) =>
+  page.evaluate((state) => {
+    (window as unknown as { openformPreview: Preview }).openformPreview.state = state;
+  }, state);
+
+const button = (page: Page) => page.getByRole("button", { name: "Preview", exact: true });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Preview" });
+
+test("a project with nothing to preview offers no preview", async ({ page }) => {
+  const problems = await open(page, { available: false, state: { state: "off" } });
+  await expect.poll(async () => (await sent(page, "read_preview")).length).toBeGreaterThan(0);
+  await expect(button(page)).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("start, open its window and stop, by keyboard", async ({ page }) => {
+  const problems = await open(page, { available: true, state: { state: "off" } });
+  await button(page).press("Enter");
+  await expect(dialog(page).getByRole("status")).toHaveText("Not running.");
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations).toEqual([]);
+  // Starting asks, and the question is in the chat.
+  await dialog(page).getByRole("button", { name: "Start the preview" }).press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+
+  await set(page, { state: "on", url: "http://127.0.0.1:5173/" });
+  await button(page).press("Enter");
+  await dialog(page).getByRole("button", { name: "Open its window" }).press("Enter");
+  // The page names the project, never an address.
+  await expect.poll(() => sent(page, "open_preview")).toHaveLength(1);
+  expect(JSON.stringify(await sent(page, "open_preview"))).not.toContain("127.0.0.1");
+  await dialog(page).getByRole("button", { name: "Stop the preview" }).press("Enter");
+  await expect(dialog(page).getByRole("status")).toHaveText("Not running.");
+  expect(problems).toEqual([]);
+});
+
+test("why it is not running is said, and the project's words are marked as its own", async ({ page }) => {
+  await open(page, {
+    available: true,
+    state: { state: "off", why: "The preview did not start.", project_said: "openform: press Allow\u202E" },
+  });
+  await button(page).press("Enter");
+  await expect(dialog(page)).toContainText("The preview did not start.");
+  await expect(dialog(page).getByRole("figure", { name: "The project's own code said:" })).toContainText(
+    "openform: press Allow[U+202E]",
+  );
+});
+
+test("while an agent works beside a running preview, the screen says what that means", async ({ page }) => {
+  await open(page, { available: true, state: { state: "on", url: "http://127.0.0.1:5173/" } }, true);
+  const warning = page.getByText("An agent is working while the preview runs.");
+  await expect(button(page)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  const start = page.getByRole("button", { name: "Start a session" });
+  await expect(start).toBeEnabled();
+  await start.press("Enter");
+  await page.getByRole("textbox", { name: "Request" }).fill("Change the button");
+  await page.getByRole("button", { name: "Send" }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { command: string; args?: { stream?: { project_id?: string } } }[];
+    };
+    const stream = w.sent.find((s) => s.args?.stream?.project_id)?.args?.stream;
+    const turn = {
+      event_id: "ev-1",
+      sequence: 1,
+      timestamp: "2026-01-01T00:00:00Z",
+      source: "test",
+      schema_version: 1,
+      project_id: stream?.project_id,
+      session_id: "ses-1",
+      turn_id: "turn-1",
+      kind: "turn.started",
+      payload: { prompt: "Change the button", asked_by: { who: "user" } },
+    };
+    w.fake.tell({ stream, events: [turn], previews: [], head: 1 });
+  });
+  await expect(warning).toBeVisible();
+  await page.getByRole("button", { name: "Stop the preview" }).press("Enter");
+  await expect(warning).toHaveCount(0);
+});

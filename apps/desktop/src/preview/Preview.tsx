@@ -1,0 +1,165 @@
+// The preview of a project's own pages: a button where there is something to
+// preview, what it is doing, and a warning while an agent works beside it. The
+// pages themselves open in a window of their own, which is given nothing.
+
+import type { CommandError, PreviewNow, ProjectId } from "@openform/contracts";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
+import { useCallback, useEffect, useState } from "react";
+import { Problem } from "../Problem";
+import type { Ask } from "../session";
+import { useSessions } from "../sessions/context";
+import type { SessionStore } from "../sessions/store";
+import { visible } from "../sessions/visible";
+import { openPreview } from "../transport";
+
+const failed = (message: string): CommandError => ({ code: "internal", message, next_step: "", conflicts: [] });
+
+export type Preview = ReturnType<typeof usePreview>;
+
+/** What the core says of the preview, asked again and again, because it sends no event of it. */
+export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
+  const [now, setNow] = useState<PreviewNow>();
+  const [problem, setProblem] = useState<CommandError>();
+  const [shown, setShown] = useState(false);
+
+  const send = useCallback(
+    async (command: "read_preview" | "start_preview" | "stop_preview") => {
+      if (!projectId) return;
+      let error: CommandError;
+      try {
+        const reply = await ask({ command, args: { project_id: projectId } });
+        if (reply.result === "done" && reply.answer.answer === "preview") {
+          setNow(reply.answer.value);
+          return reply.answer.value;
+        }
+        error = reply.result === "failed" ? reply.error : failed("openform answered with something else.");
+      } catch (why) {
+        error = failed(String(why));
+      }
+      // A question nobody asked must not put an error on the screen.
+      if (command !== "read_preview") setProblem(error);
+    },
+    [projectId, ask],
+  );
+
+  // Often while something goes on or is looked at, and now and then otherwise,
+  // to see when a project comes to have something to preview.
+  const every = shown || (now && now.state.state !== "off") ? 1000 : 5000;
+  useEffect(() => {
+    void send("read_preview");
+    const timer = setInterval(() => void send("read_preview"), every);
+    return () => clearInterval(timer);
+  }, [send, every]);
+
+  return {
+    now: now && now.project_id === projectId ? now : undefined,
+    problem,
+    shown,
+    show(open: boolean) {
+      setProblem(undefined);
+      setShown(open);
+    },
+    async start() {
+      setProblem(undefined);
+      return send("start_preview");
+    },
+    async stop() {
+      setProblem(undefined);
+      await send("stop_preview");
+    },
+    async openWindow() {
+      if (!projectId) return;
+      setProblem(undefined);
+      try {
+        await openPreview(projectId);
+      } catch (why) {
+        setProblem(failed(String(why)));
+      }
+    },
+  };
+}
+
+const says = {
+  off: "Not running.",
+  asking: "openform is asking you first. Answer the question in the chat.",
+  starting: "Starting…",
+  on: "Running, on this computer only.",
+  stopping: "Stopping…",
+};
+
+export function PreviewButton({ preview }: { preview: Preview }) {
+  const { now, shown, problem } = preview;
+  if (!now?.available) return null;
+  const { state } = now;
+  const start = async () => {
+    const then = await preview.start();
+    if (then?.state.state !== "asking") return;
+    // The question is in the chat, and its Deny takes the focus.
+    preview.show(false);
+    setTimeout(() => document.getElementById("panel-session")?.focus());
+  };
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => preview.show(true)}>
+        Preview
+      </Button>
+      <Dialog open={shown} onOpenChange={preview.show}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Preview</DialogTitle>
+            <DialogDescription>
+              The project's own pages, served by the Vite in its folder. That runs the project's code on your computer.
+            </DialogDescription>
+          </DialogHeader>
+          <p role="status">{says[state.state]}</p>
+          {state.state === "off" && state.why && <p className="break-words">{visible(state.why)}</p>}
+          {state.state === "off" && state.project_said && (
+            <figure>
+              <figcaption className="text-muted-foreground">The project's own code said:</figcaption>
+              <blockquote className="rounded-md bg-muted p-2 font-mono text-xs break-all">
+                {visible(state.project_said)}
+              </blockquote>
+            </figure>
+          )}
+          <Problem error={problem} />
+          <div className="flex flex-wrap gap-2">
+            {state.state === "off" || state.state === "stopping" ? (
+              <Button disabled={state.state === "stopping"} onClick={() => void start()}>
+                Start the preview
+              </Button>
+            ) : (
+              <>
+                {state.state === "on" && <Button onClick={() => void preview.openWindow()}>Open its window</Button>}
+                <Button variant="outline" onClick={() => void preview.stop()}>
+                  Stop the preview
+                </Button>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Said for as long as an agent works while the preview runs what it changes. */
+export function PreviewWarning({ preview, store }: { preview: Preview; store: SessionStore }) {
+  const working = useSessions(store).sessions.some((s) => {
+    const turn = s.turns.at(-1);
+    return turn !== undefined && turn.ended === undefined;
+  });
+  const state = preview.now?.state.state;
+  const runs = state === "starting" || state === "on";
+  return (
+    <div aria-live="polite">
+      {runs && working && (
+        <p className="flex flex-wrap items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn">
+          An agent is working while the preview runs. What it changes can run on your computer with your rights.
+          <Button size="sm" variant="outline" onClick={() => void preview.stop()}>
+            Stop the preview
+          </Button>
+        </p>
+      )}
+    </div>
+  );
+}

@@ -833,18 +833,19 @@ impl Core {
                 };
                 self.agents.books().open_project(&project_id, place.history);
                 let state = self.previews.start(&project_id, &place.root, computer);
-                Ok(preview_of(project_id, state))
+                drop(all);
+                Ok(self.preview_of(project_id, state))
             }
             Command::StopPreview { project_id } => {
                 self.is_open(&project_id)?;
                 self.previews.stop(self.gate(), &project_id);
                 let state = self.previews.read(&project_id);
-                Ok(preview_of(project_id, state))
+                Ok(self.preview_of(project_id, state))
             }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
                 let state = self.previews.read(&project_id);
-                Ok(preview_of(project_id, state))
+                Ok(self.preview_of(project_id, state))
             }
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
@@ -1180,6 +1181,28 @@ impl Core {
         Ok(())
     }
 
+    /// The address of the preview that is on, for the shell to show.
+    pub fn preview_url(&self, project: &ProjectId) -> Option<String> {
+        self.look_for_preview(project).ok()?;
+        match self.previews.read(project) {
+            PreviewState::On { url } => Some(url),
+            _ => None,
+        }
+    }
+
+    fn preview_of(&self, project_id: ProjectId, state: PreviewState) -> Answer {
+        let root = hold(&self.open)
+            .get(&project_id)
+            .map(|project| project.store.root().to_owned());
+        let available =
+            root.is_some_and(|root| root.join("node_modules/vite/package.json").is_file());
+        Answer::Preview(PreviewNow {
+            project_id,
+            state,
+            available,
+        })
+    }
+
     fn is_open(&self, id: &ProjectId) -> Result<(), CommandError> {
         hold(&self.open)
             .contains_key(id)
@@ -1320,10 +1343,6 @@ fn full_path(folder: &str) -> Result<&Path, ProjectError> {
             "the folder must be given as a full path".into(),
         ))
     }
-}
-
-fn preview_of(project_id: ProjectId, state: PreviewState) -> Answer {
-    Answer::Preview(PreviewNow { project_id, state })
 }
 
 fn not_open() -> CommandError {

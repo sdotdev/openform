@@ -10,6 +10,7 @@ import { remember, restore, show } from "./dock";
 import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
+import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
@@ -41,6 +42,7 @@ export function Workspace({
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
+  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -79,6 +81,7 @@ export function Workspace({
               {state.busy}
             </p>
             <div className="ml-auto flex gap-2">
+              <PreviewButton preview={preview} />
               {/* Quieter than closing: it is needed only after a change outside the app. */}
               <Button variant="ghost" size="sm" onClick={() => void session.reload()}>
                 Reload
@@ -94,6 +97,7 @@ export function Workspace({
             )}
           </div>
           {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
             {/* Said here too, because the Brief may be behind another tab. */}
