@@ -1,6 +1,6 @@
 import type { Project } from "@openform/contracts";
 import { expect, test } from "vitest";
-import { linksOf } from "./links";
+import { linksOf } from "./opens";
 
 const project = {
   parts: [{ id: "arm", name: "Arm" }],

@@ -7,7 +7,7 @@ import { useProject } from "../../context";
 import { usePicked } from "../../twin/chosen";
 import { useTwinStore } from "../../twin/use-twin";
 import { ViewsContext } from "../shell/views";
-import { linksOf, type PartLink, partLinks } from "./links";
+import { linksOf, type PartLink, partLinks } from "./opens";
 
 const PLACE = {
   buy: { view: "buy", words: "Buy", Icon: ShoppingCartIcon },
