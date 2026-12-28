@@ -118,6 +118,8 @@ export function View3d() {
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
   // A change that somebody looks at before saying yes to it.
   const { preview } = useFixes(store).state;
+  // How a piece would move on what holds it, for as long as somebody tries that.
+  const [tried, setTried] = useState<Places>();
   useEffect(() => {
     if (!view) return;
     const colour = (partId: string) => {
@@ -152,6 +154,12 @@ export function View3d() {
         touched = "";
         return;
       }
+      if (tried) {
+        view.place({ ...recorded, ...tried }, false, true);
+        view.touching(new Set());
+        touched = "";
+        return;
+      }
       view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
@@ -160,7 +168,7 @@ export function View3d() {
     };
     place();
     return store.onFrame(place);
-  }, [view, store, project, shapes, meshes, preview]);
+  }, [view, store, project, shapes, meshes, preview, tried]);
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
@@ -177,7 +185,7 @@ export function View3d() {
   const [looking, look] = useKept("look into the model", WHOLE);
   const [cut, setCut] = useState<CutAt>();
   // A reset puts them back at 0 s.
-  const moved = (state.frame?.seconds ?? 0) > 0 || preview !== undefined;
+  const moved = (state.frame?.seconds ?? 0) > 0 || preview !== undefined || tried !== undefined;
   const { way, section, apart } = looking;
   const spread = way === "apart" && !moved ? apart : 0;
   // After the pieces were placed. `sizes` says that the product has other ones, so the cut is somewhere else.
@@ -229,7 +237,7 @@ export function View3d() {
   };
 
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
-  const clashes = (preview ? [] : (state.frame?.touches ?? []))
+  const clashes = (preview || tried ? [] : (state.frame?.touches ?? []))
     .filter((t) => t.now)
     .map((t) => t.pieces.map(name).join(" touches "));
 
@@ -246,11 +254,13 @@ export function View3d() {
         <span className="text-muted-foreground">
           {preview
             ? `As it would be at the start. Not applied: ${preview.fix.text}`
-            : state.frame
-              ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
-              : spread > 0
-                ? "The pieces are moved apart to show them. This is not how they go together."
-                : "Shown as designed. Nothing has run yet."}
+            : tried
+              ? "Only to see how it would move. Nothing is changed."
+              : state.frame
+                ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
+                : spread > 0
+                  ? "The pieces are moved apart to show them. This is not how they go together."
+                  : "Shown as designed. Nothing has run yet."}
           {cut && ` ${cutText(cut)}`}
         </span>
       </div>
@@ -455,7 +465,7 @@ export function View3d() {
       )}
       {picked && (
         <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-          <Picked key={picked.id} piece={picked} close={() => pick(undefined)}>
+          <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
             {explain && (
               <Explanation
                 project={project}

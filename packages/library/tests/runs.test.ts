@@ -1,0 +1,183 @@
+// Each part runs in the simulation as it comes out of the library, wired as its own text says.
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import type { Part, Project } from "@openform/contracts";
+import { BOARDS, checkWires, firstRun, loadContact, loadEsp32S3, MODELS, Twin } from "@openform/twin";
+import { beforeAll, describe, expect, it, test } from "vitest";
+import * as b from "../../twin/tests/build.ts";
+import { known, LIBRARY, recordOf } from "../src/index.ts";
+
+const bytes = (path: string) => new Uint8Array(readFileSync(new URL(`../../twin/${path}`, import.meta.url)));
+
+beforeAll(async () => {
+  await loadContact();
+  await loadEsp32S3(async () => ({
+    chip: bytes("esp32-s3/dist/esp32-s3.wasm"),
+    rom: bytes("esp32-s3/dist/rom.elf"),
+  }));
+});
+
+const take = (id: string, chosen?: Record<string, number>): Part => {
+  const entry = known(id);
+  if (!entry) throw new Error(`There is no ${id}.`);
+  return recordOf(entry, id, id, 9, chosen);
+};
+const design = (of: b.Plan, file: string): Project => ({
+  ...b.plan(of).project,
+  simulations: [],
+  requirements: [],
+  tasks: [],
+  artifacts: [
+    {
+      id: "firmware",
+      name: "The program",
+      kind: "firmware",
+      latest: {
+        version: 1,
+        made_at: "2026-12-28T10:00:00Z",
+        made_by: { who: "openform" },
+        sources: [],
+        files: [{ path: file, bytes: 1, sha256: "0".repeat(64) }],
+      },
+    },
+  ],
+});
+/** From the records alone to a run, as the app does it. */
+function starts(project: Project, board: string, firmware: string | Uint8Array) {
+  const answer = firstRun(project);
+  if (!answer.ready) throw new Error(JSON.stringify(answer.missing, null, 1));
+  return { answer, twin: new Twin({ project, simulation: answer.simulation, firmware: { [board]: firmware } }) };
+}
+const serious = (project: Project) => checkWires(project).problems.map((p) => p.text);
+
+test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures that its model reads", (_, entry) => {
+  const part = recordOf(entry, "one", entry.name);
+  const has = part.pins.map((p) => p.id);
+  const board = BOARDS.get(entry.figures.twin_model);
+  if (board) {
+    for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);
+    return;
+  }
+  const model = MODELS.get(entry.figures.twin_model);
+  expect(model, "It has a model.").toBeDefined();
+  for (const pin of model?.pins ?? []) expect(has).toContain(pin);
+  for (const setting of Object.keys(model?.settings ?? {})) expect(Object.keys(part.settings)).toContain(setting);
+});
+
+describe("in a run", () => {
+  it("the knob dims the light on the Uno", () => {
+    const pieces = {
+      uno: take("arduino-uno-r3"),
+      knob: take("knob-10k"),
+      r: take("resistor", { resistance: 220 }),
+      lamp: take("led-red-5mm"),
+    };
+    const wires = [
+      "uno.5v knob.end_1",
+      "uno.gnd-1 knob.end_2",
+      "uno.a0 knob.wiper",
+      "uno.d6 r.a",
+      "r.b lamp.plus",
+      "lamp.minus uno.gnd-2",
+    ];
+    const project = design({ pieces, wires }, "dial.hex");
+    expect(serious(project)).toEqual([]);
+    const { twin } = starts(project, "uno", b.firmware("dial"));
+    twin.runTo(0.4);
+    const light = () => {
+      const now = twin.frame().readings.lamp;
+      return now?.kind === "light" ? now.amps : undefined;
+    };
+    const first = light();
+    twin.give({ input: "dial", instance_id: "knob", share: 0.5 });
+    twin.runTo(0.9);
+    expect(twin.frame().problems).toEqual([]);
+    expect(first).toBeDefined();
+    expect(light()).not.toBeCloseTo(first ?? 0, 3);
+  });
+
+  it("the button turns the servo on the Uno", () => {
+    const pieces = { uno: take("arduino-uno-r3"), go: take("push-button"), servo: take("servo-sg90") };
+    const wires = [
+      "uno.d2 go.a1",
+      "go.b1 uno.gnd-1",
+      "uno.d9 servo.signal",
+      "uno.5v servo.power",
+      "servo.ground uno.gnd-2",
+    ];
+    const project = design({ pieces, wires }, "arm.hex");
+    // True to the makers: the servo takes 0.6 A at most, and the fuse of the USB cable lets 0.5 A through.
+    expect(serious(project)).toEqual([
+      "servo can take 600 mA from uno 5V at worst, and it gives 500 mA. Use a separate supply, and join the grounds.",
+    ]);
+    const { twin } = starts(project, "uno", b.armHex);
+    const angle = () => {
+      const now = twin.frame().readings.servo;
+      return now?.kind === "servo" ? now.position : undefined;
+    };
+    twin.give({ input: "press", instance_id: "go" });
+    twin.runTo(1.4);
+    // The sketch asks for 135 degrees with the pulses of Arduino's own library, 0.544 to 2.4 ms.
+    expect(angle()).toBeCloseTo(((0.000544 + (0.0024 - 0.000544) * 0.75 - 0.0005) / 0.0019) * 180, 0);
+  });
+
+  it("both screens show what the program writes", () => {
+    const letters = take("lcd-16x2-i2c");
+    // The program writes to 0x27, and this one is sold with 0x20.
+    letters.settings.address = { kind: "whole", value: 0x27 };
+    const pieces = { uno: take("arduino-uno-r3"), letters, pixels: take("oled-128x64") };
+    const wires = ["letters", "pixels"].flatMap((id) => [
+      `uno.a4 ${id}.data`,
+      `uno.a5 ${id}.clock`,
+      `uno.5v ${id}.power`,
+      `uno.gnd-1 ${id}.ground`,
+    ]);
+    const project = design({ pieces, wires }, "screens.hex");
+    expect(serious(project)).toEqual([]);
+    const { twin } = starts(project, "uno", b.firmware("screens"));
+    twin.runTo(0.5);
+    const { readings, problems } = twin.frame();
+    expect(problems).toEqual([]);
+    expect(readings.letters).toMatchObject({ rows: ["Desk arm        ", "135 degrees     "] });
+    expect(readings.pixels).toMatchObject({ on: true });
+  });
+
+  it("a macropad of an ESP32-S3 board, key switches and a screen types on the computer", () => {
+    const pieces = {
+      esp: take("esp32-s3-devkitc-1"),
+      ...Object.fromEntries(["k1", "k2", "k3", "k4"].map((id) => [id, take("key-switch-mx")])),
+      screen: take("oled-128x64"),
+    };
+    const wires = [
+      "esp.io10 k1.a",
+      "esp.io10 k2.a",
+      "esp.io11 k3.a",
+      "esp.io11 k4.a",
+      "k1.b esp.io12",
+      "k2.b esp.io13",
+      "k3.b esp.io12",
+      "k4.b esp.io13",
+      "esp.3v3-1 screen.power",
+      "esp.gnd-1 screen.ground",
+      "esp.io17 screen.data",
+      "esp.io18 screen.clock",
+    ];
+    const project = design({ pieces, wires }, "macropad.merged.bin");
+    expect(serious(project)).toEqual([]);
+    const { answer, twin } = starts(
+      project,
+      "esp",
+      new Uint8Array(gunzipSync(bytes("tests/firmware/macropad.bin.gz"))),
+    );
+    expect(answer.does.join(" ")).toMatch(/holds k1, k2, k3 and k4/);
+    // The run presses the keys by itself.
+    twin.runTo(3);
+    expect(twin.frame().usb?.sent).toEqual([
+      { text: "Hi!" },
+      { keys: "Cmd/Win + C" },
+      { keys: "Volume up" },
+      { keys: "Shift + F13" },
+    ]);
+    expect(twin.frame().problems).toEqual([]);
+  }, 30_000);
+});

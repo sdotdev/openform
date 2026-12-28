@@ -622,3 +622,41 @@ test("code that never ends is stopped, and the part stays", async ({ page }) => 
   await expect(it.getByRole("alert")).toContainText("Plate could not be made.", { timeout: 20_000 });
   await expect(it).toContainText("60 × 40 × 5 mm");
 });
+
+test("a part made by a build123d script has its sizes, and new code and its mistakes", async ({ page }) => {
+  const problems = await open(page);
+  await page.getByRole("button", { name: "Make a part from a Python script" }).click();
+  const it = part(page, "Plate");
+  await expect(it).toContainText("60 × 40 × 5 mm", { timeout: 60_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/script.png` });
+  await expect(it).toContainText("20 to 300 mm");
+  await it.getByLabel("Width").fill("100");
+  await expect(it).toContainText("100 × 40 × 5 mm");
+  await it.getByText("Its code").click();
+  const code = it.getByLabel("Code of Plate");
+  const first = await code.inputValue();
+  await code.fill(first.replace("Hole(hole / 2)", "Hole(hole / 2, wide=2)"));
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it.getByRole("alert")).toContainText(/Plate could not be made\..*line 14.*wide/s);
+  await expect(it).toContainText("100 × 40 × 5 mm");
+  // A form that part code cannot make at all.
+  await code.fill(`from build123d import *
+wide = 30  # [10:50] Wide
+with BuildPart() as part:
+    with BuildSketch():
+        Rectangle(wide, wide)
+    with BuildSketch(Plane.XY.offset(40)):
+        Circle(8)
+    loft()
+`);
+  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await expect(it).toContainText("30 × 30 × 40 mm", { timeout: 20_000 });
+  await expect(it).toContainText("Width 100 was not used, because the new code does not allow it.");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/script-loft.png` });
+  const files = (await results(page)).flat().map((f) => f.path);
+  expect(files).toContain("cad/Plate/Plate.py");
+  await accessible(page);
+  // It goes by itself, with the memory that it holds.
+  await expect(page.locator("iframe")).toHaveCount(0, { timeout: 25_000 });
+  expect(problems).toEqual([]);
+});

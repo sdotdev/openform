@@ -16,6 +16,19 @@ export interface Jobs {
    */
   build: { ask: { code: string; sizes?: Record<string, number>; date: string }; answer: Built };
   /**
+   * Takes over what a script left, and gives a STEP file, as `build` does. All of it is taken for hostile.
+   * `brep` is the text form of Open CASCADE, and `changed` are the sizes that were asked for.
+   */
+  take: {
+    ask: {
+      shapes: { brep: string; name: string; colour?: string }[];
+      sizes: unknown;
+      changed?: Record<string, number>;
+      date: string;
+    };
+    answer: Built;
+  };
+  /**
    * Says how pieces fit, by their exact solids and at the places that are given.
    * Parts are given once, and `part` of a piece is the place in that list.
    */

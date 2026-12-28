@@ -170,7 +170,7 @@ function match(engine: Engine, made: Made, solids: Solid[], notes: BodyNote[]): 
   return [found, found.size < solids.length ? [] : missing];
 }
 
-export function inspect({ oc, keep }: Engine, solid: Solid): { closed: boolean; faults: string[] } {
+export function inspect({ oc, keep }: Engine, solid: Pick<Solid, "wrapped">): { closed: boolean; faults: string[] } {
   const shells = keep.it(new oc.TopExp_Explorer(solid.wrapped, "TopAbs_SHELL", "TopAbs_SHAPE"));
   let closed = shells.More();
   for (; shells.More(); shells.Next()) closed &&= oc.BRep_Tool.IsClosed(keep.it(shells.Current()));
