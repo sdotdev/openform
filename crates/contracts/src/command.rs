@@ -15,7 +15,7 @@ use ts_rs::TS;
 use crate::artifact::{
     ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
 };
-use crate::buying::{Buying, BuyingList};
+use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup};
 use crate::engine::Engines;
 use crate::event::StreamId;
@@ -254,6 +254,19 @@ pub enum Command {
     ReadRun {
         project_id: ProjectId,
     },
+    /// Asks the session's agent to search for prices that are missing or old. The
+    /// words are openform's, and the agent's web search goes through its own gate.
+    FindOffers {
+        project_id: ProjectId,
+        session_id: SessionId,
+    },
+    /// Takes what the agent answered to `find_offers` into the list, as proposals.
+    /// openform reads the answer from its own history.
+    TakeOffers {
+        project_id: ProjectId,
+        session_id: SessionId,
+        turn_id: TurnId,
+    },
     Prompt {
         project_id: ProjectId,
         session_id: SessionId,
@@ -299,6 +312,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
     ("save_buying", 15_000),
+    ("find_offers", 15_000),
+    ("take_offers", 15_000),
     ("read_events", 15_000),
     ("read_connections", 15_000),
     ("check_connection", 15_000),
@@ -363,6 +378,7 @@ pub enum Answer {
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
     Buying(Box<Buying>),
+    Offers(Box<OffersTaken>),
     Engines(Engines),
     /// The oldest first.
     SetAside(Vec<SetAside>),

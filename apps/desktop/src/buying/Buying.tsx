@@ -8,6 +8,7 @@ import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
 import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
+import { Look } from "./Look";
 
 function useBuying() {
   const { opened, session } = useProject();
@@ -413,6 +414,8 @@ function Line({
             {/* A proposal is taken first, so that changing it cannot be what takes it. */}
             {(o.brought_by.who === "user" || item.chosen === o.id) && (
               <SeenAgain
+                // Made anew when another program changes what it starts from.
+                key={`${o.seen}:${o.price.millionths}:${o.delivery ?? ""}`}
                 old={o}
                 locked={locked}
                 put={(made) =>
@@ -587,6 +590,7 @@ export function Buying() {
       {found && (
         <>
           <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
+          {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} />}
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
           {list && (
             <>
