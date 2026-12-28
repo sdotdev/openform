@@ -184,6 +184,11 @@ pub enum Command {
     ReadGuide {
         project_id: ProjectId,
     },
+    /// The user's photo of one step, a JPEG file in base64, or nothing.
+    ReadStepPhoto {
+        project_id: ProjectId,
+        step_id: String,
+    },
     /// Keeps what the user says of one step. Only the user's own press sends it.
     /// What is left out stays as it is, so one change never undoes another.
     MarkStep {
@@ -490,6 +495,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_brand", 15_000),
     ("read_guide", 15_000),
     ("mark_step", 15_000),
+    ("read_step_photo", 15_000),
     ("save_brand", 15_000),
     ("save_buying", 15_000),
     ("find_offers", 15_000),
@@ -588,6 +594,7 @@ pub enum Answer {
     Buying(Box<Buying>),
     Brand(Brand),
     Guide(Box<Guide>),
+    StepPhoto(Option<String>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),

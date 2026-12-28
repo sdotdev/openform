@@ -64,7 +64,7 @@ pub struct GuideStep {
     /// The step is not the one that was ticked.
     pub changed: bool,
     pub note: String,
-    /// A JPEG file in base64.
+    /// Which photo the step has. Absent when it has none. Ask `read_step_photo` for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<String>,
 }

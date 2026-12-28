@@ -78,6 +78,7 @@ export const TIME_LIMITS_MS = {
   read_brand: 15000,
   read_guide: 15000,
   mark_step: 15000,
+  read_step_photo: 15000,
   save_brand: 15000,
   save_buying: 15000,
   find_offers: 15000,
@@ -196,7 +197,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -553,7 +554,7 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "read_step_photo", "args": { project_id: ProjectId, step_id: string, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
 /**
  * The `revision` of the step as it was on screen.
  */
@@ -1207,7 +1208,7 @@ cautions: Array<string>, done: boolean,
  */
 changed: boolean, note: string, 
 /**
- * A JPEG file in base64.
+ * Which photo the step has. Absent when it has none. Ask `read_step_photo` for it.
  */
 photo?: string, };
 
@@ -2035,7 +2036,7 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "read_step_photo", "args": { project_id: ProjectId, step_id: string, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
 /**
  * The `revision` of the step as it was on screen.
  */

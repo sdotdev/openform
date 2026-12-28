@@ -18,7 +18,7 @@ A step is `steps/<id>.json` in the project folder. An agent writes it with its o
 
 Ticks, notes and photos are kept in openform's own folder, outside the project, so that no agent can tick a step by writing a file in the project. A tick holds the step's fingerprint, and a step that changed after it says so. The price: they do not travel with a copy of the project.
 
-A photo is drawn anew by the screen, at most 1,200 pixels, and the core refuses a JPEG with EXIF, XMP or Photoshop data.
+A photo is drawn anew by the screen, at most 1,200 pixels, and the core drops EXIF, XMP and Photoshop data before it keeps it, as Safari's canvas adds EXIF to its own JPEGs. The guide says only that a step has a photo, and the screen reads it when that step is shown.
 
 ## Not in it
 

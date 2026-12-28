@@ -138,7 +138,7 @@ export function BuildGuide() {
 type Mark = ReturnType<typeof useGuide>["mark"];
 
 function One({ step: shown, mark }: { step: GuideStep; mark: Mark }) {
-  const { step, cautions, done, changed, photo } = shown;
+  const { step, cautions, done, changed } = shown;
   const ticked = done && !changed;
   return (
     <article aria-label={step.title} className="grid gap-2">
@@ -174,7 +174,7 @@ function One({ step: shown, mark }: { step: GuideStep; mark: Mark }) {
         <Check aria-hidden />
         {ticked ? "Done" : "Mark as done"}
       </Button>
-      <Yours shown={shown} photo={photo} mark={mark} />
+      <Yours shown={shown} mark={mark} />
     </article>
   );
 }
@@ -241,14 +241,37 @@ function Needs({ shown }: { shown: GuideStep }) {
   );
 }
 
+/** The photo of the step on screen. The guide says only which one it is. */
+function useStepPhoto({ id: step, photo }: GuideStep) {
+  const { opened } = useProject();
+  const id = opened.project.manifest.id;
+  const [data, setData] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    setData(undefined);
+    if (photo) {
+      void send({ command: "read_step_photo", args: { project_id: id, step_id: step } }).then((result) => {
+        if (current && result.result === "done" && result.answer.answer === "step_photo") {
+          setData(result.answer.value ?? undefined);
+        }
+      });
+    }
+    return () => {
+      current = false;
+    };
+  }, [id, step, photo]);
+  return data;
+}
+
 /** The user's own note and photo of a step. */
-function Yours({ shown, photo, mark }: { shown: GuideStep; photo: string | undefined; mark: Mark }) {
+function Yours({ shown, mark }: { shown: GuideStep; mark: Mark }) {
+  const photo = useStepPhoto(shown);
   const [note, setNote] = useState(shown.note);
   const [problem, setProblem] = useState("");
   const noteId = useId();
   const picker = useRef<HTMLInputElement>(null);
   return (
-    <details open={Boolean(shown.note || photo)}>
+    <details open={Boolean(shown.note || shown.photo)}>
       <summary className="cursor-pointer">Your note and photo</summary>
       <div className="mt-1 grid gap-2">
         <Label htmlFor={noteId} className="sr-only">
@@ -275,7 +298,7 @@ function Yours({ shown, photo, mark }: { shown: GuideStep; photo: string | undef
           </>
         )}
         <Button variant="secondary" size="sm" className="justify-self-start" onClick={() => picker.current?.click()}>
-          {photo ? "Another photo" : "Add a photo"}
+          {shown.photo ? "Another photo" : "Add a photo"}
         </Button>
         <input
           ref={picker}

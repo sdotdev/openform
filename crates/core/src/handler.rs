@@ -1006,6 +1006,12 @@ impl Core {
             Command::ReadGuide { project_id } => self.with(&project_id, |store| {
                 store.read_guide().map(|g| Answer::Guide(Box::new(g)))
             }),
+            Command::ReadStepPhoto {
+                project_id,
+                step_id,
+            } => self.with(&project_id, |store| {
+                store.read_step_photo(&step_id).map(Answer::StepPhoto)
+            }),
             Command::MarkStep {
                 project_id,
                 step_id,

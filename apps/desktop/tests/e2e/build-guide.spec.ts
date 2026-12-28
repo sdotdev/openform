@@ -91,6 +91,14 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   // A note or a photo never carries a tick with it.
   expect(marks.filter((m) => m.done !== undefined)).toHaveLength(1);
   await expect(panel.locator("canvas")).toHaveAttribute("data-shown", /\d/);
+  // The photo is asked for when its step is shown, and never comes with the list.
+  const asked = async () => (await sent(page, "read_step_photo")).map((m) => (m.args as { step_id: string }).step_id);
+  expect(await asked()).toEqual(["b"]);
+  await panel.getByRole("button", { name: "Back" }).click();
+  await expect(panel.getByRole("heading", { name: "Set down the base" })).toBeVisible();
+  await panel.getByRole("button", { name: "Next" }).click();
+  await expect(panel.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
+  expect(await asked()).toEqual(["b", "b"]);
   await page.screenshot({ path: info.outputPath("guide.png") });
   await panel.getByText("1 gap in the steps").click();
   await accessible(page);
