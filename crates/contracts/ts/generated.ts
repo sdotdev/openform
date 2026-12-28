@@ -83,6 +83,7 @@ export const TIME_LIMITS_MS = {
   read_engines: 15000,
   install_engine: 15000,
   cancel_engine: 15000,
+  stop_build: 5000,
   remove_engine: 60000,
   remove_leftovers: 60000,
   build_firmware: 180000,

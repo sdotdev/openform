@@ -400,6 +400,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_engines", 15_000),
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
+    ("stop_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
