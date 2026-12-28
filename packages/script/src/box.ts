@@ -231,11 +231,12 @@ export const plain = (text: string, most: number) => {
   return line.length > most ? `${line.slice(0, most)} …` : line;
 };
 
+export const tooMuch = (what: string) =>
+  new ScriptProblem("refused", `The ${what} of this script has too much detail to take over. Simplify it.`);
+
 /** The first line of an answer, or the text of a mistake that the script made, which is thrown. */
 export function taken(line: string, what: string): Record<string, unknown> | undefined {
-  if (line.length > MOST_ABOUT) {
-    throw new ScriptProblem("refused", `The ${what} of this script has too much detail to take over. Simplify it.`);
-  }
+  if (line.length > MOST_ABOUT) throw tooMuch(what);
   let given: unknown;
   try {
     given = JSON.parse(line);

@@ -7,7 +7,7 @@ import { checkWires } from "@openform/twin";
 import { beforeAll, describe, expect, test } from "vitest";
 import { readReply } from "../guide/blocks";
 import { CIRCUIT_EXAMPLE } from "../guide/briefing";
-import { type Circuits, ohmsOf, read, scriptOf, withIt } from "./script";
+import { type Circuits, ohmsOf, proposed, read, scriptOf, withIt } from "./script";
 
 let box: Circuits;
 beforeAll(async () => {
@@ -160,6 +160,39 @@ describe("what a script would change", () => {
     expect(first.wires).toHaveLength(2);
     const again = await propose(code, withIt(example, first, false));
     expect(again).toEqual({ parts: [], instances: [], wires: [], others: [], notes: [] });
+  });
+
+  test("what differs from the project's piece of that name is said, and the project's stays", async () => {
+    const code = (value: string) =>
+      `${START}r = Part("Device", "R", value="${value}", ref="R1")\nd = Part("Device", "LED", ref="D1")\nuno["13"] += r[1]\nr[2] += d["A"]`;
+    const project = withIt(bare, await propose(code("220"), bare), false);
+    for (const same of ["220", "220 ohm", "0.22k"]) expect((await propose(code(same), project)).notes).toEqual([]);
+    const { notes, ...rest } = await propose(code("330"), project);
+    expect(rest).toEqual({ parts: [], instances: [], wires: [], others: [] });
+    expect(notes).toEqual([
+      "The script describes R1 as “Resistor 330”. In the project R1 is “Resistor 220”, and that stays. Only its wires are taken from the script.",
+    ]);
+    const diode = code("220").replace('"LED"', '"D"');
+    expect((await propose(diode, project)).notes).toEqual([
+      expect.stringContaining("D1 as “Diode”. In the project D1 is “LED”"),
+    ]);
+  });
+
+  test("the longest circuit that is let through does not hold the window up", async () => {
+    const many = 20_000;
+    const pins = Array.from({ length: many }, (_, n) => ({ id: `p${n}`, label: `P${n}` }));
+    const piece = { id: "big", name: "Big", pins };
+    const net = pins.map((_, n): [number, number] => [0, n]);
+    const began = performance.now();
+    const { wires } = proposed(
+      { nets: [{ name: "A", pins: net }], parts: [], used: [0], notes: [] },
+      [piece],
+      { ...bare, wires: [] },
+      "2026-12-28",
+      () => "w",
+    );
+    expect(wires).toHaveLength(many - 1);
+    expect(performance.now() - began).toBeLessThan(2000);
   });
 
   test("a new part that is called like a piece with other pins is refused", async () => {

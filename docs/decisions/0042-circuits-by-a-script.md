@@ -6,9 +6,10 @@
 
 - **The language is SKiDL**, a Python library that describes circuits (MIT). It is one method among others. A few wires are as easy by hand or as records.
 - **The wiring records stay the one source.** The script is not kept. It is read into parts, pins and wires, and openform shows what would change. Only the user's press writes it, as one change that one press takes back.
-- **It runs in the sealed box of 0041**, with the same policy and limits, and with files of its own. The same rules hold for its answer: nothing is believed, and every piece and pin in it is looked up again.
+- **It runs in the sealed box of 0041**, with the same policy and limits, and with files of its own. The same rules hold for its answer: nothing is believed, and every piece and pin in it is looked up again. Its size has a limit too: 500 parts, 5,000 pins and nets, 20,000 joins.
 - **A script gets the pieces of the project** as `Part("project", "Uno")`. Their pins are found by exactly what is printed beside them, or by their id.
 - **A wire that the user has and the script does not stays**, unless the user ticks that it goes. A script about one corner of a circuit must not undo the rest.
+- **A named part that is there already is that piece**, so that a script can be read again. If the script describes it otherwise, such as with 330 Ω instead of 220, the proposal says so and the project's part stays.
 - **In the chat**, an agent hands a script over in an `openform` block of the kind `circuit` (0034), and the user gets the same proposal there. It can try the script before that with the check `wiring` (0040), which changes nothing.
 
 ## Why SKiDL

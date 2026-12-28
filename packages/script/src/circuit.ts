@@ -1,6 +1,6 @@
 // Runs SKiDL scripts, which say what is joined in a circuit.
 import type { PinRole } from "@openform/contracts";
-import { Box, isObject, type Loaded, plain, type ScriptOptions, ScriptProblem, taken } from "./box.ts";
+import { Box, isObject, type Loaded, plain, type ScriptOptions, ScriptProblem, taken, tooMuch } from "./box.ts";
 
 /** A piece of the project as a script finds it, with `Part("project", name)`. */
 export interface GivenPiece {
@@ -56,6 +56,9 @@ export class CircuitBox extends Box {
   }
 }
 
+/** More than any board that a person wires by hand, and little enough that the window never waits for it. */
+const MOST = { parts: 500, pins: 5_000, nets: 5_000, joins: 20_000 };
+
 const isPlace = (n: unknown, among: number): n is number =>
   Number.isInteger(n) && (n as number) >= 0 && (n as number) < among;
 
@@ -71,9 +74,17 @@ export function readCircuit(answer: string, pieces: GivenPiece[]): Circuit {
     if (typeof value !== "string") throw crashed();
     return plain(value, most);
   };
-  const parts = list(given?.parts).map((part): NewPart => {
+  const left = { ...MOST };
+  /** A list that there can be only so much of in the whole answer. */
+  const some = (value: unknown, of: keyof typeof MOST) => {
+    const all = list(value);
+    left[of] -= all.length;
+    if (left[of] < 0) throw tooMuch("circuit");
+    return all;
+  };
+  const parts = some(given?.parts, "parts").map((part): NewPart => {
     if (!isObject(part)) throw crashed();
-    const pins = list(part.pins).map((pin) => {
+    const pins = some(part.pins, "pins").map((pin) => {
       if (!isObject(pin) || !ROLES.includes(pin.role as string)) throw crashed();
       return { num: text(pin.num, 40), label: text(pin.label, 40), role: pin.role as PinRole };
     });
@@ -86,9 +97,9 @@ export function readCircuit(answer: string, pieces: GivenPiece[]): Circuit {
     };
   });
   const all = [...pieces, ...parts];
-  const nets = list(given?.nets).map((net) => {
+  const nets = some(given?.nets, "nets").map((net) => {
     if (!isObject(net)) throw crashed();
-    const pins = list(net.pins).map((at): [number, number] => {
+    const pins = some(net.pins, "joins").map((at): [number, number] => {
       const [piece, pin] = list(at);
       if (!isPlace(piece, all.length) || !isPlace(pin, all[piece]?.pins.length ?? 0)) throw crashed();
       return [piece, pin];
@@ -98,7 +109,7 @@ export function readCircuit(answer: string, pieces: GivenPiece[]): Circuit {
   return {
     nets,
     parts,
-    used: list(given?.used).filter((n): n is number => isPlace(n, pieces.length)),
+    used: [...new Set(list(given?.used))].filter((n): n is number => isPlace(n, pieces.length)),
     notes: list(given?.notes)
       .slice(0, 20)
       .map((note) => text(note, 300)),

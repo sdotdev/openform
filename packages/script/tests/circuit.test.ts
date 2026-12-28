@@ -202,6 +202,24 @@ describe("an answer is not believed", () => {
   ])("%s", (_, more) => {
     expect(read(more)).toContain("Python stopped");
   });
+  test.each([
+    ["parts", { parts: Array(501).fill({ name: "", ref: "", value: "", pins: [] }) }],
+    [
+      "pins",
+      {
+        parts: Array(100).fill({
+          name: "",
+          ref: "",
+          value: "",
+          pins: Array(51).fill({ num: "", label: "", role: "input" }),
+        }),
+      },
+    ],
+    ["nets", { nets: Array(5001).fill(0) }],
+    ["joins", { nets: Array(3).fill({ name: "", pins: Array(7000).fill([0, 0]) }) }],
+  ])("too many %s are refused", (_, more) => {
+    expect(read(more)).toContain("too much detail");
+  });
   test("a very long one is refused", () => {
     expect(read({ notes: ["x".repeat(200_000)] })).toContain("too much detail");
   });

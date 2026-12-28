@@ -34,7 +34,12 @@ class Groups {
   readonly #up = new Map<PinKey, PinKey>();
   of(key: PinKey): PinKey {
     let at = key;
-    for (let next = this.#up.get(at); next !== undefined; next = this.#up.get(at)) at = next;
+    for (let next = this.#up.get(at); next !== undefined; next = this.#up.get(at)) {
+      // Each step hangs a pin one higher, so that the way stays short however many pins are one.
+      const above = this.#up.get(next);
+      if (above !== undefined) this.#up.set(at, above);
+      at = next;
+    }
     return at;
   }
   /** Says whether they were apart before. */
@@ -82,11 +87,13 @@ export function ohmsOf(value: string): number | undefined {
 
 const unknown = (reason: string) => ({ state: "unknown", reason }) as const;
 
+const isResistor = ({ name, pins }: NewPart) => /^R(_Small|_US)?$/.test(name) && pins.length === 2;
+
 /** A part as the script describes it. All that it does not say is unknown. */
 function partOf(id: string, name: string, count: number, from: NewPart, date: string): Part {
   const none: Quantity = unknown("From a script. Nobody has checked or measured it.");
-  const isResistor = /^R(_Small|_US)?$/.test(from.name) && from.pins.length === 2;
-  const ohms = isResistor ? ohmsOf(from.value) : undefined;
+  const resists = isResistor(from);
+  const ohms = resists ? ohmsOf(from.value) : undefined;
   const taken = new Set<string>();
   return {
     id,
@@ -95,7 +102,7 @@ function partOf(id: string, name: string, count: number, from: NewPart, date: st
     mass: { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
     pins: from.pins.map(({ num, label, role }, n) => {
       // The simulation finds a resistor's ends by these.
-      const wanted = isResistor ? (["a", "b"][n] as string) : idOf(num);
+      const wanted = resists ? (["a", "b"][n] as string) : idOf(num);
       let own = wanted;
       for (let again = 2; taken.has(own); again++) own = `${wanted}_${again}`;
       taken.add(own);
@@ -131,7 +138,7 @@ function partOf(id: string, name: string, count: number, from: NewPart, date: st
               },
             },
           },
-    ...(isResistor && { twin_model: "resistor" }),
+    ...(resists && { twin_model: "resistor" }),
   };
 }
 
@@ -139,8 +146,27 @@ const idOf = (num: string) => num.replace(/[^\w-]+/g, "_").slice(0, 40) || "pin"
 
 function grouped<T>(all: Iterable<T>, by: (one: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
-  for (const one of all) groups.set(by(one), [...(groups.get(by(one)) ?? []), one]);
+  for (const one of all) {
+    const key = by(one);
+    const group = groups.get(key);
+    if (group) group.push(one);
+    else groups.set(key, [one]);
+  }
   return groups;
+}
+
+/** What a part from a script is called, such as "Resistor 220". */
+const nameFor = ({ name, value }: NewPart) => [NAMES[name] ?? name, value].filter(Boolean).join(" ") || "Part";
+
+/** Whether the project's part may well be the one that the script describes. */
+function isLike(part: Part, from: NewPart): boolean {
+  const { kind, value } = part.settings.resistance ?? {};
+  const known = kind === "measured" && value?.state === "known" && value.unit === "ohm" ? value.number : undefined;
+  if (known !== undefined && isResistor(from)) return from.value === "" || ohmsOf(from.value) === known;
+  // A second part of one name got a number behind it.
+  const own = part.name.toLowerCase().replace(/ \(\d+\)$/, "");
+  const its = nameFor(from).toLowerCase();
+  return own === its || (from.value === "" && own.startsWith(`${its} `));
 }
 
 const free = (taken: Set<string>, name: string) => {
@@ -162,6 +188,7 @@ export function proposed(
 ): Proposal {
   const notes = [...circuit.notes];
   const pinsAt: PinAt[][] = pieces.map((piece) => piece.pins.map((pin) => ({ instance_id: piece.id, pin_id: pin.id })));
+  const partById = new Map(project.parts.map((p) => [p.id, p]));
   const used = new Set(circuit.used.map((n) => pieces[n]?.id));
 
   // A part that the script named like a piece that is there is that piece, so that a script can be read again.
@@ -188,6 +215,12 @@ export function proposed(
       return { instance_id: same.id, pin_id: own.id };
     });
     used.add(same.id);
+    const own = partById.get(project.instances.find((i) => i.id === same.id)?.part_id ?? "");
+    if (own && !isLike(own, part)) {
+      notes.push(
+        `The script describes ${part.ref} as “${nameFor(part)}”. In the project ${part.ref} is “${own.name}”, and that stays. Only its wires are taken from the script.`,
+      );
+    }
   }
 
   const parts: Part[] = [];
@@ -197,13 +230,7 @@ export function proposed(
   const kinds = grouped(fresh, ({ part: { name, value, pins } }) => JSON.stringify([name, value, pins]));
   for (const all of kinds.values()) {
     const [{ part: from }] = all as [(typeof all)[number]];
-    const part = partOf(
-      newId(),
-      free(partNames, [NAMES[from.name] ?? from.name, from.value].filter(Boolean).join(" ") || "Part"),
-      all.length,
-      from,
-      date,
-    );
+    const part = partOf(newId(), free(partNames, nameFor(from)), all.length, from, date);
     parts.push(part);
     for (const { part: one, at } of all) {
       const instance: Instance = {
@@ -226,10 +253,9 @@ export function proposed(
 
   // Two pictures: what the script joins, and what is joined once its new wires are there.
   const [wanted, now] = [new Groups(), new Groups()];
-  const byId = new Map(project.parts.map((p) => [p.id, p]));
   const roles = new Map<PinKey, PinRole>();
   for (const { id, part_id } of [...project.instances, ...instances]) {
-    const part = byId.get(part_id) ?? parts.find((p) => p.id === part_id);
+    const part = partById.get(part_id) ?? parts.find((p) => p.id === part_id);
     for (const pin of part?.pins ?? []) roles.set(pinKey({ instance_id: id, pin_id: pin.id }), pin.role);
     for (const [first, ...rest] of part?.joined_pins ?? []) {
       for (const pin of rest) {
