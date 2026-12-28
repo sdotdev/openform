@@ -11,13 +11,13 @@ const result = (id: string, kind: Artifact["kind"], files: string[][], more: Par
   id,
   name: id,
   kind,
-  versions: files.map((paths, n) => ({
-    version: n + 1,
-    made_at: `2026-12-2${n + 1}T10:00:00Z`,
+  latest: {
+    version: files.length,
+    made_at: `2026-12-2${files.length}T10:00:00Z`,
     made_by: { who: "openform" },
     sources: [],
-    files: paths.map((path) => ({ path, bytes: 1, sha256: "0".repeat(64) })),
-  })),
+    files: (files.at(-1) ?? []).map((path) => ({ path, bytes: 1, sha256: "0".repeat(64) })),
+  },
   ...more,
 });
 const hex = result("knob program", "firmware", [["knob.hex"]]);

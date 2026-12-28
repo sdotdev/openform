@@ -89,7 +89,7 @@ const shape = (id: string, part: string, ...names: string[]): Artifact => ({
   name: id,
   kind: "shape",
   about: { record: "part", id: part },
-  versions: [{ version: 1, made_at: "", made_by: { who: "user" }, sources: [], files: files(...names) }],
+  latest: { version: 1, made_at: "", made_by: { who: "user" }, sources: [], files: files(...names) },
 });
 const made = ["m/view.bin", "m/shape.json"];
 

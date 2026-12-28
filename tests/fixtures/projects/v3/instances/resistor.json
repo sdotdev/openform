@@ -1,0 +1,10 @@
+{
+  "id": "resistor",
+  "part_id": "resistor",
+  "name": "Resistor",
+  "place": {
+    "state": "unknown",
+    "reason": "Not placed yet."
+  },
+  "held": false
+}

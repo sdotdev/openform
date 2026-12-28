@@ -342,6 +342,7 @@ impl ProjectStore {
         records: &Records,
         changed: &[RecordRef],
     ) -> Result<Project, ProjectError> {
+        self.filing.clear();
         let (new, refused) = self.judged(written, records, changed)?;
         if !refused.is_empty() {
             self.set_aside(refused)?;
@@ -381,6 +382,7 @@ impl ProjectStore {
                 target: target.clone(),
                 why: NotTaken::DoesNotFit,
             });
+            self.filing.clear();
             return Ok((self.project.clone(), all.collect()));
         }
         Ok((new, refused))
@@ -418,9 +420,12 @@ impl ProjectStore {
                 Some(ProjectRecord::Artifact(old)) => Some(old),
                 _ => None,
             };
-            match rules::add_versions(result, old, by, jiff::Timestamp::now()) {
+            match self.add_versions(result, old, by, jiff::Timestamp::now()) {
                 // Who made it is only corrected. There is nothing in it to take back.
-                Ok((result, _)) => return Ok((Some(ProjectRecord::Artifact(result)), None)),
+                Ok(added) => {
+                    self.file_older(&added)?;
+                    return Ok((Some(ProjectRecord::Artifact(added.result)), None));
+                }
                 Err(_) => return Ok((before.cloned(), Some(NotTaken::Result))),
             }
         } else {
@@ -493,8 +498,10 @@ impl ProjectStore {
         let (aside, kept) = self.one_set_aside(id, by)?;
         if let Some(ProjectRecord::Artifact(result)) = kept.written.as_deref() {
             let known = self.project.artifacts.iter().find(|a| a.id == result.id);
-            let is_known = |v: &_| known.is_some_and(|k| k.versions.contains(v));
-            let new = result.versions.iter().filter(|v| !is_known(v));
+            let is_known = known.is_some_and(|k| k.latest == result.latest);
+            let between = self.between(result, known)?;
+            let new = [&result.latest].into_iter().filter(|_| !is_known);
+            let new = new.chain(&between);
             let mut tools = new.filter_map(|v| v.tool.as_ref());
             if tools.any(rules::looks_like_ours) {
                 return Err(ProjectError::Invalid(

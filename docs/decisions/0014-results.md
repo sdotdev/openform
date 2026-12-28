@@ -21,7 +21,7 @@
 ## Limits
 
 - One file of a result may hold 256 MB, and one of solids 16 MB. One save may hold 512 MB. All of it is in memory at once.
-- All versions of a result are in one record of at most 16 MB. That is full after 1,534 versions with 50 sources each. Before openform remakes anything by itself, versions must move into files of their own.
+- The record of a result holds its newest version. Older ones have files of their own since format 3 (0029), so their number has no limit.
 - A file that has the same size and date as before counts as unchanged, once the date is more than three seconds old. On macOS and Linux, setting the date back does not hide a change. On Windows it does. Records and kept contents are always read and compared by their SHA-256.
 - A solid narrower than a thousandth of its length is refused, because Rapier 0.21 could not use about half of those that were tried. A flat sheet may be as thin as 0.000001 mm.
 - An edit can still be lost in a moment far below a millisecond: when a program that has the old copy open writes to it after openform has read it. On a disk that has neither a rename that never replaces nor second names for a file, also between the last look at a free place and the rename into it.

@@ -26,10 +26,10 @@ it("asks for the board's .hex file, and reads it as text or base64", async () =>
 it("gives the .bin of an ESP32-S3 as bytes, also those that are no letters", async () => {
   const artifacts = example.artifacts.map((artifact) => ({
     ...artifact,
-    versions: artifact.versions.map((v) => ({
-      ...v,
-      files: v.files.map((f) => ({ ...f, path: f.path.replace(/\.hex$/, ".merged.bin") })),
-    })),
+    latest: {
+      ...artifact.latest,
+      files: artifact.latest.files.map((f) => ({ ...f, path: f.path.replace(/\.hex$/, ".merged.bin") })),
+    },
   }));
   const supply = coreSupply(answers({ answer: "file", value: { as: "base64", content: "6QD/gA==" } }));
   expect(await supply.firmware({ ...example, artifacts }, simulation)).toEqual({

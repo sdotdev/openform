@@ -11,13 +11,15 @@ import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
-import { run } from "./run";
+import { run, type VersionOf } from "./run";
 
 export interface Context {
   /** The records as the one who asks has them, which need not be what is on screen. */
   project: Project;
   /** The bytes of one file of a saved result. */
   read(result: ArtifactRef, path: string): Promise<Uint8Array>;
+  /** In the app this is `versionOf` in `results/versions.ts`. The project itself holds only the newest version. */
+  versionOf: VersionOf;
   stop: AbortSignal;
 }
 
