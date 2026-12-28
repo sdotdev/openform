@@ -409,6 +409,13 @@ pub enum Command {
         session_id: SessionId,
         text: String,
     },
+    /// Hands the agent more words while it works on a request. It reads them after
+    /// the step that it is on. Fails with `not_supported` when they did not reach it.
+    AddToTurn {
+        project_id: ProjectId,
+        session_id: SessionId,
+        text: String,
+    },
     /// Serves the project's pages with its own development server. openform asks
     /// the user first, as an approval in the project's stream, so it replies at once.
     StartPreview {
@@ -522,6 +529,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("decide_work", 60_000),
     ("decide_task", 15_000),
     ("prompt", 15_000),
+    ("add_to_turn", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
     ("stop", 20_000),

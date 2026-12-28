@@ -1178,6 +1178,28 @@ impl Agents {
         Ok(turn)
     }
 
+    /// Hands more words to a turn that runs. Nothing was sent when this says
+    /// `NotSupported`.
+    pub fn add_to_turn(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let live = self.live(project, session).ok_or_else(closed)?;
+        if live.connection.is_closed() || !live.connection.is_ready() {
+            return Err(closed());
+        }
+        if live.by_crew {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "This agent works on a task of a run, so only the run gives it work. Your words were not sent.",
+                "Change the task, or stop the run.",
+            ));
+        }
+        live.connection.add(text)
+    }
+
     /// The project of an open question. None when it is of no project.
     pub fn asked_in(&self, approval: &ApprovalId) -> Result<Option<ProjectId>, CommandError> {
         let of = self.books.asked(approval).ok_or_else(answered)?;

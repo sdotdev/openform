@@ -31,6 +31,7 @@ enum Pending {
     /// The session was archived, and is brought back to go on with it.
     Unarchive,
     Prompt,
+    Add,
     Interrupt,
 }
 
@@ -336,6 +337,7 @@ impl Codex {
                     }
                 }
             }
+            Pending::Add => self.turn.push(Output::Added(true)),
             Pending::Interrupt => {}
         }
     }
@@ -466,6 +468,8 @@ impl Codex {
             ),
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
+            // No turn runs, or one that takes nothing more, such as a review.
+            Pending::Add => self.turn.push(Output::Added(false)),
             Pending::Interrupt => {}
         }
     }
@@ -945,6 +949,19 @@ impl Adapter for Codex {
         let input = json!([{ "type": "text", "text": text }]);
         let params = json!({ "threadId": self.thread, "input": input });
         self.request("turn/start", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn can_add(&self) -> bool {
+        self.current.is_some()
+    }
+
+    fn add(&mut self, text: &str) -> Vec<Output> {
+        if let Some(turn) = self.current.clone() {
+            let input = json!([{ "type": "text", "text": text }]);
+            let params = json!({ "threadId": self.thread, "expectedTurnId": turn, "input": input });
+            self.request("turn/steer", params, Pending::Add);
+        }
         self.turn.take()
     }
 
