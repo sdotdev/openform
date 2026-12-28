@@ -232,6 +232,23 @@ describe("work that overlaps", () => {
     expect(session.getState().brief).toMatchObject({ text: "B", saved: "B", revision: "r2" });
   });
 
+  it("writes and removes what there is one of on top of what is there", async () => {
+    const core = deferred();
+    const first = core.session.open("/arm");
+    const reply = opened("A", "r1") as Reply & { result: "done" };
+    if (reply.answer.answer === "project")
+      reply.answer.value.revisions.push({ target: { record: "up" }, revision: "u1" });
+    core.asked[0]?.answer(reply);
+    await first;
+    void core.session.write([{ record: "up", value: [0, 1, 0] }]);
+    void core.session.remove([{ record: "up" }]);
+    const edits = core.asked.slice(1).map((a) => (a.command.command === "change_project" ? a.command.args.edits : []));
+    expect(edits).toEqual([
+      [expect.objectContaining({ edit: "write", based_on: "u1" })],
+      [expect.objectContaining({ edit: "remove", based_on: "u1" })],
+    ]);
+  });
+
   it("takes no more text once closing has begun", async () => {
     const { session, asked } = await openedDeferred();
     const close = session.close();

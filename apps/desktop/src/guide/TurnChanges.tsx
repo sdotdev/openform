@@ -99,6 +99,14 @@ export function TurnChanges({ turn }: { turn: string }) {
     if (!refused && back.brief !== undefined) {
       session.type(back.brief);
       await session.save();
+      const { brief } = session.getState();
+      if (brief.problem || brief.theirs || brief.text !== brief.saved) {
+        refused = brief.problem ?? {
+          code: "conflict",
+          message: "openform could not save the Brief as it was.",
+          next_step: "Look in the Brief tab, then press Undo again.",
+        };
+      }
     }
     setBusy(false);
     if (refused) return setProblem(refused);

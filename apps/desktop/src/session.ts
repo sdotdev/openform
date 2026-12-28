@@ -80,8 +80,10 @@ const strange: CommandError = {
 const revisionOf = (changes: RecordChange[], record: "brief") =>
   changes.find((change) => change.target.record === record)?.revision;
 
+/** Without an `id`, for what a project has one of, such as its name. */
 const revisionIn = (opened: OpenedProject, record: RecordRef["record"], id: string | undefined) =>
-  opened.revisions.find((r) => r.target.record === record && "id" in r.target && r.target.id === id)?.revision;
+  opened.revisions.find((r) => r.target.record === record && ("id" in r.target ? r.target.id : undefined) === id)
+    ?.revision;
 
 const withNew = (have: Notice[], more: Notice[]) => {
   const known = new Set(have.map((n) => JSON.stringify(n)));
