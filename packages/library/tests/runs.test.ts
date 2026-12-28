@@ -162,6 +162,41 @@ describe("in a run", { timeout: 60_000 }, () => {
     expect(readings.pixels).toMatchObject({ on: true });
   });
 
+  it.each([
+    [
+      "an Uno",
+      "arduino-uno-r3",
+      "colour.hex",
+      { clock: "d13", data: "d11", select: "d10", command: "d9", reset: "d8", power: "5v", ground: "gnd-1" },
+    ],
+    [
+      "an ESP32-S3",
+      "esp32-s3-devkitc-1",
+      "colour.merged.bin",
+      { clock: "io12", data: "io11", select: "io10", command: "io7", reset: "io6", power: "3v3-1", ground: "gnd-1" },
+    ],
+  ])("the colour screen shows the picture that a program on %s draws", (_, board, file, joined) => {
+    const pieces = { board: take(board), screen: take("colour-240x240") };
+    const wires = Object.entries(joined).map(([pin, to]) => `board.${to} screen.${pin}`);
+    const project = design({ pieces, wires }, file);
+    expect(serious(project)).toEqual([]);
+    const built = file.endsWith(".hex")
+      ? b.firmware("colour")
+      : new Uint8Array(gunzipSync(bytes("tests/firmware/colour.bin.gz")));
+    const { twin } = starts(project, "board", built);
+    twin.runTo(1.5);
+    const { readings, problems } = twin.frame();
+    expect(problems).toEqual([]);
+    if (readings.screen?.kind !== "colours") throw new Error("It is no colour screen.");
+    const { rgba } = readings.screen;
+    const at = (x: number, y: number) => [...rgba.slice(4 * (240 * y + x), 4 * (240 * y + x) + 3)];
+    expect([at(0, 0), at(22, 32), at(205, 215)]).toEqual([
+      [0, 0, 255],
+      [255, 0, 0],
+      [0, 255, 0],
+    ]);
+  });
+
   it("a macropad of an ESP32-S3 board, key switches and a screen types on the computer", () => {
     const pieces = {
       esp: take("esp32-s3-devkitc-1"),
