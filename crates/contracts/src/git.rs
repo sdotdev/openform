@@ -29,7 +29,14 @@ pub enum GitKept {
     ByOpenform { on: bool, name: String },
     /// The repository is the user's own, so openform adds a commit only when it is asked
     /// to. Say which branch gets it before the user presses.
-    WhenAsked { branch: String },
+    /// When the repository's folder is above the project, `above` is where, and other
+    /// files than the project's are in it.
+    WhenAsked {
+        branch: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        above: Option<String>,
+    },
     /// openform cannot add to the repository that the project is in.
     Cannot { trouble: GitTrouble },
 }

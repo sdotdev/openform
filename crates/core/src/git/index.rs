@@ -39,7 +39,7 @@ const DEEPEST: usize = 500;
 const LONGEST: usize = 4096;
 /// Of all names together. Each can be built from the one before, so a small list could
 /// ask for any amount.
-const MOST_NAMED: usize = 256 << 20;
+const MOST_NAMED: usize = if cfg!(test) { 16 << 20 } else { 256 << 20 };
 
 /// Of all folders together.
 const MOST_FOLDERS: usize = 1_000_000;

@@ -2492,6 +2492,36 @@ fn what_an_agent_did_is_a_commit_of_its_own() {
     assert_eq!(commits(), after);
 }
 
+/// An agent may not change the brief by itself, and a press does not make it so.
+#[test]
+fn a_saved_state_holds_no_change_that_an_agent_may_not_make() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let keep = Command::KeepInGit {
+        project_id: project.clone(),
+        on: true,
+        name: None,
+    };
+    ask(&core, keep).unwrap();
+    start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    write_brief(&bench, "By the agent");
+    fs::write(bench.arm().join("mine.txt"), "By the user").unwrap();
+    let save = Command::SaveState {
+        project_id: project.clone(),
+        message: "Mine".into(),
+        branch: None,
+    };
+    ask(&core, save).unwrap();
+    let log = ["log", "-1", "--format=%s", "--name-only"];
+    let (is_done, text) = crate::git::tests::run(&bench.arm(), &log);
+    assert!(
+        is_done && text.contains("mine.txt") && !text.contains("brief.md"),
+        "{text}"
+    );
+}
+
 /// OpenCode needs ripgrep. With none on the computer, openform asks about its own.
 #[test]
 fn a_missing_ripgrep_is_asked_about() {

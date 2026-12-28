@@ -4,17 +4,22 @@
 //! the one before it has, and so on down to the first. So these files need not be read
 //! until somebody asks, and one that was changed shows when it is.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use openform_contracts::artifact::{Artifact, ArtifactVersion};
 use openform_contracts::id::ArtifactId;
 use openform_contracts::record::Revision;
+use serde::Deserialize;
 
 use crate::error::ProjectError;
 use crate::folder::{self, Files};
 use crate::{journal, rules};
 
+const ARTIFACTS: &str = "artifacts";
 pub const OLDER: &str = "artifacts/older";
+/// Where each file of a result is kept by its SHA-256.
+pub const COPIES: &str = "artifacts/files";
 
 pub fn path(id: &ArtifactId, version: u32) -> String {
     format!("{OLDER}/{id}/{version}.json")
@@ -28,6 +33,59 @@ pub fn at(path: &str) -> Option<(ArtifactId, u32)> {
     let version = number.parse().ok()?;
     // No other way to write a number, such as "007" or "+7".
     (version > 0 && format!("{version}") == number).then_some((id.parse().ok()?, version))
+}
+
+/// Which file a path holds openform's own copy of, by its SHA-256.
+pub fn is_copy(path: &str) -> Option<&str> {
+    let (folder, sha256) = path.rsplit_once('/')?;
+    let is_sum = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
+    (is_sum && folder.eq_ignore_ascii_case(COPIES)).then_some(sha256)
+}
+
+/// What each file of every version of every result is called, by its SHA-256. A copy goes
+/// by that alone, and its name says whether others may have it. Records that cannot be
+/// read name nothing.
+pub fn names(root: &Path) -> HashMap<String, BTreeSet<String>> {
+    #[derive(Deserialize)]
+    struct Named {
+        path: String,
+        sha256: String,
+    }
+    #[derive(Deserialize)]
+    struct Version {
+        files: Vec<Named>,
+    }
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Record {
+        Newest { latest: Version },
+        Older(Version),
+    }
+    let inside = |folder: &str| {
+        let all = std::fs::read_dir(folder::locate(root, folder));
+        let names = all.into_iter().flatten().flatten().map(|e| e.file_name());
+        let paths = names.map(|name| format!("{folder}/{}", name.to_string_lossy()));
+        paths.collect::<Vec<_>>()
+    };
+    let mut all: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let older = inside(OLDER);
+    let older = older.iter().flat_map(|folder| inside(folder));
+    for path in inside(ARTIFACTS).into_iter().chain(older) {
+        if !path.ends_with(".json") {
+            continue;
+        }
+        let Ok(Some(bytes)) = folder::read_file(root, &path) else {
+            continue;
+        };
+        if let Ok(Record::Newest { latest: version } | Record::Older(version)) =
+            serde_json::from_slice(&bytes)
+        {
+            for file in version.files {
+                all.entry(file.sha256).or_default().insert(file.path);
+            }
+        }
+    }
+    all
 }
 
 /// The versions before the newest one of a result, from new to old. It ends with an

@@ -87,11 +87,11 @@ impl OpenProject {
     }
 
     /// Before the project is closed. Another window may open it right after.
-    fn last_commit(&mut self) {
+    fn last_commit(&mut self, patience: Duration) {
         if let Some(keeper) = self.keeper.take()
             && *self.store.access() == Access::ReadWrite
         {
-            keeper.now(keep::PATIENCE);
+            keeper.now(patience);
         }
     }
 
@@ -268,10 +268,12 @@ impl Core {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
             }
         };
+        // All of them together take no longer than one.
+        let begun = Instant::now();
         for (_, mut project) in all.drain() {
             let id = project.store.project().manifest.id.clone();
             project.settle(&self.histories, !self.agents.at_work(&id));
-            project.last_commit();
+            project.last_commit(keep::PATIENCE.saturating_sub(begun.elapsed()));
             project.recorder.close();
         }
     }
@@ -316,9 +318,13 @@ impl Core {
         seat: Seat,
         heard: Heard,
     ) -> Result<SessionId, CommandError> {
+        let is_apart = self.agents.is_seat_apart(&seat)?;
+        if !is_apart {
+            self.commit_first(project);
+        }
         // Held until the agent is known, so that closing cannot miss it.
         let mut all = hold(&self.open);
-        if self.agents.is_seat_apart(&seat)? {
+        if is_apart {
             let place = self.place(&mut all, project)?;
             return self.agents.seat(place, seat, heard);
         }
@@ -501,7 +507,15 @@ impl Core {
         })
     }
 
-    /// The same for a program that is about to start in the folder. From here on, what
+    /// Makes a commit of what is there before somebody else changes it. Call it without
+    /// holding the open projects, because it can take a moment, and the others go on.
+    fn commit_first(&self, id: &ProjectId) {
+        if let Ok(keeper) = self.asker(id) {
+            keeper.now(keep::PATIENCE);
+        }
+    }
+
+    /// The same as [`Self::place`] for a program that is about to start in the folder. From here on, what
     /// changes in it is judged. No program starts when that cannot be done.
     fn place_to_work(
         &self,
@@ -512,10 +526,6 @@ impl Core {
         let project = all.get_mut(id).ok_or_else(not_open)?;
         if !self.agents.at_work(id) {
             project.settle(&self.histories, true);
-            // An agent can write as soon as its program runs.
-            if let Some(keeper) = &project.keeper {
-                keeper.now(keep::PATIENCE);
-            }
         }
         let watched = project.store.watch();
         project.record(&self.histories, vec![]);
@@ -781,12 +791,13 @@ impl Core {
                 if let Some(crews) = self.crews.get() {
                     crews.close(&project_id);
                 }
+                self.commit_first(&project_id);
                 // Under the lock, so that no preview begins while it closes.
                 let mut all = hold(&self.open);
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.end_work(&project_id);
                 closed.settle(&self.histories, !self.agents.at_work(&project_id));
-                closed.last_commit();
+                closed.last_commit(keep::PATIENCE);
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
@@ -987,6 +998,8 @@ impl Core {
                 agent_id,
             } => {
                 self.once(id, || {
+                    // An agent can write as soon as its program runs.
+                    self.commit_first(&project_id);
                     // Held until the agent is known, so that closing cannot miss it.
                     let mut all = hold(&self.open);
                     let place = self.place_to_work(&mut all, &project_id)?;
@@ -1002,6 +1015,7 @@ impl Core {
                 project_id,
                 session_id,
             } => {
+                self.commit_first(&project_id);
                 let mut all = hold(&self.open);
                 let place = self.place_to_work(&mut all, &project_id)?;
                 self.agents
@@ -1560,6 +1574,53 @@ mod tests {
         let project_id = id.clone();
         ask(&core, Command::ChangeProject { project_id, edits }).unwrap();
         assert!(is_due());
+    }
+
+    /// A commit of one project can take a moment. The others are not held up by it.
+    #[test]
+    fn whoever_waits_for_a_commit_holds_up_no_other_project() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let make = |name: &str| {
+            let opened = opened(&core, create(&dir.path().join(name)));
+            opened.project.manifest.id
+        };
+        let (slow, other) = (make("slow"), make("other"));
+        let keeper = core.asker(&slow).unwrap();
+        for command in [
+            Command::StartSession {
+                project_id: slow.clone(),
+                provider: "nobody".into(),
+                model: None,
+                run_id: None,
+                agent_id: None,
+            },
+            Command::ResumeSession {
+                project_id: slow.clone(),
+                session_id: SessionId::new(),
+            },
+            Command::CloseProject {
+                project_id: slow.clone(),
+            },
+        ] {
+            std::thread::scope(|threads| {
+                let still = keeper.stand_still();
+                let waits = threads.spawn(|| ask(&core, command));
+                let (say, heard) = std::sync::mpsc::channel();
+                let (core, other) = (&core, &other);
+                threads.spawn(move || {
+                    let begun = Instant::now();
+                    while begun.elapsed() < Duration::from_millis(300) {
+                        core.is_open(other).unwrap();
+                    }
+                    say.send(()).unwrap();
+                });
+                let is_free = heard.recv_timeout(Duration::from_secs(20)).is_ok();
+                assert!(!waits.is_finished());
+                drop(still);
+                assert!(is_free);
+            });
+        }
     }
 
     #[test]

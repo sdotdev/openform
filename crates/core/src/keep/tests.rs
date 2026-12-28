@@ -248,8 +248,8 @@ fn a_project_is_kept_from_one_press_to_the_next() {
     assert_eq!(
         left,
         [
-            ("notes/a.tmp", "Git ignores it."),
             ("notes/.env", "It looks like a password or a key."),
+            ("notes/a.tmp", "Git ignores it."),
         ]
     );
     let files = bench.git(&["ls-files"]);
@@ -398,7 +398,7 @@ fn a_save_in_the_middle_of_a_commit_goes_in_as_a_whole() {
         let _saving = saves.begin();
         fs::write(first, "after").unwrap();
     });
-    shared.make("Desk arm", None).unwrap();
+    shared.make("Desk arm", None, &[]).unwrap();
     assert_eq!(bench.git(&["show", "HEAD:a.txt"]), "after");
     assert_eq!(bench.subjects().len(), 2);
 }
@@ -414,7 +414,7 @@ fn what_is_given_up_makes_no_commit() {
     crate::files::fault::meanwhile("read again", "b.txt", move || {
         gives_up.over.store(true, Ordering::Release);
     });
-    assert!(shared.make("Desk arm", None).is_err());
+    assert!(shared.make("Desk arm", None, &[]).is_err());
     assert_eq!(bench.subjects().len(), 1);
 }
 
@@ -433,12 +433,26 @@ fn what_the_user_pressed_for_is_not_given_up_for_another() {
     assert_eq!(hold(&shared.state).words, Some(press("Mine")));
 
     shared.over.store(false, Ordering::Release);
-    hold(&shared.state).is_pressed = true;
-    agent.now(Duration::ZERO);
-    assert!(!is_over());
-    hold(&shared.state).is_pressed = false;
-    agent.now(Duration::ZERO);
-    assert!(is_over());
+    for is_pressed in [true, false] {
+        let mut state = hold(&shared.state);
+        (state.is_pressed, state.is_slow_until) = (is_pressed, None);
+        drop(state);
+        agent.now(Duration::ZERO);
+        assert_eq!(is_over(), !is_pressed);
+    }
+
+    // It was too slow, so for a while nobody waits. What is under way is given up all
+    // the same, unless it is the user's.
+    let asked = hold(&shared.state).asked;
+    for is_pressed in [true, false] {
+        shared.over.store(false, Ordering::Release);
+        hold(&shared.state).is_pressed = is_pressed;
+        let begun = Instant::now();
+        agent.now(LONG);
+        assert!(begun.elapsed() < Duration::from_secs(20));
+        assert_eq!(is_over(), !is_pressed);
+    }
+    assert_eq!(hold(&shared.state).asked, asked);
 }
 
 #[cfg(unix)]
@@ -448,7 +462,9 @@ fn a_link_and_a_history_of_its_own_are_left_out() {
     std::os::unix::fs::symlink("brief.md", bench.folder.join("link")).unwrap();
     fs::create_dir_all(bench.folder.join("inner/.git")).unwrap();
     fs::write(bench.folder.join("inner/file"), "x").unwrap();
-    let (files, left_out) = list::list(&bench.folder, None).unwrap();
+    let list::List {
+        files, left_out, ..
+    } = list::list(&bench.folder, None, &[]).unwrap();
     assert!(!files.iter().any(|f| f == "link" || f.starts_with("inner")));
     let left_out: Vec<_> = left_out.iter().map(|l| (&*l.path, l.why)).collect();
     assert_eq!(left_out, [("inner/", Why::OwnHistory), ("link", Why::Link)]);
@@ -489,7 +505,9 @@ fn a_repository_of_the_user_gets_only_what_they_ask_for() {
     outer(&["init", "-q", "-b", "main"]);
     fs::write(top.join("other.txt"), "theirs").unwrap();
     let branch = "main".to_owned();
-    let asked = GitKept::WhenAsked { branch };
+    // The other files there are the user's as well, so the screen says where it is.
+    let above = Some(top.display().to_string());
+    let asked = GitKept::WhenAsked { branch, above };
     assert_eq!(bench.read().kept, asked);
     let config = fs::read(top.join(".git/config")).unwrap();
     let refused = git(bench.ask(Command::KeepInGit {
@@ -498,7 +516,7 @@ fn a_repository_of_the_user_gets_only_what_they_ask_for() {
         name: None,
     }))
     .unwrap_err();
-    assert!(refused.message.contains("You made this"), "{refused:?}");
+    assert!(refused.message.contains("did not make this"), "{refused:?}");
     bench.lid(80.0);
     bench.close();
     bench.open();
@@ -657,7 +675,10 @@ fn only_a_press_on_this_computer_makes_commits() {
     assert!(now.trouble.unwrap().message.contains("another place"));
     assert_eq!(now.newest, None);
     // Said once, and after that it is only stopped.
-    assert!(matches!(still(&bench).make("Desk arm", None), Ok(None)));
+    assert!(matches!(
+        still(&bench).make("Desk arm", None, &[]),
+        Ok(None)
+    ));
     assert_eq!(bench.read().newest, None);
     // The user goes on with it here, and it moves along with the project.
     assert!(bench.on().newest.is_some());
@@ -769,7 +790,9 @@ fn rules_that_cannot_be_read_let_nothing_in() {
     (0..250).for_each(|_| deep.push("d"));
     fs::create_dir_all(&deep).unwrap();
     fs::write(deep.join("x.txt"), "x").unwrap();
-    let (files, left_out) = list::list(&bench.folder, None).unwrap();
+    let list::List {
+        files, left_out, ..
+    } = list::list(&bench.folder, None, &[]).unwrap();
     assert!(!files.iter().any(|f| f.ends_with("x.txt")));
     assert!(
         left_out
@@ -861,4 +884,205 @@ fn a_press_is_not_forgotten_because_of_a_commit_that_had_begun() {
     assert!(!registry.leaves_git(&bench.folder, other).unwrap());
     bench.on();
     assert!(is_kept() && mark() != first);
+}
+
+impl Bench {
+    /// Saves one file of text as a new version of a result, as an agent's work is saved.
+    fn result(&self, id: &str, path: &str, text: &str) {
+        let result = NewResult {
+            id: id.parse().unwrap(),
+            name: id.into(),
+            kind: openform_contracts::artifact::ArtifactKind::Sketch,
+            about: None,
+            tool: None,
+            sources: vec![],
+            files: vec![NewFile {
+                path: path.parse().unwrap(),
+                content: Content::Text(text.into()),
+            }],
+        };
+        self.ask(Command::SaveResult {
+            project_id: self.id.clone(),
+            result: Box::new(result),
+        })
+        .unwrap();
+    }
+
+    /// Whether any commit holds a text.
+    fn history_has(&self, text: &str) -> bool {
+        let all = self.git(&["cat-file", "--batch-all-objects", "--batch"]);
+        all.contains(text)
+    }
+
+    fn left_out(&self) -> Vec<(String, String)> {
+        let all = self.read().left_out.into_iter();
+        all.map(|one| (one.path, one.why)).collect()
+    }
+}
+
+/// openform keeps each file of a result a second time, under a number.
+#[test]
+fn a_copy_of_what_is_private_stays_out_as_well() {
+    let bench = Bench::new();
+    fs::write(bench.folder.join(".gitignore"), "/mine/\n").unwrap();
+    bench.result(
+        "wifi",
+        "firmware/arduino_secrets.h",
+        "#define SECRET_PASS \"correct-horse-battery\"",
+    );
+    bench.result("env", "firmware/.env", "PASSWORD=swordfish");
+    bench.result("mine", "mine/deep/x.txt", "between us");
+    // Known by what is in it, and by a name that only an older version has.
+    let key = format!("token {}{}", "ghp_", "a1".repeat(18));
+    bench.result("key", "notes/key.txt", &key);
+    bench.result("old", "old/.env", "PASSWORD=marlin");
+    bench.result("old", "old/plain.txt", "nothing to hide");
+    bench.on();
+    bench.save("Mine").unwrap();
+    for text in [
+        "correct-horse-battery",
+        "swordfish",
+        "between us",
+        "ghp_",
+        "marlin",
+    ] {
+        assert!(!bench.history_has(text), "{text}");
+    }
+    assert!(bench.history_has("nothing to hide"));
+    // By the names that the user knows, and each once.
+    let secret = Why::LooksSecret.in_words();
+    let left_out = bench.left_out();
+    for (path, why) in [
+        ("firmware/.env", secret),
+        ("firmware/arduino_secrets.h", secret),
+        ("mine/", Why::Ignored.in_words()),
+        ("notes/key.txt", secret),
+        ("old/.env", secret),
+    ] {
+        let found = left_out.iter().filter(|(p, _)| p == path);
+        let found: Vec<_> = found.map(|(_, why)| &**why).collect();
+        assert_eq!(found, [why], "{path}: {left_out:?}");
+    }
+    // The parts of the project itself are there.
+    let files = bench.git(&["ls-files"]);
+    let lid = fs::read_to_string(bench.folder.join("artifacts/lid-shape.json")).unwrap();
+    let sum = lid.split("\"sha256\": \"").nth(1).unwrap();
+    assert!(files.contains(&format!("artifacts/files/{}", &sum[..64])));
+}
+
+#[test]
+fn a_copy_that_no_record_names_stays_out() {
+    let bench = Bench::new();
+    let sum = "ab".repeat(32);
+    fs::write(bench.folder.join("artifacts/files").join(&sum), "whose?").unwrap();
+    bench.on();
+    assert!(!bench.history_has("whose?"));
+    let path = format!("artifacts/files/{sum}");
+    assert!(
+        bench
+            .left_out()
+            .contains(&(path, Why::Unnamed.in_words().into()))
+    );
+}
+
+/// The rules can have been changed by an agent, or by anyone, since the last commit.
+#[test]
+fn a_press_lets_in_only_what_the_user_was_told_of() {
+    let bench = Bench::new();
+    let top = bench.folder.parent().unwrap().to_owned();
+    let outer = |arguments: &[&str]| bench.git_in(&top, arguments);
+    outer(&["init", "-q", "-b", "main"]);
+    let write = |path: &str, text: &str| fs::write(bench.folder.join(path), text).unwrap();
+    fs::create_dir(bench.folder.join("notes")).unwrap();
+    write(".gitignore", "/mine.txt\n/notes/\n");
+    write("mine.txt", "for me only");
+    write("notes/x.txt", "for me too");
+    bench.result("mine", "notes/result.txt", "a copy of it");
+    bench.save("First").unwrap();
+    let files = || outer(&["ls-tree", "-r", "--name-only", "HEAD"]);
+    let holds = || files().contains("mine.txt") || files().contains("notes/");
+    assert!(!holds());
+    write(".gitignore", "");
+    bench.save("Second").unwrap();
+    assert!(!holds(), "{}", files());
+    assert!(!outer(&["cat-file", "--batch-all-objects", "--batch"]).contains("a copy of it"));
+    let told = bench.left_out();
+    let until_now = Why::IgnoredUntilNow.in_words();
+    for (path, why) in [
+        (".gitignore", Why::ShowsMore.in_words()),
+        ("mine.txt", until_now),
+        ("notes/", until_now),
+    ] {
+        assert!(told.contains(&(path.into(), why.into())), "{told:?}");
+    }
+    // Now they know. What was not on the list is asked about in its turn.
+    bench.save("Third").unwrap();
+    assert!(files().contains("mine.txt") && files().contains("notes/x.txt"));
+    assert!(outer(&["cat-file", "--batch-all-objects", "--batch"]).contains("a copy of it"));
+    assert_eq!(bench.left_out(), []);
+}
+
+#[test]
+fn a_project_that_another_window_has_gets_no_commit() {
+    let bench = Bench::new();
+    bench.on();
+    let second = Core::new(bench.dir.path().join("data"));
+    let folder: String = bench.folder.to_str().unwrap().into();
+    let opened = project(&second, Command::OpenProject { folder }).unwrap();
+    assert_ne!(
+        opened.access,
+        openform_contracts::project::Access::ReadWrite
+    );
+    fs::write(bench.folder.join("mine.txt"), "mine").unwrap();
+    let project_id = bench.id.clone();
+    let press = Command::SaveState {
+        project_id: project_id.clone(),
+        message: "Mine".into(),
+        branch: None,
+    };
+    assert_eq!(ask(&second, press).unwrap_err().code, ErrorCode::ReadOnly);
+    ask(&second, Command::CloseProject { project_id }).unwrap();
+    assert_eq!(bench.subjects().len(), 1);
+}
+
+#[test]
+fn words_without_end_are_refused() {
+    let bench = Bench::new();
+    bench.on();
+    fs::write(bench.folder.join("mine.txt"), "mine").unwrap();
+    let refused = bench.save(&"x".repeat(MOST_WORDS + 1)).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Invalid);
+    let now = bench.save(&"x".repeat(MOST_WORDS)).unwrap();
+    // The screen gets no more than it can show.
+    assert_eq!(now.newest.unwrap().subject.len(), 300);
+}
+
+/// Each try can read a large file again, and nobody is there to stop it.
+#[test]
+fn what_stays_in_the_way_is_tried_less_and_less_often() {
+    let bench = Bench::new();
+    bench.on();
+    bench.close();
+    let lock = bench.folder.join(".git/index.lock");
+    fs::write(&lock, "another program").unwrap();
+    fs::write(bench.folder.join("mine.txt"), "mine").unwrap();
+    let data = bench.registry();
+    let keeper = Keeper::with(&bench.folder, data, "Desk arm", Saves::default(), QUIET);
+    let next = |least: Duration| {
+        keeper.now(LONG);
+        let state = hold(&keeper.0.state);
+        let left = state.due.unwrap() - Instant::now();
+        assert!(left <= least && left > least / 2, "{left:?}");
+    };
+    // The first is the one that opening asks for, and may be done with the next.
+    keeper.now(LONG);
+    hold(&keeper.0.state).in_the_way = 0;
+    for least in [1, 2, 4, 8, 16, 32, 60, 60, 60] {
+        hold(&keeper.0.state).due = None;
+        next(least * AGAIN);
+    }
+    fs::remove_file(lock).unwrap();
+    keeper.now(LONG);
+    assert_eq!(hold(&keeper.0.state).in_the_way, 0);
+    assert_eq!(bench.subjects().len(), 2);
 }

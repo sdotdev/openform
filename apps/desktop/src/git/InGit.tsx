@@ -5,7 +5,7 @@ import { Button, Input, Label, Status } from "@openform/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
-import { newestText, savedText } from "./words";
+import { newestText, savedText, shown } from "./words";
 
 const strange: CommandError = {
   code: "internal",
@@ -134,8 +134,15 @@ export default function InGit({
       )}
       {kept?.how === "when_asked" && (
         <p>
-          This project is in a Git repository that you made. openform adds a commit there only when you save a state, to
-          your branch <strong>{kept.branch}</strong>.
+          This project is in a Git repository that openform did not make
+          {kept.above && (
+            <>
+              . It is the one in <strong className="break-all">{shown(kept.above, 1000)}</strong>, above the project,
+              and whoever has that one can read what is added
+            </>
+          )}
+          . openform adds a commit there only when you save a state, to the branch{" "}
+          <strong className="break-all">{shown(kept.branch)}</strong>.
         </p>
       )}
       {kept?.how === "cannot" && (
@@ -158,6 +165,7 @@ export default function InGit({
               <Input
                 id="git-message"
                 value={message}
+                maxLength={1000}
                 placeholder="The first one that holds a cup"
                 onChange={(e) => setMessage(e.target.value)}
               />
@@ -182,7 +190,7 @@ export default function InGit({
           <ul className="list-disc pl-5">
             {now.left_out.map((one) => (
               <li key={one.path} className="break-words">
-                {one.path}: {one.why}
+                {shown(one.path, 1000)}: {one.why}
               </li>
             ))}
           </ul>

@@ -8,13 +8,17 @@ use std::fs::{File, Metadata};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use cap_fs_ext::{DirExt as _, FollowSymlinks, OpenOptionsFollowExt as _, OpenOptionsSyncExt as _};
+use cap_fs_ext::{
+    DirExt as _, FollowSymlinks, MetadataExt as _, OpenOptionsFollowExt as _,
+    OpenOptionsSyncExt as _,
+};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 
 use super::{At as _, GitError};
 use crate::files::{self, fault};
 use crate::folder::locate;
+use crate::owner::{self, Owner};
 
 pub struct Place {
     /// Only to say where something is.
@@ -45,6 +49,16 @@ impl Place {
 
     pub fn folder(&self) -> &Path {
         &self.path
+    }
+
+    /// See [`owner::of`].
+    pub fn owner(&self) -> Result<Owner, GitError> {
+        #[cfg(test)]
+        if let Some(owner) = tests::OWNER.with(|o| o.borrow().get(&self.path).copied()) {
+            return Ok(owner);
+        }
+        let folder = self.dir.try_clone().at(&self.path)?.into_std_file();
+        owner::of(&folder).at(&self.path)
     }
 
     /// Where a name is, for messages. Refuses a link anywhere along it.
@@ -164,6 +178,10 @@ impl Place {
         how.create(true).append(true);
         how.follow(FollowSymlinks::No).nonblock(true);
         let mut file = self.dir.open_with(name, &how).at(&path)?;
+        // Under its other name it can be anywhere on the disk.
+        if file.metadata().at(&path)?.nlink() > 1 {
+            return Err(GitError::Link(path.display().to_string()));
+        }
         file.write_all(bytes).at(&path)
     }
 
@@ -231,4 +249,16 @@ fn fill(file: &mut File, path: &Path, bytes: &[u8]) -> Result<(), GitError> {
         files::flush(file, path)
     };
     write().at(path)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    thread_local! {
+        /// Who some folders belong to, because a test cannot give one away.
+        pub static OWNER: RefCell<HashMap<PathBuf, Owner>> = RefCell::default();
+    }
 }

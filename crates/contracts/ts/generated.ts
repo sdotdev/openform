@@ -911,7 +911,7 @@ export type GitCommit = { id: string,
  */
 subject: string, at: string, };
 
-export type GitKept = { "how": "no" } | { "how": "by_openform", on: boolean, name: string, } | { "how": "when_asked", branch: string, } | { "how": "cannot", trouble: GitTrouble, };
+export type GitKept = { "how": "no" } | { "how": "by_openform", on: boolean, name: string, } | { "how": "when_asked", branch: string, above?: string, } | { "how": "cannot", trouble: GitTrouble, };
 
 export type GitLeftOut = { 
 /**

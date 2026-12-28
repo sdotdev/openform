@@ -78,13 +78,15 @@ test("a state is saved with the user's words, and only when something changed", 
 test("in the user's own repository it names the branch, and offers no commits by themselves", async ({ page }) => {
   await open(page, {
     git: {
-      kept: { how: "when_asked", branch: "shelf" },
+      kept: { how: "when_asked", branch: "shelf", above: "/work" },
       newest: { id: "a", subject: "Mine", at: "2026-12-28T04:00:00Z" },
       left_out: [{ path: "notes/.env", why: "It looks like a password or a key." }],
     },
   });
   const git = await settings(page);
-  await expect(git.getByText("your branch shelf")).toBeVisible();
+  await expect(git.getByText("the branch shelf")).toBeVisible();
+  // Before the press, because other people may have that one.
+  await expect(git.getByText("It is the one in /work, above the project")).toBeVisible();
   await expect(git.getByRole("button", { name: "Keep the history in Git" })).toHaveCount(0);
   await git.getByLabel("What is this state?").fill("Holds a cup");
   await git.getByRole("button", { name: "Save this state" }).press("Enter");

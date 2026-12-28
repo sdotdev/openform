@@ -47,10 +47,12 @@ pub enum Why {
     NotShown,
     /// A folder with a Git repository of its own.
     OwnHistory,
-    /// They said so until now, and the user did not ask for this commit.
+    /// They said so until now, and the user has not agreed to anything else.
     IgnoredUntilNow,
     /// A `.gitignore` that lets in what was ignored, in the same case.
     ShowsMore,
+    /// A copy that openform made of a file, and no record says of which.
+    Unnamed,
     /// An earlier attempt changed what another program obeys, and the user has not
     /// agreed to it.
     Obeyed,
@@ -73,12 +75,13 @@ impl Why {
             Self::IgnoredByAgent => "The agent told git to ignore it.",
             Self::WasIgnored => "Git ignored it when the run began.",
             Self::IgnoredUntilNow => {
-                "Git ignored it until now. Save this state yourself to let it in."
+                "Git ignored it until now. To let it in, save a state yourself from here on."
             }
             Self::ShowsMore => {
-                "It lets in what Git ignored until now. Save this state yourself if you want that."
+                "It lets in what Git ignored until now. If you want that, save a state yourself from here on."
             }
             Self::LooksSecret => "It looks like a password or a key.",
+            Self::Unnamed => "openform keeps it, and no record says what it is.",
             Self::Link => "It is a link to somewhere else.",
             Self::NotAFile => "It is not an ordinary file.",
             Self::BadName => "Its name does not work on every system.",
@@ -898,6 +901,32 @@ mod tests {
     }
 
     #[test]
+    fn rules_that_cannot_be_used_ignore_everything() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let many: String = (0..4000)
+            .map(|n| format!("zz{n}{}q\n", "?".repeat(60)))
+            .collect();
+        assert!(!can_be_used(&many));
+        assert!(
+            made_of(root, &many)
+                .matched(root.join("x"), false)
+                .is_ignore()
+        );
+        // One that is too long to be read is kept as if it said so, for those who begin.
+        let long = "#".repeat(MOST_RULES as usize + 1);
+        fs::write(root.join(".gitignore"), long).unwrap();
+        let now = Rules::of(root).now().unwrap();
+        let all = [(String::new(), ALL.to_owned())];
+        assert_eq!(
+            now.into_iter()
+                .map(|f| (f.folder, f.text))
+                .collect::<Vec<_>>(),
+            all
+        );
+    }
+
+    #[test]
     fn what_a_file_holds_counts_in_every_encoding() {
         let temp = tempfile::tempdir().unwrap();
         let file = temp.path().join("notes.txt");
@@ -927,6 +956,9 @@ mod tests {
             fs::write(&file, "\n".repeat(LOOK as usize + more)).unwrap();
             assert_eq!(looks_secret("arduino_secrets.h", &file).unwrap(), secret);
         }
+        // The name alone is enough.
+        fs::write(&file, "nothing").unwrap();
+        assert!(looks_secret("firmware/.env", &file).unwrap());
         fs::write(&file, [0, 1, 2, 3, 0, 0]).unwrap();
         assert!(!looks_secret("notes.txt", &file).unwrap());
     }

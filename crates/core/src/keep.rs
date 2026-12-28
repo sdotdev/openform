@@ -10,7 +10,7 @@ mod list;
 mod tests;
 mod words;
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
@@ -25,12 +25,17 @@ use crate::error::ProjectError;
 use crate::git::{GitError, How, Repository};
 use crate::hold;
 use crate::leave_out::{LeftOut, Why};
+use crate::older;
 use crate::registry::Registry;
 
 /// How long nothing changes before a commit is made.
 const QUIET: Duration = Duration::from_secs(10 * 60);
 /// When something was in the way that passes by itself.
 const AGAIN: Duration = Duration::from_secs(60);
+/// The longest between two tries, when it stays in the way.
+const SELDOM: Duration = Duration::from_secs(60 * 60);
+/// Far more than anyone types.
+const MOST_WORDS: usize = 10_000;
 /// How long closing, or the start of an agent, waits for a commit. What is not done by
 /// then is given up, and the next one has it as well.
 pub const PATIENCE: Duration = Duration::from_secs(2);
@@ -106,6 +111,10 @@ struct State {
     due: Option<Instant>,
     closed: bool,
     left_out: Vec<LeftOut>,
+    /// How many tries in a row found something in the way that passes by itself.
+    in_the_way: u32,
+    /// One was given up because it took too long. Until then nobody waits for another.
+    is_slow_until: Option<Instant>,
     /// Of the last one.
     trouble: Option<Trouble>,
     /// What the user has not been told yet.
@@ -211,10 +220,26 @@ impl Drop for Keeper {
 }
 
 impl Ask {
+    /// Nobody who waits goes on while this is held.
+    #[cfg(test)]
+    pub fn stand_still(&self) -> impl Sized + '_ {
+        hold(&self.0.state)
+    }
+
     /// Makes a commit if the user wants them by themselves, and waits a moment for it.
     /// What is not done by then does not count.
     pub fn now(&self, patience: Duration) {
-        let _ = self.ask(None, patience);
+        let state = hold(&self.0.state);
+        if state
+            .is_slow_until
+            .is_none_or(|until| until <= Instant::now())
+        {
+            drop(state);
+            let _ = self.ask(None, patience);
+        } else if !state.is_pressed {
+            // Whoever asked goes on, and what is being made would hold a part of that.
+            self.0.over.store(true, Ordering::Release);
+        }
     }
 
     /// Makes a commit now, with the user's own words.
@@ -222,6 +247,12 @@ impl Ask {
         let words = words.trim();
         if words.is_empty() {
             return Err(ProjectError::Invalid("a saved state needs a few words".into()).into());
+        }
+        if words.len() > MOST_WORDS {
+            return Err(ProjectError::Invalid(
+                "that is too long for a saved state. A few words are enough".into(),
+            )
+            .into());
         }
         let press = Press {
             words: words.into(),
@@ -280,6 +311,7 @@ impl Ask {
                         },
                         false => GitKept::WhenAsked {
                             branch: found.short_branch()?,
+                            above: found.above().map(|above| above.display().to_string()),
                         },
                     }
                 }
@@ -320,6 +352,7 @@ impl Ask {
                 if is_press {
                     state.words = None;
                 }
+                state.is_slow_until = Some(Instant::now() + AGAIN);
                 if is_press || !state.is_pressed {
                     self.0.over.store(true, Ordering::Release);
                 }
@@ -367,14 +400,19 @@ impl Shared {
             }
             let (asked, words) = (state.asked, state.words.take());
             let project = state.project.clone();
+            let shown = state.left_out.clone();
             state.is_pressed = words.is_some();
             state.due = None;
             self.over.store(false, Ordering::Release);
             drop(state);
-            let made = self.make(&project, words.as_ref());
+            let made = self.make(&project, words.as_ref(), &shown);
             state = hold(&self.state);
             state.done = asked;
             state.is_pressed = false;
+            if made.is_ok() {
+                state.in_the_way = 0;
+                state.is_slow_until = None;
+            }
             match made {
                 Ok(None) => state.trouble = None,
                 Ok(Some(left_out)) => {
@@ -384,7 +422,11 @@ impl Shared {
                 Err(why) => {
                     let trouble = Trouble::from(why);
                     if trouble.passes && words.is_none() {
-                        state.due.get_or_insert(Instant::now() + AGAIN);
+                        // Each try can read a large file again.
+                        let wait = AGAIN * 2u32.pow(state.in_the_way.min(10));
+                        state.in_the_way += 1;
+                        let next = Instant::now() + wait.min(SELDOM);
+                        state.due.get_or_insert(next);
                     }
                     match words {
                         // Whoever pressed is told right away.
@@ -402,7 +444,13 @@ impl Shared {
     }
 
     /// Makes one commit. Gives what was left out, or nothing when the user wants none.
-    fn make(&self, project: &str, press: Option<&Press>) -> Result<Option<Vec<LeftOut>>, GitError> {
+    /// `shown` is what the user could see as left out until now.
+    fn make(
+        &self,
+        project: &str,
+        press: Option<&Press>,
+        shown: &[LeftOut],
+    ) -> Result<Option<Vec<LeftOut>>, GitError> {
         let found = Repository::find(&self.root);
         let repository = match found {
             Ok(Some(found)) if press.is_some() => found,
@@ -437,18 +485,30 @@ impl Shared {
                     && !self.over.load(Ordering::Acquire)
             };
             // Before anything was committed nothing was ignored.
-            let ignored = match press {
-                None if repository.newest()?.is_some() => Some(repository.ignored()?),
-                _ => None,
+            let ignored = match repository.newest()? {
+                Some(_) => Some(repository.ignored()?),
+                None => None,
             };
-            let (files, left_out) = list::list(&self.root, ignored.as_deref())
-                .map_err(|why| GitError::List(why.to_string()))?;
-            let left_out = RefCell::new(left_out);
+            // Whoever presses agrees to what they were told of, and to no more. An agent
+            // could have changed the rules since.
+            let agreed: &[LeftOut] = if press.is_some() { shown } else { &[] };
+            let bad = |why: ProjectError| GitError::List(why.to_string());
+            let list = list::list(&self.root, ignored.as_deref(), agreed).map_err(bad)?;
+            let left_out = RefCell::new(list.left_out);
             let leave = |path: &str, why| {
                 let path = path.to_owned();
                 left_out.borrow_mut().push(LeftOut { path, why });
             };
-            let shows_more = |path: &str| leave(path, Why::ShowsMore);
+            let shows_more = |path: &str| {
+                let one = |l: &LeftOut| l.path == path && l.why == Why::ShowsMore;
+                let may = agreed.iter().any(one);
+                if !may {
+                    leave(path, Why::ShowsMore);
+                }
+                may
+            };
+            // Read when the first copy is met, because there can be thousands of records.
+            let names = OnceCell::new();
             let how = How {
                 name: repository.name(),
                 at: jiff::Timestamp::now(),
@@ -458,24 +518,37 @@ impl Shared {
                 },
                 branch: press.and_then(|press| press.branch.as_deref()),
                 may_go_in: &|path, start| {
+                    // openform's own copy of a file goes by a number. What counts is
+                    // what the file is called.
+                    if let Some(sha256) = older::is_copy(path) {
+                        let names = names.get_or_init(|| older::names(&self.root));
+                        let Some(names) = names.get(sha256) else {
+                            leave(path, Why::Unnamed);
+                            return false;
+                        };
+                        let all = names.iter().filter_map(|name| {
+                            let why = list.rules.why_not(name, start)?;
+                            Some((name, why))
+                        });
+                        let all: Vec<_> = all.collect();
+                        all.iter().for_each(|(name, why)| leave(name, *why));
+                        return all.is_empty();
+                    }
                     let is_secret = list::is_secret(path, start);
                     if is_secret {
                         leave(path, Why::LooksSecret);
                     }
                     !is_secret
                 },
-                shows_more: match press {
-                    None if ignored.is_some() => Some(&shows_more),
-                    _ => None,
-                },
+                shows_more: ignored.is_some().then_some(&shows_more),
                 is_still: &is_still,
             };
             tries += 1;
-            match repository.commit(&files, &how) {
+            match repository.commit(&list.files, &how) {
                 Err(GitError::Moved | GitError::Changed(_))
                     if tries < 3 && !self.over.load(Ordering::Acquire) => {}
                 Err(why) => return Err(why),
-                Ok(_) => return Ok(Some(left_out.into_inner())),
+                Ok(_) => return Ok(Some(list::tidy(left_out.into_inner()))),
             }
         }
     }

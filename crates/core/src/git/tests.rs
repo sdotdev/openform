@@ -330,7 +330,7 @@ fn what_is_ready_for_the_users_next_commit_is_never_taken() {
 #[test]
 fn a_repository_that_openform_would_spoil_is_refused_and_says_why() {
     type Make = fn(&Bench);
-    let cases: [(&str, Make); 15] = [
+    let cases: [(&str, Make); 21] = [
         ("no branch", |b| {
             drop(b.git(&["checkout", "-q", "--detach"]))
         }),
@@ -377,6 +377,25 @@ fn a_repository_that_openform_would_spoil_is_refused_and_says_why() {
             b.write(".gitattributes", "# filter=no\n*.step filter=lfs -text\n");
             b.git(&["add", "."]);
             b.git(&["commit", "-qm", "Large files"]);
+        }),
+        ("another folder", |b| {
+            b.write(".git/commondir", "/elsewhere\n");
+        }),
+        ("a list of files to ignore", |b| {
+            b.git(&["config", "core.excludesFile", "my-ignores"]);
+        }),
+        ("a list of files to ignore", |b| {
+            // Git passes over the mark that some editors begin a text with.
+            b.write(".git/config", "\u{feff}[core]\nexcludesFile = x\n");
+        }),
+        ("rules for files", |b| {
+            b.git(&["config", "core.attributesFile", "my-rules"]);
+        }),
+        ("from another file", |b| {
+            b.git(&["config", "include.path", "more"]);
+        }),
+        ("from another file", |b| {
+            b.git(&["config", "includeIf.gitdir:/x/.path", "more"]);
         }),
         ("another folder", |b| {
             b.write(".git/objects/info/alternates", "/elsewhere\n");
@@ -927,6 +946,16 @@ mod swapped {
             symlink(to, at).unwrap();
         });
         assert!(Repository::find(ours.dir.path()).is_err());
+        // To another one in the project, too.
+        let bench = Bench::theirs();
+        fs::create_dir(bench.at("inner")).unwrap();
+        run(&bench.at("inner"), &["init", "-q"]);
+        let at = bench.at(".git");
+        fault::meanwhile("inside", ".git", move || {
+            fs::rename(&at, at.with_file_name("moved")).unwrap();
+            symlink("inner/.git", at).unwrap();
+        });
+        assert!(Repository::find(bench.dir.path()).is_err());
     }
 
     #[test]
@@ -938,6 +967,17 @@ mod swapped {
         fault::meanwhile("open", "new", move || {
             fs::remove_file(&at).unwrap();
             symlink(file, at).unwrap();
+        });
+        assert!(bench.commit(&["new"]).is_err());
+        holds_nothing_private(&bench);
+        // Nor when it leads to one in the project that was left out.
+        fs::remove_file(bench.at("new")).unwrap();
+        bench.write("new", "new");
+        bench.write("mine", "private");
+        let at = bench.at("new");
+        fault::meanwhile("open", "new", move || {
+            fs::remove_file(&at).unwrap();
+            symlink("mine", at).unwrap();
         });
         assert!(bench.commit(&["new"]).is_err());
         holds_nothing_private(&bench);
@@ -959,6 +999,17 @@ mod swapped {
 
     #[test]
     fn nothing_is_added_to_a_file_outside() {
+        // Nor under another name in the repository itself.
+        let bench = Bench::theirs();
+        bench.write("new", "new");
+        let config = fs::read(bench.at(".git/config")).unwrap();
+        let at = bench.at(".git/logs/HEAD");
+        fault::meanwhile("append", "logs/HEAD", move || {
+            fs::remove_file(&at).unwrap();
+            symlink("../config", at).unwrap();
+        });
+        bench.commit(&["new"]).unwrap().unwrap();
+        assert_eq!(fs::read(bench.at(".git/config")).unwrap(), config);
         for name in ["logs/HEAD", "logs"] {
             let (dir, file) = outside();
             fs::rename(&file, dir.path().join("HEAD")).unwrap();
@@ -1086,7 +1137,13 @@ fn what_lies_under_a_name_that_is_not_its_own_is_written_again() {
     let bench = Bench::theirs();
     bench.write("new", "new");
     let id = bench.git(&["hash-object", "new"]);
-    bench.write(&format!(".git/objects/{}/{}", &id[..2], &id[2..]), "");
+    // As good as any, and of the same length.
+    bench.write("other", "old");
+    let other = bench.git(&["hash-object", "-w", "other"]);
+    let there = |id: &str| bench.at(&format!(".git/objects/{}/{}", &id[..2], &id[2..]));
+    let bytes = fs::read(there(&other)).unwrap();
+    bench.write(&format!(".git/objects/{}/{}", &id[..2], &id[2..]), bytes);
+    fs::remove_file(bench.at("other")).unwrap();
     bench.commit(&["new"]).unwrap().unwrap();
     fs::remove_file(bench.at(&format!(".git/objects/{}/{}", &id[..2], &id[2..]))).unwrap();
     assert_eq!(bench.git(&["show", "HEAD:new"]), "new");
@@ -1278,4 +1335,115 @@ fn the_end_of_a_long_file_is_read_the_same_twice() {
     fault::meanwhile("read again", "new", move || write_unseen(&at, &after));
     assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
     assert_eq!(bench.count(), "1");
+}
+
+/// Whoever put one above the project could read all that is added to it.
+#[test]
+fn a_repository_of_another_account_is_not_used() {
+    let bench = Bench::theirs();
+    fs::create_dir(bench.at("inner")).unwrap();
+    let (top, git) = (bench.dir.path().to_owned(), bench.at(".git"));
+    let find = |folder: &str, owners: &[(&PathBuf, Owner)]| {
+        let owners = owners.iter().map(|(at, owner)| ((*at).clone(), *owner));
+        place::tests::OWNER.set(owners.collect());
+        let found = Repository::find(&if folder == "." {
+            top.clone()
+        } else {
+            top.join(folder)
+        });
+        place::tests::OWNER.take();
+        found
+    };
+    let top = &top;
+    for at in [top, &git] {
+        for folder in [".", "inner"] {
+            let said = find(folder, &[(at, Owner::Another)]).err().unwrap();
+            assert!(
+                matches!(&said, GitError::NotMine(which) if *which == at.display().to_string())
+            );
+            assert_eq!(said.code(), ErrorCode::NotAllowed);
+        }
+        // A disk that does not say. The project's own folder is one that the user chose.
+        let said = find("inner", &[(at, Owner::Unknown)]);
+        assert!(matches!(said, Err(GitError::NotMine(_))));
+    }
+    let all = [(top, Owner::Unknown), (&git, Owner::Unknown)];
+    assert!(find(".", &all).unwrap().is_some());
+    assert!(find("inner", &[]).unwrap().unwrap().above() == Some(top));
+    assert!(find(".", &[]).unwrap().unwrap().above().is_none());
+}
+
+/// As the system says it, and not as a test does.
+#[test]
+fn what_openform_makes_belongs_to_the_user() {
+    let bench = Bench::new();
+    let place = Place::new(bench.dir.path().to_owned()).unwrap();
+    assert_eq!(place.owner().unwrap(), Owner::User);
+    #[cfg(unix)]
+    if rustix::process::geteuid().is_root() {
+        std::os::unix::fs::chown(bench.dir.path(), Some(12345), None).unwrap();
+        assert_eq!(place.owner().unwrap(), Owner::Another);
+    }
+}
+
+/// Without `HEAD` it is no repository, and Git runs none of it. The press would change
+/// that.
+#[test]
+fn nothing_that_waits_in_a_folder_is_made_a_repository() {
+    for name in [
+        "hooks/pre-commit",
+        "info/attributes",
+        "config.worktree",
+        "x",
+    ] {
+        let bench = Bench::new();
+        bench.write(&format!(".git/{name}"), "echo ran");
+        assert!(Repository::find(bench.dir.path()).unwrap().is_none());
+        let said = Repository::make(bench.dir.path());
+        assert!(matches!(said, Err(GitError::NotThis(_))), "{name}");
+        assert!(!bench.at(".git/HEAD").exists(), "{name}");
+    }
+}
+
+/// Under its other name it can be anywhere.
+#[test]
+fn nothing_is_added_to_a_file_with_two_names() {
+    let bench = Bench::theirs();
+    let log = bench.at(".git/logs/HEAD");
+    fs::remove_file(&log).unwrap();
+    bench.write("mine", "mine");
+    fs::hard_link(bench.at("mine"), &log).unwrap();
+    bench.write("new", "new");
+    bench.commit(&["new"]).unwrap().unwrap();
+    assert_eq!(fs::read_to_string(bench.at("mine")).unwrap(), "mine");
+}
+
+/// Each name is the one before and a letter more, which takes hardly any room.
+#[test]
+fn a_list_of_endless_names_is_refused() {
+    let mut list = b"DIRC\0\0\0\x04".to_vec();
+    let count = 8000u32;
+    list.extend(count.to_be_bytes());
+    for n in 0..count {
+        let mut one = [0u8; 62];
+        one[24..28].copy_from_slice(&FILE.to_be_bytes());
+        list.extend(one);
+        // How much of the last name goes.
+        list.push(0);
+        list.extend(
+            if n == 0 {
+                "x".repeat(4000)
+            } else if n < 90 {
+                "x".into()
+            } else {
+                String::new()
+            }
+            .bytes(),
+        );
+        list.push(0);
+    }
+    use sha1::Digest as _;
+    let sum = sha1::Sha1::digest(&list);
+    list.extend(sum);
+    assert!(matches!(index::read(&list), Err(GitError::Damaged(_))));
 }

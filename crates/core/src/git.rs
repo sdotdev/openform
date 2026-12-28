@@ -26,6 +26,7 @@ use place::Place;
 use crate::files::{self, fault};
 use crate::folder::{PRIVATE, locate};
 use crate::leave_out::{ALL, IgnoreFile, LOOK, MOST_RULES, can_be_used, shows_more};
+use crate::owner::Owner;
 
 type Id = [u8; 20];
 
@@ -48,7 +49,9 @@ pub enum GitError {
     Moved,
     #[error("It took too long, so it was given up.")]
     Slow,
-    #[error("You made this Git repository, so openform does not add to it by itself.")]
+    #[error("{0} belongs to another account, so openform does not use the Git repository there.")]
+    NotMine(String),
+    #[error("openform did not make this Git repository, so it does not add to it by itself.")]
     Theirs,
     #[error(
         "This project's history was begun in another place, so openform does not add to it by itself here."
@@ -76,6 +79,7 @@ impl GitError {
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::None => ErrorCode::NotFound,
             Self::OtherBranch(_) => ErrorCode::Conflict,
+            Self::NotMine(_) => ErrorCode::NotAllowed,
             Self::Disk { why, .. } => match why.kind() {
                 io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ErrorCode::DiskFull,
                 io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
@@ -98,6 +102,9 @@ impl GitError {
             Self::NotThis(_) => "Commit with the program that you use for Git.",
             Self::Link(_) => {
                 "Put the file or folder itself there, or commit with the program that you use for Git."
+            }
+            Self::NotMine(_) => {
+                "Move the project to a folder of your own, or ask that account's user about it."
             }
             Self::Changed(_) | Self::Moved | Self::Slow => "Try again.",
             Self::Theirs => "Save a state yourself whenever you want a commit.",
@@ -188,9 +195,9 @@ pub struct How<'a> {
     /// Asked before the contents of a file go in for the first time. One that may not
     /// stays out, or as it was. It gets how the file starts, and exactly that goes in.
     pub may_go_in: &'a dyn Fn(&str, &[u8]) -> bool,
-    /// Told of a `.gitignore` that stays as it was, because it would let in what was
-    /// ignored until now. Absent when the user asked for this commit.
-    pub shows_more: Option<&'a dyn Fn(&str)>,
+    /// Asked about a `.gitignore` that would let in what was ignored until now. With a no
+    /// it stays as it was. Absent when nothing was ignored.
+    pub shows_more: Option<&'a dyn Fn(&str) -> bool>,
     /// Whether the folder is still in the state that the commit is to hold.
     pub is_still: &'a dyn Fn() -> bool,
 }
@@ -262,6 +269,8 @@ const MOST_LINES: u64 = 8 << 20;
 /// looks at, and one more, which says that it is longer.
 const START: u64 = MOST_RULES + 1;
 const _: () = assert!(START > LOOK);
+/// Of what a commit says, for the screen.
+const LONGEST_LINE: usize = 300;
 const IGNORE: &str = ".gitignore";
 /// All of them together, some ten thousand short ones.
 const MOST_IGNORED: usize = 2 << 20;
@@ -312,6 +321,16 @@ impl Repository {
             let Ok(inside) = folder.strip_prefix(top.folder()) else {
                 continue;
             };
+            let is_above = inside.components().next().is_some();
+            for place in [&top, &git] {
+                // Git does the same. Whoever left one above the project could read all
+                // that is added to it.
+                match place.owner()? {
+                    Owner::User => {}
+                    Owner::Unknown if !is_above => {}
+                    _ => return Err(GitError::NotMine(place.folder().display().to_string())),
+                }
+            }
             let mut prefix = String::new();
             for part in inside {
                 let part = part.to_str().ok_or(GitError::NotThis(
@@ -336,12 +355,17 @@ impl Repository {
         let top = Place::new(folder.to_owned())?;
         top.make_folder(".git")?;
         let git = top.inside(".git")?;
-        // Without `HEAD` it is no repository, but it can have been one.
-        let config = git.read("config", MOST_LINES)?;
-        let mut holds = config.is_some_and(|text| !text.starts_with(CONFIG.as_bytes()));
-        for name in ["packed-refs", INDEX, "logs", "modules"] {
-            holds |= git.has(name)?;
-        }
+        // Without `HEAD` it is no repository, but it can have been one. And with it, Git
+        // would run any hook that waits there. So only what openform puts there counts as
+        // nothing.
+        let is_as = |name: &str, begins: &str| -> Result<bool, GitError> {
+            let text = git.read(name, MOST_LINES)?;
+            Ok(text.is_none_or(|text| text.starts_with(begins.as_bytes())))
+        };
+        let mut holds = !is_as("config", CONFIG)? || !is_as("info/exclude", EXCLUDE)?;
+        let of_ours = ["config", "info", "objects", "refs", DRAFT, DRAFT_CONFIG];
+        holds |= git.names(".")?.iter().any(|n| !of_ours.contains(&&**n));
+        holds |= git.names("info")?.iter().any(|n| n != "exclude");
         for name in ["objects/pack", "objects/info", "refs/heads", "refs/tags"] {
             holds |= !git.names(name)?.is_empty();
         }
@@ -385,6 +409,11 @@ impl Repository {
         self.is_ours() && self.settings.is_on
     }
 
+    /// Where it is, when that is above the folder that is committed.
+    pub fn above(&self) -> Option<&Path> {
+        (!self.prefix.is_empty()).then(|| self.top.folder())
+    }
+
     pub fn mark(&self) -> Option<&str> {
         self.settings.mark.as_deref()
     }
@@ -426,7 +455,7 @@ impl Repository {
         let said = Objects::new(&self.git).commit(&id)?;
         Ok(Some(Newest {
             id: hex(&id),
-            subject: said.subject,
+            subject: said.subject.chars().take(LONGEST_LINE).collect(),
             seconds: said.seconds,
         }))
     }
@@ -829,7 +858,7 @@ impl Repository {
     }
 
     /// Whether this is a `.gitignore` that lets in what was ignored until now, and the
-    /// user did not ask for this commit. `now` is absent when it is gone.
+    /// user has not agreed to that. `now` is absent when it is gone.
     fn is_held(
         &self,
         name: &[u8],
@@ -838,7 +867,7 @@ impl Repository {
         how: &How,
         objects: &Objects,
     ) -> Result<bool, GitError> {
-        let Some(tell) = how.shows_more else {
+        let Some(may) = how.shows_more else {
             return Ok(false);
         };
         let Some(name) = std::str::from_utf8(name)
@@ -853,11 +882,8 @@ impl Repository {
         };
         let new = now.unwrap_or_default();
         let [old, new] = [&old, new].map(|text| String::from_utf8_lossy(text).into_owned());
-        let is_held = !can_be_used(&new) || shows_more(&old, &new);
-        if is_held {
-            tell(name);
-        }
-        Ok(is_held)
+        let is_more = !can_be_used(&new) || shows_more(&old, &new);
+        Ok(is_more && !may(name))
     }
 
     /// Git for Windows gives lines another end in the folder than in the repository. A
@@ -957,13 +983,22 @@ impl Settings {
             name: NAME.into(),
         };
         let mut section = String::new();
-        for line in text.lines() {
+        // Git passes over the mark that some editors begin a text with.
+        for line in text.trim_start_matches('\u{feff}').lines() {
             let mut line = line.trim();
             if let Some(rest) = line.strip_prefix('[')
                 && let Some((name, rest)) = rest.split_once(']')
             {
                 section = name.trim().to_lowercase();
                 line = rest.trim();
+                if section
+                    .split(|c: char| !c.is_alphanumeric())
+                    .next()
+                    .is_some_and(|first| matches!(first, "include" | "includeif"))
+                {
+                    let why = "it takes some of its settings from another file";
+                    settings.why_not.get_or_insert(why);
+                }
             }
             if section == "openform"
                 && let Some(("name", name)) = line.split_once('=').map(|(k, v)| (k.trim(), v))
@@ -986,6 +1021,13 @@ impl Settings {
                 ("core", "bare") if is_on => "it has no files of its own",
                 ("core", "worktree") => "its files are in another folder",
                 ("core", "sparsecheckout") if is_on => "it holds only some of its files here",
+                // Such a path can lead to anywhere, and to another computer.
+                ("core", "excludesfile") => {
+                    "it has a list of files to ignore that openform does not read"
+                }
+                ("core", "attributesfile") => {
+                    "it has rules for files in a place where openform does not look"
+                }
                 ("core", "filemode") => {
                     settings.knows_programs = is_on;
                     continue;
