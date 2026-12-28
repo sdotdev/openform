@@ -165,7 +165,15 @@ export function App({
         dock={dock}
         onSettings={() => setSettings(true)}
       />
-      <Settings open={settings} onOpenChange={setSettings} about={about} dock={dock} ask={ask} onBatch={onBatch} />
+      <Settings
+        open={settings}
+        onOpenChange={setSettings}
+        about={about}
+        dock={dock}
+        ask={ask}
+        onBatch={onBatch}
+        project={opened && { id: opened.project.manifest.id, save: () => session.save() }}
+      />
     </div>
   );
 }

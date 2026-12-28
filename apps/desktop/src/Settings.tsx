@@ -11,6 +11,7 @@ import { CHAT_WIDTH, forget, IDEA } from "./own";
 import type { Ask } from "./session";
 
 const Connections = lazy(() => import("./connections/Connections"));
+const InGit = lazy(() => import("./git/InGit"));
 const Storage = lazy(() => import("./engines/Storage"));
 
 const THEMES = [
@@ -26,6 +27,7 @@ export function Settings({
   dock,
   ask,
   onBatch,
+  project,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -33,6 +35,8 @@ export function Settings({
   dock: DockviewApi | undefined;
   ask: Ask;
   onBatch: OnBatch;
+  /** The open project, and how to put what is typed in it on the disk. */
+  project: { id: string; save: () => Promise<void> } | undefined;
 }) {
   const { theme, setTheme } = useTheme();
   return (
@@ -40,10 +44,13 @@ export function Settings({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>These apply to openform on this computer.</DialogDescription>
+          <DialogDescription>
+            These apply to openform on this computer{project && ", except for the project’s own history"}.
+          </DialogDescription>
         </DialogHeader>
         {/* One part under another, in this order: the theme, AI connections, the
-            layout, engines and storage, licences, and the version last. */}
+            layout, engines and storage, the open project's history, licences, and the
+            version last. */}
         <fieldset>
           <legend className="mb-1.5 font-medium">Theme</legend>
           <div className="flex gap-2">
@@ -86,6 +93,11 @@ export function Settings({
                 else forgetLayout();
               }}
             />
+          </Suspense>
+        )}
+        {project && (
+          <Suspense fallback={<p>Loading…</p>}>
+            <InGit key={project.id} ask={ask} project_id={project.id} save={project.save} />
           </Suspense>
         )}
         <p className="border-t pt-4 text-muted-foreground">
