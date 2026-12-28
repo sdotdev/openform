@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -627,4 +628,30 @@ test("a part can be written to a file without a 3D view, and before it has a pla
   await expect(page.getByRole("button", { name: "Show all" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Check fit" })).toBeVisible();
   await writes();
+});
+
+test("the printable parts are looked at alone, without the bought ones", async ({ page }) => {
+  const problems = await open(page, { example: true, extra: deskArm() });
+  await tab(page, "Model");
+  const full = page.getByRole("button", { name: "Full assembly" });
+  const printable = page.getByRole("button", { name: "Printable parts" });
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toBeVisible();
+
+  await printable.click();
+  await expect(printable).toHaveAttribute("aria-pressed", "true");
+  await expect(pieces(page).getByRole("button", { name: "Base", exact: true })).toBeVisible();
+  await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toHaveCount(0);
+  await expect(canvas(page)).not.toHaveAttribute("aria-label", /of 8 pieces/);
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/printable.png` });
+
+  await page.getByRole("button", { name: "Explode" }).click();
+  await expect(canvas(page)).toHaveAttribute("data-apart", "0.5");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/printable-exploded.png` });
+
+  await full.click();
+  await expect(canvas(page)).toHaveAttribute("aria-label", /of 8 pieces/);
+  expect((await sent(page, "write")).length).toBe(0);
+  expect(problems).toEqual([]);
 });

@@ -61,6 +61,15 @@ const MOVES = [
   ["Zoom out", "-", MinusIcon],
 ] as const;
 
+const SETS = [
+  ["all", "Full assembly"],
+  ["printable", "Printable parts"],
+] as const;
+
+/** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
+const printable = (project: Project, partId: string) =>
+  !project.parts.find((p) => p.id === partId)?.twin_model && exactOf(project, partId) !== undefined;
+
 interface Under {
   name: "Check fit" | "Export";
   /** Two pieces that were chosen in the list of what fits. */
@@ -113,6 +122,13 @@ export function View3d() {
     };
   }, [up]);
 
+  // Which pieces are looked at. There is only a choice when the product has both kinds.
+  const [set, chooseSet] = useKept<(typeof SETS)[number][0]>("pieces in the model", "all");
+  const made = project.instances.filter((i) => printable(project, i.part_id));
+  const both = made.length > 0 && made.length < project.instances.length;
+  const only = both && set === "printable";
+  const instances = only ? made : project.instances;
+
   const { shapes } = state;
   const meshes = useMeshes();
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
@@ -128,6 +144,7 @@ export function View3d() {
     };
     view.show(
       project.instances.flatMap((i) => {
+        if (only && !printable(project, i.part_id)) return [];
         const [solids, mesh] = [shapes[i.part_id], preview?.meshes[i.part_id] ?? meshes[i.part_id]];
         return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, colour: colour(i.part_id) }] : [];
       }),
@@ -168,7 +185,7 @@ export function View3d() {
     };
     place();
     return store.onFrame(place);
-  }, [view, store, project, shapes, meshes, preview, tried]);
+  }, [view, store, project, shapes, meshes, preview, tried, only]);
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
@@ -179,7 +196,7 @@ export function View3d() {
     if (id !== undefined) setUnder(undefined);
   };
   // It may have been taken out of the project since.
-  const picked = project.instances.find((i) => i.id === pickedId);
+  const picked = instances.find((i) => i.id === pickedId);
   const pair = under?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
@@ -194,7 +211,7 @@ export function View3d() {
     if (!view) return;
     view.explode(spread);
     setCut(view.section(way === "section" ? section : undefined));
-  }, [view, way, section, spread, sizes, project, shapes, meshes, preview]);
+  }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
@@ -208,14 +225,14 @@ export function View3d() {
             : [...(run ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
         ),
       ),
-    [view, chosen, run, picked?.id, pair, shapes, meshes, preview, project],
+    [view, chosen, run, picked?.id, pair, shapes, meshes, preview, project, only],
   );
 
   const [explain, setExplain] = useExplain(store);
   const arrows = useRef<HTMLDivElement>(null);
   const [missing, setMissing] = useState(NONE);
   const placed = (id: string) => {
-    const piece = project.instances.find((i) => i.id === id);
+    const piece = instances.find((i) => i.id === id);
     return piece !== undefined && shaped(piece.part_id) && piece.place.state === "known";
   };
   const targets = explain && picked && !preview ? targetsOf(project, picked.id, placed, state.frame?.touches) : [];
@@ -242,13 +259,30 @@ export function View3d() {
     .map((t) => t.pieces.map(name).join(" touches "));
 
   const unsure = new Set(state.frame?.contact_unsure);
-  const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
+  const drawn = instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
 
   // A part can be written to a file before it has a place, and files that were written can be looked up.
   const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
+      {both && (
+        <fieldset className="flex w-fit gap-0.5 rounded-full bg-muted p-0.5">
+          <legend className="sr-only">Pieces shown</legend>
+          {SETS.map(([id, name]) => (
+            <Button
+              key={id}
+              size="sm"
+              variant="ghost"
+              className="rounded-full border border-transparent aria-pressed:border-border aria-pressed:bg-card"
+              aria-pressed={only === (id === "printable")}
+              onClick={() => chooseSet(id)}
+            >
+              {name}
+            </Button>
+          ))}
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Status tone="info">Simulation, not the real thing</Status>
         <span className="text-muted-foreground">
@@ -275,7 +309,7 @@ export function View3d() {
           ref={canvas}
           tabIndex={0}
           role="img"
-          aria-label={`3D view of ${drawn} of ${project.instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list below.`}
+          aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list below.`}
           className="absolute inset-0 size-full touch-none"
           onKeyDown={(e) => {
             if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
@@ -427,7 +461,7 @@ export function View3d() {
       {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
-        {project.instances.map((i) => (
+        {instances.map((i) => (
           <li key={i.id} className="flex justify-between gap-3">
             <button
               type="button"
