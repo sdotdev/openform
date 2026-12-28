@@ -13,12 +13,13 @@ import {
   DialogTitle,
   Input,
   Label,
+  Textarea,
 } from "@openform/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
-import { canWork, type Plan, paidOf, plan, toRun, type Worker } from "./start";
+import { canWork, limitsText, type Plan, paidOf, plan, toRun, type Worker } from "./start";
 
 export const select = "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2";
 const states: Record<string, string> = {
@@ -38,22 +39,57 @@ function Field({ label, children }: { label: string; children: (id: string) => R
   );
 }
 
+function Text({
+  label,
+  number,
+  value,
+  onChange,
+}: {
+  label: string;
+  number?: boolean;
+  value: string;
+  onChange: (typed: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <Input
+          id={id}
+          inputMode={number ? "numeric" : undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
 export function StartRun({
   ask,
   projectName,
+  planning,
+  bare,
   onStart,
   onClose,
 }: {
   ask: Ask;
   projectName: string;
-  onStart: (run: NewRun) => Promise<CommandError | undefined>;
+  /** One agent proposes tasks, and does nothing else. */
+  planning: boolean;
+  /** Neither a brief nor a requirement is there to plan from. */
+  bare: boolean;
+  onStart: (run: NewRun, wish: string) => Promise<CommandError | undefined>;
   onClose: () => void;
 }) {
   const [setups, setSetups] = useState<ConnectionSetup[]>();
-  const [form, setForm] = useKept<Plan | undefined>("team.start", undefined);
+  const [form, setForm] = useKept<Plan | undefined>(planning ? "team.plan" : "team.start", undefined);
+  const [wish, setWish] = useKept("team.wish", "");
   const [failed, setFailed] = useState<CommandError>();
   const [wrong, setWrong] = useState<string[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was wrong says nothing about what stands there now.
+  useEffect(() => setWrong([]), [form]);
   const [starting, setStarting] = useState(false);
+  const [more, setMore] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when the window opens.
@@ -72,7 +108,10 @@ export function StartRun({
       setForm((old) =>
         old
           ? { ...old, workers: old.workers.map((w) => (known(w.provider) ? w : { ...w, provider: only })) }
-          : plan(`Work on ${projectName}`, only),
+          : {
+              ...plan(planning ? "Plan the work" : `Work on ${projectName}`, only),
+              ...(planning && { atOnce: "1" }),
+            },
       );
     });
     return () => {
@@ -92,25 +131,46 @@ export function StartRun({
     if (!form || starting) return;
     const made = toRun(form, able);
     setFailed(undefined);
-    if ("problems" in made) return setWrong(made.problems);
+    if ("problems" in made) {
+      if (made.folded) setMore(true);
+      return setWrong(made.problems);
+    }
     setWrong([]);
     setStarting(true);
-    const problem = await onStart(made.run);
+    const problem = await onStart(made.run, wish.trim());
     setStarting(false);
     if (problem) setFailed(problem);
-    else onClose();
+    else {
+      if (planning) setWish("");
+      onClose();
+    }
   };
+
+  const addAgent = form && !planning && (
+    <Button
+      size="sm"
+      variant="outline"
+      className="justify-self-start"
+      onClick={() => {
+        const key = Math.max(0, ...form.workers.map((w) => w.key)) + 1;
+        change({ workers: [...form.workers, { key, work: "all", provider: "", model: "", most: "" }] });
+      }}
+    >
+      Add an agent
+    </Button>
+  );
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-2xl" initialFocus={title}>
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1} className="pr-8 outline-none!">
-            Start work
+            {planning ? "Plan the work" : "Start work"}
           </DialogTitle>
           <DialogDescription>
-            Agents do the tasks of this project, each in a copy of its own. Finished work comes into the project once
-            its conditions are met.
+            {planning
+              ? "One agent reads the brief and the requirements, and proposes tasks. It changes nothing, and no task is added before you say which ones you want."
+              : "Agents do the tasks of this project, each in a copy of its own. Finished work comes into the project once its conditions are met."}
           </DialogDescription>
         </DialogHeader>
         {!setups && !failed && <p className="text-muted-foreground">Looking for agents…</p>}
@@ -126,9 +186,19 @@ export function StartRun({
               void start();
             }}
           >
-            <Field label="Name">
-              {(id) => <Input id={id} value={form.name} onChange={(e) => change({ name: e.target.value })} />}
-            </Field>
+            {planning && (
+              <>
+                {bare && (
+                  <p className="rounded-lg bg-status-warn-soft px-3 py-2 text-status-warn">
+                    The brief is empty and there are no requirements, so an agent can only guess. Write in the tab Brief
+                    what the product must be.
+                  </p>
+                )}
+                <Field label="What it should think of (optional)">
+                  {(id) => <Textarea id={id} value={wish} onChange={(e) => setWish(e.target.value)} />}
+                </Field>
+              </>
+            )}
             <fieldset className="grid gap-3">
               <legend className="mb-1 font-medium">Who works</legend>
               {form.workers.map((w, at) => {
@@ -137,7 +207,7 @@ export function StartRun({
                 return (
                   <fieldset key={w.key} className="grid gap-2 rounded-lg border p-3">
                     <legend className="sr-only">Agent {at + 1}</legend>
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
                       <Field label="Agent">
                         {(id) => (
                           <select
@@ -157,28 +227,25 @@ export function StartRun({
                           </select>
                         )}
                       </Field>
-                      <Field label="Work">
-                        {(id) => (
-                          <select
-                            id={id}
-                            className={select}
-                            value={w.work}
-                            onChange={(e) => worker(w.key, { work: e.target.value as Worker["work"] })}
-                          >
-                            <option value="all">All work</option>
-                            {Object.entries(disciplineLabel).map(([key, words]) => (
-                              <option key={key} value={key}>
-                                {words}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </Field>
-                      <Field label="Model (optional)">
-                        {(id) => (
-                          <Input id={id} value={w.model} onChange={(e) => worker(w.key, { model: e.target.value })} />
-                        )}
-                      </Field>
+                      {!planning && (
+                        <Field label="Work">
+                          {(id) => (
+                            <select
+                              id={id}
+                              className={select}
+                              value={w.work}
+                              onChange={(e) => worker(w.key, { work: e.target.value as Worker["work"] })}
+                            >
+                              <option value="all">All work</option>
+                              {Object.entries(disciplineLabel).map(([key, words]) => (
+                                <option key={key} value={key}>
+                                  {words}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </Field>
+                      )}
                     </div>
                     {setup && (
                       <p className="text-muted-foreground">
@@ -189,8 +256,9 @@ export function StartRun({
                               ? "Paid with your key: every prompt costs money. "
                               : "openform cannot tell how its models are paid for, so it counts every prompt as paid. "
                             : "You have not chosen yet how it is paid for. "}
-                        {w.model.trim() === "" &&
-                          `No model is named, so it uses the one that is set up in ${setup.title}. `}
+                        {w.model.trim() === ""
+                          ? `No model is named, so it uses the one that is set up in ${setup.title}. `
+                          : `It uses the model ${w.model.trim()}. `}
                         {setup.facts.at_start}
                       </p>
                     )}
@@ -224,59 +292,19 @@ export function StartRun({
                   </fieldset>
                 );
               })}
-              <Button
-                size="sm"
-                variant="outline"
-                className="justify-self-start"
-                onClick={() => {
-                  const key = Math.max(0, ...form.workers.map((w) => w.key)) + 1;
-                  change({ workers: [...form.workers, { key, work: "all", provider: "", model: "", most: "" }] });
-                }}
-              >
-                Add an agent
-              </Button>
+              {able.length > 1 && addAgent}
               {form.workers.length > 1 && (
                 <p className="text-muted-foreground">
                   Agents for the same work take over from each other in this order, when one reaches its limit.
                 </p>
               )}
             </fieldset>
-            <fieldset className="grid gap-2">
-              <legend className="mb-1 font-medium">Limits</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Field label="Agents at once">
-                  {(id) => (
-                    <Input
-                      id={id}
-                      inputMode="numeric"
-                      value={form.atOnce}
-                      onChange={(e) => change({ atOnce: e.target.value })}
-                    />
-                  )}
-                </Field>
-                <Field label="Minutes (none if empty)">
-                  {(id) => (
-                    <Input
-                      id={id}
-                      inputMode="numeric"
-                      value={form.minutes}
-                      onChange={(e) => change({ minutes: e.target.value })}
-                    />
-                  )}
-                </Field>
-                <Field label="Prompts (none if empty)">
-                  {(id) => (
-                    <Input
-                      id={id}
-                      inputMode="numeric"
-                      value={form.prompts}
-                      onChange={(e) => change({ prompts: e.target.value })}
-                    />
-                  )}
-                </Field>
-                {keys.length > 0 && !form.withoutCap && (
-                  <>
-                    <Field label="Money for the whole run">
+            {keys.length > 0 && (
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 font-medium">Money</legend>
+                {!form.withoutCap && (
+                  <div className="sm:max-w-52">
+                    <Field label={`For the whole run (${form.currency || "currency"})`}>
                       {(id) => (
                         <Input
                           id={id}
@@ -286,20 +314,8 @@ export function StartRun({
                         />
                       )}
                     </Field>
-                    <Field label="Currency">
-                      {(id) => (
-                        <Input
-                          id={id}
-                          maxLength={3}
-                          value={form.currency}
-                          onChange={(e) => change({ currency: e.target.value.toUpperCase() })}
-                        />
-                      )}
-                    </Field>
-                  </>
+                  </div>
                 )}
-              </div>
-              {keys.length > 0 && (
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
@@ -311,8 +327,52 @@ export function StartRun({
                     No limit on money. {keys.map((s) => s.title).join(" and ")} can then spend as much as it takes.
                   </span>
                 </label>
-              )}
-            </fieldset>
+              </fieldset>
+            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" aria-expanded={more} onClick={() => setMore(!more)}>
+                  {more ? "Fewer choices" : "More choices"}
+                </Button>
+                <span className="text-muted-foreground">{limitsText(form, planning)}</span>
+              </div>
+              <div hidden={!more}>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  {!planning && <Text label="Name" value={form.name} onChange={(name) => change({ name })} />}
+                  {form.workers.map((w, at) => (
+                    <Text
+                      key={w.key}
+                      label={form.workers.length > 1 ? `Model of agent ${at + 1} (optional)` : "Model (optional)"}
+                      value={w.model}
+                      onChange={(model) => worker(w.key, { model })}
+                    />
+                  ))}
+                  {!planning && (
+                    <Text label="Agents at once" number value={form.atOnce} onChange={(atOnce) => change({ atOnce })} />
+                  )}
+                  <Text
+                    label="Minutes (none if empty)"
+                    number
+                    value={form.minutes}
+                    onChange={(minutes) => change({ minutes })}
+                  />
+                  <Text
+                    label="Prompts (none if empty)"
+                    number
+                    value={form.prompts}
+                    onChange={(prompts) => change({ prompts })}
+                  />
+                  {keys.length > 0 && !form.withoutCap && (
+                    <Text
+                      label="Currency"
+                      value={form.currency}
+                      onChange={(typed) => change({ currency: typed.toUpperCase().slice(0, 3) })}
+                    />
+                  )}
+                </div>
+                {able.length === 1 && <div className="mt-2">{addAgent}</div>}
+              </div>
+            </div>
           </form>
         )}
         {not.length > 0 && (
@@ -335,7 +395,7 @@ export function StartRun({
             Cancel
           </Button>
           <Button type="submit" form="start-run" disabled={!form || able.length === 0 || starting}>
-            {starting ? "Starting…" : "Start"}
+            {starting ? "Starting…" : planning ? "Start planning" : "Start"}
           </Button>
         </DialogFooter>
       </DialogContent>

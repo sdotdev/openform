@@ -190,7 +190,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       const lists: Record<
         string,
-        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts"
+        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts" | "tasks"
       > = {
         material: "materials",
         part: "parts",
@@ -199,6 +199,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         wire: "wires",
         simulation: "simulations",
         artifact: "artifacts",
+        task: "tasks",
       };
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.

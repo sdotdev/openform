@@ -330,6 +330,7 @@ fn with(provider: &str, paid: Paid) -> NewRun {
         without_cap: paid == Paid::Key,
         at_once: Some(2),
         allowed: vec![],
+        only: vec![],
     }
 }
 

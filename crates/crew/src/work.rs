@@ -18,7 +18,7 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::obeyed;
 use openform_contracts::path::ProjectPath;
-use openform_contracts::project::{Checker, PassCondition};
+use openform_contracts::project::{Checker, PassCondition, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordChange, RecordRef, Revision};
 use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Side};
 use openform_core::{Figures, ProjectError, ProjectStore};
@@ -32,6 +32,7 @@ use crate::error::{At as _, CrewError};
 use crate::git;
 use crate::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
+use crate::propose;
 use crate::records::{Batch, Records, Rehearsal, Wish, agent, contents_of, edits, wishes};
 use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
 
@@ -75,6 +76,8 @@ pub struct Fits {
     /// Nothing is checked or merged until the user agrees to the new conditions, or an
     /// agent could take away the check of its own work.
     pub conditions_before: Option<Vec<PassCondition>>,
+    /// Tasks that this work proposes. The user says which of them count.
+    pub proposed: Vec<Task>,
     /// The fingerprint of all this. Whoever checks it asks [`Crew::to_check`] for a
     /// folder with it, and passes it back with the result, so that nothing passes for
     /// what was checked before.
@@ -345,6 +348,7 @@ impl Crew {
                 row.left_out.clone_from(&from.left_out);
                 row.vetted.clone_from(&from.vetted);
                 row.decided.clone_from(&from.decided);
+                row.proposal.clone_from(&from.proposal);
                 row.made.clone_from(&from.made);
                 row.made_records.clone_from(&from.made_records);
                 (
@@ -655,10 +659,12 @@ impl Crew {
         self.note(project.read(&[])?.notices);
         let figures = project.figures()?;
         let conditions = std::cell::Cell::new(false);
+        let plans = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
             let task = self.wanted(project, &row.attempt.task_id)?;
             conditions.set(!task.done_when.is_empty());
+            plans.set(propose::plans(&task));
             if row.attempt.helps.is_some() {
                 return Err(CrewError::NotNow(
                     "A helper hands nothing in. The agent that it helps does.".into(),
@@ -680,7 +686,20 @@ impl Crew {
         let same_as_given;
         {
             let _files = self.hold_files();
-            let (base, tree, left_out) = self.collect(&row)?;
+            let (base, mut tree, mut left_out) = self.collect(&row)?;
+            if plans.get() {
+                let text = propose::read(&self.copy_folder(attempt))?;
+                tree.retain(|path, _| path.as_str() != propose::FILE);
+                if tree != base {
+                    return Err(CrewError::NotForAgents(
+                        "change anything while it plans. Put the files back as they were, and write only proposed-tasks.json",
+                    ));
+                }
+                row.proposed = propose::tasks(&text, project.project())?;
+                row.proposal = Some(text);
+                // The copy goes with all that lies in it, and nobody needs to ask.
+                left_out.clear();
+            }
             same_as_given = row.given.is_some() && tree == self.tree(row.given.as_ref())?;
             let vetted = match &row.vetted {
                 Some(_) => &self.tree(row.vetted.as_ref())?,
@@ -730,7 +749,7 @@ impl Crew {
             row.attempt.ended_at = Some(now);
             row.carry_on = false;
             row.nothing_done =
-                (handed_in.files.is_empty() || same_as_given) && !conditions.get();
+                (handed_in.files.is_empty() || same_as_given) && !conditions.get() && !plans.get();
             row.passed.clear();
             row.unwanted.clear();
             row.prepared = None;
@@ -932,6 +951,7 @@ impl Crew {
             steers,
             left_out,
             conditions_before,
+            proposed: row.proposed.clone(),
             seen,
         };
         Ok((Fit::Fits { fits, plan }, row))
@@ -1413,7 +1433,8 @@ impl Crew {
                     if fits.unmet.is_empty()
                         && fits.obeyed.is_empty()
                         && fits.left_out.is_empty()
-                        && fits.conditions_before.is_none() =>
+                        && fits.conditions_before.is_none()
+                        && fits.proposed.is_empty() =>
                 {
                     plan
                 }

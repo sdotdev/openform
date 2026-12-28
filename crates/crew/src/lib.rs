@@ -23,6 +23,7 @@ mod leave_out;
 mod live;
 mod merge;
 mod models;
+mod propose;
 mod records;
 mod room;
 mod runner;

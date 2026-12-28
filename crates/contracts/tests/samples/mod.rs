@@ -551,6 +551,20 @@ fn looks_right() -> PassCondition {
     }
 }
 
+fn proposed() -> Task {
+    Task {
+        id: id("t9"),
+        title: "Print the lid".into(),
+        detail: "2 mm thick.".into(),
+        state: TaskState::Queued,
+        waits_for: vec![id("t1")],
+        requirements: vec![id("r1")],
+        discipline: Some(Discipline::Mechanical),
+        done_when: vec![looks_right()],
+        budget: None,
+    }
+}
+
 /// One of each.
 fn decisions() -> Vec<WorkDecision> {
     let answers = [
@@ -584,6 +598,10 @@ fn decisions() -> Vec<WorkDecision> {
             },
             WorkDecision::Accept {
                 seen: "5f8d".into(),
+            },
+            WorkDecision::TakeTasks {
+                seen: "5f8d".into(),
+                tasks: vec![proposed()],
             },
             WorkDecision::CheckAgain,
             WorkDecision::SendBack {
@@ -1227,6 +1245,7 @@ pub fn requests() -> Vec<Request> {
                 without_cap: false,
                 at_once: Some(2),
                 allowed: vec![],
+                only: vec![id("t1")],
             }),
         },
         Command::PauseRun {
@@ -1415,6 +1434,7 @@ pub fn replies() -> Vec<Reply> {
                     why: "It looks like a password or a key.".into(),
                     can_take: true,
                 }],
+                proposed: vec![],
                 changed_nothing: false,
             }),
         })),
@@ -1429,6 +1449,7 @@ pub fn replies() -> Vec<Reply> {
                 obeyed: vec![],
                 steers: vec![],
                 left_out: vec![],
+                proposed: vec![proposed()],
                 changed_nothing: true,
             }),
         })),

@@ -31,6 +31,7 @@ const open = (more: Partial<OpenWork>): OpenWork => ({
   obeyed: [],
   steers: [],
   left_out: [],
+  proposed: [],
   changed_nothing: false,
   ...more,
 });
@@ -49,6 +50,11 @@ it("tells what is for the user from what the checks do", () => {
   expect(openText(open({ changed_nothing: true })).forUser).toEqual(["it changed nothing"]);
   // A condition can still show that nothing had to change.
   expect(openText(open({ changed_nothing: true, conditions: [condition("command")] })).forUser).toEqual([]);
+});
+
+it("counts the tasks that an agent proposes, and does not call that nothing", () => {
+  const proposed = [{}, {}] as OpenWork["proposed"];
+  expect(openText(open({ proposed, changed_nothing: true })).forUser).toEqual(["2 proposed tasks to decide about"]);
 });
 
 it("asks about changed conditions before anything is judged by them", () => {

@@ -271,6 +271,7 @@ impl Runs {
             limits,
             without_cap: new.without_cap,
             allowed: new.allowed,
+            only: new.only,
         };
         let run = self.with(id, &crew, |project| {
             crew.approve(project, &approved, &ChangedBy::User)?;

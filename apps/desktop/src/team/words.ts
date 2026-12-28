@@ -92,7 +92,8 @@ export function openText(open: OpenWork): { forUser: string[]; forChecks: number
   if (judged && !changed) forUser.push(`${count(judged, "condition")} to judge`);
   if (open.obeyed.length) forUser.push(`${count(open.obeyed.length, "change")} to agree to`);
   if (open.left_out.length) forUser.push(`${count(open.left_out.length, "file")} not taken`);
-  if (open.changed_nothing && !unmet.length && !changed) forUser.push("it changed nothing");
+  if (open.proposed.length) forUser.push(`${count(open.proposed.length, "proposed task")} to decide about`);
+  if (open.changed_nothing && !open.proposed.length && !unmet.length && !changed) forUser.push("it changed nothing");
   return { forUser, forChecks: changed ? 0 : unmet.length - judged };
 }
 

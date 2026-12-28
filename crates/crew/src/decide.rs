@@ -77,6 +77,7 @@ impl Crew {
                 obeyed: vec![],
                 steers: vec![],
                 left_out: vec![],
+                proposed: vec![],
                 changed_nothing,
             });
         };
@@ -84,6 +85,7 @@ impl Crew {
             obeyed,
             steers,
             left_out,
+            proposed,
             seen,
             conditions_before,
             ..
@@ -106,6 +108,7 @@ impl Crew {
             obeyed: obeyed.collect(),
             steers,
             left_out: left_out.into_iter().map(not_taken).collect(),
+            proposed,
             changed_nothing,
         })
     }
@@ -155,15 +158,15 @@ impl Crew {
             }
             WorkDecision::Accept { seen } => {
                 // The project can have changed since the user looked.
-                match self.prepare(project, attempt, now)? {
-                    Prepared::Fits(fits) if fits.seen == seen => {}
-                    _ => return Err(CrewError::OutOfDate),
-                }
+                self.still(project, attempt, &seen, now)?;
                 if self.merge(project, attempt, now)? != Outcome::Merged {
                     return Err(CrewError::NotNow(
                         "Something about this work is still open. Decide that first.".into(),
                     ));
                 }
+            }
+            WorkDecision::TakeTasks { seen, tasks } => {
+                self.take_tasks(project, attempt, &seen, tasks, now)?;
             }
             // The run does that.
             WorkDecision::CheckAgain => {}
@@ -174,6 +177,20 @@ impl Crew {
             WorkDecision::PutBack => return self.put_back(project, attempt, user, now),
         }
         Ok(vec![])
+    }
+
+    /// Refuses a yes to something else than what is there now.
+    pub(crate) fn still(
+        &self,
+        project: &mut ProjectStore,
+        attempt: &AttemptId,
+        seen: &str,
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        match self.prepare(project, attempt, now)? {
+            Prepared::Fits(fits) if fits.seen == seen => Ok(()),
+            _ => Err(CrewError::OutOfDate),
+        }
     }
 
     /// Puts work into the project that nothing holds up any more, when no run is there
