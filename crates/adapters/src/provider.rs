@@ -193,9 +193,6 @@ impl Provider {
         })
     }
 
-    /// How to start it. `path` is the program itself, and `before` whatever has to
-    /// come first on its command line. `own` is openform's folder for it, and
-    /// `access` the same as in [`Open`].
     /// The program with what it needs to run openform's tools without a question.
     /// Codex and Claude Code are told with each session.
     pub(crate) fn with_tools(self, mut program: Program) -> Program {
@@ -208,6 +205,9 @@ impl Provider {
         program
     }
 
+    /// How to start it. `path` is the program itself, and `before` whatever has to
+    /// come first on its command line. `own` is openform's folder for it, and
+    /// `access` the same as in [`Open`].
     pub fn program(
         self,
         path: PathBuf,
