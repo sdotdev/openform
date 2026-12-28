@@ -87,7 +87,7 @@ export function Materials() {
   return (
     <div className="grid max-w-2xl content-start gap-4">
       <Problem error={problem} />
-      <Total project={project} />
+      {project.parts.length > 0 && <Total project={project} />}
       {made.length > 0 && project.materials.length > 0 && (
         <section aria-labelledby="made-of" className="grid gap-2 sm:grid-cols-2">
           <h2 id="made-of" className="col-span-full font-medium">
