@@ -16,7 +16,8 @@ const PIXELS = 0.0002;
 const accepted = fileURLToPath(new URL(`./screens/${process.platform}/`, import.meta.url));
 const results = fileURLToPath(new URL("./results/", import.meta.url));
 
-export async function matchesScreen(name) {
+/** `without` names what stays out of the picture: it keeps its place, and is blank. */
+export async function matchesScreen(name, { without = [] } = {}) {
   // A caret or a focus ring is there or not by chance. A drawing that moves once
   // must have come to rest, or a new picture would catch it half way.
   await browser.execute(async () => {
@@ -25,6 +26,33 @@ export async function matchesScreen(name) {
     const moving = document.getAnimations().filter((each) => each.effect.getComputedTiming().endTime !== Infinity);
     await Promise.all(moving.map((each) => each.finished.catch(() => {})));
   });
+  for (const selector of without) await show(selector, "0");
+  try {
+    await compare(name);
+  } finally {
+    for (const selector of without) await show(selector, "");
+  }
+}
+
+// Opacity, not visibility: a button inside fades its visibility over, and stays
+// in the picture until it is done.
+async function show(selector, opacity) {
+  await $(selector).waitForExist();
+  await browser.execute(
+    async (where, how) => {
+      document.querySelector(where).style.opacity = how;
+      // Two frames, so that the picture is not taken of what was drawn before.
+      await new Promise((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(drawn));
+        setTimeout(drawn, 500);
+      });
+    },
+    selector,
+    opacity,
+  );
+}
+
+async function compare(name) {
   const file = join(accepted, `${name}.png`);
   let problem = "no accepted picture";
   // Waits out what is still moving.
