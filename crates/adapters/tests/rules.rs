@@ -192,6 +192,11 @@ impl Talk {
         self.hear(&json!({ "method": method, "params": params }))
     }
 
+    fn refuse(&mut self, to: &str, error: &Value) -> Vec<Output> {
+        let id = self.sent().rfind(|m| m["method"] == to).unwrap()["id"].clone();
+        self.hear(&json!({ "id": id, "error": error }))
+    }
+
     fn update(&mut self, update: &Value) -> Vec<Output> {
         let params = json!({ "sessionId": "s1", "update": update });
         self.hear(&json!({ "method": "session/update", "params": params }))
@@ -2722,4 +2727,117 @@ fn a_program_that_may_send_named_files_does_not_see_their_names() {
         let sees = !matches!(provider, Provider::Grok | Provider::Other(_));
         assert_eq!(sent.contains("@/etc/hosts"), sees, "{sent}");
     }
+}
+
+/// What each program really answered to a name that it does not know, or what its
+/// adapter says in the source. All of them lead to a new session, which is then given
+/// what was said.
+#[test]
+fn every_way_of_saying_that_a_session_is_gone_begins_a_new_one() {
+    let resumed = || Open {
+        resume: Some("s1".to_owned()),
+        ..open()
+    };
+    let internal =
+        |message: &str| json!({ "code": -32603, "message": "Internal error", "data": message });
+    for (provider, error) in [
+        (
+            Provider::Claude,
+            json!({ "code": -32002, "message": "Resource not found", "data": { "sessionId": "s1" } }),
+        ),
+        (Provider::OpenCode, internal("OpenCode service failure")),
+        (Provider::Gemini, internal("Failed to read session s1")),
+        (Provider::Grok, internal("Path not found.")),
+        (
+            CODEX,
+            json!({ "code": -32600, "message": "no rollout found for thread id s1" }),
+        ),
+    ] {
+        let mut talk = Talk::begin(provider, resumed());
+        let (old, new) = match provider {
+            CODEX => ("thread/resume", "thread/start"),
+            _ => ("session/resume", "session/new"),
+        };
+        talk.refuse(old, &error);
+        let asked = talk.sent().next_back().unwrap();
+        assert_eq!(asked["method"], new, "{provider:?}: {:?}", talk.unusable());
+    }
+}
+
+/// The session may well be there, so it is not given up.
+#[test]
+fn a_session_is_kept_when_the_refusal_passes() {
+    for code in [-32000, -32003] {
+        let mut talk = Talk::begin(
+            Provider::OpenCode,
+            Open {
+                resume: Some("s1".to_owned()),
+                ..open()
+            },
+        );
+        talk.refuse("session/resume", &json!({ "code": code, "message": "no" }));
+        assert!(talk.unusable().is_some(), "{code}");
+        assert!(talk.sent().all(|m| m["method"] != "session/new"));
+    }
+}
+
+/// The words are those of Codex 0.167.0.
+#[test]
+fn codex_brings_an_archived_session_back_and_leaves_an_open_one_alone() {
+    let resumed = || Open {
+        resume: Some("s1".to_owned()),
+        ..open()
+    };
+    let refusal = |message: &str| json!({ "code": -32600, "message": message });
+    let mut talk = Talk::begin(CODEX, resumed());
+    let archived =
+        refusal("session s1 is archived. Run `codex unarchive s1` to unarchive it first.");
+    talk.refuse("thread/resume", &archived);
+    let asked = talk.sent().next_back().unwrap();
+    assert_eq!(asked["method"], "thread/unarchive");
+    assert_eq!(asked["params"]["threadId"], "s1");
+    talk.reply("thread/unarchive", &json!({}));
+    assert_eq!(talk.sent().next_back().unwrap()["method"], "thread/resume");
+    // Only once.
+    talk.refuse("thread/resume", &archived);
+    assert!(talk.unusable().is_some());
+
+    let mut talk = Talk::begin(CODEX, resumed());
+    talk.refuse(
+        "thread/resume",
+        &refusal("thread s1 already has an active writer"),
+    );
+    assert!(talk.unusable().unwrap().contains("Close it there"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+}
+
+#[test]
+fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
+    let open = Open {
+        resume: Some("s1".to_owned()),
+        ..open()
+    };
+    let mut talk = Talk {
+        provider: Provider::OpenCode,
+        adapter: Provider::OpenCode.adapter(open, Arc::new(NoFiles)),
+        all: vec![],
+    };
+    let outputs = talk.adapter.connect();
+    talk.all.extend(outputs);
+    talk.reply(
+        "initialize",
+        &json!({
+            "protocolVersion": 1,
+            "agentInfo": { "name": "x", "version": Provider::OpenCode.tested() },
+            "agentCapabilities": { "loadSession": true },
+        }),
+    );
+    assert_eq!(talk.sent().next_back().unwrap()["method"], "session/load");
+    let old = talk.update(&json!({
+        "sessionUpdate": "agent_message_chunk", "messageId": "m1",
+        "content": { "type": "text", "text": "Said long ago." },
+    }));
+    assert!(old.is_empty(), "{old:?}");
+    talk.reply("session/load", &Value::Null);
+    assert!(talk.is_ready());
 }

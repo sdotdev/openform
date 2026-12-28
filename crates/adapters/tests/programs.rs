@@ -1449,6 +1449,35 @@ fn a_session_that_nobody_used_can_be_gone_on_with() {
     }
 }
 
+/// Each program's own way of saying that it has no such session, as these versions
+/// say it. A new one is opened, and given what was said.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_that_the_program_no_longer_has_is_given_what_was_said() {
+    for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+        println!("{} {}", place.name(), place.codex);
+        let agent = place.open(None);
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let mut name = agent.session().to_owned();
+        agent.close();
+        let last = name.pop().unwrap();
+        name.push(if last == '0' { '1' } else { '0' });
+
+        place.desk.earlier("The user asked:\n> Build a lamp.\n\n");
+        let agent = place.open(Some(name.clone()));
+        assert_ne!(agent.session(), name, "{}", place.name());
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Yes." }])))
+            .unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        assert!(place.model_was_told("Build a lamp."), "{}", place.name());
+    }
+}
+
 /// The app closes in the middle of the first turn, before or after the model was asked.
 #[test]
 #[ignore = "needs the real programs"]

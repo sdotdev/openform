@@ -34,6 +34,8 @@ use tempfile::TempDir;
 
 #[derive(Default)]
 struct Kept {
+    /// What openform says was said before, to a program that has lost it.
+    said: Option<String>,
     drafts: Vec<Draft>,
     /// By turn and kind.
     text: Vec<(TurnId, PreviewOf, String, String)>,
@@ -59,6 +61,10 @@ impl Memory {
 }
 
 impl Record for Memory {
+    fn said(&self, _sessions: &[SessionId]) -> Option<String> {
+        self.hold().said.clone()
+    }
+
     fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
         let mut kept = self.hold();
         if kept.broken {
@@ -461,6 +467,7 @@ impl Desk {
             program
         };
         Start {
+            before: Vec::new(),
             provider,
             gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
@@ -485,6 +492,11 @@ impl Desk {
             files: Arc::new(Disk),
             limits: wanted.limits,
         }
+    }
+
+    /// What a program that has lost a session is to be given.
+    pub fn earlier(&self, said: &str) {
+        self.memory.hold().said = Some(said.into());
     }
 
     pub fn break_record(&self, broken: bool) {

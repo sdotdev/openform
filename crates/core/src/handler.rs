@@ -1075,6 +1075,7 @@ impl Core {
                 model,
                 run_id,
                 agent_id,
+                continues,
             } => {
                 self.once(id, || {
                     // An agent can write as soon as its program runs.
@@ -1084,7 +1085,7 @@ impl Core {
                     let place = self.place_to_work(&mut all, &project_id)?;
                     let session = self
                         .agents
-                        .start(place, &provider, model, run_id, agent_id)
+                        .start(place, &provider, model, run_id, agent_id, continues)
                         .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
                     self.work_begins(&mut all, &project_id, &session);
                     Ok(Answer::Session(session))
@@ -1830,6 +1831,7 @@ mod tests {
         let keeper = core.asker(&slow).unwrap();
         for command in [
             Command::StartSession {
+                continues: None,
                 project_id: slow.clone(),
                 provider: "nobody".into(),
                 model: None,

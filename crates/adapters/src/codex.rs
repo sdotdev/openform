@@ -27,6 +27,8 @@ enum Pending {
     Initialize,
     Account,
     Open,
+    /// The session was archived, and is brought back to go on with it.
+    Unarchive,
     Prompt,
     Interrupt,
 }
@@ -39,6 +41,7 @@ pub struct Codex {
     account: Option<AccountStatus>,
     /// Whether it was told to open the session.
     opening: bool,
+    unarchived: bool,
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
@@ -83,6 +86,7 @@ const SKIPPED: &[&str] = &[
     "thread/settings/updated",
     "thread/started",
     "thread/status/changed",
+    "thread/unarchived",
     "thread/tokenUsage/updated",
     "turn/diff/updated",
     "turn/plan/updated",
@@ -170,6 +174,7 @@ impl Codex {
             open,
             account: None,
             opening: false,
+            unarchived: false,
             thread: None,
             current: None,
             past: BTreeSet::new(),
@@ -321,6 +326,7 @@ impl Codex {
                 self.open_once();
             }
             Pending::Open => self.opened(&result),
+            Pending::Unarchive => self.open(),
             Pending::Prompt => {
                 if let Some(turn) = result["turn"]["id"].as_str() {
                     self.known(turn);
@@ -412,7 +418,34 @@ impl Codex {
         })
     }
 
+    /// The words are those of 0.167.0 for a session that the user archived in Codex.
+    fn is_archived(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|thread| {
+            let said = format!("session {thread} is archived.");
+            error["code"] == -32600 && text(error, "message").starts_with(&said)
+        })
+    }
+
+    /// Another Codex program writes to it. Beginning anew would split the chat.
+    fn is_open_elsewhere(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|thread| {
+            let said = format!("thread {thread} already has an active writer");
+            error["code"] == -32600 && error["message"] == said
+        })
+    }
+
     fn refused(&mut self, to: Pending, error: &Json) {
+        if matches!(to, Pending::Open) && self.is_archived(error) && !self.unarchived {
+            self.unarchived = true;
+            let params = json!({ "threadId": self.open.resume });
+            return self.request("thread/unarchive", params, Pending::Unarchive);
+        }
+        if matches!(to, Pending::Open) && self.is_open_elsewhere(error) {
+            return self.unusable(
+                ProblemKind::Other,
+                "This chat is open in another Codex window or program. Close it there, then try again.",
+            );
+        }
         if matches!(to, Pending::Open) && self.has_nothing(error) {
             // With the same limits, model and payer as before.
             self.open.resume = None;
@@ -420,7 +453,9 @@ impl Codex {
         }
         let found = problem(error);
         match to {
-            Pending::Initialize | Pending::Open => self.turn.push(Output::Unusable(found)),
+            Pending::Initialize | Pending::Open | Pending::Unarchive => {
+                self.turn.push(Output::Unusable(found));
+            }
             Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
             Pending::Account => self.unusable(
                 found.kind,

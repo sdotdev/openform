@@ -167,6 +167,10 @@ pub struct Acp {
     session: Option<String>,
     account: Option<AccountStatus>,
     can_resume: bool,
+    /// The other way to go on, which first says the whole old conversation again.
+    can_load: bool,
+    /// It is saying it again now, and all of it is in the history already.
+    loading: bool,
     tools: BTreeMap<String, Known>,
     /// The agent's names for its messages, in this turn and in earlier ones. ACP
     /// does not name turns, so only these show that a piece of text came late.
@@ -699,6 +703,8 @@ impl Acp {
             session: None,
             account: None,
             can_resume: false,
+            can_load: false,
+            loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
             past: BTreeSet::new(),
@@ -724,12 +730,20 @@ impl Acp {
         let result = match result {
             Ok(result) => result,
             Err(error) => {
-                if matches!(to, Pending::Open) && self.has_nothing(&error) {
-                    // With the same rules, model and payer as before.
-                    (self.open.resume, self.session) = (None, None);
-                    return self.open_session();
-                }
                 let found = problem(&error);
+                if matches!(to, Pending::Open) {
+                    self.loading = false;
+                    // A missing sign-in, a limit or an overload passes, and the session
+                    // may still be there. Anything else is taken to mean that the
+                    // program cannot give it back. What was said is in the history, and
+                    // the new one is given it.
+                    let gone = self.has_nothing(&error) || found.kind == ProblemKind::Other;
+                    if gone && self.open.resume.is_some() {
+                        // With the same rules, model and payer as before.
+                        (self.open.resume, self.session) = (None, None);
+                        return self.open_session();
+                    }
+                }
                 return match to {
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
                     _ => self.turn.push(Output::Unusable(found)),
@@ -741,6 +755,7 @@ impl Acp {
             Pending::SignIn => self.open_session(),
             Pending::Account => self.first_account(&result),
             Pending::Open => {
+                self.loading = false;
                 if self.session.is_none() {
                     self.session = owned(&result["sessionId"]);
                 }
@@ -777,6 +792,8 @@ impl Acp {
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
         self.can_resume = can_resume;
+        self.can_load = result["agentCapabilities"]["loadSession"] == true;
+        let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
             provider: self.habits.provider.into(),
             program: owned(&agent["name"]).unwrap_or_else(|| "ACP agent".into()),
@@ -827,9 +844,8 @@ impl Acp {
         );
     }
 
-    /// Whether the program keeps nothing of the session to go on with. Claude Code
-    /// writes one down at its first turn. This is ACP's code for what is not there, and
-    /// the program has to name the session. Any other refusal stays one.
+    /// Whether the program names the session as not there, with ACP's code for that.
+    /// Claude Code writes one down at its first turn only.
     fn has_nothing(&self, error: &Json) -> bool {
         self.open.resume.as_ref().is_some_and(|session| {
             error["code"] == -32002 && error["data"]["sessionId"] == **session
@@ -862,18 +878,21 @@ impl Acp {
         if let Some(session) = self.habits.session {
             params["_meta"] = session();
         }
-        match self.open.resume.clone() {
-            None => self.request("session/new", params, Pending::Open),
-            Some(_) if !self.can_resume => self.unusable(
-                ProblemKind::Other,
-                "This agent cannot go on with an earlier session. Start a new one.",
-            ),
-            Some(session) => {
-                params["sessionId"] = json!(session);
-                self.session = Some(session);
-                self.request("session/resume", params, Pending::Open);
-            }
+        if !self.can_resume && !self.can_load {
+            // It can never give a session back, so this is a new one.
+            self.open.resume = None;
         }
+        let Some(session) = self.open.resume.clone() else {
+            return self.request("session/new", params, Pending::Open);
+        };
+        params["sessionId"] = json!(session);
+        self.session = Some(session);
+        self.loading = !self.can_resume;
+        let method = match self.loading {
+            true => "session/load",
+            false => "session/resume",
+        };
+        self.request(method, params, Pending::Open);
     }
 
     fn choose_model(&mut self, options: &Json) {
@@ -944,6 +963,9 @@ impl Acp {
                 return;
             }
             return self.turn.unknown(method, params.clone());
+        }
+        if self.loading && self.is_mine(params) {
+            return;
         }
         if !self.is_mine(params) {
             let works = matches!(

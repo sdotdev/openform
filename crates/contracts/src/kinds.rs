@@ -218,6 +218,11 @@ pub struct ConnectionChanged {
 pub struct SessionReady {
     pub provider: String,
     pub resumed: bool,
+    /// The program began anew, and openform gives it what was said before with the
+    /// next request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub given_earlier: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
 }
