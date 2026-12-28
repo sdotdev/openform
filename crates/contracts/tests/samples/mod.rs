@@ -65,6 +65,7 @@ pub fn bodies() -> Vec<Body> {
             provider: "opencode".into(),
             status: AccountStatus::NotReported,
         }),
+        Body::UsageReported(used()),
         Body::ConnectionChanged(ConnectionChanged {
             provider: "codex".into(),
         }),
@@ -1068,6 +1069,18 @@ pub fn records() -> Vec<ProjectRecord> {
     ]
 }
 
+fn used() -> UsageReported {
+    UsageReported {
+        provider: "codex".into(),
+        plan: Some("plus".into()),
+        windows: vec![PlanWindow {
+            name: "5 hours".into(),
+            used_percent: Some(42),
+            resets: Some(jiff::Timestamp::UNIX_EPOCH),
+        }],
+    }
+}
+
 fn checked() -> ConnectionSetup {
     ConnectionSetup {
         provider: "codex".into(),
@@ -1084,6 +1097,7 @@ fn checked() -> ConnectionSetup {
         }),
         key_since: Some(jiff::Timestamp::UNIX_EPOCH),
         gets: vec!["codex".into()],
+        usage: Some(used()),
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),

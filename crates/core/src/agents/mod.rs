@@ -11,6 +11,7 @@ mod others;
 mod setups;
 #[cfg(test)]
 pub(crate) mod tests;
+mod usage;
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -823,7 +824,7 @@ impl Agents {
     /// What was found and allowed was with the earlier key, which may be another
     /// account's.
     fn other_key(&self, provider: Provider) {
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider == provider && live.access == Access::Key);
         self.gate.forget_agent(provider.title());
     }
@@ -835,6 +836,12 @@ impl Agents {
             .into_iter()
             .map(|(provider, choice)| self.connection(provider, choice))
             .collect())
+    }
+
+    /// What was found or heard of it no longer holds.
+    fn forget(&self, provider: Provider) {
+        self.setups.forget(provider);
+        self.books.usage.forget(provider.name());
     }
 
     fn connection(&self, provider: Provider, choice: ConnectionChoice) -> ConnectionSetup {
@@ -892,6 +899,7 @@ impl Agents {
             key_since: keys::since(&self.key_list(), provider),
             gets,
             choice,
+            usage: self.books.usage.of(provider.name()),
             facts,
         }
     }
@@ -937,7 +945,7 @@ impl Agents {
             environment: found.environment,
         };
         let program = provider.sign_in(plain, &start.own).ok_or_else(closed)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.begin(
             provider,
             ConnectionWork::SigningIn,
@@ -970,7 +978,7 @@ impl Agents {
             ));
         }
         let _choosing = hold(&self.choosing);
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let done = provider.sign_out(&self.folder.join(provider.name()));
@@ -989,7 +997,7 @@ impl Agents {
         let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         choices::choose(&self.choices(), provider, choice)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| {
             let access = choices::access(&self.choices(), provider, live.run.is_some());
             live.provider.name() == provider.name() && access != Ok(live.access)
@@ -1032,7 +1040,7 @@ impl Agents {
     ) -> Result<(), CommandError> {
         let _choosing = hold(&self.choosing);
         let provider = self.others.add(from, fingerprint, keys)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let on = ConnectionChoice {
@@ -1057,7 +1065,7 @@ impl Agents {
             ));
         }
         let provider = self.known(provider)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         self.others.remove(provider)?;

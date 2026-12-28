@@ -52,6 +52,18 @@ describe("Auto", () => {
     expect(at(1000, 0, 1000 + LIMIT_MS)).toBe("codex");
   });
 
+  it("takes the plan with the most left, and leaves one that is full until it resets", () => {
+    const at = "2026-01-01T12:00:00Z";
+    const of = (provider: string, used_percent: number): ConnectionSetup => ({
+      ...one(provider, "ready", "plan"),
+      usage: { provider, windows: [{ name: "week", used_percent, resets: at }] },
+    });
+    const pick = (now: string, ...list: ConnectionSetup[]) => autoPick(withLimits(list, [], Date.parse(now)))?.provider;
+    expect(pick("2026-01-01T10:00:00Z", of("codex", 80), of("claude", 20))).toBe("claude");
+    expect(pick("2026-01-01T10:00:00Z", of("codex", 100), of("claude", 99))).toBe("claude");
+    expect(pick("2026-01-01T13:00:00Z", of("codex", 100), of("claude", 100))).toBe("codex");
+  });
+
   it("says in a few words what it chose", () => {
     expect(autoName(one("codex", "ready", "plan"), "Codex")).toBe("Auto (Codex, your plan)");
     expect(autoName(one("opencode", "ready"), "OpenCode")).toBe("Auto (OpenCode)");

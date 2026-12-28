@@ -18,6 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
+use crate::usage;
 use crate::{Access, Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
@@ -70,7 +71,6 @@ const STARTED: &str = "mcpServer/startupStatus/updated";
 
 /// Messages that openform has no use for yet.
 const SKIPPED: &[&str] = &[
-    "account/rateLimits/updated",
     "app/list/updated",
     "configWarning",
     "deprecationNotice",
@@ -504,6 +504,14 @@ impl Codex {
         let item = &*limits::name(text(params, "itemId"));
         match method {
             "account/updated" => self.request("account/read", json!({}), Pending::Account),
+            "account/rateLimits/updated" => {
+                // With a key there is no plan to count.
+                if self.open.access == Access::Account
+                    && let Some(used) = usage::codex(NAME, &params["rateLimits"])
+                {
+                    self.turn.event(Body::UsageReported(used));
+                }
+            }
             "turn/started" => {
                 if let Some(turn) = params["turn"]["id"].as_str() {
                     self.known(turn);
