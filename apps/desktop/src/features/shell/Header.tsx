@@ -31,6 +31,7 @@ export function Header({
   views,
   slot,
   onHome,
+  onUsage,
   ...menu
 }: MenuActions & {
   opened: boolean;
@@ -38,13 +39,14 @@ export function Header({
   /** Each open project puts its tab here, in the order in which they were opened. */
   slot: (element: HTMLUListElement | null) => void;
   onHome: () => void;
+  onUsage: () => void;
 }) {
   return (
     // "deep": the empty space in it moves the window, and its buttons do not. It lies
     // over a dialog's backdrop, so that the window can be moved and closed meanwhile.
     <header
       data-tauri-drag-region="deep"
-      className="relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
+      className="pixel-rule relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
     >
       <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 ${frame.lights ? "pl-20" : ""}`}>
         <Mark />
@@ -76,7 +78,7 @@ export function Header({
               {MAC ? "⌘ K" : "Ctrl K"}
             </kbd>
           </Button>
-          <Usage />
+          <Usage onMore={onUsage} />
           <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
             <SettingsIcon aria-hidden />
           </Button>

@@ -1,19 +1,19 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
-import { Button } from "@openform/ui";
+import { Button, Sprite } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Package, Tag } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
+import { Scene } from "@/usage/Scene";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
+const ICONS = { brief: "brief", model: "cube", circuit: "chip", code: "code", build: "box", brand: "tag" } as const;
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
 const DRAWN = new Set<ViewId>(["view3d"]);
 const PILL =
-  "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
+  "pixel-pill h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
 export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
@@ -75,7 +75,7 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor shown={views.shown} />
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+      <div className="pixel-rule flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
@@ -98,8 +98,12 @@ export function ProductViews({ views }: { views: Views }) {
           key={g.id}
           value={g.id}
           // The grid stands behind what is drawn, not behind lists to read.
-          className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
+          className={`relative isolate flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >
+          {/* The 3D view and the circuit are pictures of their own, and the team has its faces. */}
+          {g.id in ICONS && g.id !== "model" && g.id !== "circuit" && (
+            <Scene name={ICONS[g.id as keyof typeof ICONS]} />
+          )}
           {g.views.length === 1 ? (
             <View id={g.views[0]} />
           ) : (
@@ -128,7 +132,7 @@ function Trigger({ id, title }: { id: keyof typeof ICONS | "team"; title: string
   const Icon = id === "team" ? undefined : ICONS[id];
   return (
     <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
-      {Icon ? <Icon aria-hidden className="max-sm:hidden" /> : <TeamFaces />}
+      {Icon ? <Sprite name={Icon} className="size-4 text-primary-ink max-sm:hidden" /> : <TeamFaces />}
       {title}
     </TabsTrigger>
   );

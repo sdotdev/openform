@@ -156,6 +156,7 @@ export function App({
           if (opened) projects.home();
           else toStartBox();
         }}
+        onUsage={openSettings}
         onNew={newProject}
         onOpenFolder={() => void openFolder()}
         onSave={() => void session.save()}

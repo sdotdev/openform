@@ -1,15 +1,31 @@
 // Code and files: the project's folder on the left, the file that is open beside it. It only reads.
 
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Withheld } from "@openform/contracts";
-import { Button } from "@openform/ui";
-import { ChevronRightIcon, CopyIcon, FileIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Button, type Density, PixelField, Sprite } from "@openform/ui";
+import { ChevronRightIcon, CopyIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
 import { languageOf } from "./language";
 
 const Coloured = lazy(() => import("./Coloured"));
+
+/** The file seen from far off: a dot where a line has ink. */
+function Shape({ text }: { text: string }) {
+  const density = useMemo<Density>(() => {
+    const lines = text.split("\n");
+    return (x, y, _cols, _rows, t) => {
+      const c = lines[y]?.[x];
+      return c && c.trim() && y / lines.length <= t ? 0.95 : 0;
+    };
+  }, [text]);
+  return (
+    <div aria-hidden="true" className="w-24 shrink-0 self-stretch overflow-hidden text-primary-ink/70 @max-2xl:hidden">
+      <PixelField density={density} cell={2} arrive={600} />
+    </div>
+  );
+}
 
 const WHY: Record<Withheld, string> = {
   private: "Kept by Git or openform",
@@ -192,7 +208,7 @@ function Entry({
 }) {
   const folder = entry.kind === "folder";
   const held = entry.path === undefined;
-  const Icon = held ? LockIcon : folder ? FolderIcon : entry.kind === "file" ? FileTextIcon : FileIcon;
+  const icon = held ? "lock" : folder ? "folder" : "file";
   const why = held ? WHY[entry.withheld ?? "other"] : undefined;
   return (
     <li>
@@ -208,7 +224,7 @@ function Entry({
         onClick={press}
       >
         <ChevronRightIcon aria-hidden className={folder && !held ? (open ? "rotate-90" : "") : "invisible"} />
-        <Icon aria-hidden className="text-muted-foreground" />
+        <Sprite name={icon} className="size-4 text-primary-ink" />
         <span className="truncate">{visible(entry.name)}</span>
         {why && <span className="sr-only">, {why}</span>}
       </Button>
@@ -283,6 +299,9 @@ function Text({ text, path }: { text: string; path: string }) {
         ) : (
           plain
         )}
+        <div className="ml-auto flex">
+          <Shape text={lines} />
+        </div>
       </div>
     </div>
   );

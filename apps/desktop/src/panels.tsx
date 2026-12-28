@@ -1,3 +1,4 @@
+import { PixelLoader } from "@openform/ui";
 // The panels of an open project. Each shows what the core read from the folder.
 
 import { Status } from "@openform/ui";
@@ -23,7 +24,12 @@ export function Panel({ id, title, children }: { id: string; title: string; chil
   );
 }
 
-const Empty = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
+const Empty = ({ children }: { children: ReactNode }) => (
+  <p className="flex items-center gap-2 text-muted-foreground">
+    <PixelLoader />
+    {children}
+  </p>
+);
 
 // Weights come from the materials package, so it loads when first shown.
 const Parts = lazy(async () => ({ default: (await import("./cad/PartsPanel")).Parts }));

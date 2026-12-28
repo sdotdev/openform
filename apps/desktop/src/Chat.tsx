@@ -1,6 +1,7 @@
 // The chat beside the product. It talks to a real agent, or says plainly that
 // there is none to talk to. It never answers by itself.
 import { AgentCharacter } from "@openform/crew";
+import { PixelLoader } from "@openform/ui";
 import { lazy, Suspense, useContext } from "react";
 import { useProject } from "./context";
 import { SessionsContext } from "./sessions/context";
@@ -36,7 +37,14 @@ export function Chat() {
   if (!agents) return <NoAgents />;
   // It draws its own section, so that focus moved to it can go on to Deny.
   return (
-    <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the chat…</p>}>
+    <Suspense
+      fallback={
+        <p className="flex items-center gap-2 p-4 text-muted-foreground">
+          <PixelLoader />
+          Loading the chat…
+        </p>
+      }
+    >
       <Talk />
     </Suspense>
   );

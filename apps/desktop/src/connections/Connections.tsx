@@ -1,3 +1,4 @@
+import { AgentCharacter } from "@openform/crew";
 // The "AI connections" section of Settings: which programs openform can drive,
 // whether each one works, and how it is paid for. Every choice is a press.
 
@@ -14,6 +15,10 @@ import { AddAgent } from "./AddAgent";
 import { Get, useFollowEngines } from "./Get";
 import { type ConnectionsStore, useConnections } from "./store";
 import { accounts, keyless, next, states, testCost, unpaid, when, works } from "./words";
+
+const FACES = ["firmware", "software", "lead", "mechanical", "electronics", "brand"] as const;
+/** The same program always has the same face. */
+const faceOf = (title: string) => FACES[[...title].reduce((sum, c) => sum + c.charCodeAt(0), 0) % FACES.length]!;
 
 function Facts({ of }: { of: ConnectionSetup }) {
   const { facts } = of;
@@ -126,6 +131,11 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
       {/* One line a program. What needs the user is open by itself. */}
       <details className="group" open={opened || asked} onToggle={(e) => setOpened(e.currentTarget.open)}>
         <summary className="flex min-h-19 cursor-pointer list-none items-center gap-3 py-4 [&::-webkit-details-marker]:hidden">
+          <AgentCharacter
+            discipline={faceOf(of.title)}
+            status={installed && choice.on ? "ready" : "queued"}
+            size={36}
+          />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{of.title}</span>
             <span

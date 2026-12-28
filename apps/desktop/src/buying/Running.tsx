@@ -1,7 +1,7 @@
 // What the product comes to so far, seen while parts are added. The sum is the
 // core's, and the prices are changed under Buy.
 import type { Buying } from "@openform/contracts";
-import { Button } from "@openform/ui";
+import { Button, Sprite } from "@openform/ui";
 import { useContext, useEffect, useState } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
@@ -27,6 +27,7 @@ export function Running() {
   const { totals, unpriced } = found.tally;
   return (
     <section aria-label="Cost so far" className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3">
+      <Sprite name="coin" className="size-6 shrink-0 text-primary-ink" />
       <p className="min-w-0 flex-1">
         {totals.length === 0 ? (
           <span className="text-muted-foreground">No prices yet</span>

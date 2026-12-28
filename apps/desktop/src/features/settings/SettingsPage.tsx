@@ -1,18 +1,11 @@
 // Settings are a page of their own under the header, as in the reference: the parts
 // in a column on the left, and one part at a time beside it.
 import type { About } from "@openform/contracts";
-import { Button, Input, useTheme } from "@openform/ui";
+import { Button, horizon, Input, PixelField, PixelLoader, Sprite, sketch, useTheme } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import {
-  ArrowLeftIcon,
-  CpuIcon,
-  HardDriveDownloadIcon,
-  HistoryIcon,
-  InfoIcon,
-  PaletteIcon,
-  SearchIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, SearchIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { UsageCards } from "@/usage/Usage";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
@@ -28,14 +21,19 @@ export type Part = "ai" | "appearance" | "storage" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
-  [["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"]],
+  [["ai", "AI connections", "chip", "codex claude opencode gemini grok agent key plan sign in"]],
   [
-    ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
-    ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
+    ["appearance", "Appearance", "sun", "theme dark light system layout"],
+    ["storage", "Engines and storage", "disk", "downloads caches remove disk"],
   ],
-  [["history", "Project history", HistoryIcon, "git versions commit keep repository"]],
-  [["about", "About", InfoIcon, "version licences project format"]],
+  [["history", "Project history", "clock", "git versions commit keep repository"]],
+  [["about", "About", "info", "version licences project format"]],
 ] as const;
+
+/** The picture at the head of each part. */
+const HEADS = { ai: "plug", appearance: "sun", storage: "disk", history: "clock", about: "cube" } as const;
+const SKY = horizon(0.6, 0.45, 0.9);
+const HEAD = Object.fromEntries(Object.entries(HEADS).map(([part, name]) => [part, sketch(name)]));
 
 const THEMES = [
   ["dark", "Dark"],
@@ -138,7 +136,7 @@ export function SettingsPage({
                     value={id}
                     className="h-8 flex-none justify-start gap-2.5 rounded-lg px-3 data-active:border-transparent data-active:bg-muted data-active:shadow-none! dark:data-active:border-transparent dark:data-active:bg-muted"
                   >
-                    <Icon aria-hidden />
+                    <Sprite name={Icon} className="size-4 text-primary-ink" />
                     {title}
                   </TabsTrigger>
                 ))}
@@ -148,8 +146,17 @@ export function SettingsPage({
           {groups.length === 0 && <p className="px-3 text-muted-foreground">Nothing matches.</p>}
         </nav>
         <div className="min-w-0 flex-1 max-sm:w-full">
+          <div aria-hidden="true" className="relative mb-6 h-28 overflow-hidden rounded-2xl bg-card">
+            <div className="absolute inset-0 text-primary/70 dark:text-primary">
+              <PixelField density={SKY} cell={4} solid />
+            </div>
+            <div key={part} className="absolute top-2 right-6 size-24 text-primary-ink">
+              <PixelField density={HEAD[part]!} cell={3} arrive={600} />
+            </div>
+          </div>
           <TabsContent value="ai">
-            <Suspense fallback={<p>Loading…</p>}>
+            <UsageCards />
+            <Suspense fallback={<PixelLoader />}>
               <Connections ask={ask} onBatch={onBatch} />
             </Suspense>
           </TabsContent>
@@ -188,7 +195,7 @@ export function SettingsPage({
           </TabsContent>
           <TabsContent value="storage">
             {engines.runs && (
-              <Suspense fallback={<p>Loading…</p>}>
+              <Suspense fallback={<PixelLoader />}>
                 <Storage
                   onRemoved={() => {
                     setTheme("dark");
@@ -202,7 +209,7 @@ export function SettingsPage({
           </TabsContent>
           <TabsContent value="history">
             {project && (
-              <Suspense fallback={<p>Loading…</p>}>
+              <Suspense fallback={<PixelLoader />}>
                 <InGit key={project.id} ask={ask} project_id={project.id} save={project.save} />
               </Suspense>
             )}

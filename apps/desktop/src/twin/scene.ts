@@ -579,6 +579,13 @@ export class View {
     this.draw();
   }
 
+  /** Draws the model on few dots, each shown as a square, or as sharp as the screen. */
+  pixels(on: boolean) {
+    this.#renderer.setPixelRatio(on ? 0.34 : Math.min(devicePixelRatio, 2));
+    this.#renderer.domElement.style.imageRendering = on ? "pixelated" : "";
+    this.draw();
+  }
+
   resize(width: number, height: number) {
     if (width < 1 || height < 1) return;
     this.#renderer.setSize(width, height, false);

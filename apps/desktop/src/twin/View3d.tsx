@@ -1,5 +1,5 @@
 import type { Project, Show } from "@openform/contracts";
-import { Button, Status, Vector } from "@openform/ui";
+import { Button, Sprite, Status, Vector } from "@openform/ui";
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
@@ -127,6 +127,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const [failed, setFailed] = useState(false);
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
+  const [pixels, setPixels] = useState(true);
+  useEffect(() => view?.pixels(pixels), [view, pixels]);
   // Its figures, because every reading of the project gives a new list. A canvas
   // whose view was taken down cannot draw again, so another way up gets a new one.
   const up = (project.manifest.up ?? [0, 1, 0]).join(" ");
@@ -634,6 +636,17 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   onClick={() => view?.fit()}
                 >
                   <MaximizeIcon aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="rounded-full aria-pressed:bg-muted"
+                  aria-label="Pixel look"
+                  title="Pixel look"
+                  aria-pressed={pixels}
+                  onClick={() => setPixels(!pixels)}
+                >
+                  <Sprite name="cube" className="size-4" />
                 </Button>
                 <Ways looking={looking} change={look} />
                 <Button
