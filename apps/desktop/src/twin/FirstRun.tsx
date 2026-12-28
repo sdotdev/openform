@@ -58,43 +58,43 @@ export function FirstRun({ twin, children }: { twin: TwinStore; children: ReactN
       <div className="pt-2">{children}</div>
     </details>
   );
-  if (!plan.ready)
-    return (
-      <>
-        <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />
-        {rest}
-      </>
-    );
   const set = () => {
     const at = firstRun(now());
     return at.ready ? at.simulation : undefined;
   };
+  // One shape for both states: the firmware keeps its place, so React keeps what a build said.
   return (
-    <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
-      <h2 id="first-run" className="font-medium">
-        This design can run
-      </h2>
-      <ul className="list-disc pl-5">
-        {plan.does.map((text) => (
-          <li key={text}>{plain(text)}</li>
-        ))}
-      </ul>
-      {plan.without.map((text) => (
-        <p key={text} className="text-muted-foreground">
-          {plain(text)}
-        </p>
-      ))}
-      <Button disabled={writing || !writable} onClick={() => void write(set, true)}>
-        Set up the run and start it
-      </Button>
-      <p className="text-muted-foreground">
-        {writable
-          ? "It is a simulation, and no real board is used. The run is saved in the project."
-          : "This project is open for reading only, so no run can be added to it."}
-      </p>
-      <Wrong text={problem} />
+    <>
+      {plan.ready ? (
+        <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
+          <h2 id="first-run" className="font-medium">
+            This design can run
+          </h2>
+          <ul className="list-disc pl-5">
+            {plan.does.map((text) => (
+              <li key={text}>{plain(text)}</li>
+            ))}
+          </ul>
+          {plan.without.map((text) => (
+            <p key={text} className="text-muted-foreground">
+              {plain(text)}
+            </p>
+          ))}
+          <Button disabled={writing || !writable} onClick={() => void write(set, true)}>
+            Set up the run and start it
+          </Button>
+          <p className="text-muted-foreground">
+            {writable
+              ? "It is a simulation, and no real board is used. The run is saved in the project."
+              : "This project is open for reading only, so no run can be added to it."}
+          </p>
+          <Wrong text={problem} />
+        </section>
+      ) : (
+        <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />
+      )}
       {rest}
-    </section>
+    </>
   );
 }
 
