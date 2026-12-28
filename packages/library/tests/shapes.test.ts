@@ -13,6 +13,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "push-button": { size: [6.8, 6, 4.3 + 3.5], floor: -3.5 },
   "key-switch-mx": { size: [15.6, 15.6, 11.6 + 3.6 + 3.3], floor: -3.3 },
   "knob-10k": { size: [10, 5.5 + 7.2, 23.5], floor: -3.5 },
+  "knob-endless": { size: [14, 7.7 + 7.2, 6.5 + 15 + 3.7], floor: -3.7 },
   "led-red-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "oled-128x64": { size: [41.2, 26.2, 3.1], floor: 0 },
   "lcd-16x2-i2c": { size: [82, 35, 18], floor: 0 },

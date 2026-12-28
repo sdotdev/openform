@@ -655,6 +655,12 @@ impl ProjectStore {
         if look(&self.root, &name)?.as_deref() == Some(sha256) {
             return Ok(());
         }
+        self.keep_as_they_are()?;
+        self.put(&name, bytes)
+    }
+
+    /// Tells git to leave the contents alone. Another line ending would damage them.
+    pub(super) fn keep_as_they_are(&self) -> Result<(), ProjectError> {
         folder::no_link(&self.root, FILES)?;
         let folder = locate(&self.root, FILES);
         files::make_folder(&folder).at(FILES)?;
@@ -662,7 +668,7 @@ impl ProjectStore {
         if !folder::no_link(&self.root, &rule)? {
             self.put(&rule, folder::NO_NEW_LINES)?;
         }
-        self.put(&name, bytes)
+        Ok(())
     }
 
     /// Puts a whole file in place, or none of it.
