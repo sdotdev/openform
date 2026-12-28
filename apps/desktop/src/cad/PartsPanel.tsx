@@ -317,7 +317,7 @@ export function Parts() {
   const readOnly = opened.access.mode === "read_only";
   // Work on a part that is there shows in that part, and moves nothing up here.
   const free = !state?.work || state.work.partId !== undefined;
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useKept("parts.choosing", false);
   const [before] = useState(() => new Set(project.parts.map((p) => p.id)));
   const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
   return (
@@ -325,16 +325,16 @@ export function Parts() {
       <Running />
       {!readOnly && cad && state && (
         <div className="flex flex-wrap items-center gap-2">
+          {free && <Choose label="Open a CAD file" variant="outline" multiple onFiles={(files) => cad.open(files)} />}
           {free && (
-            <Choose
-              label="Open a CAD file"
+            <Button
+              id="add-known-part"
+              size="sm"
+              // With no parts yet, this is the one to start with: it needs no file and no code.
               variant={project.parts.length ? "outline" : "default"}
-              multiple
-              onFiles={(files) => cad.open(files)}
-            />
-          )}
-          {free && (
-            <Button size="sm" variant="outline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+              aria-expanded={choosing}
+              onClick={() => setChoosing(!choosing)}
+            >
               Add a known part
             </Button>
           )}

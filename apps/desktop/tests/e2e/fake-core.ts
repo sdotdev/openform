@@ -676,12 +676,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
             return done({ answer: "done" });
           case "read_preview":
           case "start_preview":
-          case "stop_preview": {
+          case "stop_preview":
+          case "pick_in_preview": {
             // biome-ignore lint/suspicious/noExplicitAny: a test sets it.
             const preview = (window as any).openformPreview as { available: boolean; state: object } | undefined;
             if (!preview) break;
             if (request.command === "start_preview") preview.state = { state: "asking" };
             if (request.command === "stop_preview") preview.state = { state: "off" };
+            if (request.command === "pick_in_preview")
+              Object.assign(preview, { picking: request.args.on, picked: undefined });
             const project_id = opened.project.manifest.id;
             return done({ answer: "preview", value: { project_id, ...structuredClone(preview) } });
           }

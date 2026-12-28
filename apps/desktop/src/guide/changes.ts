@@ -1,0 +1,135 @@
+// What changed in a project while an agent answered, and how to put it back.
+// openform notes the project when a turn starts and compares when it ends, so it
+// does not matter how the change was made: by a file the agent wrote, or a card.
+
+import type { Artifact, ArtifactRef, OpenedProject, ProjectRecord, RecordChange, RecordRef } from "@openform/contracts";
+
+export interface One {
+  target: RecordRef;
+  /** In words, such as "part Lid". */
+  name: string;
+}
+
+export interface TurnChange {
+  added: One[];
+  changed: (One & { was: ProjectRecord })[];
+  removed: (One & { was: ProjectRecord })[];
+  /** The revision of each of them when the turn ended, to see what was changed since. */
+  now: Record<string, string>;
+  /** Other turns that were at work at the same time. Their changes are listed here too. */
+  together?: string[];
+  undone?: true;
+}
+
+export const keyOf = (target: RecordRef) => ("id" in target ? `${target.record}/${target.id}` : target.record);
+
+interface Held {
+  target: RecordRef;
+  name: string;
+  value: ProjectRecord;
+}
+
+/** Every record by its key, but not the tasks: the crew changes those all the time. */
+function held({ project }: OpenedProject): Map<string, Held> {
+  const all = new Map<string, Held>();
+  const put = (value: ProjectRecord, name: string) => {
+    const target = (
+      typeof value.value === "object" && "id" in value.value
+        ? { record: value.record, id: value.value.id }
+        : { record: value.record }
+    ) as RecordRef;
+    all.set(keyOf(target), { target, name, value });
+  };
+  put({ record: "name", value: project.manifest.name }, "the project's name");
+  put({ record: "brief", value: project.brief }, "the Brief");
+  put({ record: "up", value: project.manifest.up }, "which way is up");
+  if (project.dossier) put({ record: "dossier", value: project.dossier }, "the dossier");
+  for (const value of project.requirements) put({ record: "requirement", value }, `requirement “${value.text}”`);
+  for (const value of project.parts) put({ record: "part", value }, `part ${value.name}`);
+  for (const value of project.materials) put({ record: "material", value }, `material ${value.name}`);
+  for (const value of project.instances) put({ record: "instance", value }, `piece ${value.name}`);
+  for (const value of project.joints) put({ record: "joint", value }, `joint ${value.name}`);
+  const pin = ({ instance_id, pin_id }: { instance_id: string; pin_id: string }) =>
+    `${project.instances.find((i) => i.id === instance_id)?.name ?? "a piece"} ${pin_id}`;
+  for (const value of project.wires) put({ record: "wire", value }, `wire ${pin(value.from)} to ${pin(value.to)}`);
+  for (const value of project.friction) put({ record: "friction", value }, "a friction figure");
+  for (const value of project.simulations) put({ record: "simulation", value }, `run ${value.name}`);
+  for (const value of project.artifacts) put({ record: "artifact", value }, value.name);
+  return all;
+}
+
+const revisions = (all: RecordChange[]) => new Map(all.map((r) => [keyOf(r.target), r.revision ?? ""]));
+
+/** What differs, or nothing when the turn left the project as it was. */
+export function turnChange(before: OpenedProject, after: OpenedProject): TurnChange | undefined {
+  const [was, is] = [held(before), held(after)];
+  const [then, now] = [revisions(before.revisions), revisions(after.revisions)];
+  const change: TurnChange = { added: [], changed: [], removed: [], now: {} };
+  for (const [key, { target, name }] of is) {
+    const old = was.get(key);
+    if (old && then.get(key) === now.get(key)) continue;
+    if (old) change.changed.push({ target, name, was: old.value });
+    else change.added.push({ target, name });
+    change.now[key] = now.get(key) ?? "";
+  }
+  for (const [key, { target, name, value }] of was) {
+    if (!is.has(key)) change.removed.push({ target, name, was: value });
+  }
+  return change.added.length || change.changed.length || change.removed.length ? change : undefined;
+}
+
+export interface Undo {
+  write: ProjectRecord[];
+  gone: RecordRef[];
+  /** Results that get their earlier version back, as the newest one. */
+  restore: ArtifactRef[];
+  /** The Brief as it was. It is written by way of its editor. */
+  brief?: string;
+  /** What was changed again since the turn, and would lose that. */
+  since: string[];
+  /** What openform cannot bring back. */
+  cannot: string[];
+}
+
+export function undoOf(change: TurnChange, opened: OpenedProject): Undo {
+  const is = held(opened);
+  const now = revisions(opened.revisions);
+  const undo: Undo = { write: [], gone: [], restore: [], since: [], cannot: [] };
+  for (const { target, name } of change.added) {
+    const key = keyOf(target);
+    if (is.has(key) && now.get(key) !== change.now[key]) undo.since.push(name);
+  }
+  // One that was changed and is gone since would come back.
+  for (const { target, name } of change.changed) {
+    const key = keyOf(target);
+    if (!is.has(key) || now.get(key) !== change.now[key]) undo.since.push(name);
+  }
+  for (const { target } of change.added) if (is.has(keyOf(target))) undo.gone.push(target);
+  for (const { name, was } of change.removed) {
+    const key = keyOf({
+      record: was.record,
+      ...(typeof was.value === "object" && "id" in was.value && { id: was.value.id }),
+    } as RecordRef);
+    if (is.has(key)) undo.since.push(name);
+    if (was.record === "artifact") undo.cannot.push(name);
+    else undo.write.push(was);
+  }
+  for (const { target, name, was } of change.changed) {
+    // There is no older version to copy of a result that is gone.
+    if (was.record === "artifact" && !is.has(keyOf(target))) undo.cannot.push(name);
+    else if (was.record === "brief") undo.brief = was.value;
+    else if (was.record !== "artifact") undo.write.push(was);
+    else {
+      const { id, latest } = was.value as Artifact;
+      undo.restore.push({ artifact_id: id, version: latest.version });
+    }
+  }
+  return undo;
+}
+
+/** The names of what this turn lists and one of the others lists too. */
+export function listedToo(change: TurnChange, others: TurnChange[]): string[] {
+  const all = (one: TurnChange) => [...one.added, ...one.changed, ...one.removed];
+  const theirs = new Set(others.flatMap((other) => all(other).map((one) => keyOf(one.target))));
+  return all(change).flatMap((one) => (theirs.has(keyOf(one.target)) ? [one.name] : []));
+}

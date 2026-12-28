@@ -16,13 +16,13 @@ A skill is a folder with a `SKILL.md`: a name, a sentence on when to use it, and
 - **openform runs nothing in it.** A script in a skill reaches the agent as text. To run it, the agent has to write it into the project and ask, and both can be seen.
 - **It is on for the projects that the user chooses.** Off is one press. Removing it deletes openform's copy and never the user's folder.
 - **A skill inside a project is not used by itself.** Somebody else may have made that project. openform says that it is there and offers the same review.
-- **Agents get it through openform's own `skill` tool** (0035), after openform's five, marked as the user's. The name and the sentence are in the tool's list, and the text and the other files come when the agent asks for them. A step in the chat shows which skill was read.
+- **Agents get it through openform's own `skill` tool** (0035), after openform's own, marked as the user's. The name and the sentence are in the tool's list, and the text and the other files come when the agent asks for them. A step in the chat shows which skill was read.
 
 ## Limits that openform sets
 
 - 64 files and 1 MB for one skill, and 60,000 letters for one file. Only text is handed on. Pictures and other files are listed as left out.
 - Links inside the folder are not followed, and are listed as left out. The folder itself may be reached by a link, as some programs keep theirs: openform goes to the real place and shows that one.
-- A name follows the format's rule: small letters, digits and single hyphens, at most 64. openform's own names (`start`, `design`, `records`, `shapes`, `review`) are taken.
+- A name follows the format's rule: small letters, digits and single hyphens, at most 64. openform's own names (`start`, `design`, `records`, `shapes`, `circuits`, `review`) are taken.
 - A small mistake is said and does not stop a skill: a name unlike its folder's, or a colon that the YAML should have in quotes. Without a description it is refused, because the agent could not know when to use it.
 - With no skill of the user's, the tool stays as it is today.
 - At most 20 skills in one project, because the name and sentence of each go to the AI at every start.

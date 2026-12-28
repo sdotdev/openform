@@ -68,6 +68,8 @@ function Sessions({ store }: { store: SessionStore }) {
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
+  /** The project holds a product already, such as the example, so the question is what to change. */
+  const made = opened.project.parts.length > 0;
   const session: AgentSession | undefined = store.current();
   // An idea typed to make the project waits in the box. A written brief does not.
   const waitingIdea = sessions.length === 0 && idea.length <= 600 && !/^#/m.test(idea) ? idea : "";
@@ -128,7 +130,11 @@ function Sessions({ store }: { store: SessionStore }) {
   const input = useRef<HTMLTextAreaElement>(null);
   // Words said in the command menu wait in the box, after what is there.
   const hear = useRef((_: string) => {});
-  hear.current = (words: string) => store.type(draft.trim() ? `${draft}\n\n${words}` : words);
+  hear.current = (words: string) => {
+    store.type(draft.trim() ? `${draft}\n\n${words}` : words);
+    // Once the words are in the box, and a dialog that said them has closed.
+    setTimeout(() => input.current?.focus());
+  };
   useEffect(() => hearSaid((words) => hear.current(words)), []);
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
@@ -265,7 +271,7 @@ function Sessions({ store }: { store: SessionStore }) {
               />
             ) : (
               <div className="m-auto">
-                <Speaker>What do you want to make?</Speaker>
+                <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
               </div>
             )
           ) : (
@@ -313,7 +319,7 @@ function Sessions({ store }: { store: SessionStore }) {
             inputId="prompt"
             inputRef={input}
             placeholder={
-              !turn
+              !turn && !made
                 ? "Say what you want to make"
                 : askedBack || card === "questions"
                   ? "Your answer"

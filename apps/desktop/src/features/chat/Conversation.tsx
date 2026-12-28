@@ -26,6 +26,7 @@ import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
+import { TurnChanges } from "../../guide/TurnChanges";
 import { Writing } from "../../guide/Writing";
 import { DRAW, Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
@@ -231,6 +232,7 @@ const Answer = memo(function Answer({
         ),
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}
+      {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (
         <p className="border-t pt-2 text-muted-foreground">
           {turn.given

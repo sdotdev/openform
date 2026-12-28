@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::Project;
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 5] = [
+pub const SKILLS: [(&str, &str, &str); 6] = [
     (
         "start",
         "How to work in openform. Read it first.",
@@ -31,8 +31,13 @@ pub const SKILLS: [(&str, &str, &str); 5] = [
     ),
     (
         "shapes",
-        "How to write the code that openform makes a 3D shape from.",
+        "How to write the code that openform makes a 3D shape from: part code or build123d.",
         include_str!("../skills/shapes.md"),
+    ),
+    (
+        "circuits",
+        "How to write a SKiDL script that wires the project, for wiring that repeats.",
+        include_str!("../skills/circuits.md"),
     ),
     (
         "review",
@@ -64,7 +69,7 @@ pub const TOOLS: [(&str, &str); 10] = [
     ),
     (
         "wiring",
-        "Checks the wiring with the electrical rules of the Wiring tab, and says which pins are joined. Run it after you change wires or parts.",
+        "Checks the wiring with the electrical rules of the Wiring tab, and says which pins are joined. Run it after you change wires or parts. A SKiDL script can be tried in the check.",
     ),
     (
         "fit",
@@ -110,6 +115,11 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
             let sizes = json!({ "type": "object", "additionalProperties": { "type": "number" }, "description": "Other values for the sizes that the code names." });
             let properties = if *name == "shape" {
                 json!({ "code": code, "language": language, "sizes": sizes })
+            } else if *name == "wiring" {
+                json!({
+                    "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },
+                    "language": { "type": "string", "enum": ["SKiDL"] },
+                })
             } else if *name == "fit" {
                 json!({ "shapes": {
                     "type": "array",

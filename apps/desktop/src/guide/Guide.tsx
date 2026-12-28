@@ -233,7 +233,7 @@ export function Plan({
   /** Parts that the user does not want. */
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   /** What was changed since it was added, while openform asks whether to take it out all the same. */
-  const [changed, setChanged] = useState<string[]>();
+  const [changed, setChanged] = useState<{ what: string[]; now: string }>();
   /** Parts that are there already, of which the user wants a second one all the same. */
   const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
   const there = partsThere(block, opened.project);
@@ -328,19 +328,18 @@ export function Plan({
     keep(key, JSON.stringify(next));
     setAdded(next);
   };
-  const undo = async (anyway: boolean) => {
+  const undo = async () => {
     if (!added) return;
     setProblem(undefined);
     const now = session.getState().opened;
     if (!now) return;
     const back = added.before ?? [];
     const targets = takingBack(added.records, now.project, added.shaped, back);
-    const differ = changedSince(
-      added.was ?? {},
-      revisionsOf([...targets, ...refsOf(back)], now.revisions),
-      now.project,
-    );
-    if (differ.length && !anyway) return setChanged(differ);
+    const revisions = revisionsOf([...targets, ...refsOf(back)], now.revisions);
+    const what = changedSince(added.was ?? {}, revisions, now.project);
+    // A yes is for the changes that were on screen, and not for later ones.
+    const seen = JSON.stringify(revisions);
+    if (what.length && changed?.now !== seen) return setChanged({ what, now: seen });
     setChanged(undefined);
     setBusy(true);
     const refused = await session.write(back, targets);
@@ -461,17 +460,21 @@ export function Plan({
                 See the parts
               </Button>
             )}
-            <Button variant="ghost" disabled={busy || working || readOnly} onClick={() => void undo(false)}>
+            <Button
+              variant="ghost"
+              disabled={busy || working || readOnly || changed !== undefined}
+              onClick={() => void undo()}
+            >
               Take it all out again
             </Button>
           </div>
           {changed && (
             <Changed
               why="You changed some of this since it was added. Taking it out deletes those changes:"
-              what={changed}
+              what={changed.what}
               anyway="Take it out anyway"
               keep={() => setChanged(undefined)}
-              go={() => void undo(true)}
+              go={() => void undo()}
             />
           )}
           {added.failed && (

@@ -7,6 +7,8 @@
   "scripts": {
     "start": "node ../../packages/twin/esp32-s3/build.mjs && cargo build -p openform-processes --bin openform-supervisor && tauri dev",
     "build": "node ../../packages/twin/esp32-s3/build.mjs && vite build",
+    "preview:ui": "node ../../packages/twin/esp32-s3/build.mjs && vite -c preview.vite.config.ts --mode e2e",
+    "preview:ui:build": "node ../../packages/twin/esp32-s3/build.mjs && vite build -c preview.vite.config.ts --mode e2e",
     "typecheck": "tsc -p .",
     "test": "vitest run src",
     "test:browser": "node ../../packages/twin/esp32-s3/build.mjs && vite build --mode e2e --outDir dist-e2e && playwright test --trace off",

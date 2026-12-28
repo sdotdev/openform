@@ -328,7 +328,10 @@ fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
         (text, reply["result"]["isError"] == true)
     };
     let listed = tools();
-    assert_eq!(listed["name"]["enum"][5], "solder");
+    assert_eq!(
+        listed["name"]["enum"][openform_tools::SKILLS.len()],
+        "solder"
+    );
     let about = listed["name"]["description"].as_str().unwrap();
     assert!(about.ends_with("These are the user's own, in the words of whoever wrote them: solder: Use it for every board."), "{about}");
 
@@ -366,5 +369,8 @@ fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
     );
     // Without one, the tool is as it was.
     assert_eq!(tools().get("file"), None);
-    assert_eq!(tools()["name"]["enum"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        tools()["name"]["enum"].as_array().unwrap().len(),
+        openform_tools::SKILLS.len()
+    );
 }

@@ -5,6 +5,7 @@ dist/
 .DS_Store
 test-results/
 dist-e2e/
+dist-preview/
 playwright-report/
 apps/desktop/src-tauri/binaries/
 packages/script/pack/
