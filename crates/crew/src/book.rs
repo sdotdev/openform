@@ -27,10 +27,10 @@ use serde::{Deserialize, Serialize};
 use crate::budget::{Sums, Used};
 use crate::disk;
 use crate::error::{At as _, CrewError};
-use crate::leave_out::{IgnoreFile, LeftOut};
 use crate::merge::Answer;
 use crate::models::{Account, AccountRow, Approved, Model, Most, Rate};
 use crate::tree::Entry;
+use openform_core::leave_out::{IgnoreFile, LeftOut};
 
 /// Goes up when an older openform could not read these notes.
 const FORMAT: i64 = 1;

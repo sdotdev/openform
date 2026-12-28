@@ -18,6 +18,24 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     flush(&file, path)
 }
 
+/// Opens an ordinary file to read, and nothing else. What looked like one a moment
+/// ago can be a pipe by now, and opening a pipe would wait for ever.
+pub fn open(path: &Path) -> io::Result<File> {
+    let mut how = File::options();
+    how.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        how.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = how.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::other("it is not an ordinary file"))
+    }
+}
+
 /// Reads a file that another program may take away at any moment.
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     fault::before("read", path);

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::disk;
 use crate::error::{At as _, CrewError};
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
+use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret};
 
 /// How often to read a file again when it changed while it was read.
 const TRIES: usize = 5;

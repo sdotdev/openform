@@ -59,7 +59,7 @@ impl Place {
         if !found.is_file() {
             return Err(GitError::damaged(&path));
         }
-        match File::open(&path) {
+        match files::open(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             file => Ok(Some((file.at(&path)?, found))),
         }

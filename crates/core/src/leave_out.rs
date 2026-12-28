@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{At as _, CrewError};
+use crate::error::{At as _, ProjectError};
+use crate::files;
+use crate::folder::locate;
 
 /// Something that is not in a copy, or that was not taken from one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +45,8 @@ pub enum Why {
     OnlyOpenform,
     /// An agent wrote over a file of the user that it was not shown.
     NotShown,
+    /// A folder with a Git repository of its own.
+    OwnHistory,
     /// An earlier attempt changed what another program obeys, and the user has not
     /// agreed to it.
     Obeyed,
@@ -60,6 +64,7 @@ impl Why {
             Self::BadName => "Its name does not work on every system.",
             Self::OnlyOpenform => "Only openform writes there.",
             Self::NotShown => "The project has one that agents are not shown.",
+            Self::OwnHistory => "It has a Git history of its own.",
             Self::Obeyed => "Another program obeys it, and you have not agreed to it.",
         }
     }
@@ -92,7 +97,7 @@ impl Rules {
             }
             if folder.join(".git").exists() {
                 // In a second worktree `.git` is a file, and says where to look.
-                let git = match crate::disk::read_text(&folder.join(".git")) {
+                let git = match read_text(&folder.join(".git")) {
                     Ok(text) => shared_git(folder, &text),
                     Err(_) => Some(folder.join(".git")),
                 };
@@ -121,7 +126,7 @@ impl Rules {
     pub fn since(root: &Path, began: &[IgnoreFile]) -> Self {
         let mut all = Self::of(root);
         for file in began {
-            let mut rules = GitignoreBuilder::new(crate::disk::locate(root, &file.folder));
+            let mut rules = GitignoreBuilder::new(locate(root, &file.folder));
             for line in file.text.lines() {
                 let _ = rules.add_line(None, line);
             }
@@ -135,7 +140,7 @@ impl Rules {
     }
 
     /// Every `.gitignore` of the project as it is now.
-    pub fn now(&self) -> Result<Vec<IgnoreFile>, CrewError> {
+    pub fn now(&self) -> Result<Vec<IgnoreFile>, ProjectError> {
         let mut found = Vec::new();
         self.collect("", &mut vec![], &mut found)?;
         Ok(found)
@@ -146,15 +151,15 @@ impl Rules {
         path: &str,
         inner: &mut Vec<Gitignore>,
         found: &mut Vec<IgnoreFile>,
-    ) -> Result<(), CrewError> {
-        let here = crate::disk::locate(&self.root, path);
+    ) -> Result<(), ProjectError> {
+        let here = locate(&self.root, path);
         let rules = Self::inside(&self.root, path);
         let deeper = rules.is_some();
         if deeper {
             let file = here.join(".gitignore");
             found.push(IgnoreFile {
                 folder: path.into(),
-                text: crate::disk::read_text(&file).unwrap_or_default(),
+                text: read_text(&file).unwrap_or_default(),
             });
         }
         inner.extend(rules);
@@ -184,7 +189,7 @@ impl Rules {
 
     /// Whether this was ignored when the run began.
     pub fn ignored_before(&self, path: &str, folder: bool) -> bool {
-        let there = crate::disk::locate(&self.root, path);
+        let there = locate(&self.root, path);
         let own = self.began.iter().filter(|(folder, _)| {
             folder.is_empty()
                 || path
@@ -210,7 +215,7 @@ impl Rules {
         let folder = if path.is_empty() {
             root.to_owned()
         } else {
-            crate::disk::locate(root, path)
+            locate(root, path)
         };
         let found = folder.join(".gitignore");
         // A link could lead anywhere, and git does not follow it either.
@@ -220,7 +225,7 @@ impl Rules {
 
     /// `inner` holds the rules of the folders on the way, the outermost first.
     pub fn ignores(&self, root: &Path, inner: &[Gitignore], path: &str, folder: bool) -> bool {
-        let here = crate::disk::locate(root, path);
+        let here = locate(root, path);
         for rules in inner.iter().rev() {
             let found = rules.matched(&here, folder);
             if !found.is_none() {
@@ -228,7 +233,7 @@ impl Rules {
             }
         }
         // The project may be a copy in another place, and its outer rules are not.
-        let there = crate::disk::locate(&self.root, path);
+        let there = locate(&self.root, path);
         for rules in &self.outer {
             let found = rules.matched(&there, folder);
             if !found.is_none() {
@@ -255,12 +260,18 @@ pub fn shows_more(before: &str, after: &str) -> bool {
     old.next().is_some()
 }
 
+fn read_text(path: &Path) -> std::io::Result<String> {
+    let mut text = String::new();
+    files::open(path)?.read_to_string(&mut text)?;
+    Ok(text)
+}
+
 fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
     if !file.is_file() {
         return None;
     }
     let mut rules = GitignoreBuilder::new(folder);
-    for line in crate::disk::read_text(file).ok()?.lines() {
+    for line in read_text(file).ok()?.lines() {
         // A line that makes no sense is passed over, as git does.
         let _ = rules.add_line(None, line);
     }
@@ -270,7 +281,7 @@ fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
 /// Where a worktree keeps what it shares with the others.
 fn shared_git(folder: &Path, text: &str) -> Option<PathBuf> {
     let own = folder.join(text.strip_prefix("gitdir:")?.trim());
-    let shared = crate::disk::read_text(&own.join("commondir")).ok();
+    let shared = read_text(&own.join("commondir")).ok();
     Some(match shared {
         Some(shared) => own.join(shared.trim()),
         None => own,
@@ -278,7 +289,7 @@ fn shared_git(folder: &Path, text: &str) -> Option<PathBuf> {
 }
 
 /// Whether a file probably holds a secret, by its name and by how it starts.
-pub fn looks_secret(path: &str, at: &Path) -> Result<bool, CrewError> {
+pub fn looks_secret(path: &str, at: &Path) -> Result<bool, ProjectError> {
     Ok(match name_says(path) {
         Says::Secret => true,
         // A wrong guess costs one question, so only what is clear goes along.
@@ -386,9 +397,9 @@ fn name_says(path: &str) -> Says {
 const LOOK: u64 = 256 * 1024;
 
 /// How a file starts, when it is text.
-fn start(path: &Path) -> Result<Option<String>, CrewError> {
+fn start(path: &Path) -> Result<Option<String>, ProjectError> {
     let mut start = Vec::new();
-    crate::disk::open(path)
+    files::open(path)
         .at(path)?
         .take(LOOK)
         .read_to_end(&mut start)
@@ -647,7 +658,7 @@ fn tokens(line: &str) -> Vec<Range<usize>> {
 }
 
 /// A text without what looks like a key, for somebody who must not have it.
-pub(crate) fn hide_keys(text: &str) -> String {
+pub fn hide_keys(text: &str) -> String {
     let mut inside = false;
     let mut lines = Vec::new();
     for line in text.split('\n') {

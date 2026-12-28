@@ -29,10 +29,10 @@ use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
 use crate::git;
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
 use crate::records::{Batch, Records, Rehearsal, agent, edits, wishes};
 use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
+use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 
 /// A diff in an event is a help for the reader. The whole is in the files.
 const LONGEST_DIFF: usize = 8 * 1024;
