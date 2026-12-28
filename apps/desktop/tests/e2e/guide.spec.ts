@@ -126,6 +126,8 @@ test("questions one at a time, then a first design that one press adds and one t
   await accessible(page);
   expect(await sent(page, "change_project")).toEqual([]);
   await page.screenshot({ path: "test-results/guide-plan.png" });
+  // A press on a button that is still off does nothing, and it is off until the CAD engine is there.
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
   await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
   await expect(chat).toContainText("Added to your project.");
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
@@ -174,6 +176,8 @@ test("a shape that cannot be made stays said, also when a later one works", asyn
   };
   await events(page, [turn("t1", "Hi"), ...reply("t1", `\`\`\`openform\r\n${JSON.stringify(design)}\r\n\`\`\``)]);
   const chat = page.getByRole("region", { name: "Chat" });
+  // A press on a button that is still off does nothing, and it is off until the CAD engine is there.
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
   await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
   await expect(chat.getByRole("alert")).toContainText("Lid plate:", { timeout: 30_000 });
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
