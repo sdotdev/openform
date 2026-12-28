@@ -62,7 +62,9 @@ test("a wire is handed over, and what the agent made of it is said beside the wi
   const problems = await open(page);
   await tab(page, "Wiring");
   const panel = page.locator("#panel-wiring");
+  // In the list, as the pins in the drawing are buttons too.
   await panel
+    .getByRole("region", { name: "What is joined" })
     .getByRole("button", { name: /Resistor A/ })
     .first()
     .click();
