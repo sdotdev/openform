@@ -18,8 +18,8 @@ export function Header({
 }: MenuActions & {
   opened: boolean;
   views: Views | undefined;
-  /** The open project puts its tab here. */
-  slot: (element: HTMLDivElement | null) => void;
+  /** Each open project puts its tab here, in the order in which they were opened. */
+  slot: (element: HTMLUListElement | null) => void;
   onHome: () => void;
 }) {
   return (
@@ -41,7 +41,13 @@ export function Header({
         >
           <HouseIcon aria-hidden />
         </Button>
-        <div ref={slot} className="flex min-w-0 items-center gap-1.5" />
+        <div className="flex min-w-0">
+          <ul
+            ref={slot}
+            aria-label="Open projects"
+            className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] empty:hidden"
+          />
+        </div>
         <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={menu.onNew}>
           <PlusIcon aria-hidden />
         </Button>

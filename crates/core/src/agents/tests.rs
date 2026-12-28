@@ -562,6 +562,44 @@ fn notes(bench: &Bench) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Several projects are open at once. Each has its own agents, questions and history.
+#[test]
+fn work_in_one_project_goes_on_while_another_is_opened_and_closed() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let arm = bench.project(&core);
+    let working = start(&core, &arm, "opencode").unwrap();
+    allow_start(&core, &arm, 1);
+    prompt(&core, &arm, &working, "Note it down. fake:edit");
+    let asked = question(&core, &arm);
+
+    let folder = bench.dir.path().join("lamp").to_str().unwrap().to_owned();
+    let name = "Lamp".into();
+    let made = ask(&core, Command::CreateProject { folder, name });
+    let Ok(Answer::Project(made)) = made else {
+        panic!("{made:?}");
+    };
+    let lamp = made.project.manifest.id.clone();
+    let other = start(&core, &lamp, "opencode").unwrap();
+    allow_start(&core, &lamp, 1);
+    prompt(&core, &lamp, &other, "Hello");
+    end(&core, &lamp, 1);
+    // Nothing of one is in the other.
+    ask(&core, send(&lamp, &working, "Mine?")).unwrap_err();
+    let edits = |project| {
+        let changed =
+            |b: &Body| matches!(b, Body::ApprovalRequested(a) if a.title != "Start OpenCode");
+        count(&of(&core, project), changed)
+    };
+    assert_eq!((edits(&arm), edits(&lamp)), (1, 0));
+    close(&core, &lamp);
+    assert!(core.agents.is_live(&arm) && !core.agents.is_live(&lamp));
+    // The question from before is there still, and the agent goes on.
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    end(&core, &arm, 1);
+    assert!(bench.arm().join("notes.txt").exists());
+}
+
 #[test]
 fn the_same_prompt_is_never_sent_twice() {
     let bench = Bench::new();

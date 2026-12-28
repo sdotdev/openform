@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
+import type { Projects } from "./projects";
 import { readRecent } from "./recent";
 import { say } from "./said";
 import type { Session } from "./session";
@@ -30,6 +31,7 @@ export function Palette({
   open,
   onOpenChange,
   session,
+  projects,
   views,
   onSettings,
   onNew,
@@ -37,6 +39,7 @@ export function Palette({
   onOpenRecent,
   onChat,
 }: {
+  projects: Projects;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   session: Session;
@@ -61,6 +64,11 @@ export function Palette({
   // A scale's reading can be saved only to a project that has parts and takes changes.
   const opened = session.getState().opened;
   const weighable = opened !== undefined && opened.access.mode !== "read_only" && opened.project.parts.length > 0;
+
+  const others = projects.getState().open.flatMap((one) => {
+    const { opened } = one.getState();
+    return opened && one !== session ? [{ one, opened }] : [];
+  });
 
   const run = (action: () => void, focus?: string) => () => {
     next.current = focus;
@@ -137,11 +145,24 @@ export function Palette({
               </CommandGroup>
             </>
           )}
+          {others.length > 0 && (
+            <CommandGroup heading="Open projects">
+              {others.map(({ one, opened }) => (
+                <CommandItem
+                  key={opened.project.manifest.id}
+                  value={`Go to ${opened.project.manifest.name} ${opened.folder}`}
+                  onSelect={() => run(() => projects.show(one), ELSEWHERE)()}
+                >
+                  Go to {opened.project.manifest.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
           <CommandGroup heading={views ? "Other projects" : "Projects"}>
             <CommandItem onSelect={() => run(onNew, ELSEWHERE)()}>New project</CommandItem>
             <CommandItem onSelect={() => run(onOpenFolder, ELSEWHERE)()}>Open a folder…</CommandItem>
             {readRecent()
-              .filter((r) => r.folder !== opened?.folder)
+              .filter((r) => r.folder !== opened?.folder && !others.some((o) => o.opened.folder === r.folder))
               .map((r) => (
                 <CommandItem
                   key={r.folder}

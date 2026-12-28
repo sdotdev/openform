@@ -125,11 +125,7 @@ function Sessions({ store }: { store: SessionStore }) {
   const input = useRef<HTMLTextAreaElement>(null);
   // Words said in the command menu wait in the box, after what is there.
   const hear = useRef((_: string) => {});
-  hear.current = (words: string) => {
-    const next = draft.trim() ? `${draft}\n\n${words}` : words;
-    if (session) store.type(next);
-    else setUnsent(next);
-  };
+  hear.current = (words: string) => store.type(draft.trim() ? `${draft}\n\n${words}` : words);
   useEffect(() => hearSaid((words) => hear.current(words)), []);
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;

@@ -75,6 +75,8 @@ export interface Core {
   noPlace?: boolean;
   /** The screen that asks who helps, as on a first start. */
   firstRun?: boolean;
+  /** Each folder has a project of its own, named after it. Without it all have the same. */
+  many?: boolean;
 }
 
 /** What a test has the core say to a command: answers one after the other, and the last one from then on. */
@@ -169,6 +171,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       noPlace,
       firstRun,
       programs,
+      many,
       build,
       noCompiler,
     }) => {
@@ -199,6 +202,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const first = many && structuredClone(opened);
+      const all = new Map([[opened.project.manifest.id, { opened, revision }]]);
+      /** The project that a request is about is the one that is answered for. */
+      const turnTo = (id: string) => {
+        const next = all.get(id);
+        if (!next || next.opened === opened) return;
+        all.set(opened.project.manifest.id, { opened, revision });
+        ({ opened, revision } = next);
+      };
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
       // A record holds the newest version only.
       const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
@@ -255,6 +267,17 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         const request = args.request;
         sent.push({ command: request.command, args: request.args });
+        if (first) {
+          const { folder, project_id, stream } = request.args ?? {};
+          const id = folder ? `project-${folder}` : (project_id ?? stream?.project_id);
+          if (folder && !all.has(id)) {
+            const made = structuredClone(first);
+            const name = request.args.name ?? folder;
+            made.project.manifest = { ...made.project.manifest, id, name };
+            all.set(id, { opened: { ...made, folder }, revision: 1 });
+          }
+          if (id) turnTo(id);
+        }
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
         const project = () => {
@@ -715,6 +738,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       noCompiler: core.noCompiler,
       firstRun: core.firstRun,
       programs: core.programs,
+      many: core.many === true,
       noPlace: core.noPlace === true,
     },
   );

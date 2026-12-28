@@ -1,5 +1,14 @@
 import type { About } from "@openform/contracts";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
@@ -9,8 +18,9 @@ import { type Part, SettingsPage } from "./features/settings/SettingsPage";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { Palette } from "./Palette";
+import type { Projects } from "./projects";
 import { noteRecent } from "./recent";
-import type { Ask, Session } from "./session";
+import type { Ask } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
 
@@ -28,18 +38,19 @@ function toStartBox() {
 }
 
 export function App({
-  session,
+  projects,
   ask,
   onBatch,
   pickFolder,
   projectsFolder,
 }: {
-  session: Session;
+  projects: Projects;
   ask: Ask;
   onBatch: OnBatch;
   pickFolder: PickFolder;
   projectsFolder: () => Promise<string>;
 }) {
+  const { open, shown: session } = useSyncExternalStore(projects.subscribe, projects.getState);
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [status, setStatus] = useState({ text: "Starting…", failed: false });
   const [about, setAbout] = useState<About>();
@@ -47,28 +58,28 @@ export function App({
   const [palette, setPalette] = useState(false);
   /** The part of the settings on screen, or nothing when they are closed. */
   const [settings, setSettings] = useState<Part>();
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [slot, setSlot] = useState<HTMLUListElement | null>(null);
+  const [above, setAbove] = useState<HTMLElement | null>(null);
   const { opened } = state;
-  // After a project closes, focus goes to the first screen's heading, not nowhere.
+  // After a project closes or is left, focus goes to the first screen's heading, not nowhere.
   const wasOpen = useRef(false);
   if (opened) wasOpen.current = true;
   const openSettings = useCallback(() => setSettings("ai"), []);
-  /** Another project from any screen. It stays where it is if this one will not close. */
-  const leaveProject = async () => {
+  /** The first screen, where another project is started or opened. The open ones stay open. */
+  const atHome = () => {
     setSettings(undefined);
-    if (session.getState().opened) await session.close();
-    return session.getState().opened === undefined;
+    projects.home();
+    return projects.getState().shown;
   };
-  const newProject = async () => {
-    if (!session.getState().opened) {
-      setSettings(undefined);
-      toStartBox();
-    } else if (await leaveProject()) focusWhenDrawn("idea");
+  const newProject = () => {
+    atHome();
+    if (opened) focusWhenDrawn("idea");
+    else toStartBox();
   };
   const openFolder = async () => {
     // Asked first, so that closing the chooser changes nothing.
     const chosen = await pickFolder().catch(() => undefined);
-    if (chosen && (await leaveProject())) await session.open(chosen);
+    if (chosen) await atHome().open(chosen);
   };
   const closeSettings = useCallback(() => setSettings(undefined), []);
   // Going somewhere else leaves the settings: a place that is shown, or a project tab.
@@ -108,7 +119,7 @@ export function App({
       }
     };
     // Text not saved yet is sent off when the window is hidden or closed.
-    const flush = () => void session.save();
+    const flush = () => void projects.save();
     addEventListener("keydown", onKey);
     addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", flush);
@@ -117,7 +128,7 @@ export function App({
       removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, [session]);
+  }, [projects, session]);
 
   // A file that is dropped where nothing takes it would replace the whole app.
   useEffect(() => {
@@ -142,10 +153,10 @@ export function App({
         slot={setSlot}
         onHome={() => {
           closeSettings();
-          if (opened) void session.close();
+          if (opened) projects.home();
           else toStartBox();
         }}
-        onNew={() => void newProject()}
+        onNew={newProject}
         onOpenFolder={() => void openFolder()}
         onSave={() => void session.save()}
         onReload={() => void session.reload()}
@@ -160,24 +171,30 @@ export function App({
           <Downloads />
         </Suspense>
       )}
+      {/* What a project behind has to warn of. */}
+      <div ref={setAbove} className="shrink-0" />
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* What is under the settings stays as it was, and takes no presses. */}
         <main className="min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
-          {opened ? (
-            <OpenConnections value={openSettings}>
-              <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-                <Workspace
-                  key={opened.project.manifest.id}
-                  session={session}
-                  state={state}
+          <OpenConnections value={openSettings}>
+            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+              {/* One that is not on screen shows only its tab, and what works in it goes on. */}
+              {open.map((one) => (
+                <Project
+                  key={one.getState().opened?.project.manifest.id}
+                  session={one}
+                  shown={one === session}
                   ask={ask}
                   onBatch={onBatch}
                   onReady={onReady}
+                  onShow={() => projects.show(one)}
                   header={slot}
+                  above={above}
                 />
-              </Suspense>
-            </OpenConnections>
-          ) : (
+              ))}
+            </Suspense>
+          </OpenConnections>
+          {!opened && (
             <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
               <Welcome
                 returning={wasOpen.current}
@@ -208,13 +225,20 @@ export function App({
         open={palette}
         onOpenChange={setPalette}
         session={session}
+        projects={projects}
         views={views}
         onSettings={openSettings}
         onChat={closeSettings}
-        onNew={() => void newProject()}
+        onNew={newProject}
         onOpenFolder={() => void openFolder()}
-        onOpenRecent={(folder) => void leaveProject().then((left) => (left ? session.open(folder) : undefined))}
+        onOpenRecent={(folder) => void atHome().open(folder)}
       />
     </div>
   );
+}
+
+/** One open project. Its state is read here, so that one does not draw the others again. */
+function Project({ session, ...rest }: Omit<ComponentProps<typeof Workspace>, "state">) {
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  return <Workspace session={session} state={state} {...rest} />;
 }
