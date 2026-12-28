@@ -181,3 +181,29 @@ it("pauses a run that nobody sees, even before its first running frame", async (
   vi.advanceTimersByTime(100);
   expect(latest().told.map((m) => m.say)).toEqual(["open", "run", "pause"]);
 });
+
+it("lets the agent play where there is no run, and saves nothing of it", async () => {
+  const twin = store();
+  twin.playForAgent();
+  await vi.advanceTimersByTimeAsync(0);
+  latest().frame(3);
+  expect(twin.getState().frame?.seconds).toBe(3);
+  expect(twin.getState().ended).toBeUndefined();
+  twin.resetForAgent();
+  // The run is over and its worker gone, so only the screen is cleared.
+  expect(twin.getState().frame).toBeUndefined();
+});
+
+it("keeps the agent off a run of the user's that is not finished", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(1.5);
+  const before = latest().told.length;
+  twin.playForAgent();
+  twin.resetForAgent();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(latest().told).toHaveLength(before);
+  await twin.start();
+  latest().frame(3);
+  expect(twin.getState().ended).toBeDefined();
+});

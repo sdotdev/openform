@@ -270,9 +270,9 @@ export function View3d() {
     } else if (explode !== undefined) {
       look({ ...looking, way: explode > 0 ? "apart" : "whole", apart: explode > 0 ? explode / 100 : looking.apart });
     }
-    if (show.run === "play") void store.start({ unsaved: true });
+    if (show.run === "play") store.playForAgent();
     if (show.run === "pause") store.pause();
-    if (show.run === "reset") store.reset();
+    if (show.run === "reset") store.resetForAgent();
     moveCamera(view, show);
   });
 

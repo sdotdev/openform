@@ -239,6 +239,20 @@ export class TwinStore {
   }
 
   /** Goes no further than the end of the run. */
+  /** The agent may play or reset only its own run, or where there is none. */
+  #free() {
+    const moved = (this.#state.frame?.seconds ?? 0) > 0;
+    return this.#unsaved || !(moved || this.#asked || this.#stepped > 0 || this.#state.pace?.running);
+  }
+
+  playForAgent() {
+    if (this.#free()) void this.start({ unsaved: true });
+  }
+
+  resetForAgent() {
+    if (this.#free()) this.reset();
+  }
+
   async step(seconds: number) {
     this.#unsaved = false;
     if (this.#finished(this.#state.frame)) return;
@@ -255,6 +269,8 @@ export class TwinStore {
 
   reset() {
     this.#asked = false;
+    // What comes next is the user's again, until the agent plays it.
+    this.#unsaved = false;
     this.#stepped = 0;
     this.#until = 0;
     // With no worker there is nothing to reset but what is on screen.
