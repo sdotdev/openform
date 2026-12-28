@@ -1,6 +1,6 @@
 // A question of an agent's tool server is answered by the real window with the
 // real engines. The test puts it where the server would (record 0035).
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { button, createProject } from "../page.mjs";
 import { projects } from "../running.mjs";
@@ -18,7 +18,10 @@ async function ask(folder, id, question) {
   renameSync(join(folder, "question.json.new"), join(folder, "question.json"));
   const answer = join(folder, "answer.json");
   await browser.waitUntil(() => existsSync(answer), { timeout: 45_000, timeoutMsg: "no answer came" });
-  return JSON.parse(readFileSync(answer, "utf8")).reply;
+  const { reply } = JSON.parse(readFileSync(answer, "utf8"));
+  // The server takes each answer away.
+  rmSync(answer);
+  return reply;
 }
 
 describe("the questions of an agent's tools", () => {
@@ -35,11 +38,14 @@ describe("the questions of an agent's tools", () => {
 
     const shape = await ask(folder, "2", {
       check: "shape",
-      code: "function main(cad) { return cad.makeBox([0, 0, 0], [20, 10, 5]); }",
+      code: `function main(cad) {
+        const tray = cad.makeBox([0, 0, 0], [60, 40, 20]).cut(cad.makeBox([2, 2, 2], [58, 38, 25]));
+        return tray.cut(cad.makeCylinder(6, 10, [20, 20, -2])).fuse(cad.makeCylinder(4, 14, [45, 20, 0]));
+      }`,
     });
-    expect(shape.answer.size_mm).toEqual([20, 10, 5]);
+    expect(shape.problem).toBeUndefined();
+    expect(shape.answer.size_mm).toEqual([60, 40, 20]);
     expect(shape.pictures).toHaveLength(1);
     expect(Buffer.from(shape.pictures[0], "base64").subarray(1, 4).toString()).toBe("PNG");
-    if (process.env.OPENFORM_PICTURE) writeFileSync(process.env.OPENFORM_PICTURE, shape.pictures[0], "base64");
   });
 });
