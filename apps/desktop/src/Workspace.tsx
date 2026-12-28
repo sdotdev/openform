@@ -7,6 +7,7 @@ import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
+import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import { Split } from "./Split";
@@ -141,7 +142,13 @@ export function Workspace({
               <TwinContext.Provider value={twin}>
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
-                    <Split chat={<Chat />}>
+                    <Split
+                      chat={
+                        <ShowTab.Provider value={(panel) => dock.current && show(dock.current, panel)}>
+                          <Chat />
+                        </ShowTab.Provider>
+                      }
+                    >
                       <DockviewReact
                         theme={{ name: "openform", className: "dockview-theme-openform" }}
                         components={components}

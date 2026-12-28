@@ -1,0 +1,31 @@
+/* The colours of the wires in the drawing. Each stands on the panel and must be
+   seen there, so black is light in the dark, white is grey in the light, and
+   the list has the word. wiring.test.ts checks them. */
+:root {
+  --wire-black: #171a21;
+  --wire-grey: #6b7180;
+  --wire-white: #8b909c;
+  --wire-red: #c22f2f;
+  --wire-blue: #1c5fb8;
+  --wire-green: #1d7a45;
+  --wire-yellow: #967800;
+  --wire-orange: #c75a00;
+  --wire-purple: #7a3fc0;
+  --wire-brown: #7a4a2a;
+  --wire-teal: #007c89;
+  --wire-pink: #c0288a;
+}
+.dark {
+  --wire-black: #8a91a3;
+  --wire-grey: #b4bac8;
+  --wire-white: #f4f5f8;
+  --wire-red: #ff7b7b;
+  --wire-blue: #84b6f7;
+  --wire-green: #6fd39a;
+  --wire-yellow: #f0d44c;
+  --wire-orange: #ffa25c;
+  --wire-purple: #c3a0ff;
+  --wire-brown: #b98a63;
+  --wire-teal: #4fd0d8;
+  --wire-pink: #ff8fcf;
+}
