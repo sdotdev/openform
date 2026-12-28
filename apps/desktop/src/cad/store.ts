@@ -362,7 +362,7 @@ export class Cad {
         const bytes = utf8(entry.shape);
         const same = await this.#sameKnown(entry, chosen, bytes);
         if (same) return this.#more(same, count);
-        const source = { name: codeName(nameFor(entry, chosen)), bytes, said: { format: 1 as const } };
+        const source = { name: codeName(nameFor(entry, chosen), "part code"), bytes, said: { format: 1 as const } };
         const shaped = await this.#make(source, stop);
         this.#step("saving");
         return this.#save(source, shaped, undefined, {
