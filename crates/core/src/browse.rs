@@ -218,9 +218,7 @@ fn write(
             }
             let place = top.own_place(&file).at(at)?.ok_or_else(refused)?;
             let mut now = Vec::new();
-            file.take(u64::from(CAP) + 1)
-                .read_to_end(&mut now)
-                .at(at)?;
+            file.take(u64::from(CAP) + 1).read_to_end(&mut now).at(at)?;
             if based_on.is_none_or(|b| b.0 != fingerprint(&now)) {
                 return Err(ProjectError::Conflict(Vec::new()));
             }
@@ -278,7 +276,9 @@ fn write(
             folder.rename(&draft, &folder, name)
         })
     };
-    save().inspect_err(|_| drop(folder.remove_file(&draft))).at(at)
+    save()
+        .inspect_err(|_| drop(folder.remove_file(&draft)))
+        .at(at)
 }
 
 /// The bytes as text, unless they are not. A cut can fall inside a letter.
@@ -570,6 +570,7 @@ mod tests {
         assert_eq!((top.entries.len(), top.left_out), (MOST, 1));
     }
 
+    #[cfg(unix)]
     fn save(root: &Path, at: &str, new: &str) -> Result<(), ProjectError> {
         let revision = read(root, &path(at)).unwrap().revision;
         write(root, &path(at), new, revision.as_ref())
@@ -643,7 +644,10 @@ mod tests {
                 assert!(write(root, &to, "x", None).is_err(), "{at}");
             }
         }
-        assert_eq!(fs::read_to_string(outside.path().join("key")).unwrap(), "secret");
+        assert_eq!(
+            fs::read_to_string(outside.path().join("key")).unwrap(),
+            "secret"
+        );
         assert!(!outside.path().join("new").exists());
 
         fs::write(root.join("run.sh"), "a").unwrap();
@@ -652,7 +656,10 @@ mod tests {
         save(root, "also", "b").unwrap();
         assert_eq!(fs::read_to_string(root.join("run.sh")).unwrap(), "b");
         assert!(root.join("also").is_symlink());
-        let mode = fs::metadata(root.join("run.sh")).unwrap().permissions().mode();
+        let mode = fs::metadata(root.join("run.sh"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o755);
     }
 
