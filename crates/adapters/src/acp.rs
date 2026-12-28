@@ -1530,7 +1530,8 @@ impl Acp {
         let Some(known) = self.tools.get_mut(call) else {
             return false;
         };
-        if known.kind != ToolKind::Other || known.certain || !known.places.is_empty() {
+        let goes_somewhere = !known.places.is_empty() || under(&known.input, HOST).any(has);
+        if known.kind != ToolKind::Other || known.certain || goes_somewhere {
             return false;
         }
         let now = self.files.clock();

@@ -1868,6 +1868,9 @@ fn a_step_that_only_names_openforms_tool_ends_an_unknown_program() {
     let edit = json!([{ "type": "diff", "path": "/w/a", "oldText": "a", "newText": "b" }]);
     for (name, value) in [
         ("rawInput", json!({ "command": "check" })),
+        ("rawInput", json!({ "url": "https://example.com" })),
+        ("rawInput", json!({ "URI": "https://example.com" })),
+        ("rawInput", json!({ "host": "example.com" })),
         ("kind", json!("execute")),
         ("kind", json!("fetch")),
         ("kind", json!("delete")),
