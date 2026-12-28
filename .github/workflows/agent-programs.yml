@@ -6,6 +6,8 @@ name: Agent programs
 # main (mac.yml).
 on:
   pull_request:
+    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "crates/adapters/**"
       - "crates/crew/src/live.rs"
@@ -20,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: agent-programs-${{ github.ref }}
+  group: agent-programs-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -28,6 +30,7 @@ env:
 
 jobs:
   programs:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:

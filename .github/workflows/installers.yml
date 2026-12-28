@@ -8,6 +8,8 @@ name: Installers
 # night on main. Start it by hand after a change to the packaging on the Mac.
 on:
   pull_request:
+    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    types: [opened, synchronize, reopened, closed]
     paths:
       - packaging/**
       # Texts and lists that no installer behaves differently for. Check tests them,
@@ -29,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: installers-${{ github.ref }}
+  group: installers-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -40,6 +42,7 @@ env:
 
 jobs:
   installers:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
@@ -159,6 +162,7 @@ jobs:
   # Builds two versions and updates the older one (packaging/update_test.py). It
   # needs nothing from the job above, so it does not wait for it.
   update:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
@@ -210,7 +214,7 @@ jobs:
   walk:
     needs: installers
     # The other systems' builds may fail without this one having anything to say.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
