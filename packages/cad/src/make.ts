@@ -191,7 +191,7 @@ function stepMesh(engine: Engine, ask: Source, mesh_mm: number): Mesh {
 }
 
 /** The bodies that were asked for, all of them sound and in one unit. */
-function pick(engine: Engine, ask: Source) {
+export function pick(engine: Engine, ask: Source) {
   const file = readStep(engine, ask.bytes, ask.unit_mm);
   const bodies = chosen(file.solids, ask.bodies);
   const solids = bodies.map((at) => file.solids[at] as Solid);
@@ -239,7 +239,7 @@ function flatten(solid: Solid, scale: number, { mesh_mm, turn }: { mesh_mm: numb
 }
 
 /** One closed set of triangles for all the bodies. */
-function meshOf(solids: Solid[], scale: number, mesh_mm: number, turn: number): Mesh {
+export function meshOf(solids: Solid[], scale: number, mesh_mm: number, turn: number): Mesh {
   return gather(
     solids.map((solid) => flatten(solid, scale, { mesh_mm, turn })),
     scale,

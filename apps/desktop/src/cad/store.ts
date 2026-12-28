@@ -14,6 +14,7 @@ import {
 import {
   type Artifact,
   type ArtifactRef,
+  type Cause,
   type Command,
   type CommandError,
   type Instance,
@@ -26,6 +27,7 @@ import {
   type StoredFile,
 } from "@openform/contracts";
 import { safeName } from "../names";
+import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import {
   codeName,
@@ -49,6 +51,7 @@ import {
   stem,
   unpackView,
 } from "./files";
+import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
 import { STARTER } from "./starter";
 
 /** What only the user can say about a file. */
@@ -68,7 +71,7 @@ export interface Work {
   /** Set when it changes a part that is there. */
   partId?: string;
   file: string;
-  step: "reading" | "measuring" | "asking" | "making" | "saving";
+  step: "reading" | "measuring" | "asking" | "making" | "checking" | "saving";
   /** When this file was begun, by `performance.now()`. */
   since: number;
   question?: Question | undefined;
@@ -96,6 +99,8 @@ export interface CadState {
   shapes: Record<string, Shape>;
   /** By part: sizes that were changed, and that its shape does not have yet. */
   wanted: Record<string, Record<string, number>>;
+  /** The last check of how the pieces fit. Missing before the first one. */
+  fit?: FitState | undefined;
 }
 
 interface Task {
@@ -127,6 +132,8 @@ const MAKE_S = 900;
 /** For everything that one change to a part made by code sets off. An agent wrote that code, so it gets less. */
 const CODE_S = 180;
 const SLOW = `This took longer than ${CODE_S / 60} minutes, so it was stopped. The code may never end, or its part may be too large or have too much detail.`;
+/** For all pairs of a product. Most take less than a second, and a pair with much detail takes a few. */
+const FIT_S = 900;
 /** How long a size has to stay as it is before the part follows, in ms. */
 const SETTLE = 400;
 /** The app takes 2 GB while it opens an STL file of 50 MB, and 3.6 GB for 100 MB. That is too much for a computer with 8 GB. */
@@ -442,6 +449,86 @@ export class Cad {
     this.#set({ wanted });
   }
 
+  // How the pieces fit
+
+  /** Compares the exact shapes of all pieces where they are placed. A project that is only read gets an answer too. */
+  checkFit() {
+    this.#queue.push({ file: "how the pieces fit", partId: FIT, run: (stop) => this.#fit(stop) });
+    void this.#go();
+  }
+
+  async #fit(stop: AbortSignal): Promise<undefined> {
+    this.#step("checking");
+    const opened = this.#opened();
+    const { project } = opened;
+    // Asked before anything is read: what changes meanwhile makes the answer out of date.
+    const tested = await asTheyAre((command) => this.session.ask(command), opened, fitSources(project));
+    if ("unknown" in tested) throw new Refusal(tested.unknown);
+    const drawn = (id: string) => this.files(id).made !== undefined;
+    const { pieces, not_checked } = toCompare(project, (id) => exactOf(project, id) !== undefined, drawn);
+    const ids = [...new Set(pieces.map((p) => p.part_id))];
+    const parts = await Promise.all(
+      ids.map(async (id) => {
+        const { artifact, cad, said } = exactOf(project, id) as NonNullable<ReturnType<typeof exactOf>>;
+        const ref = refOf(artifact);
+        const { unit_mm, bodies } = said ? readSource(await this.#text(ref, said)) : {};
+        return {
+          bytes: await this.#bytes(ref, cad),
+          ...(unit_mm !== undefined && { unit_mm }),
+          ...(bodies && { bodies }),
+        };
+      }),
+    );
+    stop.throwIfAborted();
+    const placed = pieces.map(({ part_id, ...piece }) => ({ ...piece, part: ids.indexOf(part_id) }));
+    const { tool, ...found } = await this.#client.run({ job: "fit", parts, pieces: placed }, FIT_S, stop);
+    const report: FitReport = { format: 1, ...found, not_checked: [...not_checked, ...found.not_checked] };
+    if (this.#opened().access.mode !== "read_write") {
+      this.#set({ fit: { read: "done", report, since: [] } });
+      return;
+    }
+    this.#step("saving");
+    const old = fitOf(this.#project());
+    this.#must(
+      await this.session.saveResult({
+        id: old?.id ?? newCommandId(),
+        name: old?.name ?? "How the pieces fit",
+        kind: "test_report",
+        tool,
+        sources: tested.sources,
+        files: [
+          {
+            path: old?.versions.at(-1)?.files[0]?.path ?? FIT_FILE,
+            content: { as: "text", content: `${JSON.stringify(report, null, 2)}\n` },
+          },
+        ],
+      }),
+    );
+  }
+
+  /** Reads the last check, with what has changed since. `late` is what the core says of it, when it said something. */
+  async #readFit(project: Project, late: Map<string, Cause[]> | undefined): Promise<FitState | undefined> {
+    const artifact = fitOf(project);
+    const version = artifact?.versions.at(-1);
+    const [file] = version?.files ?? [];
+    if (!artifact || !version || !file) {
+      const { fit } = this.#state;
+      // It was never saved, so nobody can say what is different.
+      return fit?.read === "done" && fit.version === undefined ? { ...fit, since: ["the project"] } : undefined;
+    }
+    try {
+      const report = await this.#once(artifact, file, async (ref) => readFit(await this.#text(ref, file)));
+      const changed = late && [
+        ...(late.get(artifact.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source)),
+        ...addedTo(version.sources, fitSources(project)),
+      ];
+      const since = changed && [...new Set(changed.map((source) => sourceName(project, source)))];
+      return { read: "done", report, version: version.version, made_at: version.made_at, since };
+    } catch (error) {
+      return { read: "failed", why: said(error) };
+    }
+  }
+
   // One thing after another
 
   #add(task: Task) {
@@ -501,7 +588,10 @@ export class Cad {
         : {
             good: false,
             ...(partId !== undefined && { about: partId }),
-            text: `${file} could not be ${what}. ${said(error)}`,
+            text:
+              partId === FIT
+                ? `The fit was not checked. ${said(error)}`
+                : `${file} could not be ${what}. ${said(error)}`,
           };
     }
     this.#stop = undefined;
@@ -781,7 +871,7 @@ export class Cad {
       const { made } = filesOf(project, p.id);
       return made ? [{ id: p.id, made }] : [];
     });
-    if (!all.length) {
+    if (!all.length && !fitOf(project) && !this.#state.fit) {
       if (Object.keys(this.#state.shapes).length) this.#set({ shapes: {} });
       return;
     }
@@ -796,21 +886,26 @@ export class Cad {
       this.#set({ shapes: { ...shapes, ...Object.fromEntries(fresh) } });
     }
     const late = await this.#ask({ command: "list_out_of_date", args: { project_id: project.manifest.id } }).then(
-      (answer) => new Set(answer.answer === "out_of_date" ? answer.value.map((l) => l.artifact_id) : []),
-      () => new Set<string>(),
+      (answer) =>
+        answer.answer === "out_of_date" ? new Map(answer.value.map((l) => [l.artifact_id, l.because])) : undefined,
+      () => undefined,
     );
     const read = await Promise.all(
       all.map(async ({ id, made }): Promise<[string, Shape]> => {
         try {
           const { version } = refOf(made.artifact);
-          return [id, { read: "done", shape: await this.#shape(made), version, late: late.has(made.artifact.id) }];
+          return [
+            id,
+            { read: "done", shape: await this.#shape(made), version, late: late?.has(made.artifact.id) ?? false },
+          ];
         } catch (error) {
           return [id, { read: "failed", why: said(error) }];
         }
       }),
     );
     // A later look has the newer answer.
-    if (this.#seen === project) this.#set({ shapes: Object.fromEntries(read) });
+    const fit = await this.#readFit(project, late);
+    if (this.#seen === project) this.#set({ shapes: Object.fromEntries(read), fit });
   }
 
   async #content(ref: ArtifactRef, { path }: StoredFile) {
