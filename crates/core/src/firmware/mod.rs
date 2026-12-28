@@ -37,7 +37,7 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::firmware::Mistake;
 use openform_engines::{UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_VARIANT};
 use openform_gate::{EnginePermit, Refused};
-use openform_processes::{Environment, Launcher, Program};
+use openform_processes::{Caps, Environment, Launcher, Program};
 
 /// The folder of the sketch, in the project.
 pub(crate) const FOLDER: &str = "firmware";
@@ -198,12 +198,15 @@ impl Compiler<'_> {
             environment: environment.with("LC_ALL", "C"),
         };
         self.go_on()?;
+        let caps = Caps {
+            memory: MEMORY,
+            file: LARGEST,
+        };
         let mut running = self
             .permit
-            .start(self.build.launcher, &program)
+            .start_capped(self.build.launcher, &program, caps)
             .map_err(broken)?;
         running.close_input();
-        running.limit(MEMORY, LARGEST);
         let read = |from: Option<Box<dyn Read + Send>>| {
             thread::spawn(move || {
                 let mut said = Vec::new();
