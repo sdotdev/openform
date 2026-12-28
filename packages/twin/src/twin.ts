@@ -781,11 +781,14 @@ export class Twin {
         const joined = (pins: string[], to: number) => pins.some((pin) => mine.get(pin) === to);
         const isLow = (to: number, from: number | undefined) =>
           from !== undefined && (this.#volts(to).volts ?? Number.POSITIVE_INFINITY) < from;
+        const past: [SpiDevice, "not_chosen" | "other_wires"][] = [];
         for (const { device, data, clock, select, from } of parts) {
-          if (!joined(wires.data, data) || !joined(wires.clock, clock)) device.missed("other_wires", bytes.length);
+          if (!joined(wires.data, data) || !joined(wires.clock, clock)) past.push([device, "other_wires"]);
           else if (select === undefined || joined(wires.selects, select) || isLow(select, from)) device.write(bytes);
-          else device.missed("not_chosen", bytes.length);
+          else past.push([device, "not_chosen"]);
         }
+        // What another part took was meant for that one, so nobody missed it.
+        if (past.length === parts.length) for (const [device, why] of past) device.missed(why, bytes.length);
       },
     };
   }

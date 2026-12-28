@@ -187,6 +187,31 @@ export const colourScreen: PartModel = {
         else elsewhere += count;
       },
     };
+    /** Why the screen gets no orders. Nothing is wrong any more as soon as it has one. */
+    const mistake = () => {
+      if (orders > 0) return undefined;
+      if (heard >= MANY) {
+        return {
+          text: `${around.name} gets data and never an order, because ${around.pinName("command")} is not low when the sketch sends one. Join it to the pin that the sketch names as DC.`,
+          pins: ["command"],
+        };
+      }
+      if (heard > 0) return undefined;
+      if (unchosen >= MANY) {
+        return {
+          text: `The sketch sends on the wires of ${around.name}, and ${around.pinName("select")} never goes low, so the screen does not listen. Join it to the pin that the sketch names as CS.`,
+          pins: ["select"],
+        };
+      }
+      if (unchosen === 0 && elsewhere >= MANY) {
+        return {
+          text: `The sketch sends over SPI on other pins than those that ${around.pinName("data")} and ${around.pinName("clock")} are joined to, so the screen gets nothing.`,
+          pins: ["data", "clock"],
+        };
+      }
+      return undefined;
+    };
+    let wrong: string | undefined;
     return {
       spi,
       changed() {
@@ -197,37 +222,22 @@ export const colourScreen: PartModel = {
           beginAgain();
         }
         running = isRunning;
-        if (!chosen()) bits = 0;
+        if (!running || !chosen()) bits = 0;
         const now = isHigh("clock");
         const rises = clock === false && now === true;
         clock = now;
-        if (!rises || around.powered !== true || !chosen()) return;
+        if (!rises || !running || around.powered !== true || !chosen()) return;
         byte = ((byte << 1) | (isHigh("data") ? 1 : 0)) & 0xff;
         if (++bits < 8) return;
         bits = 0;
         hear(byte);
       },
       tick() {
-        if (orders > 0 || around.powered !== true) return;
-        if (heard >= MANY) {
-          around.problem(
-            "wrong_pin",
-            `${around.name} gets data and never an order, because ${around.pinName("command")} is not low when the sketch sends one. Join it to the pin that the sketch names as DC.`,
-            ["command"],
-          );
-        } else if (heard === 0 && unchosen >= MANY) {
-          around.problem(
-            "wrong_pin",
-            `The sketch sends on the wires of ${around.name}, and ${around.pinName("select")} never goes low, so the screen does not listen. Join it to the pin that the sketch names as CS.`,
-            ["select"],
-          );
-        } else if (heard === 0 && unchosen === 0 && elsewhere >= MANY) {
-          around.problem(
-            "wrong_pin",
-            `The sketch sends over SPI on other pins than those that ${around.pinName("data")} and ${around.pinName("clock")} are joined to, so the screen gets nothing.`,
-            ["data", "clock"],
-          );
-        }
+        if (around.powered !== true) return;
+        const now = mistake();
+        const old = wrong;
+        wrong = now && around.problem("wrong_pin", now.text, now.pins);
+        if (old !== wrong) around.solved(old);
       },
       read() {
         const lit = around.powered === true && on && !asleep && running && (!lights || isHigh("backlight") !== false);

@@ -80,7 +80,7 @@ export interface SpiDevice {
   /** No select when it listens all the time. */
   readonly pins: { data: string; clock: string; select?: string };
   write(bytes: Uint8Array): void;
-  /** So many bytes went past it: it was not chosen, or they went over other wires. */
+  /** So many bytes went past it and no other part took them: it was not chosen, or they went over other wires. */
   missed(why: "not_chosen" | "other_wires", count: number): void;
 }
 

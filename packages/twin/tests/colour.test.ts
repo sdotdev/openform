@@ -138,6 +138,22 @@ describe("a sketch with Adafruit's library draws on a colour screen", { timeout:
     expect(shown(twin).on).toBe(false);
   });
 
+  it("finds nothing wrong with a second screen while the sketch draws on the first", () => {
+    const second = Object.values(onUno).map((wire) => wire.replace("screen.", "other."));
+    const run = (select: string) => {
+      const wires = [...Object.values(onUno), ...second.map((wire) => wire.replace("uno.d10", select))];
+      const pieces = { uno: b.uno, screen: b.colours, other: b.colours };
+      const twin = b.twin({ pieces, wires, hex: b.firmware("colour") });
+      twin.runTo(1.5);
+      return twin;
+    };
+    const apart = run("uno.d7");
+    isThePicture(shown(apart), BLUE);
+    expect(asColours(apart.frame().readings.other).on).toBe(false);
+    expect(said(apart).join(" ")).not.toMatch(/never goes low|other pins/);
+    isThePicture(asColours(run("uno.d10").frame().readings.other), BLUE);
+  });
+
   it("needs no wire at its reset and its backlight", () => {
     const twin = uno("colour", without(onUno, "reset"));
     twin.runTo(1.5);
@@ -323,6 +339,32 @@ describe("the screen's own orders", () => {
     // 0x28, which switches it off.
     for (const value of [0, 0, 1, 0, 1, 0, 0, 0]) bit(value);
     expect(screen.see().on).toBe(false);
+
+    // A reset in the middle of a byte, with the clock still going.
+    for (const value of [0, 0, 1]) bit(value);
+    put("reset", 0);
+    bit(1);
+    put("clock", 0);
+    put("clock", 1);
+    put("reset", 1);
+    for (const value of [0, 0, 0, 1, 0, 0, 0, 1]) bit(value);
+    for (const value of [0, 0, 1, 0, 1, 0, 0, 1]) bit(value);
+    expect(screen.see().on).toBe(true);
+  });
+
+  it("takes back what it said of a wire as soon as an order arrives", () => {
+    const made = bench(b.colours);
+    made.volts.command = 0;
+    made.run.spi?.missed("other_wires", 64);
+    made.run.tick?.(0.01);
+    made.run.spi?.missed("not_chosen", 64);
+    made.run.tick?.(0.01);
+    expect(made.problems).toEqual(["wrong_pin", "wrong_pin"]);
+    expect(made.solved).toEqual([]);
+    made.run.spi?.write(Uint8Array.of(0x11));
+    made.run.tick?.(0.01);
+    expect(made.problems).toHaveLength(2);
+    expect(made.solved).toEqual(["wrong_pin"]);
   });
 
   it("says of each figure that it lacks it", () => {
