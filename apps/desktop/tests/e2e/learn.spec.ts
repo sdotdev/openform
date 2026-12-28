@@ -271,6 +271,9 @@ test("an arrow to a pin ends at the place that the project gives, and says when 
     await expect(piece(page, "Button")).toHaveAttribute("aria-pressed", "true");
     await piece(page, "Shoulder servo").click();
   }
+  // Once the words have come, or there would be none to look at.
+  await rest(page, nine);
+  await expect(picked(page)).toContainText("Signal by the orange wire");
   await expect(picked(page)).not.toContainText("Dashed arrow");
   // From below the board is in front of it.
   await turn(page, "ArrowDown", 14);
