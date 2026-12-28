@@ -157,3 +157,17 @@ test("a chat has its cursor on the part that it works on", async ({ page }) => {
   await open(page, chat, "Model");
   await expect(page.locator('[data-cursor="talk"]')).toContainText("Editing the arm");
 });
+
+test("the little agent on the Team tab moves only while one of its kind works", async ({ page }) => {
+  await open(page, story, "Team");
+  const face = (kind: string) => page.getByRole("tab", { name: "Team" }).locator(`[data-face="${kind}"]`);
+  await expect(face("mechanical")).toHaveClass("at-work");
+  await expect(face("mechanical")).toHaveCSS("animation-name", "at-work");
+  await expect(face("electronics")).not.toHaveClass("at-work");
+  await expect(face("firmware")).not.toHaveClass("at-work");
+});
+
+test("with nobody at work, the agents on the Team tab stand still", async ({ page }) => {
+  await open(page, [...story, event(4, "turn.ended", { outcome: "completed", interrupted: false })], "Team");
+  await expect(page.getByRole("tab", { name: "Team" }).locator(".at-work")).toHaveCount(0);
+});
