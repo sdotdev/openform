@@ -294,8 +294,14 @@ function Text({ text, path }: { text: string; path: string }) {
   const language = languageOf(path, lines);
   const plain = <pre className="min-w-0">{lines}</pre>;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
-    <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
+    <div
+      className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+      tabIndex={0}
+      // The agent's cursor finds the file it reads by this, and counts its lines.
+      data-reading={path}
+      data-lines={count}
+    >
       <div className="flex gap-4">
         <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
           {Array.from({ length: count }, (_, i) => i + 1).join("\n")}

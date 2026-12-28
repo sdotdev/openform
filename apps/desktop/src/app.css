@@ -188,3 +188,30 @@
 .build-progress::-moz-progress-bar {
   background: var(--primary);
 }
+
+/* The box round what the agent reads or changes: a dashed edge with a pixel at each corner. */
+.agent-mark {
+  --pixel: linear-gradient(var(--primary) 0 0);
+  outline: 1px dashed var(--primary);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+  background-image: var(--pixel), var(--pixel), var(--pixel), var(--pixel);
+  background-position:
+    0 0,
+    100% 0,
+    0 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-mark {
+    animation: agent-mark 240ms ease-out;
+  }
+}
+@keyframes agent-mark {
+  from {
+    opacity: 0;
+    scale: 1.03;
+  }
+}

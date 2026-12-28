@@ -978,3 +978,35 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toBeHidden();
   await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
 });
+
+test("what the agent reads is opened, boxed and left alone once the user takes over", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  const read = (call: string, label: string) => events(page, [["tool.started", { call, tool: "read", label }, now()]]);
+  const box = page.getByTestId("agent-mark");
+  const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+  await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+  await expect(box).toBeHidden();
+
+  await read("r1", "Read firmware/arm.ino (5 - 7)");
+  await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+  await selected("Code and files");
+  // Three lines of twenty pixels, and the room round them.
+  await expect.poll(async () => Math.round((await box.boundingBox())?.height ?? 0)).toBe(68);
+  const line5 = await page.locator("[data-reading] pre").first().boundingBox();
+  await expect
+    .poll(async () => Math.round((await box.boundingBox())?.y ?? 0))
+    .toBe(Math.round((line5?.y ?? 0) + 80 - 4));
+
+  // The user goes elsewhere: nothing is boxed there, and the next reading takes nobody back.
+  await page.waitForTimeout(800);
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await expect(box).toBeHidden();
+  await read("r2", "Read firmware/arm.ino");
+  await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+  await selected("Brief");
+  await expect(box).toBeHidden();
+});
