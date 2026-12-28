@@ -1,6 +1,6 @@
 import type { Pin, PinAbility, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
-import { MODELS } from "./parts/index.ts";
+import { BOARD, MODELS } from "./parts/index.ts";
 import { windingOhms } from "./parts/motors.ts";
 import type { Problems } from "./problems.ts";
 import { inAmps, inVolts, known, type Piece, type PinKey, pieces, pinKey, range } from "./values.ts";
@@ -365,7 +365,7 @@ export function checkWiring(
       const model = MODELS.get(part.twin_model);
       if (!model) {
         const text =
-          part.twin_model === "uno-r3"
+          part.twin_model === BOARD
             ? `${instance.name} has no firmware in this run, so it does nothing.`
             : `This openform has no simulation called "${part.twin_model}", so ${instance.name} does nothing here.`;
         begin("no_model", text);

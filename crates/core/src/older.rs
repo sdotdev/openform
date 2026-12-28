@@ -79,20 +79,30 @@ impl<'a> Older<'a> {
                 ),
             )
         };
-        let bytes = match folder::read_file(self.root, &path)? {
-            Some(bytes) => Some(bytes),
-            None => match self.unfiled.get(&path) {
-                Some(bytes) => Some(bytes.clone()),
-                // A save that is not in place yet brings it.
-                None => journal::brings(self.root, &path)?,
-            },
+        let decode = |bytes: &[u8]| -> Result<ArtifactVersion, ProjectError> {
+            let found: ArtifactVersion = folder::decode_one(&path, bytes)?;
+            // Its newest version may be the only one that was looked at until now.
+            if found.version != self.next
+                || rules::revision_of_version(&found)? != *revision
+                || found.check().is_err()
+            {
+                return Err(bad("is not one that openform saved"));
+            }
+            Ok(found)
         };
-        let bytes = bytes.ok_or_else(|| bad("is missing"))?;
-        let found: ArtifactVersion = folder::decode_one(&path, &bytes)?;
-        if found.version != self.next || rules::revision_of_version(&found)? != *revision {
-            return Err(bad("is not the one that openform saved"));
-        }
-        Ok(found)
+        let there = match folder::read_file(self.root, &path)? {
+            Some(bytes) => match decode(&bytes) {
+                Ok(found) => return Ok(found),
+                wrong => wrong,
+            },
+            None => Err(bad("is missing")),
+        };
+        // A save that is not in place yet brings it, or takes the place of what is there.
+        let brought = match self.unfiled.get(&path) {
+            Some(bytes) => Some(bytes.clone()),
+            None => journal::brings(self.root, &path)?,
+        };
+        brought.map_or(there, |bytes| decode(&bytes))
     }
 }
 

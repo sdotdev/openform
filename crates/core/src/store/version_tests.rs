@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use openform_contracts::artifact::{Artifact, ArtifactKind, Tool};
 use openform_contracts::kinds::NotTaken;
@@ -104,13 +104,13 @@ fn one_that_was_changed_or_is_gone_is_named_and_the_rest_goes_on() {
                 let text = fs::read_to_string(p).unwrap();
                 fs::write(p, text.replacen("\"bytes\": 1", "\"bytes\": 2", 1)).unwrap();
             },
-            "is not the one that openform saved",
+            "is not one that openform saved",
         ),
         (|p| fs::write(p, "x").unwrap(), "expected value"),
         // Another one in its place.
         (
             |p| assert!(fs::copy(p.with_file_name("1.json"), p).is_ok()),
-            "is not the one that openform saved",
+            "is not one that openform saved",
         ),
     ];
     for (spoil, says) in spoils {
@@ -355,6 +355,31 @@ fn versions_that_an_agent_adds_are_signed_all_of_them() {
     }
 }
 
+/// The same while the signed ones take the place of the agent's, for a window that may
+/// only read.
+#[test]
+fn signing_that_is_cut_short_is_read_as_a_whole() {
+    let mut signed = [false; 2];
+    for n in 1.. {
+        let (dir, mut store) = begun_with_doc();
+        put_next(dir.path(), |v| v.made_by = ChangedBy::User);
+        put_next(dir.path(), |v| v.made_by = ChangedBy::User);
+        fault::watch(Some((n, Then::Fail)));
+        let done = store.read(&[]);
+        let count = fault::seen().count;
+        let (mut reader, _) = ProjectStore::open(dir.path()).unwrap();
+        let all = reader.read_versions(&id("doc"), None, 9).unwrap();
+        let by = |v: &ArtifactVersion| v.made_by == ChangedBy::Outside;
+        // Both or none of them.
+        assert_eq!((all.len(), by(&all[0])), (4, by(&all[1])), "step {n}");
+        signed[usize::from(by(&all[0]))] = true;
+        if done.is_ok() && count < n {
+            break;
+        }
+    }
+    assert_eq!(signed, [true; 2]);
+}
+
 #[test]
 fn a_history_that_does_not_lead_back_is_set_aside() {
     let ours = || {
@@ -364,7 +389,7 @@ fn a_history_that_does_not_lead_back_is_set_aside() {
         })
     };
     type Act<'a> = &'a dyn Fn(&Path);
-    let acts: [Act; 5] = [
+    let acts: [Act; 6] = [
         // Another second version.
         &|root| {
             let record = root.join("artifacts/doc.json");
@@ -392,6 +417,11 @@ fn a_history_that_does_not_lead_back_is_set_aside() {
             put_next(root, |v| v.tool = None);
         },
         &|root| put_next(root, |v| v.version = 7),
+        // One in the middle is a copy of itself. Whoever looks for the first would never end.
+        &|root| {
+            put_next(root, |v| v.restored_from = Some(3));
+            put_next(root, |v| v.restored_from = None);
+        },
     ];
     for (n, act) in acts.into_iter().enumerate() {
         let (dir, mut store) = begun_with_doc();
@@ -550,20 +580,27 @@ fn a_long_history_costs_nothing_until_somebody_asks() {
             store.read(&[]).unwrap();
         }
         let one_read = begun.elapsed() / 10;
-        let begun = Instant::now();
-        make(&mut store, "doc", KIND, &[], &[("out/x", "new")]).unwrap();
-        let save = begun.elapsed();
+        // One alone says little on a computer that others use too.
+        let mut saves = [Duration::ZERO; 11];
+        for (n, save) in saves.iter_mut().enumerate() {
+            let begun = Instant::now();
+            make(&mut store, "doc", KIND, &[], &[("out/x", &format!("{n}"))]).unwrap();
+            *save = begun.elapsed();
+        }
+        saves.sort();
+        let [quickest, .., slowest] = saves;
+        let save = saves[5];
         let begun = Instant::now();
         store.version(&at("doc", 1)).unwrap();
         let first = begun.elapsed();
         println!(
-            "{count} versions: open {opened:?}, one read {one_read:?}, one save {save:?}, the first version {first:?}"
+            "{count} versions: open {opened:?}, one read {one_read:?}, a save {quickest:?} to {slowest:?}, most often {save:?}, the first version {first:?}"
         );
         read.push(one_read);
     }
     // It would be hundreds of times as long if they were read each time.
     assert!(
-        read[1] < read[0] * 20 + std::time::Duration::from_millis(5),
+        read[1] < read[0] * 20 + Duration::from_millis(5),
         "{read:?}"
     );
 }
