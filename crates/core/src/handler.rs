@@ -1038,6 +1038,27 @@ impl Core {
                     .save_brand(&file, based_on.as_ref())
                     .map(Answer::Brand)
             }),
+            Command::ReadGuide { project_id } => self.with(&project_id, |store| {
+                store.read_guide().map(|g| Answer::Guide(Box::new(g)))
+            }),
+            Command::ReadStepPhoto {
+                project_id,
+                step_id,
+            } => self.with(&project_id, |store| {
+                store.read_step_photo(&step_id).map(Answer::StepPhoto)
+            }),
+            Command::MarkStep {
+                project_id,
+                step_id,
+                revision,
+                done,
+                note,
+                photo,
+            } => self.with(&project_id, |store| {
+                store
+                    .mark_step(&step_id, &revision, done, note.as_deref(), photo.as_deref())
+                    .map(|g| Answer::Guide(Box::new(g)))
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
