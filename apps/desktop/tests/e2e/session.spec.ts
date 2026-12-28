@@ -470,9 +470,9 @@ test("hidden characters in a tool's name, result and files are shown too", async
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
 
-for (const [width, height] of [
-  [1280, 800],
-  [720, 480],
+for (const { width, height } of [
+  { width: 1280, height: 800 },
+  { width: 720, height: 480 },
 ])
   test(`a long question opens at its top at ${width} by ${height}, with Deny in view`, async ({ page }) => {
     await page.setViewportSize({ width, height });
