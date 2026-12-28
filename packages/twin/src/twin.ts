@@ -9,7 +9,7 @@ import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
-import type { Effort, I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
+import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
@@ -121,6 +121,7 @@ export class Twin {
   /** Motors that want to move and cannot. */
   readonly #stuck = new Map<InstanceId, { why: Stuck; since: number; seen: number; problem?: string }>();
   readonly #parts: Running[] = [];
+  readonly #listening: { device: SpiDevice; id: InstanceId }[] = [];
   readonly #devices: { device: I2cDevice; id: InstanceId; name: string }[] = [];
 
   readonly #sources = new Map<string, Source & { at: PinAt }>();
@@ -258,6 +259,7 @@ export class Twin {
       const [first] = drives;
       if (first && run.motor) run.motor.put((this.#mechanism.position(first.joint) - first.offset) / first.ratio);
       this.#parts.push({ id, run, drives });
+      if (run.spi) this.#listening.push({ device: run.spi, id });
       if (run.i2c) this.#devices.push({ device: run.i2c, id, name: wiring.pieces.get(id)?.instance.name ?? id });
     }
     for (const joint of this.#mechanism.joints) {
@@ -275,6 +277,7 @@ export class Twin {
       chip.onSerial = (byte) => this.#print(byte);
       chip.onAnalogRead = (pin) => this.#onAnalogRead(pin);
       chip.bus = this.#bus(chip);
+      chip.spi = this.#spi();
     }
     this.#settle();
   }
@@ -756,6 +759,36 @@ export class Twin {
       read: () => talking.reduce((byte, device) => byte & device.read(), 0xff),
       stop: () => {
         talking = [];
+      },
+    };
+  }
+
+  /** A picture is a hundred thousand bytes, and an Uno sends one at a time, so what never changes is looked up once. */
+  #spi(): Chip["spi"] {
+    const { net, pieces, powered } = this.#wiring;
+    const board = this.#board as InstanceId;
+    const mine = new Map(this.#chip?.pins.map((pin_id) => [pin_id, net({ instance_id: board, pin_id })]));
+    const parts = this.#listening
+      .filter(({ id }) => powered(id) === true)
+      .map(({ id, device }) => {
+        const { data, clock, select } = device.pins;
+        const at = (pin_id: string) => net({ instance_id: id, pin_id });
+        const from = range(pieces.get(id)?.part.pins.find((p) => p.id === select)?.volts)?.low;
+        return { device, data: at(data), clock: at(clock), ...(select && { select: at(select) }), from };
+      });
+    return {
+      send: (bytes, wires) => {
+        const joined = (pins: string[], to: number) => pins.some((pin) => mine.get(pin) === to);
+        const isLow = (to: number, from: number | undefined) =>
+          from !== undefined && (this.#volts(to).volts ?? Number.POSITIVE_INFINITY) < from;
+        const past: [SpiDevice, "not_chosen" | "other_wires"][] = [];
+        for (const { device, data, clock, select, from } of parts) {
+          if (!joined(wires.data, data) || !joined(wires.clock, clock)) past.push([device, "other_wires"]);
+          else if (select === undefined || joined(wires.selects, select) || isLow(select, from)) device.write(bytes);
+          else past.push([device, "not_chosen"]);
+        }
+        // What another part took was meant for that one, so nobody missed it.
+        if (past.length === parts.length) for (const [device, why] of past) device.missed(why, bytes.length);
       },
     };
   }

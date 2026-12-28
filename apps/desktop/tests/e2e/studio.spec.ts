@@ -638,8 +638,17 @@ test("the printable parts are looked at alone, without the bought ones", async (
   await expect(full).toHaveAttribute("aria-pressed", "true");
   await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toBeVisible();
 
+  const picture = () =>
+    page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith("openform.picture:"))?.[1]);
+  await expect.poll(picture).toBeTruthy();
+  const whole = await picture();
+
   await printable.click();
   await expect(printable).toHaveAttribute("aria-pressed", "true");
+  // The card on Home keeps the whole product. A picture is taken at most every 2 s, so wait and draw again.
+  await page.waitForTimeout(2100);
+  await page.getByRole("button", { name: "Turn left" }).click();
+  expect(await picture()).toBe(whole);
   await expect(pieces(page).getByRole("button", { name: "Base", exact: true })).toBeVisible();
   await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toHaveCount(0);
   await expect(canvas(page)).not.toHaveAttribute("aria-label", /of 8 pieces/);
