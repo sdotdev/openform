@@ -132,7 +132,10 @@ mod tests {
     #[test]
     fn a_plan_that_is_nearly_used_up_is_not_said_to_be_used_up() {
         let sent = json!({ "rateLimitType": "five_hour", "utilization": 0.996 });
-        assert_eq!(read(claude("claude", &sent)), [("5 hours".into(), Some(99))]);
+        assert_eq!(
+            read(claude("claude", &sent)),
+            [("5 hours".into(), Some(99))]
+        );
     }
 
     #[test]
