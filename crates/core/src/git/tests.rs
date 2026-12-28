@@ -1137,8 +1137,8 @@ fn rules_in_a_history_are_limited() {
         bench.git(&["update-index", "--add", "--cacheinfo", &one]);
     }
     let said = bench.find().ignored().unwrap();
-    let kept: usize = said.iter().map(|f| f.text.len()).sum();
-    assert!(said.len() == 72 && kept <= 65 << 20, "{kept}");
+    assert_eq!(said.len(), 1);
+    assert_eq!((&*said[0].folder, &*said[0].text), ("", "*"));
 }
 
 #[cfg(unix)]

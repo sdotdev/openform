@@ -258,8 +258,8 @@ const MOST_READ: u64 = 128 << 20;
 /// A text that is larger is kept as it is, whatever the ends of its lines.
 const MOST_LINES: u64 = 8 << 20;
 const IGNORE: &str = ".gitignore";
-/// All of them together.
-const MOST_IGNORED: usize = 64 << 20;
+/// All of them together, some ten thousand short ones.
+const MOST_IGNORED: usize = 2 << 20;
 
 pub struct Repository {
     /// The folder that the repository is about.
@@ -580,7 +580,8 @@ impl Repository {
         self.branch().map(|branch| short(&branch).into())
     }
 
-    /// Each `.gitignore` of the project as the last commit has it.
+    /// Each `.gitignore` of the project as the last commit has it. When they are too many,
+    /// one that names everything.
     pub fn ignored(&self) -> Result<Vec<IgnoreFile>, GitError> {
         let objects = Objects::new(&self.git);
         let mut all = Vec::new();
@@ -594,12 +595,16 @@ impl Repository {
             };
             let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
             if name == IGNORE && entry.mode & KIND == ORDINARY {
-                // A list can name one large thing again and again.
-                let text = match left {
-                    0 => ALL.into(),
-                    _ => objects.read(&entry.id)?.1,
+                let text = objects.read(&entry.id)?.1;
+                // A list can name the same one again and again, and what is made of each
+                // takes far more than its text.
+                let Some(rest) = left.checked_sub(text.len().min(MOST_RULES as usize) + 100) else {
+                    return Ok(vec![IgnoreFile {
+                        folder: String::new(),
+                        text: ALL.into(),
+                    }]);
                 };
-                left = left.saturating_sub(text.len());
+                left = rest;
                 let text = match text.len() as u64 > MOST_RULES {
                     true => ALL.into(),
                     false => String::from_utf8_lossy(&text).into_owned(),

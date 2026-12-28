@@ -677,6 +677,19 @@ fn only_a_press_on_this_computer_makes_commits() {
         std::os::unix::fs::symlink(&there, &link).unwrap();
         assert!(is_kept(&link));
     }
+    // While it is away, another one with the same id does not take its press.
+    let other = bench.dir.path().join("other");
+    fs::create_dir(&other).unwrap();
+    fs::copy(there.join("openform.json"), other.join("openform.json")).unwrap();
+    let id = bench.id.clone();
+    let away = there.with_file_name("away");
+    bench.close();
+    fs::rename(&there, &away).unwrap();
+    bench.registry().seen(&id, &other).unwrap();
+    fs::rename(&away, &there).unwrap();
+    assert!(is_kept(&there));
+    let folder = there.to_str().unwrap().into();
+    project(&bench.core, Command::OpenProject { folder }).unwrap();
     // One that somebody else made is not it, with the same id and in the same place.
     bench.git_in(&there, &["config", "openform.mark", "made-up"]);
     assert!(!is_kept(&there));

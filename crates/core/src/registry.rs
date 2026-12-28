@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{At, ProjectError};
 use crate::files;
 use crate::folder::{self, MANIFEST};
+use crate::git::Repository;
 
 #[derive(Clone)]
 pub struct Registry {
@@ -70,6 +71,13 @@ impl Registry {
             };
             let mut all = places.kept_in_git.iter();
             let from = all.find(|(folder, kept)| is_it(kept) && !Path::new(folder).exists());
+            // An older copy can have come while the disk with the project is away.
+            let is_marked = |kept: &Option<Kept>| {
+                let found = Repository::find(root).ok().flatten();
+                let mark = found.as_ref().and_then(Repository::mark);
+                mark.is_some() && mark == kept.as_ref().map(|kept| &*kept.mark)
+            };
+            let from = from.filter(|(_, kept)| is_marked(kept));
             if let Some(from) = from.map(|(folder, _)| folder.clone())
                 && let Some(kept) = places.kept_in_git.remove(&from)
             {
