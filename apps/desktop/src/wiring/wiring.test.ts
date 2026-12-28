@@ -383,5 +383,10 @@ describe("the drawings of parts", () => {
     }
     const unknown = { ...example, parts: example.parts.map((p) => ({ ...p, twin_model: "custom" })) };
     expect(drawWiring(unknown).pieces.every((p) => !p.look)).toBe(true);
+    for (const twin_model of ["constructor", "toString", "__proto__"]) {
+      const odd = drawWiring({ ...example, parts: example.parts.map((p) => ({ ...p, twin_model })) });
+      expect(odd.pieces.every((p) => !p.look)).toBe(true);
+      expect(Number.isFinite(odd.width + odd.height)).toBe(true);
+    }
   });
 });

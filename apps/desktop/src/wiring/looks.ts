@@ -30,7 +30,9 @@ const BY_MODEL: Record<string, Look> = {
 export function lookOf(part: Part): Look | undefined {
   // A light can have any colour. Only the known one is certainly red.
   if (part.twin_model === "light") return entryOf(part)?.id === "led-red-5mm" ? sized("led", 36, 40) : undefined;
-  return BY_MODEL[part.twin_model ?? ""];
+  // An agent can write any word there, "constructor" too.
+  const model = part.twin_model ?? "";
+  return Object.hasOwn(BY_MODEL, model) ? BY_MODEL[model] : undefined;
 }
 
 const DIGITS = ["#111", "#8f4814", "#fb0000", "#fc9700", "#fcf800", "#00b800", "#0000ff", "#a803d6", "#8c8c8c", "#fff"];
