@@ -10,7 +10,7 @@ import { useShown } from "../features/shell/shown";
 import { focusWhenDrawn } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
-import { ToBrief } from "../NextStep";
+import { ToKnownPart } from "../NextStep";
 import { Problem } from "../Problem";
 import { CLOSING } from "../session";
 import { AddWire, NO_DRAFT, WiresOf } from "./Change";
@@ -146,9 +146,9 @@ export function Wiring() {
           No wires yet.{" "}
           {pinned.length > 0
             ? `${list(loose.map((i) => i.name))} ${loose.length === 1 ? "has" : "have"} pins, and nothing is joined to them.`
-            : "When the product has parts with pins and wires between them, they are drawn and checked here."}
+            : "Wires join the pins of parts, so add a part that has pins first."}
         </p>
-        <ToBrief />
+        {mayChange && pinned.length === 0 && <ToKnownPart />}
         {useScript && <div className="mt-2">{useScript}</div>}
         {script}
       </div>

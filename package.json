@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "pnpm --filter @openform/desktop start",
+    "preview:ui": "pnpm --filter @openform/desktop preview:ui",
     "check": "node scripts/check.mjs",
     "test": "node scripts/test.mjs",
     "smoke": "pnpm --filter @openform/desktop smoke",

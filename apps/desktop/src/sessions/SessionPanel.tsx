@@ -68,6 +68,8 @@ function Sessions({ store }: { store: SessionStore }) {
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
+  /** The project holds a product already, such as the example, so the question is what to change. */
+  const made = opened.project.parts.length > 0;
   const session: AgentSession | undefined = store.current();
   // An idea typed to make the project waits in the box. A written brief does not.
   const waitingIdea = sessions.length === 0 && idea.length <= 600 && !/^#/m.test(idea) ? idea : "";
@@ -269,7 +271,7 @@ function Sessions({ store }: { store: SessionStore }) {
               />
             ) : (
               <div className="m-auto">
-                <Speaker>What do you want to make?</Speaker>
+                <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
               </div>
             )
           ) : (
@@ -317,7 +319,7 @@ function Sessions({ store }: { store: SessionStore }) {
             inputId="prompt"
             inputRef={input}
             placeholder={
-              !turn
+              !turn && !made
                 ? "Say what you want to make"
                 : askedBack || card === "questions"
                   ? "Your answer"

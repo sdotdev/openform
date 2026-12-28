@@ -39,6 +39,26 @@ function main(cad, { keys, pitch, hole }) {
 }
 ```
 
+## A script in build123d
+
+For what part code cannot make, such as a sweep, a loft, a hollowed shell or a thread. Simple boxes stay part code. The script is Python and leaves its finished solid in `part`. A size is a plain number with a comment, `[min:max]` and a label, with `(deg)` or `(count)` after the range if it is not in mm. Not there: lettering, files, 3MF, SVG and DXF.
+
+```python
+from build123d import *
+
+width = 60  # [20:200] Width
+depth = 40  # [20:200] Depth
+wall = 2  # [1:5] Wall
+
+with BuildPart() as tray:
+    Box(width, depth, 15)
+    fillet(tray.edges().filter_by(Axis.Z), 4)
+    offset(amount=-wall, openings=tray.faces().sort_by(Axis.Z)[-1])
+part = tray.part
+```
+
+A design block takes part code only. Give a script to the user to put into the Parts tab, with "Make a part from a Python script", and say that it is not in the model yet.
+
 ## Look at it
 
-If you have the tool "shape", give it the code before you save it. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.
+If you have the tool "shape", give it the code before you save it, with `language` "build123d" for a script. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.
