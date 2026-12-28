@@ -341,10 +341,20 @@ fn in_the_window(
 }
 
 fn has_shape(project: &Project, part: &PartId) -> bool {
-    project
-        .artifacts
-        .iter()
-        .any(|a| a.kind == ArtifactKind::Shape && a.about == Some(RecordRef::Part(part.clone())))
+    project.artifacts.iter().any(|a| {
+        // A source file alone draws nothing: it is the shape made from it that does.
+        let holds = |name: &str| {
+            let files = &a.latest.files;
+            files
+                .iter()
+                .any(|f| f.path.as_str().rsplit('/').next() == Some(name))
+        };
+        a.kind == ArtifactKind::Shape
+            && a.about == Some(RecordRef::Part(part.clone()))
+            && holds("shape.json")
+            && holds("view.bin")
+            && !holds("source.json")
+    })
 }
 
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with
