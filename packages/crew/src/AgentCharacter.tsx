@@ -1,6 +1,7 @@
 import type { Tier } from "@openform/contracts";
-import { memo, useId } from "react";
+import { memo, useId, useRef } from "react";
 import type { AgentStatus, Trade } from "./crew";
+import { useLife } from "./life";
 import { useReducedMotion, useSpring } from "./motion";
 import { faceX, shapes } from "./shapes";
 
@@ -17,8 +18,8 @@ export interface AgentCharacterProps {
 
 /**
  * A flat character that turns. The face slides across the body and narrows as it
- * nears the edge, while a darker copy of the body slides the other way. Nothing
- * here runs on a timer: it moves only when `look` or `status` changes.
+ * nears the edge, while a darker copy of the body slides the other way. It turns
+ * only when `look` changes. Its small movements are those of its status.
  */
 export const AgentCharacter = memo(function AgentCharacter({
   discipline,
@@ -31,6 +32,8 @@ export const AgentCharacter = memo(function AgentCharacter({
   const still = useReducedMotion();
   const shape = shapes[discipline];
   const clip = useId();
+  const self = useRef<SVGSVGElement>(null);
+  useLife(self, status);
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
   const [x = 0, y = 0] = useSpring([clamp(look.x), clamp(look.y)], { stiffness: 90, instant: still, precision: 0.002 });
 
@@ -44,6 +47,7 @@ export const AgentCharacter = memo(function AgentCharacter({
 
   return (
     <svg
+      ref={self}
       className="crew-character"
       data-discipline={discipline}
       data-status={status}
@@ -66,20 +70,23 @@ export const AgentCharacter = memo(function AgentCharacter({
         <path className="crew-fill" d={shape.body} />
         <g clipPath={`url(#${clip})`}>
           {shape.mark && <path className="crew-mark" d={shape.mark} fillRule="evenodd" />}
-          {eyes.map((side) => {
-            const a = yaw + side * spread;
-            const ex = cx + Math.sin(a) * (34 * (face.slide / 14));
-            const squash = Math.max(0.25, Math.cos(a));
-            return (
-              <Eye
-                key={side}
-                style={shape.eye}
-                status={status}
-                big={tier === "helper"}
-                transform={`translate(${ex} ${cy}) scale(${squash} 1)`}
-              />
-            );
-          })}
+          {/* The eyes move together, apart from where each one sits. */}
+          <g className="crew-eyes">
+            {eyes.map((side) => {
+              const a = yaw + side * spread;
+              const ex = cx + Math.sin(a) * (34 * (face.slide / 14));
+              const squash = Math.max(0.25, Math.cos(a));
+              return (
+                <Eye
+                  key={side}
+                  style={shape.eye}
+                  status={status}
+                  big={tier === "helper"}
+                  transform={`translate(${ex} ${cy}) scale(${squash} 1)`}
+                />
+              );
+            })}
+          </g>
         </g>
       </g>
     </svg>
