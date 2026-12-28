@@ -3,6 +3,7 @@
 
 mod agents;
 mod aside;
+mod browse;
 mod buying;
 mod crews;
 mod engines;

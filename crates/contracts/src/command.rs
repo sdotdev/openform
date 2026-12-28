@@ -16,6 +16,7 @@ use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
@@ -86,6 +87,18 @@ pub enum Command {
     ReadResult {
         project_id: ProjectId,
         result: ArtifactRef,
+        path: ProjectPath,
+    },
+    /// What one folder of the project holds, or the project's own folder. For the
+    /// screen: the user's own look at their files.
+    ListFiles {
+        project_id: ProjectId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<ProjectPath>,
+    },
+    /// Reads one file of the project's folder, to show it.
+    ReadFile {
+        project_id: ProjectId,
         path: ProjectPath,
     },
     /// Reads what is noted of the versions of a result, newest first. `before` leaves
@@ -365,6 +378,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
+    ("list_files", 15_000),
+    ("read_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("list_set_aside", 15_000),
@@ -446,6 +461,8 @@ pub enum Answer {
     Weight(Box<MassReport>),
     Number(f64),
     File(Content),
+    Folder(FolderList),
+    ProjectFile(ProjectFile),
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
     Events(Batch),

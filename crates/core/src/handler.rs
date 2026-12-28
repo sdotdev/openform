@@ -26,6 +26,7 @@ use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
 use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
+use crate::browse;
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
@@ -760,6 +761,12 @@ impl Core {
             } => self.with(&project_id, |store| {
                 let bytes = store.read_result(&result, &path)?;
                 Ok(Answer::File(content(bytes)))
+            }),
+            Command::ListFiles { project_id, folder } => self.with(&project_id, |store| {
+                Ok(Answer::Folder(browse::list(store.root(), folder.as_ref())?))
+            }),
+            Command::ReadFile { project_id, path } => self.with(&project_id, |store| {
+                Ok(Answer::ProjectFile(browse::read(store.root(), &path)?))
             }),
             Command::CompareResults {
                 project_id,

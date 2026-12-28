@@ -7,6 +7,7 @@
 
 pub mod artifact;
 pub mod assembly;
+pub mod browse;
 pub mod buying;
 pub mod command;
 pub mod connection;
