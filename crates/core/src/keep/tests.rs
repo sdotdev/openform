@@ -1051,6 +1051,72 @@ fn a_copy_that_no_record_names_stays_out() {
     );
 }
 
+/// Anyone can have written the older versions of a project that was downloaded.
+#[test]
+fn a_name_in_a_record_leads_nowhere_and_a_record_that_cannot_be_read_hides_nothing() {
+    let bench = Bench::new();
+    bench.result("env", "firmware/.env", "PASSWORD=swordfish");
+    bench.result("env", "firmware/plain.txt", "nothing");
+    bench.result("notes", "notes/plain.txt", "PASSWORD=swordfish");
+    fs::remove_file(bench.folder.join("notes/plain.txt")).unwrap();
+    let outside = bench.dir.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join(".gitignore"), "*\n").unwrap();
+    let record = "artifacts/older/env/1.json";
+    let copy = {
+        let text = fs::read_to_string(bench.folder.join(record)).unwrap();
+        let sum = text.split("\"sha256\": \"").nth(1).unwrap();
+        format!("artifacts/files/{}", &sum[..64])
+    };
+    let whole = fs::read_to_string(bench.folder.join(record)).unwrap();
+    bench.on();
+    let unread = |path: &str, why: Why| (path.to_owned(), why.in_words().to_owned());
+    let deep = "x/".repeat(500) + "y.txt";
+    for (n, name) in [
+        "../../outside/y.txt",
+        "\\\\\\\\server\\\\share/x",
+        "C:/x",
+        "/x",
+        &deep,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let bad = whole.replace("firmware/.env", name);
+        assert_ne!(bad, whole);
+        fs::write(bench.folder.join(record), bad).unwrap();
+        // It is judged again, because no commit holds it yet.
+        bench.save(&format!("State {n}")).unwrap();
+        let left_out = bench.left_out();
+        assert!(left_out.contains(&unread(record, Why::Unread)), "{name}");
+        assert!(left_out.contains(&unread(&copy, Why::Unsure)), "{name}");
+        assert_eq!(left_out.len(), 2, "{left_out:?}");
+        assert!(!bench.history_has("swordfish"), "{name}");
+    }
+    fs::write(bench.folder.join(record), whole).unwrap();
+    bench.save("Whole").unwrap();
+    let secret = unread("firmware/.env", Why::LooksSecret);
+    assert_eq!(bench.left_out(), [secret]);
+}
+
+/// The first commit is no exception, and what a commit holds already stays in it.
+#[test]
+fn a_damaged_record_holds_back_only_what_is_new() {
+    let bench = Bench::new();
+    bench.result("notes", "notes.txt", "the first note");
+    bench.on();
+    bench.result("more", "more.txt", "the second note");
+    // Else that one goes in by itself, because nothing speaks against it.
+    fs::remove_file(bench.folder.join("more.txt")).unwrap();
+    let record = bench.folder.join("artifacts/older/notes");
+    fs::create_dir_all(&record).unwrap();
+    fs::write(record.join("7.json"), "{").unwrap();
+    bench.save("More").unwrap();
+    assert!(bench.history_has("the first note") && !bench.history_has("the second note"));
+    // Both are told: the new one, and the record that is in the way.
+    assert_eq!(bench.left_out().len(), 2, "{:?}", bench.left_out());
+}
+
 /// The rules can have been changed by an agent, or by anyone, since the last commit.
 #[test]
 fn a_press_lets_in_only_what_the_user_was_told_of() {

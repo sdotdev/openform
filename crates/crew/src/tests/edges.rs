@@ -1326,13 +1326,16 @@ fn a_copy_of_what_is_private_is_no_agents_either() {
         assert!(!begun.folder.join(path).exists(), "{path}");
     }
     assert!(begun.folder.join(open).is_file());
+    // By the names that the user knows.
     for (path, why) in [
-        (secret, Why::LooksSecret),
-        (mine, Why::Ignored),
+        ("firmware/arduino_secrets.h", Why::LooksSecret),
+        ("mine/deep/x.txt", Why::Ignored),
         (&unnamed, Why::Unnamed),
     ] {
-        let path = path.clone();
-        assert!(begun.left_out.contains(&LeftOut { path, why }));
+        let path = path.to_owned();
+        let one = LeftOut { path, why };
+        let found = begun.left_out.iter().filter(|l| **l == one);
+        assert_eq!(found.count(), 1, "{:?}", begun.left_out);
     }
     // The agent did not remove them, and nobody is asked about them.
     edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
@@ -1405,13 +1408,34 @@ fn a_copy_that_turned_out_to_be_private_is_not_passed_on() {
     assert_eq!(again.attempt.continues.as_ref(), Some(&first.attempt.id));
     assert!(!again.folder.join(&copy).exists());
     let why = Why::LooksSecret;
-    assert!(again.left_out.contains(&LeftOut { path: copy, why }));
+    assert!(again.left_out.contains(&LeftOut {
+        path: "arduino_secrets.h".into(),
+        why
+    }));
     assert!(!again.folder.join(&unnamed).exists());
     // Only the work itself still says what this one is.
     let plain = format!("artifacts/files/{}", disk::hash(b"plain"));
     assert!(again.folder.join(plain).is_file());
     let (path, why) = (unnamed, Why::Unnamed);
     assert!(again.left_out.contains(&LeftOut { path, why }));
+}
+
+/// Another name could be in it.
+#[test]
+fn a_record_that_cannot_be_read_keeps_copies_from_agents() {
+    let mut kept = vec![];
+    let mut bench = Bench::with(|root| {
+        let (mut store, _) = ProjectStore::open(root).unwrap();
+        kept = save(&mut store, "notes", &[("notes.txt", PASSWORD)]);
+        drop(store);
+        let older = r#"{ "files": [{ "path": "../../x/.env", "sha256": "" }] }"#;
+        put(root, "artifacts/older/notes/7.json", older);
+    });
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    assert!(!begun.folder.join(&kept[0]).exists());
+    let (path, why) = (kept.remove(0), Why::Unsure);
+    assert!(begun.left_out.contains(&LeftOut { path, why }));
 }
 
 /// What the user let the run have, it has in both places. What was ignored when the run
@@ -1440,7 +1464,7 @@ fn a_copy_follows_what_the_user_allowed_and_what_the_run_began_with() {
     let is_there = |path: &String| begun.folder.join(path).is_file();
     let there: Vec<_> = kept.iter().map(is_there).collect();
     assert_eq!(there, [true, false, true]);
-    let (path, why) = (kept[1].clone(), Why::WasIgnored);
+    let (path, why) = ("mine/x.txt".into(), Why::WasIgnored);
     assert!(begun.left_out.contains(&LeftOut { path, why }));
 }
 

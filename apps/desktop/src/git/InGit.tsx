@@ -196,6 +196,12 @@ export default function InGit({
           </ul>
         </details>
       )}
+      {(kept?.how === "no" || mayPress) && (
+        <p>
+          Files that look like a password or a key stay out. A built program can hold the Wi-Fi password of its sketch,
+          and it goes into the history.
+        </p>
+      )}
       <Problem error={error} />
       {(error || kept?.how === "cannot") && (
         <div>

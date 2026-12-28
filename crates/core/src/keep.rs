@@ -11,6 +11,7 @@ mod tests;
 mod words;
 
 use std::cell::{OnceCell, RefCell};
+use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
@@ -517,22 +518,25 @@ impl Shared {
                     None => words::message(project, changes),
                 },
                 branch: press.and_then(|press| press.branch.as_deref()),
-                may_go_in: &|path, start| {
+                may_go_in: &|path, start, is_there| {
                     // openform's own copy of a file goes by a number. What counts is
                     // what the file is called.
                     if let Some(sha256) = copies::is_copy(path) {
                         let names = names.get_or_init(|| Names::of(&self.root));
-                        let Some(names) = names.get(sha256) else {
-                            leave(path, Why::Unnamed);
-                            return false;
-                        };
-                        let all = names.iter().filter_map(|name| {
-                            let why = list.rules.why_not(name, start)?;
-                            Some((name, why))
-                        });
-                        let all: Vec<_> = all.collect();
-                        all.iter().for_each(|(name, why)| leave(name, *why));
-                        return all.is_empty();
+                        let why = |name: &str| Ok(list.rules.why_not(name, start));
+                        let Ok(why) = names.left_out::<Infallible>(path, sha256, why);
+                        if why.iter().any(|one| one.why == Why::Unsure) {
+                            // A commit has it already, so holding it back hides nothing.
+                            if is_there {
+                                return true;
+                            }
+                            for record in names.unread() {
+                                leave(record, Why::Unread);
+                            }
+                        }
+                        let may = why.is_empty();
+                        left_out.borrow_mut().extend(why);
+                        return may;
                     }
                     let is_secret = list::is_secret(path, start);
                     if is_secret {

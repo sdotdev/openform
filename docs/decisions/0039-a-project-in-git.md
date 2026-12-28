@@ -13,7 +13,7 @@ The plan says: "With one press a project is kept in Git, and its versions are co
 - **Commits come by themselves at moments that mean something:** when the project is opened or closed, before and after each piece of an agent's work, and after ten quiet minutes that follow a change. Never for each save. `save_state` makes one with the user's own words.
 - **In a repository that openform did not make, only `save_state` adds a commit.** The screen first says to which branch, and where the repository is when that is above the project. Nothing else there is changed. When something is staged, a merge or the like is unfinished, or openform would do it wrong (Git LFS, a second work folder, a newer format, ignore lists or settings in another file), it says so and does nothing. The same for a repository that belongs to another account, as Git does it, because its owner could read what is added.
 - **The message says what changed:** "Lid: height 60 to 80 mm". openform finds this by comparing the records with the last commit.
-- **What `.gitignore` names, and new or changed files that look like a password or a key, stay out,** and are listed. The rules are the crew's, now in the core. openform's own copy of a result's file goes by a number, so it is judged by each name that a record gives it. What the last commit ignored also stays out, and a `.gitignore` that lets more in stays as it was. They are listed, and the next state that the user saves lets in what was on the list, and no more. openform's own records are not searched for secrets, because without one it is no project.
+- **What `.gitignore` names, and new or changed files that look like a password or a key, stay out,** and are listed. The rules are the crew's, now in the core. openform's own copy of a result's file goes by a number, so it is judged by each name that a record gives it. When a record cannot be read, new copies stay out, and the record is on the list. What the last commit ignored also stays out, and a `.gitignore` that lets more in stays as it was. They are listed, and the next state that the user saves lets in what was on the list, and no more. openform's own records are not searched for secrets, because without one it is no project.
 - **openform writes the commits itself** (`crates/core/src/git`). So Git need not be installed, and no hook, filter or setting starts a program. It takes Git's own lock files, and a real `git` checks every test.
 
 ## What is safe
@@ -27,6 +27,7 @@ The plan says: "With one press a project is kept in Git, and its versions are co
 ## Limits
 
 - Files that other programs write are taken as they are found, so half of one can be in a commit. The next one has it whole.
+- A built program can hold the Wi-Fi password of its sketch, as numbers that no search finds. It goes in, and the screen says so.
 - A secret that is in the repository already stays in its history. openform rewrites none.
 - A record names the files that were left out, with their SHA-256. Somebody could try many short passwords against that.
 - Of the user's Git settings for the whole computer, only the usual ignore list is read, and not one that is named in a file that they include.

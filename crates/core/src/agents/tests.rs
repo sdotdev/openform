@@ -1772,6 +1772,41 @@ fn another_id_on_disk_does_not_hide_what_an_agent_changed() {
     assert!(notes(&bench).is_empty(), "an agent runs with no project");
 }
 
+/// A state that the user saves while an agent works holds nothing that it may not change.
+#[test]
+fn what_an_agent_may_not_change_is_put_back_before_a_state_is_saved() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let project_id = project.clone();
+    let (on, name) = (true, None);
+    ask(
+        &core,
+        Command::KeepInGit {
+            project_id,
+            on,
+            name,
+        },
+    )
+    .unwrap();
+    busy(&core, &bench, &project);
+    let file = bench.arm().join("openform.json");
+    let text = fs::read_to_string(&file).unwrap();
+    let other = ProjectId::new().to_string();
+    fs::write(&file, text.replace(project.as_str(), &other)).unwrap();
+    let save = Command::SaveState {
+        project_id: project.clone(),
+        message: "Mine".into(),
+        branch: None,
+    };
+    ask(&core, save).unwrap();
+    let show = ["log", "--format=%s", "-p", "--", "openform.json"];
+    let (is_done, all) = crate::git::tests::run(&bench.arm(), &show);
+    assert!(is_done && all.contains(project.as_str()), "{all}");
+    assert!(!all.contains(&other), "{all}");
+    close(&core, &project);
+}
+
 #[test]
 fn an_agent_ends_when_another_window_takes_the_project() {
     let bench = Bench::new();

@@ -53,6 +53,10 @@ pub enum Why {
     ShowsMore,
     /// A copy that openform made of a file, and no record says of which.
     Unnamed,
+    /// The same, when a record that cannot be read may say more of it.
+    Unsure,
+    /// A record of a result that cannot be read.
+    Unread,
     /// An earlier attempt changed what another program obeys, and the user has not
     /// agreed to it.
     Obeyed,
@@ -82,6 +86,12 @@ impl Why {
             }
             Self::LooksSecret => "It looks like a password or a key.",
             Self::Unnamed => "openform keeps it, and no record says what it is.",
+            Self::Unsure => {
+                "openform keeps it for a result, and a record that cannot be read may say that it is private."
+            }
+            Self::Unread => {
+                "openform cannot read this record, so new files of results stay out until it is whole again."
+            }
             Self::Link => "It is a link to somewhere else.",
             Self::NotAFile => "It is not an ordinary file.",
             Self::BadName => "Its name does not work on every system.",

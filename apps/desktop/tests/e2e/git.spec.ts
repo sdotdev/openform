@@ -44,12 +44,15 @@ for (const colorScheme of ["dark", "light"] as const)
     const git = await settings(page);
     // Nothing is made before the press.
     await expect(git.getByText("sends nothing anywhere")).toBeVisible();
+    const password = git.getByText("A built program can hold the Wi-Fi password of its sketch");
+    await expect(password).toBeVisible();
     await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
     expect(await asked(page)).toEqual([]);
     await accessible(page);
     await git.getByLabel("Name on the commits").fill("Arm works");
     await git.getByLabel("Name on the commits").press("Enter");
     await expect(git.getByText("On", { exact: true })).toBeVisible();
+    await expect(password).toBeVisible();
     await expect(git.getByText("“Begin the history of Desk arm”")).toBeVisible();
     await accessible(page);
     await git.getByRole("button", { name: "Stop" }).press("Enter");

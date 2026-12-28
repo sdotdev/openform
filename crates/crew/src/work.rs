@@ -31,9 +31,7 @@ use crate::error::{At as _, CrewError};
 use crate::git;
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
 use crate::records::{Batch, Records, Rehearsal, agent, edits, wishes};
-use crate::tree::{
-    Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in, why_secret_copy,
-};
+use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
 use openform_core::copies;
 use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 
@@ -392,8 +390,8 @@ impl Crew {
             .collect();
         let copies = self.names_in(&[&*files, &*base])?;
         let secret = self.secrets_in(&all, &copies, &allowed)?;
-        let is_secret = |path: &ProjectPath, entry: Option<&Entry>| {
-            entry.is_some_and(|e| secret.contains(&(path.clone(), e.clone())))
+        let why_secret = |path: &ProjectPath, entry: Option<&Entry>| {
+            entry.and_then(|e| secret.get(&(path.clone(), e.clone())))
         };
         let names = Names::of(files.keys().chain(base.keys()));
         let paths: BTreeSet<&ProjectPath> = all.iter().map(|(p, _)| p).collect();
@@ -403,16 +401,14 @@ impl Crew {
                 why,
             };
             let (was, is) = (base.get(path).cloned(), files.get(path).cloned());
-            let was_secret = is_secret(path, was.as_ref());
+            let why_was = why_secret(path, was.as_ref());
+            let was_secret = why_was.is_some();
             if was_secret {
                 base.remove(path);
             }
-            if is_secret(path, is.as_ref()) || (was_secret && is.is_none()) {
-                let sha256 = copies::is_copy(path.as_str());
-                let is_unnamed = sha256.is_some_and(|sum| copies.get(sum).is_none());
-                let secret = Why::LooksSecret;
-                row.left_out
-                    .push(told(if is_unnamed { Why::Unnamed } else { secret }));
+            let why = why_secret(path, is.as_ref()).or(why_was.filter(|_| is.is_none()));
+            if let Some(why) = why {
+                row.left_out.extend(why.iter().cloned());
                 files.remove(path);
                 base.remove(path);
                 row.withheld.push((path.clone(), is));
@@ -441,27 +437,39 @@ impl Crew {
         let mut names = copies::Names::of(&self.root);
         for (path, entry) in trees.iter().flat_map(|tree| tree.iter()) {
             if copies::is_record(path.as_str()) {
-                names.add(&self.store.read(entry)?);
+                names.add(path.as_str(), &self.store.read(entry)?);
             }
         }
         Ok(names)
     }
 
+    /// Those that hold a secret, with what the user is told of each.
     fn secrets_in<'a>(
         &self,
         all: &'a [(ProjectPath, Entry)],
         names: &copies::Names,
         allowed: &[ProjectPath],
-    ) -> Result<BTreeSet<&'a (ProjectPath, Entry)>, CrewError> {
+    ) -> Result<BTreeMap<&'a (ProjectPath, Entry), Vec<LeftOut>>, CrewError> {
         let found = disk::each(all, |(path, entry)| {
             let at = self.store.path(&entry.sha256);
-            match copies::is_copy(path.as_str()) {
-                Some(sha256) => Ok(why_secret_copy(names, sha256, allowed, &at)?.is_some()),
-                None => Ok(looks_secret(path.as_str(), &at)?),
+            let why = |name: &str| -> Result<Option<Why>, CrewError> {
+                let is_secret = !allowed.iter().any(|a| a.as_str() == name);
+                let is_secret = is_secret && looks_secret(name, &at)?;
+                Ok(is_secret.then_some(Why::LooksSecret))
+            };
+            let path = path.as_str();
+            if let Some(sha256) = copies::is_copy(path) {
+                return names.left_out(path, sha256, why);
             }
+            let why = why(path)?.into_iter();
+            let told = why.map(|why| LeftOut {
+                path: path.into(),
+                why,
+            });
+            Ok(told.collect())
         })?;
         let secret = all.iter().zip(found);
-        Ok(secret.filter_map(|(one, is)| is.then_some(one)).collect())
+        Ok(secret.filter(|(_, why)| !why.is_empty()).collect())
     }
 
     /// Which program obeys a file, and how, in a project that holds these names. The
@@ -1115,7 +1123,10 @@ impl Crew {
                 .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(*p))
                 .map(|(p, e)| (p.clone(), e.clone()))
                 .collect();
-            for (path, _) in self.secrets_in(&all, &self.names_in(&[&tree])?, &allowed)? {
+            for (path, _) in self
+                .secrets_in(&all, &self.names_in(&[&tree])?, &allowed)?
+                .into_keys()
+            {
                 tree.remove(path);
                 left_out.push(path.clone());
             }

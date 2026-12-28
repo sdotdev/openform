@@ -193,8 +193,9 @@ pub struct How<'a> {
     /// The branch that the user was shown, when they were.
     pub branch: Option<&'a str>,
     /// Asked before the contents of a file go in for the first time. One that may not
-    /// stays out, or as it was. It gets how the file starts, and exactly that goes in.
-    pub may_go_in: &'a dyn Fn(&str, &[u8]) -> bool,
+    /// stays out, or as it was. It gets how the file starts, and exactly that goes in,
+    /// and whether the last commit has a file of this name.
+    pub may_go_in: &'a dyn Fn(&str, &[u8], bool) -> bool,
     /// Asked about a `.gitignore` that would let in what was ignored until now. With a no
     /// it stays as it was. Absent when nothing was ignored.
     pub shows_more: Option<&'a dyn Fn(&str) -> bool>,
@@ -829,7 +830,7 @@ impl Repository {
                 let mut most = (&mut file).take(START);
                 most.read_to_end(&mut start).at(&place)?;
                 let inside = &name[self.prefix.len()..];
-                if !(how.may_go_in)(inside, &start)
+                if !(how.may_go_in)(inside, &start, before.is_some())
                     || self.is_held(inside.as_bytes(), before, Some(&start), how, objects)?
                 {
                     continue;

@@ -108,7 +108,7 @@ fn save(
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| message.to_owned(),
         branch: None,
-        may_go_in: &|_, _| true,
+        may_go_in: &|_, _, _| true,
         shows_more: None,
         is_still: &|| true,
     };
@@ -611,7 +611,7 @@ fn only_a_file_that_can_have_changed_is_read_again() {
             at: "2026-12-28T04:00:00Z".parse().unwrap(),
             message: &|_| "Saved".into(),
             branch: None,
-            may_go_in: &|name, _| {
+            may_go_in: &|name, _, _| {
                 seen.borrow_mut().push(name.to_owned());
                 true
             },
@@ -1070,7 +1070,7 @@ fn what_was_looked_at_is_what_goes_in() {
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| "Saved".into(),
         branch: Some("main"),
-        may_go_in: &|_, start| {
+        may_go_in: &|_, start, _| {
             // Another file in its place, once it was looked at.
             bench.write("other", "TOKEN");
             fs::rename(bench.at("other"), bench.at("new")).unwrap();
@@ -1107,7 +1107,7 @@ fn a_file_that_grows_without_end_is_not_read_without_end() {
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| "Saved".into(),
         branch: None,
-        may_go_in: &|_, _| true,
+        may_go_in: &|_, _, _| true,
         shows_more: None,
         is_still: &|| false,
     };
@@ -1154,6 +1154,49 @@ fn what_lies_under_a_name_that_is_not_its_own_is_written_again() {
     fs::remove_file(bench.at(&format!(".git/objects/{}/{}", &id[..2], &id[2..]))).unwrap();
     assert_eq!(bench.git(&["show", "HEAD:new"]), "new");
     bench.is_sound();
+}
+
+/// Whole in a pack, and as what is different from another. Each once under its own name
+/// and once under that of something else.
+#[test]
+fn what_a_pack_holds_under_another_name_is_not_taken_for_it() {
+    let bench = Bench::theirs();
+    let id_of_text = |text: &str| {
+        bench.write("text", text);
+        unhex(&bench.git(&["hash-object", "text"])).unwrap()
+    };
+    let (base, own, other) = (id_of_text("old"), id_of_text("odd"), id_of_text("new"));
+    let squeezed = |text: &[u8]| {
+        let mut squeeze = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
+        squeeze.write_all(text).unwrap();
+        squeeze.finish().unwrap()
+    };
+    let whole = |text: &[u8]| [vec![3 << 4 | 3], squeezed(text)].concat();
+    let from_base = squeezed(b"\x03\x03\x03odd");
+    let changed = [vec![7 << 4 | 6], base.to_vec(), from_base].concat();
+    let head = b"PACK\0\0\0\x02\0\0\0\x02".to_vec();
+    let first = [head, whole(b"old")].concat();
+    for second in [whole(b"odd"), changed] {
+        let pack = [first.clone(), second].concat();
+        bench.write(".git/objects/pack/pack-x.pack", pack);
+        for (id, is_so) in [(own, true), (other, false)] {
+            let mut all = [(base, 12), (id, first.len() as u32)];
+            all.sort_unstable();
+            let mut list = b"\xfftOc\0\0\0\x02".to_vec();
+            for n in 0..=255u8 {
+                let up_to = all.iter().filter(|(id, _)| id[0] <= n).count() as u32;
+                list.extend(up_to.to_be_bytes());
+            }
+            all.iter().for_each(|(id, _)| list.extend(id));
+            list.extend([0; 8]);
+            all.iter().for_each(|(_, at)| list.extend(at.to_be_bytes()));
+            list.extend([0; 40]);
+            bench.write(".git/objects/pack/pack-x.idx", &list);
+            let repository = bench.find();
+            let objects = Objects::new(&repository.git);
+            assert_eq!(objects.has(&id, 3).unwrap(), is_so, "{id:?}");
+        }
+    }
 }
 
 /// A pack in which an object is what is different from itself.
@@ -1233,7 +1276,7 @@ fn lines_are_changed_in_the_file_that_was_looked_at() {
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| "Saved".into(),
         branch: None,
-        may_go_in: &|_, _| {
+        may_go_in: &|_, _, _| {
             bench.write("other", "TOKEN\r\n");
             fs::rename(bench.at("other"), bench.at("a.txt")).unwrap();
             true

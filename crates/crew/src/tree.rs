@@ -256,6 +256,8 @@ impl Walk<'_> {
             }
         }
         walk.left_out.sort_by(|a, b| a.path.cmp(&b.path));
+        // A file and openform's copy of it are one to the user.
+        walk.left_out.dedup_by(|a, b| a.path == b.path);
         let wanted: Vec<ProjectPath> = walk.wanted.into_iter().collect();
         let read = disk::each(&wanted, |path| {
             let at = disk::locate(root, path.as_str());
@@ -385,12 +387,12 @@ impl Walk<'_> {
                 Ok(name) => {
                     let copy = match (self.how.names, copies::is_copy(path)) {
                         (Some(names), Some(sha256)) if !known && !allowed => {
-                            self.why_no_copy(names, sha256, &at)?
+                            self.why_no_copy(names, path, sha256, &at)?
                         }
-                        _ => None,
+                        _ => vec![],
                     };
-                    if let Some(why) = copy {
-                        self.leave(path.into(), why);
+                    if !copy.is_empty() {
+                        self.left_out.extend(copy);
                     } else if let Some(mut why) = ignored.filter(|_| !allowed) {
                         if why == Why::IgnoredByAgent && looks_secret(path, &at)? {
                             why = Why::LooksSecret;
@@ -412,28 +414,27 @@ impl Walk<'_> {
     fn why_no_copy(
         &self,
         names: &copies::Names,
+        path: &str,
         sha256: &str,
         at: &Path,
-    ) -> Result<Option<Why>, CrewError> {
+    ) -> Result<Vec<LeftOut>, CrewError> {
         let rules = self.how.rules;
-        let ignored = |name: &str| {
-            Rules::on_the_way(self.root, name, |inner, path, is_folder| {
-                if rules.ignores(self.root, inner, path, is_folder) {
-                    Some(Why::Ignored)
-                } else {
-                    let was = rules.ignored_before(path, is_folder);
-                    was.then_some(Why::WasIgnored)
-                }
-            })
-        };
-        for name in names.get(sha256).into_iter().flatten() {
-            if !self.how.allowed.iter().any(|a| a.as_str() == name)
-                && let Some(why) = ignored(name)
-            {
-                return Ok(Some(why));
+        let says = |inner: &[Gitignore], path: &str, is_folder: bool| {
+            if rules.ignores(self.root, inner, path, is_folder) {
+                return Some(Why::Ignored);
             }
-        }
-        why_secret_copy(names, sha256, self.how.allowed, at)
+            let was = rules.ignored_before(path, is_folder);
+            was.then_some(Why::WasIgnored)
+        };
+        names.left_out(path, sha256, |name| {
+            if self.how.allowed.iter().any(|a| a.as_str() == name) {
+                return Ok(None);
+            }
+            Ok(match Rules::on_the_way(self.root, name, says) {
+                Some(why) => Some(why),
+                None => looks_secret(name, at)?.then_some(Why::LooksSecret),
+            })
+        })
     }
 
     fn knows(&self, path: &str) -> bool {
@@ -496,25 +497,6 @@ impl Walk<'_> {
             l.path == path && !matches!(l.why, Why::Ignored | Why::IgnoredByAgent | Why::WasIgnored)
         })
     }
-}
-
-/// Whether openform's copy of a file, which is `at` here, holds a secret, by each name of
-/// the file that the user has not allowed.
-pub fn why_secret_copy(
-    names: &copies::Names,
-    sha256: &str,
-    allowed: &[ProjectPath],
-    at: &Path,
-) -> Result<Option<Why>, CrewError> {
-    let Some(all) = names.get(sha256) else {
-        return Ok(Some(Why::Unnamed));
-    };
-    for name in all {
-        if !allowed.iter().any(|a| a.as_str() == name) && looks_secret(name, at)? {
-            return Ok(Some(Why::LooksSecret));
-        }
-    }
-    Ok(None)
 }
 
 fn join(folder: &str, name: &str) -> String {

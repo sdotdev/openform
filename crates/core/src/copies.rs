@@ -4,10 +4,13 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::{fs, io};
 
+use openform_contracts::path::ProjectPath;
 use serde::Deserialize;
 
 use crate::folder;
+use crate::leave_out::{LeftOut, Why};
 use crate::older::OLDER;
 
 const ARTIFACTS: &str = "artifacts";
@@ -21,45 +24,88 @@ pub fn is_copy(path: &str) -> Option<&str> {
     (is_sum && folder.eq_ignore_ascii_case(COPIES)).then_some(sha256)
 }
 
-/// Whether a path can be the record of a result, or of an older version of one.
+/// Whether a path is the place of the record of a result, or of an older version of one.
 pub fn is_record(path: &str) -> bool {
-    let is_inside = path
-        .strip_prefix(ARTIFACTS)
-        .is_some_and(|rest| rest.starts_with('/'));
-    is_inside && path.ends_with(".json")
+    let in_folder = |path: &str| path.rsplit_once('/').map(|(folder, _)| folder.to_owned());
+    let above = in_folder(path);
+    let is_place = above.as_deref().is_some_and(|above| {
+        above == ARTIFACTS || in_folder(above).is_some_and(|folder| folder == OLDER)
+    });
+    is_place && path.ends_with(".json")
+}
+
+/// No system lets folders go much deeper, and the rules of each on the way are read.
+fn is_shallow(path: &ProjectPath) -> bool {
+    path.as_str().split('/').count() <= 200
 }
 
 /// What each file of every version of every result is called, by its SHA-256.
 #[derive(Debug, Clone, Default)]
-pub struct Names(HashMap<String, BTreeSet<String>>);
+pub struct Names {
+    all: HashMap<String, BTreeSet<ProjectPath>>,
+    /// Records that are there and cannot be read. Any copy can have a name in them.
+    unread: BTreeSet<String>,
+}
 
 impl Names {
-    /// Those of a project. A record that cannot be read names nothing.
+    /// Those of a project.
     pub fn of(root: &Path) -> Self {
-        let inside = |folder: &str| {
-            let all = std::fs::read_dir(folder::locate(root, folder));
-            let names = all.into_iter().flatten().flatten().map(|e| e.file_name());
-            let paths = names.map(|name| format!("{folder}/{}", name.to_string_lossy()));
-            paths.collect::<Vec<_>>()
-        };
-        let older = inside(OLDER);
-        let older = older.iter().flat_map(|folder| inside(folder));
         let mut all = Self::default();
-        for path in inside(ARTIFACTS).into_iter().chain(older) {
-            if is_record(&path)
-                && let Ok(Some(bytes)) = folder::read_file(root, &path)
-            {
-                all.add(&bytes);
+        let older = all.inside(root, OLDER);
+        for path in all.inside(root, ARTIFACTS) {
+            all.read(root, &path);
+        }
+        for folder in older {
+            for path in all.inside(root, &folder) {
+                all.read(root, &path);
             }
         }
         all
     }
 
+    /// The paths in a folder. One that is not there has none.
+    fn inside(&mut self, root: &Path, folder: &str) -> Vec<String> {
+        let list = || -> io::Result<Vec<String>> {
+            let here = folder::locate(root, folder);
+            // A link could lead anywhere.
+            match fs::symlink_metadata(&here) {
+                Ok(found) if found.is_dir() => {}
+                Ok(found) if found.is_file() => return Ok(vec![]),
+                Ok(_) => return Err(io::ErrorKind::NotADirectory.into()),
+                Err(e) => return Err(e),
+            }
+            let one = |entry: io::Result<fs::DirEntry>| {
+                Ok(format!("{folder}/{}", entry?.file_name().to_string_lossy()))
+            };
+            fs::read_dir(here)?.map(one).collect()
+        };
+        match list() {
+            Ok(paths) => paths,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![],
+            Err(_) => {
+                self.unread.insert(folder.into());
+                vec![]
+            }
+        }
+    }
+
+    fn read(&mut self, root: &Path, path: &str) {
+        if !is_record(path) {
+            return;
+        }
+        match folder::read_file(root, path) {
+            Ok(Some(bytes)) => self.add(path, &bytes),
+            Ok(None) => {}
+            Err(_) => drop(self.unread.insert(path.into())),
+        }
+    }
+
     /// Takes in what one more record says.
-    pub fn add(&mut self, record: &[u8]) {
+    pub fn add(&mut self, path: &str, record: &[u8]) {
         #[derive(Deserialize)]
         struct Named {
-            path: String,
+            // Checked, because the rules on the way to it are read.
+            path: ProjectPath,
             sha256: String,
         }
         #[derive(Deserialize)]
@@ -72,17 +118,48 @@ impl Names {
             Newest { latest: Version },
             Older(Version),
         }
-        if let Ok(Record::Newest { latest: version } | Record::Older(version)) =
-            serde_json::from_slice(record)
-        {
-            for file in version.files {
-                self.0.entry(file.sha256).or_default().insert(file.path);
+        match serde_json::from_slice(record) {
+            Ok(Record::Newest { latest: version } | Record::Older(version))
+                if version.files.iter().all(|file| is_shallow(&file.path)) =>
+            {
+                for file in version.files {
+                    self.all.entry(file.sha256).or_default().insert(file.path);
+                }
             }
+            _ => drop(self.unread.insert(path.into())),
         }
     }
 
-    /// Absent when no record says what it is.
-    pub fn get(&self, sha256: &str) -> Option<&BTreeSet<String>> {
-        self.0.get(sha256)
+    /// The records that could not be read.
+    pub fn unread(&self) -> impl Iterator<Item = &str> {
+        self.unread.iter().map(String::as_str)
+    }
+
+    /// Why a copy stays out, by the names that the user knows, and nothing when it may go
+    /// along. `path` is where it is, and `why_not` is asked about each name.
+    pub fn left_out<E>(
+        &self,
+        path: &str,
+        sha256: &str,
+        why_not: impl Fn(&str) -> Result<Option<Why>, E>,
+    ) -> Result<Vec<LeftOut>, E> {
+        let copy = |why| {
+            let path = path.to_owned();
+            Ok(vec![LeftOut { path, why }])
+        };
+        let Some(names) = self.all.get(sha256) else {
+            return copy(Why::Unnamed);
+        };
+        let mut left_out = vec![];
+        for name in names {
+            if let Some(why) = why_not(name.as_str())? {
+                let path = name.to_string();
+                left_out.push(LeftOut { path, why });
+            }
+        }
+        if left_out.is_empty() && !self.unread.is_empty() {
+            return copy(Why::Unsure);
+        }
+        Ok(left_out)
     }
 }
