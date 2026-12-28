@@ -68,6 +68,8 @@ export class TwinStore {
   #until = 0;
   /** Where the steps asked for so far will end. */
   #stepped = 0;
+  /** Start was pressed, and nothing has run yet. */
+  #asked = false;
 
   constructor(
     readonly supply: TwinSupply,
@@ -94,13 +96,18 @@ export class TwinStore {
     for (const listener of this.#frames) listener();
   }
 
-  /** Takes the records as they are now. A change to them ends the run. */
+  /**
+   * Takes the records as they are now. A change to them ends the run. One that
+   * was only asked for begins with the new records, as nothing has run yet: a
+   * part is saved in several writes, and Start may be pressed between two.
+   */
   use(project: Project) {
     if (project === this.#project) return;
     this.#project = project;
     const now = made(project);
     if (now === this.#made) return;
     this.#made = now;
+    const asked = this.#asked;
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];
     this.#set({ ...empty, simulation, shapes: {}, unread: {} });
@@ -109,6 +116,7 @@ export class TwinStore {
       ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
       (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
     );
+    if (asked) void this.start();
   }
 
   choose(id: string) {
@@ -126,6 +134,7 @@ export class TwinStore {
   #drop() {
     this.#generation += 1;
     this.#stepped = 0;
+    this.#asked = false;
     this.#end();
   }
 
@@ -167,6 +176,7 @@ export class TwinStore {
         frame: (frame, pace) => {
           if (client !== this.#client || frame.seconds < this.#until - SAME) return;
           this.#until = 0;
+          if (pace.running || frame.seconds > 0) this.#asked = false;
           const soon = pace.running && this.#state.pace?.running && performance.now() - this.#told < WORDS_EVERY_MS;
           this.#state = { ...this.#state, opening: false };
           if (soon) {
@@ -200,8 +210,14 @@ export class TwinStore {
   }
 
   async start() {
+    this.#asked = true;
+    const generation = this.#generation;
     const client = await this.#open();
-    if (!client) return;
+    if (!client) {
+      // It failed. After a change to the records, another start is on its way.
+      if (generation === this.#generation && !this.#state.opening) this.#asked = false;
+      return;
+    }
     const { frame, speed } = this.#state;
     this.#stepped = 0;
     clearTimeout(this.#idle);
@@ -212,6 +228,7 @@ export class TwinStore {
   }
 
   pause() {
+    this.#asked = false;
     this.#client?.pause();
   }
 
@@ -230,6 +247,7 @@ export class TwinStore {
   }
 
   reset() {
+    this.#asked = false;
     this.#stepped = 0;
     this.#until = 0;
     // With no worker there is nothing to reset but what is on screen.

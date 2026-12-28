@@ -25,23 +25,31 @@ impl Provider {
     /// Looks on the `PATH`, and where the program's own installers put it: an app
     /// that was not started from a terminal gets a short `PATH`.
     pub fn installed(self, path: &OsStr, home: &Path) -> Result<Installed, CommandError> {
-        self.installed_with(path, home, None)
+        self.installed_with(path, home, None, USUAL)
     }
 
     /// The same, with the folder of openform's own ripgrep, which is used when the
-    /// computer has none.
+    /// computer has none. `usual` are the folders that are searched for every user,
+    /// which [`USUAL`] names.
     pub fn installed_with(
         self,
         path: &OsStr,
         home: &Path,
         own_ripgrep: Option<&Path>,
+        usual: &[&str],
     ) -> Result<Installed, CommandError> {
         let name = self.title();
         let missing = |message: String, next: &str| error(ErrorCode::NotFound, &message, next);
         let (names, places): (&[&str], &[&str]) = match self {
             // On Windows npm puts a script on the PATH, which cannot be started like
             // a program. The program is beside it.
-            Self::Codex if cfg!(windows) => (CODEX_ON_WINDOWS, &["AppData/Roaming/npm"]),
+            Self::Codex if cfg!(windows) => (
+                CODEX_ON_WINDOWS,
+                &[
+                    "AppData/Local/Programs/OpenAI/Codex/bin",
+                    "AppData/Roaming/npm",
+                ],
+            ),
             Self::Codex => (&["codex"], &[]),
             Self::OpenCode if cfg!(windows) => (
                 &["opencode.exe", "node_modules/opencode-ai/bin/opencode.exe"],
@@ -56,7 +64,7 @@ impl Provider {
                 ));
             }
         };
-        let program = find(path, home, names, places).ok_or_else(|| {
+        let program = find_in(path, home, names, places, usual).ok_or_else(|| {
             missing(
                 format!("openform did not find {name} on this computer."),
                 "Install it from its maker, then try again. Your project works without it.",
@@ -65,7 +73,7 @@ impl Provider {
         let mut environment = Environment::clean();
         if self == Self::OpenCode {
             let own = || own_ripgrep.map(Path::to_owned);
-            let folder = ripgrep(path, home).or_else(own).ok_or_else(|| {
+            let folder = ripgrep(path, home, usual).or_else(own).ok_or_else(|| {
                 missing(
                     "OpenCode needs the program ripgrep to search in files, and this computer does not have it. OpenCode would download it without checking it, so openform did not start OpenCode.".into(),
                     NEEDS_RIPGREP,
@@ -104,14 +112,24 @@ const CODEX_ON_WINDOWS: &[&str] = if cfg!(target_arch = "aarch64") {
 /// Where installers put programs on macOS, Linux and Windows. The first ones are in
 /// the user's own folder.
 const OWN: &[&str] = &[".local/bin", ".npm-global/bin", ".bun/bin"];
-const USUAL: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
+pub const USUAL: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// The first of these programs that is there. `places` are more folders in the user's
 /// own.
 pub(crate) fn find(path: &OsStr, home: &Path, names: &[&str], places: &[&str]) -> Option<PathBuf> {
+    find_in(path, home, names, places, USUAL)
+}
+
+fn find_in(
+    path: &OsStr,
+    home: &Path,
+    names: &[&str],
+    places: &[&str],
+    usual: &[&str],
+) -> Option<PathBuf> {
     std::env::split_paths(path)
         .chain(places.iter().chain(OWN).map(|place| home.join(place)))
-        .chain(USUAL.iter().map(PathBuf::from))
+        .chain(usual.iter().map(PathBuf::from))
         // A relative one would lead into whatever folder openform is in.
         .filter(|folder| folder.is_absolute())
         .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
@@ -132,9 +150,9 @@ fn can_run(file: &Path) -> bool {
 
 /// The folder of the first ripgrep. OpenCode 1.19.6 looks on its `PATH`, then in its
 /// own cache, and then downloads.
-fn ripgrep(path: &OsStr, home: &Path) -> Option<PathBuf> {
+fn ripgrep(path: &OsStr, home: &Path, usual: &[&str]) -> Option<PathBuf> {
     let name = if cfg!(windows) { "rg.exe" } else { "rg" };
-    let found = find(path, home, &[name], &[".cache/opencode/bin"])?;
+    let found = find_in(path, home, &[name], &[".cache/opencode/bin"], usual)?;
     Some(found.parent()?.to_owned())
 }
 
@@ -172,6 +190,13 @@ mod tests {
         assert!(find().unwrap_err().message.contains("did not find Codex"));
         let own = put(&home, &format!(".local/bin/{}", exe("codex")));
         assert_eq!(find().unwrap().path, own);
+        // OpenAI's own installer for Windows.
+        #[cfg(windows)]
+        {
+            let made = "AppData/Local/Programs/OpenAI/Codex/bin/codex.exe";
+            let made = put(&home, made);
+            assert_eq!(find().unwrap().path, made);
+        }
         let first = put(&on, &exe("codex"));
         assert_eq!(find().unwrap().path, first);
         assert_eq!(find().unwrap().environment, Environment::clean());
@@ -198,11 +223,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (home, on) = (dir.path().join("home"), dir.path().join("on"));
         put(&home, &format!(".opencode/bin/{}", exe("opencode")));
-        let find = || Provider::OpenCode.installed(on.as_os_str(), &home);
-        // This computer's own would be found as well.
-        if USUAL.iter().any(|u| Path::new(u).join("rg").exists()) {
-            return;
-        }
+        // Without the usual folders, or this computer's own would be found as well.
+        let find = || Provider::OpenCode.installed_with(on.as_os_str(), &home, None, &[]);
         assert!(find().unwrap_err().message.contains("ripgrep"));
         // Somewhere that OpenCode may not look, so it is told.
         let own = put(&home, &format!(".cache/opencode/bin/{}", exe("rg")));
@@ -213,8 +235,9 @@ mod tests {
         assert_eq!(find().unwrap().environment, Environment::clean());
         // openform's own is only for a computer that has none.
         let openforms = dir.path().join("openform/bin");
-        let with =
-            |on: &Path| Provider::OpenCode.installed_with(on.as_os_str(), &home, Some(&openforms));
+        let with = |on: &Path| {
+            Provider::OpenCode.installed_with(on.as_os_str(), &home, Some(&openforms), &[])
+        };
         assert_eq!(with(&on).unwrap().environment, Environment::clean());
         fs::remove_dir_all(home.join(".cache")).unwrap();
         let empty = dir.path().join("empty");

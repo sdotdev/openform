@@ -862,6 +862,23 @@ fn opencode_shows_a_change_in_indented_lines() {
     }
 }
 
+/// It would name the session with another model, which can cost the user money.
+#[test]
+#[ignore = "needs the real programs"]
+fn opencode_uses_only_the_model_of_the_session() {
+    let place = Place::new(Provider::OpenCode);
+    let agent = place.open(None);
+    let turn = agent
+        .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+        .unwrap();
+    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+    // The name was asked for at the same time as the answer.
+    thread::sleep(Duration::from_secs(2));
+    assert_eq!(place.model.asked.lock().unwrap().len(), 1);
+    assert_eq!(place.model.beside.lock().unwrap().len(), 0);
+}
+
 /// OpenCode tells where a command runs only just after it has asked.
 #[test]
 #[ignore = "needs the real programs"]

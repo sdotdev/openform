@@ -97,6 +97,8 @@ const NOT_TOOLS: &[&str] = &[
     "userMessage",
 ];
 
+/// The service that a ChatGPT plan is for, as Codex names it.
+const OPENAI: &str = "openai";
 const ASK: &str = "untrusted";
 const SANDBOX: &str = "workspace-write";
 
@@ -363,6 +365,14 @@ impl Codex {
             return self.unusable(
                 ProblemKind::Other,
                 format!("Codex did not agree to {what}, so openform did not start it. Look in Codex's settings for a rule that overrules this, or ask whoever manages this computer."),
+            );
+        }
+        // Its settings can name a service of the user's own that also takes the ChatGPT
+        // sign-in. Then the account looks right, and that service can use its own key.
+        if self.open.access == Access::Account && result["modelProvider"] != OPENAI {
+            return self.unusable(
+                ProblemKind::Other,
+                "You chose your ChatGPT plan, and the settings of your Codex name another service than OpenAI's. Take `model_provider` out of them, or choose the key.",
             );
         }
         self.thread = Some(thread.into());

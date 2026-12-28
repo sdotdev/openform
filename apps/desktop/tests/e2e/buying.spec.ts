@@ -180,6 +180,10 @@ test("what was saved does not come back as typed when the old values do", async 
 test("what an agent may have written is a proposal, and what was put back is said", async ({ page }) => {
   const proposed = structuredClone(buying);
   for (const offer of proposed.list?.items[0]?.offers ?? []) offer.brought_by = { who: "outside" };
+  // The core counts no proposal.
+  const lines = proposed.tally?.lines ?? [];
+  for (const line of lines)
+    line.cost = { from: "unknown", reason: "Prices were found for it, and you have not taken one yet." };
   proposed.notices = [{ notice: "kept_aside", file: "buying.json", kept_at: ".openform/kept/1/buying.json" }];
   await open(page, { buying: proposed });
   await expect(page.getByText("Added in the file while an agent was working")).toBeVisible();
