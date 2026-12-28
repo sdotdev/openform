@@ -165,7 +165,7 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!isOpen) return "This session has ended. Send a request to go on with it.";
     if (!turn) return "Ready. Write what you want, then press Send.";
     if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
-    if (card === "design") return "The plan is above. Add it if you like it, or say here what to change.";
+    if (card === "design") return "The plan is in your Brief. Say here what to change.";
     if (card === "circuit")
       return "The wiring is above. See what it would change, or say here what should be different.";
     if (card === "build") return "The sketch is above. Build it, or say here what to change.";

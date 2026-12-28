@@ -302,6 +302,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
               ...structuredClone(opened),
               revisions: [
                 { target: { record: "brief" }, revision: `r${revision}` },
+                ...(opened.project.dossier
+                  ? [{ target: { record: "dossier" }, revision: `d-${JSON.stringify(opened.project.dossier)}` }]
+                  : []),
                 ...opened.project.requirements.map((r) => ({
                   target: { record: "requirement", id: r.id },
                   revision: `q-${r.text}`,
@@ -367,6 +370,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 next_step: "Close it there.",
               });
             const writes = request.args.edits.filter((e: { edit: string }) => e.edit !== "remove");
+            for (const { edit: kind, target, record } of request.args.edits) {
+              if (kind === "remove" && target.record === "requirement")
+                opened.project.requirements = opened.project.requirements.filter((r) => r.id !== target.id);
+              if (kind === "remove" && target.record === "dossier") delete opened.project.dossier;
+              if (record?.record === "dossier") opened.project.dossier = record.value;
+            }
             const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
@@ -394,6 +403,13 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 });
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
+            }
+            // Requirements that come along with something else.
+            for (const { record } of request.args.edits.slice(1)) {
+              if (record?.record !== "requirement") continue;
+              const at = opened.project.requirements.findIndex((r) => r.id === record.value.id);
+              if (at < 0) opened.project.requirements.push(record.value);
+              else opened.project.requirements[at] = record.value;
             }
             // One change may hold records of several kinds.
             for (const { record } of request.args.edits.filter(
