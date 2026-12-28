@@ -250,13 +250,15 @@ test("a run is paused, goes on and is stopped, and says what it used", async ({ 
 
 const judged = { text: "It looks right", checked_by: { by: "user" } } as const;
 test("finished work is judged by the user, and the yes names what was seen", async ({ page }) => {
+  const make = { by: "command" as const, program: "make", arguments: [] };
+  const built = { condition: { text: "The firmware builds", checked_by: make }, met: false };
   const problems = await open(
     page,
     {
       read_run: [noRun],
       read_work: [
-        work({ conditions: [{ condition: judged, met: false }] }),
-        work({ conditions: [{ condition: judged, met: false }] }),
+        work({ conditions: [{ condition: judged, met: false }, built] }),
+        work({ conditions: [{ condition: judged, met: false }, built] }),
         work(undefined, "merged"),
       ],
       decide_work: [{ answer: "done" }],
@@ -273,6 +275,9 @@ test("finished work is judged by the user, and the yes names what was seen", asy
   // Nothing that says yes has the focus.
   await expect(window.getByRole("heading", { name: task.title })).toBeFocused();
   await clean(page, '[role="dialog"]');
+  // Nobody can say that a command passed.
+  await expect(window).toContainText("The firmware builds");
+  await expect(window.getByRole("button", { name: /^It is met: / })).toHaveCount(1);
   await window.getByLabel("What did you see?").fill("Turned it by hand");
   await window.getByRole("button", { name: "It is met: It looks right" }).click();
   await expect(window).toContainText("This work is in the project.");
@@ -403,8 +408,12 @@ test("work goes back only with a reason", async ({ page }) => {
   await press(page, /^Look at the work: /);
   const window = page.getByRole("dialog");
   const back = window.getByRole("button", { name: "Send it back to be done again" });
+  const why = window.getByLabel("What is wrong with it");
+  await why.fill("The lid is too thin");
+  await expect(back).toBeEnabled();
+  await why.fill("  ");
   await expect(back).toBeDisabled();
-  await window.getByLabel("What is wrong with it").fill("The lid is too thin");
+  await why.fill("The lid is too thin");
   await back.click();
   await expect(window).toContainText("This work is not in the project. It is kept.");
   expect((await sent(page, "decide_work"))[0]?.args).toMatchObject({
@@ -433,7 +442,8 @@ test("work that was cut short waits for the user's choice", async ({ page }) => 
 });
 
 test("a task is added with its conditions, and without one nothing can start", async ({ page }) => {
-  await open(page, { read_run: [noRun] }, [], "accepted");
+  const changed: Answer = { answer: "changed", value: { changes: [], outside: [], notices: [] } };
+  await open(page, { read_run: [noRun], change_project: [refused, changed] }, [], "accepted");
   await expect(page.getByRole("button", { name: "Start work" })).toBeDisabled();
   await press(page, "Add a task");
   const window = page.getByRole("dialog", { name: "Add a task" });
@@ -444,8 +454,13 @@ test("a task is added with its conditions, and without one nothing can start", a
   await expect(window.getByRole("button", { name: "Add the task" })).toHaveCSS("opacity", "1");
   await clean(page, '[role="dialog"]');
   await window.getByRole("button", { name: "Add the task" }).press("Enter");
+  // What was typed stays, and the next try is the same task.
+  await expect(window.getByRole("alert")).toContainText("It changed since. Look again.");
+  await expect(window.getByLabel("What is to be done")).toHaveValue("Print the lid");
+  await window.getByRole("button", { name: "Add the task" }).press("Enter");
   await expect(window).toHaveCount(0);
-  const [change] = await sent(page, "change_project");
+  const [first, change] = await sent(page, "change_project");
+  expect(change?.args).toEqual(first?.args);
   expect(change?.args).toMatchObject({
     edits: [
       {
