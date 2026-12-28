@@ -50,7 +50,21 @@ struct Sum {
 
 /// The cheapest for so many pieces, among the user's own offers and the one they
 /// took. Only one in another currency than the user's if there is no other.
-fn cheapest<'a>(item: &'a BuyingItem, wanted: Wanted<'_>, needed: u64) -> Option<&'a Offer> {
+fn cheapest<'a>(
+    item: &'a BuyingItem,
+    wanted: Wanted<'_>,
+    needed: u64,
+    sums: &BTreeMap<String, Sum>,
+) -> Option<&'a Offer> {
+    // A shop's delivery is paid once, so it adds nothing for a shop that is bought from already.
+    let with_delivery = |o: &Offer| {
+        let paid = sums
+            .get(&o.price.currency)
+            .and_then(|sum| sum.delivery.get(&shop(o)))
+            .and_then(|(_, price)| *price)
+            .unwrap_or(0);
+        order(o, needed).1 + u128::from(o.delivery.unwrap_or(0).saturating_sub(paid))
+    };
     let taken = item
         .chosen
         .as_ref()
@@ -58,7 +72,7 @@ fn cheapest<'a>(item: &'a BuyingItem, wanted: Wanted<'_>, needed: u64) -> Option
     let mut all = open(item, wanted);
     all.extend(taken.filter(|o| o.price.currency == wanted.currency));
     all.into_iter()
-        .min_by_key(|o| (order(o, needed).1, &o.id))
+        .min_by_key(|o| (with_delivery(o), &o.id))
         .or(taken)
 }
 
@@ -121,7 +135,7 @@ fn batch(
                         }
                     },
                 },
-                Supply::Bought => match item.and_then(|i| cheapest(i, wanted, needed)) {
+                Supply::Bought => match item.and_then(|i| cheapest(i, wanted, needed, &sums)) {
                     None => unknown(why_none(item, wanted)),
                     Some(offer) => {
                         let (packs, cost) = order(offer, needed);

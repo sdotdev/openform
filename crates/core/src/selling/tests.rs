@@ -316,3 +316,17 @@ fn what_an_agent_writes_about_costs_is_never_taken_as_the_users() {
     let (kept, refused) = crate::buying::judged(Some(&written), &without);
     assert!(kept.selling.is_some() && refused);
 }
+
+#[test]
+fn delivery_is_weighed_when_an_offer_is_picked() {
+    // £10.00 and £20.00 to send it, against £11.00 sent free.
+    let mut far = offer("a", "Far", 1000, 1);
+    far.delivery = Some(20_000_000);
+    let near = offer("b", "Near", 1100, 1);
+    let list = list(
+        1,
+        vec![far, near],
+        selling(&[1], Some(0), nothing_else(&[])),
+    );
+    assert_eq!(worked(&list)[0].totals[0].batch, gbp(11_000_000));
+}

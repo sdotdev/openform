@@ -318,7 +318,10 @@ export function Selling({
           openform estimates nothing and adds no profit. To get a number that is missing, ask a maker or a seller for a
           quote. openform sends nothing to anyone.
         </p>
-        <Sizes list={list} save={save} locked={locked} />
+        <Sizes
+          // Made anew when another program changes what it starts from.
+          key={`${selling?.batches.join(" ") ?? ""}/${selling?.scrap_percent ?? ""}`}
+          list={list} save={save} locked={locked} />
         {selling && (
           <>
             <ul aria-label="Costs" className="flex flex-col gap-1">
