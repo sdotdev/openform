@@ -40,6 +40,8 @@ It is not a way to draw an assembly by dragging, and it does not check whether p
 
 An agent is told of every entry before the first request of a session: its id, the exact product, how far its shape reaches and the ids of its pins. In a design (decision 0034) a part then says `"known": "push-button"`, and `"chosen": {"resistance": 330}` for a figure that is its to choose. openform takes the pins, figures and shape from the library. A name that is not in the library, a pin that the part does not have or a figure out of reach is refused in words that the agent can act on, and the user sends them back with one press.
 
+A design also says what holds what, under `"joints"`: a piece, what it is held `"on"` (another piece, or `"outside"`), and `"how"`: fixed, turns or slides. On the shaft of a known servo that is all, and otherwise the agent gives the line and the ends. openform makes the records in the same way as the form in the Model tab. The ends that an agent gives are marked as its estimates.
+
 ## Next
 
 1. A rotary encoder and a colour screen (ST7789), which need models first.
