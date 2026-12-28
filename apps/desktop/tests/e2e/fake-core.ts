@@ -491,6 +491,35 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const all = versionsOf(artifact_id).filter((v) => v.version < before);
             return done({ answer: "versions", value: all.reverse().slice(0, most) });
           }
+          case "list_files": {
+            const top = [
+              { name: "firmware", path: "firmware", kind: "folder" },
+              { name: "parts", path: "parts", kind: "folder" },
+              { name: ".git", kind: "folder", withheld: "private" },
+              { name: "README.md", path: "README.md", kind: "file", size: 74 },
+              { name: "openform.json", path: "openform.json", kind: "file", size: 310 },
+            ];
+            const inside: Record<string, object[]> = {
+              firmware: [
+                { name: "arm.hex", path: "firmware/arm.hex", kind: "file", size: 2600 },
+                { name: "arm.ino", path: "firmware/arm.ino", kind: "file", size: 180 },
+              ],
+              parts: [],
+            };
+            const folder = (request.args as { folder?: string }).folder;
+            return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
+          }
+          case "read_file": {
+            const { path } = request.args as { path: string };
+            const text = path.endsWith(".ino")
+              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const binary = path.endsWith(".hex");
+            return done({
+              answer: "project_file",
+              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+            });
+          }
           case "read_result":
           case "read_shapes": {
             // What the page saved itself comes first.

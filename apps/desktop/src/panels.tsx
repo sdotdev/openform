@@ -3,11 +3,11 @@
 import type { Priority } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
-import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { FilesPanel as Files } from "./files/FilesPanel";
 import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
@@ -152,24 +152,11 @@ function WiringPanel() {
 }
 
 function FilesPanel() {
-  const { opened } = useProject();
   return (
     <Panel id="files" title="Code and files">
-      {/* openform cannot list or read a project's files yet, so none are drawn. */}
-      <EmptyState
-        className="mx-auto max-w-[560px]"
-        label="Project files"
-        title="Files are not shown here yet"
-        description="openform cannot list or open the files of a project. They are all in the project folder."
-        actions={
-          <div className="grid justify-items-center gap-2">
-            <p id="project-folder" className="font-mono text-xs break-all">
-              {opened.folder}
-            </p>
-            <CopyText text={opened.folder} field="project-folder" words="Copy the path" />
-          </div>
-        }
-      />
+      <div className="h-full min-h-0 [container-type:inline-size]">
+        <Files />
+      </div>
     </Panel>
   );
 }
