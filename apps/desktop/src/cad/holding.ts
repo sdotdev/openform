@@ -118,7 +118,8 @@ export function draftOf(project: Project, piece: Instance, shape: Corners | unde
     highest: end(moves.highest),
     motor: driven_by?.motor ?? "",
     stands: driven_by ? text(-driven_by.offset / ratio) : "",
-    ratio: text(ratio),
+    // Whole, because a slide goes only a few thousandths of a mm for each degree.
+    ratio: String(ratio),
   };
 }
 
@@ -215,13 +216,17 @@ export function changeOf(project: Project, piece: Instance, draft: Draft): Chang
     friction: old?.friction ?? NOT_SAID,
     to_start: old?.to_start ?? NOT_SAID,
   };
-  const at = draft.along === SHAFT && shaft ? shaft.at : draft.at.map(Number);
+  const was = old?.motion === "turns" ? old.about_mm : [];
+  // What nobody changed in the form stays as it was, to the last digit.
+  const typed = (n: string, a: number) =>
+    was[a] !== undefined && text(was[a]) === text(Number(n)) ? was[a] : Number(Number(n).toFixed(3));
+  const at = draft.along === SHAFT && shaft ? shaft.at.map((n) => Number(n.toFixed(3))) : draft.at.map(typed);
   const joint: Joint = {
     ...base,
     moves:
       draft.how === "slides"
         ? { motion: "slides", ...line }
-        : { motion: "turns", about_mm: at.map((n) => Number(n.toFixed(3)) + 0) as Vector, ...line },
+        : { motion: "turns", about_mm: at.map((n) => n + 0) as Vector, ...line },
   };
   if (!draft.motor) return save(joint);
   if (!partOf(project, draft.motor)?.actuator) return { wrong: "The motor that drives it is not there any more." };
@@ -230,10 +235,13 @@ export function changeOf(project: Project, piece: Instance, draft: Draft): Chang
     return { wrong: "Say how far it goes for each degree of the motor. It cannot be 0." };
   }
   if (!draft.stands.trim() || !Number.isFinite(stands)) return { wrong: "Say where the motor stands, as drawn." };
-  const efficiency = before?.driven_by?.motor === draft.motor ? before.driven_by.efficiency : NOT_SAID;
+  const drive = before?.driven_by?.motor === draft.motor ? before.driven_by : undefined;
+  const efficiency = drive?.efficiency ?? NOT_SAID;
+  const stays = drive?.ratio === ratio && text(-drive.offset / ratio) === text(stands);
+  const offset = stays ? drive.offset : Number((-stands * ratio).toFixed(6)) + 0;
   return save({
     ...joint,
-    driven_by: { motor: draft.motor, ratio, offset: Number((-stands * ratio).toFixed(6)) + 0, efficiency },
+    driven_by: { motor: draft.motor, ratio, offset, efficiency },
   });
 }
 

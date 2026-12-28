@@ -181,6 +181,26 @@ describe("what holds a piece", () => {
     expect(joint.driven_by).toBeUndefined();
   });
 
+  it("keeps every digit of what is not changed in the form", () => {
+    const joint = saved("flap", withChoice(project, start("flap"), { by: "servo" }));
+    // 1 mm for each turn of the motor.
+    const driven_by = {
+      motor: "servo",
+      ratio: 1 / 360,
+      offset: -0.12345678,
+      efficiency: { state: "unknown", reason: "Not measured yet." },
+    } as const;
+    const turns = { ...joint.moves, about_mm: [1.23456, 2, -3.98765] } as Joint["moves"];
+    for (const moves of [turns, { ...turns, motion: "slides" } as Joint["moves"]]) {
+      const old: Joint = { ...joint, moves, driven_by };
+      const on = { ...project, joints: [old] };
+      const change = changeOf(on, find("flap"), { ...draftOf(on, find("flap"), undefined), highest: "45" });
+      const now = "write" in change ? change.write.find((r) => r.record === "joint")?.value : undefined;
+      expect(now).toMatchObject({ driven_by, moves: { highest: { number: 45 } } });
+      if (moves === turns) expect(now).toMatchObject({ moves: { about_mm: [1.23456, 2, -3.98765] } });
+    }
+  });
+
   it("is the desk or a piece, never both", () => {
     const held = { ...find("flap"), held: true };
     const on = { ...project, instances: project.instances.map((i) => (i.id === "flap" ? held : i)) };
