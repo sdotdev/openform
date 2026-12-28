@@ -139,4 +139,9 @@ test("hidden characters that the JSON spells out are made safe too, but not the 
   const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
   expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
   expect(shown.parts[0]?.shape).toBe("// \u202E");
+  const script = block({ kind: "circuit", summary: "a\u202Eb", code: "# \u202E" });
+  expect(shownReply(readReply(script), (t) => t.replaceAll("\u202E", "?")).block).toMatchObject({
+    summary: "a?b",
+    code: "# \u202E",
+  });
 });

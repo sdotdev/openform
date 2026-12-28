@@ -131,9 +131,17 @@ test("new problems are said before, and a file can be opened", async ({ page }) 
   await tab(page, "Parts");
   await tab(page, "Wiring");
   await expect(found(page)).toContainText("There would be");
+  // What is worked out for the product as it was is not written over a newer one.
+  await tab(page, "Brief");
+  await page.getByLabel("New requirement").fill("Runs for a day.");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Runs for a day.")).toBeVisible();
+  await tab(page, "Wiring");
+  await expect(found(page)).toContainText("The project has changed since the script was read. Read it again.");
+  await expect(found(page).getByRole("button", { name: "Add to my project" })).toBeDisabled();
   await found(page).getByRole("button", { name: "Do not use it" }).click();
   await expect(found(page)).toHaveCount(0);
-  expect(await sent(page, "change_project")).toEqual([]);
+  expect(await sent(page, "change_project")).toHaveLength(1);
 });
 
 test("a change that cannot be saved says so", async ({ page }) => {
