@@ -602,6 +602,13 @@ impl Line<'_> {
                     return Err(Why::Secret);
                 }
                 let name = file.file_name();
+                // A link that a search may follow out of the project.
+                if file.file_type().is_ok_and(|t| t.is_symlink()) {
+                    let to = fs::canonicalize(file.path()).map_err(|_| Why::Outside)?;
+                    if !to.starts_with(&self.project.root) {
+                        return Err(Why::Outside);
+                    }
+                }
                 if file.file_type().is_ok_and(|t| t.is_dir()) && name != ".git" {
                     folders.push(file.path());
                 }
@@ -807,7 +814,12 @@ impl Line<'_> {
             },
             "npm" | "pnpm" | "yarn" => self.packages(flags, version),
             "make" | "ninja" => {
-                if flags.short('C') || flags.short('f') {
+                // Another folder or file of steps, or steps written into the line.
+                if flags.short('C')
+                    || flags.short('f')
+                    || flags.short('E')
+                    || flags.begins(&["--ev", "--fi", "--mak", "--dir", "shell=", ".shellflags="])
+                {
                     return Err(Why::Unknown);
                 }
                 flags
@@ -827,6 +839,11 @@ impl Line<'_> {
                     .iter()
                     .try_for_each(|a| named_to_reach(a).map_or(Ok(()), Err))
             }
+            // These name a program that the build is run through.
+            "cargo" if flags.begins(&["--config"]) => Err(Why::Unknown),
+            "go" if flags.begins(&["-exec", "--exec", "-toolexec", "--toolexec"]) => {
+                Err(Why::Unknown)
+            }
             "cargo" => match flags.first() {
                 "build" | "test" | "check" | "run" | "clippy" | "fmt" | "tree" | "metadata"
                 | "doc" | "bench" | "--version" => Ok(()),
@@ -843,8 +860,22 @@ impl Line<'_> {
             "gcc" | "g++" | "clang" | "clang++" | "avr-gcc" | "avr-g++" | "arm-none-eabi-gcc"
             | "arm-none-eabi-g++" => {
                 // `@file` hands it flags that are not read here, and these load code.
-                if flags.begins(&["@", "-fplugin", "-wrapper", "-specs", "-b"]) {
+                if flags.begins(&[
+                    "@",
+                    "-fplugin",
+                    "-fpass-plugin",
+                    "-wrapper",
+                    "-specs",
+                    "--specs",
+                    "-xclang",
+                    "-b",
+                    "--output",
+                ]) {
                     return Err(Why::Unknown);
+                }
+                // A file that is written onto the flag is not seen below.
+                if flags.0.iter().any(|a| a.len() > 2 && a.starts_with("-o")) {
+                    return Err(Why::Unreadable);
                 }
                 match flags.0.iter().position(|a| a == "-o") {
                     Some(at) => self.built(flags.0.get(at + 1).ok_or(Why::Unreadable)?),
@@ -892,17 +923,38 @@ impl Line<'_> {
             name,
             "get-content" | "gc" | "cat" | "type" | "select-string" | "sls" | "findstr"
         );
+        // What runs a program or writes a file is looked for first, whatever
+        // else the line asks for.
+        match name {
+            "rg" if flags.begins(&["--pre", "--hostname-bin"]) => return Err(Why::Unknown),
+            "ag" if flags.begins(&["--pager"]) => return Err(Why::Unknown),
+            "fd" if flags.short('x') || flags.short('X') || flags.begins(&["--exec"]) => {
+                return Err(Why::Unknown);
+            }
+            "find" if flags.begins(&["-delete"]) => return Err(Why::Deletes),
+            "find" if flags.begins(&["-exec", "-ok", "-fprint", "-fls"]) => {
+                return Err(Why::Unknown);
+            }
+            // The GNU programs take a long flag cut short, such as `--o=x`.
+            "sort" if flags.short('o') || flags.begins(&["--o", "--co", "/o"]) => {
+                return Err(Why::Overwrites);
+            }
+            "uniq" | "xxd" if self.names(args).len() > 1 => return Err(Why::Overwrites),
+            "tree" if flags.short('o') => return Err(Why::Overwrites),
+            "date" if flags.short('s') || flags.begins(&["--s"]) => return Err(Why::System),
+            _ => {}
+        }
         // What was listed all the way down is read here.
         if content && self.lists_all {
             self.no_keys_below()?;
         }
         match name {
             "grep" | "egrep" | "fgrep"
-                if flags.short('r') || flags.short('R') || flags.has(&["--recursive"]) =>
+                if flags.short('r') || flags.short('R') || flags.begins(&["--rec", "--der"]) =>
             {
                 self.no_keys_below()
             }
-            "diff" if flags.short('r') => self.no_keys_below(),
+            "diff" if flags.short('r') || flags.begins(&["--rec"]) => self.no_keys_below(),
             "findstr" if flags.has(&["/s"]) => self.no_keys_below(),
             "select-string" | "sls" if flags.begins(&["-recurse"]) => self.no_keys_below(),
             "rg" | "ag" | "fd"
@@ -913,18 +965,6 @@ impl Line<'_> {
             {
                 self.no_keys_below()
             }
-            "rg" if flags.begins(&["--pre"]) => Err(Why::Unknown),
-            "fd" if flags.short('x') || flags.short('X') || flags.begins(&["--exec"]) => {
-                Err(Why::Unknown)
-            }
-            "find" if flags.begins(&["-delete"]) => Err(Why::Deletes),
-            "find" if flags.begins(&["-exec", "-ok", "-fprint", "-fls"]) => Err(Why::Unknown),
-            "sort" if flags.short('o') || flags.begins(&["--output", "--compress", "/o"]) => {
-                Err(Why::Overwrites)
-            }
-            "uniq" | "xxd" if self.names(args).len() > 1 => Err(Why::Overwrites),
-            "tree" if flags.short('o') => Err(Why::Overwrites),
-            "date" if flags.short('s') || flags.begins(&["--set"]) => Err(Why::System),
             // Only printing numbered lines. It can also write and run.
             "sed" => match flags.0 {
                 [quiet, script, ..]
@@ -967,8 +1007,12 @@ impl Line<'_> {
             "--git-dir",
             "--work-tree",
             "--exec",
+            "--ou",
+            "--ex",
+            "--op",
             "-o",
-        ]) {
+        ]) || verb == "grep" && after.short('O')
+        {
             return Err(Why::Unknown);
         }
         match &**verb {

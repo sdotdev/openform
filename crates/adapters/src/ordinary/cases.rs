@@ -528,3 +528,36 @@ fn nothing_that_could_harm_runs_unasked() {
         "$SHELL",
     ]);
 }
+
+/// A flag that asks for more must not hide one that runs or writes.
+#[test]
+fn a_search_of_hidden_files_still_cannot_run_or_write() {
+    let dir = project();
+    fs::remove_file(dir.path().join(".env")).ok();
+    let ran: Vec<_> = [
+        "rg --hidden --pre=rm x sim.py",
+        "rg -uu --pre rm x",
+        "rg --no-ignore --hostname-bin=./tools.sh x",
+        "fd --hidden x -x rm",
+        "fd -H --exec-batch rm",
+        "ag --hidden --pager=./tools.sh x",
+        "grep -r --recursive x . | sort --o=sim.py",
+        "date --se=tomorrow",
+        "git grep -nOrm x",
+        "git grep --open-files-in=rm x",
+        "git diff --outp=sim.py",
+        "cargo test --config target.runner=rm",
+        "go test -exec rm ./...",
+        "go build -toolexec=rm",
+        "make -E x",
+        "make --eval=x",
+        "make SHELL=./tools.sh",
+        "gcc a.c -osim.py",
+        "gcc a.c --output=sim.py",
+        "gcc -fpass-plugin=./x.so a.c",
+    ]
+    .into_iter()
+    .filter(|c| of(dir.path(), c).is_ok())
+    .collect();
+    assert!(ran.is_empty(), "ran unasked: {ran:#?}");
+}
