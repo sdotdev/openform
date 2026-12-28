@@ -191,7 +191,9 @@ export function Welcome({
   const example = async () => {
     setNoPlace(false);
     // The folder for projects is not known on every computer. Then the user says where.
-    const place = parent || (await pickFolder().catch(() => setNoPlace(true)));
+    // Asked again, as a quick press comes before the first answer.
+    const usual = parent || (await projectsFolder().catch(() => ""));
+    const place = usual || (await pickFolder().catch(() => setNoPlace(true)));
     if (place) await session.createExample(place);
   };
 

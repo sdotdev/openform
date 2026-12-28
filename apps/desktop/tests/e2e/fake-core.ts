@@ -73,8 +73,8 @@ export interface Core {
   replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
-  /** The computer does not say where projects go. */
-  noPlace?: boolean;
+  /** The computer does not say where projects go, or says it a second later. */
+  noPlace?: boolean | "late";
   /** The screen that asks who helps, as on a first start. */
   firstRun?: boolean;
   /** Each folder has a project of its own, named after it. Without it all have the same. */
@@ -242,7 +242,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
-        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace === true) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace) await new Promise((done) => setTimeout(done, 1000));
         if (name === "projects_folder") return "/home/me/openform";
         // No agent asks anything of the fake core.
         if (name === "next_question") return new Promise(() => {});
@@ -742,7 +743,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       firstRun: core.firstRun,
       programs: core.programs,
       many: core.many === true,
-      noPlace: core.noPlace === true,
+      noPlace: core.noPlace ?? false,
     },
   );
 }

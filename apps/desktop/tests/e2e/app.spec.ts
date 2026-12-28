@@ -350,6 +350,13 @@ test("the example goes where the user says when no folder for projects is known"
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
 });
 
+test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
+  await start(page, { example: true, noPlace: "late" });
+  await page.getByRole("button", { name: "Open an example" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
+});
+
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {
   // Narrow enough that the product view takes the list and not the map.
   await page.setViewportSize({ width: 1000, height: 700 });
