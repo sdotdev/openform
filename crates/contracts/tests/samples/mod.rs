@@ -981,6 +981,7 @@ fn checked() -> ConnectionSetup {
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),
+            accepts_plan_risk: false,
             crew_on_plan: false,
         },
         facts: ConnectionFacts {
@@ -991,7 +992,7 @@ fn checked() -> ConnectionSetup {
             at_start: "It can change the project's parts and goals.".into(),
             terms_read: Some("2026-12-27".into()),
             asks_who_pays: true,
-            takes_plan: true,
+            plan_warning: Some("It is not certain that this is allowed".into()),
             takes_key: false,
             keeps_key: false,
             crew_warning: Some("The risk is yours".into()),
@@ -1015,10 +1016,12 @@ fn unknown() -> ConnectionSetup {
         choice: ConnectionChoice {
             on: false,
             pays: None,
+            accepts_plan_risk: false,
             crew_on_plan: false,
         },
         facts: ConnectionFacts {
             terms_read: None,
+            plan_warning: None,
             crew_warning: None,
             ..checked.facts
         },
@@ -1098,6 +1101,7 @@ pub fn requests() -> Vec<Request> {
             choice: ConnectionChoice {
                 on: true,
                 pays: Some(Pays::Plan),
+                accepts_plan_risk: false,
                 crew_on_plan: false,
             },
         },
@@ -1285,6 +1289,8 @@ pub fn replies() -> Vec<Reply> {
         Answer::Turn(id("turn-1")),
         Answer::Connections(vec![checked(), unknown()]),
         Answer::Run(None),
+        Answer::Removed(None),
+        Answer::Removed(Some("Look in the keychain".into())),
         Answer::Run(Some(Box::new(RunNow {
             run_id: id("run-1"),
             state: RunState::Paused,

@@ -122,7 +122,6 @@ impl Desk {
     fn open(&mut self) {
         let data = self.dir.path().join("data");
         let computer = Computer {
-            engines: |_| openform_adapters::installed::Engines::default(),
             path: self.dir.path().join("bin").into(),
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
@@ -130,6 +129,7 @@ impl Desk {
             tools: None,
             usual: &[],
             keychain: no_keychain(),
+            engines: |_| openform_adapters::installed::Engines::default(),
         };
         let core = Arc::new(Core::on(data.clone(), Source::Test, computer));
         let runs = live::runs(&core, data, Source::Test);
@@ -534,6 +534,7 @@ fn one_yes_for_the_run_starts_all_of_its_agents() {
             let choice = ConnectionChoice {
                 on: true,
                 pays: Some(Pays::Plan),
+                accepts_plan_risk: false,
                 crew_on_plan: false,
             };
             let provider = provider.into();
@@ -576,6 +577,7 @@ fn on_codex(desk: &Desk, model: &str) -> NewRun {
     let choice = ConnectionChoice {
         on: true,
         pays: Some(Pays::Plan),
+        accepts_plan_risk: false,
         crew_on_plan: false,
     };
     let provider = "codex".into();
@@ -668,6 +670,7 @@ fn nothing_is_sent_to_a_program_that_would_pay_in_another_way() {
         let choice = ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),
+            accepts_plan_risk: false,
             crew_on_plan: true,
         };
         let provider = provider.to_owned();
@@ -963,6 +966,7 @@ fn with_the_real_programs() {
         let choice = ConnectionChoice {
             on: true,
             pays: Some(Pays::Key),
+            accepts_plan_risk: false,
             crew_on_plan: false,
         };
         if *provider == "codex" {

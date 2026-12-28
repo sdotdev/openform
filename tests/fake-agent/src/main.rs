@@ -35,13 +35,20 @@ fn main() {
         Some("login") => return login(),
         Some("__linger") => return linger(args),
         Some("--version") => {
-            let _ = writeln!(
-                io::stdout(),
-                "openform-fake-agent {}",
-                env!("CARGO_PKG_VERSION")
-            );
+            let mine = concat!("openform-fake-agent ", env!("CARGO_PKG_VERSION"));
+            let told = beside("version").and_then(|file| std::fs::read_to_string(file).ok());
+            // The names only, because a value can be a key.
+            if let (Some(file), Ok(folder)) = (beside("asked"), std::env::current_dir()) {
+                let names =
+                    std::env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned());
+                let names: Vec<_> = names.collect();
+                let _ = std::fs::write(file, format!("{}\n{}", folder.display(), names.join("\n")));
+            }
+            let _ = writeln!(io::stdout(), "{}", told.as_deref().unwrap_or(mine));
             return;
         }
+        // In the place of Node, which is given the script of Claude's adapter.
+        Some(script) if script.ends_with("index.js") => Protocol::Acp,
         _ => return fail(USAGE),
     };
     let host = match settings(protocol, args) {
@@ -87,8 +94,14 @@ fn linger(mut args: impl Iterator<Item = std::ffi::OsString>) {
 /// sign-in it can also be "fails" or "waits", and "hangs" for a program that never
 /// answers.
 fn account_file() -> Option<PathBuf> {
+    beside("account")
+}
+
+/// Beside the program, under its own name.
+fn beside(ending: &str) -> Option<PathBuf> {
     let mut name = std::env::args_os().next()?;
-    name.push(".account");
+    name.push(".");
+    name.push(ending);
     Some(name.into())
 }
 

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 use openform_contracts::event::Context;
@@ -15,7 +16,7 @@ use openform_processes::{Launcher, Program, Running, StartError};
 
 use crate::copies::{Copies, Wide};
 use crate::folder::Folder;
-use crate::wanted::{Behind, Wanted, What, address, exact, sha256};
+use crate::wanted::{Behind, Wanted, What, address, exact, fingerprint};
 
 /// Room for the rest of the event around a question.
 const AROUND: usize = 4 * 1024;
@@ -177,7 +178,7 @@ struct Allowed {
     behind: Vec<Behind>,
     /// Then this counts and not the limits: it is for all agents of the run.
     wide: Option<Wide>,
-    contents: Option<String>,
+    contents: Vec<(PathBuf, String)>,
     agent: Option<String>,
 }
 
@@ -592,9 +593,10 @@ impl Permit {
             .position(|asked| asked == (&command, &behind))
             .ok_or_else(not_covered)?;
         // The user may have thought for long.
-        if let Some(contents) = &self.what.contents
-            && sha256(&behind.real).ok().as_ref() != Some(contents)
-        {
+        let same = |(file, as_asked): &(PathBuf, String)| {
+            fingerprint(file).is_ok_and(|contents| contents == *as_asked)
+        };
+        if !self.what.contents.iter().all(same) {
             return Err(not_covered());
         }
         let start = || {

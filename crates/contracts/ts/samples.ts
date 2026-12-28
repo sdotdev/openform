@@ -2351,6 +2351,7 @@ export const requests: Request[] = [
       "choice": {
         "on": true,
         "pays": "plan",
+        "accepts_plan_risk": false,
         "crew_on_plan": false
       }
     }
@@ -9678,6 +9679,7 @@ export const replies: Reply[] = [
           "choice": {
             "on": true,
             "pays": "plan",
+            "accepts_plan_risk": false,
             "crew_on_plan": false
           },
           "facts": {
@@ -9690,7 +9692,7 @@ export const replies: Reply[] = [
             "at_start": "It can change the project's parts and goals.",
             "terms_read": "2026-12-27",
             "asks_who_pays": true,
-            "takes_plan": true,
+            "plan_warning": "It is not certain that this is allowed",
             "takes_key": false,
             "keeps_key": false,
             "crew_warning": "The risk is yours",
@@ -9711,6 +9713,7 @@ export const replies: Reply[] = [
           ],
           "choice": {
             "on": false,
+            "accepts_plan_risk": false,
             "crew_on_plan": false
           },
           "facts": {
@@ -9722,7 +9725,6 @@ export const replies: Reply[] = [
             ],
             "at_start": "It can change the project's parts and goals.",
             "asks_who_pays": true,
-            "takes_plan": true,
             "takes_key": false,
             "keeps_key": false,
             "can_sign_in": true,
@@ -9746,6 +9748,22 @@ export const replies: Reply[] = [
     "command_id": "c16",
     "result": "done",
     "answer": {
+      "answer": "removed",
+      "value": null
+    }
+  },
+  {
+    "command_id": "c17",
+    "result": "done",
+    "answer": {
+      "answer": "removed",
+      "value": "Look in the keychain"
+    }
+  },
+  {
+    "command_id": "c18",
+    "result": "done",
+    "answer": {
       "answer": "run",
       "value": {
         "run_id": "run-1",
@@ -9766,7 +9784,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c19",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -9775,7 +9793,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c20",
     "result": "failed",
     "error": {
       "code": "conflict",
