@@ -4,14 +4,18 @@
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { ChevronRightIcon, CopyIcon, FileIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
+import { ViewsContext } from "../features/shell/views";
 import { visible } from "../sessions/visible";
 import { diff } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
 import { Editor } from "./Editor";
 import { languageOf } from "./language";
+
+const nothing = () => () => {};
+const none = () => undefined;
 
 const Coloured = lazy(() => import("./Coloured"));
 
@@ -147,6 +151,21 @@ export function FilesPanel() {
     if (first?.path) void show(first.path);
   }, [top, show, id]);
 
+  // The file that the chat's agent works on is opened, with the folders above it.
+  const views = useContext(ViewsContext);
+  const followed = useSyncExternalStore(
+    views?.shown.subscribe ?? nothing,
+    views ? () => views.shown.state().file : none,
+  );
+  useEffect(() => {
+    if (!followed) return;
+    const steps = followed.path.split("/").slice(0, -1);
+    const above = steps.map((_, i) => steps.slice(0, i + 1).join("/") as ProjectPath);
+    setOpen((before) => new Set([...before, ...above]));
+    for (const path of [TOP, ...above]) void list(path);
+    void show(followed.path as ProjectPath);
+  }, [followed, list, show]);
+
   const toggle = (path: ProjectPath) => {
     const next = new Set(open);
     if (!next.delete(path)) {
@@ -183,6 +202,7 @@ export function FilesPanel() {
         {read.entries.map((entry) => (
           <Entry
             key={entry.name}
+            at={entry.path && `file-${entry.path}`}
             entry={entry}
             inset={inset}
             open={entry.path !== undefined && open.has(entry.path)}
@@ -238,6 +258,7 @@ export function FilesPanel() {
 }
 
 function Entry({
+  at,
   entry,
   inset,
   open,
@@ -246,6 +267,8 @@ function Entry({
   press,
   children,
 }: {
+  /** The `data-show` that the agent's cursor finds it by. */
+  at: string | undefined;
   entry: FileEntry;
   inset: { paddingLeft: string };
   open: boolean;
@@ -269,6 +292,7 @@ function Entry({
         aria-current={chosen ? "true" : undefined}
         aria-disabled={held || undefined}
         title={why}
+        data-show={at}
         onClick={press}
       >
         <ChevronRightIcon aria-hidden className={folder && !held ? (open ? "rotate-90" : "") : "invisible"} />

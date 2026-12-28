@@ -8,7 +8,7 @@ import { useProject } from "../context";
 import { Details } from "../engines/Details";
 import { visible } from "../sessions/visible";
 import { askToRun } from "../twin/asked";
-import { Mistakes, sizesInWords, useBuild } from "../twin/Firmware";
+import { Building, Mistakes, sizesInWords, useBuild } from "../twin/Firmware";
 import { ShowTab } from "./context";
 
 /** What the agent is told of a build that failed. The mistakes repeat the sketch's own words. */
@@ -22,7 +22,7 @@ export function mistakesFor({ mistakes }: FirmwareBuild): string {
 }
 
 export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: string) => void) | undefined }) {
-  const { board, built, busy, problem, needs, label, press, stop, locked } = useBuild("chat", turn);
+  const { board, built, busy, problem, step, needs, label, press, stop, locked } = useBuild("chat", turn);
   const show = useContext(ShowTab);
   const { opened } = useProject();
   const { project } = opened;
@@ -41,6 +41,7 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
           Stop the build
         </Button>
       )}
+      {busy && <Building step={step} />}
       {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">
           {problem}

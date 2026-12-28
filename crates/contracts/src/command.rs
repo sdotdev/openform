@@ -24,7 +24,7 @@ use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
-use crate::firmware::FirmwareBuild;
+use crate::firmware::{BuildStep, FirmwareBuild};
 use crate::git::GitNow;
 use crate::guide::Guide;
 use crate::id::{
@@ -309,6 +309,9 @@ pub enum Command {
     /// Lets the port go.
     LeaveBoard,
 
+    /// How far the build that runs is. Ask again while one does.
+    ReadBuild,
+
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
     /// Downloads an engine, or carries on with a download that was stopped. This
@@ -572,6 +575,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("listen_board", 15_000),
     ("read_board", 5_000),
     ("leave_board", 5_000),
+    ("read_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
@@ -653,6 +657,8 @@ pub enum Answer {
     BoardPorts(Vec<BoardPort>),
     Written(BoardWritten),
     Said(BoardSaid),
+    /// To `read_build`. Null when nothing is being built.
+    Building(Option<BuildStep>),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),

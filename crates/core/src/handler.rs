@@ -15,7 +15,7 @@ use openform_contracts::command::{
     SavedResult,
 };
 use openform_contracts::event::{Context, Draft, EVENT_SCHEMA_VERSION, Source, StreamId};
-use openform_contracts::firmware::FirmwareBuild;
+use openform_contracts::firmware::{BuildStep, FirmwareBuild};
 use openform_contracts::id::{AgentId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
@@ -67,6 +67,8 @@ pub struct Core {
     building: Mutex<PathBuf>,
     /// How often the user has pressed Stop for a build.
     build_stops: AtomicU64,
+    /// How far the build that runs is.
+    build_step: Mutex<Option<BuildStep>>,
     previews: Previews,
     pub(crate) ports: Arc<dyn board::Ports>,
     /// Held by whatever opens or writes a port, so that only one does at a time.
@@ -245,6 +247,7 @@ impl Core {
             engines,
             building: Mutex::new(app_data.join("builds")),
             build_stops: AtomicU64::new(0),
+            build_step: Mutex::new(None),
             previews: Previews::new(app_data.join("preview")),
             ports: Arc::new(board::System),
             board_use: Mutex::default(),
@@ -1173,6 +1176,7 @@ impl Core {
                 self.build_stops.fetch_add(1, Ordering::SeqCst);
                 Ok(Answer::Done)
             }
+            Command::ReadBuild => Ok(Answer::Building(hold(&self.build_step).clone())),
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
                 self.engines.install(self.gate(), &engine_id)?;
@@ -1626,10 +1630,13 @@ impl Core {
             // The compiler cannot read its own path when it has other letters.
             engine: openform_processes::plain_path(&engine),
             work: openform_processes::plain_path(&work),
+            tell: &|step| *hold(&self.build_step) = Some(step),
             stopped: &stopped,
             begun: std::time::Instant::now(),
         };
         let built = build.run(&sources);
+        // Still under the lock, so that the next build's steps are not wiped.
+        *hold(&self.build_step) = None;
         let _ = std::fs::remove_dir_all(&work);
         drop(held);
         let built = match built {

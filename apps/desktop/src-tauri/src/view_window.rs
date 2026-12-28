@@ -98,6 +98,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::RestoreResult { .. }
         | Command::BuildFirmware { .. }
         | Command::StopBuild
+        | Command::ReadBuild
         // A real board: only from the main window, where the user presses for it.
         | Command::ListBoardPorts
         | Command::WriteBoard { .. }

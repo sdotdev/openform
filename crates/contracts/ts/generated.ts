@@ -508,6 +508,24 @@ export type BroughtBy = { "who": "user" } | { "who": "agent", name: string, } | 
 export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
 
 /**
+ * What a running build is at.
+ */
+export type BuildStage = "sketch" | "arduino" | "link";
+
+/**
+ * How far a running build is.
+ */
+export type BuildStep = { stage: BuildStage, 
+/**
+ * Files of this stage that are built, and how many it has. Both 0 while linking.
+ */
+done: number, total: number, 
+/**
+ * The file that was begun last, by its name.
+ */
+file?: string, };
+
+/**
  * The list and what openform makes of it.
  */
 export type Buying = { 
