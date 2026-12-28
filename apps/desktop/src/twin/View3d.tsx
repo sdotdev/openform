@@ -16,6 +16,7 @@ import { exactOf } from "../cad/fit";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
+import { useProject } from "../context";
 import { CrewContext } from "../crew";
 import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
@@ -25,6 +26,7 @@ import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
 import { cutText, LookSettings, PRESSED, Ways, WHOLE } from "./Looks";
+import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
@@ -243,6 +245,21 @@ export function View3d() {
 
   const unsure = new Set(state.frame?.contact_unsure);
   const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
+  // The picture on this project's card: the whole product, not cut open.
+  const { folder } = useProject().opened;
+  const asMade = looking.way === "whole";
+  useEffect(() => {
+    if (!view || !asMade || drawn === 0) return;
+    let taken = 0;
+    const stop = view.onDrawn(() => {
+      if (!canvas.current || Date.now() - taken < 2000) return;
+      taken = Date.now();
+      keepPicture(folder, canvas.current);
+    });
+    // It may have been drawn before this began to watch.
+    view.draw();
+    return stop;
+  }, [view, folder, asMade, drawn]);
 
   // A part can be written to a file before it has a place, and files that were written can be looked up.
   const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));

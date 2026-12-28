@@ -171,3 +171,13 @@ test("with nobody at work, the agents on the Team tab stand still", async ({ pag
   await open(page, [...story, event(4, "turn.ended", { outcome: "completed", interrupted: false })], "Team");
   await expect(page.getByRole("tab", { name: "Team" }).locator(".at-work")).toHaveCount(0);
 });
+
+test("a project's card on the start screen shows its model, as it was drawn", async ({ page }) => {
+  const problems = await open(page, story, "Model");
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).join())).toContain("openform.picture:");
+  await page.getByRole("button", { name: "Close project" }).click();
+  const card = page.getByRole("button", { name: /desk-arm/ });
+  await expect(card.locator("img")).toHaveAttribute("src", /^data:image\/png/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home.png` });
+  expect(problems).toEqual([]);
+});
