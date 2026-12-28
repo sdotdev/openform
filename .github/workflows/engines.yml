@@ -2,7 +2,7 @@ name: Engine downloads
 
 # Fetches the real engines from their makers, unpacks them and removes them
 # again, on each system, and builds firmware with the compiler. It needs
-# nodejs.org, downloads.arduino.cc and GitHub to be up, so it runs
+# nodejs.org, downloads.arduino.cc, dl.espressif.com and GitHub to be up, so it runs
 # only when the engine code changes, and once a night. A pull request leaves the Mac
 # to the night.
 on:
