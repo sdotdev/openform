@@ -4,6 +4,7 @@
 //! strict: one new word in a message could make all of it unreadable, and then a
 //! turn would never end.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use openform_contracts::kinds::{
     IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
+use openform_gate::Sandbox;
 use serde_json::{Value as Json, json};
 
 use crate::ordinary;
@@ -20,7 +22,7 @@ use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
 use crate::usage;
-use crate::{Access, Adapter, Open, Output, limits};
+use crate::{Access, Adapter, Open, Output, Provider, limits};
 
 pub const NAME: &str = "codex";
 
@@ -739,7 +741,7 @@ impl Codex {
         }
         answers.push((Decision::Refuse, no));
         let mut details = details;
-        let ordinary = self.judge(call, edit, about, &mut details);
+        let (ordinary, version) = self.judge(call, edit, about, &mut details);
         // A file that is moved or deleted on the way is not one that the agent made.
         let makes = if edit {
             ordinary::makes(&self.open.folder, &details)
@@ -758,6 +760,7 @@ impl Codex {
             about,
             ordinary,
             makes,
+            version,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
@@ -766,7 +769,14 @@ impl Codex {
 
     /// Whether openform may say yes by itself (record 0054). Where it may not, the
     /// question gets the reason.
-    fn judge(&self, call: &str, edit: bool, about: About, details: &mut ApprovalDetails) -> bool {
+    fn judge(
+        &self,
+        call: &str,
+        edit: bool,
+        about: About,
+        details: &mut ApprovalDetails,
+    ) -> (bool, Option<u64>) {
+        let version = Cell::new(None);
         let wish = ordinary::Wish {
             kind: if edit {
                 ToolKind::Edit
@@ -779,6 +789,9 @@ impl Codex {
             made: &self.turn.made,
             searches_web: false,
             powershell: false,
+            sandboxed: Provider::Codex.sandbox() == Sandbox::Maker,
+            approved: &self.turn.ran,
+            version: &version,
         };
         // A way out of the sandbox, the network and a whole folder are the user's.
         let checked = if about != About::Use || !details.raw["grantRoot"].is_null() {
@@ -787,7 +800,8 @@ impl Codex {
             ordinary::check(&wish)
         };
         let summary = ordinary::summary(&wish);
-        ordinary::explain(details, summary, checked) && !self.open.every_change
+        let yes = ordinary::explain(details, summary, checked) && !self.open.every_change;
+        (yes, version.get())
     }
 
     /// A change also removes when it deletes or moves a file.

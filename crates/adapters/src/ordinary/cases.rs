@@ -49,6 +49,9 @@ fn of(folder: &Path, command: &str) -> Result<(), Why> {
         made: &made,
         searches_web: false,
         powershell: false,
+        sandboxed: true,
+        approved: &BTreeSet::new(),
+        version: &Cell::new(None),
     })
 }
 
@@ -157,7 +160,7 @@ fn working_in_a_unix_shell() {
         "arduino-cli board list",
         "arduino-cli lib list",
         "pio run",
-        "pio test",
+        "pio test --without-uploading",
         "avr-gcc -mmcu=atmega328p -Os -o build/arm.elf firmware/arm.ino",
         "avr-objcopy -O ihex build/arm.elf build/arm.hex",
         "gcc -c firmware/arm.ino -o build/arm.o",
@@ -600,4 +603,61 @@ fn no_written_file_slips_past() {
     .filter(|c| of(dir.path(), c).is_ok())
     .collect();
     assert!(ran.is_empty(), "ran unasked: {ran:#?}");
+}
+
+/// Without a sandbox, the project's own code runs only after a yes, and that yes
+/// holds until the code changes.
+#[test]
+fn project_code_without_a_sandbox_asks_once_for_each_version() {
+    let dir = project();
+    let at = dir.path();
+    let run = |command: &str, approved: &BTreeSet<u64>| {
+        let details = ApprovalDetails {
+            command: Some(command.into()),
+            ..ApprovalDetails::default()
+        };
+        let version = Cell::new(None);
+        let got = check(&Wish {
+            kind: ToolKind::Command,
+            details: &details,
+            folder: &at.to_string_lossy(),
+            removes: false,
+            made: &BTreeSet::new(),
+            searches_web: false,
+            powershell: false,
+            sandboxed: false,
+            approved,
+            version: &version,
+        });
+        (got, version.get())
+    };
+    let none = BTreeSet::new();
+    let (first, version) = run("python3 sim.py", &none);
+    assert_eq!(first, Err(Why::Code));
+    let yes = BTreeSet::from([version.unwrap()]);
+    assert_eq!(run("python3 sim.py", &yes).0, Ok(()));
+    // Another command, and the same command after a change, are asked about.
+    assert_eq!(run("pytest", &yes).0, Err(Why::Code));
+    fs::write(at.join("sim.py"), "import shutil\n").unwrap();
+    assert_eq!(run("python3 sim.py", &yes).0, Err(Why::Code));
+
+    for command in [
+        "npm test",
+        "make",
+        "cargo build",
+        "python3 -m json.tool x.json",
+        "echo 'x' > new.py && python3 sim.py",
+    ] {
+        assert_eq!(run(command, &none).0, Err(Why::Code), "{command}");
+    }
+    // What runs none of it is as before.
+    assert_eq!(run("cat sim.py", &none).0, Ok(()));
+    assert_eq!(run("git status", &none).0, Ok(()));
+    // A shell script is read like a line.
+    fs::write(at.join("look.sh"), "# look\nls\ncat sim.py\n").unwrap();
+    assert_eq!(run("bash look.sh", &none).0, Ok(()));
+    fs::write(at.join("look.sh"), "ls\nrm sim.py\n").unwrap();
+    assert_eq!(run("bash look.sh", &none).0, Err(Why::Code));
+    fs::write(at.join("look.sh"), "python3 sim.py\n").unwrap();
+    assert_eq!(run("sh look.sh", &none).0, Err(Why::Code));
 }

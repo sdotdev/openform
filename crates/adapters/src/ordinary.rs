@@ -7,16 +7,21 @@
 //! asked about. `commands.rs` reads command lines, `cases.rs` holds what it must
 //! say about many of them.
 //!
-//! It is no sandbox. A program or script that the project holds can do anything
-//! that the user's account can, and what is in it is not read here.
+//! It is no sandbox. A program or script of the project can do anything that the
+//! user's account can. So where the agent's maker keeps none around it, running
+//! one is asked about, once for each version of the project's code.
 
 mod commands;
 
 #[cfg(test)]
+mod attacks;
+#[cfg(test)]
 mod cases;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 
 use openform_contracts::kinds::{ApprovalDetails, ToolKind};
@@ -40,6 +45,12 @@ pub struct Wish<'a> {
     pub searches_web: bool,
     /// The command is for PowerShell, and no line says so by itself.
     pub powershell: bool,
+    /// The agent's maker keeps what its commands run inside the project.
+    pub sandboxed: bool,
+    /// Versions of the project's code that the user already let run.
+    pub approved: &'a BTreeSet<u64>,
+    /// Set by [`check`]: the version that a yes to this question would let run.
+    pub version: &'a Cell<Option<u64>>,
 }
 
 /// Why the user is asked.
@@ -60,6 +71,8 @@ pub enum Why {
     Board,
     /// A file that a program, an editor or an agent takes its orders from.
     Steers,
+    /// Code of the project, with no sandbox around it.
+    Code,
 }
 
 impl Why {
@@ -78,6 +91,7 @@ impl Why {
             Self::System => "It changes settings or programs of this computer.",
             Self::Board => "It writes to a real board.",
             Self::Steers => "It changes what a program or an agent is told to run.",
+            Self::Code => "It runs code from your project, which openform cannot check.",
         }
     }
 
@@ -173,10 +187,71 @@ pub fn check(wish: &Wish) -> Result<(), Why> {
             }
             let folder = details.folder.as_deref().unwrap_or(wish.folder);
             let at = project.resolve(&project.root, folder).ok_or(Why::Outside)?;
-            commands::check(&project, &at, command, wish.powershell)
+            let mut runs = vec![];
+            commands::check(&project, &at, command, wish.powershell, &mut runs)?;
+            if runs.is_empty() || wish.sandboxed {
+                return Ok(());
+            }
+            // Asked once for each version of the code that this would run.
+            let version = version(&project.root, &runs).ok_or(Why::Code)?;
+            wish.version.set(Some(version));
+            match wish.approved.contains(&version) {
+                true => Ok(()),
+                false => Err(Why::Code),
+            }
         }
         _ => Err(Why::Unknown),
     }
+}
+
+/// One number for what would run: the commands, and every file of the project that
+/// could be part of it, as they are now. `None` where there is too much to read.
+fn version(root: &Path, runs: &[String]) -> Option<u64> {
+    const ENDINGS: [&str; 24] = [
+        "py", "sh", "bash", "js", "mjs", "cjs", "ts", "mts", "ps1", "bat", "cmd", "rs", "go", "c",
+        "h", "cpp", "hpp", "cc", "ino", "mk", "cmake", "toml", "ini", "pl",
+    ];
+    const NAMES: [&str; 4] = ["makefile", "package.json", "cmakelists.txt", "build.ninja"];
+    let mut found = vec![];
+    let mut folders = vec![root.to_path_buf()];
+    let (mut seen, mut bytes) = (0, 0);
+    while let Some(folder) = folders.pop() {
+        for file in fs::read_dir(folder).ok()?.flatten() {
+            seen += 1;
+            if seen > 20_000 {
+                return None;
+            }
+            let path = file.path();
+            let name = file.file_name().to_string_lossy().to_lowercase();
+            if file.file_type().ok()?.is_dir() {
+                if name != ".git" && name != "__pycache__" {
+                    folders.push(path);
+                }
+                continue;
+            }
+            let code = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| ENDINGS.contains(&&*e.to_lowercase()))
+                || NAMES.contains(&&*name)
+                || runs.iter().any(|r| Path::new(r) == path);
+            if code {
+                bytes += file.metadata().ok()?.len();
+                if bytes > 16 * 1024 * 1024 {
+                    return None;
+                }
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    let mut all = DefaultHasher::new();
+    runs.hash(&mut all);
+    for path in found {
+        path.hash(&mut all);
+        fs::read(&path).ok()?.hash(&mut all);
+    }
+    Some(all.finish())
 }
 
 /// What these changes would make that is not there yet.
@@ -249,7 +324,14 @@ impl<'a> Project<'a> {
         let inside = real.strip_prefix(&self.root).map_err(|_| Why::Outside)?;
         let name = real.file_name().unwrap_or_default().to_string_lossy();
         // These tell agents what to do from the next start on.
-        let steers = ["agents.md", "claude.md", "gemini.md"].contains(&&*name.to_lowercase());
+        let steers = [
+            "agents.md",
+            "agents.override.md",
+            "claude.md",
+            "claude.local.md",
+            "gemini.md",
+        ]
+        .contains(&&*name.to_lowercase());
         if is_secret(inside) {
             return Err(Why::Secret);
         }

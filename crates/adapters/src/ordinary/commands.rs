@@ -32,19 +32,65 @@ struct Command {
     into: Vec<Word>,
     /// Files that it reads in the place of what is typed.
     from: Vec<Word>,
+    /// What stands between this command and the next.
+    then: Then,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Then {
+    #[default]
+    End,
+    /// The next runs only if this went well.
+    And,
+    /// The next runs only if this failed.
+    Or,
+    /// What this prints goes into the next, which runs beside it.
+    Pipe,
+    /// The next runs whatever came of this.
+    Always,
+}
+
+/// Takes out a redirection that keeps nothing, where it stands as a whole word and
+/// is not the start of a file's name.
+fn drop_whole(line: &str, word: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find(word) {
+        let after = &rest[at + word.len()..];
+        out.push_str(&rest[..at]);
+        let whole = after
+            .chars()
+            .next()
+            .is_none_or(|c| " \t\r\n;|&".contains(c));
+        out.push_str(if whole { " " } else { word });
+        rest = after;
+    }
+    out + rest
+}
+
+/// What PowerShell takes for a quote, a dash or a space, though it is none of
+/// those that are read here.
+fn looks_like_another(c: char) -> bool {
+    ('\u{2012}'..='\u{2015}').contains(&c)
+        || ('\u{2018}'..='\u{201f}').contains(&c)
+        || !c.is_ascii() && c.is_whitespace()
 }
 
 /// The commands of a line, each on its own.
 fn split(line: &str, shell: Shell) -> Option<Vec<Command>> {
     // Where nothing is kept.
-    let mut line = line.to_owned();
+    let mut line = line.replace("\r\n", "\n");
+    // Alone it ends a command in some shells and not in others.
+    if line.contains('\r') || shell == Shell::Pwsh && line.chars().any(looks_like_another) {
+        return None;
+    }
     let dropped: &[&str] = match shell {
         Shell::Unix => &["2>&1", "&>/dev/null", "2>/dev/null", ">/dev/null", "1>&2"],
         Shell::Pwsh => &["2>&1", "*>$null", "2>$null", ">$null"],
         Shell::Cmd => &["2>&1", "2>nul", ">nul", "2>NUL", ">NUL"],
     };
     for word in dropped {
-        line = line.replace(word, " ");
+        line = drop_whole(&line, word);
     }
     let mut all = vec![];
     let mut now = Command::default();
@@ -64,12 +110,13 @@ fn split(line: &str, shell: Shell) -> Option<Vec<Command>> {
         };
     }
     macro_rules! end_command {
-        () => {
+        ($then:expr) => {
             end_word!();
             if redirect.is_some() {
                 return None;
             }
             if !now.words.is_empty() {
+                now.then = $then;
                 all.push(std::mem::take(&mut now));
             }
         };
@@ -82,25 +129,31 @@ fn split(line: &str, shell: Shell) -> Option<Vec<Command>> {
     }
     while let Some(c) = letters.next() {
         match c {
-            ' ' | '\t' | '\r' => {
+            ' ' | '\t' => {
                 end_word!();
             }
-            '\n' | '|' => {
-                if c == '|' {
-                    letters.next_if_eq(&'|');
-                }
-                end_command!();
+            '\n' => {
+                end_command!(Then::Always);
+            }
+            '|' => {
+                let then = match letters.next_if_eq(&'|') {
+                    Some(_) => Then::Or,
+                    None => Then::Pipe,
+                };
+                end_command!(then);
             }
             ';' if shell != Shell::Cmd => {
-                end_command!();
+                end_command!(Then::Always);
             }
             '&' => {
                 // Alone, a Unix shell runs it on by itself, and PowerShell calls
                 // what a word holds.
-                if letters.next_if_eq(&'&').is_none() && shell != Shell::Cmd {
+                let twice = letters.next_if_eq(&'&').is_some();
+                if !twice && shell != Shell::Cmd {
                     return None;
                 }
-                end_command!();
+                let then = if twice { Then::And } else { Then::Always };
+                end_command!(then);
             }
             // A list in PowerShell. Each of it is a word of its own.
             ',' if shell == Shell::Pwsh => {
@@ -168,12 +221,13 @@ fn split(line: &str, shell: Shell) -> Option<Vec<Command>> {
             other => open(&mut word).text.push(other),
         }
     }
-    end_command!();
+    end_command!(Then::End);
     (!all.is_empty()).then_some(all)
 }
 
-/// The shell that a line names, and the line that it is handed.
-fn handed(line: &str) -> Option<(Shell, String)> {
+/// The shell that a line names, and the line that it is handed. `Some(None)` is a
+/// shell whose line cannot be told for sure.
+fn handed(line: &str) -> Option<Option<(Shell, String)>> {
     let line = line.trim();
     let (program, rest) = match line.strip_prefix('"') {
         Some(quoted) => quoted.split_once('"')?,
@@ -199,15 +253,38 @@ fn handed(line: &str) -> Option<(Shell, String)> {
             _ => return None,
         }
     }
-    // The line stands alone or in one pair of quotes. Codex writes it as a Unix
-    // shell would quote it, so in double quotes `\\` stands for one.
-    let in_quotes = |q: char| rest.strip_prefix(q)?.strip_suffix(q);
-    let script = match (in_quotes('"'), in_quotes('\'')) {
-        (Some(line), _) => line.replace("\\\\", "\\").replace("\\\"", "\""),
-        (None, Some(line)) => line.to_owned(),
-        (None, None) => rest.to_owned(),
+    Some(the_script(shell, rest).map(|script| (shell, script)))
+}
+
+/// The line stands alone in one pair of quotes, with nothing after it. Codex writes
+/// it as a Unix shell would quote it, so in double quotes `\\` stands for one.
+fn the_script(shell: Shell, rest: &str) -> Option<String> {
+    let Some(quote) = rest.chars().next().filter(|c| ['"', '\''].contains(c)) else {
+        // A Unix shell takes only the first word for its line. The others join all.
+        let whole = shell != Shell::Unix || !rest.contains(char::is_whitespace);
+        return whole.then(|| rest.to_owned());
     };
-    Some((shell, script))
+    let inner = rest.strip_prefix(quote)?.strip_suffix(quote)?;
+    if quote == '\'' {
+        return (!inner.contains('\'')).then(|| inner.to_owned());
+    }
+    // Every quote inside must be written as one, or the pair ends there.
+    let mut slashes = 0;
+    for c in inner.chars() {
+        if c == '"' && slashes % 2 == 0 {
+            return None;
+        }
+        slashes = if c == '\\' { slashes + 1 } else { 0 };
+    }
+    // The shell that reads the quotes may put something in the place of these.
+    let without = match shell {
+        Shell::Pwsh => inner.replace("$null", ""),
+        _ => inner.to_owned(),
+    };
+    if slashes % 2 == 1 || without.contains(['$', '`']) {
+        return None;
+    }
+    Some(inner.replace("\\\\", "\\").replace("\\\"", "\""))
 }
 
 /// Where a line is being read.
@@ -217,29 +294,44 @@ struct Line<'a> {
     shell: Shell,
     /// An earlier command of this line lists folders all the way down.
     lists_all: bool,
+    /// What the line runs that is code of the project.
+    runs: Vec<String>,
+    /// The line writes a file.
+    wrote: bool,
+    /// A shell script of the project is being read, and reads no further one.
+    inside: bool,
 }
 
+/// Whether every part of a line is known, and stays in the project. What it runs of
+/// the project's own code is put in `runs`, which is for the caller to judge.
 pub(super) fn check(
     project: &Project,
     folder: &Path,
     line: &str,
     powershell: bool,
+    runs: &mut Vec<String>,
 ) -> Result<(), Why> {
     let (shell, script) = match handed(line) {
-        Some(handed) => handed,
+        Some(handed) => handed.ok_or(Why::Unreadable)?,
         None if powershell => (Shell::Pwsh, line.to_owned()),
         None => (Shell::Unix, line.to_owned()),
     };
-    let commands = split(&script, shell).ok_or(Why::Unreadable)?;
     let mut line = Line {
         project,
         at: folder.to_owned(),
         shell,
         lists_all: false,
+        runs: vec![],
+        wrote: false,
+        inside: false,
     };
-    commands
-        .iter()
-        .try_for_each(|command| line.command(command))
+    line.whole(&script)?;
+    // What is written first is not what was looked at when it runs.
+    if line.wrote && !line.runs.is_empty() {
+        return Err(Why::Code);
+    }
+    runs.append(&mut line.runs);
+    Ok(())
 }
 
 /// Flags of a program, as it reads them.
@@ -476,12 +568,23 @@ fn named_to_reach(name: &str) -> Option<Why> {
     }
 }
 
-/// A name to write to that stands for no other file than itself.
-fn one_file(path: &str) -> Result<(), Why> {
-    match path.contains(['*', '?', '[']) {
-        true => Err(Why::Unreadable),
-        false => Ok(()),
-    }
+/// cmd's `/s`, also written together with others, as in `/q/s`.
+fn takes_all(args: &[Word]) -> bool {
+    args.iter().any(|w| {
+        let w = w.text.to_lowercase();
+        w.starts_with('/') && w.split('/').any(|part| part == "s")
+    })
+}
+
+/// Whether a filter of jq reads the environment, where keys are.
+fn names_the_environment(filter: &str) -> bool {
+    let name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    filter.contains("$ENV")
+        || filter.match_indices("env").any(|(at, _)| {
+            let before = filter[..at].chars().next_back();
+            let after = filter[at + 3..].chars().next();
+            !before.is_some_and(|c| name(c) || c == '.') && !after.is_some_and(name)
+        })
 }
 
 /// Matches `*` and `?` against one name.
@@ -496,6 +599,65 @@ fn like(pattern: &[char], name: &[char]) -> bool {
 }
 
 impl Line<'_> {
+    fn whole(&mut self, script: &str) -> Result<(), Why> {
+        let commands = split(script, self.shell).ok_or(Why::Unreadable)?;
+        let mut before = Then::End;
+        // A `cd` that runs only if something else went well may be passed over.
+        let mut may_be_passed = false;
+        for command in &commands {
+            let first = command.words.first().map(|w| w.text.to_lowercase());
+            if first.is_some_and(|f| ["cd", "chdir", "set-location", "sl", "pushd"].contains(&&*f))
+            {
+                // In a pipe it moves only a shell of its own, and after `||` it
+                // may not run at all.
+                if before == Then::Pipe || before == Then::Or || command.then == Then::Pipe {
+                    return Err(Why::Unreadable);
+                }
+                may_be_passed |= before == Then::And;
+            }
+            if may_be_passed && !matches!(command.then, Then::And | Then::End) {
+                return Err(Why::Unreadable);
+            }
+            self.command(command)?;
+            before = command.then;
+        }
+        Ok(())
+    }
+
+    /// Whether PowerShell or cmd would take this for a place that is no file path,
+    /// such as `Env:` or `FileSystem::C:\`.
+    fn another_place(&self, path: &str) -> bool {
+        if self.shell == Shell::Unix {
+            return false;
+        }
+        // Two single colons, as in `arduino:avr:uno`, name no drive.
+        path.contains("::")
+            || path.matches(':').count() == 1
+                && path.split_once(':').is_some_and(|(name, after)| {
+                    name.len() >= 2
+                        && name.chars().all(|c| c.is_ascii_alphanumeric())
+                        && !after.starts_with(' ')
+                })
+    }
+
+    /// A name to write to that stands for no other file than the one it says.
+    fn one_file(&self, path: &str) -> Result<(), Why> {
+        if path.contains(['*', '?', '[']) {
+            return Err(Why::Unreadable);
+        }
+        if self.another_place(path) {
+            return Err(Why::Outside);
+        }
+        // Windows drops a dot or a space at the end of a name.
+        let trimmed = path
+            .split(['/', '\\'])
+            .any(|part| part != "." && part != ".." && part.ends_with(['.', ' ']));
+        match trimmed {
+            true => Err(Why::Unreadable),
+            false => Ok(()),
+        }
+    }
+
     /// Whether a word, if it is a path, leads nowhere outside the project and to no
     /// key.
     fn stays(&self, word: &Word) -> Result<(), Why> {
@@ -508,9 +670,14 @@ impl Line<'_> {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '-')
             {
-                return Ok(());
+                // What is written onto a switch, such as `/d:folder`.
+                match text[1..].split_once(':') {
+                    Some((_, value)) => value,
+                    None => return Ok(()),
+                }
+            } else {
+                text
             }
-            text
         } else if let Some(flag) = text.strip_prefix('-') {
             match flag.split_once('=') {
                 Some((_, value)) => value,
@@ -531,18 +698,13 @@ impl Line<'_> {
         };
         if self.shell != Shell::Unix {
             // PowerShell has drives of its own, such as `Env:`, where keys are.
-            let drive = path.split_once(':').map(|(name, _)| name.to_lowercase());
-            let own = [
-                "env", "hklm", "hkcu", "cert", "function", "variable", "alias", "wsman",
-            ];
-            match drive.as_deref() {
-                Some("env") => return Err(Why::Outside),
-                Some(name) if own.contains(&name) => return Err(Why::Outside),
-                // Another drive, or another computer, where it cannot be followed.
-                Some(name) if name.len() == 1 && !Path::new(path).is_absolute() => {
-                    return Err(Why::Outside);
-                }
-                _ => {}
+            if self.another_place(path) {
+                return Err(Why::Outside);
+            }
+            // Another drive, or another computer, where it cannot be followed.
+            let drive = path.split_once(':').map(|(name, _)| name);
+            if drive.is_some_and(|name| name.len() == 1) && !Path::new(path).is_absolute() {
+                return Err(Why::Outside);
             }
             if path.starts_with("//") {
                 return Err(Why::Outside);
@@ -570,6 +732,7 @@ impl Line<'_> {
             pattern.replace('\\', "/")
         };
         let (above, last) = pattern.rsplit_once('/').unwrap_or((".", &pattern));
+        let above_is_here = above == ".";
         // Only the last part may stand for many.
         if above.contains(['*', '?']) {
             return Err(Why::Unreadable);
@@ -593,6 +756,10 @@ impl Line<'_> {
                 continue;
             }
             if like(&last_is, &fold(&name)) {
+                // The program would take this name for a flag.
+                if above_is_here && name.starts_with('-') {
+                    return Err(Why::Unreadable);
+                }
                 if is_secret(Path::new(&name)) {
                     return Err(Why::Secret);
                 }
@@ -603,16 +770,22 @@ impl Line<'_> {
     }
 
     /// A search through folders reads the keys in them too.
-    fn no_keys_below(&self) -> Result<(), Why> {
+    fn no_keys_below(&self, hidden: bool) -> Result<(), Why> {
         let mut folders = vec![self.at.clone()];
         let mut seen = 0;
         while let Some(folder) = folders.pop() {
             for file in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let name = file.file_name();
+                let passed = name.to_string_lossy().starts_with('.')
+                    || name == "node_modules"
+                    || name == "target";
+                if !hidden && passed {
+                    continue;
+                }
                 seen += 1;
                 if seen > MANY || is_secret(Path::new(&file.file_name())) {
                     return Err(Why::Secret);
                 }
-                let name = file.file_name();
                 // A link that a search may follow out of the project.
                 if file.file_type().is_ok_and(|t| t.is_symlink()) {
                     let to = fs::canonicalize(file.path()).map_err(|_| Why::Outside)?;
@@ -629,8 +802,9 @@ impl Line<'_> {
     }
 
     /// A file that the command would write: a new one, or one the agent made.
-    fn new_or_made(&self, path: &str) -> Result<PathBuf, Why> {
-        one_file(path)?;
+    fn new_or_made(&mut self, path: &str) -> Result<PathBuf, Why> {
+        self.one_file(path)?;
+        self.wrote = true;
         let real = self.project.place(&self.at, path)?;
         if real.is_file() && !self.project.made.contains(&real) {
             return Err(Why::Overwrites);
@@ -639,12 +813,12 @@ impl Line<'_> {
     }
 
     /// What a build makes is made over each time.
-    fn built(&self, path: &str) -> Result<(), Why> {
-        one_file(path)?;
+    fn built(&mut self, path: &str) -> Result<(), Why> {
+        self.one_file(path)?;
+        self.wrote = true;
         let real = self.project.place(&self.at, path)?;
         let outputs = [
-            "o", "a", "so", "elf", "hex", "bin", "uf2", "map", "out", "exe", "stl", "3mf", "step",
-            "stp", "gcode", "dxf", "svg", "png",
+            "o", "a", "so", "elf", "hex", "bin", "uf2", "map", "out", "exe",
         ];
         let is_output = real
             .extension()
@@ -676,7 +850,11 @@ impl Line<'_> {
             if word.wild {
                 return Err(Why::Unreadable);
             }
-            self.new_or_made(&word.text)?;
+            let nowhere = word.text == "/dev/null"
+                || self.shell == Shell::Cmd && word.text.eq_ignore_ascii_case("nul");
+            if !nowhere {
+                self.new_or_made(&word.text)?;
+            }
         }
         for word in &command.from {
             self.stays(word)?;
@@ -695,20 +873,122 @@ impl Line<'_> {
         let texts: Vec<String> = args.iter().map(|w| w.text.clone()).collect();
         let flags = Args(&texts);
         if ["cd", "chdir", "set-location", "sl", "pushd"].contains(&&*name) {
-            let to = args
+            let own: &[&str] = match self.shell {
+                Shell::Unix => &[],
+                Shell::Pwsh => &["-path", "-literalpath"],
+                Shell::Cmd => &["/d"],
+            };
+            let to: Vec<_> = args
                 .iter()
-                .find(|w| !["/d", "-path", "-literalpath"].contains(&&*w.text.to_lowercase()));
-            let to = to.ok_or(Why::Outside)?;
-            self.at = self
+                .filter(|w| !own.contains(&&*w.text.to_lowercase()))
+                .collect();
+            let [to] = *to else {
+                return Err(Why::Unreadable);
+            };
+            if to.wild || to.text.starts_with('-') || self.another_place(&to.text) {
+                return Err(Why::Outside);
+            }
+            let to = self
                 .project
                 .resolve(&self.at, &to.text)
-                .filter(|_| !to.wild)
                 .ok_or(Why::Outside)?;
+            // A folder that is not there would leave the line where it was.
+            if !to.is_dir() {
+                return Err(Why::Unreadable);
+            }
+            self.at = to;
             return Ok(());
+        }
+        // Parameters of PowerShell change what a word is for, so only these are read.
+        let writes = [
+            "new-item",
+            "ni",
+            "set-content",
+            "add-content",
+            "out-file",
+            "tee",
+            "tee-object",
+            "copy-item",
+            "cpi",
+            "cp",
+            "copy",
+            "move-item",
+            "mi",
+            "mv",
+            "move",
+            "rename-item",
+            "rni",
+            "ren",
+            "rename",
+        ];
+        let read = [
+            "-path",
+            "-literalpath",
+            "-filepath",
+            "-itemtype",
+            "-value",
+            "-encoding",
+            "-destination",
+            "-erroraction",
+            "-nonewline",
+            "-append",
+        ];
+        if self.shell == Shell::Pwsh
+            && writes.contains(&&*name)
+            && args
+                .iter()
+                .any(|w| w.text.starts_with('-') && !read.contains(&&*w.text.to_lowercase()))
+        {
+            return Err(Why::Overwrites);
         }
         // What it does says more of why than where it points, so that comes first.
         self.program(&name, args, &flags)?;
         args.iter().try_for_each(|word| self.stays(word))
+    }
+
+    fn copy_folder(&mut self, from: &str, to: &str) -> Result<(), Why> {
+        self.one_file(to)?;
+        let dest = self.project.place(&self.at, to)?;
+        if dest.exists() {
+            return Err(Why::Overwrites);
+        }
+        let source = self.project.resolve(&self.at, from).ok_or(Why::Outside)?;
+        // Each file must be one that may stand where it lands.
+        let mut folders = vec![source.clone()];
+        let mut seen = 0;
+        while let Some(folder) = folders.pop() {
+            for file in fs::read_dir(folder).map_err(|_| Why::Unreadable)?.flatten() {
+                seen += 1;
+                let path = file.path();
+                let inside = path.strip_prefix(&source).map_err(|_| Why::Outside)?;
+                if seen > MANY {
+                    return Err(Why::Unreadable);
+                }
+                self.project
+                    .place(&self.at, &dest.join(inside).to_string_lossy())?;
+                if file.file_type().is_ok_and(|t| t.is_dir()) {
+                    folders.push(path);
+                }
+            }
+        }
+        self.wrote = true;
+        Ok(())
+    }
+
+    fn remove_empty(&self, args: &[Word], flags: &Args) -> Result<(), Why> {
+        // A file among them is deleted by PowerShell. A folder with something in it
+        // is left by all of them, when none is told to take all.
+        let folder = |name: &&str| {
+            self.project
+                .resolve(&self.at, name)
+                .is_some_and(|p| !p.is_file())
+        };
+        let all = flags.begins(&["-r", "--ignore", "-p", "--parents"]) || takes_all(args);
+        let names = self.names(args);
+        match !all && args.iter().all(|w| !w.wild) && names.iter().all(folder) {
+            true => Ok(()),
+            false => Err(Why::Deletes),
+        }
     }
 
     /// The words that name files, and not what to do with them.
@@ -721,7 +1001,10 @@ impl Line<'_> {
 
     fn remove(&self, args: &[Word], flags: &Args) -> Result<(), Why> {
         // A whole folder holds more than the agent made.
-        if flags.short('r') || flags.short('R') || flags.begins(&["-recurse", "--recursive", "/s"])
+        if flags.short('r')
+            || flags.short('R')
+            || flags.begins(&["-recurse", "--recursive"])
+            || takes_all(args)
         {
             return Err(Why::Deletes);
         }
@@ -749,7 +1032,7 @@ impl Line<'_> {
     }
 
     /// Where the last word is a folder, the files land in it under their names.
-    fn lands(&self, from: &str, to: &str) -> Result<(), Why> {
+    fn lands(&mut self, from: &str, to: &str) -> Result<(), Why> {
         let target = self.project.place(&self.at, to)?;
         if target.is_dir() {
             let name = Path::new(from).file_name().ok_or(Why::Overwrites)?;
@@ -767,28 +1050,45 @@ impl Line<'_> {
         }
         match name {
             "rm" | "del" | "erase" | "remove-item" | "ri" => self.remove(args, flags),
-            // Only an empty folder goes, unless it is told to take all.
-            "rmdir" | "rd" => match flags.begins(&["/s", "-r", "--ignore", "-p", "--parents"]) {
-                true => Err(Why::Deletes),
-                false => Ok(()),
-            },
+            // Only a folder goes. PowerShell reads these as its own delete.
+            "rmdir" | "rd" => self.remove_empty(args, flags),
             "mkdir" | "md" | "touch" => names
                 .iter()
                 .try_for_each(|path| self.project.place(&self.at, path).map(drop)),
             "new-item" | "ni" => {
-                // With `-Force` it empties a file that is there.
-                if flags.begins(&["-fo"]) {
-                    return Err(Why::Overwrites);
+                // Every word that is not a flag may be a file that is made, but for
+                // those that a flag says are something else.
+                let mut made = 0;
+                let mut before = String::new();
+                for arg in args {
+                    let flag = arg.text.starts_with('-');
+                    match &*before {
+                        "-itemtype" => {
+                            let kind = arg.text.to_lowercase();
+                            if kind != "file" && kind != "directory" {
+                                return Err(Why::Unknown);
+                            }
+                        }
+                        "-value" | "-erroraction" => {}
+                        _ if flag => {
+                            let known = ["-path", "-itemtype", "-value", "-erroraction"];
+                            if !known.contains(&&*arg.text.to_lowercase()) {
+                                return Err(Why::Overwrites);
+                            }
+                        }
+                        _ => {
+                            self.one_file(&arg.text)?;
+                            self.project.place(&self.at, &arg.text)?;
+                            self.wrote = true;
+                            made += 1;
+                        }
+                    }
+                    before = arg.text.to_lowercase();
                 }
-                let path = flags
-                    .0
-                    .iter()
-                    .position(|a| a.eq_ignore_ascii_case("-path"))
-                    .and_then(|at| flags.0.get(at + 1))
-                    .map(String::as_str)
-                    .or_else(|| names.first().copied())
-                    .ok_or(Why::Unreadable)?;
-                self.project.place(&self.at, path).map(drop)
+                match made {
+                    0 => Err(Why::Unreadable),
+                    _ => Ok(()),
+                }
             }
             "cp" | "copy" | "copy-item" | "cpi" | "mv" | "move" | "move-item" | "mi"
                 if self.turned_around(args, flags) =>
@@ -802,10 +1102,7 @@ impl Line<'_> {
                         .resolve(&self.at, from)
                         .is_some_and(|p| p.is_dir());
                     if folder {
-                        return match self.project.resolve(&self.at, to) {
-                            Some(to) if !to.exists() => Ok(()),
-                            _ => Err(Why::Overwrites),
-                        };
+                        return self.copy_folder(from, to);
                     }
                     self.lands(from, to)
                 }
@@ -829,7 +1126,14 @@ impl Line<'_> {
             "set-content" | "add-content" | "out-file" | "sc.exe" | "tee" | "tee-object" => {
                 // Every word that is not a flag may be a file that is written, but
                 // for those that a flag says are something else.
-                let other = ["-value", "-encoding", "-variable", "-inputobject", "-width"];
+                let other = [
+                    "-value",
+                    "-encoding",
+                    "-variable",
+                    "-inputobject",
+                    "-width",
+                    "-erroraction",
+                ];
                 let mut files = 0;
                 let mut before = "";
                 for arg in args {
@@ -856,13 +1160,26 @@ impl Line<'_> {
             "python" | "python3" | "py" => self.python(flags, version),
             "node" | "bash" | "sh" if version => Ok(()),
             // A script of the project, which is run as it is.
-            "node" | "bash" | "sh" => self.script(flags.first()),
-            "pytest" => Ok(()),
+            "node" => self.script(flags.first()),
+            "bash" | "sh" => self.shell_script(flags.first(), flags.0.len()),
+            "pytest" => self.pytest(flags.0),
             "pip" | "pip3" => match flags.first() {
                 "list" | "show" | "freeze" | "check" | "--version" => Ok(()),
                 _ => Err(Why::Installs),
             },
-            "npm" | "pnpm" | "yarn" => self.packages(flags, version),
+            "npm" | "pnpm" | "yarn" => {
+                self.packages(flags, version)?;
+                if !version && !["ls", "list"].contains(&flags.first()) {
+                    self.runs.push(format!("{name} {}", flags.0.join(" ")));
+                }
+                Ok(())
+            }
+            // `make` and CMake put these in the place of what they run.
+            "make" | "ninja" | "cmake"
+                if flags.0.iter().any(|a| a.contains("$(") || a.contains("${")) =>
+            {
+                Err(Why::Unreadable)
+            }
             "make" | "ninja" => {
                 // Another folder or file of steps, or steps written into the line.
                 if flags.short('C')
@@ -875,19 +1192,27 @@ impl Line<'_> {
                 flags
                     .0
                     .iter()
-                    .try_for_each(|a| named_to_reach(a).map_or(Ok(()), Err))
+                    .try_for_each(|a| named_to_reach(a).map_or(Ok(()), Err))?;
+                self.runs.push(format!("{name} {}", flags.0.join(" ")));
+                Ok(())
             }
             "cmake" => {
                 if flags.has(&["--install", "--open"]) {
                     return Err(Why::Installs);
                 }
-                if flags.has(&["-P", "-E"]) {
+                if flags
+                    .0
+                    .iter()
+                    .any(|a| a.starts_with("-P") || a.starts_with("-E"))
+                {
                     return Err(Why::Unknown);
                 }
                 flags
                     .0
                     .iter()
-                    .try_for_each(|a| named_to_reach(a).map_or(Ok(()), Err))
+                    .try_for_each(|a| named_to_reach(a).map_or(Ok(()), Err))?;
+                self.runs.push(format!("{name} {}", flags.0.join(" ")));
+                Ok(())
             }
             // These name a program that the build is run through.
             "cargo" if flags.begins(&["--config"]) => Err(Why::Unknown),
@@ -895,17 +1220,16 @@ impl Line<'_> {
                 Err(Why::Unknown)
             }
             "cargo" => match flags.first() {
-                "build" | "test" | "check" | "run" | "clippy" | "fmt" | "tree" | "metadata"
-                | "doc" | "bench" | "--version" => Ok(()),
+                "build" | "test" | "check" | "run" | "clippy" | "doc" | "bench" => {
+                    self.runs.push(format!("cargo {}", flags.0.join(" ")));
+                    Ok(())
+                }
+                "fmt" | "tree" | "metadata" | "--version" => Ok(()),
                 "publish" => Err(Why::Sends),
                 "install" | "add" => Err(Why::Installs),
                 _ => Err(Why::Unknown),
             },
-            "go" => match flags.first() {
-                "build" | "test" | "vet" | "run" | "fmt" | "version" | "list" => Ok(()),
-                "install" | "get" => Err(Why::Installs),
-                _ => Err(Why::Unknown),
-            },
+            "go" => self.go(flags),
             "tsc" => Ok(()),
             "gcc" | "g++" | "clang" | "clang++" | "avr-gcc" | "avr-g++" | "arm-none-eabi-gcc"
             | "arm-none-eabi-g++" => {
@@ -946,25 +1270,64 @@ impl Line<'_> {
             "openscad" if flags.short('m') || flags.short('d') || flags.begins(&["--o"]) => {
                 Err(Why::Unknown)
             }
-            "openscad" => match self.outputs(flags)? {
-                0 => Err(Why::Unknown),
-                _ => Ok(()),
-            },
-            "pio" | "platformio" => match flags.first() {
-                _ if flags.short('t') && flags.has(&["upload", "uploadfs", "erase", "program"]) => {
-                    Err(Why::Board)
+            // What it draws may be a model of the user's, so it goes to a new file.
+            "openscad" => {
+                let mut count = 0;
+                for (at, _) in flags.0.iter().enumerate().filter(|(_, a)| *a == "-o") {
+                    self.new_or_made(flags.0.get(at + 1).ok_or(Why::Unreadable)?)?;
+                    count += 1;
                 }
-                _ if flags.begins(&["--upload", "--target=upload"]) => Err(Why::Board),
-                "run" | "test" if !flags.has(&["upload"]) => Ok(()),
-                "check" | "--version" => Ok(()),
-                "device" if flags.0.get(1).is_some_and(|a| a == "list") => Ok(()),
-                "pkg" => Err(Why::Installs),
-                _ => Err(Why::Unknown),
-            },
+                match count {
+                    0 => Err(Why::Unknown),
+                    _ => Ok(()),
+                }
+            }
+            "pio" | "platformio" => {
+                let uploads = flags.0.iter().any(|a| {
+                    let a = a.to_lowercase();
+                    a != "--without-uploading"
+                        && ["upload", "erase", "program"].iter().any(|w| a.contains(w))
+                });
+                match flags.first() {
+                    _ if uploads => Err(Why::Board),
+                    // Unless it is told not to, a test puts it on the board.
+                    "test" if !flags.has(&["--without-uploading"]) => Err(Why::Board),
+                    "run" | "test" | "check" => {
+                        self.runs.push(format!("pio {}", flags.0.join(" ")));
+                        Ok(())
+                    }
+                    "--version" => Ok(()),
+                    "device" if flags.0.get(1).is_some_and(|a| a == "list") => Ok(()),
+                    "pkg" => Err(Why::Installs),
+                    _ => Err(Why::Unknown),
+                }
+            }
             "arduino-cli" => match (flags.first(), flags.0.get(1).map(String::as_str)) {
                 ("upload" | "burn-bootloader" | "monitor", _) => Err(Why::Board),
                 _ if flags.short('u') || flags.begins(&["--upload"]) => Err(Why::Board),
-                ("compile", _) if !(flags.short('p') || flags.begins(&["--port"])) => Ok(()),
+                ("compile", _) if !(flags.short('p') || flags.begins(&["--port"])) => {
+                    // Others change what the build runs.
+                    let known = [
+                        "--fqbn",
+                        "-b",
+                        "--build-path",
+                        "--output-dir",
+                        "--warnings",
+                        "--verbose",
+                        "-v",
+                        "--libraries",
+                        "--library",
+                        "-e",
+                        "--export-binaries",
+                        "--clean",
+                    ];
+                    let all = flags
+                        .0
+                        .iter()
+                        .filter(|a| a.starts_with('-'))
+                        .all(|a| known.contains(&a.split('=').next().unwrap_or_default()));
+                    all.then_some(()).ok_or(Why::Unknown)
+                }
                 ("version", _) | ("board" | "lib" | "core", Some("list" | "listall")) => Ok(()),
                 ("lib" | "core", Some("install" | "upgrade")) => Err(Why::Installs),
                 _ => Err(Why::Unknown),
@@ -974,7 +1337,7 @@ impl Line<'_> {
     }
 
     /// Every file that a `-o` names, of which a line may hold several.
-    fn outputs(&self, flags: &Args) -> Result<usize, Why> {
+    fn outputs(&mut self, flags: &Args) -> Result<usize, Why> {
         let mut count = 0;
         for (at, _) in flags.0.iter().enumerate().filter(|(_, a)| *a == "-o") {
             self.built(flags.0.get(at + 1).ok_or(Why::Unreadable)?)?;
@@ -985,7 +1348,11 @@ impl Line<'_> {
 
     fn reads(&mut self, name: &str, args: &[Word], flags: &Args) -> Result<(), Why> {
         let listing = matches!(name, "get-childitem" | "gci" | "dir" | "ls" | "find" | "fd");
-        if listing && (flags.begins(&["-recurse", "-r", "/s"]) || name == "find" || name == "fd") {
+        if listing
+            && (flags.begins(&["-recurse", "-r", "/s", "-force", "-fo"])
+                || name == "find"
+                || name == "fd")
+        {
             self.lists_all = true;
         }
         let content = matches!(
@@ -1031,29 +1398,39 @@ impl Line<'_> {
             "fc" if self.shell == Shell::Unix => return Err(Why::Unknown),
             "tree" if flags.short('o') => return Err(Why::Overwrites),
             "date" if flags.short('s') || flags.begins(&["--s"]) => return Err(Why::System),
+            // A list of files that is in a file, and is not looked at.
+            _ if flags.begins(&["--files0"]) => return Err(Why::Unknown),
+            "jq" if args.iter().any(|w| names_the_environment(&w.text)) => {
+                return Err(Why::Secret);
+            }
             _ => {}
         }
         // What was listed all the way down is read here.
         if content && self.lists_all {
-            self.no_keys_below()?;
+            self.no_keys_below(true)?;
         }
         match name {
             "grep" | "egrep" | "fgrep"
-                if flags.short('r') || flags.short('R') || flags.begins(&["--rec", "--der"]) =>
+                if flags.short('r')
+                    || flags.short('R')
+                    || flags.begins(&["--rec", "--der", "--dir", "-drec"])
+                    || flags.has(&["recurse"]) =>
             {
-                self.no_keys_below()
+                self.no_keys_below(true)
             }
-            "diff" if flags.short('r') || flags.begins(&["--rec"]) => self.no_keys_below(),
-            "findstr" if flags.has(&["/s"]) => self.no_keys_below(),
-            "select-string" | "sls" if flags.begins(&["-recurse"]) => self.no_keys_below(),
+            "diff" if flags.short('r') || flags.begins(&["--rec"]) => self.no_keys_below(true),
+            "findstr" if flags.has(&["/s"]) => self.no_keys_below(true),
+            "select-string" | "sls" if flags.begins(&["-recurse"]) => self.no_keys_below(true),
             "rg" | "ag" | "fd"
                 if flags.short('u')
                     || flags.short('.')
                     || flags.short('H')
                     || flags.begins(&["--hidden", "--no-ignore", "--unrestricted"]) =>
             {
-                self.no_keys_below()
+                self.no_keys_below(true)
             }
+            // These search every folder by themselves, and pass over hidden files.
+            "rg" | "ag" => self.no_keys_below(false),
             // Only printing numbered lines. It can also write and run.
             "sed" => match flags.0 {
                 [quiet, script, ..]
@@ -1099,16 +1476,29 @@ impl Line<'_> {
             "--ou",
             "--ex",
             "--op",
+            "--tem",
+            "--sep",
             "-o",
         ]) || verb == "grep" && after.short('O')
         {
             return Err(Why::Unknown);
         }
+        // A file as an earlier commit holds it, such as `HEAD:.env`.
+        let secret = |a: &String| {
+            a.split_once(':')
+                .is_some_and(|(_, p)| is_secret(Path::new(p)))
+        };
+        if rest.iter().any(secret) {
+            return Err(Why::Secret);
+        }
+        if verb == "grep" {
+            self.no_keys_below(false)?;
+        }
         match &**verb {
             "status" | "diff" | "log" | "show" | "add" | "init" | "rev-parse" | "ls-files"
             | "blame" | "describe" | "shortlog" | "grep" | "--version" => Ok(()),
             // Writing over an earlier commit loses it.
-            "commit" if !after.begins(&["--amend"]) => Ok(()),
+            "commit" if !after.begins(&["--am"]) => Ok(()),
             "branch"
                 if rest.iter().all(|a| {
                     ["-a", "-r", "-v", "-vv", "--list", "--show-current", "--all"].contains(&&**a)
@@ -1131,19 +1521,88 @@ impl Line<'_> {
         }
     }
 
-    fn script(&self, path: &str) -> Result<(), Why> {
+    /// A file of the project that a program is to run.
+    fn script(&mut self, path: &str) -> Result<(), Why> {
         if path.starts_with('-') {
             // Code that is written into the command.
             return Err(Why::Unreadable);
         }
         let file = self.project.resolve(&self.at, path).ok_or(Why::Outside)?;
-        match file.is_file() {
-            true => Ok(()),
-            false => Err(Why::Unknown),
+        if !file.is_file() {
+            return Err(Why::Unknown);
         }
+        self.runs.push(file.to_string_lossy().into_owned());
+        Ok(())
     }
 
-    fn python(&self, flags: &Args, version: bool) -> Result<(), Why> {
+    /// A shell script can be read like the line itself. One that reads well, and
+    /// runs nothing else of the project, is no unknown code.
+    fn shell_script(&mut self, path: &str, args: usize) -> Result<(), Why> {
+        self.script(path)?;
+        let file = self.project.resolve(&self.at, path).ok_or(Why::Outside)?;
+        let read = fs::read_to_string(&file)
+            .ok()
+            .filter(|t| t.len() < 64 * 1024);
+        let Some(text) = read.filter(|_| args == 1 && !self.inside) else {
+            return Ok(());
+        };
+        let mut script = Line {
+            project: self.project,
+            at: self.at.clone(),
+            shell: Shell::Unix,
+            lists_all: false,
+            runs: vec![],
+            wrote: false,
+            inside: true,
+        };
+        let lines: Vec<_> = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
+            .collect();
+        let plain = lines.join("\n");
+        if (plain.is_empty() || script.whole(&plain).is_ok()) && script.runs.is_empty() {
+            self.runs.pop();
+            self.wrote |= script.wrote;
+        }
+        Ok(())
+    }
+
+    fn pytest(&mut self, args: &[String]) -> Result<(), Why> {
+        // Others write files, take folders away or send the results out.
+        let known = [
+            "-q",
+            "-qq",
+            "-v",
+            "-vv",
+            "-x",
+            "-s",
+            "-k",
+            "-m",
+            "-n",
+            "-rA",
+            "-ra",
+            "-rf",
+            "--co",
+            "--collect-only",
+            "--tb",
+            "--maxfail",
+            "--no-header",
+            "--durations",
+            "--lf",
+            "--ff",
+        ];
+        let all = args
+            .iter()
+            .filter(|a| a.starts_with('-'))
+            .all(|a| known.contains(&a.split('=').next().unwrap_or_default()));
+        if !all {
+            return Err(Why::Unknown);
+        }
+        self.runs.push(format!("pytest {}", args.join(" ")));
+        Ok(())
+    }
+
+    fn python(&mut self, flags: &Args, version: bool) -> Result<(), Why> {
         if version {
             return Ok(());
         }
@@ -1155,13 +1614,52 @@ impl Line<'_> {
             rest = after;
         }
         match rest {
-            [m, module, ..] if m == "-m" => match &**module {
-                "pytest" | "unittest" | "json.tool" | "py_compile" => Ok(()),
-                "pip" => Err(Why::Installs),
-                _ => Err(Why::Unknown),
-            },
+            [m, module, after @ ..] if m == "-m" => {
+                match &**module {
+                    "pytest" => return self.pytest(after),
+                    "json.tool" => {
+                        let mut files = after.iter().filter(|a| !a.starts_with('-'));
+                        if let Some(to) = files.nth(1) {
+                            self.new_or_made(to)?;
+                        }
+                    }
+                    "unittest" | "py_compile" => {}
+                    "pip" => return Err(Why::Installs),
+                    _ => return Err(Why::Unknown),
+                }
+                // A file of the project with the module's name is run in its place.
+                self.runs.push(format!("python -m {}", rest[1..].join(" ")));
+                Ok(())
+            }
             [script, ..] => self.script(script),
             [] => Err(Why::Unknown),
+        }
+    }
+
+    fn go(&mut self, flags: &Args) -> Result<(), Why> {
+        // A name with `@` is fetched from the internet and built.
+        if flags.0.iter().any(|a| a.contains('@')) {
+            return Err(Why::Installs);
+        }
+        let known = [
+            "-v", "-run", "-count", "-o", "-race", "-cover", "-short", "-bench", "-timeout",
+        ];
+        let all = flags
+            .0
+            .iter()
+            .filter(|a| a.starts_with('-'))
+            .all(|a| known.contains(&&**a));
+        match flags.first() {
+            "install" | "get" => Err(Why::Installs),
+            _ if !all => Err(Why::Unknown),
+            "test" | "run" => {
+                self.outputs(flags)?;
+                self.runs.push(format!("go {}", flags.0.join(" ")));
+                Ok(())
+            }
+            "build" => self.outputs(flags).map(drop),
+            "vet" | "fmt" | "version" | "list" => Ok(()),
+            _ => Err(Why::Unknown),
         }
     }
 

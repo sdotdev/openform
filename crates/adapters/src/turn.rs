@@ -69,6 +69,8 @@ pub struct Question {
     pub ordinary: bool,
     /// Files that are not there yet and that a yes lets the agent make.
     pub makes: Vec<PathBuf>,
+    /// The version of the project's code that a yes lets run.
+    pub version: Option<u64>,
     /// The message to send for each choice that is offered.
     pub answers: Vec<(Decision, Json)>,
     /// The message that says nobody will answer. It must never allow anything.
@@ -133,6 +135,8 @@ pub struct Turn {
     remembered: Vec<ToolKind>,
     /// What the agent made in this session, which it may take away again.
     pub(crate) made: BTreeSet<PathBuf>,
+    /// Versions of the project's code that the user let run.
+    pub(crate) ran: BTreeSet<u64>,
     /// What the last piece of text belonged to, and the number of its block.
     block: Option<(PreviewOf, String)>,
     blocks: u32,
@@ -161,6 +165,7 @@ impl Turn {
             finished: BTreeMap::new(),
             before: BTreeMap::new(),
             made: BTreeSet::new(),
+            ran: BTreeSet::new(),
             remembered: vec![],
             block: None,
             blocks: 0,
@@ -483,6 +488,7 @@ impl Turn {
             title,
             details,
             ordinary: false,
+            version: None,
             ..question
         });
         true
@@ -716,6 +722,10 @@ impl Turn {
         if decision != Decision::Refuse {
             let makes = &self.questions[at].question.makes;
             self.made.extend(makes.iter().cloned());
+            // Only the user's own yes holds for the next time.
+            if !by_rule {
+                self.ran.extend(self.questions[at].question.version);
+            }
         }
         let Open {
             question, decides, ..

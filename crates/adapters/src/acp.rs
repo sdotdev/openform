@@ -4,6 +4,7 @@
 //! field. A word that openform does not know costs that word, not the message.
 //! What one program does differently is in its [`Habits`].
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -1668,6 +1669,7 @@ impl Acp {
         // asks, so its commands stay questions.
         let provider = self.habits.provider;
         let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
+        let version = Cell::new(None);
         let wish = ordinary::Wish {
             kind: known.kind,
             details: &details,
@@ -1677,7 +1679,13 @@ impl Acp {
             searches_web: known.kind == ToolKind::Web
                 && known.input["query"].is_string()
                 && known.input["url"].is_null(),
-            powershell: asked["_meta"]["claudeCode"]["toolName"] == "PowerShell",
+            // Claude Code says which shell. The others use PowerShell on Windows.
+            powershell: asked["_meta"]["claudeCode"]["toolName"] == "PowerShell"
+                || cfg!(windows) && provider != "claude",
+            // None of these keeps a command inside the project.
+            sandboxed: false,
+            approved: &self.turn.ran,
+            version: &version,
         };
         let checked = if details.extra_access.is_some() {
             // What leads elsewhere is told beside the question, and is the user's.
@@ -1703,6 +1711,7 @@ impl Acp {
             details,
             about: About::Use,
             ordinary,
+            version: version.get(),
             makes,
             answers,
             withdraw: no,
