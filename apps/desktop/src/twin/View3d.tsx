@@ -1,4 +1,4 @@
-import type { Project } from "@openform/contracts";
+import type { Project, Show } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDownIcon,
@@ -19,6 +19,7 @@ import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { useProject } from "../context";
 import { CrewContext } from "../crew";
+import { useShown } from "../features/shell/shown";
 import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
 import { useExplain } from "../learn/explain";
@@ -63,6 +64,30 @@ const MOVES = [
   ["Zoom in", "+", PlusIcon],
   ["Zoom out", "-", MinusIcon],
 ] as const;
+
+/** Long enough to follow with the eye. */
+const MOVE_FRAMES = 40;
+
+/** Turns and zooms bit by bit, as a hand on the mouse would. */
+function moveCamera(view: View, show: Show, interrupted: () => boolean) {
+  const { fit, turn_degrees: turn = 0, tip_degrees: tip = 0, zoom = 0 } = show;
+  if (!fit && !turn && !tip && !zoom) return;
+  const frames = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : MOVE_FRAMES;
+  const radians = Math.PI / 180 / frames;
+  const step = (left: number) => {
+    if (interrupted()) return;
+    if (turn || tip) view.turn(turn * radians, tip * radians);
+    if (zoom) view.zoom(0.8 ** (zoom / frames));
+    if (left > 1) requestAnimationFrame(() => step(left - 1));
+  };
+  // Two frames on, when the pieces stand where this request put them.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (fit && !interrupted()) view.fit();
+      step(frames);
+    }),
+  );
+}
 
 const SETS = [
   ["all", "Full assembly"],
@@ -252,6 +277,32 @@ export function View3d() {
     return true;
   };
 
+  // The run needs no picture, so it is played also where none can be drawn.
+  const runs = useShown(
+    "view3d",
+    true,
+    ({ run }, confirmed) => {
+      if (run && !store.forAgent(run, confirmed)) runs?.hold({ run });
+    },
+    "run",
+  );
+  const shown = useShown("view3d", view !== undefined, (show) => {
+    if (!view || !shown) return;
+    if (show.piece) pick(show.piece);
+    const { cut, explode } = show;
+    if (cut) {
+      const section = { across: cut.across, share: cut.at / 100, other: cut.other_side === true };
+      look((now) => ({ ...now, way: "section", section }));
+    } else if (explode !== undefined) {
+      look((now) => ({
+        ...now,
+        way: explode > 0 ? "apart" : "whole",
+        apart: explode > 0 ? explode / 100 : now.apart,
+      }));
+    }
+    moveCamera(view, show, shown.interrupted());
+  });
+
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const clashes = (preview || tried ? [] : (state.frame?.touches ?? []))
     .filter((t) => t.now)
@@ -316,6 +367,7 @@ export function View3d() {
           pieces and the run below stay in sight. */}
       <div
         data-empty={drawn === 0 || undefined}
+        data-show="model"
         className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "h-[max(16rem,calc(100cqh-8rem))] shrink-0"}`}
       >
         <OpenIn over={drawn > 0} />

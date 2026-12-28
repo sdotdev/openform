@@ -6,6 +6,7 @@ import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "../context";
+import { useShown } from "../features/shell/shown";
 import { focusWhenDrawn } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
@@ -76,6 +77,11 @@ export function Wiring() {
         netOf,
         false,
       );
+
+  useShown("wiring", true, ({ wire }) => {
+    const joined = nets.find((n) => n.wires.some((w) => w.id === wire));
+    if (joined) setPicked({ net: joined.id });
+  });
 
   // On a narrow screen the drawing scrolls, and a problem can be about something outside of what shows.
   useEffect(() => {
@@ -227,6 +233,7 @@ export function Wiring() {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
           tabIndex={0}
           aria-label="Drawing of the wiring"
+          data-show="drawing"
           className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
         >
           <Drawing

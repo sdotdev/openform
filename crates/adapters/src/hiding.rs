@@ -388,6 +388,7 @@ mod tests {
                 summary: None,
                 files: None,
                 interrupted: false,
+                show: None,
             })
         };
         add(&to, ended("b"));

@@ -72,6 +72,7 @@ pub fn tool_ended(call: &str) -> Body {
         summary: None,
         files: None,
         interrupted: false,
+        show: None,
     })
 }
 

@@ -8,6 +8,7 @@ const OWN: Record<string, string> = {
   check: "Checked the project's files",
   weight: "Worked out the weight",
   costs: "Added up the costs",
+  show: "Showed it on screen",
 };
 // As the AI programs name them: "openform_app: skill", "mcp__openform_app__skill".
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;

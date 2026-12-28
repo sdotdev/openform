@@ -41,6 +41,8 @@ struct Known {
     called: Option<String>,
     /// One of openform's own tools, whose answer the user can read.
     own: bool,
+    /// openform's `show`, whose input the screen acts on.
+    shows: bool,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -409,6 +411,7 @@ impl Known {
             certain: false,
             web: false,
             own: false,
+            shows: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -1229,6 +1232,7 @@ impl Acp {
         let own = real.filter(|_| is_name).zip(own);
         let own = own.and_then(|(name, before)| name.strip_prefix(before));
         known.own |= own.is_some_and(|tool| crate::TOOLS.contains(&tool));
+        known.shows |= own == Some("show");
         let is_own = known.own;
         let named = real.filter(|_| is_name).and_then(|name| {
             let is_in = |all: &[&str]| all.contains(&name);
@@ -1330,6 +1334,9 @@ impl Acp {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
                 let known = self.tools.remove(call);
+                if let Some(known) = known.as_ref().filter(|k| k.shows) {
+                    self.turn.tool_shows(call, &known.input);
+                }
                 let answer = known.as_ref().filter(|k| k.own).map(|_| &said);
                 let answer = answer.filter(|s| !s.is_empty());
                 let answer = answer.map(|s| s.chars().take(2000).collect());

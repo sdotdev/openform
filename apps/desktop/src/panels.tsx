@@ -366,6 +366,7 @@ function ModelPanel() {
         {/* A run is watched on the model, so it stands under it. */}
         <section
           id="panel-run"
+          data-show="run"
           tabIndex={-1}
           aria-label="Run"
           className="max-h-56 shrink-0 overflow-auto rounded-2xl border bg-card p-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"

@@ -68,6 +68,17 @@ export function Workspace({
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const byAgent = views.current.shown;
+  useEffect(() => {
+    if (!sessions) return;
+    // In a project behind it waits for the user, as when they are busy.
+    sessions.onShow = shown ? byAgent.ask : byAgent.hold;
+    sessions.onNewRequest = byAgent.end;
+    return () => {
+      sessions.onShow = undefined;
+      sessions.onNewRequest = undefined;
+    };
+  }, [sessions, shown, byAgent]);
   useEffect(() => {
     if (!shown) return;
     onReady(views.current);

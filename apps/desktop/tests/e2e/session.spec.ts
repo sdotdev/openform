@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { briefed } from "../../src/guide/briefing";
@@ -818,6 +819,79 @@ test("with the model open the window is no taller than itself, so a question can
   await expect(page.locator("canvas").first()).toBeVisible();
   const spare = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   await expect.poll(spare).toBe(0);
+});
+
+test("what the agent shows opens with its cursor, and waits while the user is busy there", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  const show = (call: string, asked: object) =>
+    events(page, [
+      ["tool.started", { call, tool: "other", label: "openform_app: show" }, now()],
+      ["tool.ended", { call, outcome: "completed", interrupted: false, show: asked }, now()],
+    ]);
+  await events(page, [["turn.started", { prompt: "Where do I buy it?" }, now()]]);
+
+  // What is read back from before is history, and moves nothing.
+  await events(page, [
+    ["tool.started", { call: "s0", tool: "other", label: "openform_app: show" }],
+    ["tool.ended", { call: "s0", outcome: "completed", interrupted: false, show: { view: "circuit" } }],
+  ]);
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+
+  await show("s1", { view: "buy" });
+  await expect(page.getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("agent-cursor")).toBeVisible();
+  await expect(page.getByTestId("agent-cursor")).toBeHidden();
+
+  // A press on this side: the next request waits for a yes.
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await show("s2", { view: "circuit" });
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Show me" }).click();
+  await expect(page.getByRole("tab", { name: "Circuit" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the agent takes the model apart and turns it", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "Show me how it goes together" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    [
+      "tool.ended",
+      { call: "s1", outcome: "completed", interrupted: false, show: { explode: 80, turn_degrees: 90, zoom: 1 } },
+      now(),
+    ],
+  ]);
+  const canvas = page.getByRole("img", { name: /^3D view/ });
+  await expect(canvas).toHaveAttribute("data-apart", "0.8");
+  await expect(page.getByTestId("agent-cursor")).toBeVisible();
+  await page.screenshot({ path: "test-results/agent-shows.png" });
+});
+
+test("the agent plays the run also where the model cannot be drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : real.call(this, kind as "2d", ...(rest as []));
+    } as typeof real;
+  });
+  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+  await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "Play it" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    ["tool.ended", { call: "s1", outcome: "completed", interrupted: false, show: { run: "play" } }, now()],
+  ]);
+  await expect(page.getByText("The agent played this run, so it is not saved.")).toBeVisible();
 });
 
 test("a tool's step is one line, and opens to words and lists, never to JSON", async ({ page }) => {

@@ -2,6 +2,7 @@
 // views, so that the keyboard can do all of it.
 import { createContext } from "react";
 import { keep, read, TAB } from "../../own";
+import { Shown } from "./shown";
 
 /** A view has its own section, `panel-<id>`. */
 export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
@@ -28,6 +29,8 @@ export class Views {
     this.#shown.add(asked);
     return () => void this.#shown.delete(asked);
   };
+  /** What the chat's agent asked to bring on screen. */
+  readonly shown: Shown = new Shown(this);
 
   subscribe = (changed: () => void) => {
     this.#listeners.add(changed);
@@ -35,11 +38,14 @@ export class Views {
   };
   current = () => this.#current;
 
-  go = (view: ViewId) => {
-    if (view === this.#current) return;
+  go = (view: ViewId, byAgent = false) => {
+    if (view === this.#current) return false;
+    // The user went elsewhere, by a tab, a key or the command menu.
+    if (!byAgent) this.shown.touched();
     this.#current = view;
     keep(TAB, view);
     for (const changed of this.#listeners) changed();
+    return true;
   };
 
   /** Brings a view to the front, and moves the keyboard to it or to a part of it. */
