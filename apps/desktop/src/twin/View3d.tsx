@@ -11,7 +11,7 @@ import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
-import { type Places, View } from "./scene";
+import { type CutAt, type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
@@ -150,7 +150,7 @@ export function View3d() {
   const pair = fit?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
-  const [cut, setCut] = useState<{ at_mm: number; of_mm: number }>();
+  const [cut, setCut] = useState<CutAt>();
   // A reset puts them back at 0 s.
   const moved = (state.frame?.seconds ?? 0) > 0 || preview !== undefined;
   const { way, section, apart } = looking;
@@ -206,7 +206,7 @@ export function View3d() {
               : spread > 0
                 ? "The pieces are moved apart to show them. This is not how they go together."
                 : "Shown as designed. Nothing has run yet."}
-          {cut && ` ${cutText(section, cut)}`}
+          {cut && ` ${cutText(cut)}`}
         </span>
       </div>
       {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}

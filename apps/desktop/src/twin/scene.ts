@@ -53,6 +53,13 @@ export interface Section {
   other: boolean;
 }
 
+/** How far along the product it is cut open, with the direction that the figures are for. */
+export interface CutAt {
+  across: Section["across"];
+  at_mm: number;
+  of_mm: number;
+}
+
 export interface Mesh3d {
   positions: Float32Array;
   /** Null when every triangle is flat. */
@@ -526,7 +533,7 @@ export class View {
   }
 
   /** Cuts the picture open, or closes it again. Gives how far along the cut is, in mm. */
-  section(section: Section | undefined): { at_mm: number; of_mm: number } | undefined {
+  section(section: Section | undefined): CutAt | undefined {
     const before = this.#section !== undefined;
     this.#section = section;
     if (before !== (section !== undefined)) this.#cutAgain();
@@ -534,7 +541,7 @@ export class View {
     this.draw();
     if (!section || this.#home.isEmpty()) return undefined;
     const of_mm = this.#home.getSize(new Vector3())[AXES[section.across]];
-    return { at_mm: section.share * of_mm, of_mm };
+    return { across: section.across, at_mm: section.share * of_mm, of_mm };
   }
 
   /** Puts the plane of the cut where it belongs. */
