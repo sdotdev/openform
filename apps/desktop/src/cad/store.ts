@@ -5,6 +5,7 @@ import {
   CadClient,
   CadProblem,
   type CadWorker,
+  type Format,
   type Job,
   type Made,
   type Opened,
@@ -24,11 +25,14 @@ import {
   type Process,
   type Project,
   type SourceAt,
+  type SourceRef,
   type StoredFile,
 } from "@openform/contracts";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
+import { colourOf } from "../twin/colours";
+import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
   codeName,
   type FromCode,
@@ -49,10 +53,12 @@ import {
   type SourceFile,
   sourceFiles,
   stem,
+  toBase64,
   unpackView,
 } from "./files";
 import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
 import { STARTER } from "./starter";
+import { sizeText } from "./words";
 
 /** What only the user can say about a file. */
 export interface Question {
@@ -71,7 +77,7 @@ export interface Work {
   /** Set when it changes a part that is there. */
   partId?: string;
   file: string;
-  step: "reading" | "measuring" | "asking" | "making" | "checking" | "saving";
+  step: "reading" | "measuring" | "asking" | "making" | "checking" | "writing" | "saving";
   /** When this file was begun, by `performance.now()`. */
   since: number;
   question?: Question | undefined;
@@ -101,6 +107,8 @@ export interface CadState {
   wanted: Record<string, Record<string, number>>;
   /** The last check of how the pieces fit. Missing before the first one. */
   fit?: FitState | undefined;
+  /** What has changed since each file for other programs was written, by its result. Missing while it is not known. */
+  since: Record<string, string[]>;
 }
 
 interface Task {
@@ -174,7 +182,7 @@ function leftOut(changed: Record<string, number>, kept: Record<string, number>, 
 class Refusal extends Error {}
 
 export class Cad {
-  #state: CadState = { work: undefined, waiting: 0, news: undefined, shapes: {}, wanted: {} };
+  #state: CadState = { work: undefined, waiting: 0, news: undefined, shapes: {}, wanted: {}, since: {} };
   readonly #listeners = new Set<() => void>();
   /** What new code did not take, for a part that is made once more right after. */
   readonly #left = new Map<string, string>();
@@ -467,18 +475,7 @@ export class Cad {
     const drawn = (id: string) => this.files(id).made !== undefined;
     const { pieces, not_checked } = toCompare(project, (id) => exactOf(project, id) !== undefined, drawn);
     const ids = [...new Set(pieces.map((p) => p.part_id))];
-    const parts = await Promise.all(
-      ids.map(async (id) => {
-        const { artifact, cad, said } = exactOf(project, id) as NonNullable<ReturnType<typeof exactOf>>;
-        const ref = refOf(artifact);
-        const { unit_mm, bodies } = said ? readSource(await this.#text(ref, said)) : {};
-        return {
-          bytes: await this.#bytes(ref, cad),
-          ...(unit_mm !== undefined && { unit_mm }),
-          ...(bodies && { bodies }),
-        };
-      }),
-    );
+    const parts = await Promise.all(ids.map((id) => this.#exact(project, id)));
     stop.throwIfAborted();
     const placed = pieces.map(({ part_id, ...piece }) => ({ ...piece, part: ids.indexOf(part_id) }));
     const { tool, ...found } = await this.#client.run({ job: "fit", parts, pieces: placed }, FIT_S, stop);
@@ -506,6 +503,110 @@ export class Cad {
     );
   }
 
+  /** The exact shape of a part as the engine takes it. */
+  async #exact(project: Project, partId: string) {
+    const found = exactOf(project, partId);
+    if (!found) throw new Refusal("The exact shape of this part is not in the project.");
+    const ref = refOf(found.artifact);
+    const { unit_mm, bodies } = found.said ? readSource(await this.#text(ref, found.said)) : {};
+    return {
+      bytes: await this.#bytes(ref, found.cad),
+      ...(unit_mm !== undefined && { unit_mm }),
+      ...(bodies && { bodies }),
+    };
+  }
+
+  // Files for other programs
+
+  /** Writes a part, or the whole product, to a file in the project's folder. */
+  exportAs(partId: string | undefined, format: Format) {
+    const { name } = partId === undefined ? this.#project().manifest : this.#part(partId);
+    this.#add({
+      file: `${name} as ${FORMATS[format].name}`,
+      partId: EXPORT,
+      run: (stop) => this.#export(partId, format, stop),
+    });
+  }
+
+  async #export(partId: string | undefined, format: Format, stop: AbortSignal): Promise<News> {
+    this.#step("writing");
+    const opened = this.#opened();
+    const { project } = opened;
+    const sources = exportSources(project, partId, format);
+    const tested = await asTheyAre((command) => this.session.ask(command), opened, sources);
+    if ("unknown" in tested) throw new Refusal(tested.unknown);
+    const { name } = partId === undefined ? project.manifest : this.#part(partId);
+    const nameOfPiece = new Map(project.instances.map((i) => [i.id, i.name]));
+    // A part by itself stands as in its own file, wherever its pieces are.
+    const { pieces, not_checked } =
+      partId === undefined
+        ? toCompare(
+            project,
+            (id) => exactOf(project, id) !== undefined,
+            (id) => this.files(id).made !== undefined,
+          )
+        : { pieces: [{ id: partId, part_id: partId, at_mm: [0, 0, 0] as Point, turn: [0, 0, 0, 1] }], not_checked: [] };
+    const ids = [...new Set(pieces.map((p) => p.part_id))];
+    if (!ids.length) throw new Refusal("No piece has both an exact shape and a place.");
+    const parts = await Promise.all(
+      ids.map(async (id) => {
+        const part = this.#part(id);
+        const colour = colourOf(project, part);
+        return {
+          name: part.name,
+          ...(await this.#exact(project, id)),
+          ...(colour !== undefined && { colour: `#${colour.toString(16).padStart(6, "0")}` }),
+        };
+      }),
+    );
+    stop.throwIfAborted();
+    const placed = pieces.map(({ id, part_id, at_mm, turn }) => ({
+      name: nameOfPiece.get(id) ?? name,
+      part: ids.indexOf(part_id),
+      at_mm,
+      turn,
+    }));
+    const { up } = project.manifest;
+    const job = { job: "export", format, parts, pieces: placed, ...(up && { up }) } as const;
+    const made = await this.#client.run(job, MAKE_S, stop);
+    if (made.bytes.length > MOST_BYTES)
+      throw new Refusal("The file would be larger than 50 MB. Write its parts one by one.");
+    this.#step("saving");
+    const left = [
+      ...not_checked.map(({ piece, why }) => ({ piece: nameOfPiece.get(piece) ?? piece, why })),
+      ...made.left_out,
+    ];
+    const old = exportOf(this.#project(), partId, format);
+    const path = old?.versions.at(-1)?.files[0]?.path ?? exportPath(this.#project(), name, format);
+    const without = left.length ? `, without ${left.length} ${left.length === 1 ? "piece" : "pieces"}` : "";
+    this.#must(
+      await this.session.saveResult({
+        id: old?.id ?? newCommandId(),
+        name: `${name} as ${FORMATS[format].name}${without}`,
+        kind: "other",
+        ...(partId !== undefined && { about: { record: "part", id: partId } }),
+        tool: made.tool,
+        sources: tested.sources,
+        files: [{ path, content: { as: "base64", content: toBase64(made.bytes) } }],
+      }),
+    );
+    const missing = left.map(({ piece, why }) => `${piece} (${why.replace(/\.$/, "")})`).join(", ");
+    return {
+      good: true,
+      about: EXPORT,
+      text: `${path} was written. Read back, it measures ${sizeText(made.size_mm)}.${missing && ` Not in it: ${missing}.`}`,
+    };
+  }
+
+  /** What is different now from when a result was made, in the user's words. `late` is what the core says. */
+  #since(project: Project, artifact: Artifact, now: SourceRef[], late: Map<string, Cause[]>): string[] {
+    const changed = [
+      ...(late.get(artifact.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source)),
+      ...addedTo(artifact.versions.at(-1)?.sources ?? [], now),
+    ];
+    return [...new Set(changed.map((source) => sourceName(project, source)))];
+  }
+
   /** Reads the last check, with what has changed since. `late` is what the core says of it, when it said something. */
   async #readFit(project: Project, late: Map<string, Cause[]> | undefined): Promise<FitState | undefined> {
     const artifact = fitOf(project);
@@ -518,11 +619,7 @@ export class Cad {
     }
     try {
       const report = await this.#once(artifact, file, async (ref) => readFit(await this.#text(ref, file)));
-      const changed = late && [
-        ...(late.get(artifact.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source)),
-        ...addedTo(version.sources, fitSources(project)),
-      ];
-      const since = changed && [...new Set(changed.map((source) => sourceName(project, source)))];
+      const since = late && this.#since(project, artifact, fitSources(project), late);
       return { read: "done", report, version: version.version, made_at: version.made_at, since };
     } catch (error) {
       return { read: "failed", why: said(error) };
@@ -582,7 +679,14 @@ export class Cad {
     } catch (error) {
       const stopped = stop.signal.aborted || (error instanceof CadProblem && error.kind === "stopped");
       const { step } = this.#state.work ?? {};
-      const what = step === "saving" ? "saved" : step === "making" && partId !== undefined ? "made" : "opened";
+      const what =
+        step === "saving"
+          ? "saved"
+          : step === "writing"
+            ? "written"
+            : step === "making" && partId !== undefined
+              ? "made"
+              : "opened";
       news = stopped
         ? undefined
         : {
@@ -871,7 +975,7 @@ export class Cad {
       const { made } = filesOf(project, p.id);
       return made ? [{ id: p.id, made }] : [];
     });
-    if (!all.length && !fitOf(project) && !this.#state.fit) {
+    if (!all.length && !fitOf(project) && !this.#state.fit && !exportsOf(project).length) {
       if (Object.keys(this.#state.shapes).length) this.#set({ shapes: {} });
       return;
     }
@@ -905,7 +1009,10 @@ export class Cad {
     );
     // A later look has the newer answer.
     const fit = await this.#readFit(project, late);
-    if (this.#seen === project) this.#set({ shapes: Object.fromEntries(read), fit });
+    const since = Object.fromEntries(
+      late ? exportsOf(project).map((a) => [a.id, this.#since(project, a, sourcesNow(project, a), late)]) : [],
+    );
+    if (this.#seen === project) this.#set({ shapes: Object.fromEntries(read), fit, since });
   }
 
   async #content(ref: ArtifactRef, { path }: StoredFile) {

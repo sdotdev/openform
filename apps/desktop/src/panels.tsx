@@ -337,7 +337,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:min-h-0 peer-has-data-empty:flex-1 peer-has-data-empty:shrink"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:min-h-0 peer-has-data-empty:flex-1 peer-has-data-empty:shrink peer-has-data-under:min-h-40"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />
