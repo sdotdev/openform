@@ -309,7 +309,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     "view3d",
     true,
     ({ run }, confirmed) => {
-      if (run && !store.forAgent(run, confirmed)) runs?.hold({ run });
+      if (!run) return;
+      // What came of the agent's run is said beside the model.
+      setUnder({ name: "Run" });
+      setOver(true);
+      if (!store.forAgent(run, confirmed)) runs?.hold({ run });
     },
     "run",
   );
