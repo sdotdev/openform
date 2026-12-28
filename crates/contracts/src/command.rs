@@ -273,6 +273,10 @@ pub enum Command {
         run_id: Option<RunId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent_id: Option<AgentId>,
+        /// A session of this project that the new one goes on from, such as one with
+        /// another program. What was said in it goes with the first request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        continues: Option<SessionId>,
     },
     ResumeSession {
         project_id: ProjectId,

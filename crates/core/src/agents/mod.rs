@@ -92,6 +92,9 @@ struct Kept {
     root: Option<PathBuf>,
     /// The program's own name for the session. Absent until it opened once.
     name: Option<String>,
+    /// Sessions that this one goes on from, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    before: Vec<SessionId>,
 }
 
 struct Live {
@@ -301,6 +304,7 @@ impl Agents {
         model: Option<String>,
         run: Option<RunId>,
         agent: Option<AgentId>,
+        continues: Option<SessionId>,
     ) -> Result<SessionId, CommandError> {
         let known = self.known(provider)?;
         let _choosing = hold(&self.choosing);
@@ -317,6 +321,7 @@ impl Agents {
             folder: None,
             root: Some(place.root.clone()),
             name: None,
+            before: continues.map(|old| self.chain(old)).unwrap_or_default(),
         };
         let session = SessionId::new();
         self.open(
@@ -328,6 +333,15 @@ impl Agents {
             OfCrew::default(),
         )?;
         Ok(session)
+    }
+
+    /// The session and those that it went on from, oldest first.
+    fn chain(&self, session: SessionId) -> Vec<SessionId> {
+        let note = fs::read(self.note(&session)).ok();
+        let kept: Option<Kept> = note.and_then(|text| serde_json::from_slice(&text).ok());
+        let mut chain = kept.map(|kept| kept.before).unwrap_or_default();
+        chain.push(session);
+        chain
     }
 
     /// The same for an agent of a crew. `heard` also learns what comes of it.
@@ -374,6 +388,7 @@ impl Agents {
             folder: seat.folder,
             root: Some(place.root.clone()),
             name: None,
+            before: Vec::new(),
         };
         let session = SessionId::new();
         self.open(place, known, access, session.clone(), kept, of_crew)?;
@@ -581,6 +596,7 @@ impl Agents {
         };
         let record = self.books.open(&session, book);
         let start = Start {
+            before: kept.before.clone(),
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
@@ -1045,6 +1061,7 @@ impl Agents {
             in_crew: None,
             source: self.source,
             record: setup::no_record(),
+            before: Vec::new(),
             files: Arc::new(Disk),
             limits: Limits::default(),
         };
@@ -1110,7 +1127,11 @@ impl Agents {
         // After a Stop it can have begun anew. What it is asked now is kept under that
         // name alone.
         live.save_name(&self.note(session))?;
-        live.connection.prompt(text, asked_by)
+        let turn = live.connection.prompt(text, asked_by)?;
+        // A session that was just given what was said before has its name only now.
+        // When this fails, the next request saves it.
+        let _ = live.save_name(&self.note(session));
+        Ok(turn)
     }
 
     /// The project of an open question. None when it is of no project.

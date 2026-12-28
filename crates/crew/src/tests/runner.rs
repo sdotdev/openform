@@ -160,6 +160,7 @@ impl Program for Agent {
                 &Body::SessionReady(SessionReady {
                     provider: self.seat.model.provider.clone(),
                     resumed: false,
+                    given_earlier: false,
                     model: None,
                 }),
             );

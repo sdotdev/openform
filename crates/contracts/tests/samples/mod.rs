@@ -68,6 +68,7 @@ pub fn bodies() -> Vec<Body> {
             provider: "codex".into(),
         }),
         Body::SessionReady(SessionReady {
+            given_earlier: false,
             provider: "codex".into(),
             resumed: false,
             model: None,
@@ -1190,6 +1191,7 @@ pub fn requests() -> Vec<Request> {
             provider: "other/my-agent".into(),
         },
         Command::StartSession {
+            continues: None,
             project_id: project_id(),
             provider: "codex".into(),
             model: None,

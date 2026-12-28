@@ -168,7 +168,9 @@ const Answer = memo(function Answer({
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.forgotten && (
         <p className="border-t pt-2 text-muted-foreground">
-          The agent began anew here. It does not remember what is above.
+          {turn.given
+            ? "A new session started here. The agent gets what was said above with your next request."
+            : "The agent began anew here. It does not remember what is above."}
         </p>
       )}
     </MessagePrimitive.Root>

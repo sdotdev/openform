@@ -10,7 +10,7 @@ use openform_contracts::id::{ApprovalId, ProjectId, SessionId};
 use openform_contracts::kinds::{ApprovalAsker, Body, Problem, ProblemKind, ProblemReported};
 use openform_contracts::stream::PreviewOf;
 
-use crate::history::{HistoryError, Stream, Text};
+use crate::history::{HistoryError, Stream, Text, said};
 use crate::hold;
 use crate::recorder::Histories;
 
@@ -156,6 +156,11 @@ impl Pen {
 }
 
 impl Record for Pen {
+    fn said(&self, sessions: &[SessionId]) -> Option<String> {
+        // Without it the agent only knows less, and the history says why itself.
+        said(&self.book.project, sessions).ok().flatten()
+    }
+
     fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
         let mut events = events.into_iter().peekable();
         while let Some(first) = events.next() {

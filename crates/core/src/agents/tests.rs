@@ -200,6 +200,7 @@ fn ask(core: &Core, command: Command) -> Result<Answer, CommandError> {
 
 fn start(core: &Core, project: &ProjectId, provider: &str) -> Result<SessionId, CommandError> {
     let command = Command::StartSession {
+        continues: None,
         project_id: project.clone(),
         provider: provider.into(),
         model: None,
@@ -481,6 +482,87 @@ fn a_session_that_nobody_used_begins_anew_and_is_kept_from_then_on() {
     }
 }
 
+/// Takes away what the fake agent kept of the session, which is where it keeps it by
+/// default.
+fn lose(bench: &Bench, session: &SessionId) {
+    let note = bench
+        .data()
+        .join("agents")
+        .join("sessions")
+        .join(format!("{}.json", session.as_str()));
+    let note: serde_json::Value = serde_json::from_slice(&fs::read(note).unwrap()).unwrap();
+    let name = note["name"].as_str().unwrap();
+    let state = std::env::temp_dir().join("openform-fake-agent");
+    fs::remove_file(state.join(format!("{name}.json"))).unwrap();
+}
+
+/// The program loses the chat, as S saw with Codex. openform hands it over.
+#[test]
+fn a_session_that_the_program_forgot_goes_on_with_what_was_said() {
+    for provider in ["opencode", "codex"] {
+        let bench = Bench::with(SANDBOXED);
+        let core = bench.core();
+        let project = bench.project(&core);
+        account(&bench, "plan");
+        if provider == "codex" {
+            choose(&core, Provider::Codex, PLAN).unwrap();
+        }
+        let opened = |core: &Core, project: &ProjectId, times| {
+            if provider == "opencode" {
+                allow_start(core, project, times);
+            }
+            ready(core, project, times);
+        };
+        let session = start(&core, &project, provider).unwrap();
+        opened(&core, &project, 1);
+        prompt(&core, &project, &session, "Make a macropad.");
+        end(&core, &project, 1);
+        close(&core, &project);
+        lose(&bench, &session);
+
+        let project = bench.project(&core);
+        resume(&core, &project, &session).unwrap();
+        opened(&core, &project, 2);
+        let given = of(&core, &project).into_iter().rev().find_map(|b| match b {
+            Body::SessionReady(ready) => Some((ready.resumed, ready.given_earlier)),
+            _ => None,
+        });
+        assert_eq!(given, Some((false, true)));
+        // The fake agent says back what it was told.
+        prompt(&core, &project, &session, "fake:recall");
+        end(&core, &project, 2);
+        let replies = |core: &Core| {
+            let all = of(core, &project).into_iter();
+            all.filter_map(|b| match b {
+                Body::ReplyText(reply) => Some(reply.text),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        };
+        let told = replies(&core).pop().unwrap();
+        assert!(told.contains("> Make a macropad."), "{provider}: {told}");
+        assert!(told.contains("It is history"), "{provider}: {told}");
+        // What the user typed is what the history keeps.
+        let asked = of(&core, &project).into_iter().filter_map(|b| match b {
+            Body::TurnStarted(started) => Some(started.prompt),
+            _ => None,
+        });
+        let asked: Vec<_> = asked.collect();
+        assert_eq!(asked.last().map(String::as_str), Some("fake:recall"));
+
+        // Once, and the new name is kept: the next time it just goes on.
+        close(&core, &project);
+        let project = bench.project(&core);
+        resume(&core, &project, &session).unwrap();
+        opened(&core, &project, 3);
+        let resumed = of(&core, &project).into_iter().rev().find_map(|b| match b {
+            Body::SessionReady(ready) => Some(ready.resumed),
+            _ => None,
+        });
+        assert_eq!(resumed, Some(true), "{provider}");
+    }
+}
+
 #[test]
 fn after_a_no_nothing_runs_and_the_user_can_change_their_mind() {
     let bench = Bench::new();
@@ -598,6 +680,7 @@ fn a_session_starts_once_for_one_command_also_after_a_restart() {
     let request = Request {
         command_id: CommandId::new(),
         command: Command::StartSession {
+            continues: None,
             project_id: project.clone(),
             provider: "opencode".into(),
             model: None,
@@ -826,6 +909,7 @@ fn a_crew_is_held_to_what_the_user_allowed() {
     );
     let start = |run_id| {
         let command = Command::StartSession {
+            continues: None,
             project_id: project_id.clone(),
             provider: Provider::Gemini.name().into(),
             model: None,

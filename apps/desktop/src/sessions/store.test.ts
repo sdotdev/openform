@@ -315,6 +315,9 @@ test("a session that begins anew says where", async () => {
   expect(store.current()?.turns[0]?.forgotten).toBeUndefined();
   await ready("s1", false);
   expect(store.current()?.turns[0]?.forgotten).toBe(true);
+  expect(store.current()?.turns[0]?.given).toBeUndefined();
+  await tell("s1", "session.ready", { provider: "codex", resumed: false, given_earlier: true });
+  expect(store.current()?.turns[0]?.given).toBe(true);
 });
 
 test("an opened project shows its newest session, as one that is not open", async () => {

@@ -905,6 +905,7 @@ impl Core {
                 model,
                 run_id,
                 agent_id,
+                continues,
             } => {
                 self.once(id, || {
                     // Held until the agent is known, so that closing cannot miss it.
@@ -912,7 +913,7 @@ impl Core {
                     let place = self.place_to_work(&mut all, &project_id)?;
                     let session = self
                         .agents
-                        .start(place, &provider, model, run_id, agent_id)
+                        .start(place, &provider, model, run_id, agent_id, continues)
                         .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
                     self.work_begins(&mut all, &project_id, &session);
                     Ok(Answer::Session(session))

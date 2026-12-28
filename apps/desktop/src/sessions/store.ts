@@ -51,6 +51,8 @@ export interface Turn {
   ended: TurnEnded | undefined;
   /** The program had nothing kept of the session after this, and began it anew. */
   forgotten?: boolean;
+  /** openform gives the new one what was said, with the next request. */
+  given?: boolean;
 }
 
 export interface AgentSession {
@@ -467,7 +469,11 @@ export class SessionStore {
             told: false,
             turns: e.payload.resumed
               ? s.turns
-              : s.turns.map((t, at) => (at === s.turns.length - 1 ? { ...t, forgotten: true } : t)),
+              : s.turns.map((t, at) =>
+                  at === s.turns.length - 1
+                    ? { ...t, forgotten: true, ...(e.payload.given_earlier && { given: true }) }
+                    : t,
+                ),
           })),
         });
         this.#opened(sid);

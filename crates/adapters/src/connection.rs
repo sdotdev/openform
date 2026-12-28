@@ -16,10 +16,10 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, ProviderKey, Source};
-use openform_contracts::id::{ApprovalId, TurnId};
+use openform_contracts::id::{ApprovalId, SessionId, TurnId};
 use openform_contracts::kinds::{
     Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
-    SessionReady, TurnEnded, TurnStarted,
+    SessionReady, TurnEnded, TurnOutcome, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
@@ -47,6 +47,11 @@ pub trait Record: Send + Sync + 'static {
         block: &str,
         text: &str,
     ) -> Result<(), CommandError>;
+    /// What was said in these sessions, as an agent is told it when its program does
+    /// not have it. `None` when nothing was said.
+    fn said(&self, _sessions: &[SessionId]) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -95,6 +100,9 @@ pub struct Start {
     /// program was made with.
     pub own: PathBuf,
     pub open: Open,
+    /// Sessions that this one goes on from, oldest first, when a chat moved to
+    /// another program. What was said in them goes with the first request.
+    pub before: Vec<SessionId>,
     /// See [`Provider::sandbox`].
     pub sandbox: Sandbox,
     /// The project, the session, and whose session it is.
@@ -696,6 +704,10 @@ struct Worker {
     expected: bool,
     /// Whether the user was told that the program is connected.
     connected: bool,
+    /// Sessions whose words the program does not have, and is still to be given.
+    owed: Vec<SessionId>,
+    /// The turn that runs carries them.
+    giving: bool,
 }
 
 /// An event before it has its context.
@@ -722,10 +734,17 @@ impl Worker {
         let silence = Silence::after(start.limits.silence, move |time| {
             let _ = quiet.try_send((0, Input::Quiet(time)));
         });
+        // One that was opened before was given them then.
+        let owed = match start.open.resume {
+            None => start.before.clone(),
+            Some(_) => Vec::new(),
+        };
         Self {
             adapter: start
                 .provider
                 .adapter(start.open.clone(), start.files.clone()),
+            owed,
+            giving: false,
             start,
             secrets,
             calls,
@@ -1014,6 +1033,21 @@ impl Worker {
         }
         self.adapter.can_prompt()?;
         let asked_by_user = matches!(asked_by, Asker::User);
+        let mut sent = match asked_by_user {
+            true => text.into(),
+            false => limits::no_command(text),
+        };
+        // A command of the program has to stand first, so the record waits.
+        let command = sent.trim_start().starts_with('/');
+        let said = match command {
+            true => None,
+            // Read before this request is in it.
+            false => self.said_before(),
+        };
+        self.giving = said.is_some();
+        if let Some(said) = said {
+            sent.insert_str(0, &said);
+        }
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -1024,12 +1058,27 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
-        let outputs = self.adapter.prompt(&match asked_by_user {
-            true => text.into(),
-            false => limits::no_command(text),
-        });
+        let outputs = self.adapter.prompt(&sent);
         self.perform(outputs)?;
+        // From now on the program's name for the session is worth keeping.
+        self.publish_name();
         Ok(turn)
+    }
+
+    fn said_before(&self) -> Option<String> {
+        match self.owed.is_empty() {
+            true => None,
+            false => self.start.record.said(&self.owed),
+        }
+    }
+
+    /// Lets others see the program's name for the session. Not before the program has
+    /// been given what it does not have: after a restart it would be taken to have it.
+    fn publish_name(&self) {
+        if self.owed.is_empty() || self.giving {
+            let name = self.start.open.resume.clone();
+            *self.name.lock().unwrap_or_else(PoisonError::into_inner) = name;
+        }
     }
 
     fn stop(&mut self, done: Done<()>) {
@@ -1072,6 +1121,13 @@ impl Worker {
         for output in outputs {
             let send = match output {
                 Output::Event(body, key) => {
+                    if let Body::TurnEnded(ended) = &body
+                        && std::mem::take(&mut self.giving)
+                        && ended.outcome != TurnOutcome::Failed
+                    {
+                        // Until then it is sent again with the next request.
+                        self.owed.clear();
+                    }
                     let busy = self.adapter.turn().is_busy();
                     if busy && matches!(body, Body::TurnEnded(_)) {
                         // The program says that it stopped. That its tool stopped
@@ -1185,13 +1241,25 @@ impl Worker {
         resumed: bool,
         model: Option<String>,
     ) -> Result<(), CommandError> {
+        // The program was asked for a session that it no longer has, so it began anew.
+        if !resumed
+            && self.start.open.resume.is_some()
+            && let Some(own) = self.start.context.session_id.clone()
+        {
+            self.owed.clone_from(&self.start.before);
+            self.owed.push(own);
+        }
+        if !resumed && self.said_before().is_none() {
+            self.owed.clear();
+        }
         let ready = Body::SessionReady(SessionReady {
             provider: self.start.provider.name().into(),
             resumed,
             model,
+            given_earlier: !resumed && !self.owed.is_empty(),
         });
         self.start.open.resume = Some(session.clone());
-        *self.name.lock().unwrap_or_else(PoisonError::into_inner) = Some(session.clone());
+        self.publish_name();
         // First, because whoever reads that it is ready may send at once. What comes
         // before this has returned waits for it.
         self.ready.store(true, Ordering::Release);
@@ -1472,6 +1540,7 @@ mod tests {
             Environment::default(),
         );
         let start = Start {
+            before: Vec::new(),
             provider,
             gate: Arc::new(Gate::new(Arc::new(Nothing))),
             launcher: Launcher {

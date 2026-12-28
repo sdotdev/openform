@@ -134,6 +134,7 @@ struct Setup {
 impl Setup {
     fn open(&self, seen: &Arc<Seen>, resume: Option<String>) -> Any<Connection> {
         let agent = Connection::open(Start {
+            before: Vec::new(),
             provider: self.provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
