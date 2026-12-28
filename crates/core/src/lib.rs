@@ -16,6 +16,7 @@ mod journal;
 pub mod look;
 pub mod mass;
 mod offers;
+mod preview;
 mod recorder;
 mod registry;
 mod rules;

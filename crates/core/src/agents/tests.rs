@@ -49,7 +49,7 @@ fn brought(folder: &Path) -> Engines {
 }
 
 /// Cargo does not build another package's programs.
-fn supervisor() -> PathBuf {
+pub(crate) fn supervisor() -> PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     if cfg!(windows) {
         return PathBuf::new();
