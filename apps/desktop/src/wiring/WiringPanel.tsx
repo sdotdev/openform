@@ -59,7 +59,12 @@ export function Wiring() {
   // Where a wire can be made in the drawing, every pin is there to make it to.
   const editable = mayChange && pinned.length > 0;
   const nets = useMemo(() => netsOf(project), [project]);
-  const picture = useMemo(() => drawWiring(project, editable), [project, editable]);
+  // What is drawn stays where it is while wires are made and taken away.
+  const last = useRef<Picture>(undefined);
+  const picture = useMemo(() => {
+    last.current = drawWiring(project, editable, last.current);
+    return last.current;
+  }, [project, editable]);
   const check = useMemo(() => checkWires(project), [project]);
   const looks = useMemo(() => looksOf(nets), [nets]);
   const loose = useMemo(() => notWired(project), [project]);
