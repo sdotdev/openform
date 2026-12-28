@@ -4,9 +4,11 @@ import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useMeshes } from "../cad/use-meshes";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
+import { useKept } from "../kept";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
+import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
@@ -133,6 +135,19 @@ export function View3d() {
   const picked = project.instances.find((i) => i.id === pickedId);
   const lit = picked?.id;
   const pressed = useRef<{ x: number; y: number }>(undefined);
+  const [looking, look] = useKept("look into the model", WHOLE);
+  const [cut, setCut] = useState<{ at_mm: number; of_mm: number }>();
+  // A reset puts them back at 0 s.
+  const moved = (state.frame?.seconds ?? 0) > 0 || preview !== undefined;
+  const { way, section, apart } = looking;
+  const spread = way === "apart" && !moved ? apart : 0;
+  // After the pieces were placed. `sizes` says that the product has other ones, so the cut is somewhere else.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+  useEffect(() => {
+    if (!view) return;
+    view.explode(spread);
+    setCut(view.section(way === "section" ? section : undefined));
+  }, [view, way, section, spread, sizes, project, shapes, meshes, preview]);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
@@ -166,7 +181,10 @@ export function View3d() {
             ? `As it would be at the start. Not applied: ${preview.fix.text}`
             : state.frame
               ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
-              : "Shown as designed. Nothing has run yet."}
+              : spread > 0
+                ? "The pieces are moved apart to show them. This is not how they go together."
+                : "Shown as designed. Nothing has run yet."}
+          {cut && ` ${cutText(section, cut)}`}
         </span>
       </div>
       {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}
@@ -253,8 +271,10 @@ export function View3d() {
           <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
             Show all
           </Button>
+          <Ways looking={looking} change={look} />
         </fieldset>
       )}
+      {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
         {project.instances.map((i) => (
