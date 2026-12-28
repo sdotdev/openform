@@ -1,10 +1,12 @@
 //! The little of MCP that a server with a few tools needs: JSON-RPC, one message
 //! on each line.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -17,20 +19,22 @@ const LONGEST: u64 = 1024 * 1024;
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 /// Serves on this process's input and output until the program that started it
-/// closes them.
-pub fn run(folder: &OsStr) -> ExitCode {
-    let Some(root) = decoded(folder) else {
+/// closes them. `args` are those after [`crate::FLAG`].
+pub fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
+    let root = args.next().and_then(|folder| decoded(&folder));
+    let called = match args.next() {
+        None => Some(None),
+        Some(flag) if flag == crate::CALLED => args.next().and_then(|f| decoded(&f)).map(Some),
+        Some(_) => None,
+    };
+    let (Some(root), Some(called), None) = (root, called, args.next()) else {
         return ExitCode::from(2);
     };
     let asks = std::env::var_os(crate::ASKS)
         .zip(std::env::var(crate::ASKS_KEY).ok())
         .map(|(folder, key)| (PathBuf::from(folder), key));
-    match serve(
-        &root,
-        asks.as_ref(),
-        io::stdin().lock(),
-        io::stdout().lock(),
-    ) {
+    let (input, output) = (io::stdin().lock(), io::stdout().lock());
+    match serve(&root, asks.as_ref(), called.as_deref(), input, output) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
@@ -39,6 +43,7 @@ pub fn run(folder: &OsStr) -> ExitCode {
 pub fn serve(
     root: &Path,
     asks: Option<&(PathBuf, String)>,
+    called: Option<&Path>,
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> io::Result<()> {
@@ -57,7 +62,7 @@ pub fn serve(
             continue;
         }
         let reply = match serde_json::from_slice::<Value>(&line) {
-            Ok(message) => answer(root, asks, &message),
+            Ok(message) => answer(root, asks, called, &message),
             Err(_) => Some(failed(&Value::Null, -32700, "This is not JSON.")),
         };
         if let Some(reply) = reply {
@@ -72,7 +77,12 @@ fn failed(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Nothing for a notification, or for an answer to a question that was never asked.
-fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Option<Value> {
+fn answer(
+    root: &Path,
+    asks: Option<&(PathBuf, String)>,
+    called: Option<&Path>,
+    message: &Value,
+) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     let params = &message["params"];
@@ -93,11 +103,13 @@ fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Opt
             let Some(name) = params["name"].as_str() else {
                 return Some(failed(id, -32602, "The call names no tool."));
             };
-            let (text, pictures, is_error) =
-                match answers::call(root, asks, name, &params["arguments"]) {
-                    Ok(said) => (said.text, said.pictures, said.failed),
-                    Err(why) => (why, vec![], true),
-                };
+            let answered = answers::call(root, asks, name, &params["arguments"]);
+            // Just before the answer goes, so that openform sees both close together.
+            let noted = called.map_or(Ok(()), |called| note(called, name));
+            let (text, pictures, is_error) = match noted.and(answered) {
+                Ok(said) => (said.text, said.pictures, said.failed),
+                Err(why) => (why, vec![], true),
+            };
             let mut content = vec![json!({ "type": "text", "text": text })];
             content.extend(
                 pictures
@@ -115,6 +127,27 @@ fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Opt
         }
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// Adds the time and the tool's name to the file that openform made. Without that it would
+/// take the call for something that had to ask, so then there is no answer either.
+fn note(called: &Path, name: &str) -> Result<(), String> {
+    if !answers::TOOLS.iter().any(|(tool, _)| *tool == name) {
+        return Ok(());
+    }
+    let write = || {
+        if !fs::symlink_metadata(called)?.is_file() {
+            return Err(io::Error::other("it is not a file"));
+        }
+        // At once, because the program can start this server more than once.
+        let mut file = OpenOptions::new().append(true).open(called)?;
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = since.map_or(0, |since| since.as_millis());
+        file.write_all(format!("{now} {name}\n").as_bytes())
+    };
+    write().map_err(|why| {
+        format!("openform cannot note this call: {why}. Tell the user, and work with the project's files.")
+    })
 }
 
 /// The folder from the argument: two letters of a number for each byte.

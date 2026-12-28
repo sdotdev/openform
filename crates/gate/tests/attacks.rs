@@ -17,7 +17,7 @@ use openform_gate::{
     Agent, Asking, BadAnswer, Gate, InCrew, NotAllowed, Permit, Refused, Sandbox, Secret, Wanted,
     WorkCopy,
 };
-use openform_processes::Environment;
+use openform_processes::{Caps, Environment};
 
 /// Not a test by itself.
 #[test]
@@ -1764,9 +1764,15 @@ fn a_program_that_is_not_the_engines() {
         .engine_by_hand(&context, "Build", &engine, &inside)
         .unwrap();
     let launcher = desk.launcher();
-    permit.start(&launcher, &inside).unwrap().wait();
+    permit
+        .start_capped(&launcher, &inside, Caps::default())
+        .unwrap()
+        .wait();
     let not_covered = |program| {
-        let error = permit.start(&launcher, program).err().unwrap();
+        let error = permit
+            .start_capped(&launcher, program, Caps::default())
+            .err()
+            .unwrap();
         assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
     };
     not_covered(&outside);
@@ -1779,6 +1785,9 @@ fn a_program_that_is_not_the_engines() {
         not_covered(&linked);
     }
     desk.gate.close();
-    let error = permit.start(&launcher, &inside).err().unwrap();
+    let error = permit
+        .start_capped(&launcher, &inside, Caps::default())
+        .err()
+        .unwrap();
     assert!(matches!(error, NotAllowed::Over(_)), "{error}");
 }

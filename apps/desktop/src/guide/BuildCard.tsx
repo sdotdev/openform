@@ -18,11 +18,11 @@ export function mistakesFor({ mistakes }: FirmwareBuild): string {
 }
 
 export function BuildCard({ onSend }: { onSend: ((words: string) => void) | undefined }) {
-  const { built, busy, problem, build, stop, locked } = useBuild();
+  const { board, built, busy, problem, build, stop, locked } = useBuild();
   const show = useContext(ShowTab);
   return (
     <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-3">
-      <p className="font-medium">The sketch is ready to build for an Arduino Uno.</p>
+      <p className="font-medium">The sketch is ready to build for {board.a}.</p>
       <Button onClick={() => void build()} disabled={locked}>
         {busy ? "Building…" : "Build firmware"}
       </Button>

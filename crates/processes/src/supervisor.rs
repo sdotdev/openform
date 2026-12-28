@@ -23,7 +23,9 @@ use std::time::{Duration, Instant};
 use command_fds::{CommandFdExt, FdMapping};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::{FdFlags, fcntl_getfd, fcntl_setfd};
-use rustix::process::{Pid, Signal, WaitOptions, WaitStatus};
+use rustix::process::{
+    Pid, Resource, Rlimit, Signal, WaitOptions, WaitStatus, getrlimit, setrlimit,
+};
 use serde::{Deserialize, Serialize};
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGTERM};
 
@@ -50,8 +52,12 @@ pub fn main() -> ExitCode {
     let first = args.next();
     let rest: Vec<OsString> = args.collect();
     match (first.as_deref().and_then(|a| a.to_str()), &rest[..]) {
-        (Some("watch"), [note, program, args @ ..]) => watch(Path::new(note), program, args),
-        (Some("launch"), [program, args @ ..]) => launch(program, args),
+        (Some("watch"), [note, memory, file, program, args @ ..]) => {
+            watch(Path::new(note), [memory, file], program, args)
+        }
+        (Some("launch"), [memory, file, program, args @ ..]) => {
+            launch([memory, file], program, args)
+        }
         _ => {
             eprintln!("openform starts this program by itself. It does nothing on its own.");
             ExitCode::from(2)
@@ -69,7 +75,29 @@ fn line() -> io::Result<OwnedFd> {
     Ok(line)
 }
 
-fn launch(program: &OsString, args: &[OsString]) -> ExitCode {
+/// Caps this process, which is about to become the program. What it starts has
+/// the same caps. A lower cap that is there already stays.
+fn cap([memory, file]: [&OsString; 2]) {
+    let number = |text: &OsString| text.to_str().and_then(|t| t.parse::<u64>().ok());
+    let set = |what, most: u64| {
+        let most = getrlimit(what).maximum.map_or(most, |held| held.min(most));
+        let cap = Rlimit {
+            current: Some(most),
+            maximum: Some(most),
+        };
+        // Without it the program still runs, only without a cap.
+        let _ = setrlimit(what, cap);
+    };
+    if let Some(most) = number(file).filter(|most| *most > 0) {
+        set(Resource::Fsize, most);
+    }
+    // macOS holds no cap on memory.
+    if let Some(most) = number(memory).filter(|most| *most > 0 && cfg!(target_os = "linux")) {
+        set(Resource::As, most);
+    }
+}
+
+fn launch(caps: [&OsString; 2], program: &OsString, args: &[OsString]) -> ExitCode {
     let Ok(line) = line() else {
         return ExitCode::from(2);
     };
@@ -77,6 +105,7 @@ fn launch(program: &OsString, args: &[OsString]) -> ExitCode {
     #[cfg(target_os = "linux")]
     let _ = rustix::process::set_parent_process_death_signal(Some(Signal::KILL));
     let _ = rustix::process::kill_process(rustix::process::getpid(), Signal::STOP);
+    cap(caps);
     let error = Command::new(program).args(args).exec();
     let _ = std::fs::File::from(line).write_all(error.to_string().as_bytes());
     ExitCode::from(127)
@@ -102,7 +131,7 @@ fn close_the_rest() -> io::Result<()> {
     Ok(())
 }
 
-fn watch(note: &Path, program: &OsString, args: &[OsString]) -> ExitCode {
+fn watch(note: &Path, caps: [&OsString; 2], program: &OsString, args: &[OsString]) -> ExitCode {
     if close_the_rest().is_err() {
         return ExitCode::from(2);
     }
@@ -117,7 +146,7 @@ fn watch(note: &Path, program: &OsString, args: &[OsString]) -> ExitCode {
             let _ = line.write_all(&text);
         }
     };
-    match Watch::begin(&line, note, program, args) {
+    match Watch::begin(&line, note, caps, program, args) {
         Ok(mut watch) => {
             let pid = watch.program.pid.unsigned_abs();
             tell(&mut line, &Message::Started { pid });
@@ -162,6 +191,7 @@ impl Watch {
     fn begin(
         line: &UnixStream,
         note: &Path,
+        caps: [&OsString; 2],
         program: &OsString,
         args: &[OsString],
     ) -> io::Result<Self> {
@@ -191,7 +221,7 @@ impl Watch {
 
         let (mut failed, theirs) = UnixStream::pair()?;
         let mut command = Command::new(std::env::current_exe()?);
-        command.arg("launch").arg(program).args(args);
+        command.arg("launch").args(caps).arg(program).args(args);
         command.process_group(0);
         command
             .fd_mappings(vec![FdMapping {

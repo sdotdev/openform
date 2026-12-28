@@ -1562,6 +1562,7 @@ mod tests {
                 resume: None,
                 tools: None,
                 asks: None,
+                called: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),
