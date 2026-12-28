@@ -206,6 +206,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name === "pick_folder") return "/work/chosen";
         if (name === "projects_folder" && noPlace) throw "There is no such folder.";
         if (name === "projects_folder") return "/home/me/openform";
+        // No agent asks anything of the fake core.
+        if (name === "next_question") return new Promise(() => {});
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
           const heard = callbacks.get(args.batches.id);

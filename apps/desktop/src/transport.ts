@@ -3,6 +3,7 @@
 // events passes through here, so that the shell can be replaced.
 import { type Batch, type Send, sendWith } from "@openform/contracts";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Asked, Desk } from "./checks/serve";
 
 const overTauri: Send = (request) => invoke("request", { request });
 
@@ -41,6 +42,12 @@ export function listen(): Promise<void> {
   }
   return listening;
 }
+
+/** The questions that agents' tools put to this window (checks/serve.ts). */
+export const desk: Desk = {
+  next: () => invoke<Asked | null>("next_question"),
+  answer: (id, reply) => invoke("answer_question", { id, reply }),
+};
 
 /** The system's own folder chooser. Gives nothing back when the user cancels it. */
 export const pickFolder = () => invoke<string | null>("pick_folder");

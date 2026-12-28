@@ -96,6 +96,8 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
         .invoke_handler(tauri::generate_handler![
             transport::request,
             transport::listen,
+            transport::next_question,
+            transport::answer_question,
             transport::pick_folder,
             transport::projects_folder,
             transport::open_offer,

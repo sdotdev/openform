@@ -4,6 +4,8 @@
 const COMMANDS: &[&str] = &[
     "request",
     "listen",
+    "next_question",
+    "answer_question",
     "pick_folder",
     "projects_folder",
     "open_offer",

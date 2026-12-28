@@ -345,6 +345,12 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the answer_question command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-answer-question",
+          "markdownDescription": "Enables the answer_question command without any pre-configured scope."
+        },
+        {
           "description": "Enables the close_answer command without any pre-configured scope.",
           "type": "string",
           "const": "allow-close-answer",
@@ -355,6 +361,12 @@
           "type": "string",
           "const": "allow-listen",
           "markdownDescription": "Enables the listen command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the next_question command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-next-question",
+          "markdownDescription": "Enables the next_question command without any pre-configured scope."
         },
         {
           "description": "Enables the open_offer command without any pre-configured scope.",
@@ -387,6 +399,12 @@
           "markdownDescription": "Enables the request command without any pre-configured scope."
         },
         {
+          "description": "Denies the answer_question command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-answer-question",
+          "markdownDescription": "Denies the answer_question command without any pre-configured scope."
+        },
+        {
           "description": "Denies the close_answer command without any pre-configured scope.",
           "type": "string",
           "const": "deny-close-answer",
@@ -397,6 +415,12 @@
           "type": "string",
           "const": "deny-listen",
           "markdownDescription": "Denies the listen command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the next_question command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-next-question",
+          "markdownDescription": "Denies the next_question command without any pre-configured scope."
         },
         {
           "description": "Denies the open_offer command without any pre-configured scope.",

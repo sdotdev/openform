@@ -5,6 +5,8 @@
   "permissions": [
     "allow-request",
     "allow-listen",
+    "allow-next-question",
+    "allow-answer-question",
     "allow-pick-folder",
     "allow-projects-folder",
     "allow-open-offer",
