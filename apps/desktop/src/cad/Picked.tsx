@@ -1,11 +1,13 @@
 // The piece that was picked in the model: what is known of it, and its sizes.
+
 import type { Instance } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { XIcon } from "lucide-react";
+import { PackageIcon, XIcon } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
+import { AskAbout, SinceAsked } from "../guide/Point";
 import { ByHand } from "./ByHand";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
@@ -62,6 +64,7 @@ export function Picked({
           <XIcon aria-hidden />
         </Button>
       </div>
+      <SinceAsked record="part" id={part.id} />
       {children}
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
@@ -77,11 +80,15 @@ export function Picked({
         </>
       )}
       {cad && state && <Progress cad={cad} state={state} partId={part.id} />}
-      {views && (
-        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => views.show("parts")}>
-          Go to Parts
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2 *:flex-1">
+        <AskAbout subject={{ record: "part", id: part.id }} />
+        {views && (
+          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => views.show("parts")}>
+            <PackageIcon aria-hidden />
+            Go to Parts
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

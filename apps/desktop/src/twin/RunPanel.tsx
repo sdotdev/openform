@@ -129,7 +129,11 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   const said = state.opening ? "Getting the run ready…" : (pace?.text ?? (state.error ? "Stopped." : "Not started."));
   return (
     <>
-      <div className="@container relative flex items-center gap-2 rounded-full bg-card px-2 py-1 @2xl:col-start-1 @2xl:row-start-2">
+      <div
+        id="run-bar"
+        tabIndex={-1}
+        className="@container relative flex items-center gap-2 rounded-full bg-card px-2 py-1 @2xl:col-start-1 @2xl:row-start-2"
+      >
         <Button
           size="icon-sm"
           className="rounded-full"

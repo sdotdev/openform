@@ -148,7 +148,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const meshes = useMeshes();
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
   // A change that somebody looks at before saying yes to it.
-  const { preview } = useFixes(store).state;
+  const { preview, looking: searching } = useFixes(store).state;
   // How a piece would move on what holds it, for as long as somebody tries that.
   const [tried, setTried] = useState<Places>();
   useEffect(() => {
@@ -211,6 +211,13 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const [over, setOver] = useState(false);
   const [listed, setListed] = useKept("list of pieces", false);
   const runPanel = useRef<HTMLElement>(null);
+  // A search for a change can be asked for from the chat, and is shown in the run.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the start of a search opens it.
+  useEffect(() => {
+    if (!searching) return;
+    setUnder({ name: "Run" });
+    setOver(true);
+  }, [Boolean(searching)]);
   const pick = (id: string | undefined) => {
     setPicked(id);
     setOver(false);

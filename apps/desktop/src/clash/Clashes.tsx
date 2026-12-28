@@ -5,10 +5,15 @@ import { Button } from "@openform/ui";
 import { WrenchIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StartYourself } from "../learn/Yourself";
+import { PutInChat } from "../sessions/PutInChat";
 import { Issue } from "../twin/Issue";
 import type { TwinStore } from "../twin/store";
+import { clashText, failedText } from "./ask";
 import type { Offer } from "./sizes";
 import { useFixes } from "./use-fixes";
+
+/** Where the changes that are tried are shown. */
+export const TRIED = "tried-changes";
 
 const both = (a: readonly string[] | undefined, b: readonly string[]) => a?.every((id) => b.includes(id)) === true;
 
@@ -47,19 +52,22 @@ export function Clashes({
         under={clash.now ? "Happening now" : "They are apart again"}
         show={show(clash.pieces)}
         action={
-          idle ? (
-            <Button
-              size="sm"
-              className="rounded-full"
-              aria-label={`Find a fix: ${names}`}
-              onClick={() => void store.look(clash.pieces)}
-            >
-              <WrenchIcon aria-hidden />
-              Find a fix
-            </Button>
-          ) : (
-            <Found twin={twin} />
-          )
+          <>
+            {idle ? (
+              <Button
+                size="sm"
+                className="rounded-full"
+                aria-label={`Find a fix: ${names}`}
+                onClick={() => void store.look(clash.pieces)}
+              >
+                <WrenchIcon aria-hidden />
+                Find a fix
+              </Button>
+            ) : (
+              <Found twin={twin} />
+            )}
+            {!(mine && state.looking) && <AskToFix twin={twin} project={project} clash={clash} names={names} />}
+          </>
         }
       >
         <p>
@@ -69,6 +77,31 @@ export function Clashes({
       </Issue>
     );
   });
+}
+
+/** Hands the clash to the AI in the chat, with all that it needs to propose a change. */
+function AskToFix({ twin, project, clash, names }: { twin: TwinStore; project: Project; clash: Clash; names: string }) {
+  const { store, state } = useFixes(twin);
+  const tried = both(state.pieces, clash.pieces) && !state.failed ? (state.found?.fixes ?? []) : [];
+  const text = async () => {
+    const { simulation } = twin.getState();
+    if (!simulation) return clash.text;
+    const parts = clash.pieces.flatMap((id) => project.instances.find((i) => i.id === id)?.part_id ?? []);
+    // Without the sizes, the AI can still move a piece.
+    const shaper = await store.shaper().catch(() => undefined);
+    const sizes = await Promise.all(
+      parts.map(async (id) => [id, await shaper?.sized(id).catch(() => undefined)] as const),
+    );
+    return clashText({ project, simulation, clash, sizes: Object.fromEntries(sizes), tried });
+  };
+  return (
+    <PutInChat
+      label={(agent) => `Ask ${agent} to fix it`}
+      about={names}
+      text={text}
+      look={{ size: "sm", className: "rounded-full" }}
+    />
+  );
 }
 
 function Words({ clash }: { clash: Clash }) {
@@ -94,10 +127,10 @@ function Elapsed({ since }: { since: number }) {
 
 function Found({ twin }: { twin: TwinStore }) {
   const { store, state } = useFixes(twin);
-  const { looking, doing, found, problem } = state;
+  const { looking, doing, found, problem, failed } = state;
   const place = useFocus<HTMLDivElement>(looking);
   return (
-    <div ref={place} tabIndex={-1} className="grid min-w-0 basis-full gap-2 outline-none">
+    <div ref={place} id={TRIED} tabIndex={-1} className="grid min-w-0 basis-full gap-2 outline-none">
       <p role="status" className="empty:hidden">
         {doing?.text}
         {found?.none}
@@ -129,6 +162,13 @@ function Found({ twin }: { twin: TwinStore }) {
         </>
       )}
       <Alert problem={problem} />
+      {failed && (
+        <PutInChat
+          label={(agent) => `Tell ${agent} what came of it`}
+          text={() => failedText(failed)}
+          look={{ size: "sm", className: "justify-self-start" }}
+        />
+      )}
     </div>
   );
 }
