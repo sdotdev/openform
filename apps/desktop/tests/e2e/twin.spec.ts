@@ -79,6 +79,8 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
   await expect(pieces.filter({ hasText: "Uno" })).toContainText("no 3D shape yet");
   await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 2 of 8 pieces/);
+  // Said on the picture too, with the way to have them added.
+  await expect(page.getByText(/^6 pieces are not drawn: /)).toBeVisible();
 });
 
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
@@ -292,6 +294,7 @@ for (const scheme of ["dark", "light"] as const) {
 
 test("a problem that the run finds is counted on the run's bar, with the way to it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Model");
   const close = page.getByRole("button", { name: "Close the run" });
@@ -302,6 +305,8 @@ test("a problem that the run finds is counted on the run's bar, with the way to 
   await expect(said).toBeInViewport({ ratio: 1, timeout: 60_000 });
   await said.press("Enter");
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
+  // The next step is beside it: the agent is asked to put it right.
+  await expect(page.getByRole("button", { name: /to fix it$/ })).toBeInViewport();
 });
 
 test("a sketch that does not build says where, and nothing is saved", async ({ page }) => {

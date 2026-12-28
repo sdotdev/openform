@@ -2367,7 +2367,12 @@
       ],
       "joined_pins": [],
       "shared_limits": [],
-      "settings": {}
+      "settings": {
+        "bought": {
+          "kind": "yes",
+          "value": true
+        }
+      }
     }
   },
   {
@@ -2377,8 +2382,18 @@
       "part_id": "id-6",
       "name": "Small buzzer",
       "place": {
-        "state": "unknown",
-        "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+        "state": "known",
+        "at_mm": [
+          -25,
+          20,
+          -25
+        ],
+        "turn": [
+          -0.7071067811865476,
+          0,
+          0,
+          0.7071067811865476
+        ]
       },
       "held": false
     }

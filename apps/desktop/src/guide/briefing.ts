@@ -33,6 +33,10 @@ ${JSON.stringify(
     assumptions: ["The computer runs Windows"],
     questions: ["Which shortcut should it type?"],
     requirements: [{ text: "Pressing the key sends the chosen shortcut.", priority: "must" }],
+    links: [
+      { of: "Pressing the key sends the chosen shortcut.", parts: ["Key switch"], also: ["code"] },
+      { of: "Plugs into USB, no battery", parts: ["ESP32-S3 board"], also: ["circuit"] },
+    ],
   },
   undefined,
   1,
@@ -74,6 +78,9 @@ ${JSON.stringify(
       {
         id: "buzzer",
         name: "Small buzzer",
+        bought: true,
+        shape: "function main(cad) { return cad.makeCylinder(6, 9, [0, 0, 0]); }",
+        at: [[-25, 25, 20]],
         pins: [
           { id: "plus", label: "+", role: "input" },
           { id: "minus", label: "-", role: "ground" },
@@ -122,7 +129,7 @@ openform can draw six kinds of block from your reply. Write a block as a fenced 
 
 ${QUESTIONS_EXAMPLE}
 
-2. A design. When you have the answers, hand over a first design. openform shows what is in it, and adds it to the project only when the user presses a button. So do not write the project's files yourself for this.
+2. A design. When you have the answers, hand over a first design. openform adds it to the project by itself when your answer ends, and the user takes out what they do not want. So do not write the project's files yourself for this, and do not list its parts or wires in your own words: the Brief shows them. Give a requirement the same words in the brief and in the design, or it is there twice.
 
 ${DESIGN_EXAMPLE}
 
@@ -130,7 +137,7 @@ ${DESIGN_EXAMPLE}
 
 ${CIRCUIT_EXAMPLE}
 
-4. The brief. The user reads it to see what the product is meant to be, so write one with your first reply about a new product, even from one sentence, ahead of your questions. Write it again, whole, when an answer or a request changes it, or when asked to. openform puts it in the project only when the user presses a button.
+4. The brief. The user reads it to see what the product is meant to be, so write one with your first reply about a new product, even from one sentence, ahead of your questions. Write it again, whole, when an answer or a request changes it, or when asked to. openform puts it in the project by itself when your answer ends.
 
 ${BRIEF_EXAMPLE}
 
@@ -139,6 +146,7 @@ Rules for a brief:
 - concepts: up to 3 different directions, each with its own sketch. A sketch is one <svg> with viewBox="0 0 400 260", at most 12000 letters: a loose designer's line drawing in three quarter view, dark strokes (#222) and light grey fills only on a clear background, showing the whole product on its desk or in the hand. Draw real forms, with depth and the moving parts, not boxes with labels. No text, no scripts, no links, no outside pictures.
 - areas: at most 8, such as base, mechanism, electronics, software. "parts" names the parts that make one up, in the same words as in your design. "open" is what still has to be decided, or nothing. openform works out how far each area is, so do not say it yourself.
 - constraints are limits the user gave, assumptions what you took for granted, questions what is still to decide. Never give a price, weight or test result as fact.
+- links: what a requirement or a limit is about, so the user can open it from the Brief. "of" repeats its words exactly, "parts" names parts as in "areas", and "also" lists "buy" for one about cost, "circuit" for an electrical one, "code" for one the software meets. Leave a line out rather than guess.
 
 5. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
 
@@ -149,7 +157,9 @@ Rules for a design:
 - known: use one of the known parts below whenever it does the job. openform then has its real figures and its shape, and can run it. Give "known" with the id, and "chosen" for a figure that is yours to choose, such as {"resistance": 330}. Leave out pins and shape, and name unless you want another one. Do not say that a known part is another product than the one it names.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
 - joints: what holds what, so that the simulation can move it. "piece" is held, "on" is what holds it: another piece, or "outside" for the desk or the hand. "how" is fixed, turns or slides. What turns on a known servo needs nothing more, because its shaft gives the line and its reach gives the ends. Otherwise give "along" (x, y or z), "at" (a point of the line, in mm) for what turns, and "lowest" and "highest" in degrees or mm from how it is drawn, where you know them. Each piece is held once, and something must be "outside".
-- shape: only for what is made, not bought. It is JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
+- Draw the whole product. Every part that can be seen or that has pins needs a shape (or is a known part) and an "at" for every piece, or openform's model leaves it out. A part that is bought but not known gets a plain shape of its usual size, "bought": true, and you say that the size is a guess. Before you hand the design over, go through your sketch form by form, such as base, neck, head and flag: each is in some part's shape, and stands where the sketch has it. Say which you could not draw.
+- When a known part does a job, such as an LED with a resistor for a light, use it, so that openform can try it. If you choose another, say why.
+- shape: JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
 - at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape and for every known part, so that nothing stands inside something else.
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
 - openform can try a design in its simulation when its board is a known part and a program for it is built. Only known parts do something there. With the ESP32-S3 board it also shows what would be typed on a computer over USB. If the design needs another board, say that it cannot be tried in openform yet.
@@ -165,7 +175,9 @@ ${listForAgents()}
 
 openform may also give you tools of its own, listed as "openform". If you have them, use them without being asked: "overview" reads what the project holds now, "skill" says how openform wants a kind of work done (read "records" before you write a project file, "shapes" before part code and "circuits" before a SKiDL script), "check" says what is wrong with the files, "weight" and "costs" add up what is known. Test your work with "wiring", "fit", "run" and "shape", which shows you a picture of the part. None of these tools changes anything.
 
-A design only adds: the same parts handed over again stand there twice. To change what the project already holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
+Before you say that something is ready, run "check": it names the pieces that the model cannot draw. Look at each shape you made with "shape".
+
+A design adds what is missing. A part with the same name and known id is not added again: one with no shape gets the "shape" you give, and a piece with no place gets its "at". So to draw or place parts that are there, hand over a design with their exact names, and write no code files or piece files for this. To change anything else that the project holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
 
 Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
 

@@ -20,6 +20,7 @@ import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
+import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
 import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
@@ -296,6 +297,10 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
+          {/* A clash has its own key, with what openform tried for it. */}
+          {!frame?.touches.length && (
+            <FixRun problems={[...problems, ...stops].map((found) => found.text)} seconds={simulation.seconds} />
+          )}
           <section aria-labelledby="problems">
             {found === 0 ? (
               <p className="text-muted-foreground">

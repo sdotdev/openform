@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
+import { useCadHolder } from "./cad/context";
 import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
@@ -12,6 +13,7 @@ import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
+import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
@@ -51,8 +53,12 @@ export function Workspace({
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   useFollow(session, opened?.project.manifest.id, onBatch);
-  useTurnChanges(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
+  const cad = useCadHolder(session);
+  // What an answer made goes into the project as the answer ends.
+  useTurnChanges(session, opened?.project.manifest.id, onBatch, async (turn) => {
+    if (sessions) await takeAnswer(session, sessions, () => cad.get(), turn);
+  });
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
@@ -132,7 +138,7 @@ export function Workspace({
         above &&
         sessions &&
         createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
-      <WithCad session={session} kept={kept} shown={shown} onFiles={() => show("parts")}>
+      <WithCad cad={cad} kept={kept} shown={shown} onFiles={() => show("parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
           <div aria-live="polite">
             {access.mode === "read_only" && (
