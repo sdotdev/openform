@@ -2,7 +2,7 @@ import { Button } from "@openform/ui";
 import { useState } from "react";
 
 /** Copies text that could not be saved. `field` holds it too, to select by hand. */
-export function CopyText({ text, field }: { text: string; field: string }) {
+export function CopyText({ text, field, words = "Copy the text" }: { text: string; field: string; words?: string }) {
   const [said, setSaid] = useState("");
   const copy = async () => {
     try {
@@ -18,7 +18,7 @@ export function CopyText({ text, field }: { text: string; field: string }) {
   return (
     <>
       <Button variant="outline" onClick={() => void copy()}>
-        Copy the text
+        {words}
       </Button>
       <span role="status" className="self-center text-muted-foreground">
         {said}

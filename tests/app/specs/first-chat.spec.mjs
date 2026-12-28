@@ -2,7 +2,7 @@
 // Like the real Codex, it keeps nothing of a session that nobody has used.
 import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { button, createProject, openProject } from "../page.mjs";
+import { button, closeProject, createProject, openProject } from "../page.mjs";
 import { closeAndRestart, projects } from "../running.mjs";
 
 const exe = (name) => (process.platform === "win32" ? `${name}.exe` : name);
@@ -27,7 +27,7 @@ async function untilReady(area, word) {
 
 async function send(text) {
   await prompt().setValue(text);
-  await button("Send").click();
+  await $('button[aria-label="Send message"]').click();
 }
 
 /** The agent repeats what it was asked first. */
@@ -51,12 +51,12 @@ describe("the first chat", () => {
     await untilReady(card, "Ready");
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.
-    await expect($("#provider")).toHaveValue("codex");
+    await expect($("#provider")).toHaveAttribute("value", "codex");
     await button("Start a session").click();
     await untilReady(panel, "Codex is ready and waits for you.");
 
     // Nobody asked for anything, and the project is closed and opened again.
-    await button("Close project").click();
+    await closeProject();
     await openProject(folder);
     await says("This session has ended. Send a request to go on with it.");
     await send("Make a macropad. fake:reply");

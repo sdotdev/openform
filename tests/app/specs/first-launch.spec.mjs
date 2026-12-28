@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { button, onDisk, ready } from "../page.mjs";
+import { button, closeProject, onDisk, ready, tab } from "../page.mjs";
 import { projectsFolder as home } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -31,15 +31,15 @@ describe("the first launch", () => {
   });
 
   it("opens the desk arm with one click, as a copy of the user's own", async () => {
-    await button("Open the desk arm").click();
-    await $('[role="tab"][aria-label="Model"]').waitForExist();
+    await button("Open an example").click();
+    await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
     await expect($("h1")).toHaveText("Desk arm");
     expect(readdirSync(home())).toEqual(["Desk arm"]);
   });
 
   it("finds in a run that the arm hits the lid", async function () {
     this.timeout(150_000);
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await button("Start").click();
     await says("Arm hits Lid after ", 60_000);
@@ -67,8 +67,9 @@ describe("the first launch", () => {
   it("makes another copy the next time, and leaves the changed one alone", async () => {
     const changed = onDisk(join(home(), "Desk arm"), "cad/Lid/source.json");
     expect(JSON.parse(changed).sizes).toEqual({ height });
-    await button("Close project").click();
-    await button("Open the desk arm").click();
+    await closeProject();
+    // Once a project has been opened, the example stands among the recent ones.
+    await $("button*=Example desk arm").click();
     await expect($("h1")).toHaveText("Desk arm 2");
     expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2"]);
     expect(onDisk(join(home(), "Desk arm"), "cad/Lid/source.json")).toBe(changed);

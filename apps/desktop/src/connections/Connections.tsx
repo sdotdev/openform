@@ -5,14 +5,11 @@ import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@
 import { Button, Input, Status } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../crew";
-import { Details } from "../engines/Details";
-import { Progress } from "../engines/Downloads";
-import { link } from "../engines/manager";
-import { useCommand, useEngines } from "../engines/use";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { ApprovalCard } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
+import { Get, useFollowEngines } from "./Get";
 import { type ConnectionsStore, useConnections } from "./store";
 import { accounts, keyless, next, states, testCost, unpaid, when, works } from "./words";
 
@@ -78,51 +75,6 @@ function Key({ of, busy, run }: { of: ConnectionSetup; busy: boolean; run: (comm
         {of.key_since ? "Replace the key" : "Keep the key"}
       </Button>
     </form>
-  );
-}
-
-/** Fetches what is missing. All that the gate's question would show stands beside the
- * button, because the press is the user's yes (decision 0010). */
-function Get({ of, onGet }: { of: ConnectionSetup; onGet: () => void }) {
-  const { list } = useEngines();
-  const { problem, run } = useCommand();
-  const missing = list.filter((e) => of.gets.includes(e.id) && e.state !== "installed");
-  if (!missing.length) return null;
-  const downloading = missing.filter((e) => e.state === "downloading");
-  // Claude Code itself is there, and only openform's own part is missing.
-  const words = of.gets.includes(of.provider) ? `Get ${of.title}` : `Get what ${of.title} needs here`;
-  const all = (act: (id: string) => Promise<void>, which = missing) =>
-    void run(async () => {
-      for (const { id } of which) await act(id);
-    });
-  return (
-    <div className="grid gap-1.5">
-      {missing.map((e) => (
-        <div key={e.id} className="grid gap-1">
-          <p className="font-medium">{e.name}</p>
-          {e.state === "downloading" ? <Progress engine={e} /> : <Details engine={e} />}
-          {e.problem && <p className="break-words text-status-warn">{visible(e.problem)}</p>}
-        </div>
-      ))}
-      {problem && (
-        <p role="alert" className="text-status-warn">
-          {problem}
-        </p>
-      )}
-      {/* One button for both, so that it keeps the focus. */}
-      <Button
-        variant={downloading.length ? "outline" : "default"}
-        size="sm"
-        className="justify-self-start"
-        onClick={() => {
-          if (downloading.length) return all(link.cancel, downloading);
-          onGet();
-          all(link.install);
-        }}
-      >
-        {downloading.length ? "Stop downloading" : words}
-      </Button>
-    </div>
   );
 }
 
@@ -293,17 +245,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
   const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   const deny = useRef<HTMLButtonElement>(null);
   const first = questions[0]?.id;
-  // A program is there, or gone, as soon as its engine is.
-  const engines = useEngines()
-    .list.filter((e) => e.state === "installed")
-    .map((e) => e.id)
-    .join(" ");
-  const known = useRef(engines);
-  useEffect(() => {
-    if (known.current === engines) return;
-    known.current = engines;
-    void store?.read();
-  }, [engines, store]);
+  useFollowEngines(store);
   // The question blocks what was just pressed, so it takes the focus, on Deny,
   // and is shown from its top.
   useEffect(() => {
