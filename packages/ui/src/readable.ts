@@ -13,6 +13,9 @@ const OWN: Record<string, string> = {
 // As the AI programs name them: "openform_app: skill", "mcp__openform_app__skill".
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
 
+/** Which of openform's own tools a step used, if it was one. */
+export const openformTool = (label: string): string | undefined => NAMED.exec(label.trim())?.[1];
+
 /** A step's name in one line, and whether it is one of openform's own tools. */
 export function stepName(label: string): { name: string; own: boolean } {
   const tool = NAMED.exec(label.trim())?.[1];
