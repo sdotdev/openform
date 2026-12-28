@@ -28,6 +28,20 @@ export interface Jobs {
     };
     answer: Fit;
   };
+  /**
+   * Writes parts to one file for other programs, each where it stands. The file is read again and measured.
+   * In a GLB file, `up` of the product becomes the y axis.
+   */
+  export: {
+    ask: {
+      format: Format;
+      /** `colour` is for a part whose file gives none. */
+      parts: { name: string; colour?: string; bytes: Uint8Array; unit_mm?: number; bodies?: number[] }[];
+      pieces: { name: string; part: number; at_mm: Point; turn: number[] }[];
+      up?: Point;
+    };
+    answer: Exported;
+  };
   /** Turns a STEP or STL file into a binary STL file in mm, for a printer. */
   to_stl: {
     ask: { bytes: Uint8Array; unit_mm?: number; bodies?: number[]; mesh_mm?: number };
@@ -115,6 +129,22 @@ export interface View {
   colours: { triangles: number; colour: string | null }[];
   /** How far they may be from the true surface. Null when the file does not say, as with STL. */
   mesh_mm: number | null;
+}
+
+export type Format = "step" | "stl" | "3mf" | "glb";
+
+export interface Exported {
+  tool: { name: string; version: string };
+  bytes: Uint8Array;
+  /** What the file holds, measured on the file itself: along its own axes, in mm. */
+  size_mm: Point;
+  volume_mm3: number;
+  /** Null for STEP, which holds the true surfaces. */
+  triangles: number | null;
+  /** How far the triangles may be from the true surface. */
+  mesh_mm: number | null;
+  /** Pieces that are not in the file, and why, ready to show. */
+  left_out: { piece: string; why: string }[];
 }
 
 export interface Fit {
