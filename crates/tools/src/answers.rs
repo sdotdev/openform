@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use openform_contracts::artifact::ArtifactKind;
 use openform_contracts::assembly::Place;
+use openform_contracts::id::PartId;
 use openform_contracts::project::Project;
 use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
@@ -296,6 +297,13 @@ fn in_the_window(
     })
 }
 
+fn has_shape(project: &Project, part: &PartId) -> bool {
+    project
+        .artifacts
+        .iter()
+        .any(|a| a.kind == ArtifactKind::Shape && a.about == Some(RecordRef::Part(part.clone())))
+}
+
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with
 /// a shape and a place.
 fn not_drawn(project: &Project) -> Vec<Value> {
@@ -303,11 +311,7 @@ fn not_drawn(project: &Project) -> Vec<Value> {
         .instances
         .iter()
         .filter_map(|piece| {
-            let shaped = project.artifacts.iter().any(|a| {
-                a.kind == ArtifactKind::Shape
-                    && a.about == Some(RecordRef::Part(piece.part_id.clone()))
-            });
-            let why = match (shaped, &piece.place) {
+            let why = match (has_shape(project, &piece.part_id), &piece.place) {
                 (false, _) => "its part has no shape",
                 (true, Place::Known { .. }) => return None,
                 (true, _) => "it has no place",
@@ -409,8 +413,9 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
                 "name": p.name,
                 "count": p.count,
                 "pins": p.pins.iter().map(|pin| &pin.label).collect::<Vec<_>>(),
+                "has_shape": has_shape(project, &p.id),
             })).collect::<Vec<_>>(),
-            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name })).collect::<Vec<_>>(),
+            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name, "place": x.place })).collect::<Vec<_>>(),
             "wires": project.wires,
             "joints": project.joints,
             "tasks": project.tasks,

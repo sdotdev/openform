@@ -11,6 +11,7 @@ import { providerName } from "../sessions/words";
 import { newRequirements, planned, revisionsOf } from "./apply";
 import { type Design, readParts, shownReply, type Writeup } from "./blocks";
 import { joined, turnChange } from "./changes";
+import { anyGap, designRequest, type Gaps, stillMissing } from "./gaps";
 import { changeAt, changeKey, keepChange } from "./kept-changes";
 
 export interface Added {
@@ -178,6 +179,9 @@ export async function takeAnswer(
   const found = from?.turns.find((t) => t.id === turn);
   if (!project || !from?.told || !found) return;
   const by = providerName(from.provider);
+  /** The last design of this answer, and the shapes that could not be made. */
+  let design: Design | undefined;
+  const failed: string[] = [];
   for (const item of found.items) {
     if (item.kind !== "reply") continue;
     const parts = readParts(item.text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
@@ -185,7 +189,41 @@ export async function takeAnswer(
       const key = takenKey(project, `${turn}.${item.block}${n ? `.${n}` : ""}`);
       if (readAdded(key)) continue;
       if (block?.kind === "brief") await takeBrief(session, block, by, key);
-      if (block?.kind === "design") await takeDesign(session, cad, block, by, key);
+      if (block?.kind !== "design") continue;
+      await takeDesign(session, cad, block, by, key);
+      const added = readAdded(key);
+      if (!added) continue;
+      design = block;
+      failed.push(...(added.failed ?? []));
     }
   }
+  const now = session.getState().opened?.project;
+  if (design && now) askForRest(sessions, from.id, turn, project, stillMissing(design, now), failed);
+}
+
+/** How often openform asks by itself before it only says what is missing. */
+const MOST_ASKS = 2;
+
+/**
+ * Sends an incomplete design back to the agent. Not while the user has begun to
+ * write, or has moved to another chat, and at most twice in a row.
+ */
+function askForRest(
+  sessions: SessionStore,
+  session: string,
+  turn: string,
+  project: string,
+  gaps: Gaps,
+  failed: string[],
+) {
+  const key = `openform.gaps.${project}.${session}`;
+  if (!anyGap(gaps) && !failed.length) return keep(key, "");
+  const asked = Number(read(key)) || 0;
+  const { drafts, busy } = sessions.getState();
+  const current = sessions.current();
+  if (asked >= MOST_ASKS || busy || current?.id !== session || drafts[session]?.trim()) return;
+  if (current.turns.at(-1)?.id !== turn) return;
+  keep(key, String(asked + 1));
+  sessions.type(designRequest(gaps, failed));
+  void sessions.prompt();
 }

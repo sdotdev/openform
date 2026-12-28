@@ -138,6 +138,14 @@ export function planned(
       .filter((i) => i.part_id === id)
       .sort((a, b) => inOrder.compare(a.name, b.name))
       .map((i) => i.id);
+    // A piece that stands nowhere gets the place that the design gives it now.
+    for (const [n, piece] of all.entries()) {
+      const at = part.at[n];
+      const there = project.instances.find((i) => i.id === piece);
+      if (!at || !there || there.place.state === "known") continue;
+      before.push({ record: "instance", value: there });
+      records.push({ record: "instance", value: { ...there, place: placed(at) } });
+    }
     for (let n = all.length; n < part.count; n++) {
       const piece = newId();
       const at = part.at[n];

@@ -155,7 +155,7 @@ test("the example design becomes these records", async () => {
   await expect(`${JSON.stringify(plan.records, null, 2)}\n`).toMatchFileSnapshot(
     "../../../../tests/fixtures/guide/design.json",
   );
-  expect(plan.shapes.map((s) => s.name)).toEqual(["ESP32-S3 board", "Key switch", "Case"]);
+  expect(plan.shapes.map((s) => s.name)).toEqual(["ESP32-S3 board", "Key switch", "Small buzzer", "Case"]);
 });
 
 test("names that are taken get a number, and nothing is measured or priced", () => {

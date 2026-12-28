@@ -1,6 +1,7 @@
 // The crew's lead in the chat: it asks the questions one at a time, shows a first
 // design, adds it when the user says so, and names the one next step.
 
+import { anyGap, designRequest, stillMissing } from "./gaps";
 import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
 import { AgentCharacter } from "@openform/crew";
@@ -217,6 +218,7 @@ export function Plan({
   const added = readAdded(key);
   const there = added !== undefined && stillThere(added, opened.revisions);
   const shaped = block.parts.filter((p) => p.shape || p.known).length;
+  const gaps = stillMissing(block, opened.project);
   const holds = [
     count(block.requirements.length, "requirement"),
     count(block.parts.length, "part"),
@@ -230,6 +232,18 @@ export function Plan({
       {there ? (
         <>
           {block.next && <p className="wrap-anywhere">{block.next}</p>}
+          {!coming && anyGap(gaps) && (
+            <div className="grid justify-items-start gap-1">
+              <p className="text-status-warn wrap-anywhere">
+                Not drawn: {[...gaps.noShape, ...gaps.noPlace].join(", ")}.
+              </p>
+              {onSend && (
+                <Button variant="outline" onClick={() => onSend(designRequest(gaps))}>
+                  Ask {by} to add them
+                </Button>
+              )}
+            </div>
+          )}
           {show && (
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => show("brief")}>

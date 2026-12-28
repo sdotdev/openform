@@ -355,3 +355,30 @@ test("two answers at once say that they list each other's changes, and undo asks
   await question.getByRole("button", { name: "Keep it" }).press("Enter");
   await expect(chat).not.toContainText("Undone: ");
 });
+
+test("a design that leaves a part undrawn goes back to the agent by itself, twice at most", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const design = {
+    kind: "design",
+    summary: "A lamp.",
+    requirements: [{ text: "Lights the desk.", priority: "must" }],
+    parts: [
+      { id: "base", name: "Base", shape: "function main(cad) { return cad.makeBaseBox(10, 10, 2); }", at: [[0, 0, 0]] },
+      { id: "head", name: "Lamp head", pins: [{ id: "a", label: "+", role: "input" }] },
+    ],
+  };
+  const block = `\`\`\`openform\n${JSON.stringify(design)}\n\`\`\``;
+  await events(page, [turn("t1", "A lamp"), ...reply("t1", block)]);
+  await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(1);
+  expect((await prompts(page))[0]).toContain("No shape: Lamp head.");
+  await events(page, [turn("t2", (await prompts(page))[0] as string), ...reply("t2", block)]);
+  await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(2);
+  await events(page, [turn("t3", (await prompts(page))[1] as string), ...reply("t3", block)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat.getByRole("button", { name: /to add them/ })).toBeVisible({ timeout: 30_000 });
+  await expect(chat).toContainText("Not drawn: Lamp head.");
+  expect(await prompts(page)).toHaveLength(2);
+  await accessible(page);
+});

@@ -78,6 +78,9 @@ ${JSON.stringify(
       {
         id: "buzzer",
         name: "Small buzzer",
+        bought: true,
+        shape: "function main(cad) { return cad.makeCylinder(6, 9, [0, 0, 0]); }",
+        at: [[-25, 25, 20]],
         pins: [
           { id: "plus", label: "+", role: "input" },
           { id: "minus", label: "-", role: "ground" },
@@ -174,7 +177,7 @@ openform may also give you tools of its own, listed as "openform". If you have t
 
 Before you say that something is ready, run "check": it names the pieces that the model cannot draw. Look at each shape you made with "shape".
 
-A design only adds: the same parts handed over again stand there twice. To change what the project already holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
+A design adds what is missing. A part with the same name and known id is not added again: one with no shape gets the "shape" you give, and a piece with no place gets its "at". So to draw or place parts that are there, hand over a design with their exact names, and write no code files or piece files for this. To change anything else that the project holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
 
 Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
 

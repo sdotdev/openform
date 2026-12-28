@@ -41,13 +41,33 @@ export function projectGaps({ instances, artifacts }: Project): Gaps {
   };
 }
 
+/**
+ * What a design left out and the project still does not have. A design that
+ * only adds what was missing may leave the rest as it is.
+ */
+export function stillMissing(design: Design, project: Project): Gaps {
+  const gaps = designGaps(design);
+  const drawn = projectGaps(project);
+  const pieces = (name: string) => {
+    const part = project.parts.find((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+    return part ? project.instances.filter((i) => i.part_id === part.id) : [];
+  };
+  const lacking = (names: string[], lacks: string[]) =>
+    names.filter((name) => {
+      const own = pieces(name);
+      return !own.length || own.some((i) => lacks.includes(i.name));
+    });
+  return { noShape: lacking(gaps.noShape, drawn.noShape), noPlace: lacking(gaps.noPlace, drawn.noPlace) };
+}
+
 /** What the agent is asked for, when the gaps are in a design that nothing was added from. */
-export const designRequest = (gaps: Gaps) =>
+export const designRequest = (gaps: Gaps, failed: readonly string[] = []) =>
   [
-    "Your design is not complete, so the model would not show the whole product.",
+    "openform: your design is not complete, so the model does not show the whole product.",
     ...(gaps.noShape.length ? [`No shape: ${gaps.noShape.map(plain).join(", ")}.`] : []),
     ...(gaps.noPlace.length ? [`No "at" for every piece: ${gaps.noPlace.map(plain).join(", ")}.`] : []),
-    'Please write the whole design block again with a shape and an "at" for each of them. A bought part gets a plain shape of its usual size and "bought": true.',
+    ...(failed.length ? [`These shapes could not be made: ${failed.map(plain).join("; ")}.`] : []),
+    'Please hand over the design block again with the same part names, and a shape and an "at" for each of these. A bought part gets a plain shape of its usual size and "bought": true.',
   ].join("\n");
 
 /** What the agent is asked for, when the gaps are in the project. */

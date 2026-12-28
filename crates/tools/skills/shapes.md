@@ -1,6 +1,6 @@
 # The shape of a part
 
-openform makes a 3D shape from code. A file of code that you write does not become a shape by itself: put the code in the `shape` of a part in an openform design block, which the user adds with one press. Without such a block in your instructions, give the user the code and say that it is not in the model yet.
+openform makes a 3D shape from code. A file of code that you write does not become a shape by itself: put the code in the `shape` of a part in an openform design block, which openform adds. That also draws a part that is there already and has no shape: use its exact name, and an `at` for each piece that stands nowhere. Without such a block in your instructions, give the user the code and say that it is not in the model yet.
 
 The code is JavaScript with a `sizes` object and `main(cad, sizes)`, which returns one solid. All sizes are in mm and z points up. Each size has a `label`, a `value`, a `min` and a `max`, and the user can change it in the app. There are no imports and nothing but `cad` and plain JavaScript.
 
@@ -61,4 +61,4 @@ A design block takes part code only. Give a script to the user to put into the P
 
 ## Look at it
 
-If you have the tool "shape", give it the code before you save it, with `language` "build123d" for a script. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.
+If you have the tool "shape", try the code with it first, with `language` "build123d" for a script. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.
