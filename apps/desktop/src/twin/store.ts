@@ -239,18 +239,16 @@ export class TwinStore {
   }
 
   /** Goes no further than the end of the run. */
-  /** The agent may play or reset only its own run, or where there is none. */
-  #free() {
+  /** Whether the run on screen is one that the user began. */
+  usersRun() {
     const moved = (this.#state.frame?.seconds ?? 0) > 0;
-    return this.#unsaved || !(moved || this.#asked || this.#stepped > 0 || this.#state.pace?.running);
+    return !this.#unsaved && (moved || this.#asked || this.#stepped > 0 || this.#state.pace?.running === true);
   }
 
+  /** A run of the user's is only gone on with, and stays theirs. A finished one is left alone. */
   playForAgent() {
-    if (this.#free()) void this.start({ unsaved: true });
-  }
-
-  resetForAgent() {
-    if (this.#free()) this.reset();
+    if (!this.usersRun()) void this.start({ unsaved: true });
+    else if (!this.#finished(this.#state.frame)) void this.start();
   }
 
   async step(seconds: number) {

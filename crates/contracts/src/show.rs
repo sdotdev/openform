@@ -58,6 +58,18 @@ pub enum ShowView {
     Team,
 }
 
+impl Show {
+    /// Whether every number is one that the screen can act on.
+    pub fn in_range(&self) -> bool {
+        let within = |n: Option<i16>, most: u16| n.is_none_or(|n| n.unsigned_abs() <= most);
+        within(self.turn_degrees, 360)
+            && within(self.tip_degrees, 90)
+            && within(self.zoom.map(i16::from), 10)
+            && self.explode.is_none_or(|n| n <= 100)
+            && self.cut.is_none_or(|cut| cut.at <= 100)
+    }
+}
+
 /// Cuts the picture open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

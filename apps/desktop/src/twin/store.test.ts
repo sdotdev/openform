@@ -189,21 +189,22 @@ it("lets the agent play where there is no run, and saves nothing of it", async (
   latest().frame(3);
   expect(twin.getState().frame?.seconds).toBe(3);
   expect(twin.getState().ended).toBeUndefined();
-  twin.resetForAgent();
-  // The run is over and its worker gone, so only the screen is cleared.
-  expect(twin.getState().frame).toBeUndefined();
+  expect(twin.usersRun()).toBe(false);
 });
 
-it("keeps the agent off a run of the user's that is not finished", async () => {
+it("lets the agent only go on with a run of the user's, which stays theirs and is saved", async () => {
   const twin = store();
   await twin.start();
   latest().frame(1.5);
-  const before = latest().told.length;
+  expect(twin.usersRun()).toBe(true);
   twin.playForAgent();
-  twin.resetForAgent();
   await vi.advanceTimersByTimeAsync(0);
-  expect(latest().told).toHaveLength(before);
-  await twin.start();
   latest().frame(3);
   expect(twin.getState().ended).toBeDefined();
+  // Finished, it is left as it is.
+  const before = workers.length;
+  twin.playForAgent();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(workers).toHaveLength(before);
+  expect(twin.getState().frame?.seconds).toBe(3);
 });

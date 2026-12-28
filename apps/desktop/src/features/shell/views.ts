@@ -31,8 +31,10 @@ export class Views {
   };
   current = () => this.#current;
 
-  go = (view: ViewId) => {
+  go = (view: ViewId, byAgent = false) => {
     if (view === this.#current) return;
+    // The user went elsewhere, by a tab, a key or the command menu.
+    if (!byAgent) this.shown.touched();
     this.#current = view;
     keep(TAB, view);
     for (const changed of this.#listeners) changed();

@@ -66,12 +66,13 @@ const MOVES = [
 const MOVE_FRAMES = 40;
 
 /** Turns and zooms bit by bit, as a hand on the mouse would. */
-function moveCamera(view: View, show: Show) {
+function moveCamera(view: View, show: Show, interrupted: () => boolean) {
   const { fit, turn_degrees: turn = 0, tip_degrees: tip = 0, zoom = 0 } = show;
   if (!fit && !turn && !tip && !zoom) return;
   const frames = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : MOVE_FRAMES;
   const radians = Math.PI / 180 / frames;
   const step = (left: number) => {
+    if (interrupted()) return;
     if (turn || tip) view.turn(turn * radians, tip * radians);
     if (zoom) view.zoom(0.8 ** (zoom / frames));
     if (left > 1) requestAnimationFrame(() => step(left - 1));
@@ -79,7 +80,7 @@ function moveCamera(view: View, show: Show) {
   // Two frames on, when the pieces stand where this request put them.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      if (fit) view.fit();
+      if (fit && !interrupted()) view.fit();
       step(frames);
     }),
   );
@@ -260,20 +261,28 @@ export function View3d() {
     return true;
   };
 
-  useShown("model", view !== undefined, (show) => {
-    if (!view) return;
+  const shown = useShown("view3d", view !== undefined, (show, confirmed) => {
+    if (!view || !shown) return;
     if (show.piece) pick(show.piece);
     const { cut, explode } = show;
     if (cut) {
       const section = { across: cut.across, share: cut.at / 100, other: cut.other_side === true };
-      look({ ...looking, way: "section", section });
+      look((now) => ({ ...now, way: "section", section }));
     } else if (explode !== undefined) {
-      look({ ...looking, way: explode > 0 ? "apart" : "whole", apart: explode > 0 ? explode / 100 : looking.apart });
+      look((now) => ({
+        ...now,
+        way: explode > 0 ? "apart" : "whole",
+        apart: explode > 0 ? explode / 100 : now.apart,
+      }));
     }
     if (show.run === "play") store.playForAgent();
-    if (show.run === "pause") store.pause();
-    if (show.run === "reset") store.resetForAgent();
-    moveCamera(view, show);
+    if (show.run === "pause" || show.run === "reset") {
+      // The user's own run is stopped or thrown away only with their yes.
+      if (!confirmed && store.usersRun()) shown.hold({ run: show.run });
+      else if (show.run === "pause") store.pause();
+      else store.reset();
+    }
+    moveCamera(view, show, shown.interrupted());
   });
 
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;

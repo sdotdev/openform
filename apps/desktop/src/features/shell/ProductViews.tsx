@@ -3,7 +3,7 @@
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { Box, CircuitBoard, CodeXml, FileText, Package, Users } from "lucide-react";
-import { useRef, useSyncExternalStore } from "react";
+import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
@@ -21,6 +21,34 @@ export function ProductViews({ views }: { views: Views }) {
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
+  const side = useRef<HTMLDivElement>(null);
+  const down = useRef(false);
+  useEffect(() => {
+    views.shown.atWork = () => {
+      const focused = document.activeElement;
+      return (
+        down.current ||
+        document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null ||
+        (side.current?.contains(focused) === true &&
+          focused?.matches('input, textarea, select, [contenteditable="true"]') === true)
+      );
+    };
+    const up = () => {
+      down.current = false;
+    };
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+    return () => {
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+    };
+  }, [views]);
+  const guard = (e: SyntheticEvent) => {
+    if (!views.shown.guarded()) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
   return (
     <Tabs
       value={group.id}
@@ -29,8 +57,15 @@ export function ProductViews({ views }: { views: Views }) {
         if (next) views.go(last.current[next.id] ?? next.views[0]);
       }}
       className="h-full min-h-0 gap-0"
+      ref={side}
       // While the user is busy here, the agent does not move the screen.
-      onPointerDownCapture={views.shown.touched}
+      onPointerDownCapture={(e) => {
+        if (guard(e)) return;
+        down.current = true;
+        views.shown.touched();
+      }}
+      onClickCapture={guard}
+      onPointerMoveCapture={views.shown.moved}
       onKeyDownCapture={views.shown.touched}
       onWheelCapture={views.shown.touched}
     >
@@ -42,8 +77,8 @@ export function ProductViews({ views }: { views: Views }) {
           ))}
         </TabsList>
         <span role="status" className="ml-auto">
-          {held && (
-            <Button size="sm" variant="outline" onClick={() => views.shown.now(held)}>
+          {held.length > 0 && (
+            <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
               Show me
             </Button>
           )}

@@ -49,7 +49,7 @@ pub const TOOLS: [(&str, &str); 6] = [
     ),
     (
         "show",
-        "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. It changes only what is in view.",
+        "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. It changes only what is in view. Things that are on different tabs need calls of their own.",
     ),
 ];
 
@@ -137,14 +137,7 @@ fn show(root: &Path, arguments: &Value) -> Result<String, String> {
     if asked == Show::default() {
         return Err("Say what to show.".into());
     }
-    let within =
-        |n: Option<i16>, most: i16| n.is_none_or(|n| n.unsigned_abs() <= most.unsigned_abs());
-    if !within(asked.turn_degrees, 360)
-        || !within(asked.tip_degrees, 90)
-        || !within(asked.zoom.map(i16::from), 10)
-        || asked.explode.is_some_and(|n| n > 100)
-        || asked.cut.is_some_and(|cut| cut.at > 100)
-    {
+    if !asked.in_range() {
         return Err("A number is out of range. See the tool's input.".into());
     }
     if asked.cut.is_some() && asked.explode.is_some_and(|n| n > 0) {

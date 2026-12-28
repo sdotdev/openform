@@ -531,7 +531,8 @@ impl Turn {
     pub(crate) fn tool_shows(&mut self, call: &str, input: &Json) {
         // What does not fit the shape is not shown. The tool server says why.
         if let Some(tool) = self.find(call) {
-            tool.show = serde_json::from_value(input.clone()).ok();
+            let asked = serde_json::from_value::<Show>(input.clone()).ok();
+            tool.show = asked.filter(Show::in_range);
         }
     }
 

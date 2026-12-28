@@ -588,7 +588,9 @@ impl Codex {
             .filter(|code| *code != 0)
             .map(|c| format!("Exit code {c}"))
             .or_else(|| own_answer(item));
-        if item["server"] == crate::TOOLS_SERVER && item["tool"] == "show" {
+        // A server of the user's own by this name moves nothing on screen.
+        let ours = self.open.tools.is_some() && item["server"] == crate::TOOLS_SERVER;
+        if ours && item["tool"] == "show" {
             self.turn.tool_shows(call, &item["arguments"]);
         }
         self.edits.remove(call);

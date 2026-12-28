@@ -150,6 +150,8 @@ export class SessionStore {
   readonly #stop: () => void;
   /** Told what the agent on screen asks to show, as it happens. Never of what is read back. */
   onShow: ((show: Show) => void) | undefined;
+  /** Told when another chat is chosen or a new request starts. */
+  onNewRequest: (() => void) | undefined;
 
   constructor(
     readonly projectId: ProjectId,
@@ -229,7 +231,10 @@ export class SessionStore {
     return reply.result === "done" ? reply.answer : undefined;
   }
 
-  choose = (chosen: SessionId) => this.#set({ chosen, problem: undefined });
+  choose = (chosen: SessionId) => {
+    this.onNewRequest?.();
+    this.#set({ chosen, problem: undefined });
+  };
 
   /** The session on screen: the chosen one, or the newest. */
   current() {
@@ -481,6 +486,7 @@ export class SessionStore {
         return;
       case "turn.started":
         if (!sid || !tid) return;
+        if (this.#loaded && sid === this.current()?.id) this.onNewRequest?.();
         this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
         this.#set({
           sessions: this.#with(sid, (s) => ({

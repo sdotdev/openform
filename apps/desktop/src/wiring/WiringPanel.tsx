@@ -75,7 +75,7 @@ export function Wiring() {
         false,
       );
 
-  useShown("circuit", true, ({ wire }) => {
+  useShown("wiring", true, ({ wire }) => {
     const joined = nets.find((n) => n.wires.some((w) => w.id === wire));
     if (joined) setPicked({ net: joined.id });
   });
