@@ -511,7 +511,8 @@ export function Plan({
         <>
           {allThere && (
             <p className="text-muted-foreground" role="status">
-              All of this is in your project already. openform cannot change or remove what is there from the chat yet.
+              All of this is in your project already. This plan only adds: to change or remove something, say so in the
+              chat.
             </p>
           )}
           <Button
