@@ -5,7 +5,8 @@ const UNDER: Record<string, string> = { Model: "3D model", Materials: "3D model"
 
 /** Shows a view the way a person would, and waits until it is the one in use. */
 export const tab = async (page: Page, name: string) => {
-  for (const next of UNDER[name] ? [UNDER[name], name] : [name]) {
+  const path = name === "Wiring" ? ["Circuit"] : UNDER[name] ? [UNDER[name], name] : [name];
+  for (const next of path) {
     const chosen = page.getByRole("tab", { name: next, exact: true });
     await chosen.click();
     // A test that went on at once could be overtaken by a late switch.

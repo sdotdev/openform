@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { briefed } from "../../src/guide/briefing";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -96,6 +97,15 @@ async function begin(page: Page) {
 }
 
 async function accessible(page: Page) {
+  // A button that has just been switched on is still pale.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -178,7 +188,9 @@ test("the way to a first answer is said at each step, and the text waits for the
   expect(await sent(page, "prompt")).toEqual([]);
   await ready(page);
   await expect(box).toHaveValue("");
-  expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([{ session_id: "ses-1", text: "A macropad" }]);
+  expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
+    { session_id: "ses-1", text: briefed("A macropad") },
+  ]);
 });
 
 test("an agent that is ready says so, and the box has the focus after the yes", async ({ page }) => {
@@ -227,7 +239,9 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   expect(await sent(page, "prompt")).toHaveLength(0);
   await ready(page);
   await box.press("Enter");
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    text: briefed("A desk arm that lifts a lid\nwith a servo"),
+  });
   await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
   await start(page);
@@ -270,7 +284,10 @@ test("beside Start is the core's own note on what an agent can do", async ({ pag
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1", text: "Make the arm longer" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    session_id: "ses-1",
+    text: briefed("Make the arm longer"),
+  });
   const piece = (n: number, text: string) => ({
     session_id: "ses-1",
     turn_id: "turn-1",

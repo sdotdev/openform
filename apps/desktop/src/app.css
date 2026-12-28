@@ -1,4 +1,5 @@
 @import "@openform/ui/styles.css";
+@import "./wiring/colours.css";
 
 /* So that Tailwind finds the classes used by the app. */
 @source "./";

@@ -8,7 +8,8 @@ import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
-import { Views, ViewsContext } from "./features/shell/views";
+import { type ViewId, Views, ViewsContext } from "./features/shell/views";
+import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
@@ -146,7 +147,13 @@ export function Workspace({
               <TwinContext.Provider value={twin}>
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
-                    <Split chat={<Chat />}>
+                    <Split
+                      chat={
+                        <ShowTab.Provider value={(panel) => views.current?.show(panel as ViewId)}>
+                          <Chat />
+                        </ShowTab.Provider>
+                      }
+                    >
                       <ViewsContext.Provider value={views.current}>
                         <ProductViews views={views.current} />
                       </ViewsContext.Provider>

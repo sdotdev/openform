@@ -1,0 +1,185 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { BRIEFING, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
+
+async function open(page: Page, core: Core = {}, agent = true) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  // A core that keeps events, with none yet: each test makes up its own.
+  await fakeCore(page, { events: "live", ...core });
+  if (agent) await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  return problems;
+}
+
+/** Sends events of the open project, numbered on from the last ones. */
+async function events(page: Page, list: [string, object, object?][], previews: object[] = []) {
+  await page.evaluate(
+    ({ list, previews }) => {
+      const w = window as unknown as {
+        fake: { tell: (batch: unknown) => void };
+        head?: number;
+        sent: { command: string; args?: { stream?: { project_id: string } } }[];
+      };
+      const project = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+        ?.project_id;
+      const batch = list.map(([kind, payload, ids]) => {
+        w.head = (w.head ?? 0) + 1;
+        return {
+          event_id: `ev-${w.head}`,
+          sequence: w.head,
+          timestamp: "2026-01-01T00:00:00Z",
+          source: "test",
+          schema_version: 1,
+          project_id: project,
+          session_id: "ses-1",
+          turn_id: "turn-1",
+          ...ids,
+          kind,
+          payload,
+        };
+      });
+      w.fake.tell({
+        stream: { stream: "project", project_id: project },
+        events: batch,
+        previews,
+        head: w.head ?? 0,
+      });
+    },
+    { list, previews },
+  );
+}
+
+/** The button is off until the AIs that can be used have been read, and `press` does not wait for that. */
+async function start(page: Page) {
+  const button = page.getByRole("button", { name: "Start a session" });
+  await expect(button).toBeEnabled();
+  await button.press("Enter");
+}
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+const reply = (turn: string, text: string) =>
+  [
+    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text }, { turn_id: turn }],
+    ["turn.ended", { outcome: "completed", interrupted: false }, { turn_id: turn }],
+  ] as [string, object, object][];
+
+const turn = (id: string, prompt: string) =>
+  ["turn.started", { prompt, asked_by: { who: "user" } }, { turn_id: id }] as [string, object, object];
+
+const prompts = async (page: Page) =>
+  (await sent(page, "prompt")).map((s) => (s.args as unknown as { text: string }).text);
+
+test("questions one at a time, then a first design that one press adds and one takes out", async ({ page }) => {
+  const problems = await open(page);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("ask you a few questions");
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("A macropad for my Windows computer");
+  await page.getByRole("button", { name: "Send" }).press("Enter");
+  const first = (await prompts(page))[0] as string;
+  expect(first).toContain(BRIEFING);
+  expect(first.endsWith("\n\nA macropad for my Windows computer")).toBe(true);
+  await events(page, [turn("t1", first), ...reply("t1", QUESTIONS_EXAMPLE)]);
+  // The user sees their own words, and can read what else was sent.
+  await expect(chat).toContainText("Asked: A macropad for my Windows computer");
+  await chat.getByText("openform also told the agent how to help").press("Enter");
+  await expect(chat).toContainText("You are working inside openform");
+  await chat.getByText("openform also told the agent how to help").press("Enter");
+
+  await expect(chat).toContainText("Question 1 of 2");
+  await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
+  await chat.getByRole("button", { name: "9 (suggested)" }).press("Enter");
+  await chat.getByRole("button", { name: "Back" }).press("Enter");
+  await chat.getByRole("button", { name: "12" }).press("Enter");
+  await accessible(page);
+  await chat.getByRole("button", { name: "I don't know, choose for me" }).press("Enter");
+  await chat.getByRole("button", { name: "Send my answers" }).press("Enter");
+  const second = (await prompts(page))[1] as string;
+  expect(second).toBe("My answers:\n- How many keys? 12\n- Do you want a knob to turn? I don't know, choose for me");
+
+  await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
+  await expect(chat).toContainText("Nothing is added yet");
+  await expect(chat).toContainText("GP2 of Microcontroller board with USB to 1 of Key switch");
+  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
+  await expect(chat).toContainText("2 parts, 1 shape, 0 wires");
+  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
+  await accessible(page);
+  expect(await sent(page, "change_project")).toEqual([]);
+  await page.screenshot({ path: "test-results/guide-plan.png" });
+  // Off until the CAD engine is there.
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
+  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  await expect(chat).toContainText("Added to your project.");
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  expect((await sent(page, "change_project")).length).toBeGreaterThan(0);
+  // The example's case is built by the real CAD engine, and saved with its part.
+  await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled();
+  await chat.getByRole("button", { name: "Look at the shape" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Model", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/guide-added.png" });
+  await accessible(page);
+  await chat.getByRole("button", { name: "Take it all out again" }).press("Enter");
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeVisible();
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+  await tab(page, "Parts");
+  await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
+  expect(problems).toEqual([]);
+});
+
+test("a plan that cannot be read says so in one line, and one press asks for it again", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Hi"), ...reply("t1", '```openform\n{"kind":"design"}\n```')]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("openform could not read this plan.");
+  await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
+  await accessible(page);
+  await chat.getByRole("button", { name: "Ask it to write it again" }).press("Enter");
+  expect((await prompts(page)).at(-1)).toContain("parts: must be a list");
+});
+
+test("a shape that cannot be made stays said, also when a later one works", async ({ page }) => {
+  await open(page);
+  await start(page);
+  const design = {
+    kind: "design",
+    summary: "Two shapes.",
+    requirements: [{ text: "Holds keys.", priority: "must" }],
+    parts: [
+      { id: "bad", name: "Lid plate", shape: "function main(cad) { return cad.nothing(); }" },
+      { id: "good", name: "Base plate", shape: "function main(cad) { return cad.makeBaseBox(10, 10, 2); }" },
+    ],
+  };
+  await events(page, [turn("t1", "Hi"), ...reply("t1", `\`\`\`openform\r\n${JSON.stringify(design)}\r\n\`\`\``)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  // Off until the CAD engine is there.
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
+  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  await expect(chat.getByRole("alert")).toContainText("Lid plate:", { timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  await expect(chat.getByRole("alert")).toContainText("Lid plate:");
+});

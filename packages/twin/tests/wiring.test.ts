@@ -138,16 +138,18 @@ describe("what depends on the firmware", () => {
     return made;
   };
 
-  it("two outputs that fight are named, but only when they differ", () => {
+  it("two outputs that fight are named, but only when they differ. That they can is said before", () => {
+    const joined = ["used_twice", expect.stringContaining("uno D8 and uno D9 are joined. When")];
     const wired = { pieces: { uno: b.uno }, wires: ["uno.d8 uno.d9"] };
     const fighting = run({ ...wired, hex: b.setPins({ ddrb: 0b11, portb: 0b01 }) });
     expect(problems(fighting)).toEqual([
+      joined,
       [
         "outputs_fight",
         "uno D8 and uno D9 are joined, and one gives 5 V while the other gives 0 V. This can break them.",
       ],
     ]);
-    expect(problems(run({ ...wired, hex: b.setPins({ ddrb: 0b11, portb: 0b11 }) }))).toEqual([]);
+    expect(problems(run({ ...wired, hex: b.setPins({ ddrb: 0b11, portb: 0b11 }) }))).toEqual([joined]);
   });
 
   it("an output set high on a wire to ground", () => {

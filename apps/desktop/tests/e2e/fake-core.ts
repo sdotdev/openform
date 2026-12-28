@@ -12,6 +12,7 @@ import type {
   Part,
   ReadOnlyReason,
   SourceRef,
+  Wire,
 } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -42,6 +43,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** Records and files that the example has besides. A part takes the place of the one with its id. */
   extra?: Extra;
+  /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
+  wires?: Wire[];
   /** What the core answers about buying. */
   buying?: Buying;
   /** Why the shell would not open a link. */
@@ -98,6 +101,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       artifacts: [...opened.project.artifacts, ...artifacts],
     };
   }
+  if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
       ...opened.project,
@@ -188,6 +192,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
               ...structuredClone(opened),
               revisions: [
                 { target: { record: "brief" }, revision: `r${revision}` },
+                ...opened.project.requirements.map((r) => ({
+                  target: { record: "requirement", id: r.id },
+                  revision: `q-${r.text}`,
+                })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
                   opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
                 ),
@@ -264,14 +272,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
-            if (lists[edit.record.record]) {
-              for (const { record } of request.args.edits) {
-                // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
-                const list = opened.project[lists[record.record] as "parts"] as any[];
-                const at = list.findIndex((r) => r.id === record.value.id);
-                if (at < 0) list.push(record.value);
-                else list[at] = record.value;
-              }
+            // One change may hold records of several kinds.
+            for (const { record } of request.args.edits.filter(
+              (e: { record?: { record: string } }) => e.record && lists[e.record.record],
+            )) {
+              // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+              const list = opened.project[lists[record.record] as "parts"] as any[];
+              const at = list.findIndex((r) => r.id === record.value.id);
+              if (at < 0) list.push(record.value);
+              else list[at] = record.value;
             }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)

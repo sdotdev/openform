@@ -135,6 +135,19 @@ function PartsPanel() {
   );
 }
 
+// The check brings the rules of the simulator, so it loads when first shown.
+const Wiring = lazy(async () => ({ default: (await import("./wiring/WiringPanel")).Wiring }));
+
+function WiringPanel() {
+  return (
+    <Panel id="wiring" title="Wiring">
+      <Suspense fallback={<Empty>Loading the wiring…</Empty>}>
+        <Wiring />
+      </Suspense>
+    </Panel>
+  );
+}
+
 function BuyPanel() {
   return (
     <Panel id="buy" title="Buy">
@@ -364,6 +377,7 @@ export const PANELS = [
   { id: "brief", title: "Brief", view: BriefPanel },
   { id: "view3d", title: "Model", view: ModelPanel },
   { id: "materials", title: "Materials", view: MaterialsPanel },
+  { id: "wiring", title: "Circuit", view: WiringPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
   { id: "agents", title: "Team", view: TeamPanel },
