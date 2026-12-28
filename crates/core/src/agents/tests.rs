@@ -507,6 +507,37 @@ fn the_same_prompt_is_never_sent_twice() {
 }
 
 #[test]
+fn a_session_starts_once_for_one_command_also_after_a_restart() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let request = Request {
+        command_id: CommandId::new(),
+        command: Command::StartSession {
+            project_id: project.clone(),
+            provider: "opencode".into(),
+            model: None,
+            run_id: None,
+            agent_id: None,
+        },
+    };
+    let first = core.handle(request.clone());
+    assert!(
+        matches!(first.result, CommandResult::Done { .. }),
+        "{first:?}"
+    );
+    allow_start(&core, &project, 1);
+    assert_eq!(core.handle(request.clone()), first);
+    core.close();
+    let core = bench.core();
+    bench.project(&core);
+    assert_eq!(core.handle(request), first);
+    let asks = |b: &Body| matches!(b, Body::ApprovalRequested(_));
+    assert_eq!(count(&of(&core, &project), asks), 1);
+    assert!(notes(&bench).is_empty(), "a program was started");
+}
+
+#[test]
 fn a_session_belongs_to_its_project_and_this_computer() {
     let bench = Bench::new();
     let core = bench.core();

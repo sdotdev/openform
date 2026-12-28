@@ -602,7 +602,14 @@ impl Core {
             } => self.with(&project_id, |store| {
                 store.read(&targets).map(Answer::Records)
             }),
-            Command::MakeIndependent { project_id } => self.make_independent(&project_id),
+            Command::MakeIndependent { project_id } => {
+                // While the project still has its old id, so that they can write down how
+                // far their work got.
+                if let Some(crews) = self.crews.get() {
+                    crews.close(&project_id);
+                }
+                self.make_independent(&project_id)
+            }
             Command::CloseProject { project_id } => {
                 if let Some(crews) = self.crews.get() {
                     crews.close(&project_id);

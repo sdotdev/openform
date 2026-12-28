@@ -222,6 +222,8 @@ struct Merging {
     /// user has the next word, however the others come out. Other work, or the same in
     /// a project that changed, begins a new round.
     not_run: Vec<(PassCondition, String)>,
+    /// What had to be so for the task when this was looked at last.
+    conditions: Option<Vec<PassCondition>>,
 }
 
 impl Merging {
@@ -230,6 +232,7 @@ impl Merging {
             look: Look::Now,
             checks: vec![],
             not_run: vec![],
+            conditions: None,
         }
     }
 }
@@ -973,10 +976,17 @@ impl Drive {
         let dropped = |id: &AttemptId| {
             of(id).is_some_and(|r| crew.wanted(project, &r.attempt.task_id).is_err())
         };
+        let conditions = |id: &AttemptId| {
+            let task = crew.wanted(project, &of(id)?.attempt.task_id).ok()?;
+            Some(task.done_when)
+        };
         for (id, merging) in &mut self.merging {
-            if dropped(id) && merging.look == Look::Later {
+            // Such as when the user puts back what somebody else changed.
+            let is_new = merging.conditions != conditions(id);
+            if merging.look == Look::Later && (is_new || dropped(id)) {
                 merging.look = Look::Now;
             }
+            merging.conditions = conditions(id);
         }
         let ready: Vec<AttemptId> = self
             .merging

@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use openform_adapters::{Access, Provider};
+use openform_adapters::{Access, Provider, clean};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{AgentId, ProjectId, RunId, SessionId, TurnId};
@@ -511,7 +511,8 @@ fn listen(outs: [Option<Out>; 2]) -> Receiver<Vec<u8>> {
             while let Ok(size @ 1..) = out.read(&mut piece) {
                 end.extend_from_slice(&piece[..size]);
                 if end.len() > 4 * WROTE {
-                    end.drain(..end.len() - WROTE);
+                    // Twice that much, because the start can be the middle of a key.
+                    end.drain(..end.len() - 2 * WROTE);
                 }
             }
             let _ = said.send(end);
@@ -530,16 +531,21 @@ fn last_of(wrote: &Receiver<Vec<u8>>) -> String {
     let until = Instant::now() + Duration::from_secs(2);
     let mut all = String::new();
     while let Ok(piece) = wrote.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        let from = piece.len().saturating_sub(WROTE);
-        let piece = String::from_utf8_lossy(&piece[from..]);
+        let piece = String::from_utf8_lossy(&piece);
         let plain = piece
             .chars()
             .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'));
         let piece: String = plain.collect();
-        let piece = piece.trim();
+        // This is kept in the history, as what an agent's commands write is.
+        let mut piece = clean(piece.trim());
+        let mut from = piece.len().saturating_sub(WROTE);
+        while !piece.is_char_boundary(from) {
+            from += 1;
+        }
+        piece.drain(..from);
         if !piece.is_empty() {
             all += if all.is_empty() { "" } else { "\n" };
-            all += piece;
+            all += &piece;
         }
     }
     all
@@ -596,6 +602,19 @@ mod tests {
         let kept = last_of(&listen([out(&long), None]));
         assert!(kept.ends_with("éthe end"));
         assert!(kept.len() <= WROTE + 8, "{}", kept.len());
+        // Made up, and joined here so that no scanner takes it for a leak.
+        let key = ["sk", "proj", &"a1B2".repeat(8)].join("-");
+        let kept = last_of(&listen([
+            out(format!("the key {key} is wrong").as_bytes()),
+            None,
+        ]));
+        assert_eq!(kept, "the key [removed] is wrong");
+        // Also where the end that is kept begins inside of it.
+        let mut long = "x".repeat(8 * WROTE);
+        long += &format!(" password={}", "a1B2".repeat(400));
+        long += &" y".repeat(WROTE / 2 - 100);
+        let kept = last_of(&listen([out(long.as_bytes()), None]));
+        assert!(!kept.contains("a1B2"), "{kept}");
         let both = last_of(&listen([out(b"one"), out(b"two")]));
         assert!(both == "one\ntwo" || both == "two\none", "{both}");
     }

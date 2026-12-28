@@ -19,6 +19,11 @@ fn changes(desk: &Desk) -> Vec<ProjectChanged> {
 
 /// As any program with the user's rights can do it, past openform.
 fn drop_the_conditions(desk: &Desk) {
+    let _ = put_conditions(desk, serde_json::json!([]));
+}
+
+/// Gives the conditions that were there before.
+fn put_conditions(desk: &Desk, new: serde_json::Value) -> serde_json::Value {
     let mut tasks = fs::read_dir(desk.arm().join("tasks")).unwrap();
     let file = tasks.next().unwrap().unwrap().path();
     // openform can be writing it at this moment.
@@ -30,8 +35,9 @@ fn drop_the_conditions(desk: &Desk) {
         })
     });
     let mut json: serde_json::Value = json.unwrap();
-    json["done_when"] = serde_json::json!([]);
+    let old = std::mem::replace(&mut json["done_when"], new);
     fs::write(&file, json.to_string()).unwrap();
+    old
 }
 
 /// What another program changes just before openform changes the same is told as the other
@@ -62,6 +68,45 @@ fn a_change_by_another_program_is_never_told_as_openforms_own() {
             .unwrap();
         assert!(told.contains("git hash-object missing.txt") && told.contains("Now: nothing."));
     }
+}
+
+/// As the message asks for, and without a new try or a pause.
+#[test]
+fn work_goes_on_when_its_conditions_are_put_back() {
+    let desk = Desk::new(vec![task("Note", "fake:edit", vec![has("notes.txt")])]);
+    desk.start(on_codex(&desk, "small")).unwrap();
+    desk.until(only_starts, works);
+    let old = put_conditions(&desk, serde_json::json!([]));
+    let told = |desk: &Desk| {
+        let troubles = desk.troubles();
+        let all = troubles.iter().filter(|t| t.contains("was changed while"));
+        all.count()
+    };
+    desk.until(yes, |desk| told(desk) > 0);
+    // Told once for each change, and not again each time that the run looks around.
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(told(&desk), 1);
+    assert!(!desk.arm().join("notes.txt").exists());
+    put_conditions(&desk, old);
+    desk.until(yes, over);
+    assert_eq!(desk.states(), [TaskState::Accepted]);
+    assert_eq!(told(&desk), 1);
+}
+
+/// The crew writes down how far its work got while the project still has its old id.
+#[test]
+fn a_project_that_gets_its_own_id_keeps_no_task_at_work() {
+    let mut desk = Desk::new(vec![task("Note", "fake:edit", vec![])]);
+    desk.start(on_codex(&desk, "small")).unwrap();
+    desk.until(only_starts, works);
+    let project_id = desk.project.clone();
+    match desk.ask(Command::MakeIndependent { project_id }).unwrap() {
+        Answer::Project(project) => desk.project = project.project.manifest.id.clone(),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(desk.programs(), 0);
+    assert_eq!(desk.state_on_disk(), "interrupted");
+    desk.start(on_codex(&desk, "small")).unwrap();
 }
 
 /// OpenCode has no sandbox, so it can have been the agent itself, and openform puts the
