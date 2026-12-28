@@ -374,12 +374,24 @@ describe("the drawings of parts", () => {
     expect(bandsOf({ ...resistor, settings: {} })).toEqual(["none", "none", "none", "none"]);
   });
 
-  test("a piece stands under its drawing, and one that openform has no drawing of is a box as before", () => {
-    const picture = drawWiring(example);
-    for (const piece of picture.pieces) {
+  test("a drawing stands beside the pin names, and a part without one is a box as before", () => {
+    // The second has the light only on the resistor, which then has pins on both of its sides.
+    const chain = { ...example, wires: example.wires.filter((w) => !JSON.stringify(w).includes('"minus"')) };
+    const pieces = [example, chain].flatMap((p) => drawWiring(p).pieces);
+    expect(pieces.some((p) => new Set(p.pins.map((pin) => pin.side)).size === 2)).toBe(true);
+    for (const piece of pieces) {
       expect(piece.look).toBeDefined();
       const look = piece.look as NonNullable<typeof piece.look>;
-      for (const pin of piece.pins) expect(pin.y - 12).toBeGreaterThanOrEqual(look.y + look.height);
+      expect(look.y).toBeGreaterThanOrEqual(piece.y + 24);
+      expect(look.y + look.height).toBeLessThanOrEqual(piece.y + piece.height);
+      // A name starts 12 in from its pin, at 7.5 for each letter, and the drawing keeps clear of it.
+      for (const pin of piece.pins) {
+        const end = 12 + [...pin.label].length * 7.5;
+        if (pin.side === "left") expect(look.x).toBeGreaterThanOrEqual(pin.x + end);
+        else expect(look.x + look.width).toBeLessThanOrEqual(pin.x - end);
+      }
+      expect(look.x).toBeGreaterThanOrEqual(piece.x);
+      expect(look.x + look.width).toBeLessThanOrEqual(piece.x + piece.width);
     }
     const unknown = { ...example, parts: example.parts.map((p) => ({ ...p, twin_model: "custom" })) };
     expect(drawWiring(unknown).pieces.every((p) => !p.look)).toBe(true);

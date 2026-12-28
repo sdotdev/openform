@@ -395,16 +395,7 @@ function Drawing({
       {picture.pieces.map((piece) => (
         <g key={piece.id} data-piece={piece.id} opacity={dim(lit?.pieces.has(piece.id))}>
           <title>{piece.name}</title>
-          <rect
-            x={piece.x}
-            y={piece.y}
-            width={piece.width}
-            height={piece.height}
-            rx={6}
-            fill="var(--card)"
-            stroke="var(--ink)"
-            strokeWidth={1.5}
-          />
+          <rect x={piece.x} y={piece.y} width={piece.width} height={piece.height} rx={12} fill="var(--muted)" />
           <text x={piece.x + piece.width / 2} y={piece.y + 19} textAnchor="middle" fill="var(--ink)" fontWeight={600}>
             {short(piece.name)}
           </text>

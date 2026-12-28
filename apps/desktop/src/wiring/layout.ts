@@ -109,10 +109,11 @@ export function drawWiring(project: Project, all = false): Picture {
   const columnOf = (id: string) => column.get(id) as number;
   const partOf = (id: string) => parts.get(names.get(id)?.part_id ?? "");
   const looks = new Map(order.map((id) => [id, partOf(id) && lookOf(partOf(id) as Project["parts"][number])]));
-  // Whole rows, so that pins of pieces side by side still never stand at the same height.
-  const headOf = (id: string) => {
+  // The drawing of a part stands beside its pins, so it makes a piece taller only where the pins are fewer
+  // than it is high. Whole rows, so that pins of pieces side by side still never stand at the same height.
+  const bodyOf = (id: string, rows: number) => {
     const look = looks.get(id);
-    return HEAD + (look ? Math.ceil((look.height + 6) / ROW) * ROW : 0);
+    return Math.max(rows * ROW, look ? Math.ceil((look.height + 6) / ROW) * ROW : 0);
   };
 
   // Each pin that is drawn, and the ends that its wires go to.
@@ -157,7 +158,7 @@ export function drawWiring(project: Project, all = false): Picture {
       let y = (at % 2) * SHIFT;
       for (const id of ids) {
         const { left, right } = drawn.get(id) as { left: unknown[]; right: unknown[] };
-        const height = headOf(id) + Math.max(left.length, right.length) * ROW + EDGE / 2;
+        const height = HEAD + bodyOf(id, Math.max(left.length, right.length)) + EDGE / 2;
         tops.set(id, y);
         // To whole rows, so that the pins of the next piece keep the column's own heights.
         y += Math.ceil((height + GAP) / ROW) * ROW;
@@ -165,7 +166,7 @@ export function drawWiring(project: Project, all = false): Picture {
           for (const [row, end] of side.entries())
             heights.set(
               pinKey({ instance_id: end.piece, pin_id: end.pin }),
-              (tops.get(id) ?? 0) + headOf(id) + (row + 0.5) * ROW,
+              (tops.get(id) ?? 0) + HEAD + (row + 0.5) * ROW,
             );
       }
     }
@@ -235,6 +236,12 @@ export function drawWiring(project: Project, all = false): Picture {
   }
   for (const lane of lanes) lane.sort((a, b) => a.aim - b.aim);
 
+  // The room that the pin labels of each side of a piece take, and so where its drawing may start and end.
+  const beside = (id: string) => {
+    const { left, right } = drawn.get(id) as { left: Ends; right: Ends };
+    const room = (side: Ends) => (side.length ? Math.max(...side.map((e) => wide(labelOf(e)))) + 2 * EDGE : EDGE);
+    return { before: room(left), after: room(right) };
+  };
   const widths = columns.map((ids) =>
     Math.max(
       ...ids.map((id) => {
@@ -244,7 +251,9 @@ export function drawWiring(project: Project, all = false): Picture {
           { length: Math.max(left.length, right.length) },
           (_, n) => label(left[n]) + label(right[n]) + (left[n] && right[n] ? 2 * EDGE : 0),
         );
-        const picture = (looks.get(id)?.width ?? 0) + 2 * EDGE;
+        const look = looks.get(id);
+        const { before, after } = beside(id);
+        const picture = look ? before + look.width + after : 0;
         return Math.max(80, picture, wide(names.get(id)?.name ?? "") + 2 * EDGE, ...rows.map((w) => w + 2 * EDGE));
       }),
     ),
@@ -279,15 +288,22 @@ export function drawWiring(project: Project, all = false): Picture {
       });
       const pins = [...left.map(pin("left")), ...right.map(pin("right"))];
       const look = looks.get(id);
+      const height = HEAD + bodyOf(id, Math.max(left.length, right.length)) + EDGE / 2;
+      // Between the labels of the two sides, or in the whole of the side that has no pins.
+      const placed = () => {
+        const { before, after } = beside(id);
+        const { width: w, height: h } = look as Look;
+        return { x: x + before + (wideness - before - after - w) / 2, y: y + HEAD + (height - HEAD - h) / 2 - 2 };
+      };
       return {
         id,
         name: names.get(id)?.name ?? id,
         x,
         y,
         width: wideness,
-        height: headOf(id) + Math.max(left.length, right.length) * ROW + EDGE / 2,
+        height,
         pins,
-        ...(look && { look: { ...look, x: x + (wideness - look.width) / 2, y: y + HEAD - 2 } }),
+        ...(look && { look: { ...look, ...placed() } }),
         spare: (parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0) - pins.length,
       };
     }),
