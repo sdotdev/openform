@@ -116,7 +116,7 @@ describe("the check without a run", () => {
     const joined = ["one.gnd-1 two.gnd-1"];
     expect(checkWires(b.plan({ pieces, wires: joined, hex: idle }).project).problems).toEqual([]);
     for (const board of ["one", "two"]) {
-      const wires = [...joined, `low.plus ${board}.vin`, `low.minus ${board}.gnd-2`];
+      const wires = [...joined, `low.plus ${board}.vin`, `low.minus ${board}.gnd-1`];
       const { problems } = checkWires(b.plan({ pieces, wires, hex: idle }).project);
       expect(problems.map((p) => p.kind)).toEqual(["wrong_voltage"]);
       expect(problems[0]?.pins.some((p) => p.instance_id === board)).toBe(true);
