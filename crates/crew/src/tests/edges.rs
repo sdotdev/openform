@@ -1301,7 +1301,6 @@ fn a_copy_of_what_is_private_is_no_agents_either() {
     let mut bench = Bench::with(|root| {
         put(root, ".gitignore", "/mine/\n");
         put(root, &unnamed, "whose?");
-        put(root, "firmware/arduino_secrets.h", PASSWORD);
         let (mut store, _) = ProjectStore::open(root).unwrap();
         // Only an older version has the name that tells.
         let wifi = [
@@ -1314,6 +1313,8 @@ fn a_copy_of_what_is_private_is_no_agents_either() {
             "mine",
             &[("mine/deep/x.txt", "between us")],
         ));
+        // It is there itself as well, and the two are told of once.
+        put(root, "firmware/arduino_secrets.h", PASSWORD);
     });
     let run = bench.start();
     let begun = bench.begin(&run, "a");
