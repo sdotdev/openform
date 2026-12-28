@@ -8,6 +8,7 @@ import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
 import { languageOf } from "./language";
+import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
 
 const Coloured = lazy(() => import("./Coloured"));
 
@@ -96,6 +97,35 @@ export function FilesPanel() {
     if (wanted.current) void show(wanted.current);
   }, [project, list, show]);
 
+  // The program is what the user asked for, so it is open before anything else, and in sight.
+  // It is looked for once, and this comes before the effect below, which then has nothing to do.
+  const looked = useRef(false);
+  useEffect(() => {
+    const listed = folders.get(TOP);
+    if (looked.current || picked.has(id) || !listed || wrong(listed)) return;
+    // A result may name a file that is no longer there.
+    const recorded = programOf(project.artifacts);
+    let path = listed.entries.some((e) => e.name === recorded?.split("/")[0]) ? recorded : undefined;
+    path ??= programIn(listed.entries);
+    if (!path && listed.entries.some((e) => e.name === FIRMWARE && e.kind === "folder" && e.path)) {
+      const inside = folders.get(FIRMWARE);
+      if (!inside) {
+        void list(FIRMWARE);
+        return;
+      }
+      if (!wrong(inside)) path = programIn(inside.entries);
+    }
+    looked.current = true;
+    if (!path) return;
+    const above = foldersAbove(path);
+    setOpen((before) => new Set([...before, ...above]));
+    for (const folder of above) void list(folder);
+    void show(path);
+  }, [folders, project, id, list, show]);
+
+  // openform's own records are folded away until asked for.
+  const [records, setRecords] = useState(false);
+
   // Something to read is shown at once, so that the screen does not start empty.
   const top = folders.get(TOP);
   useEffect(() => {
@@ -131,9 +161,10 @@ export function FilesPanel() {
         </li>
       );
     }
+    const folded = path === TOP && read.entries.some(isRecords);
     return (
       <>
-        {read.entries.map((entry) => (
+        {(folded && !records ? read.entries.filter((e) => !isRecords(e)) : read.entries).map((entry) => (
           <Entry
             key={entry.name}
             entry={entry}
@@ -143,7 +174,10 @@ export function FilesPanel() {
             press={() => {
               if (!entry.path) return;
               if (entry.kind === "folder") toggle(entry.path);
-              else void show(entry.path);
+              else {
+                picked.add(id);
+                void show(entry.path);
+              }
             }}
           >
             {entry.kind === "folder" && entry.path && open.has(entry.path) && <ul>{rows(entry.path, depth + 1)}</ul>}
@@ -152,6 +186,21 @@ export function FilesPanel() {
         {read.left_out > 0 && (
           <li style={inset} className="py-1 text-xs text-muted-foreground">
             {read.left_out} more are not listed
+          </li>
+        )}
+        {folded && (
+          <li>
+            <Button
+              variant="ghost"
+              size="sm"
+              style={inset}
+              className="w-full justify-start gap-1.5 rounded-md font-normal text-muted-foreground"
+              aria-expanded={records}
+              onClick={() => setRecords(!records)}
+            >
+              <ChevronRightIcon aria-hidden className={records ? "rotate-90" : ""} />
+              {records ? "Hide record folders" : "Show record folders"}
+            </Button>
           </li>
         )}
       </>
@@ -268,17 +317,21 @@ function Text({ text, path }: { text: string; path: string }) {
   const lines = shown.endsWith("\n") ? shown.slice(0, -1) : shown;
   const count = lines.split("\n").length;
   const language = languageOf(path, lines);
-  const plain = <pre className="min-w-0">{lines}</pre>;
+  // Prose wraps to the width there is. Without one row for each line, numbers would not line up.
+  const prose = /\.(md|markdown|txt)$/i.test(path);
+  const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
     <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
       <div className="flex gap-4">
-        <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
-          {Array.from({ length: count }, (_, i) => i + 1).join("\n")}
-        </pre>
+        {!prose && (
+          <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
+            {Array.from({ length: count }, (_, i) => i + 1).join("\n")}
+          </pre>
+        )}
         {language ? (
           <Suspense fallback={plain}>
-            <Coloured code={lines} language={language} />
+            <Coloured code={lines} language={language} wrap={prose} />
           </Suspense>
         ) : (
           plain

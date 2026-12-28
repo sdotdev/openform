@@ -16,11 +16,19 @@ test("the folder is listed, a file is read, and what is held back says why", asy
 
   const files = page.getByRole("navigation", { name: "Project files" });
   const open = page.getByRole("region", { name: "Open file" });
-  // The readme is open at once. A character that could hide text is shown as its code.
+  // The program is open at once, in its folder. openform's record folders are folded away.
+  await expect(open.getByRole("heading")).toHaveText("firmware/arm.ino");
+  await expect(files.getByRole("button", { name: "firmware" })).toHaveAttribute("aria-expanded", "true");
+  await expect(files.getByRole("button", { name: "parts" })).toHaveCount(0);
+  await files.getByRole("button", { name: "Show record folders" }).click();
+  await expect(files.getByRole("button", { name: "parts" })).toBeVisible();
+
+  // Prose wraps. A character that could hide text is shown as its code.
+  await files.getByRole("button", { name: "README.md" }).click();
   await expect(open).toContainText("Holds a lamp, and moves it.");
+  await expect(open.locator("pre").first()).toHaveCSS("white-space", "pre-wrap");
   await expect(open).toContainText("[U+202E]");
 
-  await files.getByRole("button", { name: "firmware" }).press("Enter");
   await files.getByRole("button", { name: "arm.ino" }).press("Enter");
   await expect(open).toContainText("#include <Servo.h>");
   // The code is coloured by kind of word, from openform's own colours.
