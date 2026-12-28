@@ -114,7 +114,16 @@ export function Palette({
                     Weigh a part
                   </CommandItem>
                 )}
-                <CommandItem onSelect={() => run(onChat, "panel-session")()}>Ask an agent</CommandItem>
+                <CommandItem
+                  onSelect={() =>
+                    run(() => {
+                      views.fill(false);
+                      onChat();
+                    }, "panel-session")()
+                  }
+                >
+                  Ask an agent
+                </CommandItem>
               </CommandGroup>
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
@@ -187,6 +196,7 @@ export function Palette({
                 value="ask-the-ai"
                 onSelect={() =>
                   run(() => {
+                    views.fill(false);
                     onChat();
                     say(asked);
                   }, "panel-session")()

@@ -39,6 +39,20 @@ export class Views {
   };
   current = () => this.#current;
 
+  /** The view fills the window, and the chat is put away until it is wanted. */
+  #full = false;
+  full = () => this.#full;
+  fill = (full: boolean) => {
+    if (full === this.#full) return;
+    this.#full = full;
+    for (const changed of this.#listeners) changed();
+  };
+  /** Brings the chat back, and moves the keyboard to it or to a part of it. */
+  chat = (part = "panel-session") => {
+    this.fill(false);
+    focusWhenDrawn(part);
+  };
+
   go = (view: ViewId, byAgent = false) => {
     if (view === this.#current) return false;
     // The user went elsewhere, by a tab, a key or the command menu.

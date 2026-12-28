@@ -2,7 +2,7 @@
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Package, Tag } from "lucide-react";
+import { Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
@@ -17,6 +17,8 @@ const PILL =
 
 export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
+  const full = useSyncExternalStore(views.subscribe, views.full);
+  const size = full ? "Show the chat" : "Fill the window";
   const group = groupOf(view);
   const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
@@ -88,6 +90,9 @@ export function ProductViews({ views }: { views: Views }) {
             </Button>
           )}
         </span>
+        <Button variant="ghost" size="icon-sm" aria-label={size} title={size} onClick={() => views.fill(!full)}>
+          {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </Button>
         {/* The agents stand apart, at the far end. */}
         <TabsList aria-label="The agents" className="h-auto! rounded-full bg-muted p-0.5">
           <Trigger id="team" title="Team" />
