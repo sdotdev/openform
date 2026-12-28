@@ -1,3 +1,4 @@
+import { AgentCharacter } from "@openform/crew";
 // The "AI connections" section of Settings: which programs openform can drive,
 // whether each one works, and how it is paid for. Every choice is a press.
 
@@ -10,10 +11,15 @@ import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { ApprovalCard } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
+import { Limits, limits } from "../usage/Usage";
 import { AddAgent } from "./AddAgent";
 import { Get, useFollowEngines } from "./Get";
 import { type ConnectionsStore, useConnections } from "./store";
 import { accounts, keyless, next, states, testCost, unpaid, when, works } from "./words";
+
+const FACES = ["firmware", "software", "lead", "mechanical", "electronics", "brand"] as const;
+/** The same program always has the same face. */
+const faceOf = (title: string) => FACES[[...title].reduce((sum, c) => sum + c.charCodeAt(0), 0) % FACES.length]!;
 
 function Facts({ of }: { of: ConnectionSetup }) {
   const { facts } = of;
@@ -126,6 +132,11 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
       {/* One line a program. What needs the user is open by itself. */}
       <details className="group" open={opened || asked} onToggle={(e) => setOpened(e.currentTarget.open)}>
         <summary className="flex min-h-19 cursor-pointer list-none items-center gap-3 py-4 [&::-webkit-details-marker]:hidden">
+          <AgentCharacter
+            discipline={faceOf(of.title)}
+            status={installed && choice.on ? "ready" : "queued"}
+            size={36}
+          />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{of.title}</span>
             <span
@@ -293,6 +304,12 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
       <p className="mt-1 mb-5 text-muted-foreground">
         openform uses AI programs you already have. It never sees your password.
       </p>
+      {limits(list).length > 0 && (
+        <section aria-label="Usage left" className="pixel-card mb-2 grid gap-3 rounded-2xl bg-card p-5">
+          <h3 className="font-medium">Usage left</h3>
+          <Limits of={limits(list)} />
+        </section>
+      )}
       {questions.length > 0 && (
         <div className="mb-2 grid gap-2">
           {questions.map((question, at) => (
@@ -316,7 +333,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
       )}
       {!list && !problem && <p role="status">Looking…</p>}
       {list && store && (
-        <ul aria-label="Connections" className="divide-y divide-border rounded-2xl bg-card px-5">
+        <ul aria-label="Connections" className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
           {list.map((c) => (
             <Card key={c.provider} of={c} store={store} />
           ))}
