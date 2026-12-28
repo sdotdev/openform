@@ -8,21 +8,24 @@ import { changes, NOTES } from "./words";
 
 export function Review({
   review,
-  inProject,
+  project,
   busy,
   onKeep,
   onClose,
 }: {
   review: SkillReview;
-  /** Whether a project is open, where it is turned on. */
-  inProject: boolean;
+  /** The open project, where it is turned on. */
+  project: string | undefined;
   busy: boolean;
   /** Absent for one that is kept already. */
   onKeep?: () => void;
   onClose: () => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
-  const { skill, notes, earlier } = review;
+  const { skill, notes, earlier, kept } = review;
+  /** The folder of the kept one with this name, when this one is from somewhere else. */
+  const elsewhere = onKeep && kept && kept.folder !== review.folder ? kept.folder : undefined;
+  const others = kept?.on_in.filter((id) => id !== project).length ?? 0;
   const files = changes(skill, earlier);
   const facts = [
     ["When an agent uses it, in its own words", skill.description],
@@ -35,7 +38,14 @@ export function Review({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl" initialFocus={close}>
         <DialogHeader>
           <DialogTitle>
-            {!onKeep ? "Your skill" : earlier ? "A newer version of" : "Look through the skill"} “{skill.name}”
+            {!onKeep
+              ? "Your skill"
+              : elsewhere
+                ? "Another folder’s skill, also named"
+                : earlier
+                  ? "A newer version of"
+                  : "Look through the skill"}{" "}
+            “{skill.name}”
           </DialogTitle>
           <DialogDescription>
             {onKeep
@@ -43,6 +53,18 @@ export function Review({
               : "This is what agents get. openform keeps its own copy, so a change in your folder changes nothing here."}
           </DialogDescription>
         </DialogHeader>
+        {elsewhere && (
+          <p className="break-words text-status-warn">
+            You keep a skill named “{skill.name}” from {visible(elsewhere)}. This one is from {visible(review.folder)},
+            so somebody else may have made it. A yes puts it in the place of yours.
+          </p>
+        )}
+        {onKeep && others > 0 && (
+          <p className="text-status-warn">
+            The one you keep is on in {others === 1 ? "1 other project" : `${others} other projects`}. A yes changes it
+            there too.
+          </p>
+        )}
         <dl className="grid gap-1.5">
           {facts.map(([name, text]) => (
             <div key={name}>
@@ -59,6 +81,7 @@ export function Review({
         )}
         {NOTES.map(([kind, heading]) => {
           const some = notes.filter((n) => n.kind === kind);
+          const more = review.more_notes.find((n) => n.kind === kind)?.count;
           return (
             some.length > 0 && (
               <section key={kind} aria-label={heading}>
@@ -71,6 +94,7 @@ export function Review({
                     </li>
                   ))}
                 </ul>
+                {more && <p className="text-muted-foreground">And {more} more, in the files below.</p>}
               </section>
             )
           );
@@ -126,7 +150,13 @@ export function Review({
           </Button>
           {onKeep && (
             <Button disabled={busy} onClick={onKeep}>
-              {earlier ? "Use the newer version" : inProject ? "Use it in this project" : "Keep it"}
+              {elsewhere
+                ? "Replace mine with this one"
+                : earlier
+                  ? "Use the newer version"
+                  : project !== undefined
+                    ? "Use it in this project"
+                    : "Keep it"}
             </Button>
           )}
         </div>

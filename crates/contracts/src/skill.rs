@@ -72,9 +72,28 @@ pub struct SkillReview {
     pub sha256: String,
     pub skill: SkillText,
     pub notes: Vec<SkillNote>,
+    /// Of the kinds that have more notes than `notes` holds, how many more.
+    pub more_notes: Vec<SkillMoreNotes>,
+    /// Where the one with this name that openform keeps came from, and where it is on.
+    /// A yes takes its place there too. Absent when none has the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<SkillKeptNow>,
     /// The one with this name that openform keeps now, when it is another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<Box<SkillText>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SkillKeptNow {
+    pub folder: String,
+    /// The ids of the projects where it is on.
+    pub on_in: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SkillMoreNotes {
+    pub kind: SkillNoteKind,
+    pub count: u32,
 }
 
 /// One that the user said yes to.

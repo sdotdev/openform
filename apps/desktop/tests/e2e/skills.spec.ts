@@ -7,6 +7,7 @@ import { fakeCore, sent } from "./fake-core";
 const review = (folder: string, more: Partial<SkillReview> = {}): SkillReview => ({
   folder,
   sha256: "a".repeat(64),
+  more_notes: [],
   skill: {
     name: "solder",
     description: "How we solder. Use it for every board.",
@@ -174,4 +175,35 @@ test("without a project a skill is kept, and it is said where to turn it on", as
   await part.getByRole("button", { name: "Read: solder" }).click();
   await expect(looked(page)).toContainText("This is what agents get.");
   await expect(looked(page).getByRole("button", { name: "Keep it" })).toHaveCount(0);
+});
+
+test("another folder's skill with the name of a kept one says so, and where else the yes counts", async ({ page }) => {
+  const mine = "/home/me/.agents/skills/solder";
+  const other = review(theirs, {
+    sha256: "b".repeat(64),
+    kept: { folder: mine, on_in: ["another", "one-more"] },
+    earlier: review(mine).skill,
+    more_notes: [{ kind: "web_address", count: 7 }],
+  });
+  const part = await open(page, { kept: [], found, folders: { [theirs]: other } });
+  await part.getByRole("button", { name: "Look through it: solder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Another folder’s skill, also named “solder”" });
+  await expect(dialog).toContainText(`from ${mine}. This one is from ${theirs}`);
+  await expect(dialog).toContainText("on in 2 other projects");
+  await expect(dialog).toContainText("And 7 more, in the files below.");
+  await expect(dialog).not.toContainText("newer");
+  await expect(dialog.getByRole("button", { name: "Replace mine with this one" })).toBeVisible();
+  await accessible(page);
+});
+
+test("a newer version of a kept skill says in how many other projects it counts", async ({ page }) => {
+  const newer = review(theirs, {
+    sha256: "b".repeat(64),
+    kept: { folder: theirs, on_in: ["another"] },
+    earlier: review(theirs).skill,
+  });
+  const part = await open(page, { kept: [], found, folders: { [theirs]: newer } });
+  await part.getByRole("button", { name: "Look through it: solder" }).click();
+  const dialog = page.getByRole("dialog", { name: "A newer version of “solder”" });
+  await expect(dialog).toContainText("on in 1 other project.");
 });

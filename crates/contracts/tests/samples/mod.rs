@@ -17,8 +17,8 @@ use openform_contracts::record::*;
 use openform_contracts::run::*;
 use openform_contracts::simulation::*;
 use openform_contracts::skill::{
-    FoundSkill, KeptSkill, SkillFile, SkillLeftOut, SkillNote, SkillNoteKind, SkillReview,
-    SkillText, Skills,
+    FoundSkill, KeptSkill, SkillFile, SkillKeptNow, SkillLeftOut, SkillMoreNotes, SkillNote,
+    SkillNoteKind, SkillReview, SkillText, Skills,
 };
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
@@ -1592,6 +1592,14 @@ pub fn replies() -> Vec<Reply> {
                 line: 7,
                 text: "https://example.com".into(),
             }],
+            more_notes: vec![SkillMoreNotes {
+                kind: SkillNoteKind::WebAddress,
+                count: 3,
+            }],
+            kept: Some(SkillKeptNow {
+                folder: "/home/me/skills/solder".into(),
+                on_in: vec!["pad".into()],
+            }),
             earlier: None,
         })),
         Answer::Run(None),

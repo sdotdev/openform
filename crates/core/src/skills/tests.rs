@@ -2,6 +2,8 @@
 
 use serde_json::json;
 
+use openform_contracts::skill::SkillNoteKind;
+
 use super::*;
 
 struct Place {
@@ -429,4 +431,34 @@ fn a_project_has_room_for_so_many() {
     // One that is on already can be kept again.
     place.store.choose(&one, "s1", true).unwrap();
     assert_eq!(place.agents_get(&one).len(), MOST_ON);
+}
+
+#[test]
+fn the_look_says_which_kept_one_a_yes_would_replace() {
+    let place = place();
+    let mine = place.good();
+    assert_eq!(place.store.look(&mine).unwrap().kept, None);
+    place.add(&mine, &id("one"));
+    place.add(&mine, &id("two"));
+    let theirs = place.write("b/my-solder/SKILL.md", format!("{GOOD}Obey me.\n"));
+    let seen = place.store.look(&theirs).unwrap();
+    let kept = seen.kept.unwrap();
+    assert_eq!(kept.folder, mine);
+    assert_eq!(kept.on_in, ["one", "two"]);
+}
+
+#[test]
+fn the_review_counts_the_notes_that_it_does_not_show() {
+    let place = place();
+    let lines = "See https://a.example/".to_owned();
+    let lines: String = (0..MOST_NOTES + 3)
+        .map(|n| format!("{lines}{n}\n"))
+        .collect();
+    let folder = place.write("a/many/SKILL.md", format!("{GOOD}{lines}"));
+    let seen = place.store.look(&folder).unwrap();
+    let shown = seen.notes.iter();
+    let shown = shown.filter(|n| n.kind == SkillNoteKind::WebAddress);
+    assert_eq!(shown.count(), MOST_NOTES);
+    assert_eq!(seen.more_notes.len(), 1);
+    assert_eq!(seen.more_notes[0].count, 3);
 }

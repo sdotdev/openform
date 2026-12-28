@@ -2341,7 +2341,15 @@ export type SkillFile = {
  */
 path: string, text: string, };
 
+export type SkillKeptNow = { folder: string, 
+/**
+ * The ids of the projects where it is on.
+ */
+on_in: Array<string>, };
+
 export type SkillLeftOut = { path: string, why: string, };
+
+export type SkillMoreNotes = { kind: SkillNoteKind, count: number, };
 
 /**
  * Something in a skill that the user should look at. None of these is a verdict.
@@ -2370,6 +2378,15 @@ folder: string,
  * Give it back with `keep_skill`, so that the yes is for what was seen.
  */
 sha256: string, skill: SkillText, notes: Array<SkillNote>, 
+/**
+ * Of the kinds that have more notes than `notes` holds, how many more.
+ */
+more_notes: Array<SkillMoreNotes>, 
+/**
+ * Where the one with this name that openform keeps came from, and where it is on.
+ * A yes takes its place there too. Absent when none has the name.
+ */
+kept?: SkillKeptNow, 
 /**
  * The one with this name that openform keeps now, when it is another.
  */

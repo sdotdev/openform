@@ -168,7 +168,7 @@ export default function YourSkills({
       {review && (
         <Review
           review={review.of}
-          inProject={project !== undefined}
+          project={project}
           busy={busy}
           {...(!review.isKept && { onKeep: () => void keep(review.of) })}
           onClose={() => setReview(undefined)}

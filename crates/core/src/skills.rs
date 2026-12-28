@@ -11,8 +11,8 @@ use std::{fs, io};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::id::ProjectId;
 use openform_contracts::skill::{
-    FoundSkill, KeptSkill, SkillFile, SkillLeftOut, SkillNote, SkillNoteKind, SkillReview,
-    SkillText, Skills,
+    FoundSkill, KeptSkill, SkillFile, SkillKeptNow, SkillLeftOut, SkillMoreNotes, SkillNote,
+    SkillNoteKind, SkillReview, SkillText, Skills,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,9 @@ const LONGEST_DESCRIPTION: usize = 1024;
 const DEEPEST: usize = 6;
 /// Enough to see what a skill is about, and not so many that nobody reads them.
 const MOST_NOTES: usize = 40;
+
+/// The notes of a review, and how many more there are of each kind.
+type Noted = (Vec<SkillNote>, Vec<SkillMoreNotes>);
 
 /// openform's own skills have these names, which a test in `openform-tools` holds to its list.
 pub const TAKEN: [&str; 5] = ["start", "design", "records", "shapes", "review"];
@@ -117,7 +120,7 @@ impl Store {
     }
 
     pub fn look(&self, folder: &str) -> Result<SkillReview, CommandError> {
-        let (folder, skill, notes) = look(folder)?;
+        let (folder, skill, (notes, more_notes)) = look(folder)?;
         let sha256 = sha256(&bytes(&skill)?);
         let list: List = read(&self.list())?;
         let earlier = match list.get(&skill.name) {
@@ -125,11 +128,20 @@ impl Store {
             Some(note) if note.sha256 != sha256 => load(&self.own, &note.sha256).ok(),
             _ => None,
         };
+        let kept = match list.get(&skill.name) {
+            Some(note) => Some(SkillKeptNow {
+                folder: note.folder.clone(),
+                on_in: self.on_in(&skill.name, &note.sha256)?,
+            }),
+            None => None,
+        };
         Ok(SkillReview {
             folder,
             sha256,
             skill,
             notes,
+            more_notes,
+            kept,
             earlier: earlier.map(Box::new),
         })
     }
@@ -138,8 +150,11 @@ impl Store {
         let mut list: List = read(&self.list())?;
         let note = list.remove(name).ok_or_else(|| gone(name))?;
         let skill = load(&self.own, &note.sha256)?;
+        let (notes, more_notes) = notes(&skill);
         Ok(SkillReview {
-            notes: notes(&skill),
+            notes,
+            more_notes,
+            kept: None,
             folder: note.folder,
             sha256: note.sha256,
             skill,
@@ -214,6 +229,31 @@ impl Store {
         save(&self.list(), &list)?;
         files::remove(&kept(&self.own, &note.sha256)).at(&self.own)?;
         self.each_project(|on| on.remove(name).is_some())
+    }
+
+    /// The ids of the projects where this content is on.
+    fn on_in(&self, name: &str, sha256: &str) -> Result<Vec<String>, CommandError> {
+        let folder = self.own.join("on");
+        let entries = match fs::read_dir(&folder) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.at(&folder)?,
+        };
+        let mut all = Vec::new();
+        for entry in entries {
+            let file = entry.at(&folder)?.path();
+            let Some(id) = file.file_stem().and_then(|id| id.to_str()) else {
+                continue;
+            };
+            if file.extension().is_some_and(|e| e == "json")
+                && read::<On>(&file)?
+                    .get(name)
+                    .is_some_and(|had| had == sha256)
+            {
+                all.push(id.to_owned());
+            }
+        }
+        all.sort();
+        Ok(all)
     }
 
     fn is_room(&self, project: &ProjectId, name: &str) -> Result<(), CommandError> {
@@ -403,7 +443,7 @@ fn real(folder: &Path) -> io::Result<PathBuf> {
     Ok(short.unwrap_or(real))
 }
 
-fn look(folder: &str) -> Result<(String, SkillText, Vec<SkillNote>), CommandError> {
+fn look(folder: &str) -> Result<(String, SkillText, Noted), CommandError> {
     let given = Path::new(folder);
     if !given.is_absolute() {
         return Err(refused("the folder must be given as a full path"));
@@ -480,7 +520,7 @@ fn look(folder: &str) -> Result<(String, SkillText, Vec<SkillNote>), CommandErro
     let mut notes = notes(&skill);
     if skill.name != here {
         let text = format!("The folder has another name than the skill, \"{here}\".");
-        notes.push(unusual(text));
+        notes.0.push(unusual(text));
     }
     Ok((place, skill, notes))
 }
@@ -715,10 +755,11 @@ const DELICATE: [&str; 22] = [
     "do not tell",
 ];
 
-fn notes(skill: &SkillText) -> Vec<SkillNote> {
+fn notes(skill: &SkillText) -> Noted {
     let mut all = Vec::new();
+    let mut more: Vec<SkillMoreNotes> = Vec::new();
     let mut addresses = Vec::new();
-    let add = |all: &mut Vec<SkillNote>, kind, path: &str, line, text: &str| {
+    let mut add = |all: &mut Vec<SkillNote>, kind, path: &str, line, text: &str| {
         if all.iter().filter(|n: &&SkillNote| n.kind == kind).count() < MOST_NOTES {
             all.push(SkillNote {
                 kind,
@@ -726,6 +767,10 @@ fn notes(skill: &SkillText) -> Vec<SkillNote> {
                 line,
                 text: text.chars().take(300).collect(),
             });
+        } else if let Some(one) = more.iter_mut().find(|one| one.kind == kind) {
+            one.count += 1;
+        } else {
+            more.push(SkillMoreNotes { kind, count: 1 });
         }
     };
     if skill.description.chars().count() > LONGEST_DESCRIPTION {
@@ -765,7 +810,7 @@ fn notes(skill: &SkillText) -> Vec<SkillNote> {
             }
         }
     }
-    all
+    (all, more)
 }
 
 fn addresses_in(line: &str) -> Vec<String> {

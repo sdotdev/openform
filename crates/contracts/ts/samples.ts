@@ -10176,7 +10176,19 @@ export const replies: Reply[] = [
             "line": 7,
             "text": "https://example.com"
           }
-        ]
+        ],
+        "more_notes": [
+          {
+            "kind": "web_address",
+            "count": 3
+          }
+        ],
+        "kept": {
+          "folder": "/home/me/skills/solder",
+          "on_in": [
+            "pad"
+          ]
+        }
       }
     }
   },
