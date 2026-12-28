@@ -129,6 +129,10 @@ struct Copies {
     /// What was last put in place. When a project is opened and a result has another
     /// version than this, that one came from outside.
     placed: BTreeMap<ArtifactId, Revision>,
+    /// Those of the waiting ones that came with this copy of the project, as in a
+    /// fresh `git clone`. openform never put a file of theirs here, so what is at a
+    /// place that they no longer use is there because the user wants it.
+    arrived: BTreeSet<ArtifactId>,
 }
 
 impl Copies {
@@ -806,6 +810,10 @@ impl ProjectStore {
             if files.any(|f| self.is_behind(artifact, f, is_new))
                 || (is_new == Some(true) && self.leaves_a_file(artifact, &makers))
             {
+                // One that waits already had its turn here before.
+                if last.is_none() && !old.waiting.contains_key(&artifact.id) {
+                    all.arrived.insert(artifact.id.clone());
+                }
                 all.wait_for(artifact);
             } else {
                 // From here on, something else in its place is the user's edit.
@@ -901,9 +909,10 @@ impl ProjectStore {
                 let first = artifact.current().and_then(|v| v.files.first());
                 first.map(|f| f.path.to_string()).unwrap_or_default()
             };
-            let made = safe
-                .map_err(|e| (first(), e))
-                .and_then(|()| self.copy_out(artifact, &ours, &mut spent));
+            let made = safe.map_err(|e| (first(), e)).and_then(|()| {
+                let arrived = noted.arrived.contains(id);
+                self.copy_out(artifact, &ours, arrived, &mut spent)
+            });
             if let Err((file, error)) = made {
                 if tell(id) {
                     let why = error.while_copying();
@@ -914,6 +923,7 @@ impl ProjectStore {
                 after.placed.insert(id.clone(), revision_of(current));
             }
         }
+        after.arrived.retain(|id| after.waiting.contains_key(id));
         // If this fails, they are only looked at again.
         let _ = self.put_copies(&noted, &after);
         // Last, because until here a crash would leave nothing in their place.
@@ -928,11 +938,13 @@ impl ProjectStore {
         }
     }
 
-    /// Fails with the file that it could not do.
+    /// Fails with the file that it could not do. What is at the places that `arrived`
+    /// results no longer use stays there. See [`Copies::arrived`].
     fn copy_out(
         &mut self,
         artifact: &Artifact,
         ours: &Ours,
+        arrived: bool,
         spent: &mut Vec<String>,
     ) -> Result<(), (String, ProjectError)> {
         let Some(current) = artifact.current() else {
@@ -945,7 +957,7 @@ impl ProjectStore {
         let mut former: BTreeSet<&ProjectPath> = BTreeSet::new();
         let makers = self.project.makers();
         for file in artifact.versions.iter().flat_map(|v| &v.files) {
-            if !makers.contains_key(&file.path.folded()) {
+            if !arrived && !makers.contains_key(&file.path.folded()) {
                 former.insert(&file.path);
             }
         }
@@ -1002,6 +1014,11 @@ impl ProjectStore {
         let bytes = self.read_kept(file)?;
         folder::no_link(&self.root, COPY_DRAFT)?;
         let (draft, to) = (locate(&self.root, COPY_DRAFT), locate(&self.root, path));
+        // On some disks a file gets its place as a second name, and a crash can leave
+        // the first. Writing to that one would change the file in its place.
+        if fs::symlink_metadata(&draft).is_ok() {
+            files::remove(&draft).at(path)?;
+        }
         // Whole and on the disk before anything moves, because it can take long.
         files::write(&draft, &bytes).at(path)?;
         // Each time that someone else puts a file there meanwhile, it is kept too.
@@ -1013,8 +1030,10 @@ impl ProjectStore {
             folder::no_link(&self.root, path)?;
             let folder = to.parent().unwrap_or(&self.root);
             files::make_folder(folder).at(path)?;
-            files::replace(&draft, &to).at(path)?;
-            return files::flush_folder(folder).at(path);
+            match files::put_in_free_place(&draft, &to) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                done => return done.and_then(|()| files::flush_folder(folder)).at(path),
+            }
         }
         Err(io::Error::other("another program keeps writing to it")).at(path)
     }
