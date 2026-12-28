@@ -3,7 +3,7 @@
   "updated": "2026-12-28T02:54:00Z",
   "estimate": {
     "hours_low": 36,
-    "hours_high": 84,
+    "hours_high": 90,
     "at": "2026-12-28T02:54:00Z",
     "note": "Building time only. Real boards, sign-ins, signing and the beta wait for the user."
   },
@@ -26,8 +26,8 @@
       "id": "2",
       "name": "Twin and AI",
       "done": ["2.0", "2.6", "2.8"],
-      "started": ["2.1", "2.3", "2.4", "2.5", "2.7", "2.9", "2.10", "2.11"],
-      "todo": ["2.2", "2.12", "2.13", "2.14", "2.15", "2.16", "2.A"]
+      "started": ["2.1", "2.3", "2.4", "2.5", "2.7", "2.9", "2.10", "2.11", "2.15", "2.17"],
+      "todo": ["2.2", "2.12", "2.13", "2.14", "2.16", "2.A"]
     },
     {
       "id": "3",
@@ -61,7 +61,7 @@
       "id": "D",
       "name": "Design",
       "done": ["D.2", "D.3"],
-      "started": ["D.1", "D.4"],
+      "started": ["D.1", "D.4", "D.6"],
       "todo": ["D.5", "D.A"]
     }
   ]
