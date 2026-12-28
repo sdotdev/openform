@@ -145,7 +145,7 @@ function Part({
               <Proposal block={block} />
             </Suspense>
           )}
-          {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
+          {block?.kind === "build" && <BuildCard turn={turn} onSend={onAnswer} />}
           {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
         </div>
       )}

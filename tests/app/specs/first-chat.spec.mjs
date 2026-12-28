@@ -72,4 +72,13 @@ describe("the first chat", () => {
     await remembers("Make a macropad. fake:reply", 2);
     await expect(panel()).not.toHaveText(expect.stringContaining("began anew"));
   });
+
+  it("sends the words of the first screen with that one press", async () => {
+    await closeProject();
+    await $("#idea").setValue("A lid for a jar. fake:reply");
+    await $('button[aria-label="Send message"]').click();
+    await untilReady(panel, "Your turn.");
+    await expect(panel()).toHaveText(expect.stringContaining("A lid for a jar."));
+    await expect(prompt()).toHaveValue("");
+  });
 });

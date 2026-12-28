@@ -11,6 +11,7 @@ import {
 import { Box, ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
+import { setDue } from "./due";
 import { folderName, namedProject, without } from "./names";
 import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
@@ -186,12 +187,15 @@ export function Welcome({
   const make = async () => {
     const words = idea.trim();
     await session.create(newFolder.trim(), name.trim());
-    // The sentence becomes the brief, so that it is kept and can be changed.
-    if (words && session.getState().opened) {
+    // The sentence becomes the brief, so that it is kept and can be changed, and
+    // the chat sends it to the AI: the press on this screen was the Send.
+    const made = session.getState().opened;
+    if (words && made) {
       session.type(words);
       // From here the Brief keeps it.
       forget(IDEA);
       void session.save();
+      setDue(made.project.manifest.id, { words });
     }
   };
 

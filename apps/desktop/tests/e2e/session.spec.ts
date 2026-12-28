@@ -921,3 +921,58 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   for (const raw of ['{"', "\\n", "**"]) await expect(list).not.toContainText(raw);
   await accessible(page);
 });
+
+/** Makes a project from words on the first screen. */
+async function make(page: Page, words: string) {
+  await fakeCore(page, { events: "live" });
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/pad");
+  await page.getByRole("textbox", { name: "What do you want to make?" }).fill(words);
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+}
+
+const asked = async (page: Page) => (await sent(page, "prompt")).map((s) => (s.args as { text: string }).text);
+
+test("Send on the first screen sends the words to the AI, with no second Send", async ({ page }) => {
+  await make(page, "A macropad");
+  await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
+  await ready(page);
+  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
+});
+
+test("with no AI that knows who pays, the chat asks that and then sends the words", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.filter((c) => c.provider !== "opencode"),
+  );
+  await make(page, "A macropad");
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("Who pays for Codex?");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("A macropad");
+  expect(await sent(page, "start_session")).toEqual([]);
+  await chat.getByRole("button", { name: "My plan" }).press("Enter");
+  await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
+  await ready(page);
+  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+});
+
+test("words that were changed while they waited are not sent without a press", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.filter((c) => c.provider !== "opencode"),
+  );
+  await make(page, "A macropad");
+  await page.getByRole("textbox", { name: "Request" }).fill("A macropad with a knob");
+  await page.getByRole("region", { name: "Chat" }).getByRole("button", { name: "Connect an AI" }).press("Enter");
+  const codex = page.getByRole("region", { name: "Settings" }).getByRole("listitem", { name: "Codex" });
+  await codex.getByText("Codex", { exact: true }).click();
+  await codex.getByRole("radio", { name: "My plan" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  expect(await sent(page, "start_session")).toEqual([]);
+});

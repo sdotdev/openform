@@ -3,10 +3,11 @@
 import type { Simulation } from "@openform/contracts";
 import { firstRun, type Missing, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
+import { askToRun, onAskedToRun, runAsked } from "./asked";
 import type { TwinStore } from "./store";
 
 /** Names of parts can come from anywhere, and these words go to an agent. So hidden letters are seen, and no name makes a line of its own. */
@@ -48,6 +49,20 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
   const { opened } = useProject();
   const { write, writing, problem, now, writable } = useWrite(twin);
   const plan = useMemo(() => firstRun(opened.project), [opened.project]);
+  const wanted = useSyncExternalStore(onAskedToRun, runAsked);
+  // "Run it in 3D" in the chat was the press for this.
+  const go = useEffectEvent(() => {
+    if (!wanted) return;
+    askToRun(false);
+    if (!plan.ready || !writable) return;
+    void write(() => {
+      const at = firstRun(now());
+      return at.ready ? at.simulation : undefined;
+    }, true);
+  });
+  useEffect(() => {
+    if (wanted) go();
+  }, [wanted]);
   // With no parts there is nothing to list or to ask for: the product is still to be said.
   if (!plan.ready) return <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />;
   const set = () => {
