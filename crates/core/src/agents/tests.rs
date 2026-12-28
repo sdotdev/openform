@@ -994,7 +994,8 @@ fn openforms_own_codex_is_offered_used_and_kept_while_it_runs() {
     let codex = connection(&core, Provider::Codex);
     assert_eq!(codex.state, ConnectionState::NotChecked);
     assert!(codex.gets.is_empty());
-    let whole = format!("\"{}\" login --with-api-key`", brought.display());
+    let shown: PathBuf = brought.components().collect();
+    let whole = format!("\"{}\" login --with-api-key`", shown.display());
     assert!(codex.facts.sign_in.contains(&whole), "{:?}", codex.facts);
     assert!(!codex.facts.sign_in.contains("`codex "));
 

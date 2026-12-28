@@ -573,9 +573,11 @@ fn a_key_that_is_not_accepted_is_never_ready() {
 
 /// The browsers that this program or its helpers opened while `work` ran. On Windows,
 /// where a stand-in on the `PATH` proves nothing. A browser that Windows opens by itself
-/// is not among them.
+/// is not among them. Its helper can come and go unseen, and then `page` tells whose it
+/// is, which is a part of the address.
 #[cfg(windows)]
-fn browsers_of<T>(program: &Path, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+#[allow(clippy::print_stdout)]
+fn browsers_of<T>(program: &Path, page: &str, work: impl FnOnce() -> T) -> (T, Vec<String>) {
     use std::collections::BTreeMap;
     use std::sync::atomic::AtomicBool;
 
@@ -634,18 +636,24 @@ fn browsers_of<T>(program: &Path, work: impl FnOnce() -> T) -> (T, Vec<String>) 
         false
     };
     let browsers = ["msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe"];
-    let new = all.iter().filter(|(key, one)| {
-        !before.contains_key(key) && browsers.contains(&text(one, "Name").as_str())
-    });
-    // A helper can come and go unseen, and then the page tells whose it is.
-    let theirs =
-        new.filter(|(_, one)| from_program(one) || text(one, "CommandLine").contains("x.ai"));
-    let theirs = theirs.map(|(_, one)| format!("{one}, from {:?}", parent(one)));
-    (result, theirs.collect())
+    let new = all.iter().filter(|(key, _)| !before.contains_key(key));
+    let names: Vec<_> = new.clone().map(|(_, one)| text(one, "Name")).collect();
+    println!("new programs: {names:?}");
+    let new = new.filter(|(_, one)| browsers.contains(&text(one, "Name").as_str()));
+    let told = |one: &Value| format!("{one}, from {:?}", parent(one));
+    let mut theirs = vec![];
+    for (_, one) in new {
+        if from_program(one) || text(one, "CommandLine").contains(page) {
+            theirs.push(told(one));
+        } else {
+            println!("a browser from elsewhere: {}", told(one));
+        }
+    }
+    (result, theirs)
 }
 
 #[cfg(not(windows))]
-fn browsers_of<T>(_: &Path, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+fn browsers_of<T>(_: &Path, _: &str, work: impl FnOnce() -> T) -> (T, Vec<String>) {
     (work(), vec![])
 }
 
@@ -657,19 +665,19 @@ fn a_browser_that_a_program_opens_is_noticed() {
     let shell = PathBuf::from(std::env::var_os("ComSpec").unwrap());
     let own = tempfile::tempdir().unwrap();
     // One with a folder of its own does not hand the page to one that runs already.
-    let own_folder = format!("--user-data-dir={}", own.path().display());
-    let open = || {
+    let open = |name: &str| {
+        let own_folder = format!("--user-data-dir={}", own.path().join(name).display());
         let mut shell = Command::new(&shell);
         // It waits a little, as Grok does, which goes on after it opened one.
-        let open = ["start", "msedge", &own_folder, "about:blank"];
+        let open = ["start", "msedge", &own_folder, "about:blank#openform"];
         shell.arg("/c").args(open);
         shell.args(["&", "ping", "-n", "6", "127.0.0.1"]);
         assert!(shell.output().unwrap().status.success());
     };
-    let (_, opened) = browsers_of(&shell, open);
+    let (_, opened) = browsers_of(&shell, "#openform", || open("a"));
     assert!(!opened.is_empty());
     let other = Path::new(r"C:\nowhere\grok.exe");
-    let (_, opened) = browsers_of(other, open);
+    let (_, opened) = browsers_of(other, "x.ai", || open("b"));
     assert_eq!(opened, [""; 0]);
     // Only what this test opened, on a computer that is thrown away.
     if std::env::var_os("CI").is_some() {
@@ -722,7 +730,7 @@ fn looking_at_a_signed_out_grok_opens_no_window() {
     let start = place.desk.start(wanted);
     // One that waits for a browser says nothing until openform gives up, and then it
     // is not called signed out.
-    let (found, windows) = browsers_of(&program, || setup::look(start, &[]));
+    let (found, windows) = browsers_of(&program, "x.ai", || setup::look(start, &[]));
     assert_eq!(found.state, State::SignedOut, "{found:?}");
     assert_eq!(found.account, AccountStatus::SignedOut);
     assert!(!opened.exists());

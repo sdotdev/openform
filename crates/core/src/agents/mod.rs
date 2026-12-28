@@ -1114,6 +1114,8 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         Some(program) => {
             let start = if cfg!(windows) { "& " } else { "" };
             let name = provider.name();
+            // On Windows with the same signs between all its folders.
+            let program: PathBuf = program.components().collect();
             let whole = format!("`{start}\"{}\" ", program.display());
             words.replace(&format!("`{name} "), &whole)
         }
