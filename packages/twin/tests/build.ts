@@ -124,13 +124,19 @@ export const button = part(
 export const dial = part("dial", "dial", [pin("end_1", "passive"), pin("wiper", "passive"), pin("end_2", "passive")], {
   settings: { resistance: measured(is(10_000, "ohm")) },
 });
+const whole = (value: number): Setting => ({ kind: "whole", value });
+export const endlessKnob = part(
+  "endless",
+  "rotary-encoder",
+  ["a", "common", "b", "press_1", "press_2"].map((id) => pin(id, "passive")),
+  { settings: { pulses_per_turn: whole(24), clicks_per_turn: whole(24) } },
+);
 const i2c = [
   pin("data", "input_or_output", signal, nobodyKnows, ["i2c_data"]),
   pin("clock", "input", signal, nobodyKnows, ["i2c_clock"]),
   pin("power", "supply", is(5, "V", 4.5, 5.5), is(0.03, "A")),
   pin("ground", "ground", is(0, "V")),
 ];
-const whole = (value: number): Setting => ({ kind: "whole", value });
 export const letters = part("letters", "character-screen", i2c, {
   settings: { address: whole(0x27), columns: whole(16), rows: whole(2) },
 });

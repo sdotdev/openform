@@ -7,4 +7,6 @@ test-results/
 dist-e2e/
 playwright-report/
 apps/desktop/src-tauri/binaries/
+packages/script/pack/
+packages/script/pack.*/
 .cache/

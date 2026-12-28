@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
+import { ScriptProblem } from "@openform/script";
 import { checkWires, type WorkerLike } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
@@ -10,6 +11,7 @@ import { button, esp, plan } from "../../../../packages/twin/tests/build";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
+import { typedOver } from "./run";
 
 const folder = new URL("../../../../tests/fixtures/projects/v3-shapes/", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, folder), "utf8");
@@ -42,7 +44,17 @@ function twin(): WorkerLike {
   });
   return worker;
 }
-const checks = new Checks(() => thread(), twin);
+/** Stands in for Python, which needs a page. What it leaves was written by build123d. */
+const brep = readFileSync(new URL("../../../../packages/cad/tests/files/plate.brep", import.meta.url), "utf8");
+const asked: unknown[] = [];
+const checks = new Checks(() => thread(), twin, {
+  run: async (script) => {
+    asked.push(script);
+    if (script.code === "bad") throw new ScriptProblem("refused", "The script of this part has an error in line 2.");
+    return { sizes: [], shapes: [{ brep, name: "Plate" }] };
+  },
+  end: () => {},
+});
 afterAll(() => checks.close());
 /** The shapes have a folder of their own. The rest of the desk arm is in the one beside it. */
 const read: Context["read"] = async (_, path) => {
@@ -78,6 +90,8 @@ describe("a question", () => {
     [{ check: "shape", code: 5 }, "Give the code"],
     [{ check: "shape", code: "x", sizes: { a: "1" } }, "a number for each size"],
     [{ check: "shape", code: "x", sizes: [1] }, "a number for each size"],
+    [{ check: "shape", code: "x", language: "openscad" }, "one of: part code, build123d"],
+    [{ check: "shape", code: "x".repeat(200_001) }, "200000 letters at most"],
     [{ check: "run", simulation_id: 5 }, "has to be text"],
     [{ check: "run", simulation_id: "gone" }, 'no simulation with the id "gone"'],
     [{ check: "fit", shapes: "arm" }, "has to be a list"],
@@ -180,8 +194,8 @@ describe("fit", () => {
     const said = good(reply);
     const pair = said.pairs.find((p: { pieces: string[] }) => p.pieces.includes("lid") && p.pieces.includes("base"));
     expect(pair).toMatchObject({ names: ["Base", "Lid"], text: "They touch." });
-    // The Uno has no shape, so nobody can say how it fits.
-    expect(reply.not_checked.join(" ")).toContain("Uno");
+    // The button has no shape, so nobody can say how it fits.
+    expect(reply.not_checked.join(" ")).toContain("Button");
     expect(JSON.stringify(reply)).not.toMatch(/\bfits\b(?! the other)/);
   });
 
@@ -221,6 +235,32 @@ describe("fit", () => {
   });
 });
 
+test("a build123d script is measured and compared like part code, and its mistake is passed on", async () => {
+  const script = { code: "part = Box(40, 20, 5)", language: "build123d" };
+  expect(good(await ask({ check: "shape", ...script }))).toMatchObject({ makes_a_shape: true, size_mm: [40, 20, 5] });
+  expect(asked).toEqual([{ code: script.code }]);
+  const id = arm.instances[0]?.part_id;
+  expect(good(await ask({ check: "fit", shapes: [{ part_id: id, ...script }] })).summary).toEqual(expect.any(String));
+  expect(await ask({ check: "shape", ...script, code: "bad" })).toMatchObject({
+    problem: "The script of this part has an error in line 2.",
+  });
+});
+
+test("many pieces that were not compared are shortened, and still said with their reason", async () => {
+  const [first] = arm.instances as [Project["instances"][number]];
+  const many = Array.from({ length: 400 }, (_, i) => ({
+    ...first,
+    id: `more-${i}`,
+    name: `A piece with a long name ${i}`,
+    place: { state: "unknown" as const, reason: "Nobody placed it." },
+  }));
+  const { not_checked } = await ask({ check: "fit" }, { project: { ...arm, instances: [...arm.instances, ...many] } });
+  const said = not_checked.find((text) => text.includes("letters left out"));
+  expect(said).toContain("A piece with a long name 0");
+  expect(said).toMatch(/No place in the product yet\.|No 3D shape yet\.|Only a simpler shape/);
+  expect(said?.length).toBeLessThan(1500);
+});
+
 describe("run", () => {
   test("runs the project's own simulation and says what clashes, as the Run panel does", async () => {
     const reply = await ask({ check: "run" });
@@ -234,7 +274,7 @@ describe("run", () => {
     expect(reply.not_checked).toEqual(expect.arrayContaining([expect.stringContaining("This is a simulation")]));
     expect(reply.not_checked.join(" ")).toContain("nothing bends or breaks");
     // The Uno has no shape in this project.
-    expect(reply.not_checked.join(" ")).toContain("Uno");
+    expect(reply.not_checked.join(" ")).toContain("Button");
   });
 
   test("sets up a first run for a design without one, and gives its record", async () => {
@@ -274,6 +314,11 @@ describe("run", () => {
     expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
     expect(said.typed_over_usb.warning).toContain("not compared with a real board");
     expect(reply.not_checked.join(" ")).toContain("model of USB");
+  });
+
+  test("shows what a USB device hides in its name", () => {
+    const usb = { connected: true, name: "Key\u202Eboard", sent: [], dropped: 0 };
+    expect(typedOver(usb)).toMatchObject({ ...usb, name: "Key[U+202E]board" });
   });
 
   test("a firmware that cannot be read is a problem, and a shape that cannot be read is said", async () => {

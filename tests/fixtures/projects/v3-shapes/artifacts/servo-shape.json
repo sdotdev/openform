@@ -1,0 +1,51 @@
+{
+  "id": "servo-shape",
+  "name": "Servo, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "servo"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "servo-code"
+        },
+        "revision": "1736c34001aa5530647b1122fbf6dce6d193f9f6300f7d9c7865dc52ea3bf09f"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Servo/made/view.bin",
+        "bytes": 14664,
+        "sha256": "94a4691c8e078969076d81ed799e0f06083ae3fcd9e1c58e101d46d014a211c7"
+      },
+      {
+        "path": "cad/Servo/made/part.solids.json",
+        "bytes": 8807,
+        "sha256": "9403433aa778358670fbb27dbc47aaf2064c373956ea6c825dc6a64724985ab7"
+      },
+      {
+        "path": "cad/Servo/made/shape.json",
+        "bytes": 1291,
+        "sha256": "9357a62ff64503509f544052bc9587069fc92bde74e744ddc4d3d5ee2e0bd208"
+      },
+      {
+        "path": "cad/Servo/made/part.step",
+        "bytes": 57114,
+        "sha256": "e5dd089c69057a30bf26abc1af597a6076c273a351a6498b90f1b1f2f4b59238"
+      }
+    ]
+  }
+}

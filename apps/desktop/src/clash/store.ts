@@ -1,6 +1,6 @@
 // Looks for a fix for one clash, writes the one that the user said yes to, and
 // takes it back again. One for each open project's twin.
-import type { CommandError, InstanceId, Project, ProjectRecord } from "@openform/contracts";
+import type { CommandError, InstanceId, Project, ProjectRecord, RecordRef } from "@openform/contracts";
 import { type Fixes, type Frame, TwinClient } from "@openform/twin";
 import type { Mesh } from "../cad/files";
 import { today } from "../materials/words";
@@ -49,22 +49,24 @@ const nothing: FixState = {
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** These records as the project has them now. */
-const asNow = (project: Project, records: ProjectRecord[]) =>
-  records.flatMap((record): ProjectRecord[] => {
-    if (record.record === "instance") {
-      const value = project.instances.find((i) => i.id === record.value.id);
+export const refOf = ({ record, value }: ProjectRecord) => ({ record, id: (value as { id: string }).id }) as RecordRef;
+
+/** Which pieces and joints these are about, as the project has them now. One that is not there is left out. */
+export const asNow = (project: Project, all: RecordRef[]) =>
+  all.flatMap((ref): ProjectRecord[] => {
+    if (ref.record === "instance") {
+      const value = project.instances.find((i) => i.id === ref.id);
       return value ? [{ record: "instance", value }] : [];
     }
-    if (record.record === "joint") {
-      const value = project.joints.find((j) => j.id === record.value.id);
+    if (ref.record === "joint") {
+      const value = project.joints.find((j) => j.id === ref.id);
       return value ? [{ record: "joint", value }] : [];
     }
     return [];
   });
 
 /** Whoever wrote them, the fields may come in another order. */
-const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
+export const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
   const sorted = (_: string, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -245,7 +247,7 @@ export class FixStore {
       this.#again();
       return;
     }
-    const before = asNow(project, fix.records);
+    const before = asNow(project, fix.records.map(refOf));
     if (!(await this.#write(fix.records))) return;
     this.#set({ found: undefined, preview: undefined, applied: { text: fix.text, before, after: fix.records } });
     this.#again();
@@ -259,7 +261,7 @@ export class FixStore {
     const { size } = applied;
     const now = size && (await this.#sizesNow(size));
     if (this.#state.writing) return;
-    if (size ? !now || !sameSizes(now, size.after) : !same(asNow(project, applied.after), applied.after)) {
+    if (size ? !now || !sameSizes(now, size.after) : !same(asNow(project, applied.after.map(refOf)), applied.after)) {
       this.#set({ problem: "This was changed again since, so openform did not undo it. Change it back by hand." });
       return;
     }

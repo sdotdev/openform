@@ -132,6 +132,86 @@ describe("dial and light", () => {
   });
 });
 
+describe("endless knob", () => {
+  const wires = [
+    "uno.d2 knob.a",
+    "uno.d3 knob.b",
+    "uno.d4 knob.press_1",
+    "knob.common uno.gnd-1",
+    "knob.press_2 uno.gnd-1",
+  ];
+  const start = (knob = b.endlessKnob) =>
+    b.twin({ pieces: { uno: b.uno, knob }, wires, hex: b.firmware("knob"), run: { seconds: 20 } });
+  const said = (twin: ReturnType<typeof start>) => twin.frame().serial.text.trim().split(/\r?\n/);
+  const turn = (twin: ReturnType<typeof start>, share: number, until: number) => {
+    twin.give({ input: "dial", instance_id: "knob", share });
+    twin.runTo(until);
+  };
+
+  it("is counted click by click by a program, up clockwise and down again", () => {
+    const twin = start();
+    twin.runTo(0.1);
+    turn(twin, 5 / 24, 0.5);
+    expect(said(twin)).toEqual(["ready", "1", "2", "3", "4", "5"]);
+    expect(reading(twin, "knob", "endless_knob")).toEqual({ kind: "endless_knob", turns: 5 / 24, pressed: false });
+    turn(twin, 3 / 24, 0.8);
+    expect(said(twin).slice(6)).toEqual(["4", "3"]);
+    turn(twin, 1, 2);
+    expect(said(twin).at(-1)).toBe("24");
+    expect(twin.frame().problems).toEqual([]);
+  });
+
+  it("takes a second for a whole turn", () => {
+    const twin = start();
+    turn(twin, 1, 0.5);
+    expect(reading(twin, "knob", "endless_knob").turns).toBeCloseTo(0.5, 1);
+    twin.runTo(0.95);
+    expect(reading(twin, "knob", "endless_knob").turns).toBeLessThan(1);
+    twin.runTo(1.01);
+    expect(reading(twin, "knob", "endless_knob").turns).toBe(1);
+  });
+
+  it("falls into the nearest click, with both contacts open", () => {
+    const twin = start();
+    twin.runTo(0.1);
+    turn(twin, 2.4 / 24, 0.5);
+    expect(reading(twin, "knob", "endless_knob").turns).toBeCloseTo(2 / 24, 9);
+    expect(said(twin)).toEqual(["ready", "1", "2"]);
+  });
+
+  it("is pressed on its own, also while it turns", () => {
+    const twin = start();
+    twin.runTo(0.1);
+    twin.give({ input: "press", instance_id: "knob" });
+    twin.runTo(0.2);
+    expect(said(twin)).toEqual(["ready", "pressed"]);
+    turn(twin, 1 / 24, 0.4);
+    expect(reading(twin, "knob", "endless_knob").pressed).toBe(true);
+    twin.give({ input: "let_go", instance_id: "knob" });
+    twin.runTo(0.5);
+    expect(said(twin)).toEqual(["ready", "pressed", "1", "let go"]);
+  });
+
+  it("does not turn when its record does not say how often it closes, and says so", () => {
+    const { clicks_per_turn } = b.endlessKnob.settings;
+    const twin = start({ ...b.endlessKnob, settings: { ...(clicks_per_turn && { clicks_per_turn }) } });
+    twin.runTo(0.1);
+    turn(twin, 1, 0.5);
+    expect(said(twin)).toEqual(["ready"]);
+    expect(twin.frame().problems).toMatchObject([{ kind: "unknown_value", text: expect.stringMatching(/one turn/) }]);
+  });
+
+  it("stops anywhere when it has no clicks", () => {
+    const pulses = { pulses_per_turn: { kind: "whole" as const, value: 24 } };
+    for (const settings of [pulses, { ...pulses, clicks_per_turn: { kind: "whole" as const, value: 0 } }]) {
+      const twin = start({ ...b.endlessKnob, settings });
+      turn(twin, 0.5 / 24, 0.4);
+      expect(reading(twin, "knob", "endless_knob").turns).toBeCloseTo(0.5 / 24, 9);
+      expect(twin.frame().limits.join(" ").includes("stop anywhere")).toBe(!("clicks_per_turn" in settings));
+    }
+  });
+});
+
 describe("motor behind a driver", () => {
   const pieces = { uno: b.uno, driver: b.driver, motor: b.motor, battery: b.battery };
   const wires = [
