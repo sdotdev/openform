@@ -12,7 +12,7 @@ async function create(page: Page) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Desk arm" })).toBeFocused();
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
@@ -271,7 +271,7 @@ test("the chat stands beside the views of the product, and its width is remember
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).click();
+  await page.getByRole("button", { name: "Send message" }).click();
   await expect(divider).toHaveAttribute("aria-valuenow", "32");
   await accessible(page);
 });
@@ -294,8 +294,10 @@ test("what the user says they want becomes the project's name and brief", async 
 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
   await start(page, { example: true });
+  // The empty state fades in, and a half-faded word has too little contrast.
+  await expect(page.getByText("Describe something above")).toHaveCSS("opacity", "1");
   await accessible(page);
-  await page.getByRole("button", { name: "Open the desk arm" }).click();
+  await page.getByRole("button", { name: "Open an example" }).click();
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   expect(await sent(page, "create_example")).toEqual([
     { command: "create_example", args: { parent: "/home/me/openform" } },
@@ -303,13 +305,14 @@ test("the example opens with one click, as a copy in the folder for projects", a
   expect(await sent(page, "create_project")).toEqual([]);
   // Whoever has work of their own sees that first.
   await page.getByRole("button", { name: "Close project" }).click();
-  await expect(page.locator("h2")).toHaveText(["Opened lately", "Or start with an example"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Recent projects"]);
+  await expect(page.getByRole("button", { name: /Example desk arm/ })).toBeVisible();
   await accessible(page);
 });
 
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
   await start(page, { example: true, noPlace: true });
-  await page.getByRole("button", { name: "Open the desk arm" }).press("Enter");
+  await page.getByRole("button", { name: "Open an example" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
 });
@@ -408,7 +411,7 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await folder.pressSequentially("/elsewhere/arm");
   await page.getByLabel("Name").fill("Lamp");
   await expect(folder).toHaveValue("/elsewhere/arm");
-  await page.getByRole("button", { name: "Start making" }).click();
+  await page.getByRole("button", { name: "Send message" }).click();
   const [create] = await sent(page, "create_project");
   expect(JSON.stringify(create?.args)).toContain("/elsewhere/arm");
 });

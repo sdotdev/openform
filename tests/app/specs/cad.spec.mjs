@@ -56,7 +56,7 @@ describe("the user's own CAD files", () => {
   it("are there after a restart, and drawn", async () => {
     await closeAndRestart();
     await ready();
-    await $("summary=Open a folder").click();
+    await $("button=Open a folder").click();
     await $("#folder").setValue(folder);
     await button("Open").click();
     // It opens at the tab it was left in.

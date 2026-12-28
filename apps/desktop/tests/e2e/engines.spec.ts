@@ -172,7 +172,7 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   const brief = page.getByRole("tab", { name: "Brief" });
   await tab(page, "Materials");
   await expect(brief).toHaveAttribute("aria-selected", "false");

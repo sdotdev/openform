@@ -17,14 +17,14 @@ export async function createProject(name) {
   await $("summary=Name and folder").click();
   await $("#name").setValue(name);
   await $("#new-folder").setValue(folder);
-  await button("Start making").click();
+  await $('button[aria-label="Send message"]').click();
   await brief().waitForExist();
   return folder;
 }
 
 export async function openProject(folder) {
   await ready();
-  await $("summary=Open a folder").click();
+  await button("Open a folder").click();
   await $("#folder").setValue(folder);
   await button("Open").click();
   // The app comes back to the tab it was on last, which need not be the brief.

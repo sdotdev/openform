@@ -82,3 +82,13 @@
     linear-gradient(to bottom, var(--border) 1px, transparent 1px);
   background-size: 40px 40px;
 }
+
+/* The box that starts a project: the one lit thing on the home screen. */
+.composer-glow > div {
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
+  box-shadow: 0 0 48px -12px color-mix(in oklab, var(--primary) 40%, transparent);
+}
+
+.composer-glow > div:has(textarea:focus-visible) {
+  border-color: var(--ring);
+}

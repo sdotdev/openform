@@ -2,6 +2,9 @@
 "use client";
 
 // Edited for openform:
+// - the pretend "reading your context" run removed: openform does not know what an agent reads
+// - `label`, `canAttach`, `allowEmpty`, `disabled`, `keepOnSubmit` and `onValueChange` added;
+//   no @, model menu or hint bar where there is nothing to point at, pick or add
 // - palette classes and hex colours replaced by theme tokens
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
@@ -121,6 +124,15 @@ interface AIComposerProps
   status?: ComposerStatus;
   /** Called on Stop (the key, or Esc) during a run. */
   onStop?: () => void;
+  onValueChange?: (value: string) => void;
+  /** The field's name, read out and not shown. */
+  label?: string;
+  canAttach?: boolean;
+  /** Send works with nothing written. */
+  allowEmpty?: boolean;
+  disabled?: boolean;
+  /** The text stays after Send, for a send that can fail. */
+  keepOnSubmit?: boolean;
   /** File types to take, as in an input's accept: "image/*,.pdf". */
   accept?: string;
   /** Most files one message can carry. */
@@ -1238,6 +1250,12 @@ export default function AIComposer({
   onSubmit,
   status,
   onStop,
+  onValueChange,
+  label = "Message",
+  canAttach = true,
+  allowEmpty = false,
+  disabled = false,
+  keepOnSubmit = false,
   accept,
   maxFiles = 8,
   maxFileSize = 20 * MB,
@@ -1309,7 +1327,7 @@ export default function AIComposer({
     ? status === "submitted" || status === "streaming"
     : pending;
   const canSend =
-    (value.trim().length > 0 || uploads.length > 0) && !busy && !overLimit;
+    (allowEmpty || value.trim().length > 0 || uploads.length > 0) && !busy && !overLimit && !disabled;
 
   useLayoutEffect(() => {
     const next = pendingCaretRef.current;
@@ -1480,6 +1498,15 @@ export default function AIComposer({
     }
   };
 
+  // Whoever keeps the text is told of every change, also of those made here.
+  const told = useRef(value);
+  useEffect(() => {
+    if (told.current !== value) {
+      told.current = value;
+      onValueChange?.(value);
+    }
+  });
+
   const submit = () => {
     if (!canSend) {
       return;
@@ -1494,14 +1521,11 @@ export default function AIComposer({
     };
     lastSentRef.current = { text: value, uploads };
     startedAtRef.current = performance.now();
-    setRun({
-      items,
-      phase: items.length > 0 ? "reading" : "writing",
-      read: 0,
-    });
-    setValue("");
-    setUploads([]);
-    setCaret(0);
+    if (!keepOnSubmit) {
+      setValue("");
+      setUploads([]);
+      setCaret(0);
+    }
     setNotice(null);
     if (status) {
       // Your chat takes it from here; `status` tells the run what happens.
@@ -1620,13 +1644,13 @@ export default function AIComposer({
           }
         }}
         onDragOver={(e) => {
-          if (hasFiles(e)) {
+          if (canAttach && hasFiles(e)) {
             e.preventDefault();
             setIsDragging(true);
           }
         }}
         onDrop={(e) => {
-          if (!hasFiles(e)) {
+          if (!canAttach || !hasFiles(e)) {
             return;
           }
           e.preventDefault();
@@ -1635,6 +1659,7 @@ export default function AIComposer({
         }}
       >
         <div className="rounded-[22px] bg-foreground/[0.04] p-1 ">
+          {(canAttach || sources.length > 0 || notice) && (
           <ContextBar
             items={items}
             notice={notice}
@@ -1649,6 +1674,7 @@ export default function AIComposer({
             tokenLimit={tokenLimit}
             totalTokens={totalTokens}
           />
+          )}
 
           <div
             className={cn(
@@ -1673,7 +1699,7 @@ export default function AIComposer({
             </AnimatePresence>
 
             <label className="sr-only" htmlFor={textareaId}>
-              Message
+              {label}
             </label>
             {/* The backdrop and the textarea share one grid cell. The
                 backdrop sets the height, so the box grows with the text. */}
@@ -1719,7 +1745,7 @@ export default function AIComposer({
                     const isRichText =
                       types.includes("text/plain") &&
                       types.includes("text/html");
-                    if (files.length > 0 && !isRichText) {
+                    if (canAttach && files.length > 0 && !isRichText) {
                       e.preventDefault();
                       addFiles(files);
                     }
@@ -1744,6 +1770,7 @@ export default function AIComposer({
             </div>
 
             <div className="flex items-center gap-0.5 px-2 pt-1 pb-2">
+              {canAttach && (
               <label
                 className={cn(
                   ghostIcon,
@@ -1766,6 +1793,8 @@ export default function AIComposer({
                 />
                 <Plus aria-hidden="true" className="size-4" />
               </label>
+              )}
+              {sources.length > 0 && (
               <button
                 aria-label="Mention a file, doc or chat"
                 className={ghostIcon}
@@ -1776,7 +1805,8 @@ export default function AIComposer({
               >
                 <AtSign aria-hidden="true" className="size-4" />
               </button>
-              <ModelMenu models={models} onSelect={setModel} selected={model} />
+              )}
+              {models.length > 0 && <ModelMenu models={models} onSelect={setModel} selected={model} />}
               <div className="flex-1" />
               <SendKey
                 enabled={busy || canSend}
