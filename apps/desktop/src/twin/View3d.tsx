@@ -35,6 +35,7 @@ import { missingWords, targetsOf } from "../learn/targets";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
+import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
@@ -265,6 +266,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
   const ran = state.frame !== undefined;
+  /** What the last answer added or moved, lit until the user picks something or puts it away. */
+  const fresh = useFresh(project);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () =>
@@ -273,10 +276,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         new Set(
           preview
             ? changedPieces(project, preview)
-            : [...(ran ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
+            : picked || pair || (ran && chosen.length)
+              ? [...(ran ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])]
+              : fresh.pieces.keys(),
         ),
       ),
-    [view, chosen, ran, picked?.id, pair, shapes, meshes, preview, project, only],
+    [view, chosen, ran, picked?.id, pair, shapes, meshes, preview, project, only, fresh.pieces],
   );
 
   const [explain, setExplain] = useExplain(store);
@@ -472,6 +477,14 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
                 </p>
               )}
+              {fresh.pieces.size > 0 && !preview && (
+                <p role="status" className="pointer-events-auto flex items-center gap-1">
+                  <Status tone="info">{freshText(fresh.pieces)}</Status>
+                  <Button variant="ghost" size="sm" className={TOOL} onClick={fresh.putAway}>
+                    Got it
+                  </Button>
+                </p>
+              )}
               {/* Named in words too, so that the tint is not the only sign. */}
               <div role="status" className="grid justify-items-start gap-1">
                 {clashes.map((text) => (
@@ -555,6 +568,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                             onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
                           >
                             {i.name}
+                            {fresh.pieces.has(i.id) && (
+                              <span className="ml-1.5 text-xs text-status-info">{fresh.pieces.get(i.id)}</span>
+                            )}
                           </button>
                           {/* A file that could not be read is the one reason that is also shown. */}
                           <span
