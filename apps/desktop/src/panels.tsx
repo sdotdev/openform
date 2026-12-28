@@ -343,11 +343,11 @@ function ModelPanel() {
     <Panel id="view3d" title="Model">
       <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
         <View3d
-          run={
+          run={(side) => (
             <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-              <Run />
+              <Run {...side} />
             </Suspense>
-          }
+          )}
         />
       </Suspense>
     </Panel>

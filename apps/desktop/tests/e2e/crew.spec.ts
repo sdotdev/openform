@@ -83,6 +83,7 @@ test("a named cursor is on the part that an event names, and gone with the next 
   // The view under it still turns, and the cursor goes along.
   const head = page.locator(".crew-cursor-head");
   const before = await head.getAttribute("transform");
+  await page.getByRole("button", { name: "Turn and zoom" }).press("Enter");
   await page.getByRole("button", { name: "Tip up" }).press("Enter");
   await expect.poll(() => head.getAttribute("transform")).not.toBe(before);
   expect(problems).toEqual([]);

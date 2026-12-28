@@ -5,13 +5,18 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  BoxesIcon,
+  BoxIcon,
   CheckIcon,
+  CircleHelpIcon,
+  DownloadIcon,
   Layers,
   MaximizeIcon,
   MinusIcon,
   Move3dIcon,
   PlusIcon,
-  XIcon,
+  PrinterIcon,
+  RulerIcon,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
@@ -67,8 +72,8 @@ const MOVES = [
 ] as const;
 
 const SETS = [
-  ["all", "Full assembly"],
-  ["printable", "Printable parts"],
+  ["all", "Full assembly", BoxIcon],
+  ["printable", "Printable parts", PrinterIcon],
 ] as const;
 
 /** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
@@ -90,7 +95,7 @@ const TOOL = "rounded-full aria-pressed:bg-muted aria-pressed:text-foreground ar
 
 /** The model fills the tab. One thing at a time opens beside it: the run, a picked piece, how the pieces fit,
  * or the files to write. `run` stays on the page while it is closed, so that what it knows is kept. */
-export function View3d({ run }: { run: ReactNode }) {
+export function View3d({ run }: { run: (side: { open: boolean; toggle: () => void }) => ReactNode }) {
   const { store, state, project } = useTwin();
   const feed = useContext(CrewContext);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -202,11 +207,15 @@ export function View3d({ run }: { run: ReactNode }) {
   // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
   const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
   const [turning, setTurning] = useState(false);
-  const [listed, setListed] = useKept("list of pieces", true);
+  // Whether the run was opened over a piece that is still picked.
+  const [over, setOver] = useState(false);
+  const [listed, setListed] = useKept("list of pieces", false);
   const runPanel = useRef<HTMLElement>(null);
   const pick = (id: string | undefined) => {
     setPicked(id);
-    if (id !== undefined) setUnder(undefined);
+    setOver(false);
+    // What the run found comes back when the piece is put down. The other two do not.
+    if (id !== undefined && under?.name !== "Run") setUnder(undefined);
   };
   // It may have been taken out of the project since.
   const picked = instances.find((i) => i.id === pickedId);
@@ -292,24 +301,23 @@ export function View3d({ run }: { run: ReactNode }) {
   // A part can be written to a file before it has a place, and files that were written can be looked up.
   const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));
 
-  // Said on the button, so that a problem is not missed while the run is closed.
-  // Counted as the run counts them, so that the two never disagree.
-  const found =
-    (state.frame?.problems.length ?? 0) +
-    (state.frame?.touches.length ?? 0) +
-    Object.values(state.frame?.joints ?? {}).filter((joint) => joint.held_by).length;
+  // Whether what the run found is what stands beside the model.
+  const running = under?.name === "Run" && (picked === undefined || over);
   const open = (name: Under["name"]) => {
-    const closing = under?.name === name;
-    setPicked(undefined);
+    const closing = name === "Run" ? running : under?.name === name;
+    setOver(true);
+    // The problems can be read with a piece still lit. The other two are about other pieces.
+    if (name !== "Run") setPicked(undefined);
     setUnder(closing ? undefined : { name });
+    // Only one thing is beside or over the model at a time.
+    if (!closing) setListed(false);
     if (name === "Run" && !closing) requestAnimationFrame(() => runPanel.current?.focus({ preventScroll: true }));
   };
-  const beside = under !== undefined || picked !== undefined;
 
   return (
     <div className="@container h-full min-h-0">
-      <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto @2xl:flex-row @2xl:overflow-hidden">
-        <div className="relative min-h-[22rem] flex-1 overflow-hidden rounded-2xl bg-background">
+      <div className="grid h-full min-h-0 content-start gap-2 overflow-auto @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-rows-[minmax(0,1fr)_auto] @2xl:overflow-hidden">
+        <div className="relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto">
           <canvas
             key={up}
             ref={canvas}
@@ -368,7 +376,7 @@ export function View3d({ run }: { run: ReactNode }) {
               {both && (
                 <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
                   <legend className="sr-only">Pieces shown</legend>
-                  {SETS.map(([id, name]) => (
+                  {SETS.map(([id, name, Icon]) => (
                     <Button
                       key={id}
                       size="sm"
@@ -377,6 +385,7 @@ export function View3d({ run }: { run: ReactNode }) {
                       aria-pressed={only === (id === "printable")}
                       onClick={() => chooseSet(id)}
                     >
+                      <Icon aria-hidden />
                       {name}
                     </Button>
                   ))}
@@ -410,54 +419,94 @@ export function View3d({ run }: { run: ReactNode }) {
                 ))}
               </div>
             </div>
-            {project.instances.length > 0 && (
-              <div className="pointer-events-auto ml-auto grid w-44 justify-items-stretch rounded-2xl bg-card p-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="justify-between gap-6 rounded-full"
-                  aria-expanded={listed}
-                  onClick={() => setListed(!listed)}
-                >
-                  Pieces
-                  <span className="text-muted-foreground">{instances.length}</span>
-                </Button>
-                {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
-                <ul aria-label="Pieces" hidden={!listed} className="max-h-[40cqh] overflow-auto" tabIndex={0}>
-                  {instances.map((i) => {
-                    const what = !shaped(i.part_id)
-                      ? (state.unread[i.part_id] ?? "no 3D shape yet")
-                      : i.place.state !== "known"
-                        ? "not placed yet"
-                        : failed || lost
-                          ? "placed"
-                          : "drawn";
-                    const unchecked = unsure.has(i.id);
-                    return (
-                      <li key={i.id} className="px-1">
-                        <button
-                          type="button"
-                          aria-pressed={i.id === picked?.id}
-                          // A piece that is not in the picture is greyed, and why is said to who points at it.
-                          title={what === "drawn" ? undefined : what}
-                          className={`min-h-6 w-full cursor-pointer truncate rounded-sm px-2 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info ${what === "drawn" ? "" : "text-muted-foreground"}`}
-                          onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
-                        >
-                          {i.name}
-                        </button>
-                        {/* A file that could not be read is the one reason that is also shown. */}
-                        <span
-                          className={state.unread[i.part_id] ? "block px-2 text-xs text-muted-foreground" : "sr-only"}
-                        >
-                          {what}
-                          {unchecked && ", contact not checked"}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+            <div className="ml-auto grid justify-items-end gap-1.5">
+              <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
+                {project.instances.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={TOOL}
+                    aria-expanded={listed}
+                    onClick={() => setListed(!listed)}
+                  >
+                    <BoxesIcon aria-hidden />
+                    Pieces
+                    <span className="text-muted-foreground">{instances.length}</span>
+                  </Button>
+                )}
+                {/* These work with the shapes themselves, so they need no picture. */}
+                {(
+                  [
+                    ["Check fit", RulerIcon],
+                    ["Export", DownloadIcon],
+                  ] as const
+                )
+                  .filter(([name]) => drawn > 0 || (name === "Export" && filed))
+                  .map(([name, Icon]) => (
+                    <Button
+                      key={name}
+                      variant="ghost"
+                      size="sm"
+                      className={TOOL}
+                      aria-expanded={under?.name === name}
+                      onClick={() => open(name)}
+                    >
+                      <Icon aria-hidden />
+                      {name}
+                    </Button>
+                  ))}
+                {project.instances.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={TOOL}
+                    aria-pressed={explain}
+                    onClick={() => setExplain(!explain)}
+                  >
+                    {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
+                    Explain
+                  </Button>
+                )}
               </div>
-            )}
+              {project.instances.length > 0 && (
+                <div hidden={!listed} className="pointer-events-auto w-44 rounded-2xl bg-card p-1">
+                  {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
+                  <ul aria-label="Pieces" className="max-h-[50cqh] overflow-auto" tabIndex={0}>
+                    {instances.map((i) => {
+                      const what = !shaped(i.part_id)
+                        ? (state.unread[i.part_id] ?? "no 3D shape yet")
+                        : i.place.state !== "known"
+                          ? "not placed yet"
+                          : failed || lost
+                            ? "placed"
+                            : "drawn";
+                      const unchecked = unsure.has(i.id);
+                      return (
+                        <li key={i.id} className="px-1">
+                          <button
+                            type="button"
+                            aria-pressed={i.id === picked?.id}
+                            // A piece that is not in the picture is greyed, and why is said to who points at it.
+                            title={what === "drawn" ? undefined : what}
+                            className={`min-h-6 w-full cursor-pointer truncate rounded-sm px-2 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info ${what === "drawn" ? "" : "text-muted-foreground"}`}
+                            onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
+                          >
+                            {i.name}
+                          </button>
+                          {/* A file that could not be read is the one reason that is also shown. */}
+                          <span
+                            className={state.unread[i.part_id] ? "block px-2 text-xs text-muted-foreground" : "sr-only"}
+                          >
+                            {what}
+                            {unchecked && ", contact not checked"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
 
           {(failed || lost || drawn === 0) && (
@@ -470,8 +519,8 @@ export function View3d({ run }: { run: ReactNode }) {
             </p>
           )}
 
-          <div className="pointer-events-none absolute right-10 bottom-2 left-2 grid justify-items-center gap-1.5">
-            {explain && !picked && !under && (
+          <div className="pointer-events-none absolute right-12 bottom-2 left-2 grid justify-items-center gap-1.5">
+            {explain && !picked && (!under || under.name === "Run") && (
               <p className="rounded-full bg-card px-3 py-1 text-xs text-muted-foreground">
                 Pick a piece in the picture or the list. openform says what it does here and points at it.
               </p>
@@ -481,130 +530,75 @@ export function View3d({ run }: { run: ReactNode }) {
                 <LookSettings looking={looking} change={look} cut={cut} running={moved} />
               </div>
             )}
-            {turning && !failed && drawn > 0 && (
-              <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-1">
-                <legend className="sr-only">Move the 3D view</legend>
-                {MOVES.map(([name, key, Icon]) => (
-                  <Button
-                    key={key}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={name}
-                    title={name}
-                    onClick={() => press(key)}
-                  >
-                    <Icon aria-hidden />
-                  </Button>
-                ))}
-              </fieldset>
-            )}
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-0.5 rounded-3xl bg-card p-1">
-              {!failed && drawn > 0 && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={TOOL}
-                    aria-label="Turn and zoom"
-                    title="Turn and zoom"
-                    aria-expanded={turning}
-                    onClick={() => setTurning(!turning)}
-                  >
-                    <Move3dIcon aria-hidden />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={TOOL}
-                    aria-label="Show all"
-                    title="Show all"
-                    onClick={() => view?.fit()}
-                  >
-                    <MaximizeIcon aria-hidden />
-                  </Button>
-                  <Ways looking={looking} change={look} />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={TOOL}
-                    aria-pressed={looking.way === "apart"}
-                    onClick={() => look({ ...looking, way: looking.way === "apart" ? "whole" : "apart" })}
-                  >
-                    <Layers aria-hidden />
-                    Explode
-                  </Button>
-                </>
+          </div>
+          {!failed && drawn > 0 && (
+            <div className="pointer-events-none absolute right-2 bottom-14 flex items-end gap-1.5">
+              {turning && (
+                <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-1">
+                  <legend className="sr-only">Move the 3D view</legend>
+                  {MOVES.map(([name, key, Icon]) => (
+                    <Button
+                      key={key}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={name}
+                      title={name}
+                      onClick={() => press(key)}
+                    >
+                      <Icon aria-hidden />
+                    </Button>
+                  ))}
+                </fieldset>
               )}
-              {/* These work with the shapes themselves, so they need no picture. */}
-              {(["Check fit", "Export"] as const)
-                .filter((name) => drawn > 0 || (name === "Export" && filed))
-                .map((name) => (
-                  <Button
-                    key={name}
-                    variant="ghost"
-                    size="sm"
-                    className={TOOL}
-                    aria-expanded={under?.name === name}
-                    onClick={() => open(name)}
-                  >
-                    {name}
-                  </Button>
-                ))}
-              {project.instances.length > 0 && (
+              <div className="pointer-events-auto grid gap-0.5 rounded-full bg-card p-1">
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon-sm"
                   className={TOOL}
-                  aria-pressed={explain}
-                  onClick={() => setExplain(!explain)}
+                  aria-label="Turn and zoom"
+                  title="Turn and zoom"
+                  aria-expanded={turning}
+                  onClick={() => setTurning(!turning)}
                 >
-                  {explain && <CheckIcon aria-hidden />}
-                  Explain
+                  <Move3dIcon aria-hidden />
                 </Button>
-              )}
-              <Button
-                size="sm"
-                className="rounded-full"
-                aria-expanded={under?.name === "Run"}
-                onClick={() => open("Run")}
-              >
-                Simulate
-                {found > 0 && (
-                  <span className="rounded-full bg-background px-1.5 text-xs text-status-clash">
-                    {found}
-                    <span className="sr-only">{found === 1 ? " problem" : " problems"}</span>
-                  </span>
-                )}
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOOL}
+                  aria-label="Show all"
+                  title="Show all"
+                  onClick={() => view?.fit()}
+                >
+                  <MaximizeIcon aria-hidden />
+                </Button>
+                <Ways looking={looking} change={look} />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOOL}
+                  aria-label="Explode"
+                  title="Explode"
+                  aria-pressed={looking.way === "apart"}
+                  onClick={() => look({ ...looking, way: looking.way === "apart" ? "whole" : "apart" })}
+                >
+                  <Layers aria-hidden />
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
           {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
           <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
         </div>
 
+        {/* Its children take their own places in the grid. */}
+        <section id="panel-run" ref={runPanel} tabIndex={-1} aria-label="Run" className="contents">
+          {run({ open: running, toggle: () => open("Run") })}
+        </section>
         <div
-          hidden={!beside}
-          className="flex shrink-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:w-80 @2xl:overflow-auto"
+          hidden={running || (picked === undefined && under === undefined)}
+          className="flex min-h-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto"
         >
-          <section
-            id="panel-run"
-            ref={runPanel}
-            tabIndex={-1}
-            aria-label="Run"
-            hidden={under?.name !== "Run" || picked !== undefined}
-          >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="float-right ml-2 rounded-full"
-              aria-label="Close the run"
-              title="Close the run"
-              onClick={() => setUnder(undefined)}
-            >
-              <XIcon aria-hidden />
-            </Button>
-            {run}
-          </section>
           {under && under.name !== "Run" && (
             <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
               {under.name === "Export" ? (
@@ -618,7 +612,7 @@ export function View3d({ run }: { run: ReactNode }) {
               )}
             </Suspense>
           )}
-          {picked && (
+          {picked && !running && (
             <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
               <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
                 {explain && (

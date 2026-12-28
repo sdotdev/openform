@@ -2,8 +2,10 @@
 import type { InstanceId, Project } from "@openform/contracts";
 import { type Clash, clashes, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
+import { WrenchIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StartYourself } from "../learn/Yourself";
+import { Issue } from "../twin/Issue";
 import type { TwinStore } from "../twin/store";
 import type { Offer } from "./sizes";
 import { useFixes } from "./use-fixes";
@@ -37,27 +39,34 @@ export function Clashes({
   return clashes(project, frame).map((clash) => {
     const mine = both(state.pieces, clash.pieces);
     const names = clash.pieces.map((id) => project.instances.find((i) => i.id === id)?.name ?? id).join(" and ");
+    const idle = !(mine && (state.looking || state.found));
     return (
-      <li key={clash.pieces.join(" ")} className="border-l-2 border-status-clash pl-3">
-        <Words clash={clash} />
-        <span className="flex flex-wrap gap-2">
-          {show(clash.pieces)}
-          {!(mine && (state.looking || state.found)) && (
+      <Issue
+        key={clash.pieces.join(" ")}
+        title={clash.pieces.map((id) => project.instances.find((i) => i.id === id)?.name ?? id).join(" hits ")}
+        under={clash.now ? "Happening now" : "They are apart again"}
+        show={show(clash.pieces)}
+        action={
+          idle ? (
             <Button
               size="sm"
-              className="mt-1"
+              className="rounded-full"
               aria-label={`Find a fix: ${names}`}
               onClick={() => void store.look(clash.pieces)}
             >
+              <WrenchIcon aria-hidden />
               Find a fix
             </Button>
-          )}
-          {!(mine && (state.looking || state.found)) && (
-            <StartYourself twin={twin} project={project} clash={clash} names={names} />
-          )}
-        </span>
-        {mine && <Found twin={twin} />}
-      </li>
+          ) : (
+            <Found twin={twin} />
+          )
+        }
+      >
+        <p>
+          <Words clash={clash} />
+        </p>
+        {idle && <StartYourself twin={twin} project={project} clash={clash} names={names} />}
+      </Issue>
     );
   });
 }
@@ -88,7 +97,7 @@ function Found({ twin }: { twin: TwinStore }) {
   const { looking, doing, found, problem } = state;
   const place = useFocus<HTMLDivElement>(looking);
   return (
-    <div ref={place} tabIndex={-1} className="mt-2 grid gap-2 outline-none">
+    <div ref={place} tabIndex={-1} className="grid min-w-0 basis-full gap-2 outline-none">
       <p role="status" className="empty:hidden">
         {doing?.text}
         {found?.none}

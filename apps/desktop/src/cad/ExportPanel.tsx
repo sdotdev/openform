@@ -25,11 +25,7 @@ export function ExportPanel({ close }: { close: () => void }) {
   const busy = state?.work !== undefined;
   const files = exportsOf(project);
   return (
-    <section
-      data-under
-      aria-label="Export"
-      className="-mx-1 grid max-h-80 shrink-0 content-start gap-2 overflow-auto border-t px-1 pt-2"
-    >
+    <section data-under aria-label="Export" className="grid content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">Export</h2>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={close}>

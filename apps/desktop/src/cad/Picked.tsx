@@ -2,6 +2,7 @@
 import type { Instance } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
+import { XIcon } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
@@ -42,21 +43,24 @@ export function Picked({
     <section
       data-under
       aria-label={`Picked: ${piece.name}`}
-      className="-mx-1 grid max-h-60 shrink-0 gap-2 overflow-auto border-t px-1 pt-2"
+      // What a panel of this width needs: quiet rows to open, and fields that are seen.
+      className="grid content-start gap-3 [&_input]:rounded-md [&_input]:bg-muted [&_summary]:no-underline"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-medium">{piece.name}</h2>
-        {part.name !== piece.name && <span className="text-muted-foreground">{part.name}</span>}
-        <div className="ml-auto flex gap-2">
-          {views && (
-            <Button size="sm" variant="outline" onClick={() => views.show("parts")}>
-              Go to Parts
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={close}>
-            Pick nothing
-          </Button>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-medium break-words">{piece.name}</h2>
+          {part.name !== piece.name && <p className="text-xs text-muted-foreground">{part.name}</p>}
         </div>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="rounded-full"
+          aria-label="Pick nothing"
+          title="Pick nothing"
+          onClick={close}
+        >
+          <XIcon aria-hidden />
+        </Button>
       </div>
       {children}
       {made && <ShapeOf shape={shape} busy={busy} />}
@@ -73,6 +77,11 @@ export function Picked({
         </>
       )}
       {cad && state && <Progress cad={cad} state={state} partId={part.id} />}
+      {views && (
+        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => views.show("parts")}>
+          Go to Parts
+        </Button>
+      )}
     </section>
   );
 }
