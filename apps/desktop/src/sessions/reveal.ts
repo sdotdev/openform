@@ -1,7 +1,7 @@
 // Words come from an agent in bursts. Here they are shown at an even pace instead:
 // a share of what waits on each frame, so that a burst is spread out and the
 // screen never falls more than about half a second behind.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 /** About how long what has arrived takes to show, in ms. */
 const CATCH_UP = 350;
@@ -25,6 +25,25 @@ export function further(text: string, at: number, past: number) {
   return Math.min(text.length, to);
 }
 
+/** How far an answer is shown, and when that last moved. Kept apart from the text, so
+ * that words which keep arriving do not put the clock back. */
+export class Pace {
+  /** Zero while all there was is shown. */
+  private last = 0;
+  constructor(public at: number) {}
+
+  /** On each frame: how far to show at `now`. */
+  step(text: string, now: number) {
+    if (this.at >= text.length) this.last = 0;
+    else if (!this.last) this.last = now;
+    else if (now - this.last >= STEP) {
+      this.at = further(text, this.at, now - this.last);
+      this.last = this.at < text.length ? now : 0;
+    }
+    return this.at;
+  }
+}
+
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -35,22 +54,17 @@ export function useReveal(text: string, arriving: boolean): [string, boolean] {
   // Only text that began while it was watched comes in little by little.
   const [live] = useState(() => arriving && !still());
   const [shown, setShown] = useState(() => (live && text.length < 200 ? 0 : text.length));
-  const at = useRef(shown);
+  const [pace] = useState(() => new Pace(shown));
   const behind = live && shown < text.length;
   useEffect(() => {
-    if (!live || at.current >= text.length) return;
+    if (!live || pace.at >= text.length) return;
     let frame = 0;
-    let last = performance.now();
     const tick = (now: number) => {
-      if (now - last >= STEP) {
-        at.current = further(text, at.current, now - last);
-        last = now;
-        setShown(at.current);
-      }
-      if (at.current < text.length) frame = requestAnimationFrame(tick);
+      setShown(pace.step(text, now));
+      if (pace.at < text.length) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [text, live]);
+  }, [text, live, pace]);
   return [live ? text.slice(0, shown) : text, live && (arriving || behind)];
 }

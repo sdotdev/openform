@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { further } from "./reveal";
+import { further, Pace } from "./reveal";
 
 const run = (text: string, past: number) => {
   const seen: number[] = [];
@@ -31,5 +31,24 @@ describe("showing an answer as it comes", () => {
   it("never cuts a sign in two", () => {
     const text = "🙂".repeat(40);
     for (const at of run(text, 33)) expect(at % 2).toBe(0);
+  });
+
+  it("keeps moving while words arrive more often than it steps", () => {
+    const pace = new Pace(0);
+    let text = "";
+    for (let now = 1000; now < 3000; now += 20) {
+      text += "word ";
+      pace.step(text, now);
+    }
+    expect(pace.at).toBeGreaterThan(text.length - 150);
+  });
+
+  it("starts anew after a pause, and does not show what comes next all at once", () => {
+    const pace = new Pace(0);
+    for (let now = 1000; now < 2000; now += 40) pace.step("hello", now);
+    const text = `hello ${"word ".repeat(100)}`;
+    pace.step(text, 60_000);
+    expect(pace.at).toBe(5);
+    expect(pace.step(text, 60_040)).toBeLessThan(text.length / 2);
   });
 });
