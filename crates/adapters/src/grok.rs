@@ -27,6 +27,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
     wakes: true,
+    too_new: None,
 };
 
 /// Only these need not ask: reading, searching among its own tools, its list of

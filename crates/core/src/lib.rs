@@ -21,6 +21,7 @@ pub mod units;
 mod upgrade;
 mod watch;
 
+pub use agents::{Heard, Seat};
 pub use error::ProjectError;
 pub use handler::Core;
 pub use store::{Figures, Judged, ProjectStore, judge_buying};
