@@ -314,6 +314,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     title_ends_at: None,
     session: None,
     wakes: false,
+    sends_named_files: false,
     too_new: Some(2),
 };
 

@@ -31,6 +31,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: None,
     session: Some(session),
     wakes: false,
+    sends_named_files: false,
     too_new: None,
 };
 
@@ -92,6 +93,9 @@ pub fn environment(environment: Environment, own: &Path) -> Environment {
         // Commands that go on after the turn. openform could not say when they end.
         .with("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")
         .with("CLAUDE_CODE_DISABLE_CRON", "1")
+        // A file that a text names with "@" would go to the model with nobody asked. So
+        // the name goes as it is, and Claude Code reads the file with its tool.
+        .with("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1")
         // The tool servers of the user's account.
         .with("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         // Usage reports, and changing itself in the middle of a session.

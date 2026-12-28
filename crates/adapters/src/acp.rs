@@ -115,6 +115,9 @@ pub struct Habits {
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
+    /// Whether it sends each file that a text names with `@`, without asking or saying
+    /// so, and cannot be told not to. Then it does not get to see such a name.
+    pub sends_named_files: bool,
     /// The first main version that openform's rules were not tried with. They may do
     /// nothing there, so it is not used, nor is one that does not say its version.
     pub too_new: Option<u64>,
@@ -1453,6 +1456,12 @@ impl Adapter for Acp {
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
+        let text = if self.habits.sends_named_files {
+            // The model still reads it, and can read the file with its tool.
+            text.replace('@', "@\u{200b}")
+        } else {
+            text.to_owned()
+        };
         let prompt = json!([{ "type": "text", "text": text }]);
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         self.request("session/prompt", params, Pending::Prompt);

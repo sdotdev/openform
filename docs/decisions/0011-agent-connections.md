@@ -64,6 +64,14 @@ The helpers of all five are switched off, because openform would not see what th
 
 **Codex's plugins are switched off as well.** At its first start in a user account Codex 0.180.0 fetches 122 MB of them from `github.com/openai/plugins`, and nobody is asked. This also switches off the plugins that the user has added to Codex, but only for the Codex that openform starts. The setup screen says so.
 
+## Texts that are more than text
+
+Tried with the real programs on 28 December 2026:
+
+- **`@` and the name of a file sends that file.** Claude Code and Grok put it into the request at once, wherever it lies, ask nobody and show no tool. The text can come from a task of a downloaded project. Claude Code has a setting for this, `CLAUDE_CODE_DISABLE_ATTACHMENTS`, which a project cannot take back. Grok has none that openform found, so there a letter that nobody sees goes behind each `@`. Codex, OpenCode and Antigravity send no file. What is lost: the agent now reads such a file with its tool, one step later. The chat shows that, and Claude Code asks first when the file is outside the project.
+- **`/` at the beginning is a command of the program.** `/config` changed the user's own settings of Claude Code without a question. Only the user can give one. In a text from anybody else, such as the lead of a crew, a letter that nobody sees goes in front of it.
+- In Grok that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
+
 ## Setting up a connection
 
 `setup.rs` gives a setup screen all it needs: what a provider needs and costs, who sees the data, with the pages it was taken from and the day they were read, and the state. **Ready** means that a session opened; only the test button, which sends one short prompt, shows that its AI answers. **Broken** says in words what went wrong. OpenCode says nothing when a limit is reached, so there the test says that a limit may be the reason. The test refuses whatever the agent asks for.

@@ -28,6 +28,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
     wakes: true,
+    sends_named_files: true,
     too_new: None,
 };
 
