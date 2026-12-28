@@ -3,7 +3,7 @@
 import { Button, Label } from "@openform/ui";
 import { CheckIcon } from "lucide-react";
 import { useId } from "react";
-import type { Section } from "./scene";
+import type { CutAt, Section } from "./scene";
 
 export interface Looking {
   way: "whole" | "section" | "apart";
@@ -24,8 +24,8 @@ const ACROSS = { width: "the width", height: "the height", depth: "the depth" };
 
 const mm = (length: number) => `${Number(length.toFixed(1))} mm`;
 
-export const cutText = ({ across }: Section, cut: { at_mm: number; of_mm: number }) =>
-  `Cut open at ${mm(cut.at_mm)} of ${mm(cut.of_mm)} across ${ACROSS[across]}.`;
+export const cutText = ({ across, at_mm, of_mm }: CutAt) =>
+  `Cut open at ${mm(at_mm)} of ${mm(of_mm)} across ${ACROSS[across]}.`;
 
 /** The two buttons. Only one way at a time, because a cut is measured on the product as designed. */
 export function Ways({ looking, change }: { looking: Looking; change: (next: Looking) => void }) {
@@ -86,7 +86,7 @@ export function LookSettings({
 }: {
   looking: Looking;
   change: (next: Looking) => void;
-  cut: { at_mm: number; of_mm: number } | undefined;
+  cut: CutAt | undefined;
   /** Whether a run or a change that is only tried has moved the pieces. */
   running: boolean;
 }) {

@@ -144,6 +144,24 @@ test("a price seen again is changed where it is", async ({ page }) => {
   expect(found.violations).toEqual([]);
 });
 
+test("a price that another program changed is what the form starts from", async ({ page }) => {
+  await open(page, { buying });
+  await page.getByText("Seen it again at Example shop").click();
+  const price = page.getByLabel("Price of a pack today (GBP)");
+  await expect(price).toHaveValue("3.50");
+  const outside = structuredClone(buying);
+  const offer = outside.list?.items[0]?.offers[0];
+  if (offer) offer.price.millionths = 5_000_000;
+  await page.evaluate((found) => {
+    const w = window as unknown as { fake: { bought?: unknown } };
+    w.fake.bought = found;
+    dispatchEvent(new Event("focus"));
+  }, outside);
+  await expect(page.getByText("£5.00 for 10")).toBeVisible();
+  await page.getByText("Seen it again at Example shop").click();
+  await expect(price).toHaveValue("5");
+});
+
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
   await page.getByLabel("Currency", { exact: true }).fill("EUR");
@@ -177,14 +195,65 @@ test("what was saved does not come back as typed when the old values do", async 
   await expect(currency).toHaveValue("GBP");
 });
 
+/** Sends events of one session's turn, as the core would. */
+const tell = (page: Page, list: [string, object][]) =>
+  page.evaluate((list) => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { command: string; args: { project_id: string } }[];
+      head?: number;
+    };
+    const project = w.sent.find((s) => s.command === "read_events")?.args.project_id;
+    const id = w.sent.map((s) => s.args?.project_id).find(Boolean) ?? project;
+    const events = list.map(([kind, payload]) => {
+      w.head = (w.head ?? 0) + 1;
+      return {
+        event_id: `e${w.head}`,
+        sequence: w.head,
+        timestamp: "2026-01-01T00:00:00Z",
+        source: "test",
+        schema_version: 1,
+        project_id: id,
+        session_id: "ses-1",
+        turn_id: "turn-1",
+        kind,
+        payload,
+      };
+    });
+    w.fake.tell({ stream: { stream: "project", project_id: id }, events, previews: [], head: w.head });
+  }, list);
+
+test("an agent is asked for prices, and its answer is taken when the turn ends", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await open(page, { buying, events: "live" });
+  const look = page.getByRole("region", { name: "Look for prices" });
+  await expect(look).toContainText("start one in the chat");
+  await tab(page, "Team");
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);
+  await tab(page, "Buy");
+  await look.getByRole("button", { name: "Ask OpenCode to look for prices" }).click();
+  await expect(look).toContainText("It is looking.");
+  expect(await sent(page, "take_offers")).toEqual([]);
+  await tell(page, [
+    ["turn.started", { prompt: "openform asks you to look for prices.", asked_by: { who: "user" } }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  await expect(look).toContainText("1 offer was added.");
+  await look.getByText("Left out: 1").click();
+  await expect(look).toContainText("its price could not be read");
+  expect((await sent(page, "take_offers")).length).toBe(1);
+  const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
+  expect(found.violations).toEqual([]);
+});
+
 test("what an agent may have written is a proposal, and what was put back is said", async ({ page }) => {
   const proposed = structuredClone(buying);
   for (const offer of proposed.list?.items[0]?.offers ?? []) offer.brought_by = { who: "outside" };
-  // The core counts no proposal.
-  const lines = proposed.tally?.lines ?? [];
-  for (const line of lines)
-    line.cost = { from: "unknown", reason: "Prices were found for it, and you have not taken one yet." };
   proposed.notices = [{ notice: "kept_aside", file: "buying.json", kept_at: ".openform/kept/1/buying.json" }];
+  // The core never counts such an offer before the user takes it.
+  const line = proposed.tally.lines[0];
+  if (line) line.cost = { from: "unknown", reason: "No offer is taken yet." };
   await open(page, { buying: proposed });
   await expect(page.getByText("Added in the file while an agent was working")).toBeVisible();
   await expect(page.getByText(/buying\.json held changes that openform did not make/)).toBeVisible();

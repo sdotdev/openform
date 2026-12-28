@@ -153,6 +153,7 @@ fn input(tool: &ToolStep, cwd: &Path) -> Value {
         ToolKindName::Command => json!({ "command": tool.target }),
         ToolKindName::Edit => json!({ "filepath": cwd.join(&tool.target) }),
         ToolKindName::Network => json!({ "url": format!("https://{}", tool.target) }),
+        ToolKindName::Search => json!({ "pattern": tool.target }),
     };
     if let Some(reason) = &tool.reason {
         input["description"] = json!(reason);
@@ -177,6 +178,7 @@ fn kind(tool: &ToolStep) -> &'static str {
         ToolKindName::Command => "execute",
         ToolKindName::Edit => "edit",
         ToolKindName::Network => "fetch",
+        ToolKindName::Search => "search",
     }
 }
 
@@ -225,6 +227,7 @@ impl Wire for Acp {
             ToolKindName::Command => "bash",
             ToolKindName::Edit => "edit",
             ToolKindName::Network => "webfetch",
+            ToolKindName::Search => "grep",
         };
         self.update(
             host,
