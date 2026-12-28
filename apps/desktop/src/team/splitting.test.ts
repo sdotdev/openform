@@ -1,7 +1,7 @@
 import type { ConnectionSetup, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
 import { example } from "../../../../crates/contracts/ts/example";
-import { isBig, splitAgents, splitRun, splitTasks } from "./split";
+import { isBig, splitAgents, splitRun, splitTasks } from "./splitting";
 
 const empty = { ...example, parts: [], tasks: [] } as Project;
 const codex = (pays: "plan" | "key"): ConnectionSetup => ({

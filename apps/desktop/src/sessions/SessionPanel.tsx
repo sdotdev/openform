@@ -21,7 +21,7 @@ import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { hearSaid } from "../said";
 import { AskSplit, SplitProgress } from "../team/Split";
-import { isBig, SPLIT, splitAgents, splitRun, splitTasks } from "../team/split";
+import { isBig, SPLIT, splitAgents, splitRun, splitTasks } from "../team/splitting";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
