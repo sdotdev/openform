@@ -24,13 +24,13 @@ export function Speaker({ children }: { children: ReactNode }) {
       <span className="shrink-0">
         <AgentCharacter discipline="lead" tier="lead" size={44} />
       </span>
-      <p className="min-w-0 font-medium break-words">{children}</p>
+      <p className="min-w-0 font-medium wrap-anywhere">{children}</p>
     </div>
   );
 }
 
 const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
-const card = "grid gap-3 rounded-2xl border border-border bg-card p-3";
+const card = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl border border-border bg-card p-3";
 const choice = "h-auto justify-start py-2 text-left whitespace-normal";
 const CHOOSE = "I don't know, choose for me";
 
@@ -170,7 +170,7 @@ export function Broken({
       <p className="font-medium">openform could not read this plan.</p>
       <details>
         <summary className="cursor-pointer text-muted-foreground">What it said</summary>
-        <p className="mt-1 break-words">{why}</p>
+        <p className="mt-1 wrap-anywhere">{why}</p>
         <pre
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
           tabIndex={0}
@@ -307,7 +307,7 @@ export function Plan({
   return (
     <div className={card}>
       <Speaker>{added ? "Added to your project." : "Here is a first plan. Nothing is added yet."}</Speaker>
-      <p className="break-words">{block.summary}</p>
+      <p className="wrap-anywhere">{block.summary}</p>
       <details open={!added}>
         <summary className="cursor-pointer font-medium">
           {count(wanted.requirements.length, "requirement")}, {count(wanted.parts.length, "part")},{" "}
@@ -338,7 +338,7 @@ export function Plan({
                     }}
                   />
                 )}
-                <label className="min-w-0 break-words" htmlFor={added ? undefined : `${turn}-${p.id}`}>
+                <label className="min-w-0 wrap-anywhere" htmlFor={added ? undefined : `${turn}-${p.id}`}>
                   {p.count > 1 ? `${p.count} × ` : ""}
                   {p.name}
                   {p.shape ? " (with a shape, made from code)" : ""}
@@ -410,7 +410,7 @@ export function Plan({
           {changed && (
             <div role="alert" className="grid gap-2 text-status-warn">
               <p>You changed some of this since it was added. Taking it out deletes those changes:</p>
-              <ul className="list-disc pl-5 break-words">
+              <ul className="list-disc pl-5 wrap-anywhere">
                 {changed.map((what) => (
                   <li key={what}>{what}</li>
                 ))}
@@ -428,7 +428,7 @@ export function Plan({
           {added.failed && (
             <div role="alert" className="text-status-warn">
               <p>Not every shape could be made.</p>
-              <ul className="list-disc pl-5 break-words">
+              <ul className="list-disc pl-5 wrap-anywhere">
                 {added.failed.map((why) => (
                   <li key={why}>{why}</li>
                 ))}

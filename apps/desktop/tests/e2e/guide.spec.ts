@@ -229,3 +229,37 @@ test("a shape that cannot be made stays said, also when a later one works", asyn
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
   await expect(chat.getByRole("alert")).toContainText("Lid plate:");
 });
+
+test("long unbroken words leave the chat as wide as it is, so the plan's button keeps its words", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 700 });
+  const problems = await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await page.getByRole("textbox", { name: "Request" }).fill("A lid");
+  await page.getByRole("button", { name: "Send" }).press("Enter");
+  const first = (await prompts(page))[0] as string;
+  // As in a tool's JSON: a long run with nowhere to break.
+  const long = 'board-on-base":{"moves":"fixed'.replaceAll(" ", "") + "x".repeat(600);
+  await events(page, [
+    turn("t1", first),
+    ["tool.started", { call: "c1", tool: "command", label: long }, { turn_id: "t1" }],
+    ["tool.ended", { call: "c1", outcome: "completed", interrupted: false, summary: long }, { turn_id: "t1" }],
+    ...reply("t1", `See ${long}\n\n\`\`\`\n${long}\n\`\`\`\n${DESIGN_EXAMPLE}`),
+  ]);
+  const chat = page.getByRole("region", { name: "Conversation" });
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeVisible();
+  // Nothing may be wider than the box that scrolls: it would be cut off there.
+  const over = await chat.evaluate((box) => ({
+    sideways: box.scrollWidth - box.clientWidth,
+    button: [...box.querySelectorAll("button")]
+      .filter((b) => b.textContent === "Add to my project")
+      .map((b) => b.getBoundingClientRect().right - (box.getBoundingClientRect().left + box.clientWidth))[0],
+    rows: [...box.querySelectorAll("li")].map((li) => li.scrollWidth - li.clientWidth).filter((by) => by > 0),
+  }));
+  expect(over.sideways).toBeLessThanOrEqual(0);
+  expect(over.button).toBeLessThanOrEqual(0);
+  expect(over.rows).toEqual([]);
+  await page.screenshot({ path: "test-results/guide-narrow.png" });
+  expect(problems).toEqual([]);
+});
