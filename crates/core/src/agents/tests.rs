@@ -2172,8 +2172,13 @@ fn written(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         if path.is_dir() {
             all.extend(written(&path));
         } else {
-            let bytes = fs::read(&path).unwrap();
-            all.push((path, bytes));
+            match fs::read(&path) {
+                Ok(bytes) => all.push((path, bytes)),
+                // On Windows nobody can read a file that openform holds locked. The other
+                // systems read it here too.
+                Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {}
+                Err(why) => panic!("{}: {why}", path.display()),
+            }
         }
     }
     all
@@ -2451,9 +2456,10 @@ fn another_key_ends_what_used_the_old_one() {
     ready(&core, &project, 2);
     // A key for another program is none of its business.
     keep(&core, Provider::Claude, KEY).unwrap();
-    assert!(!notes(&bench).is_empty());
+    let running = || core.agents.is_live(&project);
+    assert!(running());
     core.agents.other_key(Provider::Codex);
-    assert!(notes(&bench).is_empty());
+    assert!(!running() && notes(&bench).is_empty());
     begin("c");
     question(&core, &project);
 }

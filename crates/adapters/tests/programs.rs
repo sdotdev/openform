@@ -914,11 +914,8 @@ fn the_question_shows_the_folder_that_the_command_runs_in() {
 fn a_command_of_claude_code_does_not_get_the_key() {
     let place = Place::new(Provider::Claude);
     let agent = place.open(None);
-    let names = if cfg!(windows) {
-        "(Get-ChildItem env:).Name > names.txt"
-    } else {
-        "env | cut -d= -f1 > names.txt"
-    };
+    // The same in every shell, because on Windows Claude Code can have two.
+    let names = r#"node -e "console.log(Object.keys(process.env).join())" > names.txt"#;
     let (turn, question) = asked(&place, &agent, &json!({ "run": names }));
     agent
         .answer(&question.approval_id, Decision::AllowOnce)
