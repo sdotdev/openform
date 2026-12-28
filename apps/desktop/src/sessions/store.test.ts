@@ -165,8 +165,18 @@ async function talk(say: (command: Command) => { code: string; message: string }
     live({ stream, events: [told], previews: [], head: sequence } as unknown as Batch);
     await settle();
   };
+  const together = async (sessions: string[]) => {
+    const events = sessions.map((session) => ({
+      ...event(++sequence),
+      session_id: session,
+      kind: "session.ready",
+      payload: { provider: "codex", resumed: false },
+    }));
+    live({ stream, events, previews: [], head: sequence } as unknown as Batch);
+    await settle();
+  };
   const ready = (session = "s1", resumed = false) => tell(session, "session.ready", { provider: "codex", resumed });
-  return { store, sent, tell, ready, draft: (id = "s1") => store.getState().drafts[id] ?? "" };
+  return { store, sent, tell, ready, together, draft: (id = "s1") => store.getState().drafts[id] ?? "" };
 }
 
 test("what is sent while the agent starts goes out when it is ready", async () => {
@@ -182,6 +192,21 @@ test("what is sent while the agent starts goes out when it is ready", async () =
   // Another opening sends nothing again.
   await ready();
   expect(sent).toHaveLength(2);
+});
+
+test("two sessions that open at once both get what waits for them", async () => {
+  const { store, sent, together } = await talk();
+  await store.start("codex", "For the first");
+  await store.start("codex");
+  store.choose("s1" as never);
+  store.type("For the first");
+  await store.prompt();
+  store.choose("s2" as never);
+  store.type("For the second");
+  await store.prompt();
+  await together(["s1", "s2"]);
+  expect(sent.slice(2)).toEqual(["prompt For the first", "prompt For the second"]);
+  expect(store.getState().waiting.size).toBe(0);
 });
 
 test("nothing goes out by itself that the user did not send", async () => {

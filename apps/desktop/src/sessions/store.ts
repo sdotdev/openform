@@ -215,6 +215,7 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     const reply = await this.#send(command);
     this.#set({ busy: false, problem: reply.result === "failed" ? reply.error : undefined });
+    this.#next();
     return reply.result === "done" ? reply.answer : undefined;
   }
 
@@ -270,10 +271,13 @@ export class SessionStore {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;
       this.#set({ busy: false, ...(drafts[id] === text && { drafts: { ...drafts, [id]: "" } }) });
-      return;
+      return this.#next();
     }
     // The core says this of a session that has ended, and only then.
-    if (sent.error.code !== "not_found" || again) return this.#set({ busy: false, problem: sent.error });
+    if (sent.error.code !== "not_found" || again) {
+      this.#set({ busy: false, problem: sent.error });
+      return this.#next();
+    }
     const openings = this.#openings(id);
     this.#opens(id, false);
     this.#waits(id, true);
@@ -281,11 +285,16 @@ export class SessionStore {
     this.#set({ busy: false });
     if (opening.result === "failed") {
       this.#waits(id, false);
-      return this.#set({ problem: opening.error });
-    }
-    this.#begun(id, openings);
-    // It opened before the command was answered.
-    if (this.#state.waiting.has(id) && this.#state.open.has(id)) await this.#deliver(id, true);
+      this.#set({ problem: opening.error });
+    } else this.#begun(id, openings);
+    this.#next();
+  }
+
+  /** Sends what waits for a session that opened while something else was being sent. */
+  #next() {
+    const { busy, open, waiting } = this.#state;
+    const id = [...waiting].find((id) => open.has(id));
+    if (id && !busy) void this.#deliver(id, true);
   }
 
   #openings(id: SessionId) {
@@ -442,7 +451,7 @@ export class SessionStore {
         });
         this.#opened(sid);
         if (this.#loaded) this.#opens(sid, true);
-        if (this.#state.waiting.has(sid) && !this.#state.busy) void this.#deliver(sid, true);
+        this.#next();
         return;
       case "turn.started":
         if (!sid || !tid) return;
