@@ -1659,6 +1659,13 @@ fn a_missing_ripgrep_is_asked_about() {
     fs::remove_file(bench.dir.path().join("bin").join(rg)).unwrap();
     let core = bench.core();
     let project = bench.project(&core);
+    // The screen must still offer to start it, or nothing ever asks.
+    let Ok(Answer::Connections(all)) = ask(&core, Command::ReadConnections) else {
+        panic!("no connections");
+    };
+    let opencode = all.iter().find(|c| c.provider == "opencode").unwrap();
+    assert_ne!(opencode.state, ConnectionState::NotInstalled);
+    assert!(opencode.says.as_deref().unwrap().contains("ripgrep"));
     let why = start(&core, &project, "opencode").unwrap_err();
     assert!(why.message.contains("ripgrep"), "{why:?}");
     let Ok(Answer::Engines(engines)) = ask(&core, Command::ReadEngines) else {

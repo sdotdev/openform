@@ -381,8 +381,10 @@ impl Agents {
             says: None,
             check: None,
         };
+        // With only ripgrep missing it can still be started, and that is what makes
+        // openform ask about its own.
         let now = match self.installed(provider) {
-            Err(why) => Checked {
+            Err(why) if why.next_step != NEEDS_RIPGREP => Checked {
                 state: match why.code {
                     ErrorCode::NotSupported => ConnectionState::NotSupported,
                     _ => ConnectionState::NotInstalled,
@@ -390,8 +392,17 @@ impl Agents {
                 says: Some(format!("{} {}", why.message, why.next_step)),
                 check: None,
             },
-            Ok(_) if !choice.on => simple(ConnectionState::Off),
-            Ok(_) => checked.unwrap_or_else(|| simple(ConnectionState::NotChecked)),
+            found => {
+                let mut now = if choice.on {
+                    checked.unwrap_or_else(|| simple(ConnectionState::NotChecked))
+                } else {
+                    simple(ConnectionState::Off)
+                };
+                if let Err(why) = found {
+                    now.says = Some(format!("{} {}", why.message, why.next_step));
+                }
+                now
+            }
         };
         ConnectionSetup {
             provider: provider.name().into(),
