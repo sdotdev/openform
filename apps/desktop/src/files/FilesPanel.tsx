@@ -9,7 +9,7 @@ import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
 import { diff } from "./diff";
-import { type Draft, keepDraft, readDraft, unsavedFiles } from "./drafts";
+import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
 import { Editor } from "./Editor";
 import { languageOf } from "./language";
 
@@ -321,7 +321,10 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
   const gone = wrong(file) && file.gone === true;
   // Hidden characters are shown as codes, and codes must not be saved in their place.
   const hidden = current !== undefined && visible(current) !== current;
-  const editable = writable && found?.revision !== undefined && !hidden;
+  // The editor knows one kind of line ending, so a save would change lines nobody touched.
+  const mixed = disk?.includes("\r\n") === true && /(^|[^\r])\n/.test(disk);
+  const unfit = hidden || mixed;
+  const editable = writable && found?.revision !== undefined && !unfit;
 
   const keep = useCallback(
     (next: Draft | undefined) => {
@@ -344,13 +347,13 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
   const changed = draft !== undefined && draft.text !== draft.base;
   useEffect(() => {
     if (!moved || !draft) return;
-    if (found?.revision !== undefined && current !== undefined && !hidden && (!changed || draft.text === current)) {
+    if (found?.revision !== undefined && current !== undefined && !unfit && (!changed || draft.text === current)) {
       keep({ text: current, base: current, revision: found.revision, ...writtenAs(disk ?? "") });
     } else if (!changed) {
       keep(undefined);
       setEditing(false);
     }
-  }, [moved, changed, draft, found, current, disk, hidden, keep]);
+  }, [moved, changed, draft, found, current, disk, unfit, keep]);
   const conflict = moved && changed && draft.text !== current;
 
   /** `over` is the file that is there now, which the user chose to save over. */
@@ -417,7 +420,13 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             {open ? (
               <>
                 <span role="status" className="text-xs text-muted-foreground">
-                  {saving ? "Saving…" : changed ? "Not saved" : "Saved"}
+                  {saving
+                    ? "Saving…"
+                    : !changed
+                      ? "Saved"
+                      : draftLasts(id, path)
+                        ? "Not saved"
+                        : "Not saved, and lost if openform closes"}
                 </span>
                 <Button variant="ghost" size="sm" onClick={stop}>
                   {changed ? "Discard changes" : "Done"}
@@ -497,7 +506,11 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
           )}
           {!open && writable && found?.text !== undefined && !editable && !found.cut && (
             <p className="px-4 py-2 text-xs text-muted-foreground">
-              {hidden ? "It has hidden characters, so it cannot be edited here." : "openform does not save this file."}
+              {hidden
+                ? "It has hidden characters, so it cannot be edited here."
+                : mixed
+                  ? "It mixes two kinds of line ending, so it cannot be edited here."
+                  : "openform does not save this file."}
             </p>
           )}
         </>

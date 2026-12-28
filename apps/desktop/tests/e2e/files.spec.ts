@@ -134,4 +134,9 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await open.getByRole("button", { name: "Discard changes" }).click();
   await expect(open).toContainText("int mine;");
   await expect(open).not.toContainText("// no");
+
+  // Two kinds of line ending in one file: a save would change lines nobody touched.
+  await theirs("one\r\ntwo\n");
+  await expect(open).toContainText("mixes two kinds of line ending");
+  await expect(open.getByRole("button", { name: "Edit" })).toHaveCount(0);
 });

@@ -13,6 +13,11 @@ export type Draft = {
 };
 
 const PREFIX = "openform.file-draft.";
+/**
+ * The most letters that all drafts may take together in what the computer keeps.
+ * That store is small, and the chat's box and the settings lie in it too.
+ */
+export const MOST_KEPT = 1_000_000;
 // Also held here, for when the computer refuses to keep it.
 const held = new Map<string, Draft>();
 const key = (project: string, path: string) => `${PREFIX}${project}\n${path}`;
@@ -39,15 +44,41 @@ export function readDraft(project: string, path: string): Draft | undefined {
   return undefined;
 }
 
-export function keepDraft(project: string, path: string, draft: Draft | undefined) {
+/** How many letters the drafts of all other files take in the store. */
+function others(at: string) {
+  let letters = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const other = localStorage.key(i);
+    if (other && other !== at && other.startsWith(PREFIX)) letters += localStorage.getItem(other)?.length ?? 0;
+  }
+  return letters;
+}
+
+/** Says whether it is kept for after a restart too, and not only while the window is open. */
+export function keepDraft(project: string, path: string, draft: Draft | undefined): boolean {
   const at = key(project, path);
   if (draft) held.set(at, draft);
   else held.delete(at);
   try {
-    if (draft) localStorage.setItem(at, JSON.stringify(draft));
-    else localStorage.removeItem(at);
+    const words = draft && JSON.stringify(draft);
+    if (words && others(at) + words.length <= MOST_KEPT) {
+      localStorage.setItem(at, words);
+      return true;
+    }
+    // Also an older one of this file, which must not come back in its place.
+    localStorage.removeItem(at);
   } catch {
     // It stays in `held` while the window is open.
+  }
+  return draft === undefined;
+}
+
+/** Whether the draft of a file is kept for after a restart. */
+export function draftLasts(project: string, path: string): boolean {
+  try {
+    return localStorage.getItem(key(project, path)) !== null;
+  } catch {
+    return false;
   }
 }
 
