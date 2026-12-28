@@ -282,7 +282,11 @@ impl Agreed {
                     "If it has moved, remove it here and add it again with its new path.",
                 ));
             }
-            return Ok(Launch::of(program));
+            // It can be npx as well, or a script that looks for `node` or `sh` in the
+            // folder that it starts in. The project could have its own there.
+            let mut launch = Launch::of(program);
+            launch.starts_in = Some(empty.into());
+            return Ok(launch);
         }
         if self.download.is_some() {
             return Err(error(
@@ -627,6 +631,11 @@ mod tests {
             (found.path, found.before, found.starts_in),
             (own, vec!["--no-config".into()], Some(empty.clone()))
         );
+        // One that was added by its path can be npx, too.
+        let by_path = Agreed::by_hand("mine", "Mine", &first, &["--yes".into()]).unwrap();
+        let found = find(&by_path).unwrap();
+        let program = by_path.program(found, "/p".into(), &std::collections::BTreeMap::new());
+        assert_eq!((program.path, program.folder), (first, empty.clone()));
         let archive = agreed(&["sample"], Some("https://example.com/a.zip"));
         let why = find(&archive).unwrap_err();
         assert_eq!(why.code, ErrorCode::NotSupported);

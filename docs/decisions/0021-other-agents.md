@@ -20,7 +20,7 @@ Any program that speaks ACP can join, from the public list or by its path, with 
 - **openform does nothing for it.** ACP lets a client read, write and run things for the agent. openform offers none of that, and refuses it.
 
 - **A package is never taken from the project.** `npx` starts a package of the same name and version that lies in the project's `node_modules`, and obeys the project's `.npmrc`. A project can come from anyone. So openform points it at an empty folder of its own, and starts `uvx` without the settings of any folder. That leaves out the user's own uv settings as well, such as a company's package server.
-- **Nor is what starts it.** `npx` puts `node_modules/.bin` of the folder that it is started in, and of every folder above, first on the `PATH`. A project with its own `node` or `sh` there would run in the place of the agent. So `npx` and `uvx` start in the empty folder, and not at all when something that they would run lies there. ACP tells the agent which folder to work in, and the question names it. In a crew the user is then asked for each such agent.
+- **Nor is what starts it.** `npx` puts `node_modules/.bin` of the folder that it is started in, and of every folder above, first on the `PATH`. A project with its own `node` or `sh` there would run in the place of the agent. So `npx`, `uvx` and every program that the user added by its path, which can be `npx` too, start in the empty folder, and not at all when something that they would run lies there. ACP tells the agent which folder to work in, and the question names it. In a crew the user is then asked for each such agent.
 
 ## In the app
 

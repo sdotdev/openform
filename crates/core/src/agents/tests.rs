@@ -1439,6 +1439,11 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
     assert!(now.facts.at_start.contains("own tools yet"), "{now:?}");
     let before = read.warnings.join(" ");
     assert!(before.contains("own tools yet"), "{before}");
+    let empty = bench.data().join("agents/empty");
+    fs::create_dir_all(empty.join("node_modules")).unwrap();
+    let why = start(&core, &project, &read.provider).unwrap_err();
+    assert!(why.message.contains("node_modules"), "{why:?}");
+    fs::remove_dir(empty.join("node_modules")).unwrap();
     let session = start(&core, &project, &read.provider).unwrap();
     let asked = question(&core, &project);
     let told = asked.details.extra_access.unwrap().join("\n");
@@ -1446,6 +1451,9 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
         told.contains("My Agent (added by you) has no sandbox"),
         "{told}"
     );
+    // A project's own `sh` or `node` must not run in the place of the agent's.
+    assert_eq!(asked.details.folder.as_deref(), empty.to_str());
+    assert!(told.contains("It works in "), "{told}");
     allow_start(&core, &project, 1);
     prompt(&core, &project, &session, "fake:reply");
     assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);

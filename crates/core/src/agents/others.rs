@@ -187,9 +187,8 @@ impl Others {
         }
         let empty = self.empty();
         files::make_folder(&empty).at(&empty)?;
-        if agent.listed.is_some() {
-            is_empty(&empty)?;
-        }
+        // Every one of them starts there.
+        is_empty(&empty)?;
         let only = agent.only().map(str::to_owned);
         Ok((agent.program(found, folder.into(), &BTreeMap::new()), only))
     }
