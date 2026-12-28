@@ -25,7 +25,7 @@ use place::Place;
 
 use crate::files;
 use crate::folder::{PRIVATE, locate};
-use crate::leave_out::{IgnoreFile, shows_more};
+use crate::leave_out::{ALL, IgnoreFile, MOST_RULES, can_be_used, shows_more};
 
 type Id = [u8; 20];
 
@@ -258,6 +258,8 @@ const MOST_READ: u64 = 128 << 20;
 /// A text that is larger is kept as it is, whatever the ends of its lines.
 const MOST_LINES: u64 = 8 << 20;
 const IGNORE: &str = ".gitignore";
+/// All of them together.
+const MOST_IGNORED: usize = 64 << 20;
 
 pub struct Repository {
     /// The folder that the repository is about.
@@ -274,6 +276,9 @@ struct Settings {
     name: String,
     /// Whether the system says which files are programs.
     knows_programs: bool,
+    /// What only the press on this computer can have written. See
+    /// [`crate::registry::Registry::keep_in_git`].
+    mark: Option<String>,
     /// What openform would do wrong in it.
     why_not: Option<&'static str>,
 }
@@ -348,7 +353,7 @@ impl Repository {
             git.make_folder(name)?;
         }
         let programs = format!("[core]\n\tfilemode = {}\n", cfg!(unix));
-        let ours = Settings::ours(true, NAME);
+        let ours = Settings::ours(true, NAME, "");
         let config = format!("{CONFIG}{programs}{ours}");
         git.write("config", DRAFT_CONFIG, config.as_bytes())?;
         git.make_folder("info")?;
@@ -375,13 +380,17 @@ impl Repository {
         self.is_ours() && self.settings.is_on
     }
 
+    pub fn mark(&self) -> Option<&str> {
+        self.settings.mark.as_deref()
+    }
+
     /// Who the commits say made them.
     pub fn name(&self) -> &str {
         &self.settings.name
     }
 
     /// Changes what openform has written of itself, and nothing else in that file.
-    pub fn set(&mut self, is_on: bool, name: &str) -> Result<(), GitError> {
+    pub fn set(&mut self, is_on: bool, name: &str, mark: &str) -> Result<(), GitError> {
         let lock = Lock::take(&self.git, "config")?;
         let text = self.git.read("config", MOST_LINES)?.unwrap_or_default();
         let text = String::from_utf8(text).map_err(|_| GitError::Damaged(".git/config".into()))?;
@@ -396,7 +405,7 @@ impl Repository {
                 out.push('\n');
             }
         }
-        out.push_str(&Settings::ours(is_on, name));
+        out.push_str(&Settings::ours(is_on, name, mark));
         self.git.write("config", DRAFT_CONFIG, out.as_bytes())?;
         drop(lock);
         self.settings = Settings::read(&self.git)?;
@@ -575,6 +584,7 @@ impl Repository {
     pub fn ignored(&self) -> Result<Vec<IgnoreFile>, GitError> {
         let objects = Objects::new(&self.git);
         let mut all = Vec::new();
+        let mut left = MOST_IGNORED;
         for (path, entry) in self.list()?.0 {
             let Ok(path) = String::from_utf8(path) else {
                 continue;
@@ -584,11 +594,18 @@ impl Repository {
             };
             let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
             if name == IGNORE && entry.mode & KIND == ORDINARY {
-                let text = objects.read(&entry.id)?.1;
-                all.push(IgnoreFile {
-                    folder: folder.into(),
-                    text: String::from_utf8_lossy(&text).into_owned(),
-                });
+                // A list can name one large thing again and again.
+                let text = match left {
+                    0 => ALL.into(),
+                    _ => objects.read(&entry.id)?.1,
+                };
+                left = left.saturating_sub(text.len());
+                let text = match text.len() as u64 > MOST_RULES {
+                    true => ALL.into(),
+                    false => String::from_utf8_lossy(&text).into_owned(),
+                };
+                let folder = folder.into();
+                all.push(IgnoreFile { folder, text });
             }
         }
         Ok(all)
@@ -775,10 +792,12 @@ impl Repository {
             }
             let id = match before {
                 Some(before) if is_known => before.id,
-                Some(before) => match self.as_before(&name, found.len(), before, objects)? {
-                    Some(bytes) => pack.add(Kind::Blob, &bytes)?,
-                    None => pack.add_file(file, &place)?,
-                },
+                Some(before) => {
+                    match self.as_before(&mut file, &place, found.len(), before, objects)? {
+                        Some(bytes) => pack.add(Kind::Blob, &bytes)?,
+                        None => pack.add_file(file, &place)?,
+                    }
+                }
                 None => pack.add_file(file, &place)?,
             };
             entries.insert(path, Entry { id, ..entry });
@@ -813,10 +832,10 @@ impl Repository {
         if let Some(now) = now {
             let place = locate(self.top.folder(), name);
             now.seek(io::SeekFrom::Start(0)).at(&place)?;
-            now.take(MOST_LINES).read_to_end(&mut new).at(&place)?;
+            now.take(MOST_RULES + 1).read_to_end(&mut new).at(&place)?;
         }
         let [old, new] = [old, new].map(|text| String::from_utf8_lossy(&text).into_owned());
-        let is_held = shows_more(&old, &new);
+        let is_held = !can_be_used(&new) || shows_more(&old, &new);
         if is_held {
             tell(name);
         }
@@ -828,7 +847,8 @@ impl Repository {
     /// it would count as changed.
     fn as_before(
         &self,
-        name: &str,
+        file: &mut File,
+        place: &Path,
         size: u64,
         before: &Entry,
         objects: &Objects,
@@ -836,7 +856,14 @@ impl Repository {
         if self.is_ours() || size > MOST_LINES {
             return Ok(None);
         }
-        let bytes = self.top.read(name, MOST_LINES)?.unwrap_or_default();
+        // The one that was looked at, and not whatever has its name by now.
+        let mut bytes = Vec::new();
+        file.take(MOST_LINES + 1)
+            .read_to_end(&mut bytes)
+            .at(place)?;
+        if bytes.len() as u64 != size {
+            return Err(GitError::Changed(place.display().to_string()));
+        }
         let has_ends = bytes.windows(2).any(|two| two == b"\r\n");
         if !has_ends || bytes.contains(&0) || objects.read(&before.id)?.1.contains(&b'\r') {
             return Ok(None);
@@ -892,9 +919,11 @@ impl Repository {
 }
 
 impl Settings {
-    fn ours(is_on: bool, name: &str) -> String {
+    fn ours(is_on: bool, name: &str, mark: &str) -> String {
         let name = plain(name).replace('\\', "\\\\").replace('"', "\\\"");
-        format!("[openform]\n\tmade = true\n\tcommits = {is_on}\n\tname = \"{name}\"\n")
+        format!(
+            "[openform]\n\tmade = true\n\tcommits = {is_on}\n\tname = \"{name}\"\n\tmark = \"{mark}\"\n"
+        )
     }
 
     /// Finds what openform would do wrong. All else is Git's own affair.
@@ -904,6 +933,7 @@ impl Settings {
         let mut settings = Self {
             knows_programs: true,
             why_not: None,
+            mark: None,
             is_ours: false,
             is_on: false,
             name: NAME.into(),
@@ -944,6 +974,10 @@ impl Settings {
                 }
                 ("openform", "made") => {
                     settings.is_ours = is_on;
+                    continue;
+                }
+                ("openform", "mark") => {
+                    settings.mark = Some(value).filter(|mark| !mark.is_empty());
                     continue;
                 }
                 ("openform", "commits") => {

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::git::{GitCommit, GitKept, GitLeftOut, GitNow, GitTrouble};
+use openform_contracts::id::CommandId;
 use openform_contracts::project::Notice;
 
 use crate::error::ProjectError;
@@ -241,8 +242,10 @@ impl Ask {
             None => return self.read(),
         };
         let name = name.unwrap_or(repository.name()).to_owned();
-        repository.set(on, &name)?;
-        self.0.registry.keep_in_git(&self.0.root, on)?;
+        let mark = CommandId::new().to_string();
+        repository.set(on, &name, &mark)?;
+        let mark = on.then_some(&*mark);
+        self.0.registry.keep_in_git(&self.0.root, mark)?;
         // Off, it makes none. But one that has begun is done before this returns.
         self.ask(None, LONG)?;
         self.read()
@@ -267,7 +270,7 @@ impl Ask {
                     });
                     match found.is_ours() {
                         true => GitKept::ByOpenform {
-                            on: found.is_on() && self.0.registry.is_kept_in_git(&self.0.root),
+                            on: found.is_on() && self.0.is_kept(&found),
                             name: found.name().into(),
                         },
                         false => GitKept::WhenAsked {
@@ -389,13 +392,17 @@ impl Shared {
         }
     }
 
+    fn is_kept(&self, repository: &Repository) -> bool {
+        self.registry.is_kept_in_git(&self.root, repository.mark())
+    }
+
     /// Makes one commit. Gives what was left out, or nothing when the user wants none.
     fn make(&self, project: &str, press: Option<&Press>) -> Result<Option<Vec<LeftOut>>, GitError> {
         let found = Repository::find(&self.root);
         let repository = match found {
             Ok(Some(found)) if press.is_some() => found,
             Ok(Some(found)) if found.is_on() => {
-                if !self.registry.is_kept_in_git(&self.root) {
+                if !self.is_kept(&found) {
                     // Said once. After that the screen says that it is stopped.
                     let is_new = self.registry.leaves_git(&self.root).unwrap_or(true);
                     return if is_new {

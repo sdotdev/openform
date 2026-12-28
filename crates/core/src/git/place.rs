@@ -205,8 +205,14 @@ impl Place {
         fault::step("flush folder", &path).at(&path)?;
         #[cfg(unix)]
         {
+            // A pipe that takes its place must not be waited on.
+            let mut how = OpenOptions::new();
+            how.read(true).follow(FollowSymlinks::No).nonblock(true);
             let name = if name.is_empty() { "." } else { name };
-            let folder = self.dir.open(name).at(&path)?.into_std();
+            let folder = self.dir.open_with(name, &how).at(&path)?.into_std();
+            if !folder.metadata().at(&path)?.is_dir() {
+                return Err(GitError::damaged(&path));
+            }
             files::flush(&folder, &path).at(&path)
         }
         #[cfg(not(unix))]

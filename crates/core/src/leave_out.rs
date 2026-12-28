@@ -136,13 +136,8 @@ impl Rules {
     pub fn since(root: &Path, began: &[IgnoreFile]) -> Self {
         let mut all = Self::of(root);
         for file in began {
-            let mut rules = GitignoreBuilder::new(locate(root, &file.folder));
-            for line in file.text.lines() {
-                let _ = rules.add_line(None, line);
-            }
-            if let Ok(rules) = rules.build() {
-                all.began.push((file.folder.clone(), rules));
-            }
+            let rules = made_of(&locate(root, &file.folder), &file.text);
+            all.began.push((file.folder.clone(), rules));
         }
         all.began
             .sort_by_key(|(folder, _)| std::cmp::Reverse(folder.len()));
@@ -233,7 +228,7 @@ impl Rules {
         plain.then(|| {
             let text = read_text(&found).unwrap_or_else(|_| ALL.into());
             made_of(&folder, &text)
-        })?
+        })
     }
 
     /// `inner` holds the rules of the folders on the way, the outermost first.
@@ -274,9 +269,9 @@ pub fn shows_more(before: &str, after: &str) -> bool {
 }
 
 /// What cannot be read may say to keep anything secret, so it counts as if it named all.
-const ALL: &str = "*";
+pub const ALL: &str = "*";
 /// Far more than any `.gitignore` takes.
-const MOST_RULES: u64 = 1 << 20;
+pub const MOST_RULES: u64 = 1 << 20;
 
 fn read_text(path: &Path) -> io::Result<String> {
     let mut text = Vec::new();
@@ -292,16 +287,42 @@ fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
     if !file.is_file() {
         return None;
     }
-    made_of(folder, &read_text(file).ok()?)
+    match read_text(file) {
+        Ok(text) => Some(made_of(folder, &text)),
+        // Those above the project can belong to somebody else, and Git goes without them.
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            None
+        }
+        Err(_) => Some(made_of(folder, ALL)),
+    }
 }
 
-fn made_of(folder: &Path, text: &str) -> Option<Gitignore> {
-    let mut rules = GitignoreBuilder::new(folder);
+/// Rules that are too much to be used count as if they named all.
+fn made_of(folder: &Path, text: &str) -> Gitignore {
+    let made = |text: &str| {
+        let mut rules = GitignoreBuilder::new(folder);
+        for line in text.lines() {
+            // A line that makes no sense is passed over, as git does.
+            let _ = rules.add_line(None, line);
+        }
+        rules.build()
+    };
+    let made = made(text).or_else(|_| made(ALL));
+    made.unwrap_or_else(|_| Gitignore::empty())
+}
+
+/// Whether openform can obey such a `.gitignore`.
+pub fn can_be_used(text: &str) -> bool {
+    let mut rules = GitignoreBuilder::new("");
     for line in text.lines() {
-        // A line that makes no sense is passed over, as git does.
         let _ = rules.add_line(None, line);
     }
-    rules.build().ok()
+    text.len() as u64 <= MOST_RULES && rules.build().is_ok()
 }
 
 /// Where a worktree keeps what it shares with the others.

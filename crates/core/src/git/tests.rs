@@ -865,6 +865,15 @@ fn a_list_that_names_what_is_outside_is_refused() {
     ] {
         assert!(matches!(read(name), Err(GitError::Damaged(_))), "{name}");
     }
+    // Each name takes a little of the list, and hundreds of folders to be worked out.
+    let deep = |n: usize| {
+        (
+            format!("{n:05}/{}x", "a/".repeat(480)).into_bytes(),
+            entry(),
+        )
+    };
+    let list: Entries = (0..2_200).map(deep).collect();
+    assert!(index::read(&index::write(&list)).is_err());
     for name in ["a..b", "...", "x.git", ".github/x", ".gitignore"] {
         assert_eq!(read(name).unwrap().len(), 1, "{name}");
     }
@@ -965,7 +974,7 @@ mod swapped {
         let bench = Bench::theirs();
         let config = bench.at(".git/config");
         fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
-        bench.find().set(true, "S").unwrap();
+        bench.find().set(true, "S", "").unwrap();
         let mode = fs::metadata(config).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
@@ -1098,4 +1107,50 @@ fn an_object_that_is_built_from_itself_ends() {
     bench.write(".git/objects/pack/pack-x.idx", &list);
     let said = bench.find().newest();
     assert!(matches!(said, Err(GitError::Damaged(what)) if what.ends_with(".idx")));
+}
+
+#[test]
+fn rules_in_a_history_are_limited() {
+    let bench = Bench::theirs();
+    bench.write(".gitignore", "a\n");
+    bench.write("b/.gitignore", "#".repeat(2 << 20));
+    bench.git(&["add", "."]);
+    bench.git(&["commit", "-qm", "Rules"]);
+    let said: Vec<_> = bench.find().ignored().unwrap();
+    let said: Vec<_> = said.iter().map(|f| (&*f.folder, &*f.text)).collect();
+    assert_eq!(said, [("", "a\n"), ("b", "*")]);
+    // The same large one, under many names.
+    let large = bench.git(&["rev-parse", "HEAD:b/.gitignore"]);
+    for n in 0..40 {
+        let one = format!("100644,{large},{n:02}/.gitignore");
+        bench.git(&["update-index", "--add", "--cacheinfo", &one]);
+    }
+    let said = bench.find().ignored().unwrap();
+    assert!(said.iter().filter(|f| f.text == "*").count() == 41);
+}
+
+#[cfg(unix)]
+#[test]
+fn lines_are_changed_in_the_file_that_was_looked_at() {
+    let bench = Bench::theirs();
+    bench.write("a.txt", "one\ntwo\n");
+    bench.git(&["add", "."]);
+    bench.git(&["commit", "-qm", "Second"]);
+    bench.write("a.txt", "one\r\ntwo!\r\n");
+    let how = How {
+        name: "openform",
+        at: "2026-12-28T04:00:00Z".parse().unwrap(),
+        message: &|_| "Saved".into(),
+        branch: None,
+        may_go_in: &|_, _| {
+            bench.write("other", "TOKEN\r\n");
+            fs::rename(bench.at("other"), bench.at("a.txt")).unwrap();
+            true
+        },
+        shows_more: None,
+        is_still: &|| true,
+    };
+    let only = owned(&["a.txt"]);
+    bench.find().commit(&only, &how).unwrap().unwrap();
+    assert_eq!(bench.git(&["show", "HEAD:a.txt"]), "one\ntwo!");
 }

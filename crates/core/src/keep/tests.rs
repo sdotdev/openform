@@ -158,7 +158,11 @@ impl Bench {
     }
 
     fn git(&self, arguments: &[&str]) -> String {
-        let (is_done, text) = run(&self.folder, arguments);
+        self.git_in(&self.folder, arguments)
+    }
+
+    fn git_in(&self, folder: &Path, arguments: &[&str]) -> String {
+        let (is_done, text) = run(folder, arguments);
         assert!(is_done, "git {arguments:?}: {text}");
         text
     }
@@ -659,11 +663,25 @@ fn only_a_press_on_this_computer_makes_commits() {
         (now.trouble, now.newest.unwrap().subject.as_str()),
         (None, "The brief")
     );
-    // A copy of the folder is another place.
-    assert!(bench.registry().is_kept_in_git(&there));
-    assert!(!bench.registry().is_kept_in_git(&bench.folder));
+    let is_kept = |folder: &Path| {
+        let found = Repository::find(folder).unwrap().unwrap();
+        bench.registry().is_kept_in_git(folder, found.mark())
+    };
+    assert!(is_kept(&there));
+    #[cfg(unix)]
+    {
+        // Also by another name.
+        let link = bench.dir.path().join("link");
+        std::os::unix::fs::symlink(&there, &link).unwrap();
+        assert!(is_kept(&link));
+    }
+    // One that somebody else made is not it, with the same id and in the same place.
+    bench.git_in(&there, &["config", "openform.mark", "made-up"]);
+    assert!(!is_kept(&there));
+    bench.keep(true).unwrap();
+    assert!(is_kept(&there));
     bench.keep(false).unwrap();
-    assert!(!bench.registry().is_kept_in_git(&there));
+    assert!(!is_kept(&there));
 }
 
 #[test]
@@ -745,4 +763,46 @@ fn a_name_cannot_change_how_a_history_is_shown() {
     bench.open();
     bench.on();
     assert_eq!(bench.subjects()[0], "New part: A ]0;x bc");
+}
+
+/// Rules that say less than they seem to: too long to be compared, or too many to be used.
+#[test]
+fn rules_cannot_be_drowned() {
+    let long = "#".repeat(9 << 20) + "\n!/mine.txt\n";
+    let many: String = (0..4000)
+        .map(|n| format!("zz{n}{}q\n", "?".repeat(60)))
+        .collect();
+    for text in [long, "/mine.txt\n".to_owned() + &many] {
+        let bench = Bench::new();
+        let rules = bench.folder.join(".gitignore");
+        fs::write(bench.folder.join("mine.txt"), "for me only").unwrap();
+        fs::write(&rules, "/mine.txt\n").unwrap();
+        bench.on();
+        for text in [&*text, "x\n"] {
+            fs::write(&rules, text).unwrap();
+            bench.on();
+        }
+        let files = bench.git(&["ls-files"]);
+        assert!(files.contains("parts/lid.json") && !files.contains("mine.txt"));
+        assert_eq!(bench.git(&["show", "HEAD:.gitignore"]), "/mine.txt");
+    }
+}
+
+/// Opening a pipe would wait for ever, and hold up every project.
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_the_place_of_the_project_is_not_waited_on() {
+    let bench = Bench::new();
+    let first = bench.folder.join("openform.json");
+    fs::remove_file(&first).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&first).status();
+    assert!(made.unwrap().success());
+    let (said, heard) = std::sync::mpsc::channel();
+    let (registry, folder) = (bench.registry(), bench.folder.clone());
+    std::thread::spawn(move || {
+        registry.keep_in_git(&folder, Some("x")).unwrap();
+        said.send(registry.is_kept_in_git(&folder, Some("x")))
+            .unwrap();
+    });
+    assert_eq!(heard.recv_timeout(Duration::from_secs(20)), Ok(true));
 }

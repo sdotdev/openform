@@ -40,6 +40,9 @@ const LONGEST: usize = 4096;
 /// ask for any amount.
 const MOST_NAMED: usize = 256 << 20;
 
+/// Of all folders together.
+const MOST_FOLDERS: usize = 1_000_000;
+
 const LEAVE: u16 = 0x8000;
 const MORE: u16 = 0x4000;
 const SIDES: u16 = 0x3000;
@@ -64,7 +67,8 @@ fn parse(bytes: &[u8]) -> Option<Result<Entries, GitError>> {
     }
     let mut entries = Entries::new();
     let mut path = Vec::new();
-    let mut named = 0;
+    let mut last = Vec::new();
+    let (mut named, mut folders) = (0, 0);
     let mut at = 12;
     for _ in 0..number(8)? {
         let start = at;
@@ -105,7 +109,10 @@ fn parse(bytes: &[u8]) -> Option<Result<Entries, GitError>> {
         let end = at + all.get(at..)?.iter().position(|b| *b == 0)?;
         path.extend_from_slice(&all[at..end]);
         named += path.len();
-        if path.len() > LONGEST || named > MOST_NAMED || is_foul(&path) {
+        let same = path.iter().zip(&last).take_while(|(a, b)| a == b).count();
+        folders += path[same..].iter().filter(|b| **b == b'/').count();
+        last.clone_from(&path);
+        if path.len() > LONGEST || named > MOST_NAMED || folders > MOST_FOLDERS || is_foul(&path) {
             return None;
         }
         if path.iter().filter(|b| **b == b'/').count() > DEEPEST {
@@ -159,41 +166,51 @@ pub fn write(entries: &Entries) -> Vec<u8> {
 /// Takes an object, and says what it is called.
 pub type Add<'a> = &'a mut dyn FnMut(Kind, &[u8]) -> Result<Id, GitError>;
 
+/// What a folder holds, in the order that Git keeps it in: a folder counts as if its name
+/// ended with a slash.
+type Lines<'a> = BTreeMap<Vec<u8>, (u32, &'a [u8], Id)>;
+
+fn close(lines: &Lines, add: Add) -> Result<Id, GitError> {
+    let mut bytes = Vec::new();
+    for (mode, name, id) in lines.values() {
+        bytes.extend(format!("{mode:o} ").as_bytes());
+        bytes.extend(*name);
+        bytes.push(0);
+        bytes.extend(id);
+    }
+    add(Kind::Tree, &bytes)
+}
+
+/// Closes the innermost folders until so many are open.
+fn up<'a>(open: &mut Vec<(&'a [u8], Lines<'a>)>, to: usize, add: Add) -> Result<(), GitError> {
+    while open.len() > to {
+        let Some((name, lines)) = open.pop() else {
+            break;
+        };
+        let id = close(&lines, add)?;
+        if let Some((_, above)) = open.last_mut() {
+            above.insert([name, b"/"].concat(), (0o40_000, name, id));
+        }
+    }
+    Ok(())
+}
+
 /// Gives each folder to `add`, the innermost first, and says what the whole is called.
+/// The files of one folder follow each other in the list, so only the folders on the way
+/// to the last one are kept.
 pub fn trees(entries: &Entries, add: Add) -> Result<Id, GitError> {
-    #[derive(Default)]
-    struct Folder<'a> {
-        files: BTreeMap<&'a [u8], &'a Entry>,
-        folders: BTreeMap<&'a [u8], Folder<'a>>,
-    }
-    fn write(folder: &Folder, add: Add) -> Result<Id, GitError> {
-        // Git sorts a folder as if its name ended with a slash.
-        let mut lines: BTreeMap<Vec<u8>, (u32, &[u8], Id)> = BTreeMap::new();
-        for (name, entry) in &folder.files {
-            lines.insert(name.to_vec(), (entry.mode, name, entry.id));
-        }
-        for (name, inner) in &folder.folders {
-            let mut key = name.to_vec();
-            key.push(b'/');
-            lines.insert(key, (0o40_000, name, write(inner, add)?));
-        }
-        let mut bytes = Vec::new();
-        for (mode, name, id) in lines.values() {
-            bytes.extend(format!("{mode:o} ").as_bytes());
-            bytes.extend(*name);
-            bytes.push(0);
-            bytes.extend(id);
-        }
-        add(Kind::Tree, &bytes)
-    }
-    let mut root = Folder::default();
+    let mut open: Vec<(&[u8], Lines)> = vec![(b"", Lines::new())];
     for (path, entry) in entries {
         let mut parts: Vec<&[u8]> = path.split(|b| *b == b'/').collect();
         let name = parts.pop().unwrap_or_default();
-        let at = parts
-            .into_iter()
-            .fold(&mut root, |at, part| at.folders.entry(part).or_default());
-        at.files.insert(name, entry);
+        let on_the_way = open[1..].iter().map(|(name, _)| *name);
+        let same = on_the_way.zip(&parts).take_while(|(a, b)| a == *b).count();
+        up(&mut open, same + 1, add)?;
+        open.extend(parts[same..].iter().map(|part| (*part, Lines::new())));
+        if let Some((_, lines)) = open.last_mut() {
+            lines.insert(name.to_vec(), (entry.mode, name, entry.id));
+        }
     }
-    write(&root, add)
+    up(&mut open, 1, add)?;
+    close(&open[0].1, add)
 }
