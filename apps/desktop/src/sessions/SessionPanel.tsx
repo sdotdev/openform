@@ -14,6 +14,7 @@ import { Conversation } from "../features/chat/Conversation";
 import { readReply } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
+import { ASK_EVENT } from "../Palette";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
@@ -119,6 +120,19 @@ function Sessions({ store }: { store: SessionStore }) {
   const asksToStart = approvals.some((a) => a.sessionId === session?.id && a.askedBy === "openform");
   const name = session ? providerName(session.provider) : "";
   const input = useRef<HTMLTextAreaElement>(null);
+  // Words said in the command menu wait in the box, after what is there.
+  const hear = useRef((_: Event) => {});
+  hear.current = (e: Event) => {
+    const words = (e as CustomEvent<string>).detail;
+    const next = draft.trim() ? `${draft}\n\n${words}` : words;
+    if (session) store.type(next);
+    else setUnsent(next);
+  };
+  useEffect(() => {
+    const listen = (e: Event) => hear.current(e);
+    addEventListener(ASK_EVENT, listen);
+    return () => removeEventListener(ASK_EVENT, listen);
+  }, []);
   // What @ can point at. The words go to the agent as they are written.
   const parts = useMemo(
     () => opened.project.parts.map((p) => ({ id: p.id, label: p.name, kind: "doc" as const, detail: "Part" })),

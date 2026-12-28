@@ -16,13 +16,18 @@ describe("the screens", () => {
     await matchesScreen("first");
   });
 
+  const theme = async (name) => {
+    await $("button=View").click();
+    await $(`//*[@role="menuitemradio"][contains(., "${name}")]`).click();
+  };
+
   it("first screen, light", async () => {
-    await $('button[aria-label="Switch to light theme"]').click();
+    await theme("Light theme");
     try {
       await matchesScreen("first-light");
     } finally {
       // So that one changed screen does not fail the next.
-      await $('button[aria-label="Switch to dark theme"]').click();
+      await theme("Dark theme");
     }
   });
 

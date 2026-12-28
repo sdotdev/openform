@@ -122,6 +122,16 @@ test("while the core starts no agent, the chat says so and sends nothing", async
   await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
 });
 
+test("words in the command menu that are no command wait in the chat's box, unsent", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("make the arm longer");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/commands-ask.png` });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("make the arm longer");
+  expect(await sent(page, "prompt")).toEqual([]);
+});
+
 test("with no session it says what is needed, and offers only what can be started", async ({ page }) => {
   await open(page);
   const panel = page.locator("#panel-session");
