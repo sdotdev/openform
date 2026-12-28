@@ -380,6 +380,11 @@ impl Place {
         model::offered(asked.last().unwrap())
     }
 
+    /// See [`model::Model::tool_server`].
+    pub fn tool_server(&self) -> String {
+        self.model.tool_server()
+    }
+
     /// Whether a later request to the model holds this text.
     pub fn model_was_told(&self, text: &str) -> bool {
         let asked = self.model.asked.lock().unwrap();
