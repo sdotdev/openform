@@ -20,7 +20,7 @@ use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::record::{Edit, ProjectRecord, RecordChange, RecordRef, Revision};
 use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Side};
-use openform_core::{ProjectError, ProjectStore};
+use openform_core::{Figures, ProjectError, ProjectStore};
 use serde::{Deserialize, Serialize};
 
 use crate::RunState;
@@ -577,6 +577,7 @@ impl Crew {
         // As the files say now, which the user may just have changed.
         self.deliver(project)?;
         self.note(project.read(&[])?.notices);
+        let figures = project.figures()?;
         let conditions = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
@@ -610,6 +611,7 @@ impl Crew {
                 None => &base,
             };
             let mut old = Rehearsal::new(self.stage("base"), vetted, &self.store)?;
+            old.sign_like(figures);
             let mut new = Rehearsal::new(self.stage("work"), &tree, &self.store)?;
             let same = |a: &Rehearsal, b: &Rehearsal| {
                 let (a, b) = (&a.project().manifest, &b.project().manifest);
@@ -775,6 +777,11 @@ impl Crew {
         if !open.is_empty() {
             return Ok((Fit::Open(open), row));
         }
+        // The files are placed before the records, so the shape of a file that this work
+        // changes is out of date by then.
+        let mut figures = project.figures()?;
+        with_files(&mut figures, &today, &merged.files);
+        trial.sign_like(figures);
         let (batches, tree) = self.rehearse(&mut row, merged, trial, &today_records)?;
         self.check_places(&today, &tree)?;
         let plan = Plan {
@@ -2215,6 +2222,16 @@ fn files_changed(old: &Tree, new: &Tree) -> Vec<FileStep> {
             after: new.get(path).cloned(),
         })
         .collect()
+}
+
+/// Counts with the files as they will be once `new` is in the place of `old`.
+fn with_files(figures: &mut Figures, old: &Tree, new: &Tree) {
+    for path in old.keys().filter(|p| !new.contains_key(*p)) {
+        figures.with_file(path.clone(), None);
+    }
+    for (path, entry) in new {
+        figures.with_file(path.clone(), Some(entry.sha256.clone()));
+    }
 }
 
 /// How a conflict ends that nobody decided, because it no longer comes up.
