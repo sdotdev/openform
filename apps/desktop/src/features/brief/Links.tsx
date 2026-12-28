@@ -4,6 +4,7 @@ import { Button } from "@openform/ui";
 import { BoxIcon, CircuitBoardIcon, CodeXmlIcon, ListIcon, ShoppingCartIcon } from "lucide-react";
 import { useContext } from "react";
 import { useProject } from "../../context";
+import { useKept } from "../../kept";
 import { usePicked } from "../../twin/chosen";
 import { useTwinStore } from "../../twin/use-twin";
 import { ViewsContext } from "../shell/views";
@@ -29,6 +30,8 @@ export function PartLinks({ names }: { names: string[] }) {
 function Row({ parts, also = [] }: { parts: PartLink[]; also?: DossierPlace[] }) {
   const views = useContext(ViewsContext);
   const [, pick] = usePicked(useTwinStore());
+  // The model may have been left showing the printable parts only, without the one asked for.
+  const [, showPieces] = useKept("pieces in the model", "all");
   if (!views || (!parts.length && !also.length)) return null;
   return (
     <span className="ml-2 inline-flex flex-wrap gap-1.5 align-middle">
@@ -40,6 +43,7 @@ function Row({ parts, also = [] }: { parts: PartLink[]; also?: DossierPlace[] })
           title={piece ? `Show ${name} in the 3D model` : `${name} is not in the 3D model yet. Show the parts.`}
           onClick={() => {
             if (!piece) return views.show("parts");
+            showPieces("all");
             pick(piece);
             views.show("view3d");
           }}
