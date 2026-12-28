@@ -96,7 +96,11 @@ export function explain(approval: Approval, project: string): Plain {
   const host = details.hosts?.length ? visible(details.hosts.join(", ")) : undefined;
   if (host) {
     Object.assign(plain, { kind: "network", sentence: `The agent asks to connect to ${host}` });
-  } else if (details.command) {
+  }
+  // Looked at also when the question is about an address: one command can do both.
+  const deletes = !!details.command && DELETES.test(details.command);
+  if (deletes) warnings.unshift("This command looks like it deletes files.");
+  if (!host && details.command) {
     const name = program(details.command);
     const shell = SHELLS[name.toLowerCase()];
     const what = shell
@@ -105,16 +109,13 @@ export function explain(approval: Approval, project: string): Plain {
         ? "run a command"
         : `run ${beginning(visible(name), 1, 40).text}`;
     Object.assign(plain, { kind: "command", sentence: `The agent asks to ${what}` });
-    if (DELETES.test(details.command)) {
-      plain.kind = "delete";
-      warnings.unshift("This command looks like it deletes files.");
-    }
-  } else if (paths.length > 0) {
+  } else if (!host && paths.length > 0) {
     // Codex's titles start each file with what happens to it.
-    const gone = approval.title.match(/(^|, )Delete /g)?.length ?? 0;
+    const gone = approval.title.match(/(^|, )Delete(?=[ ,]|$)/g)?.length ?? 0;
     const added = approval.title.match(/(^|, )Create /g)?.length ?? 0;
-    // The sentence says how many files change, so that line is not said twice.
-    plain.warnings = warnings.filter((w) => !/^This changes .+ on this computer\.$/.test(w));
+    // Where the title says what happens, the sentence says how many, so that line is not said twice.
+    if (/^(Create|Edit|Replace|Move|Delete) /.test(approval.title))
+      plain.warnings = warnings.filter((w) => !/^This changes .+ on this computer\.$/.test(w));
     plain.named = names(paths);
     if (gone > 0) {
       const rest = paths.length - gone;
@@ -124,9 +125,11 @@ export function explain(approval: Approval, project: string): Plain {
       plain.kind = "files";
       plain.sentence = `The agent asks to ${added === paths.length ? "create" : "change"} ${count(paths.length, "file")}`;
     }
-  } else {
+  } else if (!host) {
     plain.sentence = `The agent asks: ${title()}`;
   }
+
+  if (deletes) plain.kind = "delete";
 
   // The check has read the command itself, so its words go before those above.
   if (details.summary) {
