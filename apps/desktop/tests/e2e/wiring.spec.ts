@@ -54,7 +54,7 @@ const shot = async (page: Page, name: string) => {
 
 test("the example is drawn and listed, with the colours of its wires in words", async ({ page }) => {
   const problems = await open(page, { example: true });
-  await expect(page.getByRole("img", { name: /^5 pieces and 8 wires\./ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /^5 pieces and 8 wires\./ })).toBeVisible();
   await expect(page.locator("[data-wire]")).toHaveCount(8);
   await expect(page.locator("[data-piece]")).toHaveCount(5);
   await expect(nets(page).getByRole("button")).toHaveCount(6);
@@ -84,8 +84,7 @@ test("a net is picked in the list by keyboard, and in the drawing with the mouse
   await expect(signal).toHaveAttribute("aria-pressed", "false");
   expect(await lit(page)).toEqual([]);
 
-  // The words of a pin, which are easier to hit than its wire.
-  await page.locator("[data-pin]", { hasText: "Uno 5V" }).click();
+  await page.locator('[data-wire="servo-power"] polyline').last().click({ force: true });
   await expect(net(page, /Uno 5V/)).toHaveAttribute("aria-pressed", "true");
   expect(await lit(page)).toEqual(["servo-power"]);
 });
@@ -125,7 +124,8 @@ test("when nothing is wrong it does not say that the wiring is right, and names 
   await open(page, { example: true, wires: without("servo-ground", "servo-power", "servo-signal") });
   await expect(panel(page).getByRole("status")).toHaveText("No mistakes found in what was checked");
   await expect(panel(page)).not.toContainText(/correct|safe/i);
-  await expect(panel(page)).toContainText("nothing is wired to it: Shoulder servo.");
+  // It can be joined in the drawing, so it is drawn.
+  await expect(page.locator("[data-piece]")).toHaveCount(5);
   await panel(page).getByText("What was not checked").click();
   await expect(panel(page)).toContainText("this looks at the records only");
 });
@@ -134,21 +134,121 @@ test("without wires, every pin is there to add the first one", async ({ page }) 
   await open(page, { example: true, wires: [] });
   await expect(panel(page).getByRole("status").first()).toHaveText("No wires yet, so there is nothing to check.");
   await expect(page.locator("[data-piece]")).toHaveCount(5);
+  await expect(panel(page)).toContainText("Drag from one pin to another");
   await accessible(page);
-  const form = page.getByRole("form", { name: "Add a wire" });
-  await form.getByLabel("From").selectOption({ label: "Uno 5V" });
-  await form.getByLabel("To").selectOption({ label: "Shoulder servo 5V" });
-  await form.getByRole("button", { name: "Add the wire" }).click();
-  await expect(form).toContainText("The wire was added.");
+  await drag(page, "Uno GND", "Button B1");
   await expect(page.locator("[data-wire]")).toHaveCount(1);
+  expect(await edits(page)).toMatchObject([{ record: { value: { colour: "black" } } }]);
 });
 
-test("without parts, it leads to the brief", async ({ page }) => {
+const pin = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first();
+const middle = async (page: Page, name: string) => {
+  const dot = pin(page, name).locator('circle[r="4"]');
+  await dot.scrollIntoViewIfNeeded();
+  const box = await dot.boundingBox();
+  if (!box) throw new Error(`no pin ${name}`);
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+/** From one pin to another with the button held, ending a little beside it. */
+async function drag(page: Page, from: string, to: string) {
+  await page.mouse.move(...(await middle(page, from)));
+  await page.mouse.down();
+  const [x, y] = await middle(page, to);
+  await page.mouse.move(x + 3, y + 9, { steps: 5 });
+  await expect(page.locator("line[data-preview]")).toHaveCount(1);
+  await page.mouse.up();
+}
+const card = (page: Page) => page.getByRole("region", { name: "The new wire" });
+
+test("a wire is dragged from a pin to another, and can be coloured and undone", async ({ page }) => {
+  const problems = await open(page, { example: true });
+  await drag(page, "Uno GND", "Button B2");
+  await expect(card(page)).toContainText("Wire added: Uno GND to Button B2");
+  await expect(page.locator("[data-wire]")).toHaveCount(9);
+  await accessible(page);
+  await shot(page, "wiring-dragged");
+  await card(page).getByLabel("Colour").selectOption("White");
+  await expect(card(page).getByLabel("Colour").locator("option:checked")).toHaveText("White");
+  await card(page).getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("[data-wire]")).toHaveCount(8);
+  await expect(card(page)).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("while a wire is begun, the pins say what they would take", async ({ page }) => {
+  await open(page, { example: true });
+  await pin(page, "Uno 5V").click();
+  await expect(pin(page, "Uno 5V")).toHaveAttribute("data-state", "from");
+  await expect(pin(page, "Shoulder servo 5V")).toHaveAttribute("aria-disabled", "true");
+  await expect(pin(page, "Button B1")).toHaveAttribute("data-state", "warn");
+  await page.mouse.move(...(await middle(page, "Button B1")));
+  await expect(page.locator("[data-beside]")).toContainText("This would bring a new problem:");
+  await shot(page, "wiring-warn");
+  await page.mouse.move(...(await middle(page, "Shoulder servo 5V")));
+  await expect(page.locator("[data-beside]")).toContainText("There is a wire between these two already.");
+  await pin(page, "Shoulder servo 5V").click({ force: true });
+  await expect(page.locator("[data-wire]")).toHaveCount(8);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-beside]")).toHaveCount(0);
+});
+
+test("a wire that would bring a problem waits for a second press", async ({ page }) => {
+  await open(page, { example: true });
+  await pin(page, "Uno 5V").click();
+  await pin(page, "Button B1").click();
+  const asked = page.getByRole("region", { name: "Before this wire is added" });
+  await expect(asked).toContainText("This would bring a new problem:");
+  await expect(page.locator("[data-wire]")).toHaveCount(8);
+  expect(await edits(page)).toBeUndefined();
+  await accessible(page);
+  await shot(page, "wiring-ask");
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(asked).toHaveCount(0);
+  await pin(page, "Uno 5V").click();
+  await pin(page, "Button B1").click();
+  await asked.getByRole("button", { name: "Add it anyway" }).press("Enter");
+  await expect(page.locator("[data-wire]")).toHaveCount(9);
+});
+
+test("no second wire is begun while one is being saved", async ({ page }) => {
+  await open(page, { example: true });
+  await page.evaluate(() => Object.assign(window, { holdChange: true }));
+  await pin(page, "Uno GND").click();
+  await pin(page, "Button B2").click();
+  await pin(page, "Uno GND").click();
+  await expect(pin(page, "Uno GND")).not.toHaveAttribute("data-state", "from");
+  await pin(page, "Button B2").click();
+  expect(await sent(page, "change_project")).toHaveLength(1);
+  await page.evaluate(() => (window as unknown as { releaseChange: () => void }).releaseChange());
+  await expect(page.locator("[data-wire]")).toHaveCount(9);
+});
+
+test("a wire is made in the drawing with the keys alone", async ({ page }) => {
+  await open(page, { example: true });
+  await pin(page, "Uno 13").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(pin(page, "Uno 5V")).toBeFocused();
+  await pin(page, "Uno GND").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("line[data-preview]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("line[data-preview]")).toHaveCount(0);
+  await pin(page, "Uno GND").focus();
+  await page.keyboard.press("Enter");
+  await pin(page, "Button B2").focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page)).toContainText("Uno GND to Button B2");
+  await expect(page.locator("[data-wire]")).toHaveCount(9);
+});
+
+test("without parts, it leads to the known parts", async ({ page }) => {
   await open(page, { example: true, empty: true });
   await expect(panel(page)).toContainText("No wires yet.");
   await accessible(page);
-  await panel(page).getByRole("button", { name: "Go to the Brief" }).click();
-  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await panel(page).getByRole("button", { name: "Add a known part" }).click();
+  await expect(page.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#add-known-part")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("in a narrow window the drawing scrolls to the problem", async ({ page }) => {
@@ -167,7 +267,7 @@ const edits = async (page: Page) =>
 
 test("a wire is added by keyboard, and what it would bring is said before", async ({ page }) => {
   const problems = await open(page, { example: true });
-  await page.getByRole("button", { name: "Add a wire" }).press("Enter");
+  await page.getByRole("button", { name: "Add from a list" }).press("Enter");
   const form = page.getByRole("form", { name: "Add a wire" });
   await expect(form.getByLabel("From")).toBeFocused();
   const add = form.getByRole("button", { name: "Add the wire" });
@@ -208,19 +308,16 @@ test("a wire is added by keyboard, and what it would bring is said before", asyn
     "are joined. When the firmware",
   );
   await form.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("button", { name: "Add a wire" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Add from a list" })).toBeFocused();
   expect(problems).toEqual([]);
 });
 
-test("the two pins of a wire can be clicked in the drawing", async ({ page }) => {
+test("what is chosen in the lists is kept, and shown in the drawing", async ({ page }) => {
   await open(page, { example: true });
-  await page.getByRole("button", { name: "Add a wire" }).click();
-  // Every pin is there now, also those without a wire.
-  await page.locator("[data-pin]", { hasText: "Uno A4" }).click();
-  await page.locator("[data-pin]", { hasText: "Button A2" }).click();
+  await page.getByRole("button", { name: "Add from a list" }).click();
   const form = page.getByRole("form", { name: "Add a wire" });
-  await expect(form.getByLabel("From").locator("option:checked")).toHaveText("Uno A4");
-  await expect(form.getByLabel("To").locator("option:checked")).toHaveText("Button A2");
+  await form.getByLabel("From").selectOption({ label: "Uno A4" });
+  await form.getByLabel("To").selectOption({ label: "Button A2" });
   // What is chosen is still there after a look at another tab.
   await tab(page, "Parts");
   await tab(page, "Wiring");
@@ -261,7 +358,7 @@ test("a change that cannot be saved says so and changes nothing", async ({ page 
   await page.getByRole("button", { name: /^Take away/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: "The disk is full. Free some space." })).toBeVisible();
   await expect(page.locator("[data-wire]")).toHaveCount(8);
-  await page.getByRole("button", { name: "Add a wire" }).click();
+  await page.getByRole("button", { name: "Add from a list" }).click();
   const form = page.getByRole("form", { name: "Add a wire" });
   await form.getByLabel("From").selectOption({ label: "Uno A4" });
   await form.getByLabel("To").selectOption({ label: "Button A2" });
@@ -275,6 +372,7 @@ test("a project that is only read shows its wiring, and offers no change", async
   await open(page, { example: true, readOnly: { reason: "open_elsewhere" } });
   await net(page, /Uno ~9/).click();
   await expect(page.locator("[data-wire]")).toHaveCount(8);
-  await expect(page.getByRole("button", { name: "Add a wire" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add from a list" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Take away/ })).toHaveCount(0);
+  await expect(page.locator("[data-pin][role=button]")).toHaveCount(0);
 });

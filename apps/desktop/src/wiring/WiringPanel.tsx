@@ -1,35 +1,30 @@
 // The wiring of the product: a drawing, what is joined, and what is wrong with it. All of it comes from the
 // records, and the rules are those that a run uses.
 
-import type { CommandError, PinAt, Project, Wire } from "@openform/contracts";
+import type { CommandError, PinAt, Wire } from "@openform/contracts";
 import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { newId } from "../buying/edit";
 import { useProject } from "../context";
 import { useShown } from "../features/shell/shown";
 import { focusWhenDrawn } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
-import { ToBrief } from "../NextStep";
+import { ToKnownPart } from "../NextStep";
 import { Problem } from "../Problem";
 import { CLOSING } from "../session";
-import { AddWire, NO_DRAFT, WiresOf } from "./Change";
+import { AddWire, Colour, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
+import { atOf, colourFor, judged } from "./connect";
+import { type Connect, Drawing, HOW, type Lit, stroke } from "./Drawing";
 import { FromScript } from "./FromScript";
-import { drawWiring, type Picture, short } from "./layout";
+import { drawWiring, type Picture } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
-import { pictureOf } from "./pictures";
 
 /** What was picked: a net, or a problem by its text. */
 type Picked = { net: Net["id"] } | { problem: string };
-
-/** What the drawing lights: whole nets, and the pins that a problem is about. */
-interface Lit {
-  nets: ReadonlySet<Net["id"]>;
-  pieces: ReadonlySet<string>;
-  pins: ReadonlySet<PinKey>;
-}
 
 function PutBack({ put }: { put: () => Promise<CommandError | undefined> }) {
   const [problem, setProblem] = useState<CommandError>();
@@ -58,10 +53,12 @@ export function Wiring() {
     const parts = new Set(project.parts.filter((p) => p.pins.length > 0).map((p) => p.id));
     return project.instances.filter((i) => parts.has(i.part_id));
   }, [project]);
-  // Without wires, the first thing to do is to add one.
-  const adding = mayChange && pinned.length > 0 && (open || project.wires.length === 0);
+  // The lists of pins, for those who would rather not use the drawing.
+  const adding = mayChange && pinned.length > 0 && open;
+  // Where a wire can be made in the drawing, every pin is there to make it to.
+  const editable = mayChange && pinned.length > 0;
   const nets = useMemo(() => netsOf(project), [project]);
-  const picture = useMemo(() => drawWiring(project, adding), [project, adding]);
+  const picture = useMemo(() => drawWiring(project, editable), [project, editable]);
   const check = useMemo(() => checkWires(project), [project]);
   const looks = useMemo(() => looksOf(nets), [nets]);
   const loose = useMemo(() => notWired(project), [project]);
@@ -105,11 +102,121 @@ export function Wiring() {
   useEffect(() => {
     if (taken) back.current?.querySelector("button")?.focus();
   }, [taken]);
-  const chooseByClick = (key: PinKey) => {
-    // The first click is one end, and the next the other.
-    if (!draft.from) setDraft({ ...draft, from: key });
-    else if (key !== draft.from) setDraft({ ...draft, to: key });
+  // A wire made in the drawing: waiting for a second press because of what it would bring, or made.
+  const [asked, setAsked] = useState<{ from: PinKey; to: PinKey; brings: string[] }>();
+  const [made, setMade] = useState<Wire["id"]>();
+  const [failed, setFailed] = useState<CommandError>();
+  const [busy, setBusy] = useState(false);
+  const fresh = made === undefined ? undefined : project.wires.find((w) => w.id === made);
+  const done = () => {
+    setAsked(undefined);
+    setMade(undefined);
+    setFailed(undefined);
   };
+  const saving = useRef(false);
+  const create = async (from: PinKey, to: PinKey) => {
+    // Two presses can come before the screen says that the first is being saved.
+    if (saving.current) return;
+    saving.current = true;
+    const [a, b] = [atOf(from), atOf(to)];
+    const wire = { id: newId(), from: a, to: b, colour: colourFor(project, a, b) };
+    setBusy(true);
+    const error = await save(wire);
+    saving.current = false;
+    setBusy(false);
+    setFailed(error);
+    if (error) return setAsked({ from, to, brings: [] });
+    setAsked(undefined);
+    setTaken(undefined);
+    setMade(wire.id);
+  };
+  const connect: Connect | undefined = editable
+    ? {
+        now: check.problems,
+        busy,
+        begin: () => {
+          done();
+          setPicked(undefined);
+        },
+        make: (from, to) => {
+          done();
+          const brings = judged(project, picture, from, check.problems).get(to)?.brings ?? [];
+          if (brings.length) setAsked({ from, to, brings });
+          else void create(from, to);
+        },
+      }
+    : undefined;
+  const leave = () => {
+    done();
+    drawing.current?.focus();
+  };
+  const card = asked
+    ? {
+        pin: asked.to,
+        what: (
+          <section aria-label="Before this wire is added" className="grid gap-2">
+            <p className="font-medium">
+              {nameOf(atOf(asked.from))} to {nameOf(atOf(asked.to))}
+            </p>
+            {asked.brings.length > 0 && (
+              <div role="status" className="grid gap-1">
+                <p>This would bring a new problem:</p>
+                {asked.brings.map((text) => (
+                  <p key={text} className="border-l-2 border-status-clash pl-2">
+                    {text}
+                  </p>
+                ))}
+              </div>
+            )}
+            <Problem error={failed} />
+            <div className="flex gap-2">
+              <Button autoFocus size="sm" disabled={busy} onClick={() => void create(asked.from, asked.to)}>
+                {failed ? "Try again" : "Add it anyway"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={leave}>
+                Cancel
+              </Button>
+            </div>
+          </section>
+        ),
+      }
+    : fresh && {
+        pin: pinKey(fresh.to),
+        what: (
+          <section aria-label="The new wire" className="grid gap-2">
+            <p role="status">
+              <span className="font-medium">Wire added:</span> {nameOf(fresh.from)} to {nameOf(fresh.to)}
+            </p>
+            <Colour
+              label="Colour"
+              value={fresh.colour ?? ""}
+              disabled={busy}
+              choose={async (colour) => {
+                const { colour: _, ...rest } = fresh;
+                setFailed(await save(colour ? { ...rest, colour } : rest));
+              }}
+            />
+            <Problem error={failed} />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={async () => {
+                  const error = await session.remove([{ record: "wire", id: fresh.id }]);
+                  setFailed(error);
+                  if (!error) leave();
+                }}
+              >
+                Undo
+              </Button>
+              <Button size="sm" variant="ghost" onClick={leave}>
+                Done
+              </Button>
+            </div>
+          </section>
+        ),
+      };
 
   const undo = taken && !project.wires.some((w) => w.id === taken.id) && mayChange && (
     <div ref={back} role="status" className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
@@ -139,16 +246,16 @@ export function Wiring() {
       Use a script
     </Button>
   );
-  if (project.wires.length === 0 && !adding) {
+  if (project.wires.length === 0 && !editable) {
     return (
       <div data-empty>
         <p className="text-muted-foreground">
           No wires yet.{" "}
           {pinned.length > 0
             ? `${list(loose.map((i) => i.name))} ${loose.length === 1 ? "has" : "have"} pins, and nothing is joined to them.`
-            : "When the product has parts with pins and wires between them, they are drawn and checked here."}
+            : "Wires join the pins of parts, so add a part that has pins first."}
         </p>
-        <ToBrief />
+        {mayChange && pinned.length === 0 && <ToKnownPart />}
         {useScript && <div className="mt-2">{useScript}</div>}
         {script}
       </div>
@@ -220,10 +327,11 @@ export function Wiring() {
                 size="sm"
                 onClick={() => {
                   setOpen(true);
+                  done();
                   focusWhenDrawn("wire-from");
                 }}
               >
-                Add a wire
+                Add from a list
               </Button>
             )}
           </div>
@@ -235,20 +343,15 @@ export function Wiring() {
             now={check.problems}
             draft={draft}
             setDraft={setDraft}
-            save={(wire) => {
-              // It was open by itself for the first wire, and now stays for the next.
-              setOpen(true);
-              return save(wire);
+            save={save}
+            close={() => {
+              setOpen(false);
+              focusWhenDrawn("add-wire");
+              setDraft(NO_DRAFT);
             }}
-            {...(project.wires.length > 0 && {
-              close: () => {
-                setOpen(false);
-                focusWhenDrawn("add-wire");
-                setDraft(NO_DRAFT);
-              },
-            })}
           />
         )}
+        {editable && <p className="mt-1 text-muted-foreground">{HOW}</p>}
         <section
           ref={drawing}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
@@ -264,7 +367,9 @@ export function Wiring() {
             netOf={netOf}
             {...(lit && { lit })}
             pick={(id) => setPicked(net?.id === id ? undefined : { net: id })}
-            {...(adding && { chosen: [draft.from, draft.to], choose: chooseByClick })}
+            {...(adding && { chosen: [draft.from, draft.to] })}
+            {...(connect && { connect })}
+            {...(card && { at: card })}
           />
         </section>
         {[...looks.values()].some((look) => look.dash) && (
@@ -272,7 +377,7 @@ export function Wiring() {
             A broken line means that the records give that wire no colour, or one that cannot be drawn.
           </p>
         )}
-        {loose.length > 0 && !adding && (
+        {loose.length > 0 && !editable && (
           <p className="mt-2 text-muted-foreground">
             Not drawn, because nothing is wired to {loose.length === 1 ? "it" : "them"}:{" "}
             {list(loose.map((i) => i.name))}.
@@ -341,146 +446,10 @@ function litBy(pins: PinAt[], netOf: ReadonlyMap<PinKey, Net["id"]>, mark = true
   };
 }
 
-const stroke = (look: Look) => ({
-  stroke: `var(--wire-${look.colour})`,
-  ...(look.dash && { strokeDasharray: look.dash }),
-});
-
 function Swatch({ look }: { look: Look }) {
   return (
     <svg aria-hidden="true" width="24" height="8" className="shrink-0">
       <line x1="0" y1="4" x2="24" y2="4" strokeWidth="3" {...stroke(look)} />
-    </svg>
-  );
-}
-
-function Drawing({
-  project,
-  picture,
-  looks,
-  netOf,
-  lit,
-  pick,
-  chosen = [],
-  choose,
-}: {
-  project: Project;
-  picture: Picture;
-  looks: ReadonlyMap<Wire["id"], Look>;
-  netOf: ReadonlyMap<PinKey, Net["id"]>;
-  lit?: Lit;
-  pick: (net: Net["id"]) => void;
-  /** The ends of a wire that is being added. */
-  chosen?: PinKey[];
-  /** Hears of a click on a pin, in place of `pick`. */
-  choose?: (pin: PinKey) => void;
-}) {
-  const { width, height } = picture;
-  // A piece in the picture is always one of the project's, with its part.
-  const partOf = (piece: string) => {
-    const of = project.instances.find((i) => i.id === piece)?.part_id;
-    return project.parts.find((p) => p.id === of) as Project["parts"][number];
-  };
-  // Those that are lit go on top.
-  const wires = picture.wires
-    .map((line) => ({ ...line, net: netOf.get(pinKey(line.wire.from)) ?? "" }))
-    .sort((a, b) => Number(lit?.nets.has(a.net) ?? 0) - Number(lit?.nets.has(b.net) ?? 0));
-  const dim = (on: boolean | undefined) => (lit && !on ? 0.25 : 1);
-  return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the list under it does the same for the keyboard.
-    <svg
-      onClick={(e) => {
-        const at = e.target as Element;
-        const pin = at.closest("[data-pin]")?.getAttribute("data-pin");
-        if (choose && pin) return choose(pin);
-        const net = at.closest("[data-net]")?.getAttribute("data-net");
-        if (net) pick(net);
-      }}
-      role="img"
-      aria-label={`${plural(picture.pieces.length, "piece")} and ${plural(project.wires.length, "wire")}. The list "What is joined" says the same in words.`}
-      viewBox={`-8 -8 ${width + 16} ${height + 16}`}
-      // Shrinks to what is there, but never so far that the words cannot be read.
-      style={{ width: "100%", minWidth: (width + 16) * 0.85, maxWidth: width + 16 }}
-      className="block text-[13px]"
-    >
-      {wires.map(({ id, points, net }) => {
-        const look = looks.get(id);
-        const on = lit?.nets.has(net);
-        const path = points.map((p) => p.join(",")).join(" ");
-        return (
-          <g
-            key={id}
-            data-wire={id}
-            {...(on && { "data-lit": "" })}
-            opacity={dim(on)}
-            data-net={net}
-            className="cursor-pointer"
-          >
-            {/* The panel's own colour around each wire shows which one goes over the other. */}
-            <polyline points={path} fill="none" stroke="var(--card)" strokeWidth={on ? 5.5 : 4} />
-            <polyline points={path} fill="none" strokeWidth={on ? 3.5 : 2} {...(look && stroke(look))} />
-            <polyline points={path} fill="none" stroke="transparent" strokeWidth={12} />
-          </g>
-        );
-      })}
-      {picture.pieces.map((piece) => (
-        <g key={piece.id} data-piece={piece.id} opacity={dim(lit?.pieces.has(piece.id))}>
-          <title>{piece.name}</title>
-          <rect x={piece.x} y={piece.y} width={piece.width} height={piece.height} rx={12} fill="var(--muted)" />
-          <text x={piece.x + piece.width / 2} y={piece.y + 19} textAnchor="middle" fill="var(--ink)" fontWeight={600}>
-            {short(piece.name)}
-          </text>
-          {piece.look && (
-            <image
-              href={pictureOf(piece.look.drawn, partOf(piece.id))}
-              x={piece.look.x}
-              y={piece.look.y}
-              width={piece.look.width}
-              height={piece.look.height}
-            />
-          )}
-          {piece.pins.map((pin) => {
-            const key = pinKey({ instance_id: piece.id, pin_id: pin.id });
-            const net = netOf.get(key) ?? "";
-            const marked = lit?.pins.has(key);
-            const left = pin.side === "left";
-            return (
-              <g
-                key={pin.id}
-                data-pin={key}
-                {...(marked && { "data-lit": "" })}
-                data-net={net}
-                className="cursor-pointer"
-              >
-                <title>{`${piece.name} ${pin.label}`}</title>
-                {chosen.includes(key) && (
-                  <circle cx={pin.x} cy={pin.y} r={9} fill="none" stroke="var(--status-info)" strokeWidth={2.5} />
-                )}
-                {/* A ring as well as the light, so that it shows without colour. */}
-                {marked && (
-                  <circle cx={pin.x} cy={pin.y} r={9} fill="none" stroke="var(--status-clash)" strokeWidth={2.5} />
-                )}
-                <circle cx={pin.x} cy={pin.y} r={4} fill="var(--ink)" />
-                <text
-                  x={pin.x + (left ? 12 : -12)}
-                  y={pin.y + 4.5}
-                  textAnchor={left ? "start" : "end"}
-                  fill="var(--foreground)"
-                >
-                  {short(pin.label)}
-                </text>
-                <rect
-                  x={left ? pin.x - 8 : piece.x + piece.width / 2}
-                  y={pin.y - 12}
-                  width={piece.width / 2 + 8}
-                  height={24}
-                  fill="transparent"
-                />
-              </g>
-            );
-          })}
-        </g>
-      ))}
     </svg>
   );
 }
