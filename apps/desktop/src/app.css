@@ -1,36 +1,8 @@
 @import "@openform/ui/styles.css";
-@import "dockview-react/dist/styles/dockview.css";
 @import "./wiring/colours.css";
 
 /* So that Tailwind finds the classes used by the app. */
 @source "./";
-
-.dockview-theme-openform {
-  --dv-background-color: transparent;
-  --dv-group-view-background-color: transparent;
-  --dv-tabs-and-actions-container-background-color: transparent;
-  --dv-activegroup-visiblepanel-tab-background-color: transparent;
-  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
-  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
-  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
-  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
-  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
-  --dv-separator-border: var(--border);
-  --dv-paneview-header-border-color: var(--border);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--ring) 18%, transparent);
-  --dv-drag-over-border-color: var(--ring);
-  --dv-tab-divider-color: var(--border);
-  --dv-active-sash-color: var(--ring);
-  --dv-tabs-and-actions-container-height: 34px;
-  --dv-tabs-and-actions-container-font-size: 13px;
-}
-
-/* The tab being shown is underlined, as colour alone would not tell it apart. */
-.dockview-theme-openform .dv-tab.dv-active-tab {
-  box-shadow: inset 0 -2px 0 var(--primary);
-}
 
 /* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
 [id^="panel-"]:focus-visible {
@@ -151,7 +123,20 @@
   display: none;
 }
 
-/* The product view is one raised sheet beside the chat. */
-.dockview-theme-openform .dv-groupview {
-  background: var(--card);
+/* The squared paper under the views. */
+.paper {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* The box that starts a project: the one lit thing on the home screen. */
+.composer-glow > div {
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
+  box-shadow: 0 0 48px -12px color-mix(in oklab, var(--primary) 40%, transparent);
+}
+
+.composer-glow > div:has(textarea:focus-visible) {
+  border-color: var(--ring);
 }

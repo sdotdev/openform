@@ -4,8 +4,7 @@ import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
-import { show as open } from "../dock";
-import { DockContext } from "../NextStep";
+import { ViewsContext } from "../features/shell/views";
 import { ByHand } from "./ByHand";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
@@ -29,7 +28,7 @@ export function Picked({
 }) {
   const { opened } = useProject();
   const { project } = opened;
-  const dock = useContext(DockContext);
+  const views = useContext(ViewsContext);
   const cad = useCad();
   const state = useCadState(cad);
   const part = project.parts.find((p) => p.id === piece.part_id);
@@ -49,8 +48,8 @@ export function Picked({
         <h2 className="font-medium">{piece.name}</h2>
         {part.name !== piece.name && <span className="text-muted-foreground">{part.name}</span>}
         <div className="ml-auto flex gap-2">
-          {dock && (
-            <Button size="sm" variant="outline" onClick={() => open(dock, "parts")}>
+          {views && (
+            <Button size="sm" variant="outline" onClick={() => views.show("parts")}>
               Go to Parts
             </Button>
           )}

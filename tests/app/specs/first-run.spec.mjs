@@ -3,11 +3,11 @@
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk, openProject } from "../page.mjs";
+import { button, closeProject, createProject, onDisk, openProject, tab } from "../page.mjs";
 
 const run = () => $("#panel-run");
 const says = (text, wait = 60_000) => expect(run()).toHaveText(expect.stringContaining(text), { wait });
-const model = () => $('[role="tab"][aria-label="Model"]').click();
+const model = () => tab("Model");
 
 describe("the first run of a new design", () => {
   let folder;
@@ -21,7 +21,7 @@ describe("the first run of a new design", () => {
   };
   /** Opens the project again, as it is on disk. */
   const again = async () => {
-    await button("Close project").click();
+    await closeProject();
     await openProject(folder);
     await model();
   };

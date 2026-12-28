@@ -27,6 +27,7 @@ const text: [string, string[]][] = [
   ["foreground", [...surfaces, "muted", "accent"]],
   ["muted-foreground", [...surfaces, "muted", "accent"]],
   ["primary-foreground", ["primary"]],
+  ["primary-ink", [...surfaces, "muted"]],
   ["destructive", surfaces],
   ["status-ok", [...surfaces, "status-ok-soft"]],
   ["status-warn", [...surfaces, "status-warn-soft"]],

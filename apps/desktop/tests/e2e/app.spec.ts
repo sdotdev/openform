@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, type Switches, sent } from "./fake-core";
+import { tab } from "./panel";
 
 async function start(page: Page, core: Core = {}) {
   await fakeCore(page, core);
@@ -12,7 +13,7 @@ async function create(page: Page) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Desk arm" })).toBeFocused();
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
@@ -109,32 +110,12 @@ test("the palette moves focus to the panel it shows, and hands it back when dism
   await command(page, "Show Materials");
   await expect(page.locator("#panel-materials")).toBeFocused();
 
-  const commands = page.getByRole("button", { name: /Commands/ });
+  const commands = page.getByRole("button", { name: /Search or do anything/ });
   await commands.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(commands).toBeFocused();
-});
-
-test("panels move by keyboard, and stay moved after a restart", async ({ page }) => {
-  await start(page);
-  await create(page);
-  const left = async (id: string) => (await page.locator(`#panel-${id}`).boundingBox())?.x ?? Number.NaN;
-  await command(page, "Show Team");
-  await command(page, "Move this panel left");
-  await expect.poll(() => left("agents")).toBeLessThan(await left("brief"));
-  const at = await left("agents");
-
-  await page.reload();
-  await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
-  await command(page, "Show Team");
-  await expect.poll(() => left("agents")).toBeCloseTo(at, 0);
-
-  await expect(page.locator(".dv-groupview")).toHaveCount(2);
-  await command(page, "Reset the layout");
-  await expect(page.locator(".dv-groupview")).toHaveCount(1);
 });
 
 test("a read-only project says why, and cannot be typed in", async ({ page }) => {
@@ -233,17 +214,6 @@ test("after a project closes, focus is on the first screen's heading", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
-test("a panel is resized by keyboard", async ({ page }) => {
-  await start(page);
-  await create(page);
-  const width = async () => (await page.locator("#panel-brief").boundingBox())?.width ?? 0;
-  // Two groups, so that there is a divider between them.
-  await command(page, "Move this panel right");
-  const before = await width();
-  await command(page, "Make this panel wider");
-  await expect.poll(width).toBeGreaterThan(before + 40);
-});
-
 test("storage that refuses does not blank the app", async ({ page }) => {
   await page.addInitScript(() => {
     for (const what of ["getItem", "setItem", "removeItem"] as const)
@@ -285,36 +255,38 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   const list = page.getByRole("region", { name: "Agent list" });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const divider = page.getByRole("separator", { name: "Width of the chat" });
+  const at = (await divider.boundingBox()) as { x: number; y: number; width: number; height: number };
   await page.getByRole("button", { name: "Settings" }).press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
-  // Down the whole of a divider, what is on top is the window over it, never the divider.
-  const over = await page.evaluate(() =>
-    [...document.querySelectorAll(".dv-sash")].filter((sash) => {
-      const at = sash.getBoundingClientRect();
-      const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
-      return top === sash;
-    }),
+  // Down the whole of the divider, what is on top is the window over it, never the divider.
+  const over = await page.evaluate(
+    ({ x, top, height }) =>
+      [0.02, 0.25, 0.5, 0.75, 0.98].filter((part) =>
+        document.elementFromPoint(x, top + height * part)?.closest('[role="separator"]'),
+      ),
+    { x: at.x + at.width / 2, top: at.y, height: at.height },
   );
-  expect(over).toHaveLength(0);
+  expect(over).toEqual([]);
 });
 
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Wiring", "Materials", "Buy", "Team"]);
+  await expect(page.getByRole("tab")).toHaveText(["Brief", "3D model", "Circuit", "Code and files", "Build", "Team"]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
   await expect(chat).toContainText("cannot run an agent yet");
   await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   await divider.press("ArrowRight");
-  await expect(divider).toHaveAttribute("aria-valuenow", "38");
+  await expect(divider).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Close project" }).click();
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).click();
-  await expect(divider).toHaveAttribute("aria-valuenow", "38");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(divider).toHaveAttribute("aria-valuenow", "32");
   await accessible(page);
 });
 
@@ -336,8 +308,10 @@ test("what the user says they want becomes the project's name and brief", async 
 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
   await start(page, { example: true });
+  // The empty state fades in, and a half-faded word has too little contrast.
+  await expect(page.getByText("Describe something above")).toHaveCSS("opacity", "1");
   await accessible(page);
-  await page.getByRole("button", { name: "Open the desk arm" }).click();
+  await page.getByRole("button", { name: "Open an example" }).click();
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   expect(await sent(page, "create_example")).toEqual([
     { command: "create_example", args: { parent: "/home/me/openform" } },
@@ -345,13 +319,14 @@ test("the example opens with one click, as a copy in the folder for projects", a
   expect(await sent(page, "create_project")).toEqual([]);
   // Whoever has work of their own sees that first.
   await page.getByRole("button", { name: "Close project" }).click();
-  await expect(page.locator("h2")).toHaveText(["Opened lately", "Or start with an example"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Recent projects"]);
+  await expect(page.getByRole("button", { name: /Example desk arm/ })).toBeVisible();
   await accessible(page);
 });
 
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
   await start(page, { example: true, noPlace: true });
-  await page.getByRole("button", { name: "Open the desk arm" }).press("Enter");
+  await page.getByRole("button", { name: "Open an example" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
 });
@@ -452,7 +427,7 @@ test("a new project gets a folder of its own, named after it, and it can be chan
   await folder.pressSequentially("/elsewhere/arm");
   await page.getByLabel("Name").fill("Lamp");
   await expect(folder).toHaveValue("/elsewhere/arm");
-  await page.getByRole("button", { name: "Start making" }).click();
+  await page.getByRole("button", { name: "Send message" }).click();
   const [create] = await sent(page, "create_project");
   expect(JSON.stringify(create?.args)).toContain("/elsewhere/arm");
 });
@@ -481,12 +456,32 @@ test("a narrow window has the chat after the product, and a reset gives the chat
     });
   const width = page.getByRole("separator", { name: "Width of the chat" });
   await width.press("ArrowRight");
-  await expect(width).toHaveAttribute("aria-valuenow", "38");
+  await expect(width).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Reset the layout" }).click();
   await page.keyboard.press("Escape");
-  await expect(width).toHaveAttribute("aria-valuenow", "36");
+  await expect(width).toHaveAttribute("aria-valuenow", "30");
   expect(await chatFirst()).toBe(true);
   await page.setViewportSize({ width: 560, height: 800 });
   await expect.poll(chatFirst).toBe(false);
+});
+
+test("on the start screen, Home and New project lead to the box", async ({ page }) => {
+  await start(page);
+  const box = page.getByRole("textbox", { name: "What do you want to make?" });
+  for (const name of ["Home", "New project"]) {
+    await page.getByRole("button", { name: "Settings" }).focus();
+    await page.getByRole("button", { name, exact: true }).press("Enter");
+    await expect(box).toBeFocused();
+  }
+});
+
+test("the tab that was open last is open again", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await tab(page, "Team");
+  await page.getByRole("button", { name: "Close project" }).click();
+  await page.reload();
+  await create(page);
+  await expect(page.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
 });

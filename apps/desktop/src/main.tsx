@@ -1,7 +1,8 @@
 import { ThemeProvider } from "@openform/ui";
-import { StrictMode } from "react";
+import { TooltipProvider } from "@openform/ui/components/tooltip";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/instrument-sans";
+import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono";
 import "./app.css";
 import { App } from "./App";
@@ -17,12 +18,33 @@ void onWindowClosing(() => session.mayClose());
 // Before anything can be opened, so that no event comes too early to be heard.
 void listen();
 
+// The component page is for development and the browser tests. Release builds
+// leave it out.
+const UiPage =
+  (import.meta.env.DEV || import.meta.env.MODE === "e2e") && location.hash === "#ui"
+    ? lazy(async () => ({ default: (await import("./features/ui-page/UiPage")).UiPage }))
+    : undefined;
+
 createRoot(root).render(
   <StrictMode>
     <ThemeProvider>
-      <Boundary session={session}>
-        <App session={session} ask={send} onBatch={onBatch} pickFolder={pickFolder} projectsFolder={projectsFolder} />
-      </Boundary>
+      <TooltipProvider>
+        {UiPage ? (
+          <Suspense fallback={null}>
+            <UiPage />
+          </Suspense>
+        ) : (
+          <Boundary session={session}>
+            <App
+              session={session}
+              ask={send}
+              onBatch={onBatch}
+              pickFolder={pickFolder}
+              projectsFolder={projectsFolder}
+            />
+          </Boundary>
+        )}
+      </TooltipProvider>
     </ThemeProvider>
   </StrictMode>,
 );

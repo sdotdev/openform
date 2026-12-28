@@ -10,7 +10,7 @@ async function start(page: Page, core: Parameters<typeof fakeCore>[1] = {}) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
 
@@ -141,7 +141,6 @@ test("a half typed requirement outlives its tab and a crash, and holds the windo
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Requirements");
   await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
   await closeWindow(page);
@@ -154,7 +153,6 @@ test("a failed save says so while the Brief is behind another tab", async ({ pag
   await start(page, { diskFull: true });
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Brief");
   await brief(page).fill("Full disk");
   await toTasks(page, "Show Tasks");
