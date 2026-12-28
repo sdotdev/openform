@@ -961,6 +961,10 @@ function bodyOf(e: Extract<ReceivedEvent, Event>): string | undefined {
   if (e.kind === "tool.ended") return e.payload.summary || undefined;
   if (e.kind === "message.public") return e.payload.text || undefined;
   if (e.kind === "test.recorded") return e.payload.evidence || undefined;
+  // A reason can run over several lines, and the sentence holds only the first.
+  if (e.kind === "attempt.ended" || e.kind === "task.state") return e.payload.reason || undefined;
+  if (e.kind === "run.ended") return runEnd(e.payload).message || undefined;
+  if (e.kind === "drawing.added") return e.payload.drawing.text || undefined;
   return undefined;
 }
 

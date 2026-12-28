@@ -476,3 +476,13 @@ it("shows an action once, and never the data or the written-out line breaks of a
   r.tried("submitted");
   expect(activityOf(r.crew(), r.agent())).toBe("Read the project");
 });
+
+it("keeps the whole of a reason that the sentence shortens", () => {
+  const r = run().task();
+  r.tried("failed", "Validation failed\nThe lid meets the hinge.");
+  const line = r.crew().log.at(-1);
+  expect([line?.text, line?.body]).toEqual([
+    "Ann failed: Validation failed",
+    "Validation failed\nThe lid meets the hinge.",
+  ]);
+});
