@@ -95,7 +95,7 @@
 }
 /* A face is put together a few pixels at a time, then stays still. */
 .crew-arrives {
-  animation: crew-arrive 1ms 80ms both;
+  animation: crew-arrive 1ms 80ms backwards;
 }
 .crew-arrives:nth-child(2) {
   animation-delay: 190ms;

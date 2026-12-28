@@ -84,7 +84,8 @@ test("a net is picked in the list by keyboard, and in the drawing with the mouse
   await expect(signal).toHaveAttribute("aria-pressed", "false");
   expect(await lit(page)).toEqual([]);
 
-  await page.locator('[data-wire="servo-power"] polyline').last().click({ force: true });
+  // On the line itself: the middle of a bent line's box need not be on it.
+  await page.locator('[data-wire="servo-power"] polyline').last().dispatchEvent("click");
   await expect(net(page, /Uno 5V/)).toHaveAttribute("aria-pressed", "true");
   expect(await lit(page)).toEqual(["servo-power"]);
 });
@@ -225,9 +226,10 @@ test("no second wire is begun while one is being saved", async ({ page }) => {
 
 test("a wire is made in the drawing with the keys alone", async ({ page }) => {
   await open(page, { example: true });
-  await pin(page, "Uno 13").focus();
+  // The board stands in the middle, so these two are one under the other on its left.
+  await pin(page, "Uno 2").focus();
   await page.keyboard.press("ArrowDown");
-  await expect(pin(page, "Uno 5V")).toBeFocused();
+  await expect(pin(page, "Uno GND")).toBeFocused();
   await pin(page, "Uno GND").focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
