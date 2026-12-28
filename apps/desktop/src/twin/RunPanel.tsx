@@ -297,14 +297,10 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
-          <FixRun
-            problems={[
-              ...problems.map((p) => p.text),
-              ...(frame?.touches ?? []).map((t) => `${t.pieces.map(piece).join(" and ")} touch.`),
-              ...stops.map((stop) => stop.text),
-            ]}
-            seconds={simulation.seconds}
-          />
+          {/* A clash has its own key, with what openform tried for it. */}
+          {!frame?.touches.length && (
+            <FixRun problems={[...problems, ...stops].map((found) => found.text)} seconds={simulation.seconds} />
+          )}
           <section aria-labelledby="problems">
             {found === 0 ? (
               <p className="text-muted-foreground">

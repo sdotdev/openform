@@ -132,7 +132,8 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
   await accessible(page);
   await page.screenshot({ path: "test-results/guide-added.png" });
-  await expect(chat.getByText(/^Changed in your project: \d+ added/)).toBeVisible({ timeout: 30_000 });
+  // The first answer, the brief, can be listed under its own line by now.
+  await expect(chat.getByText(/^Changed in your project: \d+ added/).last()).toBeVisible({ timeout: 30_000 });
   // The same plan handed over again adds nothing.
   const writes = (await sent(page, "change_project")).length;
   await events(page, [turn("t3", "Again"), ...reply("t3", DESIGN_EXAMPLE)]);

@@ -30,14 +30,18 @@ export function designGaps({ parts, joints }: Design): Gaps {
   };
 }
 
-/** The pieces of a project that the model cannot draw. */
-export function projectGaps({ instances, artifacts }: Project): Gaps {
-  const shaped = new Set(
+/**
+ * The pieces of a project that the model cannot draw. `drawn` says which parts
+ * the screen has a shape for besides those that the records name.
+ */
+export function projectGaps({ instances, artifacts }: Project, drawn: (partId: string) => boolean = () => false): Gaps {
+  const made = new Set(
     artifacts.flatMap((a) => (a.kind === "shape" && a.about?.record === "part" ? [a.about.id] : [])),
   );
+  const shaped = (partId: string) => made.has(partId) || drawn(partId);
   return {
-    noShape: instances.filter((i) => !shaped.has(i.part_id)).map((i) => i.name),
-    noPlace: instances.filter((i) => shaped.has(i.part_id) && i.place.state !== "known").map((i) => i.name),
+    noShape: instances.filter((i) => !shaped(i.part_id)).map((i) => i.name),
+    noPlace: instances.filter((i) => shaped(i.part_id) && i.place.state !== "known").map((i) => i.name),
   };
 }
 

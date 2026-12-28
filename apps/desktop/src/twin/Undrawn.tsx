@@ -8,11 +8,12 @@ import { SendToAi } from "../sessions/SendToAi";
 /** How many names are said before the rest is counted. */
 const NAMED = 4;
 
-export function Undrawn() {
+/** `drawn` says which parts have a shape on screen. */
+export function Undrawn({ drawn }: { drawn: (partId: string) => boolean }) {
   const { opened } = useProject();
   // Shapes that are still being made are not missing.
   const working = useCadState(useCad())?.work !== undefined;
-  const gaps = projectGaps(opened.project);
+  const gaps = projectGaps(opened.project, drawn);
   if (working || !anyGap(gaps)) return null;
   const names = [...gaps.noShape, ...gaps.noPlace];
   const more = names.length - NAMED;

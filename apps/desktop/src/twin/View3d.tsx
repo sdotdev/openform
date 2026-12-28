@@ -481,7 +481,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   </Status>
                 ))}
               </div>
-              {!preview && !only && <Undrawn />}
+              {!preview && !only && <Undrawn drawn={shaped} />}
             </div>
             <div className="ml-auto grid justify-items-end gap-1.5">
               <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
