@@ -20,6 +20,12 @@ and Linux x64 (`.deb` and `.AppImage`). The `Installers` workflow runs on a pull
 request that changes packaging, once a night, and by hand, and keeps them for
 five days. Because they are unsigned, Windows and macOS warn before opening one.
 
+An installer is offered twice. `openform-unchecked-*` appears as soon as it is
+built, before its size, start, contents and update checks. The one named
+`openform-unsigned-development-*` appears after all but the update test, which
+on Windows and Linux runs in a job of its own (`update`). Trust a build only when
+the whole run is green.
+
 ## What may remain after uninstalling
 
 Uninstalling removes the program and keeps projects, history and settings.
