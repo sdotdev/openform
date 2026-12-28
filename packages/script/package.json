@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "Runs build123d scripts in a sealed box without network, and gives their bodies.",
+  "description": "Runs build123d scripts for parts and SKiDL scripts for circuits in a sealed box without network.",
   "exports": {
     ".": "./src/index.ts",
     "./app": "./src/app.ts",
@@ -13,10 +13,11 @@
   "scripts": {
     "pack": "node tools/pack.mjs",
     "typecheck": "tsc -p .",
-    "test": "vitest run --testTimeout 60000",
+    "test": "vitest run",
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
+    "@openform/contracts": "workspace:*",
     "pyodide": "314.0.8"
   },
   "devDependencies": {

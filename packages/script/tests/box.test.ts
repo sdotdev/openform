@@ -2,21 +2,21 @@
 import { readFileSync } from "node:fs";
 import { loadPyodide } from "pyodide";
 import { beforeAll, describe, expect, test } from "vitest";
-import { read } from "../src/box.ts";
-import { ensurePack, wheels } from "../tools/pack.mjs";
+import { read } from "../src/shapes.ts";
+import { wheels } from "../tools/pack.mjs";
 
 let run: (asked: string) => string;
 beforeAll(async () => {
-  await ensurePack();
   const python = await loadPyodide({ env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } });
-  python.unpackArchive(new Uint8Array(readFileSync(new URL("../pack/site.zip", import.meta.url))), "zip");
-  python.runPython(readFileSync(new URL("../python/box.py", import.meta.url), "utf8"));
+  python.unpackArchive(new Uint8Array(readFileSync(new URL("../pack/shapes.zip", import.meta.url))), "zip");
+  const own = (name: string) => readFileSync(new URL(`../python/${name}.py`, import.meta.url), "utf8");
+  python.runPython(`${own("box")}\n${own("shapes")}\nclose()`);
   run = python.globals.get("run") as typeof run;
 }, 300_000);
 
 const all = "from build123d import *\n";
 const script = (code: string, sizes: Record<string, number> = {}) =>
-  read(run(JSON.stringify({ code: all + code, sizes })));
+  read(run(JSON.stringify({ code: all + code, given: sizes })));
 const why = (code: string) => {
   try {
     script(code);

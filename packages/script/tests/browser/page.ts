@@ -5,9 +5,9 @@ import { ScriptBox } from "../../src/index.ts";
 
 import hostile from "../hostile.js?raw";
 
-const box = new ScriptBox(load, { idle_s: 3 });
+const box = new ScriptBox(() => load("shapes"), { idle_s: 3 });
 /** A box in which other code has taken Python's place. */
-const taken = (worker: string) => new ScriptBox(async () => ({ ...(await load()), worker }), { idle_s: 3 });
+const taken = (worker: string) => new ScriptBox(async () => ({ ...(await load("shapes")), worker }), { idle_s: 3 });
 const said = (text: string) => (error: Error) => `${text}${error.message}`;
 const cad = new CadClient(() => new Worker(new URL("../../../cad/src/worker.ts", import.meta.url), { type: "module" }));
 
@@ -70,7 +70,7 @@ Object.assign(window, {
   running: () => box.running,
   /** How many frames are left when a script is stopped while its files are still on the way. */
   async stoppedEarly() {
-    const files = await load();
+    const files = await load("shapes");
     let arrive = () => {};
     const early = new ScriptBox(() => new Promise((done) => (arrive = () => done(files))));
     const stop = new AbortController();
