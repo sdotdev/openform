@@ -32,6 +32,31 @@ const SWEEP = 0xe9e8e4;
 /** For a part whose material is not known. */
 const UNKNOWN = 0x8b9099;
 
+/** Room around the product, as a share of the picture. */
+const MARGIN = 1.08;
+
+/**
+ * How far from the middle of the box the camera must be, in direction `from`, for
+ * every corner of it to be in the picture. A tall thin product and a flat wide
+ * one then both fill it, and neither is cut off.
+ */
+export function distance(box: Box3, from: Vector3, camera: PerspectiveCamera): number {
+  const right = new Vector3(0, 1, 0).cross(from).normalize();
+  const up = from.clone().cross(right);
+  const tan = Math.tan((camera.fov * Math.PI) / 360);
+  const center = box.getCenter(new Vector3());
+  let far = 0;
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) {
+        const corner = new Vector3(x, y, z).sub(center);
+        const across = Math.abs(corner.dot(right)) / (tan * camera.aspect);
+        const high = Math.abs(corner.dot(up)) / tan;
+        far = Math.max(far, corner.dot(from) + Math.max(across, high) * MARGIN);
+      }
+  return far;
+}
+
 /** A data URL, or nothing where there is nothing to draw or no graphics to draw with. */
 export function render(project: Project, meshes: Record<string, Part>): { url: string; pieces: number } | undefined {
   const product = new Group();
@@ -128,8 +153,11 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
 
   // Three quarters from the front, a little above, far enough for all of it.
   const camera = new PerspectiveCamera(28, WIDTH / HEIGHT, radius / 10, 40 * radius);
-  const away = (radius / Math.sin((camera.fov * Math.PI) / 360)) * 0.8;
-  camera.position.set(0.65, 0.5, 1).normalize().multiplyScalar(away).add(center);
+  const from = new Vector3(0.65, 0.5, 1).normalize();
+  camera.position
+    .copy(from)
+    .multiplyScalar(distance(box, from, camera))
+    .add(center);
   camera.lookAt(center);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL("image/png");
