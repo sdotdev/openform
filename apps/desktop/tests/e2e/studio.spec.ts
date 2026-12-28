@@ -1,10 +1,13 @@
 // Work on the shapes in the model itself: a piece is picked there, and its sizes are changed.
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { type Core, fakeCore } from "./fake-core";
+import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
 test.setTimeout(90_000);
+
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
 
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
   { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },
@@ -17,7 +20,7 @@ async function open(page: Page, core: Core, shapes?: object) {
   });
   page.on("pageerror", (e) => problems.push(e.message));
   await fakeCore(page, core);
-  if (shapes) await page.addInitScript((shapes) => Object.assign(window, { openformSupply: { shapes } }), shapes);
+  if (shapes) await page.addInitScript((supply) => Object.assign(window, { openformSupply: supply }), { hex, shapes });
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
   await page.getByText("Name and folder").click();
@@ -121,4 +124,358 @@ test("the sizes of a picked piece are changed under the model, and the model fol
   await picked.getByRole("button", { name: "Go to Parts" }).click();
   await expect(page.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
   expect(problems).toEqual([]);
+});
+
+/** How many pixels of the picture have just this colour. Only the filled face of a cut is drawn without light and shade. */
+async function pixels(page: Page, [r, g, b]: [number, number, number]) {
+  const png = (await canvas(page).screenshot()).toString("base64");
+  return page.evaluate(
+    async ([png, r, g, b]) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context?.drawImage(image, 0, 0);
+      const { data } = context?.getImageData(0, 0, image.width, image.height) ?? { data: [] };
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4) {
+        if (data[at] === r && data[at + 1] === g && data[at + 2] === b) count += 1;
+      }
+      return count;
+    },
+    [png, r, g, b] as const,
+  );
+}
+/** The colour of a picked piece. */
+const BLUE: [number, number, number] = [0x3b, 0x82, 0xf6];
+
+test("a cut shows where the inside is, on the side and at the place that was asked for", async ({ page }) => {
+  // A tube of 40 mm with a block of 20 mm in it, so that the cut face is a ring.
+  const wall = (x: number, z: number, at: number[]) => ({ solid: "box", half_mm: [x / 2, 20, z / 2], at_mm: at });
+  const tube = [wall(40, 4, [0, 0, 18]), wall(40, 4, [0, 0, -18]), wall(4, 32, [18, 0, 0]), wall(4, 32, [-18, 0, 0])];
+  const problems = await open(page, { example: true }, { base: tube });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /1 of 8 pieces/);
+  await pieces(page).getByRole("button", { name: "Base", exact: true }).click();
+  await expect.poll(() => lit(page)).toBeTruthy();
+  expect(await pixels(page, BLUE)).toBe(0);
+
+  const section = page.getByRole("button", { name: "Section" });
+  await section.click();
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Cut across").selectOption("height");
+  await expect(page.getByText("Cut open at 20 mm of 40 mm across the height.")).toBeVisible();
+  const ring = await pixels(page, BLUE);
+  expect(ring).toBeGreaterThan(200);
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/section.png` });
+
+  // The sizes of the product stay those of the whole.
+  await expect(page.getByText("40 mm wide, 40 mm deep and 40 mm high", { exact: false })).toBeVisible();
+
+  // Through a wall along its length there is more to see than across the hollow.
+  await page.getByLabel("Cut across").selectOption("depth");
+  const middle = await pixels(page, BLUE);
+  const where = page.getByRole("slider", { name: "Where" });
+  await where.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(where).toHaveAttribute("aria-valuetext", "39.2 mm of 40 mm");
+  await expect.poll(() => pixels(page, BLUE)).toBeGreaterThan(2 * middle);
+
+  // From this side of the picture, what is left hides the face of the cut.
+  await page.getByRole("button", { name: "Show the other side" }).click();
+  await expect.poll(() => pixels(page, BLUE)).toBeLessThan(middle);
+
+  // Closed again, also after another tab was open.
+  await tab(page, "Brief");
+  await tab(page, "Model");
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  await section.click();
+  await expect(page.getByText("Cut open at")).toHaveCount(0);
+  await expect.poll(() => pixels(page, BLUE)).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test("a click into a cut picks what is seen there, and not what was taken away", async ({ page }) => {
+  // Two blocks, one before the other, that meet in the middle.
+  const [front, back] = [box(800, 800, 400, [0, 0, 200]), box(800, 800, 400, [0, 0, -200])];
+  await open(page, { example: true }, { base: front, arm: back });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
+  await page.getByRole("button", { name: "Section" }).click();
+  await page.getByLabel("Cut across").selectOption("depth");
+  const where = page.getByRole("slider", { name: "Where" });
+  await where.focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
+  await expect(where).toHaveValue("30");
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Arm" })).toBeVisible();
+});
+
+test("bodies that overlap are filled once, and one cut piece does not colour another", async ({ page }) => {
+  // The same block of 40 mm, once whole and once as two that overlap, each with a block of the arm behind it.
+  const area = async (shapes: object, name: string) => {
+    await open(page, { example: true }, shapes);
+    await tab(page, "Model");
+    await expect(canvas(page)).toHaveAttribute("aria-label", / of 8 pieces/);
+    await pieces(page).getByRole("button", { name, exact: true }).click();
+    await page.getByRole("button", { name: "Section" }).click();
+    await page.getByLabel("Cut across").selectOption("height");
+    await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
+    return pixels(page, BLUE);
+  };
+  const other = box(300, 300, 300, [0, 0, -400]);
+  const whole = await area({ base: box(200, 200, 200), arm: other }, "Base");
+  expect(whole).toBeGreaterThan(200);
+  const both = [...box(150, 200, 200, [-25, 0, 0]), ...box(150, 200, 200, [25, 0, 0])];
+  const two = await area({ base: both, arm: other }, "Base");
+  expect(Math.abs(two - whole)).toBeLessThan(whole * 0.03);
+  // In whatever order they are drawn.
+  expect(await area({ arm: box(200, 200, 200), base: other }, "Arm")).toBeGreaterThan(whole / 2);
+  // The cut goes through a piece where it stands, and not where its own file has it.
+  expect(await area({ arm: box(40, 2, 40) }, "Arm")).toBeGreaterThan(200);
+});
+
+test("pieces are moved apart in the picture alone, and not while a run has them", async ({ page }) => {
+  const problems = await open(page, { example: true }, { base: box(40, 20, 40), arm: box(120, 12, 16, [60, 0, 0]) });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  const wide = page.getByText(/mm wide, .* mm deep and .* mm high/);
+  await expect(wide).toBeVisible();
+  const before = await wide.textContent();
+  const explode = page.getByRole("button", { name: "Explode" });
+  await explode.click();
+  await expect(page.getByText("This is not how they go together.", { exact: false })).toBeVisible();
+  // A size of the picture would be no size of the product.
+  await expect(wide).toHaveCount(0);
+  await expect(canvas(page)).toHaveAttribute("data-apart", "0.5");
+  const how = page.getByRole("slider", { name: "How far apart" });
+  await how.focus();
+  await page.keyboard.press("End");
+  await expect(how).toHaveAttribute("aria-valuetext", "100 percent");
+  await expect(canvas(page)).toHaveAttribute("data-apart", "1");
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/explode.png` });
+
+  // One way to look at a time.
+  await page.getByRole("button", { name: "Section" }).click();
+  await expect(explode).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas(page)).toHaveAttribute("data-apart", "0");
+  await page.getByRole("button", { name: "Section" }).click();
+  await expect(wide).toHaveText(before ?? "");
+  expect((await sent(page, "write")).length).toBe(0);
+  await explode.click();
+  await expect(canvas(page)).toHaveAttribute("data-apart", "1");
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.getByText("The pieces are not moved apart now", { exact: false })).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute("data-apart", "0");
+  await expect(page.getByText("This is not how they go together.", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(canvas(page)).toHaveAttribute("data-apart", "1");
+  expect(problems).toEqual([]);
+});
+
+/** The part of the core's answer that `move` needs. */
+interface Got {
+  answer: { value: { project: { instances: { name: string }[] } } };
+}
+
+/** Puts a piece somewhere else, as an agent or another program would. The app sees it when it reads the project again. */
+const move = (page: Page, name: string, at_mm: [number, number, number]) =>
+  page.evaluate(
+    async ({ name, at_mm }) => {
+      const { invoke } = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (n: string, a: object) => Promise<Got> } }
+      ).__TAURI_INTERNALS__;
+      const ask = (command: string, args: object) =>
+        invoke("request", { request: { command_id: "test", command, args } });
+      const { answer } = await ask("open_project", {});
+      const piece = answer.value.project.instances.find((i) => i.name === name);
+      const value = { ...piece, place: { state: "known", at_mm, turn: [0, 0, 0, 1] } };
+      await ask("change_project", { edits: [{ edit: "put", record: { record: "instance", value } }] });
+    },
+    { name, at_mm },
+  );
+
+/** Two plates of 60 × 40 × 5 mm made by code, the second to the right of the first. */
+async function plates(page: Page, core: Core = {}) {
+  const problems = await open(page, { empty: true, ...core });
+  await tab(page, "Parts");
+  const list = page.getByRole("list", { name: "Parts" });
+  for (const name of ["Plate", "Plate 2"]) {
+    await page.getByRole("button", { name: "Make a part from code" }).click();
+    const one = list.getByRole("listitem").filter({ hasText: `${name} × 1` });
+    await expect(one).toContainText("60 × 40 × 5 mm", { timeout: 20_000 });
+  }
+  return problems;
+}
+
+const fit = (page: Page) => page.getByRole("region", { name: "How the pieces fit" });
+const pairs = (page: Page) => fit(page).getByRole("list", { name: "Pairs of pieces" }).getByRole("listitem");
+
+/** Changes the height of the picked plate, which also makes the app read the project again. */
+async function height(page: Page, plate: string, mm: number) {
+  await pieces(page).getByRole("button", { name: plate, exact: true }).click();
+  const picked = page.getByRole("region", { name: `Picked: ${plate}` });
+  await picked.getByLabel("Height").fill(String(mm));
+  await expect(picked).toContainText(`60 × 40 × ${mm} mm`, { timeout: 20_000 });
+}
+
+test("the fit is checked on the exact shapes, and says what it did not check", async ({ page }) => {
+  const problems = await plates(page);
+  await tab(page, "Model");
+  const button = page.getByRole("button", { name: "Check fit" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await fit(page).getByRole("button", { name: "Check now" }).press("Enter");
+  await expect(fit(page)).toContainText("1 is apart.", { timeout: 30_000 });
+  await expect(fit(page)).toContainText("1 pair is more than 5 mm apart, so the gap was not measured.");
+  await expect(fit(page)).toContainText("How far a printer or a cutter is off.");
+  await expect(fit(page)).toContainText(
+    "Pieces less than 0.001 mm apart, or in each other by less, count as touching.",
+  );
+  await expect(fit(page)).toContainText("saved as version 1");
+
+  // One on the other, and 0.1 mm into it. The plate is 60 × 40 mm with round corners of 3 mm and four holes of 4 mm.
+  await move(page, "Plate 2", [0, 0, 4.9]);
+  await height(page, "Plate 2", 6);
+  // Only one of the two is under the picture.
+  await expect(fit(page)).toHaveCount(0);
+  await button.click();
+  await expect(page.getByRole("region", { name: "Picked: Plate 2" })).toHaveCount(0);
+  await expect(fit(page)).toContainText(
+    "This is about an earlier design. Changed since: where Plate 2 is, Plate 2, the shape.",
+  );
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(pairs(page)).toContainText(["OverlapPlate and Plate 2"], { timeout: 30_000 });
+  const area = 60 * 40 - (4 - Math.PI) * 9 - 4 * Math.PI * 4;
+  await expect(pairs(page)).toContainText(
+    `They share ${Math.round(area / 10)} mm³, about 0.099 mm thick, around 0, 0, 4.95 mm.`,
+  );
+  await expect(fit(page)).toContainText("1 pair of pieces overlaps.");
+  await expect(fit(page)).toContainText("An overlap can be meant");
+  await expect(fit(page)).not.toContainText("earlier design");
+  await accessible(page);
+
+  // The pair is lit in the model, until it is pressed again or a piece is picked.
+  const pair = pairs(page).getByRole("button", { name: "Plate and Plate 2" });
+  await pair.press("Enter");
+  await expect(pair).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await lit(page))?.split(" ").length).toBe(2);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fit.png` });
+  await pair.press("Enter");
+  await expect.poll(() => lit(page)).toBe("");
+  await pair.press("Enter");
+  await pieces(page).getByRole("button", { name: "Plate", exact: true }).click();
+  await expect(fit(page)).toHaveCount(0);
+  await expect.poll(async () => (await lit(page))?.split(" ").length).toBe(1);
+
+  // Saved with what it was made from, so that it can say when it is out of date.
+  const saved = (await sent(page, "save_result")).map(
+    (s) => (s.args as { result: { kind: string; sources: object[]; files: { path: string }[] } }).result,
+  );
+  const reports = saved.filter((s) => s.kind === "test_report");
+  expect(reports.map((r) => r.files.map((f) => f.path))).toEqual([["checks/fit.json"], ["checks/fit.json"]]);
+  expect(reports[0]?.sources).toHaveLength(4);
+  expect(problems).toEqual([]);
+});
+
+test("plates that touch, and plates with a gap that no eye sees", async ({ page }) => {
+  await plates(page);
+  await move(page, "Plate 2", [0, 0, 5]);
+  await tab(page, "Model");
+  await height(page, "Plate 2", 6);
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(pairs(page)).toContainText(["TouchPlate and Plate 2They touch."], { timeout: 30_000 });
+  await expect(fit(page)).not.toContainText("An overlap can be meant");
+  await move(page, "Plate 2", [0, 0, 5.05]);
+  await height(page, "Plate 2", 7);
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(pairs(page)).toContainText(["ApartPlate and Plate 20.05 mm apart."], { timeout: 30_000 });
+});
+
+test("pieces without an exact shape are named, and a check that is not saved says so", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await page.evaluate(() => Object.assign(window, { refuseResult: "How the pieces fit" }));
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page).getByRole("alert")).toHaveText("The fit was not checked. The disk is full. Free some space.", {
+    timeout: 30_000,
+  });
+  // A damaged file is not believed.
+  await page.evaluate(() => Object.assign(window, { refuseResult: undefined, damage: "fit.json" }));
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page)).toContainText("The file of the last check is damaged. Check again.", { timeout: 30_000 });
+  await page.evaluate(() => Object.assign(window, { damage: undefined }));
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(fit(page)).toContainText("No two pieces could be compared.", { timeout: 30_000 });
+  await expect(fit(page)).toContainText(/Base, .*Uno.*: No 3D shape yet\./);
+  await expect(fit(page)).toContainText("Joints were looked at only as they are drawn, and not at any other angle.");
+  await accessible(page);
+});
+
+test("in a project that is only read, the fit is checked and not saved", async ({ page }) => {
+  await open(page, { example: true, readOnly: { reason: "open_elsewhere" } }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page)).toContainText("Not saved, because this project is open for reading only.", {
+    timeout: 30_000,
+  });
+  expect(await sent(page, "save_result")).toEqual([]);
+  await fit(page).getByRole("button", { name: "Close" }).click();
+  await expect(fit(page)).toHaveCount(0);
+});
+
+test("a click on the face of a cut picks the piece that fills it, not one hidden behind it", async ({ page }) => {
+  // The small block is within the large one, all of it behind the cut.
+  await open(page, { example: true }, { base: box(800, 800, 800), arm: box(600, 600, 300, [0, 0, -210]) });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  await page.getByRole("button", { name: "Section" }).click();
+  await page.getByLabel("Cut across").selectOption("depth");
+  await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
+  // Further back the cut goes through both in the same place. The base is drawn over the arm there.
+  const where = page.getByRole("slider", { name: "Where" });
+  await where.focus();
+  for (let i = 0; i < 15; i++) await page.keyboard.press("ArrowLeft");
+  await expect(where).toHaveValue("35");
+  await pieces(page).getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Picked: Arm" })).toBeVisible();
+  expect(await pixels(page, BLUE)).toBe(0);
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
+});
+
+test("a cut stays where it is when the view is opened again in the middle of a run", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40), arm: box(120, 12, 16, [60, 0, 0]) });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  await page.getByRole("button", { name: "Section" }).click();
+  await page.getByLabel("Cut across").selectOption("height");
+  const at = page.getByText(/Cut open at .* mm across the height\./);
+  const words = async () => (await at.textContent())?.match(/Cut open.*/)?.[0];
+  const before = await words();
+  const sizes = page.getByText(/mm wide, .* mm deep and .* mm high/);
+  const designed = await sizes.textContent();
+  await expect(async () => {
+    await page.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(sizes).toBeVisible();
+    expect(await sizes.textContent()).not.toBe(designed);
+  }).toPass({ timeout: 40_000 });
+  await tab(page, "Brief");
+  await tab(page, "Model");
+  await expect(at).toBeVisible();
+  // The run has moved the arm, so that the product takes another room now.
+  await expect(sizes).not.toHaveText(designed ?? "");
+  expect(await words()).toBe(before);
 });

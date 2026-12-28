@@ -60,12 +60,20 @@ export function targetsOf(
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** Said beside the picture, so that a missing arrow is not taken for a fact. */
-export function missingWords(targets: readonly Target[], missing: ReadonlyMap<string, Missing>): string[] {
+export function missingWords(
+  targets: readonly Target[],
+  missing: ReadonlyMap<string, Missing>,
+  cutOpen = false,
+): string[] {
   const those = (why: Missing) =>
     list.format(targets.filter((t) => missing.get(t.key) === why).map((t) => t.label.split(",")[0] ?? t.label));
   const [out, behind, room] = [those("out_of_sight"), those("behind"), those("no_room")];
   return [
-    ...(out ? [`No arrow to ${out}: not in sight from here. Turn the picture to see more.`] : []),
+    ...(out
+      ? [
+          `No arrow to ${out}: not in sight from here. Turn the picture${cutOpen ? ", or move the cut," : ""} to see more.`,
+        ]
+      : []),
     ...(behind ? [`Dashed arrow to ${behind}: something is in front of it.`] : []),
     ...(room ? [`No room in the picture for an arrow to ${room}.`] : []),
   ];

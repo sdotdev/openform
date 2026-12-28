@@ -68,6 +68,9 @@ it("says why an arrow is missing", () => {
   expect(missingWords(targets, new Map([["arm", "out_of_sight"]]))).toEqual([
     "No arrow to Arm: not in sight from here. Turn the picture to see more.",
   ]);
+  expect(missingWords(targets, new Map([["arm", "out_of_sight"]]), true)).toEqual([
+    "No arrow to Arm: not in sight from here. Turn the picture, or move the cut, to see more.",
+  ]);
   expect(
     missingWords(
       targets,

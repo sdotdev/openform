@@ -132,9 +132,11 @@ it("says so when it has no explanation, and does not for the user's own parts", 
   expect(facts("light").unknown.join()).not.toContain("no explanation");
 });
 
+const [press] = example.simulations;
+if (!press) throw new Error("The example has no run.");
 const ran = (more: Partial<Frame>, project = example): Ran => ({
   project,
-  simulation: { id: "press" },
+  simulation: press,
   frame: frame(more),
 });
 const first = ran({ touches: [touch("arm", "lid")] });
@@ -142,7 +144,7 @@ const goal = goalOf(first, { pieces: ["arm", "lid"], joint: { joint_id: "shoulde
 
 it("calls a step done only after a whole run in which nothing new is wrong", () => {
   expect(check(goal, undefined)).toEqual({ is: "run_it" });
-  expect(check(goal, { ...ran({}), simulation: { id: "other" } })).toEqual({ is: "run_it" });
+  expect(check(goal, { ...ran({}), simulation: { ...press, id: "other" } })).toEqual({ is: "run_it" });
   expect(check(goal, first)).toEqual({
     is: "not_yet",
     why: "Arm hits Lid after 0.54 s, when Shoulder is at 36.1 degrees.",
@@ -173,6 +175,24 @@ it("calls a step done only after a whole run in which nothing new is wrong", () 
   expect(
     check(old, ran({ touches: [touch("arm", "base")], problems: [{ ...problem, text: "It stalls at 6 A." }] })),
   ).toEqual({ is: "done" });
+});
+
+it("does not take a changed test for a step that was done", () => {
+  const [board] = press.boards;
+  if (!board) throw new Error("The run has no board.");
+  for (const change of [
+    { seconds: 0.1 },
+    { inputs: [] },
+    { start: [{ joint_id: "shoulder-turn", position: 90 }] },
+    { contact: "blocks" as const },
+  ])
+    expect(check(goal, { ...ran({}), simulation: { ...press, ...change } })).toMatchObject({
+      is: "cannot_tell",
+      why: expect.stringContaining("The run itself was changed"),
+    });
+  // Another program is a way to do it, and a name says nothing.
+  const other = { name: "Other", boards: [{ ...board, firmware: { ...board.firmware, version: 2 } }] };
+  expect(check(goal, { ...ran({}), simulation: { ...press, ...other } })).toEqual({ is: "done" });
 });
 
 it("says that it cannot tell, rather than done", () => {

@@ -16,7 +16,7 @@ export async function start(logFile) {
   mkdirSync(projects());
   port = await freePort();
   log = logFile;
-  app = await startApp(port, log, { profile });
+  app = await startApp(port, log, { profile, emptyStorage: true });
   return port;
 }
 

@@ -14,17 +14,20 @@ import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
+import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
 import { useExplain } from "../learn/explain";
 import { missingWords, targetsOf } from "../learn/targets";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
+import { cutText, LookSettings, PRESSED, Ways, WHOLE } from "./Looks";
 import { type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
 const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
+const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
 
 // Its texts are read only by who asks for them.
 const Explanation = lazy(async () => ({ default: (await import("../learn/Explanation")).Explanation }));
@@ -123,6 +126,7 @@ export function View3d() {
         i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
       ),
     );
+    view.stand(recorded);
     // Not known at first: the same pieces can still have the tint of before.
     let touched: string | undefined;
     let last = 0;
@@ -149,19 +153,44 @@ export function View3d() {
   }, [view, store, project, shapes, meshes, preview]);
 
   const [chosen] = useChosen(store);
-  const [pickedId, pick] = usePicked(store);
+  const [pickedId, setPicked] = usePicked(store);
+  // Only one of the two is under the picture: what is known of a piece, or how all of them fit.
+  const [fit, setFit] = useKept<{ pair?: readonly string[] | undefined } | undefined>("how the pieces fit", undefined);
+  const pick = (id: string | undefined) => {
+    setPicked(id);
+    if (id !== undefined) setFit(undefined);
+  };
   // It may have been taken out of the project since.
   const picked = project.instances.find((i) => i.id === pickedId);
-  const lit = picked?.id;
+  const pair = fit?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
+  const [looking, look] = useKept("look into the model", WHOLE);
+  const [cut, setCut] = useState<{ at_mm: number; of_mm: number }>();
+  // A reset puts them back at 0 s.
+  const moved = (state.frame?.seconds ?? 0) > 0 || preview !== undefined;
+  const { way, section, apart } = looking;
+  const spread = way === "apart" && !moved ? apart : 0;
+  // After the pieces were placed. `sizes` says that the product has other ones, so the cut is somewhere else.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+  useEffect(() => {
+    if (!view) return;
+    view.explode(spread);
+    setCut(view.section(way === "section" ? section : undefined));
+  }, [view, way, section, spread, sizes, project, shapes, meshes, preview]);
   // A reset ends the run, and what was picked from it.
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () =>
-      // A change that is only looked at is lit alone. Else the problem and the piece that were picked are, both.
-      view?.light(new Set(preview ? changedPieces(project, preview) : [...(run ? chosen : []), ...(lit ? [lit] : [])])),
-    [view, chosen, run, lit, shapes, meshes, preview, project],
+      // A change that is only looked at is lit alone. Else all that was picked is: in the run, in the fit and here.
+      view?.light(
+        new Set(
+          preview
+            ? changedPieces(project, preview)
+            : [...(run ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
+        ),
+      ),
+    [view, chosen, run, picked?.id, pair, shapes, meshes, preview, project],
   );
 
   const [explain, setExplain] = useExplain(store);
@@ -171,7 +200,7 @@ export function View3d() {
     const piece = project.instances.find((i) => i.id === id);
     return piece !== undefined && shaped(piece.part_id) && piece.place.state === "known";
   };
-  const targets = explain && lit && !preview ? targetsOf(project, lit, placed, state.frame?.touches) : [];
+  const targets = explain && picked && !preview ? targetsOf(project, picked.id, placed, state.frame?.touches) : [];
   // As text, because the words follow the run ten times a second and the arrows need not be made again.
   const pointed = JSON.stringify(targets);
   useEffect(() => {
@@ -206,7 +235,10 @@ export function View3d() {
             ? `As it would be at the start. Not applied: ${preview.fix.text}`
             : state.frame
               ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
-              : "Shown as designed. Nothing has run yet."}
+              : spread > 0
+                ? "The pieces are moved apart to show them. This is not how they go together."
+                : "Shown as designed. Nothing has run yet."}
+          {cut && ` ${cutText(section, cut)}`}
         </span>
       </div>
       {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}
@@ -306,20 +338,39 @@ export function View3d() {
             <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
               Show all
             </Button>
+            <Ways looking={looking} change={look} />
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={fit !== undefined}
+              onClick={() => {
+                setPicked(undefined);
+                setFit(fit ? undefined : {});
+              }}
+            >
+              Check fit
+            </Button>
           </fieldset>
         )}
         {project.instances.length > 0 && (
-          <Button variant="outline" size="sm" aria-pressed={explain} onClick={() => setExplain(!explain)}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={PRESSED}
+            aria-pressed={explain}
+            onClick={() => setExplain(!explain)}
+          >
             {explain && <CheckIcon aria-hidden />}
             Explain
           </Button>
         )}
       </div>
-      {explain && !picked && (
+      {explain && !picked && !fit && (
         <p className="text-muted-foreground">
           Pick a piece in the picture or the list. openform says what it does here and points at it.
         </p>
       )}
+      {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
         {project.instances.map((i) => (
@@ -345,6 +396,11 @@ export function View3d() {
           </li>
         ))}
       </ul>
+      {fit && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+          <FitPanel shown={pair} show={(pair) => setFit({ pair })} close={() => setFit(undefined)} />
+        </Suspense>
+      )}
       {picked && (
         <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
           <Picked key={picked.id} piece={picked} close={() => pick(undefined)}>
@@ -354,7 +410,7 @@ export function View3d() {
                 piece={picked}
                 shaped={shaped(picked.part_id)}
                 frame={state.frame}
-                arrows={missingWords(targets, missing)}
+                arrows={missingWords(targets, missing, way === "section")}
               />
             )}
           </Picked>

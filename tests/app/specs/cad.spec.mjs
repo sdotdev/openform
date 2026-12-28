@@ -80,6 +80,29 @@ describe("the user's own CAD files", () => {
     await tab("Parts");
   });
 
+  it("can be looked into, and moved apart in the picture", async () => {
+    await tab("Model");
+    const model = $("#panel-view3d");
+    await button("Section").click();
+    await expect(model).toHaveText(expect.stringContaining("Cut open at"));
+    await button("Explode").click();
+    await expect(model).toHaveText(expect.stringContaining("The pieces are moved apart to show them."));
+    await button("Explode").click();
+    await expect(model).toHaveText(expect.stringContaining("Shown as designed."));
+  });
+
+  it("are compared as exact shapes, and the answer is kept in the project", async () => {
+    await button("Check fit").click();
+    await button("Check now").click();
+    const fit = $('section[aria-label="How the pieces fit"]');
+    // The plate was made wider where it stood, and now reaches into the servo.
+    await expect(fit).toHaveText(expect.stringContaining("1 pair of pieces overlaps."), { wait: 30_000 });
+    await expect(fit).toHaveText(expect.stringContaining("saved as version 1"));
+    expect(JSON.parse(onDisk(folder, "checks/fit.json"))).toMatchObject({ format: 1, pairs: [{ fit: "overlap" }] });
+    await button("Close").click();
+    await tab("Parts");
+  });
+
   it("can have many faces", async function () {
     this.timeout(150_000);
     const started = Date.now();

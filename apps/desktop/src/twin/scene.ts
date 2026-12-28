@@ -30,6 +30,7 @@ import {
 } from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Arrows, type Missing, type Target } from "../learn/arrows";
+import { Cut } from "./cut";
 import { extent } from "./extent";
 
 export interface Piece {
@@ -39,6 +40,14 @@ export interface Piece {
   mesh?: Mesh3d | undefined;
   /** By what it is made of. Bought parts, and parts of nothing known, are grey. */
   colour?: number | undefined;
+}
+
+/** Where the picture is cut open: across the width, the height or the depth, as a share of it from 0 to 1. */
+export interface Section {
+  across: "width" | "height" | "depth";
+  share: number;
+  /** Takes away the other side. */
+  other: boolean;
 }
 
 export interface Mesh3d {
@@ -97,6 +106,10 @@ interface Drawn {
 /** What a piece looks like. Copies of one part have the same object here. */
 const looks = ({ mesh, solids }: Piece): Mesh3d | Solid[] => mesh ?? solids;
 
+const AXES = { width: "x", height: "y", depth: "z" } as const;
+
+const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one);
+
 const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === b.colour && looks(a) === looks(b);
 
 export class View {
@@ -132,6 +145,13 @@ export class View {
   /** One for each colour of material. */
   readonly #colours = new Map<number, MeshLambertMaterial>();
   #floor: GridHelper | undefined;
+  readonly #cut = new Cut();
+  #section: Section | undefined;
+  /** How far the pieces are moved apart, from 0 to 1. */
+  #apart = 0;
+  /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
+  #home = new Box3();
+  #places: Places = {};
   readonly #awake: Awake;
   /** Turns the y axis, which the camera circles, onto the product's up. */
   readonly #upright: Quaternion;
@@ -155,7 +175,14 @@ export class View {
     sized: (words: string) => void,
   ) {
     this.#sized = sized;
-    this.#renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+    this.#renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      stencil: true,
+      powerPreference: "low-power",
+    });
+    this.#renderer.localClippingEnabled = true;
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     // The graphics can be taken away and given back, after a driver restart or
     // sleep. Three rebuilds what it holds, and nothing else would draw again.
@@ -185,7 +212,7 @@ export class View {
     this.#camera.up.copy(axis);
     const sun = new DirectionalLight(0xffffff, 2);
     sun.position.set(1, 2, 1.5).applyQuaternion(this.#upright);
-    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun);
+    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun, this.#cut.caps);
   }
 
   /** Takes the line colours from the theme. */
@@ -231,6 +258,8 @@ export class View {
       this.#scene.add(group);
     }
     this.#forget(before);
+    this.#home.makeEmpty();
+    this.#cutAgain();
     this.#fitted = false;
     // For tests: how often there was something else to draw.
     const { dataset } = this.#renderer.domElement;
@@ -250,6 +279,7 @@ export class View {
     const made =
       this.#colours.get(colour) ?? new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), 0.45) });
     this.#colours.set(colour, made);
+    made.clippingPlanes = this.#cut.planes;
     return made;
   }
 
@@ -269,6 +299,7 @@ export class View {
     for (const [id, group] of this.#pieces) {
       const material = this.#lit.has(id) ? this.#picked : this.#touched.has(id) ? this.#clash : group.userData.material;
       for (const child of group.children) if (child instanceof Mesh) child.material = material;
+      this.#cut.colour(id, first(material));
     }
     // For tests: which pieces are tinted, and which are lit.
     const drawn = (ids: ReadonlySet<string>) => [...ids].filter((id) => this.#pieces.has(id)).join(" ");
@@ -392,25 +423,126 @@ export class View {
     this.#trails.clear();
   }
 
+  /** Says how the product is designed, which a cut is measured along. `place` has to follow. */
+  stand(designed: Places) {
+    for (const [id, group] of this.#pieces) {
+      const at = designed[id];
+      group.visible = at !== undefined;
+      if (!at) continue;
+      group.position.set(...at.at_mm);
+      group.quaternion.set(...at.turn);
+    }
+    this.#home = extent(this.#pieces.values(), this.#upright);
+    this.#aim();
+  }
+
   /** Puts each piece where it is. A piece with no place is not drawn. */
   place(places: Places, moving: boolean, atStart = false) {
     if (atStart) this.#removeTrails();
+    this.#places = places;
+    const away = this.#apart > 0 ? this.#away() : undefined;
     for (const [id, group] of this.#pieces) {
       const at = places[id];
       group.visible = at !== undefined;
       if (!at) continue;
       group.position.set(...at.at_mm);
       group.quaternion.set(...at.turn);
-      this.#follow(id, group);
+      const by = away?.get(id);
+      if (by) group.position.add(by);
+      else this.#follow(id, group);
     }
+    this.#cut.follow(this.#pieces);
     this.#moving = moving;
-    // Measured only while still: a size that flickers cannot be read.
-    if (moving) {
+    // Measured only while still: a size that flickers cannot be read. Moved apart, the product has none.
+    if (moving || away) {
       this.#removeDimensions();
       this.#sized("");
     } else this.#measureUp();
     if (!this.#fitted && this.#pieces.size > 0) this.fit();
     else this.draw();
+  }
+
+  /**
+   * How far each piece goes when they are moved apart: away from the middle of
+   * them all. Those that share that middle would stay in each other, so all but
+   * the largest go up instead, one above the other.
+   */
+  #away(): Map<string, Vector3> {
+    const boxes = new Map<string, Box3>();
+    const whole = new Box3();
+    for (const [id, group] of this.#pieces) {
+      const at = this.#places[id];
+      if (!at) continue;
+      group.position.set(...at.at_mm);
+      group.quaternion.set(...at.turn);
+      const box = new Box3().setFromObject(group);
+      boxes.set(id, box);
+      whole.union(box);
+    }
+    const middle = whole.getCenter(new Vector3());
+    const size = whole.getSize(new Vector3()).length();
+    const away = new Map<string, Vector3>();
+    const inside: [string, number][] = [];
+    for (const [id, box] of boxes) {
+      const by = box.getCenter(new Vector3()).sub(middle);
+      if (by.length() < size * 0.02) inside.push([id, box.getSize(new Vector3()).length()]);
+      away.set(id, by.multiplyScalar(1.5 * this.#apart));
+    }
+    inside.sort((a, b) => b[1] - a[1]);
+    for (const [at, [id]] of inside.entries()) {
+      away.set(id, this.#camera.up.clone().multiplyScalar(at * size * this.#apart));
+    }
+    return away;
+  }
+
+  /** Moves the pieces apart, from 0 for as designed to 1. Only the picture changes. */
+  explode(share: number) {
+    if (share === this.#apart) return;
+    this.#apart = share;
+    this.#fitted = false;
+    this.place(this.#places, this.#moving, true);
+    // For tests: how far they are moved.
+    this.#renderer.domElement.dataset.apart = String(share);
+  }
+
+  /** Cuts the picture open, or closes it again. Gives how far along the cut is, in mm. */
+  section(section: Section | undefined): { at_mm: number; of_mm: number } | undefined {
+    const before = this.#section !== undefined;
+    this.#section = section;
+    if (before !== (section !== undefined)) this.#cutAgain();
+    this.#aim();
+    this.draw();
+    if (!section || this.#home.isEmpty()) return undefined;
+    const of_mm = this.#home.getSize(new Vector3())[AXES[section.across]];
+    return { at_mm: section.share * of_mm, of_mm };
+  }
+
+  /** Puts the plane of the cut where it belongs. */
+  #aim() {
+    if (!this.#section || this.#home.isEmpty()) return;
+    const { across, share, other } = this.#section;
+    const axis = AXES[across];
+    const point = this.#home.getCenter(new Vector3());
+    // Exactly at an end, the cut would lie in the face of a part and flicker.
+    const [low, high] = [this.#home.min[axis], this.#home.max[axis]];
+    point[axis] = low + (high - low) * Math.min(0.9999, Math.max(0.0001, share));
+    const way = new Vector3();
+    way[axis] = other ? 1 : -1;
+    const size = this.#home.getSize(new Vector3()).length();
+    this.#cut.aim(point.applyQuaternion(this.#upright), way.applyQuaternion(this.#upright), size);
+  }
+
+  /** Makes or takes away what fills the cut. */
+  #cutAgain() {
+    const on = this.#section !== undefined;
+    this.#cut.show(on, this.#pieces);
+    const planes = this.#cut.planes;
+    for (const material of [this.#solid, this.#edge, this.#clash, this.#picked, ...this.#colours.values()]) {
+      material.clippingPlanes = planes;
+    }
+    this.#cut.follow(this.#pieces);
+    this.#aim();
+    this.#paint();
   }
 
   /** Looks at everything that is drawn. */
@@ -478,6 +610,7 @@ export class View {
           scene: this.#scene,
           camera: this.#camera,
           pieces: this.#pieces,
+          cut: this.#cut,
           clear: (group) => group.children.some((child) => child instanceof Mesh && child.material === this.#solid),
         },
         () => this.draw(),
@@ -500,9 +633,9 @@ export class View {
     let found: string | undefined;
     for (const [id, group] of this.#pieces) {
       if (!group.visible) continue;
-      const meshes = group.children.filter((child) => child instanceof Mesh);
-      const distance = ray.intersectObjects(meshes, false)[0]?.distance ?? Number.POSITIVE_INFINITY;
-      if (distance < nearest) [nearest, found] = [distance, id];
+      const met = this.#cut.meets(ray, group);
+      // Of two in the same place, the later one is drawn over the other.
+      if (met && met.distance <= nearest) [nearest, found] = [met.distance, id];
     }
     return found;
   }
@@ -556,6 +689,7 @@ export class View {
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
     this.#clear();
+    this.#cut.dispose();
     this.#forget(this.#drawn);
     this.#solid.dispose();
     this.#edge.dispose();

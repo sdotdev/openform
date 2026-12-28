@@ -11,6 +11,26 @@ const yourself = () => $('section[aria-label="Do it yourself"]');
 const says = (what, text, wait = 60_000) => expect(what()).toHaveText(expect.stringContaining(text), { wait });
 const piece = (name) => $(`//ul[@aria-label="Pieces"]//button[normalize-space()="${name}"]`);
 
+/** Waits until the picture has its size, because panels under it load later and move it. Gives its height. */
+async function still() {
+  await $("#panel-run").waitForExist({ timeout: 60_000 });
+  const box = () =>
+    browser.execute(() => {
+      const { top, height } = document.querySelector("canvas").getBoundingClientRect();
+      return `${height} ${top}`;
+    });
+  let last;
+  await browser.waitUntil(
+    async () => {
+      const [before, now] = [last, await box()];
+      last = now;
+      return before === now;
+    },
+    { interval: 500, timeout: 30_000, timeoutMsg: "the picture did not come to rest" },
+  );
+  return Number(last.split(" ")[0]);
+}
+
 /** Where the arrow to a piece ends, in pixels from the middle of the picture. */
 const tip = (key) =>
   browser.execute((wanted) => {
@@ -33,13 +53,16 @@ describe("learning mode", () => {
   it("points at the piece that is picked, and says what it does", async () => {
     await button("Explain").click();
     await piece("Arm").click();
-    await says(() => $("[data-picked]"), "It turns on Shoulder servo, at the joint Shoulder.");
+    await says(() => $('section[aria-label^="Picked: "]'), "It turns on Shoulder servo, at the joint Shoulder.");
     await browser.waitUntil(async () => (await tip("arm")) !== null, { timeoutMsg: "there is no arrow to Arm" });
+    const tall = await still();
     const at = await tip("arm");
     await piece("Arm").click();
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "false");
     // What is drawn where the arrow ended, by a click there.
-    await $("canvas").click(at);
+    // Without the words under it the picture can be taller, and is then larger by as much.
+    const by = (await still()) / tall;
+    await $("canvas").click({ x: Math.round(at.x * by), y: Math.round(at.y * by) });
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "true");
     await button("Pick nothing").click();
   });
@@ -56,8 +79,10 @@ describe("learning mode", () => {
       ["120", "Done, in the simulation."],
     ]) {
       await piece("Lid").click();
-      await $('//*[@data-picked]//label[text()="Height above the base"]/following::input[1]').setValue(height);
-      await says(() => $("[data-picked]"), `60 × ${height} × 60 mm`);
+      await $(
+        '//section[starts-with(@aria-label, "Picked: ")]//label[text()="Height above the base"]/following::input[1]',
+      ).setValue(height);
+      await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 60 mm`);
       await says(yourself, "Run it to the end to check it.");
       await button("Start").click();
       await says(yourself, answer, 90_000);

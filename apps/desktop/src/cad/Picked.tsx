@@ -34,7 +34,7 @@ export function Picked({
   const sizes = source && isCode(source.cad.path) && shape?.read === "done" ? (shape.shape.sizes ?? []) : undefined;
   return (
     <section
-      data-picked
+      data-under
       aria-label={`Picked: ${piece.name}`}
       className="-mx-1 grid max-h-60 shrink-0 gap-2 overflow-auto border-t px-1 pt-2"
     >
@@ -59,6 +59,9 @@ export function Picked({
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}
+          <p className="text-muted-foreground">
+            These go by the part's own directions. In the product it can stand another way.
+          </p>
           <Sizes part={part} sizes={sizes} cad={cad} state={state} readOnly={opened.access.mode === "read_only"} />
         </>
       )}

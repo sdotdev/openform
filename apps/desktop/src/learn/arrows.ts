@@ -15,6 +15,7 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import type { Cut } from "../twin/cut";
 import { layout } from "./layout";
 
 /** What an arrow points at: a piece, or a place on it. */
@@ -34,6 +35,8 @@ export interface Picture {
   scene: Scene;
   camera: PerspectiveCamera;
   pieces: ReadonlyMap<string, Group>;
+  /** What takes a side of the pieces away, when the picture is cut open. */
+  cut: Cut;
   /** Whether other things are seen through this one. */
   clear: (piece: Group) => boolean;
 }
@@ -64,6 +67,8 @@ export class Arrows {
   readonly #told: (missing: ReadonlyMap<string, Missing>) => void;
   readonly #arrows: Arrow[];
   #said = "";
+  /** How wide the picture was when the labels were measured. */
+  #measured = 0;
   #aimed = Number.NEGATIVE_INFINITY;
   #again: ReturnType<typeof setTimeout> | undefined;
   #buffer: WebGLRenderTarget | undefined;
@@ -90,14 +95,19 @@ export class Arrows {
     const head = document.createElementNS(SVG, "polygon");
     head.dataset.arrow = target.key;
     this.#svg.append(...lines, head);
-    const size = { width: label.offsetWidth, height: label.offsetHeight };
-    return { target, label, lines, head, size, behind: false };
+    return { target, label, lines, head, size: { width: 0, height: 0 }, behind: false };
   }
 
   /** Called after each drawing. `redraw` asks for one more. */
   drawn(picture: Picture, redraw: () => void) {
     const { clientWidth: width, clientHeight: height } = picture.renderer.domElement;
     if (width < 1 || height < 1) return;
+    if (width !== this.#measured) {
+      this.#measured = width;
+      // How wide a label may be goes with the picture. One that is hidden has no size.
+      for (const { label } of this.#arrows) label.removeAttribute("hidden");
+      for (const { label, size } of this.#arrows) [size.width, size.height] = [label.offsetWidth, label.offsetHeight];
+    }
     const now = performance.now();
     if (now - this.#aimed >= AGAIN) {
       this.#aim(picture, width, height);
@@ -117,7 +127,7 @@ export class Arrows {
 
   /** Finds where each arrow ends. */
   #aim(picture: Picture, width: number, height: number) {
-    const { pieces, clear, camera } = picture;
+    const { pieces, clear, camera, cut } = picture;
     camera.updateMatrixWorld();
     const shown = [...pieces].filter(([, group]) => group.visible);
     const solid = shown.filter(([, group]) => !clear(group));
@@ -127,8 +137,10 @@ export class Arrows {
       const group = at.get(arrow.target.piece);
       if (!group) arrow.end = undefined;
       else if (arrow.target.at_mm) {
-        arrow.end = new Vector3(...arrow.target.at_mm);
-        arrow.behind = isBehind(arrow.end, group, solid, camera);
+        const place = new Vector3(...arrow.target.at_mm);
+        // Of what was cut away, nothing is in the picture.
+        arrow.end = cut.takes(group.localToWorld(place.clone())) ? undefined : place;
+        arrow.behind = isBehind(place, group, shown, picture);
       } else whole.push([arrow, group]);
     }
     // What is seen through hides nothing. What is itself seen through is looked for apart.
@@ -140,7 +152,7 @@ export class Arrows {
 
   /** Draws each piece in a colour of its own, and takes the spot of each that has most of the piece around it. */
   #find(
-    { renderer, scene, camera }: Picture,
+    { renderer, scene, camera, cut }: Picture,
     wanted: readonly [Arrow, Group][],
     among: readonly [string, Group][],
     width: number,
@@ -148,7 +160,8 @@ export class Arrows {
   ) {
     const w = Math.max(1, Math.round(Math.min(WIDE, width)));
     const h = Math.max(1, Math.round((w * height) / width));
-    this.#buffer ??= new WebGLRenderTarget(w, h);
+    // The face of a cut is filled by counting, as in the picture itself.
+    this.#buffer ??= new WebGLRenderTarget(w, h, { stencilBuffer: true });
     this.#buffer.setSize(w, h);
     const hidden = scene.children.filter((child) => child.visible);
     const before = new Map<Mesh, Mesh["material"]>();
@@ -166,12 +179,18 @@ export class Arrows {
         }
       }
     }
+    // The faces of a cut hide what is behind them, also those of a piece that is itself seen through.
+    cut.caps.visible = true;
+    const unmark = cut.mark((id) => this.#mark(among.findIndex(([one]) => one === id) + 1).color);
+    for (const mark of this.#marks) if (mark) mark.clippingPlanes = cut.planes;
     const pixels = new Uint8Array(4 * w * h);
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(this.#buffer);
     renderer.render(scene, camera);
     renderer.readRenderTargetPixels(this.#buffer, 0, 0, w, h, pixels);
     renderer.setRenderTarget(target);
+    unmark();
+    cut.caps.visible = false;
     for (const [mesh, material] of before) mesh.material = material;
     for (const line of lines) line.visible = true;
     for (const [, group] of among) group.visible = false;
@@ -191,8 +210,10 @@ export class Arrows {
       if (spot) {
         const ray = new Raycaster();
         ray.setFromCamera(new Vector2((2 * (spot.x + 0.5)) / w - 1, (2 * (spot.y + 0.5)) / h - 1), camera);
-        const hit = ray.intersectObjects(meshes(group), false)[0];
-        if (hit) arrow.end = group.worldToLocal(hit.point.clone());
+        const hit = cut.meets(ray, group);
+        // A hair past the cut, or it would count as taken away.
+        const far = hit && hit.distance + (hit.face ? 0.01 : 0);
+        if (far) arrow.end = group.worldToLocal(ray.ray.at(far, new Vector3()));
       }
     }
   }
@@ -279,18 +300,24 @@ export class Arrows {
   }
 }
 
-const meshes = (group: Group) => group.children.filter((child) => child instanceof Mesh);
-
 /** Whether something that cannot be seen through is in front of this place. */
-function isBehind(place: Vector3, own: Group, solid: readonly [string, Group][], camera: PerspectiveCamera) {
+function isBehind(
+  place: Vector3,
+  own: Group,
+  shown: readonly [string, Group][],
+  { camera, clear, cut }: Pick<Picture, "camera" | "clear" | "cut">,
+) {
   const world = own.localToWorld(place.clone());
   const from = camera.getWorldPosition(new Vector3());
   const way = world.clone().sub(from);
   const far = way.length();
-  const ray = new Raycaster(from, way.normalize(), 0, far);
-  return solid.some(([, group]) => {
-    const first = ray.intersectObjects(meshes(group), false)[0]?.distance ?? Number.POSITIVE_INFINITY;
-    return first < far - (group === own ? SUNK : 0.5);
+  // All of the way, because a cut piece is known by how often a ray goes in and out of it.
+  const ray = new Raycaster(from, way.normalize());
+  return shown.some(([, group]) => {
+    const met = cut.meets(ray, group);
+    // The face of a cut is filled, also in a piece that is seen through.
+    if (!met || (clear(group) && !met.face)) return false;
+    return met.distance < far - (group === own ? SUNK : 0.5);
   });
 }
 

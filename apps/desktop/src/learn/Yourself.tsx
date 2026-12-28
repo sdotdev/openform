@@ -63,7 +63,7 @@ export function Yourself({ twin, project, state }: { twin: TwinStore; project: P
   const both = goal.pieces.map(name).join(" and ");
   const changed = made(project) !== step.from;
   const verdict = answer(step, state.ended);
-  const run = project.simulations.find((s) => s.id === goal.simulation)?.name;
+  const run = project.simulations.find((s) => s.id === goal.simulation.id)?.name;
   // Only what the app has a control for.
   const own = goal.pieces.filter((id) => {
     const part = project.instances.find((i) => i.id === id)?.part_id;
