@@ -10,7 +10,7 @@ use openform_core::{look, mass};
 use serde_json::{Value, json};
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 6] = [
+pub const SKILLS: &[(&str, &str, &str)] = &[
     (
         "start",
         "How to work in openform. Read it first.",
@@ -137,7 +137,7 @@ pub(crate) fn list() -> Vec<Value> {
                     .collect();
                 json!({ "name": {
                     "type": "string",
-                    "enum": SKILLS.map(|s| s.0),
+                    "enum": SKILLS.iter().map(|s| s.0).collect::<Vec<_>>(),
                     "description": list.join(" "),
                 } })
             } else {
@@ -345,7 +345,7 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
         return found.map(|(.., text)| (*text).to_owned()).ok_or_else(|| {
             format!(
                 "There is no such skill. There are: {}.",
-                SKILLS.map(|s| s.0).join(", ")
+                SKILLS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
             )
         });
     }
