@@ -115,6 +115,8 @@ struct Ran {
     ok: bool,
     out: String,
     err: String,
+    /// It said more than is read, so `err` is only its beginning.
+    cut: bool,
 }
 
 struct Compiler<'a> {
@@ -148,12 +150,14 @@ impl Compiler<'_> {
         let read = |from: Option<Box<dyn Read + Send>>| {
             thread::spawn(move || {
                 let mut said = Vec::new();
+                let mut cut = false;
                 if let Some(mut from) = from {
                     drop((&mut from).take(SAID).read_to_end(&mut said));
                     // The rest is read and dropped, so that it never waits.
-                    drop(std::io::copy(&mut from, &mut std::io::sink()));
+                    let rest = std::io::copy(&mut from, &mut std::io::sink());
+                    cut = rest.map_or(true, |bytes| bytes > 0);
                 }
-                String::from_utf8_lossy(&said).into_owned()
+                (String::from_utf8_lossy(&said).into_owned(), cut)
             })
         };
         let out = read(running.stdout.take().map(|s| Box::new(s) as _));
@@ -171,10 +175,14 @@ impl Compiler<'_> {
             }
             thread::sleep(Duration::from_millis(5));
         };
+        let (out, _) = out.join().unwrap_or_default();
+        // A reader that failed saw nothing, which is as good as cut off.
+        let (err, cut) = err.join().unwrap_or((String::new(), true));
         Ok(Ran {
             ok: ended.code == Some(0),
-            out: out.join().unwrap_or_default(),
-            err: err.join().unwrap_or_default(),
+            out,
+            err,
+            cut,
         })
     }
 }
@@ -355,6 +363,15 @@ impl Build<'_> {
             line.strip_prefix('.')
                 .is_some_and(|rest| !inside(rest.trim_start_matches('.').trim_start()))
         });
+        // What was not read could name such a file.
+        if ran.cut {
+            return Ok(vec![Mistake {
+                file: None,
+                line: None,
+                column: None,
+                text: "The sketch includes files more often than openform can check, so it does not build it.".into(),
+            }]);
+        }
         if outside {
             return Ok(vec![Mistake {
                 file: None,

@@ -206,6 +206,14 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
         let refused = bench.refused();
         assert!(refused.text.contains("includes a file"), "{refused:?}");
     }
+    // Nor when so many includes come first that the list of them is cut off.
+    let many = format!(
+        "{}#include \"{secret}\"\nvoid setup() {{}}\nvoid loop() {{}}\n",
+        "#include \"empty.h\"\n".repeat(60_000)
+    );
+    bench.sketch(&[("main.ino", &many), ("empty.h", "")]);
+    let refused = bench.refused();
+    assert!(refused.text.contains("more often"), "{refused:?}");
     let copy =
         format!("void setup() {{ asm(\".inc\" \"bin \\\"{secret}\\\"\"); }}\nvoid loop() {{}}\n");
     bench.sketch(&[("main.ino", &copy)]);

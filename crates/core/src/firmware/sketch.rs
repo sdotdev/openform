@@ -15,10 +15,12 @@ pub(crate) fn join(tabs: &[(String, String)]) -> String {
             all.push('\n');
         }
     }
-    let found = functions(&all);
-    let Some(&(first, _)) = found.first() else {
+    let (found, directives) = functions(&all);
+    let Some(&(function, _)) = found.first() else {
         return format!("#include <Arduino.h>\n{all}");
     };
+    // Declarations inside an `#if` would be there only when it holds.
+    let first = conditional(&all, &directives, function).unwrap_or(function);
     let (before, after) = all.split_at(first);
     let mut out = format!("#include <Arduino.h>\n{before}");
     if !out.ends_with('\n') {
@@ -31,6 +33,20 @@ pub(crate) fn join(tabs: &[(String, String)]) -> String {
     let (path, line) = place(&all, first);
     out.push_str(&format!("#line {line} \"{path}\"\n{after}"));
     out
+}
+
+/// The start of the outermost `#if` that is still open at `at`.
+fn conditional(all: &str, directives: &[usize], at: usize) -> Option<usize> {
+    let mut open = Vec::new();
+    for &hash in directives.iter().take_while(|&&hash| hash < at) {
+        let word = all[hash + 1..].trim_start();
+        if word.starts_with("if") {
+            open.push(all[..hash].rfind('\n').map_or(0, |n| n + 1));
+        } else if word.starts_with("endif") {
+            open.pop();
+        }
+    }
+    open.first().copied()
 }
 
 /// The tab and line of a byte of the joined text.
@@ -54,8 +70,9 @@ fn place(all: &str, at: usize) -> (&str, usize) {
 }
 
 /// The text with comments, the insides of strings, and preprocessor lines made
-/// blank. Each byte stays where it was.
-fn bare(text: &str) -> Vec<u8> {
+/// blank. Each byte stays where it was. Also where each directive's `#` is.
+fn bare(text: &str) -> (Vec<u8>, Vec<usize>) {
+    let mut directives = Vec::new();
     let mut out = text.as_bytes().to_vec();
     let blank = |out: &mut [u8], from: usize, to: usize| {
         for byte in &mut out[from..to] {
@@ -91,6 +108,7 @@ fn bare(text: &str) -> Vec<u8> {
                 (end + 1).min(bytes.len())
             }
             b'#' if line_start => {
+                directives.push(at);
                 let mut end = at;
                 loop {
                     end = text[end..].find('\n').map_or(bytes.len(), |n| end + n);
@@ -108,13 +126,13 @@ fn bare(text: &str) -> Vec<u8> {
         line_start = last == b'\n' || (line_start && last.is_ascii_whitespace());
         at = end;
     }
-    out
+    (out, directives)
 }
 
 /// Each function that is defined outside every block: where its head starts,
 /// and its declaration without default values.
-fn functions(text: &str) -> Vec<(usize, String)> {
-    let bare = bare(text);
+fn functions(text: &str) -> (Vec<(usize, String)>, Vec<usize>) {
+    let (bare, directives) = bare(text);
     let mut found = Vec::new();
     let (mut depth, mut start) = (0_u32, 0);
     for (at, byte) in bare.iter().enumerate() {
@@ -139,7 +157,7 @@ fn functions(text: &str) -> Vec<(usize, String)> {
             _ => {}
         }
     }
-    found
+    (found, directives)
 }
 
 /// The head of a block as a declaration, when it is that of a plain function.
@@ -223,7 +241,7 @@ mod tests {
     use super::*;
 
     fn declared(text: &str) -> Vec<String> {
-        functions(text).into_iter().map(|f| f.1).collect()
+        functions(text).0.into_iter().map(|f| f.1).collect()
     }
 
     #[test]
@@ -265,6 +283,14 @@ mod tests {
              #line 2 \"firmware/a.ino\"\nvoid setup() { go(); }\n\
              #line 1 \"firmware/b.ino\"\n\nvoid go() {}\n"
         );
+    }
+
+    #[test]
+    fn declarations_stay_outside_a_conditional() {
+        let text = "#if 0\nvoid off() {}\n#endif\nvoid setup() { go(); }\nvoid go() {}\n";
+        let joined = join(&[("firmware/a.ino".into(), text.into())]);
+        let declared = joined.find("void go();").unwrap();
+        assert!(declared < joined.find("#if 0").unwrap(), "{joined}");
     }
 
     #[test]
