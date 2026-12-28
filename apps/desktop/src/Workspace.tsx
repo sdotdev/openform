@@ -93,7 +93,6 @@ export function Workspace({
                 busy={state.busy}
                 titleRef={arrived}
                 onClose={() => void session.close()}
-                onReload={() => void session.reload()}
               >
                 <PreviewButton preview={preview} />
               </ProjectTab>,

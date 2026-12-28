@@ -1,6 +1,7 @@
 import { Button, Textarea } from "@openform/ui";
 import { Component, type ReactNode, useSyncExternalStore } from "react";
 import { CopyText } from "./CopyText";
+import { TitleStrip } from "./features/shell/TitleStrip";
 import type { Session } from "./session";
 
 function Broken({ session }: { session: Session }) {
@@ -39,6 +40,14 @@ export class Boundary extends Component<{ session: Session; children: ReactNode 
   }
 
   render() {
-    return this.state.broken ? <Broken session={this.props.session} /> : this.props.children;
+    if (!this.state.broken) return this.props.children;
+    return (
+      <div className="flex h-full flex-col">
+        <TitleStrip />
+        <div className="min-h-0 flex-1">
+          <Broken session={this.props.session} />
+        </div>
+      </div>
+    );
   }
 }

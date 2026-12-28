@@ -8,11 +8,14 @@ import {
   CommandList,
   useTheme,
 } from "@openform/ui";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
+import { readRecent } from "./recent";
+import { say } from "./said";
 import type { Session } from "./session";
+import { link } from "./sessions/link";
 
 /** For a command that opens a window of its own. */
 const ELSEWHERE = "elsewhere";
@@ -29,6 +32,10 @@ export function Palette({
   session,
   views,
   onSettings,
+  onNew,
+  onOpenFolder,
+  onOpenRecent,
+  onChat,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,26 +43,37 @@ export function Palette({
   /** Set while a project is on screen. */
   views: Views | undefined;
   onSettings: () => void;
+  onNew: () => void;
+  onOpenFolder: () => void;
+  onOpenRecent: (folder: string) => void;
+  /** Takes away what lies over the chat. */
+  onChat: () => void;
 }) {
   const { setTheme } = useTheme();
+  const [words, setWords] = useState("");
   /** Where focus goes once the palette has closed, instead of where it was. */
   const next = useRef<string | undefined>(undefined);
+  const change = (next: boolean) => {
+    if (!next) setWords("");
+    onOpenChange(next);
+  };
+  const asked = words.trim();
   // A scale's reading can be saved only to a project that has parts and takes changes.
   const opened = session.getState().opened;
   const weighable = opened !== undefined && opened.access.mode !== "read_only" && opened.project.parts.length > 0;
 
   const run = (action: () => void, focus?: string) => () => {
     next.current = focus;
-    onOpenChange(false);
+    change(false);
     action();
   };
 
   return (
     <CommandDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={change}
       title="Commands"
-      description="Move around the project and change settings"
+      description="Open a project, move around it and change settings"
       // A command that goes somewhere focuses that place. The dialog must not do
       // it: given a panel, it would focus the panel's first control instead.
       finalFocus={() => {
@@ -67,9 +85,15 @@ export function Palette({
       }}
     >
       <Command>
-        <CommandInput placeholder="What do you want to do?" aria-label="Search commands" />
+        <CommandInput
+          value={words}
+          onValueChange={setWords}
+          placeholder="What do you want to do?"
+          aria-label="Search commands"
+        />
         <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
+          {/* Words that name no command can still be said to the AI, in a project. */}
+          {!(views && link.runs) && <CommandEmpty>Nothing matches.</CommandEmpty>}
           {views && (
             <>
               {/* What can be done comes before where to look. */}
@@ -82,7 +106,7 @@ export function Palette({
                     Weigh a part
                   </CommandItem>
                 )}
-                <CommandItem onSelect={() => run(() => {}, "panel-session")()}>Ask an agent</CommandItem>
+                <CommandItem onSelect={() => run(onChat, "panel-session")()}>Ask an agent</CommandItem>
               </CommandGroup>
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
@@ -113,12 +137,44 @@ export function Palette({
               </CommandGroup>
             </>
           )}
+          <CommandGroup heading={views ? "Other projects" : "Projects"}>
+            <CommandItem onSelect={() => run(onNew, ELSEWHERE)()}>New project</CommandItem>
+            <CommandItem onSelect={() => run(onOpenFolder, ELSEWHERE)()}>Open a folder…</CommandItem>
+            {readRecent()
+              .filter((r) => r.folder !== opened?.folder)
+              .map((r) => (
+                <CommandItem
+                  key={r.folder}
+                  value={`Open ${r.name} ${r.folder}`}
+                  onSelect={() => run(() => onOpenRecent(r.folder), ELSEWHERE)()}
+                >
+                  Open {r.name}
+                </CommandItem>
+              ))}
+          </CommandGroup>
           <CommandGroup heading="openform">
             <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>Settings</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("dark"))()}>Use dark theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("light"))()}>Use light theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("system"))()}>Match the system theme</CommandItem>
           </CommandGroup>
+          {views && link.runs && asked && (
+            // Always there once something is typed, and last, so that a command comes first.
+            <CommandGroup forceMount heading="Chat">
+              <CommandItem
+                forceMount
+                value="ask-the-ai"
+                onSelect={() =>
+                  run(() => {
+                    onChat();
+                    say(asked);
+                  }, "panel-session")()
+                }
+              >
+                <span className="truncate">Ask the AI: {asked}</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
         </CommandList>
       </Command>
     </CommandDialog>

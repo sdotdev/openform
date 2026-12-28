@@ -122,6 +122,19 @@ test("while the core starts no agent, the chat says so and sends nothing", async
   await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
 });
 
+test("words in the command menu that are no command wait in the chat's box, unsent", async ({ page }) => {
+  await open(page);
+  // From the settings too, which lie over the chat.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("make the arm longer");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/commands-ask.png` });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("make the arm longer");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
+  expect(await sent(page, "prompt")).toEqual([]);
+});
+
 test("with no session it says what is needed, and offers only what can be started", async ({ page }) => {
   await open(page);
   const panel = page.locator("#panel-session");
@@ -176,8 +189,9 @@ test("with no program set up, nothing is started and the chat opens the connecti
   await expect(start).toBeDisabled();
   await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
   await page.getByRole("menuitem", { name: "AI connections" }).press("Enter");
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const settings = page.getByRole("region", { name: "Settings" });
   const codex = settings.getByRole("listitem", { name: "Codex" });
+  await codex.getByText("Codex", { exact: true }).click();
   await codex.getByRole("radio", { name: "My plan" }).check();
   await page.keyboard.press("Escape");
   await expect(start).toBeEnabled();

@@ -25,7 +25,8 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   await start(page);
   await set(page, { locked: true });
   await brief(page).fill("Typed before the lock");
-  await page.getByRole("button", { name: "Reload" }).press("Enter");
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "Reload from the folder" }).press("Enter");
   await expect(page.getByText("Read only", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(brief(page)).toHaveValue("Typed before the lock");

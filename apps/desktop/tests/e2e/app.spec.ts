@@ -148,17 +148,21 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("the settings window passes the automated rules", async ({ page }) => {
+test("the settings page passes the automated rules", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await accessible(page);
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  for (const part of ["AI connections", "Appearance", "About"]) {
+    await page.getByRole("tab", { name: part }).click();
+    await accessible(page);
+  }
 });
 
 test("the licence texts of what openform ships can be read in settings", async ({ page }) => {
   await start(page);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("tab", { name: "About" }).press("Enter");
   await page.getByRole("button", { name: "Licences" }).press("Enter");
   const texts = page.getByRole("dialog", { name: "Licences" }).locator("pre");
   await expect(texts).toContainText(/react \d+\.\d+\.\d+ \(MIT\)/);
@@ -201,9 +205,10 @@ test("settings opened from the palette keeps focus, so Enter does nothing behind
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Settings");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Back to app" })).toBeFocused();
   await page.waitForTimeout(600);
-  expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null)).toBe(true);
+  await expect(settings.getByRole("button", { name: "Back to app" })).toBeFocused();
   expect(await sent(page, "close_project")).toEqual([]);
 });
 
@@ -242,6 +247,7 @@ test("in a very small window the panels keep their room and settings can be reac
   const panel = await page.locator("#panel-brief").boundingBox();
   expect(panel?.height ?? 0).toBeGreaterThan(60);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("tab", { name: "Appearance" }).press("Enter");
   const reset = page.getByRole("button", { name: "Reset the layout" });
   await reset.focus();
   await expect(reset).toBeInViewport();
@@ -258,7 +264,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   const at = (await divider.boundingBox()) as { x: number; y: number; width: number; height: number };
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   // Down the whole of the divider, what is on top is the window over it, never the divider.
   const over = await page.evaluate(
     ({ x, top, height }) =>
@@ -458,6 +464,7 @@ test("a narrow window has the chat after the product, and a reset gives the chat
   await width.press("ArrowRight");
   await expect(width).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByRole("button", { name: "Reset the layout" }).click();
   await page.keyboard.press("Escape");
   await expect(width).toHaveAttribute("aria-valuenow", "30");

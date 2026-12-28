@@ -315,7 +315,8 @@ test("the same shapes are drawn once: after another save the view stays as the u
   await expect(page.locator("#panel-view3d")).toContainText("40 mm wide");
   await page.waitForTimeout(500);
   const before = await shown();
-  await page.getByRole("button", { name: "Reload" }).click();
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "Reload from the folder" }).click();
   await page.waitForTimeout(500);
   expect(await shown()).toBe(before);
 });

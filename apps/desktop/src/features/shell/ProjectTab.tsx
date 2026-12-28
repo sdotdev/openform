@@ -1,6 +1,6 @@
-// The open project, in the header: its name, closing it, and reading it again.
+// The open project, in the header: its name, and closing it.
 import { Button, Status } from "@openform/ui";
-import { RotateCwIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
 export function ProjectTab({
@@ -10,7 +10,6 @@ export function ProjectTab({
   busy,
   titleRef,
   onClose,
-  onReload,
   children,
 }: {
   name: string;
@@ -19,7 +18,6 @@ export function ProjectTab({
   busy: string | undefined;
   titleRef: Ref<HTMLHeadingElement>;
   onClose: () => void;
-  onReload: () => void;
   /** What else can be done with the open project. */
   children?: ReactNode;
 }) {
@@ -33,10 +31,6 @@ export function ProjectTab({
           <XIcon aria-hidden />
         </Button>
       </div>
-      {/* Quiet: it is needed only after a change outside the app. */}
-      <Button variant="ghost" size="icon-sm" aria-label="Reload" title="Reload from the folder" onClick={onReload}>
-        <RotateCwIcon aria-hidden />
-      </Button>
       {children}
       {readOnly && <Status tone="locked">Read only</Status>}
       <p role="status" className="truncate text-muted-foreground">
