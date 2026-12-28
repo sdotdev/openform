@@ -1763,6 +1763,40 @@ impl Crew {
         }
     }
 
+    /// Which of these contents an older version of some result names. One that cannot be
+    /// read may name them all.
+    fn in_older_versions(&self, paths: Vec<ProjectPath>) -> Result<Vec<ProjectPath>, CrewError> {
+        let sha256 = |path: &ProjectPath| {
+            let name = path.as_str().strip_prefix("artifacts/files/")?;
+            Some(name.to_owned())
+        };
+        let mut open = paths;
+        open.retain(|path| sha256(path).is_some());
+        let mut found: Vec<ProjectPath> = Vec::new();
+        let mut folders = vec![disk::locate(&self.root, "artifacts/older")];
+        while let Some(folder) = folders.pop().filter(|_| !open.is_empty()) {
+            let entries = match fs::read_dir(&folder) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                entries => entries.at(&folder)?,
+            };
+            for entry in entries {
+                let entry = entry.at(&folder)?;
+                if entry.file_type().at(&folder)?.is_dir() {
+                    folders.push(entry.path());
+                    continue;
+                }
+                let text = fs::read_to_string(entry.path());
+                let (named, rest) = open.into_iter().partition(|path| {
+                    let sha256 = sha256(path).unwrap_or_default();
+                    text.as_ref().map_or(true, |text| text.contains(&sha256))
+                });
+                found.extend(named);
+                open = rest;
+            }
+        }
+        Ok(found)
+    }
+
     /// Lets go of a plan, and writes down what of it is in the project already. Hold
     /// the files.
     fn look_back(&self, project: &mut ProjectStore, row: &mut AttemptRow) -> Result<(), CrewError> {
@@ -1945,19 +1979,14 @@ impl Crew {
             }
             // A result that is still there needs the contents of all its versions.
             let results = &project.project().artifacts;
-            let one_stays = results.iter().any(|a| {
-                let target = RecordRef::Artifact(a.id.clone());
-                targets.contains(&target)
-            });
             let files = results.iter().flat_map(|a| &a.latest.files);
-            let used: BTreeSet<_> = files.filter_map(|f| contents_of(&f.sha256)).collect();
-            let is_needed = |path: &ProjectPath| {
-                path.as_str().starts_with("artifacts/files/") && (one_stays || used.contains(path))
-            };
+            let mut used: BTreeSet<_> = files.filter_map(|f| contents_of(&f.sha256)).collect();
+            let contents = placed.files.iter().map(|f| f.path.clone());
+            used.extend(self.in_older_versions(contents.collect())?);
             let steps: Vec<FileStep> = placed
                 .files
                 .into_iter()
-                .filter(|f| !is_needed(&f.path))
+                .filter(|f| !used.contains(&f.path))
                 .map(|f| FileStep {
                     path: f.path,
                     before: f.after,

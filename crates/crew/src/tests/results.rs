@@ -363,6 +363,12 @@ fn an_agent_can_go_back_to_an_older_version() {
 /// Contents are kept once, whoever has them.
 #[test]
 fn what_another_result_holds_too_stays() {
+    for it_went_on in [false, true] {
+        held_by_another(it_went_on);
+    }
+}
+
+fn held_by_another(it_went_on: bool) {
     let mut bench = Bench::new();
     let one = begin(&mut bench, "a");
     make(&one.folder, 1, FIRST);
@@ -376,14 +382,28 @@ fn what_another_result_holds_too_stays() {
 
     let (mut version, _) = now(&mut bench);
     version["files"][0]["path"] = json!("mine/lid.stl");
-    let mine = json!({ "id": "mine", "name": "Mine", "kind": "shape", "latest": version });
-    let write = Edit::Write {
-        record: Box::new(ProjectRecord::Artifact(
-            serde_json::from_value(mine).unwrap(),
-        )),
-        based_on: None,
+    let mut based_on = None;
+    let mut write = |bench: &mut Bench, version: &Value| {
+        let mine = json!({ "id": "mine", "name": "Mine", "kind": "shape", "latest": version });
+        let record = ProjectRecord::Artifact(serde_json::from_value(mine).unwrap());
+        let write = Edit::Write {
+            record: Box::new(record),
+            based_on: based_on.take(),
+        };
+        let done = bench.project.change(&[write], &ChangedBy::User).unwrap();
+        based_on = done.changes[0].revision.clone();
     };
-    bench.project.change(&[write], &ChangedBy::User).unwrap();
+    write(&mut bench, &version);
+    if it_went_on {
+        const NEXT: &str = "solid next\n";
+        let sha256 = crate::disk::hash(NEXT.as_bytes());
+        put(bench.root(), &format!("artifacts/files/{sha256}"), NEXT);
+        version["version"] = json!(2);
+        version["follows"] = json!("the one before");
+        version["files"][0]["bytes"] = json!(NEXT.len());
+        version["files"][0]["sha256"] = json!(sha256);
+        write(&mut bench, &version);
+    }
 
     let (crew, store) = (&bench.crew, &mut bench.project);
     crew.send_back(store, id, "No.", false, at(3)).unwrap();
