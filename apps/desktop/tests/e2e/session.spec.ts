@@ -97,7 +97,9 @@ async function begin(page: Page) {
 }
 
 async function accessible(page: Page) {
-  // A button that has just been switched on is still pale.
+  // Allow is switched on a moment after a question arrives, and is still pale while it fades in.
+  // Waiting for the fade is not enough if it has not begun.
+  for (const button of await page.getByRole("button", { name: "Allow once" }).all()) await expect(button).toBeEnabled();
   await page.evaluate(() =>
     Promise.all(
       document

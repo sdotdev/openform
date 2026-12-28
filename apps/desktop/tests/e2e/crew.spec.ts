@@ -103,3 +103,57 @@ test("an agent whose action names no part has no cursor", async ({ page }) => {
   await expect(page.locator("canvas")).toHaveAttribute("data-drawn", /[1-9]/);
   await expect(page.locator("[data-cursor]")).toHaveCount(0);
 });
+
+// What a chat really sends: a session, and neither a run nor an agent.
+const talk = (sequence: number, kind: string, payload: object) =>
+  event(sequence, kind, payload, { run_id: undefined, agent_id: undefined, session_id: "talk", turn_id: "one" });
+const chat = [
+  talk(1, "session.ready", { provider: "codex", resumed: false, model: "a-model" }),
+  talk(2, "turn.started", { prompt: "Make the arm longer", asked_by: { who: "user" } }),
+  talk(3, "tool.started", { call: "a", tool: "edit", label: "Editing the arm", part_id: "arm" }),
+];
+
+test("a chat that works on the project is in the Team tab, with what it was asked and what it changed", async ({
+  page,
+}) => {
+  const ended = talk(4, "tool.ended", {
+    call: "a",
+    outcome: "completed",
+    interrupted: false,
+    files: [{ path: "arm.txt", diff: "+longer" }],
+  });
+  const problems = await open(page, [...chat, ended], "Team");
+  const team = page.locator("#panel-agents");
+  await expect(team).not.toContainText("No agent has worked");
+  await page
+    .getByRole("button", { name: /Chat 1/ })
+    .first()
+    .click();
+  const details = page.getByRole("region", { name: "Chat 1 details" });
+  await expect(details).toContainText("Codex · a-model");
+  await expect(details).toContainText("Make the arm longer");
+  await page.locator("summary", { hasText: "Changes" }).click();
+  await page.locator("summary", { hasText: "arm.txt" }).click();
+  await expect(page.locator("pre")).toHaveText("+longer");
+  await page.getByRole("button", { name: "Stop Chat 1" }).press("Enter");
+  const [stop] = await sent(page, "stop");
+  expect(stop?.args).toMatchObject({ session_id: "talk" });
+  const { violations } = await new AxeBuilder({ page: page as never }).include("#panel-agents").analyze();
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target)}`)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("the crew and the chats stand apart, and one button shows who works in the other", async ({ page }) => {
+  const after = story.map((e, at) => ({ ...e, event_id: `r${at}`, sequence: at + 4 }) as Partial<Event>);
+  await open(page, [...chat, ...after], "Team");
+  await expect(page.getByRole("button", { name: /^Ann/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Chat 1/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Your chats (1 at work)" }).press("Enter");
+  await expect(page.getByRole("button", { name: /^Chat 1/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Ann/ })).toHaveCount(0);
+});
+
+test("a chat has its cursor on the part that it works on", async ({ page }) => {
+  await open(page, chat, "Model");
+  await expect(page.locator('[data-cursor="talk"]')).toContainText("Editing the arm");
+});

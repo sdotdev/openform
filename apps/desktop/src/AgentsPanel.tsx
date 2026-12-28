@@ -5,11 +5,13 @@ import "@openform/crew/map.css";
 import type { AgentId, PartId, SessionId } from "@openform/contracts";
 import {
   AgentDetails,
+  type Crew,
   type CrewFeed,
   CrewList,
   CrewNews,
   CrewNotes,
   CrewTimeline,
+  lastChats,
   partOfFileIn,
   useCrewFeed,
 } from "@openform/crew";
@@ -23,6 +25,16 @@ import { ToBrief } from "./NextStep";
 const MAP_NEEDS_PX = 760;
 const views = { map: "Map", list: "List", timeline: "Timeline" } as const;
 type ViewName = keyof typeof views;
+/** More chats than these are only small print, and each is still in the chat itself. */
+const CHATS_SHOWN = 12;
+
+/** So that nobody who waits or works is out of sight behind the other button. */
+function busy(crew: Crew): string {
+  const all = [...crew.agents.values()];
+  const waiting = all.filter((a) => a.status === "waiting").length;
+  const working = all.filter((a) => a.status === "working").length;
+  return waiting ? ` (${waiting} for you)` : working ? ` (${working} at work)` : "";
+}
 
 export function AgentsView({ feed }: { feed: CrewFeed }) {
   const { opened, session } = useProject();
@@ -40,6 +52,12 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
   const [chosen, setChosen] = useState<AgentId>();
   /** Whether the timeline shows only the chosen agent. */
   const [only, setOnly] = useState(false);
+  /** Undefined until the user picks. The crew's own work then goes before the chats. */
+  const [whose, setWhose] = useState<"crew" | "chats">();
+  const chats = useMemo(() => lastChats(state.chats, CHATS_SHOWN), [state.chats]);
+  const both = state.crew.agents.size > 0 && chats.agents.size > 0;
+  const inChats = both ? whose === "chats" : chats.agents.size > 0;
+  const crew = inChats ? chats : state.crew;
   const { artifacts, manifest } = opened.project;
   const partOfFile = useMemo(() => partOfFileIn(artifacts), [artifacts]);
   // Events hold only ids. The names are in the project's records.
@@ -54,12 +72,12 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
     }
     return undefined;
   };
-  const shown = { crew: state.crew, selectedId: chosen, onSelect: select, artifactName };
+  const shown = { crew, selectedId: chosen, onSelect: select, artifactName };
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col gap-2">
-      <CrewNotes {...state} onRetry={() => feed.retry()} />
-      {state.crew.agents.size === 0 ? (
+      <CrewNotes {...state} crew={crew} onRetry={() => feed.retry()} />
+      {crew.agents.size === 0 ? (
         !state.catchingUp && (
           <div>
             <p className="text-muted-foreground">No agent has worked on this project yet.</p>
@@ -69,6 +87,22 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
         )
       ) : (
         <>
+          {both && (
+            <fieldset className="flex gap-1">
+              <legend className="sr-only">Whose work</legend>
+              {(["crew", "chats"] as const).map((w) => (
+                <Button
+                  key={w}
+                  size="sm"
+                  variant={(w === "chats") === inChats ? "secondary" : "ghost"}
+                  aria-pressed={(w === "chats") === inChats}
+                  onClick={() => setWhose(w)}
+                >
+                  {w === "crew" ? `The crew${busy(state.crew)}` : `Your chats${busy(chats)}`}
+                </Button>
+              ))}
+            </fieldset>
+          )}
           <fieldset className="flex gap-1">
             <legend className="sr-only">View</legend>
             {(Object.keys(views) as ViewName[]).map((v) => (
@@ -84,11 +118,11 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
             ))}
           </fieldset>
           <div className="min-h-64 flex-1">
-            {view === "map" && <CrewMap {...shown} />}
+            {view === "map" && <CrewMap key={inChats ? "chats" : "crew"} {...shown} />}
             {view === "list" && <CrewList {...shown} />}
             {view === "timeline" && (
               <CrewTimeline
-                crew={state.crew}
+                crew={crew}
                 agentId={only ? chosen : undefined}
                 onAgent={(id) => {
                   setOnly(id !== undefined);
@@ -98,8 +132,13 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
               />
             )}
           </div>
+          {inChats && state.chats.agents.size > CHATS_SHOWN && (
+            <p className="text-muted-foreground">
+              These are the {CHATS_SHOWN} chats that you used last. The others are in the chat.
+            </p>
+          )}
           <AgentDetails
-            crew={state.crew}
+            crew={crew}
             agentId={chosen}
             artifactName={artifactName}
             partName={partName}
@@ -107,7 +146,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
             onStop={stop}
             readChange={(sequence, path) => feed.readChange(sequence, path)}
           />
-          <CrewNews crew={state.crew} artifactName={artifactName} />
+          <CrewNews crew={crew} artifactName={artifactName} />
         </>
       )}
     </div>

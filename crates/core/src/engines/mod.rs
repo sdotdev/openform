@@ -9,11 +9,12 @@
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
+use openform_adapters::installed;
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::engine::{Engine, EngineState, Engines};
 use openform_contracts::event::Context;
@@ -61,8 +62,40 @@ impl Download {
 
 /// The engines there are for this computer.
 pub(crate) fn catalog() -> Vec<store::Engine> {
-    let listed = |platform| vec![store::node(platform), store::ripgrep(platform)];
+    let listed = |platform| {
+        vec![
+            store::node(platform),
+            store::ripgrep(platform),
+            store::codex(platform),
+            store::opencode(platform),
+        ]
+    };
     store::Platform::current().map(listed).unwrap_or_default()
+}
+
+/// Where the engine manager keeps them, in openform's own folder.
+pub(crate) fn folder(app_data: &Path) -> PathBuf {
+    app_data.join("engines")
+}
+
+/// Where the files of those engines are that agent programs need.
+pub(crate) fn for_agents(folder: &Path) -> installed::Engines {
+    let Some(platform) = store::Platform::current() else {
+        return installed::Engines::default();
+    };
+    let store = store::Engines::new(folder);
+    let there = |engine: &store::Engine, file: &str| {
+        let file = store.find(engine)?.folder.join(file);
+        file.exists().then_some(file)
+    };
+    installed::Engines {
+        ripgrep: there(&store::ripgrep(platform), "bin"),
+        codex: there(&store::codex(platform), &store::codex_program(platform)),
+        opencode: there(
+            &store::opencode(platform),
+            &store::opencode_program(platform),
+        ),
+    }
 }
 
 impl Manager {
@@ -125,12 +158,6 @@ impl Manager {
             // openform keeps none yet. Unfinished downloads count to their engine.
             cache_bytes: 0,
         }
-    }
-
-    /// The folder of the programs of openform's own ripgrep, once it is installed.
-    pub fn ripgrep(&self) -> Option<PathBuf> {
-        let engine = self.catalog.iter().find(|e| e.id == "ripgrep")?;
-        Some(self.store.find(engine)?.folder.join("bin"))
     }
 
     /// Something the user started needs it. The screen then asks once.

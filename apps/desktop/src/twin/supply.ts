@@ -17,8 +17,8 @@ export interface Read {
 }
 
 export interface TwinSupply {
-  /** The text of each board's `.hex` file. Throws with words for the user. */
-  firmware(project: Project, simulation: Simulation): Promise<Record<InstanceId, string>>;
+  /** The text of each board's `.hex` file, or the bytes of its `.bin`. Throws with words for the user. */
+  firmware(project: Project, simulation: Simulation): Promise<Record<InstanceId, string | Uint8Array>>;
   shapes(project: Project): Promise<Read>;
   /** What a run is made from, as it is now. */
   sources(project: Project, simulation: Simulation): Promise<Tested>;
@@ -49,10 +49,10 @@ export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = (
       const read = simulation.boards.map(async ({ instance_id, firmware }) => {
         const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);
         const version = artifact?.versions.find((v) => v.version === firmware.version);
-        const file = version?.files.find((f) => f.path.endsWith(".hex"));
+        const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
         if (!file)
           throw new Error(
-            `The firmware "${artifact?.name ?? firmware.artifact_id}" has no .hex file in version ${firmware.version}. Build it again.`,
+            `The firmware "${artifact?.name ?? firmware.artifact_id}" has no built file in version ${firmware.version}. Build it again.`,
           );
         const reply = await ask({
           command: "read_result",
@@ -61,10 +61,9 @@ export function coreSupply(ask: Ask, opened: () => OpenedProject | undefined = (
         if (reply.result === "failed") throw said(reply.error);
         if (reply.answer.answer !== "file") throw new Error(strange);
         const { as, content } = reply.answer.value;
-        return [
-          instance_id,
-          as === "text" ? content : decoded(content, artifact?.name ?? firmware.artifact_id),
-        ] as const;
+        const plain = as === "text" ? content : decoded(content, artifact?.name ?? firmware.artifact_id);
+        const bytes = file.path.endsWith(".bin");
+        return [instance_id, bytes ? Uint8Array.from(plain, (letter) => letter.charCodeAt(0)) : plain] as const;
       });
       return Object.fromEntries(await Promise.all(read));
     },

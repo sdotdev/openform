@@ -8,6 +8,7 @@ import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { FirstRun, NewerFirmware } from "./FirstRun";
+import { Dots, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -206,12 +207,16 @@ export function Run() {
             {Object.entries(frame.readings).map(([id, reading]) => (
               <div key={id} className="contents">
                 <dt>{piece(id)}</dt>
-                <dd className="text-muted-foreground">{readingText(reading)}</dd>
+                <dd className="text-muted-foreground">
+                  {readingText(reading)}
+                  {reading.kind === "pixels" && reading.on && <Dots name={piece(id)} screen={reading} />}
+                </dd>
               </div>
             ))}
           </dl>
         </section>
       )}
+      {frame?.usb && <UsbSent usb={frame.usb} />}
       {/* Not part of the readings: a board on its own has none, and still prints. */}
       {frame?.serial.text && (
         <section
