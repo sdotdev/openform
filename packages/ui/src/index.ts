@@ -23,7 +23,7 @@ export { Status, type Tone } from "./components/status";
 export { Answer, type Draw, Step, type StepTone } from "./components/step";
 export { Textarea } from "./components/textarea";
 export { Vector } from "./drawing";
-export { area, bayer, cube, type Density, horizon, PixelField } from "./pixel";
+export { area, bayer, cube, type Density, horizon, PixelField, useGlow } from "./pixel";
 export { readable, stepName } from "./readable";
 export { PixelLoader, Sprite, type SpriteName, sketch, sprites } from "./sprite";
 export { type Theme, ThemeProvider, useTheme } from "./theme";

@@ -3,6 +3,36 @@
 // are made of dots, and they take their colour from the theme.
 import { type ComponentProps, useEffect, useRef } from "react";
 
+/**
+ * Makes the light of a `pixel-rule` follow the mouse across, easing after it.
+ * Put the ref on the element. It stays where it is with reduced motion.
+ */
+export function useGlow<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false) return;
+    let x: number | undefined;
+    let to = 0;
+    let frame = 0;
+    const step = () => {
+      x = (x ?? element.clientWidth * 0.3) + (to - (x ?? element.clientWidth * 0.3)) * 0.12;
+      element.style.setProperty("--glow-x", `${x}px`);
+      frame = Math.abs(to - x) > 0.5 ? requestAnimationFrame(step) : 0;
+    };
+    const move = (event: PointerEvent) => {
+      to = event.clientX - element.getBoundingClientRect().left;
+      frame ||= requestAnimationFrame(step);
+    };
+    addEventListener("pointermove", move, { passive: true });
+    return () => {
+      removeEventListener("pointermove", move);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return ref;
+}
+
 const MATRIX = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 /** How dense the dots must be before the one at x, y is drawn: 0 to 1. */

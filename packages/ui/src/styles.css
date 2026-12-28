@@ -204,19 +204,21 @@ h1[tabindex="-1"]:focus-visible {
 
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
 
-/* Pixel art on the chrome: the same checker of dots, faded in from one side. */
+/* Pixel art on the chrome: a light of dots along an edge. It follows the mouse (useGlow). */
 .pixel-rule {
   position: relative;
 }
 .pixel-rule::after {
   content: "";
   position: absolute;
-  inset: auto 0 -5px 0;
-  height: 4px;
+  inset: auto 0 0 0;
+  height: 10px;
   z-index: 1;
   pointer-events: none;
-  background: repeating-conic-gradient(var(--primary) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
-  mask-image: linear-gradient(90deg, transparent, black 30%, transparent 75%);
+  background:
+    linear-gradient(var(--primary), var(--primary)) bottom / 100% 2px no-repeat,
+    repeating-conic-gradient(var(--primary) 0 25%, transparent 0 50%) 0 100% / 4px 4px;
+  mask-image: radial-gradient(280px 14px at var(--glow-x, 30%) 100%, black 15%, transparent);
 }
 button[data-slot="button"].bg-primary,
 .pixel-pill[data-active] {

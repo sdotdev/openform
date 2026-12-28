@@ -6,6 +6,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  Sprite,
+  type SpriteName,
   useTheme,
 } from "@openform/ui";
 import { useRef, useState } from "react";
@@ -17,6 +19,19 @@ import { readRecent } from "./recent";
 import { say } from "./said";
 import type { Session } from "./session";
 import { link } from "./sessions/link";
+
+/** The pixel picture beside each view's command. */
+const PICTURES: Record<(typeof PANELS)[number]["id"], SpriteName> = {
+  brief: "brief",
+  view3d: "cube",
+  materials: "cube",
+  wiring: "chip",
+  files: "code",
+  parts: "box",
+  buy: "coin",
+  brand: "tag",
+  agents: "plug",
+};
 
 /** For a command that opens a window of its own. */
 const ELSEWHERE = "elsewhere";
@@ -107,6 +122,7 @@ export function Palette({
               {/* What can be done comes before where to look. */}
               <CommandGroup heading="Do">
                 <CommandItem onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
+                  <Sprite name="gear" className="text-primary-ink" />
                   Run the simulation
                 </CommandItem>
                 {weighable && (
@@ -119,6 +135,7 @@ export function Palette({
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => views.show(p.id), `panel-${p.id}`)()}>
+                    <Sprite name={PICTURES[p.id]} className="text-primary-ink" />
                     Show {p.title}
                   </CommandItem>
                 ))}
@@ -159,7 +176,10 @@ export function Palette({
             </CommandGroup>
           )}
           <CommandGroup heading={views ? "Other projects" : "Projects"}>
-            <CommandItem onSelect={() => run(onNew, ELSEWHERE)()}>New project</CommandItem>
+            <CommandItem onSelect={() => run(onNew, ELSEWHERE)()}>
+              <Sprite name="folder" className="text-primary-ink" />
+              New project
+            </CommandItem>
             <CommandItem onSelect={() => run(onOpenFolder, ELSEWHERE)()}>Open a folder…</CommandItem>
             {readRecent()
               .filter((r) => r.folder !== opened?.folder && !others.some((o) => o.opened.folder === r.folder))
@@ -174,7 +194,10 @@ export function Palette({
               ))}
           </CommandGroup>
           <CommandGroup heading="openform">
-            <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>Settings</CommandItem>
+            <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>
+              <Sprite name="gear" className="text-primary-ink" />
+              Settings
+            </CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("dark"))()}>Use dark theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("light"))()}>Use light theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("system"))()}>Match the system theme</CommandItem>

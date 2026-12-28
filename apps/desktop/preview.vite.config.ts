@@ -77,7 +77,11 @@ async function standInCore(): Promise<string> {
 const preview: Plugin = {
   name: "preview",
   async transformIndexHtml() {
-    return [{ tag: "script", children: await standInCore(), injectTo: "head-prepend" }];
+    return [
+      // First, because the script is long and the browser looks for this near the top.
+      { tag: "meta", attrs: { charset: "utf-8" }, injectTo: "head-prepend" },
+      { tag: "script", children: await standInCore(), injectTo: "head-prepend" },
+    ];
   },
 };
 

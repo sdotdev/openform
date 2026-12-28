@@ -1,11 +1,11 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
-import { Button, Sprite } from "@openform/ui";
+import { Button, Sprite, useGlow } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
-import { Scene } from "@/usage/Scene";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
+import { NextBar } from "./NextBar";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
@@ -24,6 +24,7 @@ export function ProductViews({ views }: { views: Views }) {
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
   const down = useRef(false);
+  const glow = useGlow<HTMLDivElement>();
   useEffect(() => {
     views.shown.atWork = () => {
       const focused = document.activeElement;
@@ -75,7 +76,10 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor shown={views.shown} />
-      <div className="pixel-rule flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+      <div
+        ref={glow}
+        className="pixel-rule flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5"
+      >
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
@@ -100,10 +104,6 @@ export function ProductViews({ views }: { views: Views }) {
           // The grid stands behind what is drawn, not behind lists to read.
           className={`relative isolate flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >
-          {/* The 3D view and the circuit are pictures of their own, and the team has its faces. */}
-          {g.id in ICONS && g.id !== "model" && g.id !== "circuit" && (
-            <Scene name={ICONS[g.id as keyof typeof ICONS]} />
-          )}
           {g.views.length === 1 ? (
             <View id={g.views[0]} />
           ) : (
@@ -122,6 +122,7 @@ export function ProductViews({ views }: { views: Views }) {
               ))}
             </Tabs>
           )}
+          {g.id !== "team" && <NextBar at={g.id} views={views} />}
         </TabsContent>
       ))}
     </Tabs>

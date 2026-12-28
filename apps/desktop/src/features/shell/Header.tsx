@@ -1,6 +1,6 @@
 // openform's own title bar: the menus, home, the open project, and what can be done
 // from anywhere. Where the window has no system bar, it moves and maximizes it.
-import { Button } from "@openform/ui";
+import { Button, useGlow } from "@openform/ui";
 import { HouseIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { Usage } from "@/usage/Usage";
 import { AppMenu, type MenuActions } from "./AppMenu";
@@ -41,10 +41,12 @@ export function Header({
   onHome: () => void;
   onUsage: () => void;
 }) {
+  const glow = useGlow<HTMLElement>();
   return (
     // "deep": the empty space in it moves the window, and its buttons do not. It lies
     // over a dialog's backdrop, so that the window can be moved and closed meanwhile.
     <header
+      ref={glow}
       data-tauri-drag-region="deep"
       className="pixel-rule relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
     >
