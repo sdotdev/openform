@@ -916,6 +916,12 @@ impl Worker {
             Input::TooLong => {
                 let message = "The agent sent a message that is longer than 64 MB, so openform ended it. Open the session again to go on.";
                 let kind = ProblemKind::Protocol;
+                if matches!(self.state, State::Opening(_)) {
+                    let next =
+                        "Check that this program is an agent that speaks ACP or Codex's protocol.";
+                    let message = "The agent sent a message that is longer than 64 MB before its session was open, so openform ended it.";
+                    return self.not_opened(&error(ErrorCode::Internal, message, next), kind);
+                }
                 let message = message.into();
                 self.finish(CloseReason::Ended, Some(Problem { kind, message }));
             }

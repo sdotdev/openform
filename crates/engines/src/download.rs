@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use openform_gate::Permit;
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
@@ -91,7 +92,7 @@ pub(crate) fn fetch(
 }
 
 /// The host and port of an address, or nothing when it is not one.
-pub(crate) fn host_of(url: &str) -> Option<(String, u16)> {
+pub fn host_of(url: &str) -> Option<(String, u16)> {
     let uri: ureq::http::Uri = url.parse().ok()?;
     let port = match uri.scheme_str()? {
         "https" => 443,
@@ -176,20 +177,20 @@ fn next(heard: &Receiver<Heard>, cancel: &AtomicBool, silence: Duration) -> Resu
     }
 }
 
-fn receive(
-    part: &Part,
-    partial: &Path,
-    mut have: u64,
+/// Asks for a file from `have` on, and follows where it was moved to. True when the
+/// server carries on from there.
+fn reach(
+    from: &str,
+    have: u64,
     cancel: &AtomicBool,
     limits: &Limits,
     allowed: &impl Fn(&str, u16) -> bool,
-    got: &mut impl FnMut(u64),
-) -> Result<(), Error> {
+) -> Result<(Receiver<Heard>, bool), Error> {
     // Only an address on this computer, as the tests use, may be plain.
-    let plain = part.url.starts_with("http://127.0.0.1:");
-    let mut url = part.url.clone();
+    let plain = from.starts_with("http://127.0.0.1:");
+    let mut url = from.to_owned();
     let mut redirects = 0;
-    let (heard, carries_on) = loop {
+    loop {
         if cancel.load(SeqCst) {
             return Err(Error::Cancelled);
         }
@@ -201,14 +202,55 @@ fn receive(
         }
         let heard = request(url.clone(), have, plain, *limits);
         match next(&heard, cancel, limits.silence)? {
-            Heard::Start(carries_on) => break (heard, carries_on),
+            Heard::Start(carries_on) => return Ok((heard, carries_on)),
             Heard::Redirect(to) if redirects < REDIRECTS => {
                 redirects += 1;
                 url = to;
             }
             _ => return Err(Error::Network("the server kept sending us on".into())),
         }
+    }
+}
+
+/// Reads a short text, such as a list, that the user asked for. The gate's permit
+/// says from which host. The text is not checked, so it says nothing for certain.
+pub fn read(url: &str, most_bytes: usize, permit: &Permit) -> Result<Vec<u8>, String> {
+    let limits = Limits {
+        silence: Duration::from_secs(15),
+        request: Duration::from_secs(30),
     };
+    let never = AtomicBool::new(false);
+    let allowed = |host: &str, port| permit.host(host, port).is_ok();
+    let read = || {
+        let (heard, _) = reach(url, 0, &never, &limits, &allowed)?;
+        let mut all = vec![];
+        while let Heard::Chunk(chunk) = next(&heard, &never, limits.silence)? {
+            if chunk.is_empty() {
+                return Ok(all);
+            }
+            all.extend(chunk);
+            if all.len() > most_bytes {
+                return Err(Error::Network("it is much larger than it should be".into()));
+            }
+        }
+        Err(Error::Network("the server answered twice".into()))
+    };
+    read().map_err(|why| match why {
+        Error::Network(why) => why,
+        why => why.to_string(),
+    })
+}
+
+fn receive(
+    part: &Part,
+    partial: &Path,
+    mut have: u64,
+    cancel: &AtomicBool,
+    limits: &Limits,
+    allowed: &impl Fn(&str, u16) -> bool,
+    got: &mut impl FnMut(u64),
+) -> Result<(), Error> {
+    let (heard, carries_on) = reach(&part.url, have, cancel, limits, allowed)?;
     if !carries_on {
         have = 0;
     }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_processes::Environment;
 
+use crate::other::Agreed;
 use crate::paths::known;
 use crate::provider::Provider;
 use crate::setup::installed_claude;
@@ -116,7 +117,8 @@ impl Provider {
             ),
             Self::OpenCode => (&["opencode"], &[".opencode/bin"]),
             Self::Claude => return claude(path, home, engines),
-            Self::Gemini | Self::Grok => {
+            // For the last see `Agreed::installed`.
+            Self::Gemini | Self::Grok | Self::Other(_) => {
                 return Err(Missing {
                     why: error(
                         ErrorCode::NotSupported,
@@ -165,17 +167,13 @@ impl Provider {
                 )
             })?;
             used.extend((engines.ripgrep.as_ref() == Some(&folder)).then_some(RIPGREP));
-            if !std::env::split_paths(path).any(|on| on == folder) {
-                let all = std::iter::once(folder).chain(std::env::split_paths(path));
-                let all = std::env::join_paths(all).map_err(|why| {
-                    missing(
-                        format!("openform could not tell OpenCode where ripgrep is: {why}."),
-                        "Install ripgrep in another folder, then try again.",
-                        vec![],
-                    )
-                })?;
-                environment = environment.with("PATH", all);
-            }
+            environment = with_folder(environment, path, folder).map_err(|why| {
+                missing(
+                    format!("openform could not tell OpenCode where ripgrep is: {why}."),
+                    "Install ripgrep in another folder, then try again.",
+                    vec![],
+                )
+            })?;
         }
         Ok(Installed {
             path: program,
@@ -241,6 +239,117 @@ pub const ADAPTER_SCRIPT: &str = "node_modules/@agentclientprotocol/claude-agent
 /// The names of these engines, as the engine manager shows them.
 pub const NODE_NAME: &str = "Web app tools (Node and pnpm)";
 pub const ADAPTER_NAME: &str = "Connection to Claude Code";
+/// The same for an agent that openform does not know.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Launch {
+    pub path: PathBuf,
+    /// What comes before the agent's own arguments.
+    pub before: Vec<OsString>,
+    pub environment: Environment,
+}
+
+impl Launch {
+    /// A program that needs nothing more.
+    pub fn of(path: PathBuf) -> Self {
+        Self {
+            path,
+            before: vec![],
+            environment: Environment::clean(),
+        }
+    }
+}
+
+impl Agreed {
+    /// Finds what starts it. `empty` is a folder of openform's own with nothing in
+    /// it.
+    pub fn installed(
+        &self,
+        path: &OsStr,
+        home: &Path,
+        empty: &Path,
+    ) -> Result<Launch, CommandError> {
+        let name = &self.name;
+        let missing = |message: String, next: &str| error(ErrorCode::NotFound, &message, next);
+        let start = self.start.first().map_or("", |start| start);
+        if self.listed.is_none() {
+            let program = PathBuf::from(start);
+            if !program.is_file() {
+                return Err(missing(
+                    format!("openform did not find {name} at {start}."),
+                    "If it has moved, remove it here and add it again with its new path.",
+                ));
+            }
+            return Ok(Launch::of(program));
+        }
+        if self.download.is_some() {
+            return Err(error(
+                ErrorCode::NotSupported,
+                &format!(
+                    "{name} comes as an archive, and this version of openform cannot install one."
+                ),
+                "Install it from its maker. Then add it here by the path of its program.",
+            ));
+        }
+        if start == "uvx" {
+            let found = find(path, home, &[UVX], &[]).ok_or_else(|| {
+                missing(
+                    format!("{name} is started with uvx, and this computer does not have it."),
+                    "Install uv from its maker, then try again.",
+                )
+            })?;
+            let mut launch = Launch::of(found);
+            // The project's folder can hold settings that send it elsewhere for the
+            // same package.
+            launch.before.push("--no-config".into());
+            return Ok(launch);
+        }
+        let no_npx = || {
+            missing(
+                format!("{name} is started with npx, and this computer does not have it."),
+                "Install Node.js, which brings npx, then try again.",
+            )
+        };
+        // On Windows `npx` is a script, which cannot be started like a program. What
+        // it starts is beside it.
+        let first = if cfg!(windows) { "node.exe" } else { "npx" };
+        let found = find(path, home, &[first], &[]).ok_or_else(no_npx)?;
+        let folder = found.parent().ok_or_else(no_npx)?.to_owned();
+        let mut launch = Launch::of(found);
+        if cfg!(windows) {
+            let script = folder.join("node_modules/npm/bin/npx-cli.js");
+            if !script.is_file() {
+                return Err(no_npx());
+            }
+            launch.before.push(script.into());
+        }
+        // Else npx starts a package of the same name that lies in the project, in
+        // the place of the one from the registry, and obeys the project's `.npmrc`.
+        launch.before.extend(["--prefix".into(), empty.into()]);
+        // npx looks for `node` there, and so does the agent.
+        launch.environment = with_folder(launch.environment, path, folder).map_err(|why| {
+            missing(
+                format!("openform could not start npx: {why}."),
+                "Install Node.js in another folder, then try again.",
+            )
+        })?;
+        Ok(launch)
+    }
+}
+
+const UVX: &str = if cfg!(windows) { "uvx.exe" } else { "uvx" };
+
+/// Puts `folder` first on the `PATH`, unless it is there.
+fn with_folder(
+    environment: Environment,
+    path: &OsStr,
+    folder: PathBuf,
+) -> Result<Environment, std::env::JoinPathsError> {
+    if std::env::split_paths(path).any(|on| on == folder) {
+        return Ok(environment);
+    }
+    let all = std::iter::once(folder).chain(std::env::split_paths(path));
+    Ok(environment.with("PATH", std::env::join_paths(all)?))
+}
 
 const CODEX_ON_WINDOWS: &[&str] = if cfg!(target_arch = "aarch64") {
     &[
@@ -440,5 +549,78 @@ mod tests {
             assert!(own.path.starts_with(&on) && own.engines.is_empty());
             assert!(!own.is_openforms());
         }
+    }
+
+    fn agreed(start: &[&str], download: Option<&str>) -> Agreed {
+        Agreed {
+            id: "sample".into(),
+            name: "Sample".into(),
+            listed: Some(crate::other::Publisher {
+                names: vec![],
+                version: "1.2.3".into(),
+                licence: String::new(),
+            }),
+            download: download.map(Into::into),
+            start: start.iter().map(|&word| word.into()).collect(),
+            environment: std::collections::BTreeMap::new(),
+            keys: std::collections::BTreeSet::new(),
+            sha256: None,
+        }
+    }
+
+    #[test]
+    fn a_package_starts_with_nothing_of_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, on) = (dir.path().join("home"), dir.path().join("on"));
+        let empty = dir.path().join("empty");
+        let npx = agreed(&["npx", "--yes", "sample@1.2.3", "--acp"], None);
+        let find = |agent: &Agreed| agent.installed(on.as_os_str(), &home, &empty);
+        // This computer's own would be found as well.
+        let has = |name: &str| USUAL.iter().any(|u| Path::new(u).join(name).exists());
+        if !has("npx") {
+            assert!(find(&npx).unwrap_err().next_step.contains("Node.js"));
+        }
+        let first = put(
+            &home,
+            &format!(
+                ".local/bin/{}",
+                if cfg!(windows) { "node.exe" } else { "npx" }
+            ),
+        );
+        let script = first
+            .parent()
+            .unwrap()
+            .join("node_modules/npm/bin/npx-cli.js");
+        if cfg!(windows) {
+            assert!(find(&npx).unwrap_err().next_step.contains("Node.js"));
+            put(&home, ".local/bin/node_modules/npm/bin/npx-cli.js");
+        }
+        let found = find(&npx).unwrap();
+        assert_eq!(found.path, first);
+        // Its folder comes first, so that npx finds the `node` beside it.
+        let told = std::env::join_paths([first.parent().unwrap(), &on]).unwrap();
+        assert_eq!(found.environment, Environment::clean().with("PATH", told));
+        let program = npx.program(found, "/p".into(), &std::collections::BTreeMap::new());
+        let mut expected: Vec<OsString> = vec!["--prefix".into(), empty.clone().into()];
+        expected.extend(["--yes", "sample@1.2.3", "--acp"].map(Into::into));
+        if cfg!(windows) {
+            expected.insert(0, script.into());
+        }
+        assert_eq!(program.args, expected);
+
+        let uvx = agreed(&["uvx", "sample==1.2"], None);
+        if !has(UVX) {
+            assert!(find(&uvx).unwrap_err().message.contains("uvx"));
+        }
+        let own = put(&home, &format!(".local/bin/{UVX}"));
+        let found = find(&uvx).unwrap();
+        assert_eq!(
+            (found.path, found.before),
+            (own, vec!["--no-config".into()])
+        );
+        let archive = agreed(&["sample"], Some("https://example.com/a.zip"));
+        let why = find(&archive).unwrap_err();
+        assert_eq!(why.code, ErrorCode::NotSupported);
+        assert!(why.next_step.contains("path of its program"), "{why:?}");
     }
 }

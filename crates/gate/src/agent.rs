@@ -51,8 +51,8 @@ impl Agent {
         let mut all = vec![];
         if self.sandbox == Sandbox::None {
             all.push(format!(
-                "{name} has no sandbox on this computer. It can change any file that you can, \
-                 run any program and use the network"
+                "{name} has no sandbox on this computer. This program can read and change \
+                 anything your account can, run any program and use the network"
             ));
         }
         if !self.asks_first {

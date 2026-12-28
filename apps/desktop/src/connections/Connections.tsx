@@ -13,6 +13,7 @@ import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { ApprovalCard } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
+import { AddAgent } from "./AddAgent";
 import { type ConnectionsStore, useConnections } from "./store";
 import { accounts, keyless, next, states, testCost, unpaid, when, works } from "./words";
 
@@ -279,6 +280,9 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
           (choice.on
             ? button("Turn off", () => choose({ on: false }), sending)
             : button("Turn on", () => choose({ on: true }), sending))}
+        {/* Only what the user added. What the program keeps itself stays. */}
+        {provider.startsWith("other/") &&
+          button("Remove", () => void run({ command: "remove_agent", args: { provider } }), sending)}
       </div>
       <p role="status" className="text-muted-foreground empty:hidden">
         {of.busy ? works[of.busy] : sending ? "Saving…" : got && !of.gets.length && choice.on ? next(of) : ""}
@@ -349,6 +353,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
           ))}
         </ul>
       )}
+      {list && store && <AddAgent store={store} />}
     </section>
   );
 }

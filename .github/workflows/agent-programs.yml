@@ -54,7 +54,7 @@ jobs:
           save-if: false
       - run: npm ci --no-audit --no-fund
         working-directory: crates/adapters/programs
-      # Two of them come from elsewhere or packed. This checks and unpacks them.
+      # Three of them come from elsewhere or packed. This checks and unpacks them.
       - run: node unpack.mjs
         working-directory: crates/adapters/programs
       # Only two at a time, because each starts programs of several hundred MB.

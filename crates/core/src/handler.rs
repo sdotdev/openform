@@ -1042,6 +1042,24 @@ impl Core {
                 self.crews()?.decide_task(&project_id, &task_id, choice)?;
                 Ok(Answer::Done)
             }
+            Command::ReadAgentList { refresh } => self.agents.list(refresh).map(Answer::AgentList),
+            // Agents do not come this way for these three either, so this is the user.
+            Command::DescribeAgent { agent } => {
+                let described = self.agents.describe(&agent)?;
+                Ok(Answer::Agent(Box::new(described)))
+            }
+            Command::AddAgent {
+                agent,
+                fingerprint,
+                keys,
+            } => {
+                self.agents.add(&agent, &fingerprint, &keys)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveAgent { provider } => {
+                self.agents.remove(&provider)?;
+                Ok(Answer::Done)
+            }
         }
     }
 

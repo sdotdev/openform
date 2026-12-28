@@ -3,9 +3,11 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  AgentList,
   Artifact,
   Buying,
   ConnectionSetup,
+  DescribedAgent,
   Event,
   Notice,
   OpenedProject,
@@ -78,6 +80,15 @@ export interface Switches {
 
 declare global {
   interface Window {
+    /** Agents that openform does not know: the list, and what is said of each. */
+    openformAgents?: {
+      list: AgentList;
+      about: Record<string, DescribedAgent>;
+      /** The list was fetched before. */
+      open?: boolean;
+      /** What the user read is no longer so. */
+      refuse?: boolean;
+    };
     openformConnections?: {
       list: ConnectionSetup[];
       /** The events of openform's own stream. */
@@ -128,6 +139,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
+      const others = window.openformAgents ?? { list: { source: "", agents: [], left_out: [] }, about: {} };
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -489,6 +501,34 @@ export async function fakeCore(page: Page, core: Core = {}) {
             return done({ answer: "done" });
           case "read_connections":
             return done({ answer: "connections", value: structuredClone(ai.list) });
+          case "read_agent_list": {
+            const { fetched, ...never } = others.list;
+            const known = request.args.refresh || others.open;
+            if (request.args.refresh) others.open = true;
+            return done({ answer: "agent_list", value: known ? others.list : { ...never, agents: [] } });
+          }
+          case "describe_agent": {
+            const { agent } = request.args;
+            const told = others.about[agent.from === "list" ? agent.id : agent.name];
+            if (!told) return failed({ code: "invalid", message: "It cannot be read.", next_step: "Check the path." });
+            return done({ answer: "agent", value: told });
+          }
+          case "add_agent": {
+            const told = Object.values(others.about).find((a) => a.fingerprint === request.args.fingerprint);
+            if (!told || others.refuse)
+              return failed({
+                code: "not_allowed",
+                message: "It is no longer as you read it.",
+                next_step: "Read again.",
+              });
+            const facts = { ...ai.list[0]?.facts, asks_who_pays: false, can_sign_in: false, can_sign_out: false };
+            const one = { ...ai.list[0], provider: told.provider, title: told.name, state: "not_checked", facts };
+            ai.list.push(one as (typeof ai.list)[number]);
+            return done({ answer: "done" });
+          }
+          case "remove_agent":
+            ai.list = ai.list.filter((c) => c.provider !== request.args.provider);
+            return done({ answer: "done" });
           case "check_connection":
           case "sign_in":
           case "sign_out":

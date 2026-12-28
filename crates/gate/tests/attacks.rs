@@ -1699,4 +1699,15 @@ fn a_button_allows_a_download_and_nothing_else() {
         assert!(matches!(refused, Err(Refused::Unclear(_))), "{refused:?}");
     }
     assert_eq!(desk.closed().len(), 1);
+
+    // Another button reads one text from one host.
+    let read = desk
+        .gate
+        .read_by_hand("Read the list", ("example.com", 443));
+    let read = read.unwrap();
+    assert!(read.host("example.com", 443).is_ok());
+    assert!(read.host("example.com", 80).is_err());
+    assert!(read.host("example.org", 443).is_err());
+    assert!(read.program(&program).is_err());
+    assert_eq!(desk.closed().len(), 2);
 }

@@ -17,7 +17,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use openform_fake_agent::script::{self, Script, ToolKindName, UserAction};
 
-use desk::{Desk, Wanted, protocol};
+use desk::{Desk, Wanted, every_provider, protocol};
 
 /// Plays one script as a user who does `action`, and checks what it expects.
 fn play(script: &Script, provider: Provider, action: UserAction) {
@@ -148,10 +148,7 @@ fn play(script: &Script, provider: Provider, action: UserAction) {
 fn every_script_ends_as_it_should() {
     let mut jobs = vec![];
     for script in script::all().unwrap() {
-        for provider in Provider::ALL
-            .into_iter()
-            .filter(|p| script.plays_on(protocol(*p)))
-        {
+        for provider in every_provider().filter(|p| script.plays_on(protocol(*p))) {
             // The first prompt of a session is all that this one can repeat.
             if script.name == "recall" {
                 continue;
@@ -174,7 +171,7 @@ fn every_script_ends_as_it_should() {
 
 #[test]
 fn a_command_that_outlives_its_stop_is_ended_with_the_program() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:stop_leaves_command").unwrap();
@@ -260,7 +257,7 @@ fn stop_between_turns_ends_what_was_left_running() {
 
 #[test]
 fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:unasked").unwrap();
@@ -281,7 +278,7 @@ fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
 
 #[test]
 fn a_session_goes_on_in_a_new_program() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("Remember this. fake:reply").unwrap();
@@ -314,7 +311,7 @@ fn a_session_goes_on_in_a_new_program() {
 
 #[test]
 fn a_program_that_does_not_start_properly_says_so_in_time() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         for (how, said) in [("hang", "in time"), ("exit", "ended by itself")] {
             let desk = Desk::new();
             desk::build();
