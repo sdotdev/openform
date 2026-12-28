@@ -22,7 +22,7 @@ export function mistakesFor({ mistakes }: FirmwareBuild): string {
 }
 
 export function BuildCard({ onSend }: { onSend: ((words: string) => void) | undefined }) {
-  const { built, busy, problem, needs, label, press, stop, locked } = useBuild("chat");
+  const { board, built, busy, problem, needs, label, press, stop, locked } = useBuild("chat");
   const show = useContext(ShowTab);
   const { opened } = useProject();
   const { project } = opened;
@@ -30,7 +30,7 @@ export function BuildCard({ onSend }: { onSend: ((words: string) => void) | unde
   const canRun = opened.access.mode === "read_write" && project.simulations.length === 0 && firstRun(project).ready;
   return (
     <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-3">
-      <p className="font-medium">The sketch is ready to build for an Arduino Uno.</p>
+      <p className="font-medium">The sketch is ready to build for {board.a}.</p>
       <Button onClick={() => void press()} disabled={locked}>
         {label}
       </Button>

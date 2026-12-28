@@ -690,6 +690,37 @@ fn the_real_uno_compiler_installs_and_starts() {
     engines.remove(&engine).unwrap();
 }
 
+#[test]
+#[ignore = "downloads about 370 MB from dl.espressif.com"]
+fn the_real_esp32_compiler_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let engine = openform_engines::esp32(platform);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+    let compilers = installed.folder.join(openform_engines::ESP32_COMPILER);
+    let exe = std::env::consts::EXE_SUFFIX;
+    starts(
+        &compilers.join(format!("xtensa-esp32s3-elf-g++{exe}")),
+        "14.4.0",
+    );
+    let esptool = format!("{}{exe}", openform_engines::ESP32_ESPTOOL);
+    #[allow(clippy::disallowed_methods)]
+    let ran = std::process::Command::new(installed.folder.join(esptool))
+        .arg("version")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    let _ = std::io::stdout().write_all(
+        format!(
+            "installed size: {} bytes\n",
+            engines.usage("esp32-s3").unwrap()
+        )
+        .as_bytes(),
+    );
+    engines.remove(&engine).unwrap();
+}
+
 /// `crates/adapters/tests/programs.rs` tries the adapter with Claude Code, in the
 /// versions of this list.
 #[test]

@@ -178,7 +178,7 @@ test("a sketch built from the chat is run with one press", async ({ page }) => {
   const saved = { result: { artifact_id: "program", version: 1 } };
   await open(page, design([program(1)]), {
     events: "live",
-    build: { mistakes: [], saved, flash_bytes: 924, ram_bytes: 9 } as never,
+    build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
   });
   await startSession(page);
   await page.evaluate(() => {

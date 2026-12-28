@@ -10,6 +10,7 @@ You need [Rust](https://rustup.rs), Node 24, and pnpm 10.28.0 (`npm install -g p
 | --- | --- |
 | `pnpm install` | Fetches the TypeScript tools. Run it first |
 | `pnpm start` | Opens the app, and reloads it as you edit |
+| `pnpm quick` | Before a push: checks and tests only what your branch changed, in a few minutes |
 | `pnpm check` | Checks format, lint and types |
 | `pnpm test` | Runs every test that needs no window |
 | `pnpm smoke` | Opens the real window and checks what it shows |

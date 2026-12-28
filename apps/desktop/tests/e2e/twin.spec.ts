@@ -309,7 +309,9 @@ test("a sketch that does not build says where, and nothing is saved", async ({ p
     build: {
       mistakes: [{ file: "firmware/main.ino", line: 3, column: 3, text: "'nope' was not declared in this scope" }],
       flash_bytes: 0,
+      flash_most: 32256,
       ram_bytes: 0,
+      ram_most: 2048,
     },
   });
   await tab(page, "Model");
@@ -340,7 +342,7 @@ test("one press downloads the compiler and builds, and says how to run it", asyn
   );
   const saved = { result: { artifact_id: "firmware", version: 2 } };
   const problems = await open(page, undefined, {
-    build: { mistakes: [], saved, flash_bytes: 924, ram_bytes: 9 } as never,
+    build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
   });
   await tab(page, "Model");
   await page.getByText("Build the firmware").click();
