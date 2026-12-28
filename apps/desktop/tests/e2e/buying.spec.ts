@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Buying } from "../../../../crates/contracts/ts/generated";
+import { start as startSession } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -227,9 +228,9 @@ test("an agent is asked for prices, and its answer is taken when the turn ends",
   await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await open(page, { buying, events: "live" });
   const look = page.getByRole("region", { name: "Look for prices" });
-  await expect(look).toContainText("start one in the chat");
+  await expect(look).toContainText("after your first message in the chat");
   await tab(page, "Team");
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await startSession(page);
   await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);
   await tab(page, "Buy");
   await look.getByRole("button", { name: "Ask OpenCode to look for prices" }).click();

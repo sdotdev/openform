@@ -53,7 +53,8 @@ export function Workspace({
   // The tab is put in the header a moment after this screen, so it takes the
   // keyboard when it arrives.
   const arrived = useCallback((heading: HTMLHeadingElement | null) => {
-    if (heading && !title.current) heading.focus();
+    // The chat's box may have the keyboard already: the project opens ready to type.
+    if (heading && !title.current && document.activeElement?.id !== "prompt") heading.focus();
     title.current = heading;
   }, []);
   const views = useRef<Views>(undefined);

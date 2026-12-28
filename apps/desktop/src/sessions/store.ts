@@ -93,6 +93,8 @@ export interface SessionsState {
   chosen: SessionId | undefined;
   /** Text typed and not yet sent, for each session. */
   drafts: Record<string, string>;
+  /** Text typed before there is a session. Undefined until something was typed. */
+  unsent: string | undefined;
   /** Questions whose answer is on its way. */
   answering: ReadonlySet<ApprovalId>;
   /** Sessions that were asked to stop, and have not ended their turn. */
@@ -123,6 +125,7 @@ const empty: SessionsState = {
   approvals: [],
   chosen: undefined,
   drafts: {},
+  unsent: undefined,
   answering: new Set(),
   stopping: new Set(),
   starting: new Set(),
@@ -238,7 +241,7 @@ export class SessionStore {
 
   type(draft: string) {
     const id = this.current()?.id;
-    if (!id) return;
+    if (!id) return this.#set({ unsent: draft });
     this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
     // Only what the user pressed Send for goes out by itself.
     this.#waits(id, false);
@@ -258,9 +261,9 @@ export class SessionStore {
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
     this.#begun(id, 0);
     const { drafts, sessions } = this.#state;
-    const typed = from && from !== id ? (drafts[from] ?? "") : "";
+    const typed = from ? (from !== id ? (drafts[from] ?? "") : "") : (this.#state.unsent ?? "");
     const text = drafts[id] || typed || (sessions.some((s) => s.turns.length) ? "" : first);
-    this.#set({ drafts: { ...drafts, ...(typed && from && { [from]: "" }), [id]: text } });
+    this.#set({ unsent: undefined, drafts: { ...drafts, ...(typed && from && { [from]: "" }), [id]: text } });
     if (from) this.#waits(from, false);
   }
 

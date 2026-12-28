@@ -276,8 +276,8 @@ test("the chat stands beside the views of the product, and its width is remember
   await expect(page.getByRole("tab")).toHaveText(["Brief", "3D model", "Circuit", "Code and files", "Build", "Team"]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
-  await expect(chat).toContainText("cannot run an agent yet");
-  await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
+  await expect(chat).toContainText("Agents do not run in this version.");
+  await expect(chat.getByRole("textbox")).toHaveCount(0);
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   await divider.press("ArrowRight");
   await expect(divider).toHaveAttribute("aria-valuenow", "32");
