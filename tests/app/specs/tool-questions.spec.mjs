@@ -106,6 +106,8 @@ describe("the questions of an agent's tools", () => {
     if (keep) writeFileSync(join(keep, "lamp.png"), Buffer.from(look.pictures[0], "base64"));
     const fit = await tools.call("fit", {});
     expect(fit.text).toContain('"summary"');
+    // The swept neck is compared with the shade and the bulb, and not given up on.
+    expect(fit.text).not.toContain("could not compare");
     if (keep) writeFileSync(join(keep, "lamp-fit.txt"), fit.text);
     tools.end();
 
