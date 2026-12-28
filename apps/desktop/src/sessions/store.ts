@@ -389,7 +389,12 @@ export class SessionStore {
     const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text) };
     const sent = await this.#send({ command: "prompt", args });
     this.#set({ busy: false });
-    if (sent.result !== "failed") this.#line(id, []);
+    // More may have been put in line for the new request while this was on its way.
+    if (sent.result !== "failed")
+      this.#line(
+        id,
+        this.#lined(id).filter((q) => !items.some((sent) => sent.id === q.id)),
+      );
     else {
       this.#back(id, items);
       // A session that has ended is opened again by pressing Send.
@@ -436,7 +441,9 @@ export class SessionStore {
     const id = [...waiting].find((id) => open.has(id));
     if (id && !busy) void this.#deliver(id, true);
     else if (!busy) {
-      const ended = Object.keys(this.#state.queued).find((id) => !this.#running(id as SessionId));
+      const ended = Object.keys(this.#state.queued).find(
+        (id) => this.#lined(id as SessionId).length && !this.#running(id as SessionId),
+      );
       if (ended) void this.#flush(ended as SessionId);
     }
   }

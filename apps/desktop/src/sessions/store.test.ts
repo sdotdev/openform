@@ -342,6 +342,8 @@ async function took(t: Awaited<ReturnType<typeof talk>>, words: string, turn: st
   await t.store.prompt();
   const prompt = t.briefings.at(-1) ? briefed(words) : words;
   await t.tell("s1", "turn.started", { prompt, asked_by: { who: "user" } }, turn);
+  // And ended, as words sent during a turn wait for it.
+  await t.tell("s1", "turn.ended", { outcome: "completed", interrupted: false }, turn);
 }
 
 test("openform's words go with the first request after a session is started, and only that one", async () => {
@@ -381,4 +383,62 @@ test("they go again when a request opens an ended session by itself", async () =
   await t.ready("s1", true);
   expect(t.sent.at(-1)).toBe("prompt two");
   expect(t.briefings.at(-1)).toBe(true);
+});
+
+test("what waits in line is neither lost nor held back by another session", async () => {
+  let live: (b: Batch) => void = () => {};
+  const prompts: string[] = [];
+  let release: ((reply: Reply) => void) | undefined;
+  let hold = false;
+  const done = (answer: object) => ({ command_id: "c", result: "done", answer }) as unknown as Reply;
+  const ask = async (command: Command) => {
+    if (command.command === "read_events") return done({ answer: "events", value: batch([], 0) });
+    if (command.command === "prompt") prompts.push(command.args.session_id);
+    if (hold) return new Promise<Reply>((resolve) => (release = resolve));
+    return done({ answer: "done" });
+  };
+  const store = new SessionStore(project, ask, (take) => {
+    live = take;
+    return () => {};
+  });
+  await settle();
+  let sequence = 0;
+  const tell = (session: string, turn: string, kind: string, payload: object) => {
+    const told = { ...event(++sequence), session_id: session, turn_id: turn, kind, payload };
+    live({ stream, events: [told], previews: [], head: sequence } as unknown as Batch);
+  };
+  const begin = (session: string, turn: string) =>
+    tell(session, turn, "turn.started", { prompt: "Go", asked_by: { who: "user" } });
+  const end = (session: string, turn: string) =>
+    tell(session, turn, "turn.ended", { outcome: "completed", interrupted: false });
+  const line = async (session: string, words: string) => {
+    store.choose(session as never);
+    store.type(words);
+    await store.prompt();
+  };
+
+  begin("a", "a1");
+  begin("b", "b1");
+  await line("a", "First");
+  end("a", "a1");
+  await settle();
+  expect(store.getState().queued.a).toEqual([]);
+
+  // The next request has begun before its command is answered, and more is put in line.
+  begin("a", "a2");
+  await line("a", "Second");
+  hold = true;
+  end("a", "a2");
+  await settle();
+  begin("a", "a3");
+  await line("a", "Third");
+  await line("b", "Other");
+  // It ends while the first command is still on its way.
+  end("b", "b1");
+  await settle();
+  hold = false;
+  release?.(done({ answer: "turn", value: "a3" }));
+  await settle();
+  expect(store.getState().queued.a?.map((q) => q.text)).toEqual(["Third"]);
+  expect(prompts).toEqual(["a", "a", "b"]);
 });

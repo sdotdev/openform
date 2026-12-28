@@ -18,7 +18,10 @@ export function Lined({
   if (!queued.length) return null;
   const sending = queued.some((q) => q.sending);
   return (
-    <ul aria-label="Waiting for the agent" className="grid max-h-32 shrink-0 grid-cols-[minmax(0,1fr)] gap-1 overflow-auto text-sm">
+    <ul
+      aria-label="Waiting for the agent"
+      className="grid max-h-32 shrink-0 grid-cols-[minmax(0,1fr)] gap-1 overflow-auto text-sm"
+    >
       {queued.map((q) => (
         <li key={q.id} className="flex items-center gap-2 rounded-xl bg-muted py-1 pr-1 pl-3">
           <span className="shrink-0 text-xs text-muted-foreground">{q.sending ? "Sending" : "Waiting"}</span>
