@@ -9,7 +9,12 @@ import { closeAndRestart } from "../running.mjs";
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
 const parts = () => $("#panel-parts");
 
-const tab = (name) => $(`[role="tab"][aria-label="${name}"]`).click();
+/** Waits until it is open. A click on another tab right after this one would count as dragging it there. */
+async function tab(name) {
+  const it = $(`[role="tab"][aria-label="${name}"]`);
+  await it.click();
+  await expect(it).toHaveAttribute("aria-selected", "true");
+}
 
 /** What the system does when a person lets go of a file over the window. */
 function drop(name, base64) {

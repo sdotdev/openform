@@ -1,0 +1,28 @@
+{
+  "about": "A list of prices after only a look through local files.",
+  "only": "acp",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "look",
+      "kind": "search",
+      "ask": false,
+      "target": "screws"
+    },
+    {
+      "do": "say",
+      "pieces": [
+        "```json\n[{\"line\":\"screws\",\"shop\":\"Example shop\",",
+        "\"link\":\"https://shop.example/m3\",\"price\":\"3.50\",\"currency\":\"GBP\",\"pack\":10}]\n```"
+      ]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed",
+      "tools": {
+        "look": "completed"
+      }
+    }
+  }
+}

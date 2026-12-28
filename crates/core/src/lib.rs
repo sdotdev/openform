@@ -13,6 +13,7 @@ mod handler;
 pub mod history;
 mod journal;
 pub mod mass;
+mod offers;
 mod older;
 mod recorder;
 mod registry;
