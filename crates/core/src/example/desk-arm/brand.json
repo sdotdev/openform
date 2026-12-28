@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Desk arm",
+  "tagline": "Lifts its flag when you press",
+  "shape": "hexagon",
+  "letters": "DA",
+  "ink": "#14285a",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

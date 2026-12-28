@@ -238,6 +238,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         artifact: "artifacts",
         task: "tasks",
       };
+      let kept_brand: { file?: unknown; revision?: string } = {};
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
@@ -557,6 +558,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "offers",
               value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
             });
+          case "read_brand":
+            return done({ answer: "brand", value: kept_brand });
+          case "save_brand":
+            kept_brand = { file: request.args.file, revision: `r${++revision}` };
+            return done({ answer: "brand", value: kept_brand });
           case "read_buying":
             // Set by a test to what another program wrote.
             kept_buying = (fake as { bought?: typeof kept_buying }).bought ?? kept_buying;

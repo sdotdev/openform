@@ -105,6 +105,7 @@ test("a size that was changed meanwhile is not undone, and one that cannot be sa
   await apply.click();
   await expect(applied).toContainText("The new run found no contact between the two.", { timeout: 60_000 });
   await tab(page, "Parts");
+  await page.locator("#panel-parts summary").filter({ hasText: /^Lid/ }).click();
   const height = page.getByRole("group", { name: "Sizes of Lid" }).getByLabel("Height above the base");
   await expect(height).toHaveValue("107.5");
   await height.fill("120");

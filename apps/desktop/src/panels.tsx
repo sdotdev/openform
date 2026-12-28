@@ -51,6 +51,18 @@ function WiringPanel() {
   );
 }
 
+const Brand = lazy(async () => ({ default: (await import("./brand/Brand")).Brand }));
+
+function BrandPanel() {
+  return (
+    <Panel id="brand" title="Brand">
+      <Suspense fallback={<Empty>Loading the branding…</Empty>}>
+        <Brand />
+      </Suspense>
+    </Panel>
+  );
+}
+
 function FilesPanel() {
   return (
     <Panel id="files" title="Code and files">
@@ -158,5 +170,6 @@ export const PANELS = [
   { id: "files", title: "Code and files", view: FilesPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "brand", title: "Brand", view: BrandPanel },
   { id: "agents", title: "Team", view: TeamPanel },
 ] as const;
