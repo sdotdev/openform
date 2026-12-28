@@ -41,7 +41,31 @@ async function standInCore(): Promise<string> {
   const recent = JSON.stringify([{ folder: "/work/desk-arm", name: "Desk arm" }]);
   const from = `${git("rev-parse --abbrev-ref HEAD")} ${git("rev-parse --short HEAD")}`;
   const text = `Preview of ${from} · sample data, nothing really runs`;
+  // Made-up numbers, to show the graphs. The dialog says that they are samples.
+  const ramp = (from: number, to: number, n: number) =>
+    Array.from({ length: n }, (_, i) => Math.round(from + ((to - from) * i) / (n - 1) + (i % 3 === 0 ? 2 : 0)));
+  const days = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue"];
+  const usage = {
+    sample: true,
+    limits: [
+      {
+        name: "Claude",
+        resets: "Resets Tue",
+        past: 40,
+        days,
+        left: [...ramp(48, 22, 14), ...ramp(96, 54, 26), ...ramp(53, 24, 26)],
+      },
+      {
+        name: "Codex",
+        resets: "Resets Wed",
+        past: 40,
+        days,
+        left: [...ramp(92, 70, 22), ...ramp(69, 41, 18), ...ramp(40, 8, 26)],
+      },
+    ],
+  };
   return [
+    `window.__openformUsage = ${JSON.stringify(usage)}`,
     `try { localStorage.setItem("openform.recent", ${JSON.stringify(recent)}) } catch {}`,
     script,
     `(${label})(${JSON.stringify(text)})`,

@@ -1,5 +1,6 @@
 // The chat beside the product. It talks to a real agent, or says plainly that
 // there is none to talk to. It never answers by itself.
+import { AgentCharacter } from "@openform/crew";
 import { lazy, Suspense, useContext } from "react";
 import { useProject } from "./context";
 import { SessionsContext } from "./sessions/context";
@@ -22,9 +23,10 @@ function NoAgents() {
           {idea}
         </p>
       )}
-      <p className="m-auto text-center text-muted-foreground">
-        Agents do not run in this version. Your idea is kept in the Brief.
-      </p>
+      <div className="m-auto grid justify-items-center gap-3 text-center text-muted-foreground">
+        <AgentCharacter discipline="chat" status="ready" size={56} />
+        <p>Agents do not run in this version. Your idea is kept in the Brief.</p>
+      </div>
     </section>
   );
 }

@@ -122,11 +122,18 @@ progress {
 progress::-webkit-progress-bar {
   background: transparent;
 }
+/* What is done is filled with dots, the same ones as the pictures. */
 progress::-webkit-progress-value {
-  background: var(--ink);
+  background: repeating-conic-gradient(var(--primary-ink) 0 25%, var(--primary) 0 50%) 0 0 / 4px 4px;
 }
 progress::-moz-progress-bar {
-  background: var(--ink);
+  background: repeating-conic-gradient(var(--primary-ink) 0 25%, var(--primary) 0 50%) 0 0 / 4px 4px;
+}
+
+/* A faint grid of dots, for the ground of a map or a drawing. */
+.dots {
+  background-image: radial-gradient(color-mix(in oklab, var(--line) 45%, transparent) 1px, transparent 1.2px);
+  background-size: 8px 8px;
 }
 
 /* One visible focus ring everywhere. Unlayered so component classes cannot remove it. */

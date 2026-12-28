@@ -1,14 +1,17 @@
 import {
   Button,
+  cube,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  horizon,
   Input,
   Label,
+  PixelField,
 } from "@openform/ui";
-import { Box, ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
+import { ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import { folderName } from "./names";
@@ -21,7 +24,8 @@ import { readPicture } from "./twin/picture";
 export type PickFolder = () => Promise<string | null>;
 
 /** A project's card on this screen. */
-const CARD = "h-full w-full min-w-0 flex-col items-start justify-start gap-1 rounded-2xl p-2 pb-3 text-left";
+const CARD =
+  "h-full w-full min-w-0 flex-col items-start justify-start gap-1 rounded-2xl bg-background p-2 pb-3 text-left dark:bg-background";
 
 /** `name` inside `folder`, with the separator that `folder` already uses. */
 const inside = (folder: string, name: string) =>
@@ -95,7 +99,12 @@ function FolderField({
   );
 }
 
-/** The model as it was last drawn, or a plain box where it never was. */
+/** The glow that rises from the bottom of Home. Far below the box, so it frames nothing. */
+const GLOW = horizon(1, 0.5, 1);
+const MID = horizon(1, 0.3, 0.68);
+const CORE = horizon(0.9, 0.17, 0.4);
+
+/** The model as it was last drawn, or a box of dots where it never was. */
 function Picture({ of }: { of?: string }) {
   const picture = of ? readPicture(of) : "";
   return (
@@ -103,7 +112,9 @@ function Picture({ of }: { of?: string }) {
       {picture ? (
         <img src={picture} alt="" className="size-full object-contain" />
       ) : (
-        <Box className="size-6 text-muted-foreground" />
+        <span className="col-start-1 row-start-1 size-full overflow-hidden text-primary-ink">
+          <PixelField density={cube} cell={3} />
+        </span>
       )}
     </span>
   );
@@ -209,7 +220,19 @@ export function Welcome({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[728px] flex-col gap-10 px-6 pt-[14vh] pb-8">
+    <div className="relative isolate mx-auto flex w-full max-w-[728px] flex-col gap-10 px-6 pt-[14vh] pb-8">
+      {/* Three flat blues, mixed by dots. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 -z-10 h-[27vh]">
+        {[
+          [GLOW, "text-primary/25 dark:text-primary/55", 1100],
+          [MID, "text-primary/35 dark:text-primary", 1400],
+          [CORE, "text-primary/30 dark:text-primary-ink/70", 1700],
+        ].map(([density, ink, arrive]) => (
+          <div key={ink as string} className={`absolute inset-0 ${ink}`}>
+            <PixelField density={density as typeof GLOW} cell={3} arrive={arrive as number} solid />
+          </div>
+        ))}
+      </div>
       <div className="mx-auto grid w-full max-w-[680px] gap-4">
         <h1 ref={title} tabIndex={-1} className="text-center text-3xl font-semibold tracking-tight text-balance">
           What do you want to make?

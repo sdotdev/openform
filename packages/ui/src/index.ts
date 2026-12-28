@@ -22,5 +22,6 @@ export { Status, type Tone } from "./components/status";
 export { Answer, type Draw, Step, type StepTone } from "./components/step";
 export { Textarea } from "./components/textarea";
 export { Vector } from "./drawing";
+export { area, bayer, cube, type Density, horizon, PixelField } from "./pixel";
 export { readable, stepName } from "./readable";
 export { type Theme, ThemeProvider, useTheme } from "./theme";

@@ -1,13 +1,30 @@
 // openform's own title bar: the menus, home, the open project, and what can be done
 // from anywhere. Where the window has no system bar, it moves and maximizes it.
 import { Button } from "@openform/ui";
-import { BoxIcon, HouseIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { HouseIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { Usage } from "@/usage/Usage";
 import { AppMenu, type MenuActions } from "./AppMenu";
 import type { Views } from "./views";
 import { WindowControls } from "./WindowControls";
 import { frame } from "./window-link";
 
 const MAC = navigator.platform.startsWith("Mac");
+
+/** openform's box in whole pixels: top, left and right. */
+function Mark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 8 8"
+      shapeRendering="crispEdges"
+      className="mx-1 size-4 shrink-0 text-primary-ink"
+    >
+      <path fill="currentColor" d="M3 0h2v1h2v1h1v1H6v1H5v1H3V4H2V3H0V2h1V1h2z" />
+      <path fill="currentColor" opacity=".65" d="M0 3h2v1h1v1h1v3H3V7H1V6H0z" />
+      <path fill="currentColor" opacity=".35" d="M8 3H6v1H5v1H4v3h1V7h2V6h1z" />
+    </svg>
+  );
+}
 
 export function Header({
   opened,
@@ -30,7 +47,7 @@ export function Header({
       className="relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
     >
       <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 ${frame.lights ? "pl-20" : ""}`}>
-        <BoxIcon aria-hidden className="mx-1 size-4 shrink-0 text-primary-ink" />
+        <Mark />
         <AppMenu opened={opened} views={views} {...menu} />
         <Button
           variant={opened ? "ghost" : "secondary"}
@@ -59,6 +76,7 @@ export function Header({
               {MAC ? "⌘ K" : "Ctrl K"}
             </kbd>
           </Button>
+          <Usage />
           <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
             <SettingsIcon aria-hidden />
           </Button>
