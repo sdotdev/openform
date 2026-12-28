@@ -139,6 +139,8 @@ interface Added {
   records: RecordRef[];
   /** The brief as it was, and as openform left it. */
   brief: [string, string];
+  /** Shapes that could not be made, each with why. */
+  failed?: string[];
 }
 
 const readAdded = (key: string): Added | undefined => {
@@ -152,8 +154,7 @@ const readAdded = (key: string): Added | undefined => {
 export function Plan({ block, by, turn }: { block: Design; by: string; turn: string }) {
   const { session, state, opened } = useProject();
   const cad = useCad();
-  const made = useCadState(cad);
-  const working = made?.work !== undefined;
+  const working = useCadState(cad)?.work !== undefined;
   const show = useContext(ShowTab);
   const key = `openform.guide.${opened.project.manifest.id}.${turn}`;
   const [added, setAdded] = useState(() => readAdded(key));
@@ -183,8 +184,17 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
     const done: Added = { records, brief: [before, after] };
     keep(key, JSON.stringify(done));
     setAdded(done);
-    for (const { partId, code } of plan.shapes) cad.shape(partId, code);
+    const made = plan.shapes.map(async ({ partId, name, code }) => {
+      const why = await cad.shape(partId, code);
+      return why && `${name}: ${why}`;
+    });
     setBusy(false);
+    const failed = (await Promise.all(made)).filter((why) => why !== undefined);
+    // Not when everything was taken out meanwhile.
+    if (failed.length && read(key)) {
+      keep(key, JSON.stringify({ ...done, failed }));
+      setAdded({ ...done, failed });
+    }
   };
   const undo = async () => {
     if (!added) return;
@@ -246,10 +256,15 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
               Take it all out again
             </Button>
           </div>
-          {made?.news?.good === false && (
-            <p role="alert" className="text-status-warn">
-              A shape could not be made: {made.news.text}
-            </p>
+          {added.failed && (
+            <div role="alert" className="text-status-warn">
+              <p>Not every shape could be made. Ask the agent to fix the code.</p>
+              <ul className="list-disc pl-5 break-words">
+                {added.failed.map((why) => (
+                  <li key={why}>{why}</li>
+                ))}
+              </ul>
+            </div>
           )}
           {working && (
             <p role="status" className="text-muted-foreground">

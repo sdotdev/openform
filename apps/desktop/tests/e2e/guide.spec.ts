@@ -148,3 +148,23 @@ test("a block that is broken stays as the agent wrote it", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Chat" })).toContainText('{"kind":"design"}');
   await expect(page.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
 });
+
+test("a shape that cannot be made stays said, also when a later one works", async ({ page }) => {
+  await open(page);
+  await start(page);
+  const design = {
+    kind: "design",
+    summary: "Two shapes.",
+    requirements: [{ text: "Holds keys.", priority: "must" }],
+    parts: [
+      { id: "bad", name: "Lid plate", shape: "function main(cad) { return cad.nothing(); }" },
+      { id: "good", name: "Base plate", shape: "function main(cad) { return cad.makeBaseBox(10, 10, 2); }" },
+    ],
+  };
+  await events(page, [turn("t1", "Hi"), ...reply("t1", `\`\`\`openform\r\n${JSON.stringify(design)}\r\n\`\`\``)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  await expect(chat.getByRole("alert")).toContainText("Lid plate:", { timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  await expect(chat.getByRole("alert")).toContainText("Lid plate:");
+});

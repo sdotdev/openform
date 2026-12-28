@@ -197,3 +197,17 @@ export function readReply(reply: string): Reply {
   if (!block) return { before: reply, after: "" };
   return { before, block, after: rest.slice(close.index + close[0].length).trim() };
 }
+
+/**
+ * The same reply with every text that goes on screen, or into a record, passed
+ * through `safe`. Code is left as it is: it is only run, in a box of its own.
+ */
+export function shownReply(reply: Reply, safe: (text: string) => string): Reply {
+  const walk = (value: unknown, key: string): unknown => {
+    if (typeof value === "string") return key === "shape" ? value : safe(value);
+    if (Array.isArray(value)) return value.map((each) => walk(each, key));
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([name, each]) => [name, walk(each, name)]));
+  };
+  return walk(reply, "") as Reply;
+}

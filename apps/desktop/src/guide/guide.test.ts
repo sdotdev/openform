@@ -1,7 +1,7 @@
 import { example } from "@openform/contracts/example";
 import { describe, expect, test } from "vitest";
 import { planned, takingBack } from "./apply";
-import { type Design, readReply } from "./blocks";
+import { type Design, readReply, shownReply } from "./blocks";
 import { asked, BRIEFING, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
@@ -85,4 +85,20 @@ test("taking it out takes the wires first, then the pieces and the parts", () =>
   expect(order.indexOf("wire")).toBeLessThan(order.indexOf("instance"));
   expect(order.lastIndexOf("instance")).toBeLessThan(order.indexOf("part"));
   expect(order).toHaveLength(added.length);
+});
+
+test("a block with Windows line ends is read", () => {
+  expect(readReply(QUESTIONS_EXAMPLE.replaceAll("\n", "\r\n")).block?.kind).toBe("questions");
+});
+
+test("hidden characters that the JSON spells out are made safe too, but not the code", () => {
+  const hidden = block({
+    kind: "design",
+    summary: "a\u202Eb",
+    requirements: [{ text: "c\u202Ed", priority: "must" }],
+    parts: [{ id: "p", name: "e\u202Ef", shape: "// \u202E" }],
+  });
+  const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
+  expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
+  expect(shown.parts[0]?.shape).toBe("// \u202E");
 });

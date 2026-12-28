@@ -296,18 +296,28 @@ export class Cad {
     });
   }
 
-  /** Makes the shape of a part that has none yet, from code. */
-  shape(partId: string, code: string) {
-    this.#add({
-      file: this.#part(partId).name,
-      partId,
-      run: async (stop) => {
-        const name = codeName(this.#part(partId).name);
-        const source = { name, bytes: utf8(code), said: { format: 1 as const } };
-        const shaped = await this.#make(source, stop);
-        this.#step("saving");
-        return this.#save(source, shaped, partId);
-      },
+  /** Makes the shape of a part that has none yet, from code. Gives back why it could not. */
+  shape(partId: string, code: string): Promise<string | undefined> {
+    return new Promise((done) => {
+      this.#add({
+        file: this.#part(partId).name,
+        partId,
+        dropped: () => done("This was stopped before the shape was made."),
+        run: async (stop) => {
+          try {
+            const name = codeName(this.#part(partId).name);
+            const source = { name, bytes: utf8(code), said: { format: 1 as const } };
+            const shaped = await this.#make(source, stop);
+            this.#step("saving");
+            const news = await this.#save(source, shaped, partId);
+            done(undefined);
+            return news;
+          } catch (error) {
+            done(said(error));
+            throw error;
+          }
+        },
+      });
     });
   }
 

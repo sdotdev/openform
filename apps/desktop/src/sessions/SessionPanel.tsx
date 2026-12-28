@@ -7,7 +7,7 @@ import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
-import { readReply } from "../guide/blocks";
+import { readReply, shownReply } from "../guide/blocks";
 import { asked, briefed } from "../guide/briefing";
 import { Asking, Plan, Speaker } from "../guide/Guide";
 import { Told } from "../guide/Told";
@@ -54,7 +54,8 @@ function Said({
   turn: string;
   onAnswer: ((answers: string) => void) | undefined;
 }) {
-  const { before, block, after, unfinished } = readReply(text);
+  // Read as it was sent, and made safe to show after that: the block is data until then.
+  const { before, block, after, unfinished } = shownReply(readReply(text), visible);
   return (
     <>
       {before && <p className={words}>{before}</p>}
@@ -93,7 +94,7 @@ const TurnView = memo(function TurnView({
         item.kind === "reply" ? (
           <Said
             key={`r-${item.block}`}
-            text={visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
+            text={store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
             by={by}
             turn={`${turn.id}.${item.block}`}
             onAnswer={onAnswer}
