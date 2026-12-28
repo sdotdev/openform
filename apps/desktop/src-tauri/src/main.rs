@@ -8,6 +8,8 @@ mod close;
 mod icons;
 #[cfg(target_os = "linux")]
 mod no_gpu;
+mod preview_guards;
+mod preview_window;
 #[cfg(feature = "smoke")]
 mod smoke;
 #[cfg(any(feature = "smoke", feature = "e2e"))]
@@ -62,6 +64,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
     let mut shell = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(close::Closing::default())
+        .manage(preview_window::Opened::default())
         .on_window_event(close::on_window_event)
         .setup(|app| {
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
@@ -102,6 +105,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::open_offer,
             transport::programs_here,
             transport::open_in,
+            preview_window::open_preview,
             close::page_listens,
             close::close_answer
         ]);

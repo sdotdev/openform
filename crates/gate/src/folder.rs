@@ -256,8 +256,9 @@ fn forbidden(path: &Path) -> Option<&'static str> {
     repository.then_some(obeyed::GIT)
 }
 
-/// Where an open folder is, as the system itself says.
-fn place(open: &std::fs::File) -> io::Result<PathBuf> {
+/// Where an open folder or file is, as the system itself says: with links, short
+/// names and other spellings resolved.
+pub fn place(open: &std::fs::File) -> io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     {
         use std::os::fd::AsRawFd as _;

@@ -204,7 +204,10 @@ fn as_written(file: &Path, sha256: &str) -> bool {
 pub(crate) struct Found {
     pub root: PathBuf,
     pub sketch: bool,
-    /// openform's own export wrote it. An agent cannot say that of its own.
+    /// The record says that openform's export wrote it. Another's project, or an
+    /// agent that writes the project's files, can say that of any file. What
+    /// protects the user is that the page writes the file anew just before it
+    /// opens it.
     pub exported: bool,
     /// Each file's path in the project, and its SHA-256.
     pub files: Vec<(String, String)>,

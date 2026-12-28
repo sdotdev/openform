@@ -27,6 +27,9 @@ export const approved = new Set([
   "Unicode-3.0",
   "Unlicense",
   "Zlib",
+  // The licence of libbzip2, much like BSD. The engines folder unpacks Arduino's
+  // .tar.bz2 archives with its Rust port, libbz2-rs-sys.
+  "bzip2-1.0.6",
 ]);
 
 /**

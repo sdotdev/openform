@@ -369,6 +369,12 @@
           "markdownDescription": "Enables the open_offer command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-preview",
+          "markdownDescription": "Enables the open_preview command without any pre-configured scope."
+        },
+        {
           "description": "Enables the page_listens command without any pre-configured scope.",
           "type": "string",
           "const": "allow-page-listens",
@@ -421,6 +427,12 @@
           "type": "string",
           "const": "deny-open-offer",
           "markdownDescription": "Denies the open_offer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-preview",
+          "markdownDescription": "Denies the open_preview command without any pre-configured scope."
         },
         {
           "description": "Denies the page_listens command without any pre-configured scope.",

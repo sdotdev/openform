@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "open_offer",
     "programs_here",
     "open_in",
+    "open_preview",
     "page_listens",
     "close_answer",
 ];

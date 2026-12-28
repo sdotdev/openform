@@ -581,7 +581,7 @@ fn inner(ip: Ipv6Addr) -> Option<Ipv4Addr> {
 }
 
 /// Letters that a reader cannot see, or that turn the text around them.
-fn hidden(c: char) -> bool {
+pub fn is_hidden(c: char) -> bool {
     c.is_control()
         || (c.is_whitespace() && c != ' ')
         || matches!(c,
@@ -592,7 +592,7 @@ fn hidden(c: char) -> bool {
 }
 
 fn visible(name: &str) -> Result<String, String> {
-    if name.trim().is_empty() || name.contains(hidden) {
+    if name.trim().is_empty() || name.contains(is_hidden) {
         return Err(format!("{:?} has letters that cannot be seen", plain(name)));
     }
     Ok(name.to_owned())
@@ -602,7 +602,7 @@ fn visible(name: &str) -> Result<String, String> {
 pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if hidden(c) {
+        if is_hidden(c) {
             // Writing to a string cannot fail.
             let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
         } else {
@@ -663,7 +663,7 @@ mod tests {
             command(&["a !\\\" \"b !"]),
         ];
         for (n, one) in all.iter().enumerate() {
-            assert!(!one.contains(hidden), "{one:?}");
+            assert!(!one.contains(is_hidden), "{one:?}");
             assert!(!all[..n].contains(one), "{one}");
         }
         assert_eq!(all[1], "/bin/x a b");

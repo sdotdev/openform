@@ -2,7 +2,15 @@
 // decide before it is a part of the project. Every yes carries the mark of what
 // was on screen, so the core refuses it when something changed since.
 
-import type { CommandError, MergeConflict, PassCondition, ProjectId, Work, WorkDecision } from "@openform/contracts";
+import type {
+  CommandError,
+  MergeConflict,
+  PassCondition,
+  Project,
+  ProjectId,
+  Work,
+  WorkDecision,
+} from "@openform/contracts";
 import {
   Button,
   Dialog,
@@ -21,7 +29,8 @@ import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { ALLOW_AFTER_MS } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
-import { isPin, placeText, sideText } from "./words";
+import { Proposed } from "./Proposed";
+import { commandText, isPin, placeText, sideText } from "./words";
 
 const box =
   "max-h-60 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-words whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -59,7 +68,7 @@ function Conditions({ label, all }: { label: string; all: readonly PassCondition
               {visible(text)}
               <span className="block text-xs break-all text-muted-foreground">
                 {checked_by.by === "command" ? (
-                  <span className="font-mono">{visible([checked_by.program, ...checked_by.arguments].join(" "))}</span>
+                  <span className="font-mono">{commandText(checked_by)}</span>
                 ) : checked_by.by === "user" ? (
                   "You judge this."
                 ) : (
@@ -86,6 +95,8 @@ export function WorkDialog({
   projectId,
   attemptId,
   task,
+  project,
+  planning,
   seen,
   writable,
   instance,
@@ -96,6 +107,9 @@ export function WorkDialog({
   projectId: ProjectId;
   attemptId: string;
   task: string;
+  project: Project;
+  /** Its agent only proposes tasks. */
+  planning: boolean;
   /** Changes when something happened to this task. */
   seen: number;
   writable: boolean;
@@ -179,6 +193,7 @@ export function WorkDialog({
     !waiting.conflicts.length &&
     !waiting.obeyed.length &&
     !waiting.left_out.length &&
+    !waiting.proposed.length &&
     !unmet.length;
 
   return (
@@ -192,9 +207,13 @@ export function WorkDialog({
             {!work
               ? "Looking at the work…"
               : waiting
-                ? "An agent finished this work. It is not in the project yet."
+                ? waiting.proposed.length
+                  ? "An agent proposes these tasks. None of them is in the project yet. Leave out or change what you like."
+                  : "An agent finished this work. It is not in the project yet."
                 : state === "merged"
-                  ? "This work is in the project."
+                  ? planning
+                    ? "You have decided about the tasks that it proposed."
+                    : "This work is in the project."
                   : state === "running"
                     ? "An agent is still working on it."
                     : "This work is not in the project. It is kept."}
@@ -253,6 +272,26 @@ export function WorkDialog({
           </Part>
         )}
 
+        {waiting && waiting.proposed.length > 0 && (
+          <Proposed
+            attemptId={attemptId}
+            proposed={waiting.proposed}
+            project={project}
+            writable={!!open?.seen}
+            off={off}
+            onTake={(tasks) =>
+              void decide(
+                { decide: "take_tasks", seen: open?.seen ?? "", tasks },
+                tasks.length === 0
+                  ? "None of them was added."
+                  : tasks.length === 1
+                    ? "The task is in the project."
+                    : `${tasks.length} tasks are in the project.`,
+              )
+            }
+          />
+        )}
+
         {waiting && waiting.conditions.length > 0 && (
           <Part title="Done when">
             <ul className="grid gap-3">
@@ -266,7 +305,7 @@ export function WorkDialog({
                     </p>
                     {condition.checked_by.by === "command" && (
                       <p className="font-mono text-xs break-all text-muted-foreground">
-                        {visible([condition.checked_by.program, ...condition.checked_by.arguments].join(" "))}
+                        {commandText(condition.checked_by)}
                       </p>
                     )}
                     {evidence && (
@@ -364,7 +403,7 @@ export function WorkDialog({
           </p>
         )}
 
-        {work && (
+        {work && !(planning && work.changes.length === 0) && (
           <Part title="Changes">
             {work.changes.length === 0 && <p className="text-muted-foreground">It changed nothing.</p>}
             {work.changes.map((change) => (

@@ -12,6 +12,7 @@
 // - Esc no longer stops the agent, and typing while it works does not say that it does
 // - Send stays off for a moment after a run ends, so that a late Stop press sends nothing
 // - palette classes and hex colours replaced by theme tokens
+// - no grey outline round the box; with the keyboard in it, one thin edge
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
 
@@ -1751,9 +1752,9 @@ export default function AIComposer({
 
           <div
             className={cn(
-  "relative rounded-[18px] bg-card ring-1 ring-border ",
+  "relative rounded-[18px] bg-card ring-1 ring-transparent ",
               "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_6px_20px_-10px_rgb(0_0_0/0.12)]",
-  "transition-shadow duration-150 has-[textarea:focus-visible]:ring-ring/20 ",
+  "transition-shadow duration-150 has-[textarea:focus-visible]:ring-ring/40 ",
               isDragging && "ring-ring/60 "
             )}
           >

@@ -31,8 +31,12 @@ fn read(file: &Path) -> Result<Choices, CommandError> {
     }
 }
 
-/// What holds now for each program, in the order of [`Provider::ALL`].
-pub fn all(file: &Path) -> Result<Vec<(Provider, ConnectionChoice)>, CommandError> {
+/// What holds now for each program: those in [`Provider::ALL`], in that order, and
+/// then `others`.
+pub fn all(
+    file: &Path,
+    others: Vec<Provider>,
+) -> Result<Vec<(Provider, ConnectionChoice)>, CommandError> {
     let mut choices = read(file)?;
     let of = |provider: Provider| {
         let choice = choices.remove(provider.name());
@@ -44,7 +48,7 @@ pub fn all(file: &Path) -> Result<Vec<(Provider, ConnectionChoice)>, CommandErro
         });
         (provider, choice)
     };
-    Ok(Provider::ALL.into_iter().map(of).collect())
+    Ok(Provider::ALL.into_iter().chain(others).map(of).collect())
 }
 
 /// Keeps what the user chose.
@@ -87,8 +91,15 @@ pub fn choose(
     save(file, &choices)
 }
 
+/// As if the user had never chosen anything for it.
+pub fn forget(file: &Path, provider: Provider) -> Result<(), CommandError> {
+    let mut choices = read(file)?;
+    choices.remove(provider.name());
+    save(file, &choices)
+}
+
 pub fn asks_who_pays(provider: Provider) -> bool {
-    provider != Provider::OpenCode
+    !matches!(provider, Provider::OpenCode | Provider::Other(_))
 }
 
 /// Codex can hold a key itself, and openform keeps the others.

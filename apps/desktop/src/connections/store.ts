@@ -81,7 +81,7 @@ export class ConnectionsStore {
   async #list() {
     while (this.#stale && !this.#closed) {
       this.#stale = false;
-      const reply = await this.#send({ command: "read_connections" });
+      const reply = await this.send({ command: "read_connections" });
       if (reply.result === "failed") this.#set({ problem: reply.error });
       else if (reply.answer.answer !== "connections") this.#set({ problem: strange });
       else this.#set({ list: reply.answer.value, problem: undefined });
@@ -91,7 +91,7 @@ export class ConnectionsStore {
 
   /** Sends one command of the user's, reads again, and gives why it failed. */
   async act(command: Command): Promise<CommandError | undefined> {
-    const reply = await this.#send(command);
+    const reply = await this.send(command);
     // What it failed for may be an engine that openform can now ask about.
     if (reply.result === "failed") engines.look();
     await this.read();
@@ -102,13 +102,14 @@ export class ConnectionsStore {
   async answer(id: Approval["id"], decision: Decision) {
     if (decision !== "refuse" && this.#state.answering.has(id)) return;
     this.#set({ answering: new Set(this.#state.answering).add(id) });
-    const reply = await this.#send({ command: "answer", args: { approval_id: id, decision } });
+    const reply = await this.send({ command: "answer", args: { approval_id: id, decision } });
     const answering = new Set(this.#state.answering);
     answering.delete(id);
     this.#set({ answering, ...(reply.result === "failed" && { problem: reply.error }) });
   }
 
-  async #send(command: Command): Promise<Reply> {
+  /** For an answer that is no part of the list. It never throws. */
+  async send(command: Command): Promise<Reply> {
     try {
       return await this.ask(command);
     } catch {
@@ -125,7 +126,7 @@ export class ConnectionsStore {
 
   async #events(after: number) {
     this.#reading = true;
-    const reply = await this.#send({ command: "read_events", args: { stream: { stream: "app" }, after } });
+    const reply = await this.send({ command: "read_events", args: { stream: { stream: "app" }, after } });
     this.#reading = false;
     if (this.#closed) return;
     if (reply.result === "failed" || reply.answer.answer !== "events") {

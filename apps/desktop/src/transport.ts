@@ -62,6 +62,9 @@ export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: 
 export const openIn = (projectId: string, program: string, artifact: string) =>
   invoke<string>("open_in", { projectId, program, artifact });
 
+/** Opens the window of a preview that is on. The shell takes its address from the core. */
+export const openPreview = (projectId: string) => invoke<null>("open_preview", { projectId });
+
 /**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.
  * The shell holds the window meanwhile (close.rs).
