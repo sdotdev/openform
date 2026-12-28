@@ -209,13 +209,11 @@ test("work starts with what the user chose, and with nothing that they did not",
   expect(problems).toEqual([]);
 });
 
-test("an empty team sends the user to the Brief when nobody described the product", async ({ page }) => {
-  const toBrief = page.getByRole("button", { name: "Go to the Brief" });
-  const plan = page.getByText("Let one plan the work, or add a task yourself.");
+test("an empty team offers one next step when nobody described the product", async ({ page }) => {
   await open(page, { read_run: [noRun] }, [], "queued", (p) => ({ ...p, tasks: [], brief: "", requirements: [] }));
-  await expect(page.getByText("No agent works now.")).toBeVisible();
-  await expect(toBrief).toBeVisible();
-  await expect(plan).toHaveCount(0);
+  await expect(page.getByText("No agent works now. Let one plan the work.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plan the work" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go to the Brief" })).toHaveCount(0);
 });
 
 test("an empty team whose product is described has the work planned", async ({ page }) => {

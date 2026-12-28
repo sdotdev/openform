@@ -706,7 +706,8 @@ export class View {
     this.#picked.dispose();
     for (const material of this.#colours.values()) material.dispose();
     this.#renderer.dispose();
-    this.#renderer.forceContextLoss();
+    // Not on the dev server: React mounts twice there, on the same canvas, and a lost context stays lost.
+    if (!import.meta.env.DEV) this.#renderer.forceContextLoss();
     // WebKit frees a canvas long after it is gone. Until then an empty one holds no picture.
     const canvas = this.#renderer.domElement;
     canvas.width = 0;
