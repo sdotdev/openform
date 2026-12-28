@@ -1,6 +1,8 @@
 //! What Tauri has no hook for, asked of the system's own web view. Printing and
 //! fullscreen are refused on Linux, fullscreen is left again on Windows, and on
-//! Windows every address is checked once more, for frames too.
+//! Windows every address is checked once more, for frames too. WebView2 sends a
+//! navigation's request without waiting for that answer, so a document from
+//! elsewhere is also answered here, before it leaves the computer.
 //!
 //! Attached before the window goes to the project's page, so nothing of that page
 //! runs without them.
@@ -45,7 +47,11 @@ pub fn attach(window: &WebviewWindow, origin: String) -> Result<(), String> {
     let (tell, told) = std::sync::mpsc::channel();
     window
         .with_webview(move |webview| {
-            let _ = tell.send(windows_guards::add(&webview.controller(), origin));
+            let _ = tell.send(windows_guards::add(
+                &webview.controller(),
+                webview.environment(),
+                origin,
+            ));
         })
         .map_err(|why| why.to_string())?;
     // Without these the window must not show the page.
@@ -57,20 +63,27 @@ pub fn attach(window: &WebviewWindow, origin: String) -> Result<(), String> {
 #[cfg(windows)]
 mod windows_guards {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2, ICoreWebView2Controller, ICoreWebView2NavigationStartingEventArgs,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+        ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Environment,
+        ICoreWebView2NavigationStartingEventArgs,
     };
     use webview2_com::{
         ContainsFullScreenElementChangedEventHandler, ExecuteScriptCompletedHandler,
-        NavigationStartingEventHandler, take_pwstr,
+        NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr,
     };
-    use windows_core::{BOOL, HSTRING, PWSTR, Result};
+    use windows_core::{BOOL, HSTRING, PCWSTR, PWSTR, Result};
 
-    pub fn add(controller: &ICoreWebView2Controller, origin: String) -> Result<()> {
+    pub fn add(
+        controller: &ICoreWebView2Controller,
+        environment: ICoreWebView2Environment,
+        origin: String,
+    ) -> Result<()> {
         // SAFETY: WebView2 calls on the thread that made the web view, where
         // `with_webview` runs, with handlers that the web view keeps.
         unsafe {
             let view = controller.CoreWebView2()?;
             let mut token = 0;
+            answer_elsewhere(&view, environment, origin.clone())?;
             view.add_NavigationStarting(&held(origin.clone(), false), &mut token)?;
             view.add_FrameNavigationStarting(&held(origin, true), &mut token)?;
             let handler = ContainsFullScreenElementChangedEventHandler::create(Box::new(
@@ -89,6 +102,47 @@ mod windows_guards {
             view.add_ContainsFullScreenElementChanged(&handler, &mut token)?;
         }
         Ok(())
+    }
+
+    /// Answers a request for a document from elsewhere with a refusal of its own.
+    fn answer_elsewhere(
+        view: &ICoreWebView2,
+        environment: ICoreWebView2Environment,
+        origin: String,
+    ) -> Result<()> {
+        let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            // SAFETY: as above.
+            unsafe {
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                args.ResourceContext(&mut context)?;
+                // Tauri's own filters bring other requests here as well.
+                if context != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
+                    return Ok(());
+                }
+                let mut address = PWSTR::null();
+                args.Request()?.Uri(&mut address)?;
+                if !openform_core::preview_keeps(&origin, &take_pwstr(address), false) {
+                    let refusal = environment.CreateWebResourceResponse(
+                        None,
+                        403,
+                        &HSTRING::from("Forbidden"),
+                        PCWSTR::null(),
+                    )?;
+                    args.SetResponse(&refusal)?;
+                }
+            }
+            Ok(())
+        }));
+        // SAFETY: as in `add`, whose thread this is.
+        unsafe {
+            let mut token = 0;
+            view.AddWebResourceRequestedFilter(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+            )?;
+            view.add_WebResourceRequested(&handler, &mut token)
+        }
     }
 
     fn held(
