@@ -129,8 +129,22 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(await sent(page, "change_project")).toEqual([]);
   await page.screenshot({ path: "test-results/guide-plan.png" });
   // Off until the CAD engine is there.
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
-  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  // Whatever goes wrong inside, it says so and can be pressed again.
+  await page.evaluate(() => {
+    const real = crypto.randomUUID.bind(crypto);
+    crypto.randomUUID = () => {
+      crypto.randomUUID = real;
+      throw new Error("There is no number left.");
+    };
+  });
+  await add.press("Enter");
+  await expect(chat).toContainText("openform could not add this plan: There is no number left.");
+  await expect(chat).toContainText("Nothing was added.");
+  await expect(add).toBeEnabled();
+  expect(await sent(page, "change_project")).toEqual([]);
+  await add.press("Enter");
   await expect(chat).toContainText("Added to your project.");
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
   expect((await sent(page, "change_project")).length).toBeGreaterThan(0);

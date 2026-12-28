@@ -351,6 +351,13 @@ describe("what holds what", () => {
     expect(joints({ ...on, how: "slides" })).toContain("what stands on the shaft of a motor turns");
     const twice = script.steps[0].pieces[0].replace('"joints": [', `"joints": [${JSON.stringify(on)}, `);
     expect(readReply(twice).broken?.why).toBe("joints: each piece only once");
+    // The ends of its own that it keeps are those of the servo.
+    const reach = "as drawn, the motor is in its middle and reaches from -90 to 90";
+    expect(joints({ ...on, lowest: 100 })).toBe(`joints[0].lowest: ${reach}, so give less than 90`);
+    expect(joints({ ...on, highest: -90 })).toBe(`joints[0].highest: ${reach}, so give more than -90`);
+    expect(joints({ ...on, lowest: 100, highest: 120 })).toContain("joints[0].lowest");
+    expect(joints({ ...on, lowest: 80 })).toBeUndefined();
+    expect(joints({ ...on, lowest: -120, highest: -80 })).toBeUndefined();
     const less = flag.parts.filter((p) => p.id !== "servo");
     expect(joints(on, less)).toContain('say in the "at" of the part "servo"');
   });

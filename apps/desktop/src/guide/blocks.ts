@@ -4,6 +4,7 @@
 
 import type { PinRole, Priority } from "@openform/contracts";
 import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
+import { reachOfMotor } from "../cad/holding";
 
 export interface Question {
   id: string;
@@ -237,6 +238,14 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
   }
   const [lowest, highest] = [j.lowest, j.highest] as (number | undefined)[];
   must(lowest === undefined || highest === undefined || lowest < highest, `${at}.lowest`, "must be below highest");
+  // An end that is left out is the motor's own, and what is on it is drawn with the motor in its middle.
+  const ends = shaft ? reachOfMotor(known(holder)?.figures.actuator) : undefined;
+  if (ends) {
+    const far = (ends[1] - ends[0]) / 2;
+    const reach = `as drawn, the motor is in its middle and reaches from ${-far} to ${far}, so`;
+    must(lowest === undefined || lowest < far, `${at}.lowest`, `${reach} give less than ${far}`);
+    must(highest === undefined || highest > -far, `${at}.highest`, `${reach} give more than ${-far}`);
+  }
   return {
     piece,
     on,

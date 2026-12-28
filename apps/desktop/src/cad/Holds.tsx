@@ -85,7 +85,9 @@ export function Holds({
           e.preventDefault();
           if ("wrong" in made || !typed) return;
           setTo(undefined);
-          void save(made.write, made.gone, `What holds ${piece.name} was changed.`).then(() => setTyped(undefined));
+          void save(made.write, made.gone, `What holds ${piece.name} was changed.`).then(
+            (saved) => saved && setTyped(undefined),
+          );
         }}
       >
         <p>{said}</p>

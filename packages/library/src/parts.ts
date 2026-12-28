@@ -405,7 +405,7 @@ const servo: Known = {
   notes: [
     "Many makers sell an SG90, and no two are quite the same. The figures here are from two of their datasheets.",
     "From which voltage its signal counts as high is an estimate.",
-    "It takes up to 0.6 A, more than one pin of a board gives. Take its power from the 5 V pin or from a supply of its own.",
+    "It takes up to 0.6 A, more than one pin of a board gives. The 5 V pin of an Uno on USB does not give that either: there it needs a 5 V supply of its own, with the grounds joined.",
   ],
   choices: [],
   figures: {

@@ -60,7 +60,11 @@ export function shaftOf(project: Project, pieceId: string): { at: Vector; axis: 
 
 /** From where to where the motor of a piece goes by itself, in its own degrees. A plain motor has no such ends. */
 export function reachOf(project: Project, pieceId: string): [number, number] | undefined {
-  const control = partOf(project, pieceId)?.actuator?.control;
+  return reachOfMotor(partOf(project, pieceId)?.actuator);
+}
+
+export function reachOfMotor(motor: Part["actuator"]): [number, number] | undefined {
+  const control = motor?.control;
   if (control?.control !== "pulse") return undefined;
   const { position_at_shortest: one, position_at_longest: two } = control;
   if (one.state !== "known" || two.state !== "known") return undefined;

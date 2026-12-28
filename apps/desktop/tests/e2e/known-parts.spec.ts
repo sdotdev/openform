@@ -240,6 +240,14 @@ test("one choice says that a piece turns on a servo, and a slider shows how befo
   await expect(picked.getByText("The first end must not be higher than the second.")).toBeVisible();
   await expect(save).toBeDisabled();
   await picked.getByLabel("Goes from, in °").fill("-45");
+  // What was typed stays when it could not be saved.
+  const full = (on: boolean) => page.evaluate((on) => Object.assign(window, { refuseChange: on }), on);
+  await full(true);
+  await save.click();
+  await expect(picked.getByRole("alert")).toContainText("The disk is full.");
+  await expect(picked.getByLabel("Goes from, in °")).toHaveValue("-45");
+  await expect(picked.getByLabel("Held by").locator("option:checked")).toHaveText("Small servo");
+  await full(false);
   await save.click();
   await expect(picked.getByText("It turns on Small servo, driven by Small servo.")).toBeVisible();
   await expect(page.getByText("Only to see how it would move.")).toHaveCount(0);

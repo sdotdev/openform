@@ -9,6 +9,7 @@ import { known } from "@openform/library";
 import { Button, Input, Label } from "@openform/ui";
 import { type ReactNode, useContext, useId, useState } from "react";
 import { useCad, useCadState } from "../cad/context";
+import type { Cad } from "../cad/store";
 import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
@@ -223,12 +224,30 @@ export function Plan({
     if (!cad) return;
     setBusy(true);
     setProblem(undefined);
+    let wrote = false;
+    try {
+      await addWith(cad, () => {
+        wrote = true;
+      });
+    } catch (error) {
+      setProblem({
+        code: "internal",
+        message: `openform could not add this plan${wrote ? " completely" : ""}: ${error instanceof Error ? error.message : error}`,
+        next_step: wrote
+          ? "Look in the Model tab at what is there already before you add it again."
+          : "Nothing was added. Try again, or ask the agent to repair its plan and tell it these words.",
+      });
+      setBusy(false);
+    }
+  };
+  const addWith = async (cad: Cad, wrote: () => void) => {
     const plan = planned(wanted, by, opened.project, () => crypto.randomUUID());
     const refused = await session.write(plan.records);
     if (refused) {
       setProblem(refused);
       return setBusy(false);
     }
+    wrote();
     const before = session.getState().brief.text;
     const after = before.trim() ? `${before.trimEnd()}\n\n${plan.note}` : plan.note;
     await saveBrief(after);

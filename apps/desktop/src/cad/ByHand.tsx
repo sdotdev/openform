@@ -24,7 +24,8 @@ interface Done {
   all: RecordRef[];
 }
 
-export type Save = (write: ProjectRecord[], gone: RecordRef[], text: string) => Promise<void>;
+/** Says whether it was saved. */
+export type Save = (write: ProjectRecord[], gone: RecordRef[], text: string) => Promise<boolean>;
 
 const idOf = (ref: RecordRef) => ("id" in ref ? `${ref.record} ${ref.id}` : ref.record);
 
@@ -63,7 +64,9 @@ export function ByHand({
   const save: Save = async (after, gone, text) => {
     const all = [...after.map(refOf), ...gone];
     const before = asNow(project, all);
-    if (await write(after, gone)) setDone({ text, before, after, all });
+    const saved = await write(after, gone);
+    if (saved) setDone({ text, before, after, all });
+    return saved;
   };
   const undo = async () => {
     if (!done) return;
