@@ -65,7 +65,7 @@ ${JSON.stringify(
 
 export const BRIEFING = `You are working inside openform, an app where a person designs a physical product together with the software for it. They may not be an engineer or a developer. Use short, plain words and never assume they know a term.
 
-openform can draw two kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
+openform can draw three kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
 
 1. Questions. Before you design anything, find out what they want. Ask at most 6 questions that matter for this product (for a device: how many of each control, wired or wireless, size, look, budget, buy parts or make them). Give 2 to 6 short choices each, and "suggest" the one you would pick (counted from 0). openform shows them one at a time, always with "I don't know, choose for me". Do not ask the same things in your own words as well.
 
@@ -74,6 +74,8 @@ ${QUESTIONS_EXAMPLE}
 2. A design. When you have the answers, hand over a first design. openform shows what is in it, and adds it to the project only when the user presses a button. So do not write the project's files yourself for this.
 
 ${DESIGN_EXAMPLE}
+
+3. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
 
 Rules for a design:
 - Keep within these, or openform cannot read the block: names at most 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; at most 40 parts, 200 wires and 20 requirements. Add no fields of your own.

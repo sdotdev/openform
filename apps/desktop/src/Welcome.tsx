@@ -8,7 +8,7 @@ import {
   Input,
   Label,
 } from "@openform/ui";
-import { ChevronRight, FolderOpen, Plus } from "lucide-react";
+import { Box, ChevronRight, FolderOpen, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
@@ -17,6 +17,7 @@ import { forget, IDEA, keep, onForgotten, read } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
+import { readPicture } from "./twin/picture";
 
 export type PickFolder = () => Promise<string | null>;
 
@@ -93,6 +94,23 @@ function FolderField({
         {problem}
       </p>
     </div>
+  );
+}
+
+/** The model as it was last drawn, or a plain box where it never was. */
+function Picture({ of }: { of?: string }) {
+  const picture = of ? readPicture(of) : "";
+  return (
+    <span
+      aria-hidden="true"
+      className="paper mb-1 grid aspect-[5/3] w-full place-items-center rounded-lg bg-background"
+    >
+      {picture ? (
+        <img src={picture} alt="" className="size-full object-contain" />
+      ) : (
+        <Box className="size-6 text-muted-foreground" />
+      )}
+    </span>
   );
 }
 
@@ -285,6 +303,7 @@ export function Welcome({
             {recent.map((r) => (
               <li key={r.folder} className="grid">
                 <Button type="button" variant="outline" className={CARD} onClick={() => void session.open(r.folder)}>
+                  <Picture of={r.folder} />
                   <span className="font-medium">{r.name}</span>
                   <span className="text-xs break-all text-muted-foreground">{r.folder}</span>
                 </Button>
@@ -292,6 +311,7 @@ export function Welcome({
             ))}
             <li className="grid">
               <Button type="button" variant="outline" className={CARD} disabled={busy} onClick={() => void example()}>
+                <Picture />
                 <span className="font-medium">Example desk arm</span>
                 <span className="flex items-center gap-0.5 text-xs text-primary-ink">
                   It hits its own lid

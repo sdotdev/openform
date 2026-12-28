@@ -8,6 +8,7 @@ import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { AskAbout, SinceAsked } from "./guide/Point";
 import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
@@ -256,6 +257,7 @@ function Requirements() {
       className="max-h-2/5 shrink-0 overflow-auto rounded-2xl border bg-card p-4"
     >
       <h2 className="font-medium">Requirements</h2>
+      <SinceAsked record="requirement" />
       {requirements.length === 0 ? (
         <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
       ) : (
@@ -263,7 +265,8 @@ function Requirements() {
           {requirements.map((r) => (
             <li key={r.id} className="flex gap-3 py-2">
               <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-              <span>{r.text}</span>
+              <span className="min-w-0 flex-1">{r.text}</span>
+              <AskAbout subject={{ record: "requirement", id: r.id }} />
             </li>
           ))}
         </ul>
@@ -341,12 +344,12 @@ const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }
 function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        {/* In a short window the model fills the tab, and the run is under it. */}
+      <div className="flex h-full min-h-0 flex-col gap-3 [container-type:size]">
+        {/* The model fills the tab, and the run is under it. */}
         <Button
           variant="outline"
           size="sm"
-          className="hidden shrink-0 self-start [@media(max-height:600px)]:inline-flex"
+          className="shrink-0 self-start"
           onClick={() => {
             const run = document.getElementById("panel-run");
             run?.scrollIntoView({ block: "start" });
@@ -355,7 +358,7 @@ function ModelPanel() {
         >
           Go to the run
         </Button>
-        <div className="min-h-[28rem] flex-1 peer has-data-under:min-h-[42rem] has-data-empty:min-h-0 has-data-empty:flex-none">
+        <div className="peer shrink-0">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
           </Suspense>

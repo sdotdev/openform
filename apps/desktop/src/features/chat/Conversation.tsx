@@ -9,7 +9,17 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { Button } from "@openform/ui";
-import { createContext, memo, type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  createContext,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
@@ -19,6 +29,9 @@ import { Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { toolState, turnEndText } from "../../sessions/words";
+
+// The twin's code loads only when there is something for it.
+const Proposal = lazy(() => import("../../clash/Proposal"));
 
 /** A turn is two messages: what was asked, and what came back. */
 interface Said {
@@ -86,11 +99,21 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "fix" && (
+        <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
+          <Proposal block={block} />
+        </Suspense>
+      )}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>
   );
 }
+
+// A message is as wide as the chat, whatever is in it. Without this, one long run
+// with nowhere to break, such as a tool's JSON, widens every card below it, and
+// what is past the edge is cut off.
+const within = "grid min-w-0 grid-cols-[minmax(0,1fr)] wrap-anywhere";
 
 // Off screen, a message is not laid out, so that streaming stays cheap.
 const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
@@ -99,7 +122,7 @@ function Asked() {
   const turn = useTurn();
   const request = asked(turn.prompt);
   return (
-    <MessagePrimitive.Root className={`grid gap-2 ${cheap}`}>
+    <MessagePrimitive.Root className={`${within} gap-2 ${cheap}`}>
       <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
         <span className="sr-only">Asked: </span>
         {visible(request.words)}
@@ -129,7 +152,7 @@ const Answer = memo(function Answer({
 }) {
   const end = turn.ended && turnEndText(turn.ended);
   return (
-    <MessagePrimitive.Root className={`grid min-w-0 gap-2 empty:hidden ${cheap}`}>
+    <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
       {turn.items.map((item) =>
         item.kind === "reply" ? (
           <Words
