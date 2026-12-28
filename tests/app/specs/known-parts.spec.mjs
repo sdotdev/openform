@@ -1,7 +1,7 @@
 // Every part that openform knows is added by hand, and the real core takes and keeps its records.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { button, createProject, onDisk } from "../page.mjs";
+import { button, closeProject, createProject, onDisk, tab } from "../page.mjs";
 
 const NAMES = [
   "Arduino Uno",
@@ -28,7 +28,7 @@ describe("the known parts", () => {
   it("are each saved with their pins, a place and a shape", async function () {
     this.timeout(300_000);
     const folder = await createProject("Known parts");
-    await $('[role="tab"][aria-label="Parts"]').click();
+    await tab("Parts");
     await button("Add a known part").click();
     for (const name of NAMES) {
       const add = $(`button=Add ${name}`);
@@ -54,14 +54,14 @@ describe("the known parts", () => {
     // The code of each and what was made from it.
     expect(all("artifacts")).toHaveLength(2 * NAMES.length);
     // The next project opens on the tab that was open last.
-    await $('[role="tab"][aria-label="Brief"]').click();
-    await button("Close project").click();
+    await tab("Brief");
+    await closeProject();
   });
 
   it("can be put on each other and moved by a motor, with one undo", async function () {
     this.timeout(180_000);
     const folder = await createProject("Knob on a servo");
-    await $('[role="tab"][aria-label="Parts"]').click();
+    await tab("Parts");
     await button("Add a known part").click();
     for (const name of ["Small servo", "Knob"]) {
       const add = $(`button=Add ${name}`);
@@ -78,7 +78,7 @@ describe("the known parts", () => {
             .map((file) => JSON.parse(onDisk(folder, `${kind}/${file}`)))
         : [];
     const knob = () => all("instances").find((piece) => piece.name === "Knob");
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
     await button("Knob").click();
     const picked = $('section[aria-label="Picked: Knob"]');
     await picked.$("summary=Place and turn it").click();

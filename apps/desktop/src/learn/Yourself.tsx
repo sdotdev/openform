@@ -7,8 +7,7 @@ import { CheckIcon, CircleHelpIcon, XIcon } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { filesOf, isCode } from "../cad/files";
 import { useFixes } from "../clash/use-fixes";
-import { show } from "../dock";
-import { DockContext } from "../NextStep";
+import { ViewsContext } from "../features/shell/views";
 import { made, type TwinState, type TwinStore } from "../twin/store";
 import { goalOf } from "./check";
 import { answer, useYourself } from "./step";
@@ -51,7 +50,7 @@ export function StartYourself({
 export function Yourself({ twin, project, state }: { twin: TwinStore; project: Project; state: TwinState }) {
   const [step, set] = useYourself(twin);
   const { store } = useFixes(twin);
-  const dock = useContext(DockContext);
+  const views = useContext(ViewsContext);
   const place = useRef<HTMLElement>(null);
   const goal = step?.goal;
   useEffect(() => {
@@ -119,8 +118,8 @@ export function Yourself({ twin, project, state }: { twin: TwinStore; project: P
         )}
       </div>
       <span className="flex flex-wrap gap-2">
-        {verdict.is !== "done" && dock && (
-          <Button variant="outline" size="sm" onClick={() => show(dock, "parts")}>
+        {verdict.is !== "done" && views && (
+          <Button variant="outline" size="sm" onClick={() => views.show("parts")}>
             Go to Parts
           </Button>
         )}

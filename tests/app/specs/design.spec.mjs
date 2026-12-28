@@ -4,11 +4,11 @@
 import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk, openProject } from "../page.mjs";
+import { button, closeProject, createProject, onDisk, openProject, tab } from "../page.mjs";
 
 const wait = 60_000;
 const says = (id, text) => expect($(id)).toHaveText(expect.stringContaining(text), { wait });
-const model = () => $('[role="tab"][aria-label="Model"]').click();
+const model = () => tab("Model");
 
 describe("a design from the chat", () => {
   it("is added with parts that openform knows, and runs once it has a program", async function () {
@@ -26,7 +26,9 @@ describe("a design from the chat", () => {
       { timeout: wait, timeoutMsg: "The agent never said that it is ready." },
     );
     await $("#prompt").setValue("A lamp with a button. fake:design");
-    await button("Send").click();
+    const send = $('button[aria-label="Send message"]');
+    await send.waitForEnabled();
+    await send.click();
     await says("#panel-session", "Here is a first plan. Nothing is added yet.");
     await says("#panel-session", "openform knows it, with its pins, figures and shape: Arduino Uno Rev3");
     await button("Add to my project").waitForEnabled({ timeout: wait });
@@ -53,8 +55,8 @@ describe("a design from the chat", () => {
     await model();
     await says("#panel-run", "There is no program for Arduino Uno");
     // The program as a build leaves it: its record, and its bytes under their own hash.
-    await button("Close project").click();
-    const from = join(root, "tests/fixtures/projects/v2");
+    await closeProject();
+    const from = join(root, "tests/fixtures/projects/v3");
     const add = (file) => {
       mkdirSync(join(folder, file, ".."), { recursive: true });
       cpSync(join(from, file), join(folder, file));
@@ -62,8 +64,8 @@ describe("a design from the chat", () => {
     for (const file of ["firmware/arm.ino", "firmware/arm.hex", "artifacts/sketch.json", "artifacts/firmware.json"]) {
       add(file);
     }
-    const { versions } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
-    for (const { sha256 } of versions[0].files) add(`artifacts/files/${sha256}`);
+    const { latest } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
+    for (const { sha256 } of latest.files) add(`artifacts/files/${sha256}`);
     await openProject(folder);
     await model();
     await says("#panel-run", "This design can run");

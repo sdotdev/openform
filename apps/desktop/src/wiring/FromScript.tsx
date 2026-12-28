@@ -9,6 +9,7 @@ import { today } from "../cad/store";
 import { useProject } from "../context";
 import type { Circuit } from "../guide/blocks";
 import { ShowTab } from "../guide/context";
+import { Speaker } from "../guide/Guide";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
@@ -333,7 +334,7 @@ export function Handed({
   const { start, waiting, outcome, problem, changed } = useReading(`circuit:${turn}`);
   return (
     <section aria-label="Wiring from the agent" className="grid gap-3 rounded-2xl border border-border bg-card p-3">
-      <p className="break-words">{block.summary}</p>
+      <Speaker>{block.summary}</Speaker>
       <details>
         <summary className="cursor-pointer">The script for it</summary>
         <pre

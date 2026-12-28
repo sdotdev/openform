@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk } from "../page.mjs";
+import { button, createProject, onDisk, tab } from "../page.mjs";
 
 const parts = () => $("#panel-parts");
 const shows = (text, seconds = 90) =>
@@ -74,7 +74,7 @@ describe("a part from a build123d script", () => {
 
   it("is made in the web view that the app has, and follows its sizes", async () => {
     folder = await createProject("Bracket");
-    await $('[role="tab"][aria-label="Parts"]').click();
+    await tab("Parts");
     const before = memory();
     const start = Date.now();
     await button("Make a part from a Python script").click();
@@ -130,7 +130,7 @@ describe("a part from a build123d script", () => {
     };
     const wires = () => browser.execute(() => document.querySelectorAll("#panel-wiring [data-wire]").length);
     const until = (count) => browser.waitUntil(async () => (await wires()) === count, { timeout: 20_000 });
-    await $('[role="tab"][aria-label="Wiring"]').click();
+    await tab("Wiring");
     await button("Use a script").click();
     await read('r = Part("Device", "R", value="330", ref="R1")\nd = Part("Device", "LED", ref="D1")\nr[2] += d["A"]\n');
     expect(await wires()).toBe(0);
@@ -146,7 +146,7 @@ describe("a part from a build123d script", () => {
     await button("Undo").click();
     await says("D1 A");
     await until(1);
-    await $('[role="tab"][aria-label="Parts"]').click();
+    await tab("Parts");
   });
 
   it("goes some seconds after the last one", async function () {

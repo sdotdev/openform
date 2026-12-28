@@ -2,13 +2,13 @@
 
 import type { Priority } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea } from "@openform/ui";
-import type { IDockviewPanelProps } from "dockview-react";
-import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
+import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToBrief } from "./NextStep";
+import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { taskStateText, taskTone } from "./words";
@@ -22,7 +22,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className="h-full overflow-auto p-3 focus-visible:-outline-offset-2"
+      className="relative h-full overflow-auto p-3 focus-visible:-outline-offset-2"
     >
       {children}
     </section>
@@ -47,7 +47,9 @@ function BriefPanel() {
 
   return (
     <Panel id="brief" title="Brief">
-      <div className="flex h-full flex-col gap-2">
+      {/* One column in the middle of the paper, as a page to read. */}
+      <div className="mx-auto flex h-full w-full max-w-[640px] flex-col gap-3 py-3">
+        <p className="text-center text-2xl font-semibold tracking-tight break-words">{opened.project.manifest.name}</p>
         <div className="flex min-h-7 items-center justify-between gap-2">
           <label htmlFor="brief" className="font-medium">
             What the product is, in your words
@@ -110,7 +112,7 @@ function BriefPanel() {
         )}
         <Textarea
           id="brief"
-          className="min-h-40 flex-1 resize-none"
+          className="min-h-40 flex-1 resize-none rounded-2xl bg-card p-4 dark:bg-card"
           value={brief.text}
           readOnly={readOnly || state.busy === CLOSING}
           placeholder="A desk arm that lifts a flag when I press a button"
@@ -145,6 +147,29 @@ function WiringPanel() {
       <Suspense fallback={<Empty>Loading the wiring…</Empty>}>
         <Wiring />
       </Suspense>
+    </Panel>
+  );
+}
+
+function FilesPanel() {
+  const { opened } = useProject();
+  return (
+    <Panel id="files" title="Code and files">
+      {/* openform cannot list or read a project's files yet, so none are drawn. */}
+      <EmptyState
+        className="mx-auto max-w-[560px]"
+        label="Project files"
+        title="Files are not shown here yet"
+        description="openform cannot list or open the files of a project. They are all in the project folder."
+        actions={
+          <div className="grid justify-items-center gap-2">
+            <p id="project-folder" className="font-mono text-xs break-all">
+              {opened.folder}
+            </p>
+            <CopyText text={opened.folder} field="project-folder" words="Copy the path" />
+          </div>
+        }
+      />
     </Panel>
   );
 }
@@ -228,7 +253,7 @@ function Requirements() {
       id="panel-requirements"
       tabIndex={-1}
       aria-label="Requirements"
-      className="max-h-2/5 shrink-0 overflow-auto border-t pt-3"
+      className="max-h-2/5 shrink-0 overflow-auto rounded-2xl border bg-card p-4"
     >
       <h2 className="font-medium">Requirements</h2>
       {requirements.length === 0 ? (
@@ -340,7 +365,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
+          className="max-h-56 shrink-0 overflow-auto rounded-2xl border bg-card p-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />
@@ -351,30 +376,13 @@ function ModelPanel() {
   );
 }
 
-export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
-  const [visible, setVisible] = useState(api.isVisible);
-  useEffect(() => {
-    setVisible(api.isVisible);
-    const listener = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
-    return () => listener.dispose();
-  }, [api]);
-  return visible ? children : null;
-}
-
-const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
-  <WhenVisible api={props.api}>
-    <DockContext.Provider value={props.containerApi}>
-      <View />
-    </DockContext.Provider>
-  </WhenVisible>
-);
-
 export const PANELS = [
-  { id: "brief", title: "Brief", view: when(BriefPanel) },
-  { id: "parts", title: "Parts", view: when(PartsPanel) },
-  { id: "wiring", title: "Wiring", view: when(WiringPanel) },
-  { id: "materials", title: "Materials", view: when(MaterialsPanel) },
-  { id: "buy", title: "Buy", view: when(BuyPanel) },
-  { id: "agents", title: "Team", view: when(TeamPanel) },
-  { id: "view3d", title: "Model", view: when(ModelPanel) },
+  { id: "brief", title: "Brief", view: BriefPanel },
+  { id: "view3d", title: "Model", view: ModelPanel },
+  { id: "materials", title: "Materials", view: MaterialsPanel },
+  { id: "wiring", title: "Circuit", view: WiringPanel },
+  { id: "files", title: "Code and files", view: FilesPanel },
+  { id: "parts", title: "Parts", view: PartsPanel },
+  { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "agents", title: "Team", view: TeamPanel },
 ] as const;

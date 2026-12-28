@@ -3,10 +3,9 @@
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, openProject } from "../page.mjs";
+import { button, openProject, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
-const tab = (name) => $(`[role="tab"][aria-label="${name}"]`).click();
 const run = () => $("#panel-run");
 const time = () => $("[data-testid=time]");
 const over = () => expect(time()).toHaveText(expect.stringContaining("3.00 of 3 s"), { wait: 60_000 });
@@ -28,9 +27,9 @@ describe("a project with parts", () => {
   });
 
   it("draws its parts from their code", async () => {
-    await expect($("#panel-view3d")).toHaveText(expect.stringContaining("60 mm deep"));
+    await expect($("#panel-view3d")).toHaveText(expect.stringContaining("180 mm deep"));
     await tab("Parts");
-    await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 60 × 60 mm"));
+    await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 60 × 80 mm"));
   });
 
   it("checks the wiring before any run, and lights a problem in the drawing", async () => {
@@ -85,7 +84,7 @@ describe("a project with parts", () => {
     this.timeout(180_000);
     await tab("Parts");
     await $('//label[text()="Height above the base"]/following::input[1]').setValue("108");
-    await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 108 × 60 mm"), { wait: 60_000 });
+    await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 108 × 80 mm"), { wait: 60_000 });
     await tab("Model");
     await button("Start").click();
     await expect(time()).not.toHaveText(expect.stringContaining("3.00 of 3 s"));
