@@ -801,6 +801,7 @@ fn an_agent_starts_around_the_gate() {
         asks_first: true,
         speaks_for: None,
         loads: None,
+        works_in: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -911,6 +912,7 @@ fn a_question_that_was_taken_back() {
         asks_first: false,
         speaks_for: None,
         loads: None,
+        works_in: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -974,6 +976,7 @@ fn an_agent_loses_its_sandbox_during_a_run() {
         asks_first: false,
         speaks_for: None,
         loads: None,
+        works_in: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -1047,6 +1050,7 @@ impl Crowd {
             model: None,
             speaks_for: None,
             loads: None,
+            works_in: None,
             in_crew: Some(InCrew {
                 copy,
                 inside: self.desk.path("copies"),
@@ -1130,6 +1134,33 @@ fn one_yes_is_enough_where_the_copies_have_a_second_name() {
     nosy.program.args.push(told.into());
     let (asked, permit) = crowd.start(context, &nosy, Decision::Refuse);
     assert!(asked && permit.is_err());
+}
+
+/// It starts in a folder of openform's own, and is told where to work.
+#[test]
+fn a_yes_for_one_folder_is_not_for_work_in_another() {
+    let crowd = Crowd::new();
+    let (desk, context) = (&crowd.desk, &crowd.context);
+    let agent = |name: &str| {
+        let mut agent = crowd.agent(crowd.copy(context, name), name);
+        agent.works_in = Some(agent.program.folder.clone());
+        agent.program.folder = desk.folder("empty");
+        // Else the command is another one already.
+        agent.program.args.clear();
+        agent
+    };
+    let (asked, permit) = crowd.start(context, &agent("a"), Decision::AllowForRun);
+    assert!(asked && permit.is_ok());
+    let access = desk.last_question().details.extra_access.unwrap();
+    let place = desk.path("copies").join("a");
+    assert!(access.contains(&format!("It works in {}", place.display())));
+    let (asked, permit) = crowd.start(context, &agent("b"), Decision::Refuse);
+    assert!(asked && permit.is_err());
+    // A program from the project is still named as one.
+    let mut inside = agent("c");
+    fs::copy(&inside.program.path, desk.path("copies/c/tool")).unwrap();
+    inside.program.path = desk.path("copies/c/tool");
+    assert!(inside.warnings().join("").contains("come with the project"));
 }
 
 #[test]

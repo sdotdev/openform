@@ -246,6 +246,8 @@ pub struct Launch {
     /// What comes before the agent's own arguments.
     pub before: Vec<OsString>,
     pub environment: Environment,
+    /// Where it starts, when that must not be the folder that it works in.
+    pub starts_in: Option<PathBuf>,
 }
 
 impl Launch {
@@ -255,6 +257,7 @@ impl Launch {
             path,
             before: vec![],
             environment: Environment::clean(),
+            starts_in: None,
         }
     }
 }
@@ -301,6 +304,7 @@ impl Agreed {
             // The project's folder can hold settings that send it elsewhere for the
             // same package.
             launch.before.push("--no-config".into());
+            launch.starts_in = Some(empty.into());
             return Ok(launch);
         }
         let no_npx = || {
@@ -325,6 +329,10 @@ impl Agreed {
         // Else npx starts a package of the same name that lies in the project, in
         // the place of the one from the registry, and obeys the project's `.npmrc`.
         launch.before.extend(["--prefix".into(), empty.into()]);
+        // And whatever `--prefix` says, npx puts `node_modules/.bin` of the folder that
+        // it is started in first on the PATH, so a `node` from there would run the
+        // agent. The agent hears by ACP which folder it works in.
+        launch.starts_in = Some(empty.into());
         // npx looks for `node` there, and so does the agent.
         launch.environment = with_folder(launch.environment, path, folder).map_err(|why| {
             missing(
@@ -601,6 +609,7 @@ mod tests {
         let told = std::env::join_paths([first.parent().unwrap(), &on]).unwrap();
         assert_eq!(found.environment, Environment::clean().with("PATH", told));
         let program = npx.program(found, "/p".into(), &std::collections::BTreeMap::new());
+        assert_eq!(program.folder, empty);
         let mut expected: Vec<OsString> = vec!["--prefix".into(), empty.clone().into()];
         expected.extend(["--yes", "sample@1.2.3", "--acp"].map(Into::into));
         if cfg!(windows) {
@@ -615,8 +624,8 @@ mod tests {
         let own = put(&home, &format!(".local/bin/{UVX}"));
         let found = find(&uvx).unwrap();
         assert_eq!(
-            (found.path, found.before),
-            (own, vec!["--no-config".into()])
+            (found.path, found.before, found.starts_in),
+            (own, vec!["--no-config".into()], Some(empty.clone()))
         );
         let archive = agreed(&["sample"], Some("https://example.com/a.zip"));
         let why = find(&archive).unwrap_err();

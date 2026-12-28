@@ -194,6 +194,7 @@ pub struct Wanted {
     pub real: Option<Real>,
     /// Just this, as it is.
     pub exact: Option<Program>,
+    pub sha256: Option<String>,
     pub limits: Limits,
     pub access: Access,
     pub tools: Option<String>,
@@ -216,6 +217,7 @@ impl Wanted {
             speaks_for: None,
             real: None,
             exact: None,
+            sha256: None,
             limits,
             access: match provider {
                 Provider::OpenCode | Provider::Other(_) => Access::AsSetUp,
@@ -280,7 +282,7 @@ impl Agent {
 
 pub struct Desk {
     folder: &'static str,
-    dir: TempDir,
+    pub dir: TempDir,
     pub memory: Arc<Memory>,
     pub starts: Arc<Starts>,
     context: Context,
@@ -463,6 +465,7 @@ impl Desk {
             program,
             speaks_for,
             loads,
+            sha256: wanted.sha256,
             own,
             open: Open {
                 access: wanted.access,

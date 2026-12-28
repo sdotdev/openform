@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use openform_adapters::other::Agreed;
+use openform_adapters::other::{Agreed, unchanged};
 use openform_adapters::registry::{self, From, Listed, Registry};
 use openform_adapters::{Launch, Provider};
 use openform_contracts::agent_list::{AgentFrom, AgentList, AgentWay, DescribedAgent, ListedAgent};
@@ -173,22 +173,22 @@ impl Others {
     }
 
     /// How to start one that the user added, as long as it is what they added.
-    pub fn program(&self, provider: Provider, folder: &Path) -> Result<Program, CommandError> {
+    /// With what the file of its program has to be at every start.
+    pub fn program(
+        &self,
+        provider: Provider,
+        folder: &Path,
+    ) -> Result<(Program, Option<String>), CommandError> {
         let agent = self.agreed(provider)?;
         let found = self.installed(&agent)?;
-        if !agent.is_unchanged().unwrap_or(false) {
-            return Err(error(
-                ErrorCode::NotAllowed,
-                &format!(
-                    "The program of {} has changed since you added it, so openform did not start it.",
-                    agent.name
-                ),
-                "If you changed or updated it yourself, add it again. Else find out who did.",
-            ));
+        // The connection looks again at every start.
+        if let Some(only) = agent.only() {
+            unchanged(provider, &found.path, only)?;
         }
         let empty = self.empty();
         files::make_folder(&empty).at(&empty)?;
-        Ok(agent.program(found, folder.into(), &BTreeMap::new()))
+        let only = agent.only().map(str::to_owned);
+        Ok((agent.program(found, folder.into(), &BTreeMap::new()), only))
     }
 
     /// Whether it is there. This does not look for changes, which takes longer.

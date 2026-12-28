@@ -19,12 +19,13 @@ Any program that speaks ACP can join, from the public list or by its path, with 
 - **openform does nothing for it.** ACP lets a client read, write and run things for the agent. openform offers none of that, and refuses it.
 
 - **A package is never taken from the project.** `npx` starts a package of the same name and version that lies in the project's `node_modules`, and obeys the project's `.npmrc`. A project can come from anyone. So openform points it at an empty folder of its own, and starts `uvx` without the settings of any folder.
+- **Nor is what starts it.** `npx` puts `node_modules/.bin` of the folder that it is started in, and of every folder above, first on the `PATH`. A project with its own `node` or `sh` there would run in the place of the agent. So `npx` and `uvx` start in the empty folder. ACP tells the agent which folder to work in, and the question names it. In a crew the user is then asked for each such agent.
 
 ## In the app
 
 - **The list is fetched only when the user opens it or asks for it,** over https from the registry's own address. The press is recorded, and `Gate::read_by_hand` allows that one host and nothing else, also when the server sends openform on to another. It is kept, with its time. One that cannot be read does not take the place of the one before.
 - **Reading about an agent and adding it are two steps.** `describe_agent` gives everything that the yes is for, with a fingerprint of it. `add_agent` finds it all out again and refuses when the fingerprint is another. Only the user sends these commands: they come from the window alone, no tool that an agent gets leads to them, and none may be added that does.
-- **A program that was added by its path is compared at every start.** If its file changed, it is not started until the user adds it again.
+- **A program that was added by its path is compared at every start.** That holds as well when openform starts it again by itself after a Stop. If its file changed, it is not started until the user adds it again.
 - **After that it is one more connection,** `other/` and its short name, and it is on. A new yes ends the sessions that the old one started, and removing it ends them all.
 - **No key yet.** A yes that names keys is refused, because openform hands keys only to the programs it knows. `keys` holds names and never a key, and the refusal does not repeat them. The screen says never to type a key among the words that follow the program, because those are shown and kept as they are.
 - **An archive is described and not installed,** and the user reads how to go on: install it from its maker and add it by its path. The engine manager downloads only what openform itself has pinned, with its size, and the registry gives no size.

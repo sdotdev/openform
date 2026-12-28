@@ -162,6 +162,7 @@ struct Found {
     program: Program,
     speaks_for: Option<PathBuf>,
     loads: Option<PathBuf>,
+    sha256: Option<String>,
     engines: Vec<&'static str>,
     /// openform's own folder for it.
     own: PathBuf,
@@ -585,6 +586,7 @@ impl Agents {
             program: found.program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: found.sha256,
             own: found.own,
             open: Open {
                 folder: folder.into(),
@@ -659,8 +661,10 @@ impl Agents {
     ) -> Result<Found, CommandError> {
         let own = self.folder.join(provider.name());
         if matches!(provider, Provider::Other(_)) {
+            let (program, sha256) = self.others.program(provider, folder)?;
             return Ok(Found {
-                program: self.others.program(provider, folder)?,
+                program,
+                sha256,
                 speaks_for: None,
                 loads: None,
                 engines: vec![],
@@ -680,6 +684,7 @@ impl Agents {
             program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: None,
             engines: found.engines,
             own,
         })
@@ -1025,6 +1030,7 @@ impl Agents {
             program: found.program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: found.sha256,
             own: found.own,
             open: Open {
                 folder: folder.to_string_lossy().into(),

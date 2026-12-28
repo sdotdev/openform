@@ -142,6 +142,7 @@ impl Setup {
                 .then(claude)
                 .transpose()?,
             loads: None,
+            sha256: None,
             own: self.own.clone(),
             open: Open {
                 folder: self.work.to_str().ok_or("an odd folder")?.into(),

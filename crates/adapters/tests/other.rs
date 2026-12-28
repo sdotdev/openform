@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use openform_adapters::other::{Agreed, NO_SANDBOX};
+use openform_adapters::other::{Agreed, NO_SANDBOX, unchanged};
 use openform_adapters::registry::{self, From, Listed, Registry};
 use openform_adapters::{Launch, Provider};
 use serde_json::{Value, json};
@@ -283,13 +283,14 @@ fn an_agent_added_by_hand_is_noticed_when_it_changes() {
     let agreed = Agreed::by_hand("mine", " Mine ", &path, &args).unwrap();
     assert_eq!(agreed.name, "Mine");
     assert_eq!(agreed.start, [path.to_str().unwrap(), "acp"]);
-    assert!(agreed.is_unchanged().unwrap());
+    let same = || unchanged(agreed.provider(), &path, agreed.only().unwrap()).is_ok();
+    assert!(same());
     fs::write(&path, "two").unwrap();
-    assert!(!agreed.is_unchanged().unwrap());
+    assert!(!same());
     let again = Agreed::by_hand("mine", "Mine", &path, &args).unwrap();
     assert!(agreed.changes(&again)[0].starts_with("The checksum"));
     fs::remove_file(&path).unwrap();
-    assert!(agreed.is_unchanged().is_err());
+    assert!(!same());
 
     for (id, name, path) in [
         ("mine", "Mine", Path::new("agent")),

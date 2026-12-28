@@ -8,6 +8,7 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use openform_contracts::command::{CommandError, ErrorCode};
 use openform_processes::Program;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -15,6 +16,7 @@ use sha2::{Digest as _, Sha256};
 use crate::installed::Launch;
 use crate::provider::Provider;
 use crate::registry::{From, Listed, Way, is_id};
+use crate::turn::error;
 
 /// True of every agent without a sandbox, whatever it says or asks.
 pub const NO_SANDBOX: &str = "This program can read and change anything your account can";
@@ -237,13 +239,9 @@ impl Agreed {
         all
     }
 
-    /// For an agent that was added by hand: whether its program is still the file
-    /// that the user agreed to.
-    pub fn is_unchanged(&self) -> io::Result<bool> {
-        let (None, Some(path)) = (&self.listed, self.start.first()) else {
-            return Ok(true);
-        };
-        Ok(Some(checksum(Path::new(path))?) == self.sha256)
+    /// What the program of an agent that was added by hand has to be at every start.
+    pub fn only(&self) -> Option<&str> {
+        self.sha256.as_deref().filter(|_| self.listed.is_none())
     }
 
     /// Stands for all that the user says yes to.
@@ -274,10 +272,25 @@ impl Agreed {
         Program {
             path: found.path,
             args: found.before.into_iter().chain(args).collect(),
-            folder,
+            folder: found.starts_in.unwrap_or(folder),
             environment,
         }
     }
+}
+
+/// Whether the program is still the file that the user agreed to.
+pub fn unchanged(provider: Provider, path: &Path, sha256: &str) -> Result<(), CommandError> {
+    if checksum(path).is_ok_and(|now| now == sha256) {
+        return Ok(());
+    }
+    Err(error(
+        ErrorCode::NotAllowed,
+        &format!(
+            "The program of {} has changed since you added it, so openform did not start it.",
+            provider.title()
+        ),
+        "If you changed or updated it yourself, add it again. Else find out who did.",
+    ))
 }
 
 fn checksum(path: &Path) -> io::Result<String> {

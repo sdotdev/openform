@@ -1545,6 +1545,31 @@ fn a_yes_is_only_for_what_the_user_read() {
     );
 }
 
+/// openform starts it again by itself after a Stop that it ignored.
+#[test]
+fn a_program_that_changed_while_it_worked_is_not_started_again() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let (path, from) = own_agent(&bench);
+    let read = describe(&core, &from).unwrap();
+    add(&core, &from, &read.fingerprint).unwrap();
+    let session = start(&core, &project, &read.provider).unwrap();
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:stop_ignored");
+    // One that runs cannot be written over, but it can be moved.
+    fs::rename(&path, path.with_extension("old")).unwrap();
+    fs::write(&path, "another").unwrap();
+    stop(&core, &project, &session).unwrap();
+    let why = until(&core, &project, |all| {
+        all.iter().find_map(|body| match body {
+            Body::ProblemReported(told) => Some(told.problem.message.clone()),
+            _ => None,
+        })
+    });
+    assert!(why.contains("My Agent has changed"), "{why}");
+}
+
 fn change_back(path: &Path, bytes: &[u8]) {
     fs::write(path, bytes).unwrap();
 }

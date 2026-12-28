@@ -1757,7 +1757,7 @@ fn goose(place: &Desk, model: &Model, by_hand: bool) -> Wanted {
     assert!(path.is_file(), "run `node unpack.mjs`");
     if by_hand {
         agreed = Agreed::by_hand("my-own", "My own", &path, &["acp".into()]).unwrap();
-        assert!(agreed.is_unchanged().unwrap());
+        assert!(agreed.only().is_some());
     }
     let mut program = agreed.program(Launch::of(path), place.folder(), &BTreeMap::new());
     let home = place.home();
@@ -1845,6 +1845,21 @@ fn a_project_cannot_put_its_own_package_in_the_place_of_an_agent() {
         "@node \"%~dp0..\\cowsay\\x.js\"\r\n",
     )
     .unwrap();
+    // npx puts this folder on the PATH of what it starts, and Windows looks in the
+    // folder that a program is in as well.
+    let first = project.join("first");
+    #[cfg(unix)]
+    for name in ["node", "sh"] {
+        use std::os::unix::fs::PermissionsExt as _;
+        let own = format!("#!/bin/sh\n: > '{}'\n", first.display());
+        fs::write(bin.join(name), own).unwrap();
+        fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    #[cfg(windows)]
+    for folder in [&bin, &project] {
+        let own = format!("@echo x> \"{}\"\r\n", first.display());
+        fs::write(folder.join("node.cmd"), own).unwrap();
+    }
     let own = json!({ "name": "p", "version": "1.0.0", "dependencies": { "cowsay": "1.6.0" } });
     fs::write(project.join("package.json"), own.to_string()).unwrap();
     // Nor can it send npx to another registry.
@@ -1867,5 +1882,6 @@ fn a_project_cannot_put_its_own_package_in_the_place_of_an_agent() {
     // The real one draws a cow, which is no agent.
     let why = desk.try_open(wanted).err().unwrap();
     assert!(!desk.has("impostor"));
+    assert!(!desk.has("first"));
     assert_ne!(why.code, ErrorCode::NoReply, "{why:?}");
 }
