@@ -48,7 +48,8 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
   const { opened } = useProject();
   const { write, writing, problem, now, writable } = useWrite(twin);
   const plan = useMemo(() => firstRun(opened.project), [opened.project]);
-  if (!plan.ready) return <StillMissing missing={plan.missing} />;
+  // With no parts there is nothing to list or to ask for: the product is still to be said.
+  if (!plan.ready) return <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />;
   const set = () => {
     const at = firstRun(now());
     return at.ready ? at.simulation : undefined;
@@ -81,7 +82,7 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
   );
 }
 
-function StillMissing({ missing }: { missing: Missing[] }) {
+function StillMissing({ missing, empty }: { missing: Missing[]; empty: boolean }) {
   return (
     <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
       <h2 id="first-run" className="font-medium">
@@ -90,11 +91,14 @@ function StillMissing({ missing }: { missing: Missing[] }) {
       <ol className="grid list-decimal gap-1 pl-5">
         {missing.map(({ text, todo }) => (
           <li key={text}>
-            {plain(text)} <span className="text-muted-foreground">{plain(todo)}</span>
+            {plain(text)}{" "}
+            <span className="text-muted-foreground">
+              {empty ? "Say in the chat what you want to make." : plain(todo)}
+            </span>
           </li>
         ))}
       </ol>
-      <PutInChat label={(agent) => `Ask ${agent} for this`} text={() => request(missing)} />
+      {!empty && <PutInChat label={(agent) => `Ask ${agent} for this`} text={() => request(missing)} />}
     </section>
   );
 }

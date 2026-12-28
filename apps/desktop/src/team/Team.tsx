@@ -61,7 +61,7 @@ export function Team({ feed }: { feed: CrewFeed }) {
       )}
       <Tasks tries={tries} going={held.run?.state === "going"} can={held.can} />
       <div className="min-h-[28rem] flex-1">
-        <AgentsView feed={feed} toBrief={bare || !held.can} />
+        <AgentsView feed={feed} toBrief={!held.can} />
       </div>
     </div>
   );
