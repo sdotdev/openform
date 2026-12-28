@@ -93,7 +93,7 @@ describe("by keyboard alone", () => {
     await press("Download File search (ripgrep)");
     await expect($("body")).toHaveText(expect.stringContaining("File search (ripgrep) was not downloaded."));
 
-    await press("Remove engines, caches and screen settings…");
+    await press("Remove engines, keys, caches and screen settings…");
     await browser.waitUntil(async () => (await focused()) === "Keep everything", {
       timeoutMsg: "The safe answer did not take the focus.",
     });

@@ -907,6 +907,29 @@ fn the_question_shows_the_folder_that_the_command_runs_in() {
     }
 }
 
+/// The key is for Claude Code itself. A command that it runs has no use for it, and
+/// what a page or a file talks the model into could send it away.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_command_of_claude_code_does_not_get_the_key() {
+    let place = Place::new(Provider::Claude);
+    let agent = place.open(None);
+    // The same in every shell, because on Windows Claude Code can have two.
+    let names = r#"node -e "console.log(Object.keys(process.env).join())" > names.txt"#;
+    let (turn, question) = asked(&place, &agent, &json!({ "run": names }));
+    agent
+        .answer(&question.approval_id, Decision::AllowOnce)
+        .unwrap();
+    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+    let names = fs::read(place.desk.work().join("names.txt")).unwrap();
+    // PowerShell can write two bytes for each letter.
+    let names: Vec<u8> = names.into_iter().filter(|&b| b != 0).collect();
+    let names = String::from_utf8_lossy(&names).to_uppercase();
+    assert!(names.contains("PATH"), "{names}");
+    assert!(!names.contains("ANTHROPIC_API_KEY"), "{names}");
+}
+
 /// The strict comparison of a change with what was asked must not end an agent that
 /// keeps its word, and the question must say what kind of change it is.
 #[test]

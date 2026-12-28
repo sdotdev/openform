@@ -6,6 +6,7 @@
 
 mod book;
 mod choices;
+mod keys;
 mod setups;
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,7 @@ use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Prov
 use openform_adapters::{Installed, NEEDS_RIPGREP, USUAL};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
-    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
+    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
 };
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{
@@ -33,7 +34,7 @@ use openform_contracts::id::{
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
 use openform_gate::{BadAnswer, Gate, InCrew, Sandbox};
-use openform_processes::{Launcher, Program};
+use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
 use crate::engines::Manager;
@@ -43,6 +44,7 @@ use crate::recorder::Histories;
 use crate::{files, folder, hold, registry};
 pub use book::Heard;
 use book::{Book, Books};
+use keys::Keys;
 use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
@@ -136,6 +138,8 @@ pub struct Computer {
     pub sandbox: fn(Provider) -> Sandbox,
     /// Where programs are put for everyone who uses the computer.
     pub usual: &'static [&'static str],
+    /// Where keys are kept.
+    pub keychain: keys::Opening,
 }
 
 impl Computer {
@@ -148,6 +152,7 @@ impl Computer {
             supervisor: openform.with_file_name("openform-supervisor"),
             sandbox: Provider::sandbox,
             usual: USUAL,
+            keychain: keys::system(),
         }
     }
 }
@@ -158,6 +163,7 @@ pub struct Agents {
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
     usual: &'static [&'static str],
+    keys: Keys,
     launcher: Launcher,
     pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
@@ -188,6 +194,9 @@ impl Agents {
             home: computer.home,
             sandbox: computer.sandbox,
             usual: computer.usual,
+            keys: Keys {
+                open: computer.keychain,
+            },
             launcher: Launcher {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
@@ -572,8 +581,62 @@ impl Agents {
         })?;
         let own = self.folder.join(provider.name());
         let place = (&*own, access);
-        let program = provider.program(found.path, vec![], folder.into(), place, found.environment);
+        let environment = self.with_key(provider, access, found.environment)?;
+        let program = provider.program(found.path, vec![], folder.into(), place, environment);
         Ok((program, own))
+    }
+
+    /// The key goes only to the program that it is for, and only when the user chose it.
+    fn with_key(
+        &self,
+        provider: Provider,
+        access: Access,
+        environment: Environment,
+    ) -> Result<Environment, CommandError> {
+        match provider.key_name() {
+            Some(name) if access == Access::Key && keys::keeps(provider) => {
+                let key = self.keys.give(&self.key_list(), provider)?;
+                Ok(environment.with(name, key.reveal()))
+            }
+            _ => Ok(environment),
+        }
+    }
+
+    fn key_list(&self) -> PathBuf {
+        self.folder.join("keys.json")
+    }
+
+    /// Keeps the key that the user typed, in the place of an earlier one.
+    pub fn keep_key(&self, provider: &str, key: TypedKey) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        let changed = || self.other_key(provider);
+        let done = self.keys.keep(&self.key_list(), provider, key, changed);
+        self.changed(provider);
+        done
+    }
+
+    pub fn forget_key(&self, provider: &str) -> Result<(), CommandError> {
+        let provider = known(provider)?;
+        let _choosing = hold(&self.choosing);
+        let changed = || self.other_key(provider);
+        let done = self.keys.forget(&self.key_list(), provider, changed);
+        self.changed(provider);
+        done
+    }
+
+    /// For "Remove everything".
+    pub fn forget_keys(&self) -> Result<(), CommandError> {
+        let mut kept = Provider::ALL.into_iter().filter(|&p| keys::keeps(p));
+        kept.try_for_each(|provider| self.forget_key(provider.name()))
+    }
+
+    /// What was found and allowed was with the earlier key, which may be another
+    /// account's.
+    fn other_key(&self, provider: Provider) {
+        self.setups.forget(provider);
+        self.end_those(|live| live.provider == provider && live.access == Access::Key);
+        self.gate.forget_agent(provider.title());
     }
 
     /// What there is to connect, for the setup screens. It starts nothing.
@@ -622,6 +685,7 @@ impl Agents {
             says: now.says,
             busy,
             check: now.check,
+            key_since: keys::since(&self.key_list(), provider),
             choice,
             facts: facts(provider),
         }
@@ -956,7 +1020,9 @@ fn facts(provider: Provider) -> ConnectionFacts {
         at_start: format!("{IN_PROJECT}."),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
+        takes_plan: choices::takes_plan(provider),
         takes_key: choices::takes_key(provider),
+        keeps_key: keys::keeps(provider),
         crew_warning: match facts.crew {
             Crew::Yes => None,
             Crew::KeyUnlessAgreed(why) => Some(why.into()),

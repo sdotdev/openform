@@ -976,6 +976,7 @@ fn checked() -> ConnectionSetup {
             account: AccountStatus::SignedIn,
             reply: Some("ready".into()),
         }),
+        key_since: Some(jiff::Timestamp::UNIX_EPOCH),
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),
@@ -989,7 +990,9 @@ fn checked() -> ConnectionSetup {
             at_start: "It can change the project's parts and goals.".into(),
             terms_read: Some("2026-12-27".into()),
             asks_who_pays: true,
+            takes_plan: true,
             takes_key: false,
+            keeps_key: false,
             crew_warning: Some("The risk is yours".into()),
             can_sign_in: true,
             sign_in: "The browser opens".into(),
@@ -1007,6 +1010,7 @@ fn unknown() -> ConnectionSetup {
         says: Some("You turned it off".into()),
         busy: Some(ConnectionWork::SigningIn),
         check: None,
+        key_since: None,
         choice: ConnectionChoice {
             on: false,
             pays: None,
@@ -1077,6 +1081,13 @@ pub fn requests() -> Vec<Request> {
         },
         Command::SignOut {
             provider: "grok".into(),
+        },
+        Command::KeepKey {
+            provider: "claude".into(),
+            key: TypedKey("not-a-key".into()),
+        },
+        Command::ForgetKey {
+            provider: "claude".into(),
         },
         Command::ChooseConnection {
             provider: "codex".into(),

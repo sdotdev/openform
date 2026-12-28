@@ -134,11 +134,12 @@ test("removing everything names what goes, says projects stay, and keeps by defa
     localStorage.setItem("openform.draft.p", "typed and not saved");
   });
   await settings(page);
-  const start = page.getByRole("button", { name: "Remove engines, caches and screen settings…" });
+  const start = page.getByRole("button", { name: "Remove engines, keys, caches and screen settings…" });
   await start.press("Enter");
   const ask = page.getByRole("dialog", { name: "Remove all of this from this computer?" });
   for (const words of [
     "Node (120 MB)",
+    "API keys",
     "Caches (5 MB)",
     "settings",
     "AI connections",
@@ -178,7 +179,7 @@ test("removing everything also puts back what is on screen", async ({ page }) =>
   const dialog = await settings(page);
   await dialog.getByRole("button", { name: "Light" }).press("Enter");
   await expect(page.locator("html")).toHaveClass(/light/);
-  await dialog.getByRole("button", { name: "Remove engines, caches and screen settings…" }).press("Enter");
+  await dialog.getByRole("button", { name: "Remove engines, keys, caches and screen settings…" }).press("Enter");
   await page.getByRole("button", { name: "Remove it all" }).press("Enter");
   await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);

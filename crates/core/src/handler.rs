@@ -641,8 +641,20 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEverything => {
-                self.engines.remove_all()?;
-                Ok(Answer::Done)
+                // A keychain that is locked keeps nothing else from going.
+                let keys = self.agents.forget_keys();
+                let engines = self.engines.remove_all();
+                let Err(key) = keys else {
+                    return engines.map(|()| Answer::Done);
+                };
+                let rest = match engines {
+                    Ok(()) => "The engines and caches are removed.".to_owned(),
+                    Err(why) => why.message,
+                };
+                Err(CommandError {
+                    message: format!("{rest} {}", key.message),
+                    ..key
+                })
             }
             Command::StartSession {
                 project_id,
@@ -739,6 +751,14 @@ impl Core {
             }
             Command::SignOut { provider } => {
                 self.agents.sign_out(&provider)?;
+                Ok(Answer::Done)
+            }
+            Command::KeepKey { provider, key } => {
+                self.agents.keep_key(&provider, key)?;
+                Ok(Answer::Done)
+            }
+            Command::ForgetKey { provider } => {
+                self.agents.forget_key(&provider)?;
                 Ok(Answer::Done)
             }
             Command::ChooseConnection { provider, choice } => {

@@ -25,6 +25,11 @@ pub struct ConnectionSetup {
     /// chooses something else or signs in or out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<ConnectionCheck>,
+    /// Since when openform keeps the user's key for it. Absent when it keeps none. The
+    /// key itself is never told to anyone but the program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "string")]
+    pub key_since: Option<jiff::Timestamp>,
     pub choice: ConnectionChoice,
     pub facts: ConnectionFacts,
 }
@@ -71,6 +76,18 @@ pub struct ConnectionCheck {
     pub reply: Option<String>,
 }
 
+/// A key that the user typed. Only [`crate::command::Command::KeepKey`] carries one,
+/// from the screen to the core. It is never in an answer, an event or an error, and
+/// shows nothing when it is printed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TypedKey(pub String);
+
+impl std::fmt::Debug for TypedKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TypedKey(hidden)")
+    }
+}
+
 /// Who pays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -111,8 +128,14 @@ pub struct ConnectionFacts {
     pub terms_read: Option<String>,
     /// Whether it needs `pays`. OpenCode does not: each of its models has its own.
     pub asks_who_pays: bool,
-    /// Whether `key` can be chosen in this version of openform.
+    /// Whether `plan` can be chosen in this version of openform. Do not show it where
+    /// it cannot.
+    pub takes_plan: bool,
+    /// The same for `key`.
     pub takes_key: bool,
+    /// Whether openform keeps that key, with `keep_key`. Else the program has its own
+    /// place for it.
+    pub keeps_key: bool,
     /// The risk that the user accepts with `crew_on_plan`. Absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crew_warning: Option<String>,

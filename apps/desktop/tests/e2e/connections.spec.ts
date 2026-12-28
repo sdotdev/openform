@@ -32,6 +32,15 @@ const commands = async (page: Page) =>
   ).flat();
 
 async function accessible(page: Page) {
+  // A button that was just enabled is still on its way from pale to its own color.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -185,6 +194,73 @@ test("openform's own question is asked here, and the card follows the answer", a
   await expect(codex).toContainText("Ready");
   await expect(codex.getByRole("status")).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+const typed = "made-up-key-0123456789";
+
+test("a key is typed once, never shown again, and only the core gets it", async ({ page }) => {
+  const facts = { takes_plan: false, keeps_key: true, can_sign_in: false };
+  const problems = await open(page, [connection({ provider: "claude", title: "Claude Code", facts })]);
+  const claude = card(page, "Claude Code");
+  // What its maker does not clearly allow is not offered, not even greyed out.
+  await expect(claude.getByRole("radio")).toHaveCount(1);
+  await claude.getByRole("radio", { name: "An API key" }).check();
+  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeDisabled();
+  const field = claude.getByLabel("Your API key");
+  await expect(field).toHaveAttribute("type", "password");
+  await field.fill(typed);
+  await accessible(page);
+  await field.press("Enter");
+  await expect(claude).toContainText("openform keeps a key for it, since ");
+  await expect(claude.getByLabel("Another key")).toHaveValue("");
+  expect((await sent(page, "keep_key")).map((s) => s.args)).toEqual([{ provider: "claude", key: typed }]);
+  // Nothing tried it.
+  expect(await sent(page, "check_connection")).toEqual([]);
+  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeEnabled();
+  const left = await page.evaluate(() =>
+    [document.documentElement.outerHTML, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join(),
+  );
+  expect(left).not.toContain(typed);
+  await accessible(page);
+  await claude.getByRole("button", { name: "Remove the key: Claude Code" }).click();
+  await expect(claude.getByLabel("Your API key")).toBeVisible();
+  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+test("a key that is not kept is not left in the field, and the reason is said", async ({ page }) => {
+  const facts = { takes_plan: false, keeps_key: true };
+  await open(page, [connection({ provider: "claude", title: "Claude Code", choice: { pays: "key" }, facts })]);
+  await page.evaluate(() => {
+    (window as unknown as { openformConnections: { refuse: string } }).openformConnections.refuse = "keep_key";
+  });
+  const claude = card(page, "Claude Code");
+  await claude.getByLabel("Your API key").fill(typed);
+  await claude.getByRole("button", { name: "Keep the key" }).click();
+  await expect(claude.getByRole("alert")).toBeVisible();
+  await expect(claude.getByLabel("Your API key")).toHaveValue("");
+  await expect(claude).not.toContainText("openform keeps a key for it");
+});
+
+test("a kept key can be removed also when the program is off or gone", async ({ page }) => {
+  const facts = { takes_plan: false, keeps_key: true };
+  const kept = { key_since: "2026-12-27T14:00:00Z", facts };
+  await open(page, [
+    connection({ provider: "claude", title: "Claude Code", choice: { on: false }, ...kept }),
+    connection({ provider: "grok", title: "Grok Build", state: "not_installed", ...kept }),
+    connection({ provider: "gemini", title: "Gemini", state: "not_supported", ...kept }),
+  ]);
+  for (const name of ["Claude Code", "Grok Build", "Gemini"]) {
+    await card(page, name)
+      .getByRole("button", { name: `Remove the key: ${name}` })
+      .press("Enter");
+    await expect(card(page, name)).not.toContainText("openform keeps a key for it");
+  }
+  expect((await sent(page, "forget_key")).map((s) => s.args)).toEqual([
+    { provider: "claude" },
+    { provider: "grok" },
+    { provider: "gemini" },
+  ]);
 });
 
 test("a question that waits is shown outside Settings too, and leads back to it", async ({ page }) => {
