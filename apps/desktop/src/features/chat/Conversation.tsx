@@ -236,6 +236,26 @@ function onTheWay(items: Item[]) {
   return new Set(items.filter((i, at) => i.kind === "tool" || (at < last && !i.text.includes("```openform"))));
 }
 
+/** A run of done steps, so that a long one takes one line and its newest is in sight. */
+function runs(items: Item[]): (Item | Item[])[] {
+  const out: (Item | Item[])[] = [];
+  let run: Item[] = [];
+  const close = () => {
+    if (run.length > 3) out.push(run.slice(0, -1), ...run.slice(-1));
+    else out.push(...run);
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === "tool" && item.outcome === "completed") run.push(item);
+    else {
+      close();
+      out.push(item);
+    }
+  }
+  close();
+  return out;
+}
+
 /** Only a turn that changed is drawn again. */
 const Answer = memo(function Answer({
   turn,
@@ -299,7 +319,18 @@ const Answer = memo(function Answer({
           {turn.items.filter((i) => !work.has(i)).map(draw)}
         </>
       ) : (
-        turn.items.map(draw)
+        runs(turn.items).map((item) =>
+          Array.isArray(item) ? (
+            <details key={`run-${item[0]?.kind === "tool" && item[0].call}`} className="min-w-0 text-sm">
+              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                {item.length} earlier steps
+              </summary>
+              <div className={`${within} mt-2 gap-2`}>{item.map(draw)}</div>
+            </details>
+          ) : (
+            draw(item)
+          ),
+        )
       )}
       {quiet && <p className="working justify-self-start">Thinking…</p>}
       {end && <p className="text-status-warn">{visible(end)}</p>}
