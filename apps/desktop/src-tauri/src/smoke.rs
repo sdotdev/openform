@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::preview_window;
+
 /// A cold machine without a message bus can take half a minute to open a window.
 const LIMIT: Duration = Duration::from_secs(90);
 
@@ -22,7 +24,7 @@ const ASK: &str = r#"
 if (!window.asked || (window.asked === "waiting" && Date.now() - window.askedAt > 3000)) {
   window.asked = "waiting";
   window.askedAt = Date.now();
-  const commands = ["request", "listen", "projects_folder", "open_offer", "page_listens", "close_answer"];
+  const commands = ["request", "listen", "projects_folder", "open_offer", "open_preview", "page_listens", "close_answer"];
   const ask = (command) => window.__TAURI_INTERNALS__.invoke(command, {}).then(
     () => command + " answered",
     (why) => command + (String(why).includes("not allowed") ? " refused" : " failed: " + why),
@@ -102,6 +104,71 @@ fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
         if !each.all(|answer| answer.ends_with(" refused")) {
             return Err(format!("The window {label} was not refused every command."));
         }
+    }
+    // The start timer (packaging/measure.py) runs this build to its end. What the
+    // preview's window is refused takes seconds that no user waits for, and
+    // `pnpm smoke` tries it on every system.
+    if std::env::var_os("OPENFORM_SMOKE_TIMED").is_some() {
+        return Ok(());
+    }
+    preview_gets_nothing(app, start)
+}
+
+/// What a page in the preview's own window tries, besides the commands.
+const REACH: &str = r#"
+if (!window.tried) {
+  window.tried = "waiting";
+  const get = (url) => fetch(url).then(
+    (reply) => url + (reply.ok ? " answered" : " refused"),
+    () => url + " refused",
+  );
+  Promise.all([
+    get("tauri://localhost/index.html"),
+    get("http://tauri.localhost/index.html"),
+    get("ipc://localhost/request"),
+    get("http://ipc.localhost/request"),
+    get("asset://localhost/etc/hostname"),
+    get("http://asset.localhost/etc/hostname"),
+  ]).then((all) => {
+    all.push(window.opener ? "opener answered" : "opener refused");
+    all.push(window.open("https://example.com/") ? "new window answered" : "new window refused");
+    window.tried = all.join(", ");
+  });
+}
+window.tried
+"#;
+
+/// The window that the preview really uses, with a page from a server on this computer.
+fn preview_gets_nothing(app: &AppHandle, start: Instant) -> Result<(), String> {
+    let remote = serve().map_err(|why| format!("No test server: {why}."))?;
+    let url = remote.parse().map_err(|why| format!("{remote}: {why}."))?;
+    let window =
+        preview_window::build(app, url).map_err(|why| format!("No preview window: {why}."))?;
+    for (script, last) in [(ASK, "close_answer "), (REACH, "new window ")] {
+        let answers = loop {
+            if start.elapsed() >= LIMIT {
+                return Err("The preview window never answered.".into());
+            }
+            match read(&window, script) {
+                Some(text) if text.contains(last) => break text,
+                _ => std::thread::sleep(Duration::from_millis(100)),
+            }
+        };
+        println!("The preview window was told: {answers}");
+        let mut each = answers.trim_matches('"').split(", ");
+        if !each.all(|answer| answer.ends_with(" refused")) {
+            return Err("The preview window was not refused all of it.".into());
+        }
+    }
+    // It may not leave its own address.
+    let other = serve().map_err(|why| format!("No test server: {why}."))?;
+    let leave = format!("location.href = '{other}'");
+    window.eval(leave).map_err(|why| why.to_string())?;
+    std::thread::sleep(Duration::from_secs(1));
+    let at = read(&window, "location.href").unwrap_or_default();
+    println!("The preview window stayed at {at}");
+    if at.trim_matches('"') != remote {
+        return Err("The preview window left its own address.".into());
     }
     Ok(())
 }
