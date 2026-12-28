@@ -18,7 +18,7 @@ function nextStep(project: Project, simulation: Simulation | undefined) {
   if (simulation) {
     return withNewest(project, simulation)
       ? "To run it, press “Use the newest version” above, and then Start."
-      : "The run above uses it.";
+      : "The run uses it.";
   }
   return firstRun(project).ready
     ? "To run it, press “Set up the run and start it” above."

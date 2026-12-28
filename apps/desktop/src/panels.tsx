@@ -1,6 +1,6 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
-import { Button, Status } from "@openform/ui";
+import { Status } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useContext } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
@@ -151,38 +151,15 @@ const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }
 function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
-      <div className="flex h-full min-h-0 flex-col gap-3 [container-type:size]">
-        {/* The model fills the tab, and the run is under it. */}
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0 self-start"
-          onClick={() => {
-            const run = document.getElementById("panel-run");
-            run?.scrollIntoView({ block: "start" });
-            run?.focus({ preventScroll: true });
-          }}
-        >
-          Go to the run
-        </Button>
-        <div className="peer shrink-0">
-          <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
-            <View3d />
-          </Suspense>
-        </div>
-        {/* A run is watched on the model, so it stands under it. */}
-        <section
-          id="panel-run"
-          data-show="run"
-          tabIndex={-1}
-          aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto rounded-2xl border bg-card p-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
-        >
-          <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-            <Run />
-          </Suspense>
-        </section>
-      </div>
+      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
+        <View3d
+          run={(side) => (
+            <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
+              <Run {...side} />
+            </Suspense>
+          )}
+        />
+      </Suspense>
     </Panel>
   );
 }

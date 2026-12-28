@@ -23,7 +23,7 @@ export function SavedRun({ twin, simulation }: { twin: TwinStore; simulation: Si
   const when = version && new Date(version.made_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
   return (
     <section aria-label="Saved result">
-      <p role="status" className="text-muted-foreground">
+      <p role="status" className="text-xs text-muted-foreground">
         {saving
           ? "Saving the result…"
           : twin.unsaved

@@ -5,7 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { start as startSession } from "./chat";
 import { deskArm } from "./desk-arm";
 import { fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { runSettings, tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
@@ -66,6 +66,7 @@ test("the AI gets the clash, its change is tried and applied at the clash, and t
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
+  await runSettings(page);
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText("Arm hits Lid after 0.58 s", { timeout: 60_000 });

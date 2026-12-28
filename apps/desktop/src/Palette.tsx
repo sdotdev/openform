@@ -106,7 +106,7 @@ export function Palette({
             <>
               {/* What can be done comes before where to look. */}
               <CommandGroup heading="Do">
-                <CommandItem onSelect={() => run(() => views.show("view3d", "panel-run"), "panel-run")()}>
+                <CommandItem onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
                   Run the simulation
                 </CommandItem>
                 {weighable && (
