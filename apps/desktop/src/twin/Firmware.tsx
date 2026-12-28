@@ -26,7 +26,7 @@ function nextStep(project: Project, simulation: Simulation | undefined) {
 
 /** A build of the sketch in the project's `firmware` folder, at the user's press. */
 export function useBuild() {
-  const { opened } = useProject();
+  const { opened, session } = useProject();
   const [state, setState] = useState<State>({});
 
   const compiler = useEngines().list.find((e) => e.id === "arduino-uno")?.state;
@@ -43,6 +43,8 @@ export function useBuild() {
         setState({ waiting, problem: `${reply.error.message} ${reply.error.next_step}${then}` });
       } else if (reply.answer.answer === "built") {
         setState({ built: reply.answer.value });
+        // What is on screen does not have the new firmware yet.
+        if (reply.answer.value.saved) await session.refresh();
       }
     } catch (error) {
       setState({ problem: error instanceof Error ? error.message : String(error) });

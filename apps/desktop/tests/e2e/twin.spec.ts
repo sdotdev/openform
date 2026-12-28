@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { type Core, fakeCore } from "./fake-core";
+import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
@@ -335,6 +335,8 @@ test("a build that waits for the compiler goes on by itself, and says how to run
   await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
   await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run above|still missing/);
   await expect(said).toHaveCount(0);
+  // The project is read again, so that the run sees the new firmware.
+  await expect.poll(async () => (await sent(page, "open_project")).length).toBeGreaterThan(0);
   await accessible(page);
   expect(problems).toEqual([]);
 });

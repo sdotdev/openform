@@ -28,10 +28,50 @@ pub(crate) fn join(tabs: &[(String, String)]) -> String {
     }
     for (at, declaration) in &found {
         let (path, line) = place(&all, *at);
+        // Declared only where it is defined: its types may exist nowhere else.
+        let around = around(&all, &directives, *at);
+        for condition in around.iter().flatten() {
+            out.push_str(condition);
+            out.push('\n');
+        }
         out.push_str(&format!("#line {line} \"{path}\"\n{declaration};\n"));
+        out.push_str(&"#endif\n".repeat(around.len()));
     }
     let (path, line) = place(&all, first);
     out.push_str(&format!("#line {line} \"{path}\"\n{after}"));
+    out
+}
+
+/// The `#if`s that are open at `at`, outermost first, each with the lines of its
+/// branches up to there.
+fn around(all: &str, directives: &[usize], at: usize) -> Vec<Vec<String>> {
+    let mut open: Vec<Vec<String>> = Vec::new();
+    for &hash in directives.iter().take_while(|&&hash| hash < at) {
+        let word = all[hash + 1..].trim_start();
+        if word.starts_with("if") {
+            open.push(vec![whole(&all[hash..])]);
+        } else if word.starts_with("el") {
+            if let Some(branches) = open.last_mut() {
+                branches.push(whole(&all[hash..]));
+            }
+        } else if word.starts_with("endif") {
+            open.pop();
+        }
+    }
+    open
+}
+
+/// A directive with the lines that go on from it, without a comment at its end.
+fn whole(from: &str) -> String {
+    let mut out = String::new();
+    for line in from.lines() {
+        let comment = ["//", "/*"].iter().filter_map(|mark| line.find(mark)).min();
+        let line = line[..comment.unwrap_or(line.len())].trim_end();
+        out.push_str(line.strip_suffix('\\').unwrap_or(line));
+        if !line.ends_with('\\') {
+            break;
+        }
+    }
     out
 }
 
@@ -290,7 +330,23 @@ mod tests {
         let text = "#if 0\nvoid off() {}\n#endif\nvoid setup() { go(); }\nvoid go() {}\n";
         let joined = join(&[("firmware/a.ino".into(), text.into())]);
         let declared = joined.find("void go();").unwrap();
-        assert!(declared < joined.find("#if 0").unwrap(), "{joined}");
+        assert!(declared < joined.find("void off() {}").unwrap(), "{joined}");
+        // A function that is left out of the build is not declared either.
+        assert!(
+            joined.contains("#if 0\n#line 2 \"firmware/a.ino\"\nvoid off();\n#endif\n"),
+            "{joined}"
+        );
+    }
+
+    #[test]
+    fn a_declaration_keeps_the_branch_that_it_stands_in() {
+        let text = "void setup() {}\n#if A /* one */\n#elif B && \\\n  C // two\nvoid b() {}\n#else\n#endif\n";
+        let joined = join(&[("firmware/a.ino".into(), text.into())]);
+        assert!(
+            joined
+                .contains("#if A\n#elif B &&   C\n#line 5 \"firmware/a.ino\"\nvoid b();\n#endif\n"),
+            "{joined}"
+        );
     }
 
     #[test]
