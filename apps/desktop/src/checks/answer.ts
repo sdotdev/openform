@@ -4,7 +4,7 @@
 import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { checkWires } from "@openform/twin";
+import { checkWires, type WorkerLike } from "@openform/twin";
 import { build, type Scripts, scripts } from "../cad/build";
 import { filesOf, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
@@ -14,6 +14,7 @@ import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, circuits, read as readScript, withIt } from "../wiring/script";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
+import { run } from "./run";
 
 export interface Context {
   /** The records as the one who asks has them, which need not be what is on screen. */
@@ -33,7 +34,7 @@ const FIT_S = 180;
 /** An answer is read by a model, so it stays short: this many letters, and never cut in the middle. */
 const MOST = 50_000;
 
-const NOT_CHECKED: Record<Question["check"], readonly string[]> = {
+const NOT_CHECKED: Record<Exclude<Question["check"], "run">, readonly string[]> = {
   wiring: NEVER_CHECKED,
   shape: [
     "Whether it can be printed or cut, and whether it is strong enough.",
@@ -72,8 +73,11 @@ export class Checks {
   readonly #scripts: Scripts;
   readonly #circuits: Circuits;
 
-  /** It has a worker of its own, so that a question never stands in the way of what the user does. */
-  constructor(worker: () => CadWorker, own: Scripts = scripts, wires: Circuits = circuits) {
+  readonly #twin: () => WorkerLike;
+
+  /** They have workers of their own, so that a question never stands in the way of what the user does. */
+  constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts, wires: Circuits = circuits) {
+    this.#twin = twin;
     this.#scripts = own;
     this.#circuits = wires;
     this.#client = new CadClient(worker, { idle_s: 20 });
@@ -98,6 +102,8 @@ export class Checks {
           return await this.#shape(question, context.stop);
         case "fit":
           return await this.#fit(question.shapes ?? [], context);
+        case "run":
+          return await run(context.project, question.simulation_id, { ...context, worker: this.#twin });
       }
     } catch (error) {
       const known = error instanceof CadProblem || error instanceof ScriptProblem || error instanceof BadQuestion;

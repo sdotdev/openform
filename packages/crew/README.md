@@ -37,6 +37,10 @@ const state = useCrewFeed(feed);
 - Supply the usual shadcn/ui variables: `--background`, `--foreground`, `--card`, `--popover`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--ring` and `--font-sans`. Status colours follow `--status-ok`, `--status-warn` and `--status-clash` when they exist. Dark is the `.dark` class. If the map sits on something other than `--background`, set `--crew-ground` to that colour.
 - Give `AgentDetails` an `onStop` that sends `stop` for each session. The button is there only for a live run that goes on. It says "Stopping" until an event says that the turn has ended.
 
+## The user's own chats
+
+A chat runs outside any crew, so its events name a session and neither a run nor an agent. `CrewFeed` keeps them apart in `state.chats`, a crew of its own in which each chat is one agent ("Chat 1") and each request its task. `lastChats` picks the ones used last, and `withChats` puts them beside the crew for `CrewOverlay`. An answer in a chat is "Answered" and never "Done", because nobody checked it. Pass `CrewFeed` a `program` to turn `codex` into the name that people know.
+
 ## Where a cursor goes
 
 An agent stands beside a part only because an event says so. The newest that applies counts:

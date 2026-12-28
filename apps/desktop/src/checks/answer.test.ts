@@ -1,10 +1,13 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { ScriptProblem } from "@openform/script";
-import { checkWires } from "@openform/twin";
+import { checkWires, type WorkerLike } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
+import { serve } from "../../../../packages/twin/src/serve";
+import { button, esp, plan } from "../../../../packages/twin/tests/build";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
@@ -19,11 +22,33 @@ const arm: Project = { ...example, artifacts: [...example.artifacts, ...artifact
 
 // The CAD engine loads in the first test that needs it.
 vi.setConfig({ testTimeout: 60_000 });
+const twinFile = (path: string) =>
+  new Uint8Array(readFileSync(new URL(`../../../../packages/twin/${path}`, import.meta.url)));
+/** The real twin behind the same messages, without a thread. */
+function twin(): WorkerLike {
+  let open = true;
+  const worker: WorkerLike = { postMessage: (message) => take(message), onmessage: null, onerror: null, terminate };
+  function terminate() {
+    open = false;
+  }
+  const take = serve({
+    now: () => performance.now(),
+    soon: (work) => setTimeout(() => open && work(), 0),
+    later: (work, ms) => setTimeout(() => open && work(), ms),
+    esp32s3: async () => ({
+      chip: twinFile("esp32-s3/dist/esp32-s3.wasm"),
+      rom: twinFile("esp32-s3/dist/rom.elf"),
+    }),
+    send: (data) => open && worker.onmessage?.({ data }),
+  });
+  return worker;
+}
 /** Stands in for Python, which needs a page. What it leaves was written by build123d. */
 const brep = readFileSync(new URL("../../../../packages/cad/tests/files/plate.brep", import.meta.url), "utf8");
 const asked: unknown[] = [];
 const checks = new Checks(
   () => thread(),
+  twin,
   {
     run: async (script) => {
       asked.push(script);
@@ -56,9 +81,14 @@ const checks = new Checks(
   },
 );
 afterAll(() => checks.close());
+/** The shapes have a folder of their own. The rest of the desk arm is in the one beside it. */
+const read: Context["read"] = async (_, path) => {
+  const own = new URL(path, folder);
+  return new Uint8Array(readFileSync(existsSync(own) ? own : new URL(`../v2/${path}`, folder)));
+};
 const context = (more: Partial<Context> = {}): Context => ({
   project: arm,
-  read: async (_, path) => new Uint8Array(readFileSync(new URL(path, folder))),
+  read,
   stop: new AbortController().signal,
   ...more,
 });
@@ -78,7 +108,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, fit."],
+    [{ check: "delete" }, "There are: wiring, shape, fit, run."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -88,6 +118,8 @@ describe("a question", () => {
     [{ check: "shape", code: "x", sizes: [1] }, "a number for each size"],
     [{ check: "shape", code: "x", language: "openscad" }, "one of: part code, build123d"],
     [{ check: "shape", code: "x".repeat(200_001) }, "200000 letters at most"],
+    [{ check: "run", simulation_id: 5 }, "has to be text"],
+    [{ check: "run", simulation_id: "gone" }, 'no simulation with the id "gone"'],
     [{ check: "fit", shapes: "arm" }, "has to be a list"],
     [{ check: "fit", shapes: [{ code: "x" }] }, 'needs the "part_id"'],
     [{ check: "fit", shapes: Array(21).fill({ part_id: "arm", code: "x" }) }, "at most 20"],
@@ -273,4 +305,85 @@ test("many pieces that were not compared are shortened, and still said with thei
   expect(said).toContain("A piece with a long name 0");
   expect(said).toMatch(/No place in the product yet\.|No 3D shape yet\.|Only a simpler shape/);
   expect(said?.length).toBeLessThan(1500);
+});
+
+describe("run", () => {
+  test("runs the project's own simulation and says what clashes, as the Run panel does", async () => {
+    const reply = await ask({ check: "run" });
+    const said = good(reply);
+    expect(said).toMatchObject({ simulated: true, can_run: true, run: { id: "press" } });
+    expect(said.record).toBeUndefined();
+    expect(said.clashes).toEqual([expect.objectContaining({ pieces: ["arm", "lid"] })]);
+    expect(said.clashes[0].text).toMatch(/^Arm hits Lid after .* s, when Shoulder is at .* degrees\.$/);
+    expect(said.summary).toMatch(/^In the simulation: 1 clash and /);
+    expect(said.parts_at_the_end).toContainEqual(expect.objectContaining({ kind: "servo", signal: "present" }));
+    expect(reply.not_checked).toEqual(expect.arrayContaining([expect.stringContaining("This is a simulation")]));
+    expect(reply.not_checked.join(" ")).toContain("nothing bends or breaks");
+    // The Uno has no shape in this project.
+    expect(reply.not_checked.join(" ")).toContain("Uno");
+  });
+
+  test("sets up a first run for a design without one, and gives its record", async () => {
+    const said = good(await ask({ check: "run" }, { project: { ...arm, simulations: [] } }));
+    expect(said.record).toMatchObject({ id: "first-run", boards: [{ instance_id: "board" }] });
+    expect(said.what_it_does.join(" ")).toContain("Button");
+    expect(said.run.id).toBe("first-run");
+  });
+
+  test("lists all that is missing when it cannot run, each with what to do", async () => {
+    const artifacts = arm.artifacts.filter((a) => a.kind !== "firmware");
+    const reply = await ask({ check: "run" }, { project: { ...arm, artifacts, simulations: [] } });
+    expect(good(reply)).toMatchObject({
+      can_run: false,
+      missing: [{ text: expect.any(String), what_to_do: expect.any(String) }],
+    });
+    expect(reply.not_checked).toEqual(["How the product behaves, because nothing ran."]);
+  });
+
+  test("runs a macropad with an ESP32-S3 and says what it types", async () => {
+    const pieces = { esp, k1: button, k2: button };
+    const { project } = plan({
+      pieces,
+      wires: ["esp.io10 k1.a1", "k1.b1 esp.io12", "esp.io10 k2.a1", "k2.b1 esp.io13"],
+    });
+    const firmware = {
+      ...(arm.artifacts.find((a) => a.kind === "firmware") as Artifact),
+      about: undefined,
+    } as unknown as Artifact;
+    const versions = firmware.versions.map((v) => ({
+      ...v,
+      files: [{ path: "firmware/macropad.bin", bytes: 1, sha256: "0".repeat(64) }],
+    }));
+    const design = { ...project, artifacts: [{ ...firmware, versions }], simulations: [] };
+    const read = async () => new Uint8Array(gunzipSync(twinFile("tests/firmware/macropad.bin.gz")));
+    const reply = await ask({ check: "run" }, { project: design, read });
+    const said = good(reply);
+    expect(said.what_it_does.join(" ")).toContain("k1 and k2");
+    expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
+    expect(said.typed_over_usb.warning).toContain("not compared with a real board");
+    expect(reply.not_checked.join(" ")).toContain("model of USB");
+  });
+
+  test("a firmware that cannot be read is a problem, and a shape that cannot be read is said", async () => {
+    const fails = (ending: string) => async (ref: Parameters<typeof read>[0], path: string) => {
+      if (path.endsWith(ending)) throw new Error("It is gone.");
+      return read(ref, path);
+    };
+    expect(await ask({ check: "run" }, { read: fails(".hex") })).toHaveProperty(
+      "problem",
+      expect.stringContaining("could not be read. It is gone."),
+    );
+    const reply = await ask({ check: "run" }, { read: fails(".solids.json") });
+    expect(good(reply).clashes).toEqual([]);
+    expect(reply.not_checked.join(" ")).toContain("What Lid touches, because its shape could not be read.");
+  });
+
+  test("ends when it is stopped", async () => {
+    const stop = new AbortController();
+    const [press] = arm.simulations;
+    const long = { ...arm, simulations: [{ ...press, seconds: 3600 }] } as Project;
+    const reply = ask({ check: "run" }, { project: long, stop: stop.signal });
+    setTimeout(() => stop.abort(), 200);
+    expect(await reply).toHaveProperty("problem", "The run was stopped.");
+  });
 });

@@ -64,10 +64,10 @@ impl Books {
     pub fn new(source: Source, histories: Arc<Histories>) -> Self {
         Self {
             all: Mutex::default(),
-            projects: Mutex::default(),
             asked: Arc::default(),
             histories,
             source,
+            projects: Mutex::default(),
         }
     }
 

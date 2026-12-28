@@ -342,3 +342,104 @@ test("a choice shows at once, while the list is still being read", async ({ page
   await expect(mine).toBeChecked({ timeout: 1000 });
   await expect(card(page, "Codex").getByRole("status")).toHaveText("Saving…");
 });
+
+const program = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  version: "1.2.3",
+  licence: "Apache-2.0",
+  programs: [{ name, version: "1.2.3", sha256: "a" }],
+  hosts: ["registry.npmjs.org"],
+  source: `https://example.org/${id}`,
+  downloadBytes: 173_000_000,
+  installedBytes: 496_000_000,
+  state: "absent",
+  receivedBytes: 0,
+  leftoverBytes: 0,
+  ...more,
+});
+
+/** With an engine manager that has these. */
+async function withEngines(page: Page, given: typeof list, engines: object[]) {
+  await page.addInitScript((list) => Object.assign(window, { openformEngines: { list, done: [] } }), engines);
+  return open(page, given);
+}
+const pressed = (page: Page) => page.evaluate(() => window.openformEngines?.done);
+const engine = (page: Page, id: string, change: object) =>
+  page.evaluate(({ id, change }) => window.openformEngines?.change?.(id, change), { id, change });
+
+test("a program that is missing is fetched with one press, and what comes next is said", async ({ page }) => {
+  const missing = connection({ state: "not_installed", says: "openform did not find Codex.", gets: ["codex"] });
+  const problems = await withEngines(
+    page,
+    [missing, ...list.slice(1)],
+    [program("node", "Node"), program("codex", "Codex")],
+  );
+  const codex = card(page, "Codex");
+  const get = codex.getByRole("button", { name: "Get Codex" });
+  // The press is the yes, so all that the question would show is beside it.
+  for (const words of ["Codex 1.2.3", "173 MB", "496 MB", "Apache-2.0", "https://example.org/codex", "npmjs.org"])
+    await expect(codex).toContainText(words);
+  await expect(codex).not.toContainText("example.org/node");
+  // A program that openform has no download for has no such button.
+  await expect(card(page, "OpenCode").getByRole("button", { name: /^Get/ })).toHaveCount(0);
+  await accessible(page);
+  expect(await pressed(page)).toEqual([]);
+
+  await get.press("Enter");
+  expect(await pressed(page)).toEqual(["install codex"]);
+  await expect(codex.getByRole("progressbar", { name: "Downloading Codex" })).toBeVisible();
+  // It can be stopped with the next press, and carried on with.
+  const stop = codex.getByRole("button", { name: "Stop downloading" });
+  await expect(stop).toBeFocused();
+  await stop.press("Enter");
+  await get.press("Enter");
+  expect(await pressed(page)).toEqual(["install codex", "cancel codex", "install codex"]);
+
+  await engine(page, "codex", { state: "failed", problem: "The download is not the file openform expects." });
+  await expect(codex).toContainText("not the file openform expects");
+  await get.press("Enter");
+  await page.evaluate(() => {
+    const w = window as unknown as { openformConnections: { list: object[] } };
+    Object.assign(w.openformConnections.list[0] as object, { state: "not_checked", says: undefined, gets: [] });
+  });
+  await engine(page, "codex", { state: "installed" });
+  await expect(codex.getByRole("status")).toHaveText("Codex is here. Choose how it is paid for.");
+  await expect(codex.getByRole("button", { name: /^Get/ })).toHaveCount(0);
+  await codex.getByRole("radio", { name: "My plan" }).check();
+  await expect(codex.getByRole("status")).toHaveText("Codex is here. Press Sign in.");
+  await expect(codex.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  // Nothing was started, chosen or signed in to by the download.
+  expect((await commands(page)).length).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test("everything that a program needs comes with the same press, and nothing when it is off", async ({ page }) => {
+  const opencode = { provider: "opencode", title: "OpenCode", facts: { asks_who_pays: false, can_sign_in: false } };
+  const claude = { provider: "claude", title: "Claude Code", state: "not_installed" } as const;
+  await withEngines(
+    page,
+    [
+      connection({ choice: { on: false }, state: "not_installed", gets: ["codex"] }),
+      connection({ ...claude, gets: ["node", "claude-adapter"] }),
+      connection({ ...opencode, state: "not_installed", gets: ["opencode", "ripgrep"] }),
+    ],
+    [
+      program("node", "Node", { state: "installed" }),
+      program("ripgrep", "File search"),
+      program("claude-adapter", "Connection to Claude Code"),
+      program("codex", "Codex"),
+      program("opencode", "OpenCode"),
+    ],
+  );
+  const both = card(page, "OpenCode");
+  await expect(both).toContainText("https://example.org/ripgrep");
+  await expect(both).toContainText("https://example.org/opencode");
+  await both.getByRole("button", { name: "Get OpenCode" }).click();
+  await expect(both.getByRole("progressbar")).toHaveCount(2);
+  await expect(card(page, "Codex")).toContainText("Not installed");
+  await expect(card(page, "Codex").getByRole("button", { name: /^Get/ })).toHaveCount(0);
+  // Claude Code itself is there, so nothing says that openform would get that.
+  await card(page, "Claude Code").getByRole("button", { name: "Get what Claude Code needs here" }).click();
+  expect(await pressed(page)).toEqual(["install ripgrep", "install opencode", "install claude-adapter"]);
+});

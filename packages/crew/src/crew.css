@@ -59,6 +59,9 @@
 [data-discipline="tester"] {
   --agent: var(--crew-tester);
 }
+[data-discipline="chat"] {
+  --agent: var(--crew-chat);
+}
 [data-you="true"] {
   --agent: var(--foreground);
 }

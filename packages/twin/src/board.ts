@@ -1,4 +1,4 @@
-// What an Arduino Uno R3 is, for those who do not run one: the check of the wiring needs no simulator.
+// What the boards are, for those who do not run one: the check of the wiring needs no simulator.
 
 /** d0 to d7 are port D, d8 to d13 port B, and a0 to a5 port C. */
 export const UNO_PLACES = new Map<string, { port: 0 | 1 | 2; bit: number }>([
@@ -8,3 +8,18 @@ export const UNO_PLACES = new Map<string, { port: 0 | 1 | 2; bit: number }>([
 
 /** ATmega328P datasheet, "DC characteristics" at 5 V. The pull-up is 20 to 50 kΩ, and this is the middle. */
 export const UNO_LEVELS = { lowBelow: 1.5, highAbove: 3, mostVolts: 5.5, pullUpOhms: 35_000, supply: 5 };
+
+/** By number, those that the chip's package brings out. 26 to 32 are for its own flash memory. */
+export const ESP32_S3_NUMBERS: readonly number[] = Array.from({ length: 49 }, (_, n) => n).filter(
+  (n) => n <= 21 || n >= 33,
+);
+
+/** ESP32-S3 datasheet, "DC characteristics (3.3 V, 25 °C)": a quarter and three quarters of the supply, and 45 kΩ. */
+export const ESP32_S3_LEVELS = {
+  lowBelow: 0.825,
+  highAbove: 2.475,
+  mostVolts: 3.6,
+  pullUpOhms: 45_000,
+  pullDownOhms: 45_000,
+  supply: 3.3,
+};

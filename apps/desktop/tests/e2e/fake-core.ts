@@ -149,12 +149,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
-      const lists: Record<string, "materials" | "parts" | "instances" | "joints" | "wires" | "artifacts"> = {
+      const lists: Record<
+        string,
+        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts"
+      > = {
         material: "materials",
         part: "parts",
         instance: "instances",
         joint: "joints",
         wire: "wires",
+        simulation: "simulations",
         artifact: "artifacts",
       };
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
@@ -475,6 +479,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
               }
               return done({ answer: "shapes", value: shapes });
             }
+            if (given?.bin && request.command === "read_result" && request.args.path.endsWith(".bin"))
+              return done({ answer: "file", value: { as: "base64", content: given.bin } });
             if (given?.broken || !given?.hex)
               return failed({ code: "damaged", message: given?.broken ?? "There is no firmware.", next_step: "" });
             return done({ answer: "file", value: { as: "text", content: given.hex } });

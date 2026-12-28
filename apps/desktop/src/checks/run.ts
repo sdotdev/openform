@@ -1,0 +1,208 @@
+// Runs the product in the simulation for an agent, on a worker of its own. It
+// answers with what the Run panel shows at the end: clashes, problems, and where all came to a stop.
+import type { ArtifactRef, Project, Simulation } from "@openform/contracts";
+import {
+  type Closeness,
+  clashes,
+  type FirstRun,
+  type Frame,
+  firstRun,
+  type Reading,
+  type Shapes,
+  TwinClient,
+  USB_WARNING,
+  type WorkerLike,
+} from "@openform/twin";
+import { refOf } from "../cad/files";
+import { BadQuestion } from "./question";
+
+type Read = (result: ArtifactRef, path: string) => Promise<Uint8Array>;
+
+/** Real seconds. A run that needs longer is ended, and its answer is for the part that it did. */
+const RUN_S = 120;
+/** As fast as this computer can. */
+const SPEED = 1000;
+/** Letters of what the board printed. The end says most. */
+const MOST_SERIAL = 4_000;
+const MOST_PROBLEMS = 100;
+const SOLIDS = ".solids.json";
+
+const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const round = (n: number) => Number(n.toFixed(3)) + 0;
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+/** A run waits while nobody can see its page, and an agent waits for its answer. */
+const SEEN = { hidden: false, addEventListener() {}, removeEventListener() {} };
+
+/** Which run it is: the one that was asked for, the first of the project, or the first run that openform would set up. */
+function chosen({ simulations }: Project, id: string | undefined, plan: FirstRun): Simulation | undefined {
+  if (id === undefined) return simulations[0] ?? (plan.ready ? plan.simulation : undefined);
+  const found = simulations.find((s) => s.id === id);
+  if (found) return found;
+  const all = simulations.map((s) => `"${s.id}"`).join(", ");
+  throw new BadQuestion(
+    `The project has no simulation with the id "${id}". ${all ? `It has ${all}.` : "It has none yet. Leave the id out, and openform sets up a first run."}`,
+  );
+}
+
+async function firmwareOf(project: Project, { boards }: Simulation, read: Read) {
+  const all = boards.map(async ({ instance_id, firmware }) => {
+    const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);
+    const version = artifact?.versions.find((v) => v.version === firmware.version);
+    const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
+    const name = `The firmware "${firmware.artifact_id}", version ${firmware.version},`;
+    if (!file) throw new BadQuestion(`${name} has no built file. The sketch has to be built first.`);
+    try {
+      const bytes = await read(firmware, file.path);
+      return [instance_id, file.path.endsWith(".bin") ? bytes : text(bytes)] as const;
+    } catch (error) {
+      throw new BadQuestion(`${name} could not be read. ${said(error)}`);
+    }
+  });
+  return Object.fromEntries(await Promise.all(all));
+}
+
+/** The solids that touch, by part, and why a part has none. */
+async function solidsOf(project: Project, read: Read) {
+  const [shapes, closeness, without]: [Shapes, Record<string, Closeness>, string[]] = [{}, {}, []];
+  const used = new Set(project.instances.map((i) => i.part_id));
+  for (const { id, name } of project.parts.filter((p) => used.has(p.id))) {
+    const files = project.artifacts.flatMap((a) => {
+      if (a.kind !== "shape" || a.about?.record !== "part" || a.about.id !== id) return [];
+      const file = a.versions.at(-1)?.files.find((f) => f.path.endsWith(SOLIDS));
+      return file ? [{ ref: refOf(a), path: file.path }] : [];
+    });
+    const [file] = files;
+    if (!file || files.length > 1) {
+      if (file) without.push(`What ${name} touches, because it has more than one shape.`);
+      continue;
+    }
+    try {
+      const { solids, past_mm, mesh_mm } = JSON.parse(text(await read(file.ref, file.path)));
+      if (!Array.isArray(solids)) throw new Error("It has no solids.");
+      shapes[id] = solids;
+      if (typeof past_mm === "number" && typeof mesh_mm === "number") closeness[id] = { past_mm, mesh_mm };
+    } catch (error) {
+      without.push(`What ${name} touches, because its shape could not be read. ${said(error)}`);
+    }
+  }
+  return { shapes, closeness, without };
+}
+
+/** Runs it to its end, or as far as it comes in the time. */
+function runToEnd(worker: WorkerLike, setup: Parameters<TwinClient["open"]>[0], stop: AbortSignal): Promise<Frame> {
+  return new Promise((done, failed) => {
+    let last: Frame | undefined;
+    const end = (act: () => void) => {
+      clearTimeout(timer);
+      stop.removeEventListener("abort", stopped);
+      client.close();
+      act();
+    };
+    const client = new TwinClient(
+      worker,
+      {
+        frame(frame, { running }) {
+          last = frame;
+          if (!running && frame.seconds >= setup.simulation.seconds) end(() => done(frame));
+        },
+        failed: (message) => end(() => failed(new BadQuestion(message))),
+      },
+      SEEN,
+    );
+    const stopped = () => end(() => failed(new BadQuestion("The run was stopped.")));
+    const timer = setTimeout(
+      () => end(() => (last ? done(last) : failed(new BadQuestion("The run did not start in time. Try it again.")))),
+      RUN_S * 1000,
+    );
+    stop.addEventListener("abort", stopped);
+    client.open(setup);
+    client.run(SPEED);
+  });
+}
+
+/** Without the dots of a screen, which say little to a reader of words and take a thousand numbers. */
+function reading(name: string, now: Reading) {
+  const { kind, ...rest } = now;
+  const plain = Object.entries(rest).filter(([key]) => !["bits", "drawn"].includes(key));
+  return {
+    piece: name,
+    kind,
+    ...Object.fromEntries(plain.map(([key, value]) => [key, typeof value === "number" ? round(value) : value])),
+  };
+}
+
+export async function run(
+  project: Project,
+  id: string | undefined,
+  { read, worker, stop }: { read: Read; worker: () => WorkerLike; stop: AbortSignal },
+): Promise<{ answer: object; not_checked: string[] }> {
+  const plan = firstRun(project);
+  const simulation = chosen(project, id, plan);
+  if (!simulation) {
+    const missing = plan.ready ? [] : plan.missing.map(({ text, todo }) => ({ text, what_to_do: todo }));
+    return {
+      answer: { can_run: false, summary: "It cannot run yet. All that is missing is in the list.", missing },
+      not_checked: ["How the product behaves, because nothing ran."],
+    };
+  }
+  const own = project.simulations.includes(simulation);
+  const [firmware, { shapes, closeness, without }] = await Promise.all([
+    firmwareOf(project, simulation, read),
+    solidsOf(project, read),
+  ]);
+  stop.throwIfAborted();
+  const frame = await runToEnd(worker(), { project, simulation, firmware, shapes, closeness }, stop);
+  const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+  const found = clashes(project, frame);
+  const early = frame.seconds < simulation.seconds;
+  const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : what === "clash" ? "es" : "s"}`;
+  return {
+    answer: {
+      // Never without this word, because an agent passes the answer on.
+      simulated: true,
+      can_run: true,
+      summary: `In the simulation: ${counted(found.length, "clash")} and ${counted(frame.problems.length, "problem")} in ${round(frame.seconds)} s.`,
+      ...(early && {
+        ended_early: `It took more than ${RUN_S} s, so it ended at ${round(frame.seconds)} of ${simulation.seconds} s.`,
+      }),
+      run: { id: simulation.id, name: simulation.name, seconds: simulation.seconds },
+      ...(!own && {
+        // It is not in the project. The user gets the same one with one press.
+        record: simulation,
+        what_it_does: plan.ready ? plan.does : [],
+      }),
+      clashes: found.map((c) => ({
+        pieces: c.pieces,
+        text: c.text,
+        more: c.more,
+        ...(c.unsure && { unsure: c.unsure }),
+      })),
+      ...(frame.problems.length > MOST_PROBLEMS && { problems_left_out: frame.problems.length - MOST_PROBLEMS }),
+      problems: frame.problems.slice(0, MOST_PROBLEMS).map(({ kind, text, first_seconds, times, now }) => ({
+        kind,
+        text,
+        first_seconds: round(first_seconds),
+        times,
+        at_the_end: now,
+      })),
+      joints_at_the_end: Object.entries(frame.joints).map(([id, { position }]) => ({
+        joint: project.joints.find((j) => j.id === id)?.name ?? id,
+        position: round(position),
+      })),
+      parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
+      ...(frame.usb && { typed_over_usb: { warning: USB_WARNING, ...frame.usb } }),
+      printed: frame.serial.text.slice(-MOST_SERIAL),
+    },
+    not_checked: [
+      "The real product. This is a simulation, and nothing was measured.",
+      ...(!own && plan.ready ? plan.without : []),
+      ...without,
+      ...frame.contact_unsure.map(
+        (id) => `What ${name(id)} touches, because its shape or place is not known well enough.`,
+      ),
+      ...frame.limits,
+      ...(frame.estimates.length ? [`These figures are only estimates: ${frame.estimates.join(", ")}.`] : []),
+    ],
+  };
+}

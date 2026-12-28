@@ -221,9 +221,30 @@ export function example(packages) {
   ];
 }
 
+/** The simulated ESP32-S3, which is neither a crate of the app nor a package of its screens. */
+function chip() {
+  const folder = join(root, "packages/twin/esp32-s3");
+  const texts = (...names) => names.flatMap((name) => read(join(folder, name)));
+  const [, commit] = /COMMIT = "([0-9a-f]{40})"/.exec(readFileSync(join(folder, "build.mjs"), "utf8"));
+  return [
+    {
+      name: "esp32sim",
+      version: commit,
+      licence: "MIT AND Apache-2.0",
+      texts: texts("dist/emulator.txt", "dist/apache.txt"),
+    },
+    {
+      name: "ESP32-S3 mask ROM",
+      version: "20260528",
+      licence: "Apache-2.0",
+      texts: texts("rom-notice.txt", "dist/apache.txt", "rom-newlib.txt"),
+    },
+  ];
+}
+
 export function collect() {
   const packages = scripts();
-  return notices([...crates(), ...packages, ...example(packages), ...python()]);
+  return notices([...crates(), ...packages, ...example(packages), ...python(), ...chip()]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

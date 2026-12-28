@@ -1,6 +1,6 @@
 import type { Part, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
-import { type Frame, MODELS, type Touch } from "@openform/twin";
+import { BOARDS, type Frame, MODELS, type Touch } from "@openform/twin";
 import { expect, it } from "vitest";
 import { check, goalOf, type Ran } from "./check";
 import { factsOf } from "./facts";
@@ -40,7 +40,7 @@ const withPart = (id: string, change: (part: Part) => Part): Project => ({
 });
 
 it("has a text for every part that the twin can run, and no figure in any", () => {
-  expect(Object.keys(PART).sort()).toEqual([...MODELS.keys(), "uno-r3"].sort());
+  expect(Object.keys(PART).sort()).toEqual([...MODELS.keys(), ...BOARDS.keys()].sort());
   const all = [ROLE, ABILITY, PART, JOINT, PROBLEM].flatMap((texts) => Object.values(texts));
   for (const { text, checked } of all) {
     // The names I2C and the like are not figures.

@@ -60,6 +60,7 @@ Every screen must pass these:
 | D.3 | Shared tokens and parts | Colour, line, font and motion tokens are in `packages/ui` with contrast tests, one written type and spacing scale in [design.md](../design.md) is what screens keep to, and no drawing part is left unused. Parts that only the 3D view draws live there. A joint mark comes when a screen needs one |
 | D.4 | Fix the screens | Every blocker and major finding is fixed, in small pull requests that start with the 3D and run view and first launch |
 | D.5 | Check it with fresh eyes | A separate reviewer passes new captures, the five jobs take fewer steps and doubts than in D.1, journeys 1 to 3 work by keyboard and with reduced motion, and the speed and idle limits are measured |
+| D.6 | The owner's new design | Each screen of the [handoff](../openform-ui-handoff/) is held beside the app in both themes, with real data or an honest empty state. Its rules are met, every feature, warning and check of before can still be reached, and D.1's five jobs take fewer steps |
 
 Whether the app looks good and makes sense is for a person to say. D.5 ends with a short list for the owner to try, and that item stays pending until they record it.
 

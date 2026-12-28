@@ -9,3 +9,4 @@ playwright-report/
 apps/desktop/src-tauri/binaries/
 packages/script/pack/
 packages/script/pack.*/
+.cache/

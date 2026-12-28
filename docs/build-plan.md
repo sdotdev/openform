@@ -87,7 +87,7 @@ The Rust core owns the truth: files, tasks, permissions and events. The screen o
 | Arduino Uno simulation | avr8js | MIT and active. It covers the chip only, so we write the servo, button, screen and motor models. |
 | ESP32-S3 simulation | [esp32sim](https://github.com/Xorlev/esp32sim), on trial | MIT, written in Rust, and says it boots real S3 firmware. Its readme does not mention acting as a USB keyboard, which your Mac controller needs. |
 | Physics and clashes | Rapier for motion, Manifold for exact overlap | Both Apache-2.0. |
-| CAD | replicad, on trial | Editable parametric parts without asking users to install Python. CadQuery stays as an optional extra. |
+| CAD | replicad, on trial | Editable parametric parts without asking users to install Python. CadQuery stays as an optional extra. **28 December:** the owner asks for a widely used scripting language beside it, build123d or OpenSCAD (2.17). |
 | Circuit boards | tscircuit inside the app, with a hidden KiCad engine for final checks | Design works at once, and KiCad’s own checks run before anything goes to a factory. Files stay in KiCad format, so users can leave. |
 | Firmware builds | Compilers supplied by openform, run as separate programs | The Uno compiler ships in the app. The GPL tools stay separate from openform’s own code. |
 | App previews | A separate locked-down window | Generated apps cannot reach openform’s own controls. |
@@ -272,15 +272,17 @@ Phases 0 to 6 are an order, not a calendar. Phase 0 will give the first real evi
 
 A full audit of the interface, the experience and the animation, asked for by the owner. It sits outside the order above: it can run alongside any phase and repeats after one adds screens. Release needs one full pass. The look is a technical drawing that runs, in dark mode, with a matching light theme. The [brief](briefs/design-audit.md) has the direction, the rules and packages D.1 to D.5.
 
+**On 28 December the owner gave a complete new design, [the handoff](openform-ui-handoff/), to be followed exactly.** It takes the place of the look above: calm surfaces, one orange, pills and cards, the chat on the left and the views as tabs. Everything on the screen comes from component libraries (shadcn on Base UI, KokonutUI, assistant-ui), not from parts of our own. That is package D.6, in five steps, each merged as it is ready: foundation, shell, home, chat, views. No feature, warning or permission check goes with the old look without the owner's yes.
+
 ## Work packages
 
 Each row is one brief for one agent. Together they cover every workspace in the vision document.
 
-**One product, not a set of studios.** Packages 2.9 to 2.16 come before any further studio. A package is done only when a user can reach it in the app, an agent in the chat can see and use what it adds, and it leads the user to the next step.
+**One product, not a set of studios.** Packages 2.9 to 2.17 come before any further studio. A package is done only when a user can reach it in the app, an agent in the chat can see and use what it adds, and it leads the user to the next step.
 
 **Every phase ends with an audit,** by a thread that built none of it. It uses the app as a newcomer would, reads the code, and compares both with what the owner asked for. What it finds goes into this plan, and the phase counts as done only when the audit finds it fully there (package A of each phase after the trials). Smaller pieces get a quick look after they are merged, which holds up nothing.
 
-**The order from here:** 2.9 to 2.16, then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
+**The order from here:** 2.9 to 2.17 with D.6 beside them, then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
 
 | ID | Package | Agent | Done when |
 | --- | --- | --- | --- |
@@ -317,7 +319,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.14 | Electronics and motion by hand | Living twin, CAD | Someone who brings only a CAD file adds an Uno, a servo and a button from openform's parts, places them, says what turns, wires them, and sees it move. No file is written by hand, and no AI is needed |
 | 2.15 | An AI with one press | AI connections, Release and docs | On a computer without any AI program, one press in openform fetches the chosen one from its maker, checks it and leads to the sign-in. No command line and no unzipping |
 | 2.16 | See the files | App shell | Code, text and what an agent changed can be read inside the app, with each change beside what was there. A sketch can be edited and saved |
-| 2.17 | Shapes and circuits by a script | CAD | A script in a widely known language makes a part with sizes to change, and an agent can check it before it saves it. A script in SKiDL is read into the wiring, in its tab and in the chat, and written only by the user's press |
+| 2.17 | Shapes and circuits by a script | CAD, AI tools | An agent can make a part in a widely used scripting language for CAD, and a circuit in one for circuits, as one way beside the others. Which languages is decided by a trial in which fresh agents write the same parts and circuits in each. A skill for each says when to use it and when not. The script stays with the part and its sizes can be changed, and a circuit is a proposal until the user adds it |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean. An agent that is handed the clash does the same |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |

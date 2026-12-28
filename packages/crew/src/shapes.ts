@@ -1,4 +1,4 @@
-import type { Discipline } from "@openform/contracts";
+import type { Trade } from "./crew";
 
 /**
  * Silhouettes, drawn for openform. Each is an object from the discipline, so an
@@ -72,7 +72,7 @@ export interface Shape {
   what: string;
 }
 
-export const shapes: Record<Discipline, Shape> = {
+export const shapes: Record<Trade, Shape> = {
   lead: {
     // The plan everyone works from.
     body: rect(-34, -34, 68, 75, 11),
@@ -143,10 +143,24 @@ export const shapes: Record<Discipline, Shape> = {
     face: { y: -7, gap: 10, slide: 10 },
     what: "magnifying glass",
   },
+  chat: {
+    body: rect(-42, -36, 84, 62, 20),
+    behind: softPolygon(
+      [
+        [-26, 16],
+        [2, 16],
+        [-30, 47],
+      ],
+      5,
+    ),
+    eye: "round",
+    face: { y: -5, gap: 13, slide: 15 },
+    what: "speech bubble",
+  },
 };
-export const faceX = (d: Discipline) => (d === "tester" ? -4 : 0);
+export const faceX = (d: Trade) => (d === "tester" ? -4 : 0);
 
-export const disciplineLabel: Record<Discipline, string> = {
+export const disciplineLabel: Record<Trade, string> = {
   lead: "Lead",
   mechanical: "Mechanical",
   electronics: "Electronics",
@@ -155,4 +169,5 @@ export const disciplineLabel: Record<Discipline, string> = {
   brand: "Brand",
   packaging: "Packaging",
   tester: "Testing",
+  chat: "Chat",
 };

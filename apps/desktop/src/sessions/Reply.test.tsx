@@ -51,6 +51,8 @@ test("an answer made to be slow or too deep is shown as it was written", () => {
     ["[", 90_000],
     ["- ", 5_000],
     ["a_*a_*a_*\n\n", 9_000],
+    [`${"a_*".repeat(66)}\n\n`, 490],
+    [`${"[".repeat(199)}\n\n`, 490],
   ] as const) {
     const text = piece.repeat(times);
     const from = performance.now();
@@ -62,15 +64,13 @@ test("an answer made to be slow or too deep is shown as it was written", () => {
   expect(html(`${"> ".repeat(40)}deep`)).toContain("deep");
 });
 
-test("when the time is up, the rest is shown as it was written", () => {
-  let clock = 0;
-  // Each look at the clock is 30 ms later, so only the first piece is read.
-  const all = parts("a **b**\n\nc **d**", () => {
-    clock += 30;
-    return clock;
-  });
+test("when the time is up, only long pieces are shown as they were written", () => {
+  // The time is up at the second look at the clock.
+  let looks = 0;
+  const long = "long ".repeat(50);
+  const all = parts(`a **b**\n\n${long}**c**\n\nd **e**`, () => (looks++ ? 1_000 : 0));
   const kinds = all?.map((t) => ("tokens" in t ? t.tokens?.map((i) => i.type) : []));
-  expect(kinds).toEqual([["text", "strong"], [], ["text"]]);
+  expect(kinds).toEqual([["text", "strong"], [], ["text"], [], ["text", "strong"]]);
 });
 
 test("lines may end as on Windows, and a lone carriage return is shown", () => {

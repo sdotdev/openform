@@ -10,6 +10,7 @@ const SPARKFUN = "https://learn.sparkfun.com/tutorials";
 /** Where a text was checked. */
 export const PAGES = {
   uno: "https://docs.arduino.cc/hardware/uno-rev3/",
+  esp32_s3: "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
   digital: `${ARDUINO}/microcontrollers/digital-pins/`,
   analog_out: `${ARDUINO}/microcontrollers/analog-output/`,
   spi: `${ARDUINO}/communication/spi/`,
@@ -90,6 +91,10 @@ export const PART: Record<string, Text> = {
   "uno-r3": {
     text: "A board with a small computer on it. It runs one program, reads its input pins and sets its output pins.",
     checked: "uno",
+  },
+  "esp32-s3": {
+    text: "A small computer with many pins, on a board or on its own. It runs one program, reads its input pins and sets its output pins. Its signals are weaker than those of an Uno, and a wire that gives more can break it.",
+    checked: "esp32_s3",
   },
   "push-button": { text: "Joins two wires while it is pressed, and parts them when it is let go.", checked: "switch" },
   resistor: { text: "Limits the current, for example so that a light does not burn out.", checked: "resistor" },

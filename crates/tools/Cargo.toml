@@ -1,0 +1,21 @@
+[package]
+name = "openform-tools"
+description = "openform's own tools and skills for AI agents, as a tool server (MCP) that only reads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openform-contracts.workspace = true
+openform-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+openform-adapters = { path = "../adapters" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

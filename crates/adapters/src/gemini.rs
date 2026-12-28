@@ -17,6 +17,7 @@ pub const HABITS: Habits = Habits {
     provider: "gemini",
     tool_name: "/name",
     // Its list of steps.
+    own_tools: None,
     harmless: &["update_steps"],
     // It calls the kind of its search "search", as a look through files is called.
     web: &["search_web"],
@@ -28,6 +29,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: None,
     session: None,
     wakes: false,
+    sends_named_files: false,
     too_new: None,
 };
 

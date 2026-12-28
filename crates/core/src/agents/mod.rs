@@ -9,10 +9,10 @@ mod choices;
 mod keys;
 mod setups;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,9 +21,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::{env, fs};
 
+use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
-use openform_adapters::{Installed, NEEDS_RIPGREP, USUAL};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
     ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
@@ -100,6 +100,8 @@ struct Live {
     apart: bool,
     /// It works for a crew, which alone gives it work.
     by_crew: bool,
+    /// See [`Installed::engines`].
+    engines: Vec<&'static str>,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
@@ -152,6 +154,14 @@ struct OfCrew {
     in_crew: Option<InCrew>,
 }
 
+/// How a program is started.
+struct Found {
+    program: Program,
+    engines: Vec<&'static str>,
+    /// openform's own folder for it.
+    own: PathBuf,
+}
+
 /// Where things are on this computer.
 pub struct Computer {
     pub path: OsString,
@@ -159,8 +169,12 @@ pub struct Computer {
     pub supervisor: PathBuf,
     /// What keeps the commands of each program in check here.
     pub sandbox: fn(Provider) -> Sandbox,
+    /// openform's own program, which agents run for openform's tools.
+    pub tools: Option<String>,
     /// Where programs are put for everyone who uses the computer.
     pub usual: &'static [&'static str],
+    /// Which engines that agent programs need are in the engine manager's folder now.
+    pub engines: fn(&Path) -> Engines,
     /// Where keys are kept.
     pub keychain: keys::Opening,
 }
@@ -174,7 +188,9 @@ impl Computer {
             // It is beside openform. Windows needs none.
             supervisor: openform.with_file_name("openform-supervisor"),
             sandbox: Provider::sandbox,
+            tools: openform.to_str().map(str::to_owned),
             usual: USUAL,
+            engines: crate::engines::for_agents,
             keychain: keys::system(),
         }
     }
@@ -185,6 +201,10 @@ pub struct Agents {
     path: OsString,
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
+    tools: Option<String>,
+    /// See [`Computer::engines`].
+    brought: fn(&Path) -> Engines,
+    brought_folder: PathBuf,
     usual: &'static [&'static str],
     keys: Keys,
     launcher: Launcher,
@@ -216,7 +236,10 @@ impl Agents {
             path: computer.path,
             home: computer.home,
             sandbox: computer.sandbox,
+            tools: computer.tools,
             usual: computer.usual,
+            brought: computer.engines,
+            brought_folder: crate::engines::folder(app_data),
             keys: Keys {
                 open: computer.keychain,
             },
@@ -234,6 +257,14 @@ impl Agents {
             source,
             swept: Arc::default(),
         }
+    }
+
+    pub fn books(&self) -> &Arc<Books> {
+        &self.books
+    }
+
+    pub fn computer(&self) -> (&OsStr, &Path) {
+        (&self.path, &self.home)
     }
 
     pub fn launcher(&self) -> &Launcher {
@@ -499,7 +530,7 @@ impl Agents {
     ) -> Result<(), CommandError> {
         let by_crew = heard.is_some();
         let root = kept.folder.clone().unwrap_or(place.root);
-        let (program, own) = self.program(provider, access, &root)?;
+        let found = self.program(provider, access, &root)?;
         let folder = root.to_str().ok_or_else(|| {
             error(
                 ErrorCode::Invalid,
@@ -535,13 +566,14 @@ impl Agents {
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
-            program,
-            own,
+            program: found.program,
+            own: found.own,
             open: Open {
                 folder: folder.into(),
                 model: kept.model.clone(),
                 access,
                 resume: kept.name.clone(),
+                tools: self.tools.clone(),
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -559,6 +591,7 @@ impl Agents {
             run: context.run_id.clone(),
             apart,
             by_crew,
+            engines: found.engines,
             connection,
             closing: AtomicBool::new(false),
             kept: Mutex::new(kept),
@@ -600,28 +633,41 @@ impl Agents {
         Ok(())
     }
 
-    /// The program that the user has, with openform's ripgrep if it needs one.
-    fn installed(&self, provider: Provider) -> Result<Installed, CommandError> {
-        let own = self.engines.ripgrep();
-        provider.installed_with(&self.path, &self.home, own.as_deref(), self.usual)
-    }
-
     fn program(
         &self,
         provider: Provider,
         access: Access,
         folder: &Path,
-    ) -> Result<(Program, PathBuf), CommandError> {
+    ) -> Result<Found, CommandError> {
         let found = self.installed(provider).inspect_err(|why| {
-            if why.next_step == NEEDS_RIPGREP {
-                self.engines.want("ripgrep");
+            if why.engines == [RIPGREP] {
+                self.engines.want(RIPGREP);
             }
         })?;
         let own = self.folder.join(provider.name());
         let place = (&*own, access);
         let environment = self.with_key(provider, access, found.environment)?;
         let program = provider.program(found.path, vec![], folder.into(), place, environment);
-        Ok((program, own))
+        Ok(Found {
+            program,
+            engines: found.engines,
+            own,
+        })
+    }
+
+    /// The program that the user has, with those of openform's engines that it needs.
+    fn installed(&self, provider: Provider) -> Result<Installed, Missing> {
+        let engines = (self.brought)(&self.brought_folder);
+        provider.installed_in(&self.path, &self.home, &engines, self.usual)
+    }
+
+    /// Whether an agent program that runs now needs this engine.
+    pub fn need(&self, engine: &str) -> Option<Provider> {
+        let live = hold(&self.live);
+        let running = live
+            .values()
+            .filter(|live| live.engines.contains(&engine) && !live.connection.is_closed());
+        running.map(|live| live.provider).next()
     }
 
     /// The key goes only to the program that it is for, and only when the user chose it.
@@ -695,8 +741,15 @@ impl Agents {
         };
         // With only ripgrep missing it can still be started, and that is what makes
         // openform ask about its own.
-        let now = match self.installed(provider) {
-            Err(why) if why.next_step != NEEDS_RIPGREP => Checked {
+        let found = self.installed(provider);
+        let own_copy = found.as_ref().ok().filter(|found| found.is_openforms());
+        let facts = facts(provider, own_copy.map(|found| &*found.path));
+        let gets = match &found {
+            Err(missing) => missing.engines.iter().map(|&id| id.into()).collect(),
+            Ok(_) => vec![],
+        };
+        let now = match found {
+            Err(Missing { why, engines }) if engines != [RIPGREP] => Checked {
                 state: match why.code {
                     ErrorCode::NotSupported => ConnectionState::NotSupported,
                     _ => ConnectionState::NotInstalled,
@@ -710,7 +763,7 @@ impl Agents {
                 } else {
                     simple(ConnectionState::Off)
                 };
-                if let Err(why) = found {
+                if let Err(Missing { why, .. }) = found {
                     now.says = Some(format!("{} {}", why.message, why.next_step));
                 }
                 now
@@ -724,8 +777,9 @@ impl Agents {
             busy,
             check: now.check,
             key_since: keys::since(&self.key_list(), provider),
+            gets,
             choice,
-            facts: facts(provider),
+            facts,
         }
     }
 
@@ -834,18 +888,19 @@ impl Agents {
     fn trial(&self, provider: Provider, access: Access) -> Result<Start, CommandError> {
         let folder = self.folder.join("check");
         files::make_folder(&folder).at(&folder)?;
-        let (program, own) = self.program(provider, access, &folder)?;
+        let found = self.program(provider, access, &folder)?;
         Ok(Start {
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
-            program,
-            own,
+            program: found.program,
+            own: found.own,
             open: Open {
                 folder: folder.to_string_lossy().into(),
                 model: None,
                 access,
                 resume: None,
+                tools: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),
@@ -1059,8 +1114,21 @@ fn can_sign_in(provider: Provider) -> bool {
     provider == Provider::Codex
 }
 
-fn facts(provider: Provider) -> ConnectionFacts {
+/// `own_copy` is openform's download of the program, where that is the one in use. No
+/// terminal knows it by its name.
+fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
     let facts = provider.facts();
+    let commands = |words: &str| match own_copy {
+        Some(program) => {
+            let start = if cfg!(windows) { "& " } else { "" };
+            let name = provider.name();
+            // On Windows with the same signs between all its folders.
+            let program: PathBuf = program.components().collect();
+            let whole = format!("`{start}\"{}\" ", program.display());
+            words.replace(&format!("`{name} "), &whole)
+        }
+        None => words.into(),
+    };
     ConnectionFacts {
         needs: facts.needs.into(),
         costs: facts.costs.into(),
@@ -1077,9 +1145,9 @@ fn facts(provider: Provider) -> ConnectionFacts {
             Crew::KeyUnlessAgreed(why) => Some(why.into()),
         },
         can_sign_in: can_sign_in(provider),
-        sign_in: facts.sign_in.into(),
+        sign_in: commands(facts.sign_in),
         can_sign_out: provider.has_own_folder(),
-        sign_out: facts.sign_out.into(),
+        sign_out: commands(facts.sign_out),
     }
 }
 

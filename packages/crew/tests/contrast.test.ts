@@ -28,7 +28,7 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-const agents = ["lead", "mechanical", "electronics", "firmware", "software", "brand", "packaging", "tester"];
+const agents = ["lead", "mechanical", "electronics", "firmware", "software", "brand", "packaging", "tester", "chat"];
 const surfaces = ["background", "card", "popover"];
 
 describe.each(themes)("%s", (_, t) => {

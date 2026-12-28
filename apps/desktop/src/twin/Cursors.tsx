@@ -3,14 +3,15 @@
 import "@openform/crew/crew.css";
 import "@openform/crew/parts.css";
 import type { Project } from "@openform/contracts";
-import { type CrewFeed, CrewNotes, partAt, partOfFileIn, useCrewFeed } from "@openform/crew";
+import { type CrewFeed, CrewNotes, partAt, partOfFileIn, useCrewFeed, withChats } from "@openform/crew";
 import { CrewOverlay, type PartsSurface } from "@openform/crew/parts";
 import { useEffect, useMemo, useState } from "react";
 import type { View } from "./scene";
 
 export function Cursors({ feed, view, project }: { feed: CrewFeed; view: View; project: Project }) {
   const state = useCrewFeed(feed);
-  const { crew } = state;
+  // A chat works on the same parts as the crew, so its cursor stands beside theirs.
+  const crew = useMemo(() => withChats(state.crew, state.chats), [state.crew, state.chats]);
   const partOfFile = useMemo(() => partOfFileIn(project.artifacts), [project.artifacts]);
   const [surface, setSurface] = useState<PartsSurface>();
 
@@ -43,7 +44,7 @@ export function Cursors({ feed, view, project }: { feed: CrewFeed; view: View; p
     <>
       <CrewOverlay crew={crew} surface={surface} partOfFile={partOfFile} />
       <div className="absolute bottom-2 left-2">
-        <CrewNotes {...state} onRetry={() => feed.retry()} />
+        <CrewNotes {...state} crew={crew} onRetry={() => feed.retry()} />
       </div>
     </>
   );
