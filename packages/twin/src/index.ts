@@ -2,6 +2,7 @@ export { Awake } from "./awake.ts";
 export { type Clash, clashes } from "./clash.ts";
 export { type Listener, TwinClient, type WorkerLike } from "./client.ts";
 export { type Closeness, loadContact, type Shapes, type Solid, type Touch, type TouchStart } from "./contact.ts";
+export { type FirstRun, firstRun, type Missing, withNewest } from "./first-run.ts";
 export {
   type Fit,
   type Fix,

@@ -8,7 +8,7 @@
 // - the model menu can be driven from outside, take more items and say why one cannot be picked;
 //   `tools` stands beside it
 // - the keys under the text wrap in a narrow column
-// - `value`, `readOnly`, `inputRef` and `stopping` added, so that the chat keeps the text
+// - `value`, `readOnly`, `inputRef`, `inputId` and `stopping` added, so that the chat keeps the text
 // - Esc no longer stops the agent, and typing while it works does not say that it does
 // - palette classes and hex colours replaced by theme tokens
 // - popLayout removed, the content policy refuses the style tag it adds
@@ -144,6 +144,8 @@ interface AIComposerProps
   value?: string;
   readOnly?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
+  /** The id of the text box, for who moves the keyboard there. */
+  inputId?: string;
   stopping?: boolean;
   model?: string;
   onModelChange?: (model: string) => void;
@@ -1298,6 +1300,7 @@ export default function AIComposer({
   value: held,
   readOnly = false,
   inputRef,
+  inputId,
   stopping = false,
   model: heldModel,
   onModelChange,
@@ -1352,7 +1355,8 @@ export default function AIComposer({
   // The last message sent, for ↑ in an empty box and to put back on error.
   const lastSentRef = useRef<{ text: string; uploads: Upload[] } | null>(null);
   const menuId = useId();
-  const textareaId = useId();
+  const generated = useId();
+  const textareaId = inputId ?? generated;
 
   const notify = (text: string, tone: Notice["tone"]) => {
     noticeIdRef.current += 1;

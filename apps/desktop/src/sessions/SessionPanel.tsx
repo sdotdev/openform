@@ -255,6 +255,7 @@ function Sessions({ store }: { store: SessionStore }) {
         <AIComposer
           className="max-w-none py-0"
           label="Request"
+          inputId="prompt"
           inputRef={input}
           placeholder={
             !turn
