@@ -91,6 +91,10 @@ def _described(lib, name):
     lib = re.sub(r"\.(lib|kicad_sym)$", "", lib)
     if lib == "Device" and name in _COMMON:
         return _COMMON[name], _PREFIX.get(name, name.split("_")[0][0])
+    # The letters say which leg is which, in the order of their numbers: makes differ in that.
+    found = re.fullmatch(r"Q_(?:(?:NPN|PNP)_([BCE]{3})|(?:NMOS|PMOS)_([GDS]{3}))", str(name))
+    if lib == "Device" and found and len(set(legs := found[1] or found[2])) == 3:
+        return [(str(n), leg) for n, leg in enumerate(legs, 1)], "Q"
     if lib == "Switch" and name in _SWITCHES:
         return _SWITCHES[name], "SW"
     found = re.fullmatch(r"Conn_01x(\d\d)(_\w+)?", str(name))

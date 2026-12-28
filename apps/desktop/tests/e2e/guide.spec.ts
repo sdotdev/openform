@@ -167,6 +167,7 @@ test("wiring as a script: what would change is shown, added by one press, and ta
   await page.screenshot({ path: "test-results/guide-circuit.png" });
   await card.getByRole("button", { name: "Add to my project" }).press("Enter");
   await expect(card).toContainText("The wiring was changed.");
+  await expect(card.getByRole("button", { name: "See what it would change" })).toHaveCount(0);
   await card.getByRole("button", { name: "Look at the wiring" }).press("Enter");
   await expect(page.getByRole("tabpanel", { name: "Wiring" })).toContainText("R3");
   await card.getByRole("button", { name: "Undo" }).press("Enter");

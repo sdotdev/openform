@@ -76,6 +76,12 @@ part.part.label = "Plate"
 part.part.color = Color(1, 0.5, 0)
 export_step(part.part, "plate.step")
 `;
+const LIGHTS = `from skidl import *
+uno = Part("project", "Uno")
+for n in range(3):
+    r = Part("Device", "R", value="330", ref=f"R{n}")
+    uno["2"] += r[1]
+`;
 /** What a script may not reach by name, though Pyodide has it. */
 const doors = [
   "import js; js.Array.new(5)",
@@ -182,6 +188,20 @@ try {
       assert.equal(await tab.evaluate(() => window.running()), false, "It must go when it is idle.");
       await wait(3);
       report.gone_mb = memory(name);
+      // Circuits are the same box with other files.
+      const lights = await tab.evaluate((code) => window.circuit(code), LIGHTS);
+      assert.equal(lights.said.nets?.length, 1, JSON.stringify(lights));
+      assert.equal(lights.said.nets[0].pins.length, 4);
+      Object.assign(report, { circuit_ms: lights.ms, circuit_mb: memory(name) });
+      report.circuit_again_ms = (await tab.evaluate((code) => window.circuit(code), LIGHTS)).ms;
+      for (const door of doors) {
+        const { said } = await tab.evaluate((code) => window.circuit(code), `${door}\n${LIGHTS}`);
+        assert.match(String(said), /not in openform/, door);
+      }
+      const forever = await tab.evaluate((code) => window.circuit(code, 2), "while True:\n    pass");
+      assert.match(forever.said, /took longer than 2 seconds/);
+      assert.equal(await tab.evaluate(() => window.circuitGone()), true);
+      assert.deepEqual(errors, [], "The policy must block nothing that a circuit needs.");
       console.log(report);
     } finally {
       await browser.close();

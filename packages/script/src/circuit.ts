@@ -42,7 +42,7 @@ const ROLES: readonly string[] = [
   "passive",
 ] satisfies PinRole[];
 
-/** Its box takes about 150 MB. */
+/** Its box takes about 110 MB, measured in Chromium. */
 export class CircuitBox extends Box {
   constructor(load: () => Promise<Loaded>, options?: ScriptOptions) {
     super({ what: "circuit", fault: FAULT }, load, options);

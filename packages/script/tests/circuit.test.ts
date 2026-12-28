@@ -70,7 +70,9 @@ describe("the pieces of the project", () => {
     expect(why(`Part("project", "twin-2")[1] += Part("project", "Uno")[13]`)).toBe("It worked.");
     expect(why(`${START}x = r()`)).toContain('"Resistor" is one piece of the project and cannot be copied');
     // SKiDL itself would only write this down and leave the wire out.
-    expect(why(`${START}n = Net()\nn += uno["D99"]`)).toMatch(/in line 4\..*Uno has no pin D99. Its pins are: GND, 13, 5V, GND, A4/);
+    expect(why(`${START}n = Net()\nn += uno["D99"]`)).toMatch(
+      /in line 4\..*Uno has no pin D99. Its pins are: GND, 13, 5V, GND, A4/,
+    );
   });
 });
 
@@ -192,4 +194,15 @@ describe("an answer is not believed", () => {
   test("a very long one is refused", () => {
     expect(read({ notes: ["x".repeat(200_000)] })).toContain("too much detail");
   });
+});
+
+test("a transistor has its legs in the order that its name says", () => {
+  const { parts } = circuit(
+    `${START}q = Part("Device", "Q_NPN_CBE")\nm = Part("Device", "Q_NMOS_GDS")\nuno[13] += q["B"], m["G"]`,
+  );
+  expect(parts.map((p) => [p.ref, ...p.pins.map((pin) => `${pin.num}${pin.label}`)])).toEqual([
+    ["Q1", "1C", "2B", "3E"],
+    ["Q2", "1G", "2D", "3S"],
+  ]);
+  expect(() => circuit(`${START}Part("Device", "Q_NPN_BBE")`)).toThrow(/no part "Q_NPN_BBE"/);
 });

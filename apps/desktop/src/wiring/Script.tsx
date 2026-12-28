@@ -345,15 +345,17 @@ export function Handed({
         </pre>
       </details>
       <div className="flex flex-wrap items-center gap-2">
-        {waiting ?? (
-          <Button
-            variant={changed || problem ? "outline" : "default"}
-            disabled={access.mode !== "read_write"}
-            onClick={() => void start(block.code)}
-          >
-            See what it would change
-          </Button>
-        )}
+        {waiting ??
+          // Once it is added, reading it again would add it all a second time.
+          (!changed && (
+            <Button
+              variant={problem ? "outline" : "default"}
+              disabled={access.mode !== "read_write"}
+              onClick={() => void start(block.code)}
+            >
+              See what it would change
+            </Button>
+          ))}
         {changed && show && <Button onClick={() => show("wiring")}>Look at the wiring</Button>}
         {problem && onSend && (
           <Button

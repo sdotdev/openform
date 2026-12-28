@@ -1,11 +1,12 @@
 // A page like the app's, with the box for scripts and the CAD engine that takes over what they leave.
 import { CadClient } from "@openform/cad";
 import { load } from "../../src/app.ts";
-import { ScriptBox } from "../../src/index.ts";
+import { CircuitBox, ScriptBox } from "../../src/index.ts";
 
 import hostile from "../hostile.js?raw";
 
 const box = new ScriptBox(() => load("shapes"), { idle_s: 3 });
+const circuits = new CircuitBox(() => load("circuits"), { idle_s: 3 });
 /** A box in which other code has taken Python's place. */
 const taken = (worker: string) => new ScriptBox(async () => ({ ...(await load("shapes")), worker }), { idle_s: 3 });
 const said = (text: string) => (error: Error) => `${text}${error.message}`;
@@ -29,6 +30,13 @@ Object.assign(window, {
       return { problem: (error as Error).message, ms: Math.round(performance.now() - start) };
     }
   },
+  async circuit(code: string, seconds?: number) {
+    const start = performance.now();
+    const pieces = [{ id: "uno", name: "Uno", pins: [{ id: "d2", label: "2", role: "input_or_output" }] }];
+    const said = await circuits.run({ code, pieces } as never, seconds).catch((error: Error) => error.message);
+    return { said, ms: Math.round(performance.now() - start) };
+  },
+  circuitGone: () => !circuits.running,
   /** The ways out that worked for code that is free of Python. */
   hostile: () =>
     taken(hostile)

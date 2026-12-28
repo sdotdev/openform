@@ -88,7 +88,7 @@ ${QUESTIONS_EXAMPLE}
 
 ${DESIGN_EXAMPLE}
 
-3. Wiring as a script, for a project that has its parts. Only for wiring that repeats or is calculated, such as a grid of keys or a row of lights: a few wires are easier in a design. It is SKiDL, in Python. A part of the project is Part("project", name), and only the pins it has in the project are there, by their label. openform shows what would change, and changes it only when the user presses a button.
+3. Wiring as a script, to add to a project that has parts already. A design always brings new parts, so it cannot join a new button to the board that is there, and would add a second board. It is SKiDL, in Python, and good for wiring that repeats, such as a grid of keys. A part of the project is Part("project", name), and only the pins it has in the project are there, by their label. Common parts are there under KiCad's names in "Device", "Switch" and "Connector_Generic", such as R, C, LED, D, Q_NPN_CBE, SW_Push and Conn_01x06. Describe any other with Part(name=, tool=SKIDL, ref=, pins=[Pin(num=, name=, func=Pin.types.PASSIVE)]). openform shows what would change, and changes it only when the user presses a button.
 
 ${CIRCUIT_EXAMPLE}
 

@@ -92,7 +92,7 @@ describe("a part from a build123d script", () => {
 
   it("is refused when it wants memory without end, and the app goes on", async () => {
     await make("held = []\nwhile True:\n    held.append(bytes(50_000_000))\n");
-    await shows("more memory than a part may have");
+    await shows("more memory than a script may have");
     await shows("33 × 22 × 11 mm");
     expect(readFileSync(join(folder, "cad/Plate/Plate.py"), "utf8")).toContain("Box(33, 22, 11)");
   });
@@ -102,6 +102,37 @@ describe("a part from a build123d script", () => {
     await button("Stop").click();
     await make("from build123d import *\npart = Box(12, 13, 14)\n");
     await shows("12 × 13 × 14 mm");
+  });
+
+  it("brings wiring too, and only a press writes it", async () => {
+    const wiring = () => $("#panel-wiring");
+    const says = (text) => expect(wiring()).toHaveText(expect.stringContaining(text), { wait: 60_000 });
+    const read = async (lines) => {
+      await $("#panel-wiring textarea").setValue(`from skidl import *\n${lines}`);
+      const start = Date.now();
+      await button("Read the script").click();
+      await says("Nothing is changed yet.");
+      console.log(`Script: wiring read in ${Date.now() - start} ms.`);
+    };
+    const wires = () => browser.execute(() => document.querySelectorAll("#panel-wiring [data-wire]").length);
+    const until = (count) => browser.waitUntil(async () => (await wires()) === count, { timeout: 20_000 });
+    await $('[role="tab"][aria-label="Wiring"]').click();
+    await button("Use a script").click();
+    await read('r = Part("Device", "R", value="330", ref="R1")\nd = Part("Device", "LED", ref="D1")\nr[2] += d["A"]\n');
+    expect(await wires()).toBe(0);
+    await button("Add to my project").click();
+    await until(1);
+    // One wire goes and another comes, in one change.
+    await read('r, d = Part("project", "R1"), Part("project", "D1")\nr[1] += d["K"]\n');
+    await $("#panel-wiring input[type=checkbox]").click();
+    await button("Change the wiring").click();
+    await says("The wiring was changed.");
+    await says("D1 K");
+    await until(1);
+    await button("Undo").click();
+    await says("D1 A");
+    await until(1);
+    await $('[role="tab"][aria-label="Parts"]').click();
   });
 
   it("goes some seconds after the last one", async function () {

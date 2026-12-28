@@ -317,7 +317,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.14 | Electronics and motion by hand | Living twin, CAD | Someone who brings only a CAD file adds an Uno, a servo and a button from openform's parts, places them, says what turns, wires them, and sees it move. No file is written by hand, and no AI is needed |
 | 2.15 | An AI with one press | AI connections, Release and docs | On a computer without any AI program, one press in openform fetches the chosen one from its maker, checks it and leads to the sign-in. No command line and no unzipping |
 | 2.16 | See the files | App shell | Code, text and what an agent changed can be read inside the app, with each change beside what was there. A sketch can be edited and saved |
-| 2.17 | Shapes and circuits by a script | CAD | A script in a widely known language makes a part with sizes to change, and an agent can check it before it saves it |
+| 2.17 | Shapes and circuits by a script | CAD | A script in a widely known language makes a part with sizes to change, and an agent can check it before it saves it. A script in SKiDL is read into the wiring, in its tab and in the chat, and written only by the user's press |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean. An agent that is handed the clash does the same |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |
