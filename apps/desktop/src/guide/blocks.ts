@@ -92,7 +92,6 @@ export interface Remedy {
   stops: { joint: string; lowest?: number; highest?: number }[];
 }
 
-
 /** The sketch is written, and the user may build it. It says nothing else. */
 export interface BuildAsk {
   kind: "build";
