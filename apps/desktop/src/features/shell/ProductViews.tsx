@@ -1,0 +1,78 @@
+// The views of the product, beside the chat: one row of tabs, and under it the
+// view that is chosen. Only that one is on the page, so no other does any work.
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
+import { Box, FileText, Package, Users } from "lucide-react";
+import { useRef, useSyncExternalStore } from "react";
+import { PANELS } from "../../panels";
+import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+
+const ICONS = { brief: FileText, model: Box, build: Package, team: Users };
+const PILL =
+  "h-8 flex-none rounded-pill border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
+
+export function ProductViews({ views }: { views: Views }) {
+  const view = useSyncExternalStore(views.subscribe, views.current);
+  const group = groupOf(view);
+  // Coming back to a tab shows what was last looked at under it.
+  const last = useRef<Partial<Record<string, ViewId>>>({});
+  last.current[group.id] = view;
+  return (
+    <Tabs
+      value={group.id}
+      onValueChange={(id) => {
+        const next = GROUPS.find((g) => g.id === id);
+        if (next) views.go(last.current[next.id] ?? next.views[0]);
+      }}
+      className="h-full min-h-0 gap-0"
+    >
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+        <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-pill bg-muted p-0.5">
+          {GROUPS.filter((g) => g.id !== "team").map((g) => (
+            <Trigger key={g.id} id={g.id} title={g.title} />
+          ))}
+        </TabsList>
+        {/* The agents stand apart, at the far end. */}
+        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-pill bg-muted p-0.5">
+          <Trigger id="team" title="Team" />
+        </TabsList>
+      </div>
+      {GROUPS.map((g) => (
+        <TabsContent key={g.id} value={g.id} className="paper flex min-h-0 flex-col">
+          {g.views.length === 1 ? (
+            <View id={g.views[0]} />
+          ) : (
+            <Tabs value={view} onValueChange={(v) => views.go(v as ViewId)} className="h-full min-h-0 gap-0">
+              <TabsList variant="line" aria-label={`Parts of ${g.title}`} className="mx-3 mt-1">
+                {g.views.map((id) => (
+                  <TabsTrigger key={id} value={id} className="flex-none px-3">
+                    {PANELS.find((p) => p.id === id)?.title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {g.views.map((id) => (
+                <TabsContent key={id} value={id} className="mt-1 min-h-0">
+                  <View id={id} />
+                </TabsContent>
+              ))}
+            </Tabs>
+          )}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+function Trigger({ id, title }: { id: keyof typeof ICONS; title: string }) {
+  const Icon = ICONS[id];
+  return (
+    <TabsTrigger value={id} className={PILL}>
+      <Icon aria-hidden className="max-sm:hidden" />
+      {title}
+    </TabsTrigger>
+  );
+}
+
+function View({ id }: { id: ViewId }) {
+  const Panel = PANELS.find((p) => p.id === id)?.view;
+  return Panel ? <Panel /> : null;
+}

@@ -138,7 +138,6 @@ test("a half typed requirement outlives its tab and a crash, and holds the windo
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Requirements");
   await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
   await closeWindow(page);
@@ -151,7 +150,6 @@ test("a failed save says so while the Brief is behind another tab", async ({ pag
   await start(page, { diskFull: true });
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Brief");
   await brief(page).fill("Full disk");
   await toTasks(page, "Show Tasks");

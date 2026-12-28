@@ -1,14 +1,15 @@
-import { Button, Status } from "@openform/ui";
-import { type DockviewApi, DockviewDefaultTab, DockviewReact, type IDockviewPanelHeaderProps } from "dockview-react";
-import { useEffect, useRef } from "react";
+import { Button } from "@openform/ui";
+import { useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
 import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
-import { remember, restore, show } from "./dock";
+import { ProductViews } from "./features/shell/ProductViews";
+import { ProjectTab } from "./features/shell/ProjectTab";
+import { Views, ViewsContext } from "./features/shell/views";
 import { Problem } from "./Problem";
-import { PANELS } from "./panels";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
@@ -18,22 +19,21 @@ import { providerName } from "./sessions/words";
 import { TwinContext, type TwinHolder } from "./twin/context";
 import { noticeText, readOnlyText } from "./words";
 
-// Panels are not closed, so a tab has no button inside it.
-const Tab = (props: IDockviewPanelHeaderProps) => <DockviewDefaultTab hideClose {...props} />;
-const components = Object.fromEntries(PANELS.map((p) => [p.id, p.view]));
-
 export function Workspace({
   session,
   state,
   ask,
   onBatch,
   onReady,
+  header,
 }: {
+  /** Where in the header the project's tab goes. */
+  header: HTMLElement | null;
   session: Session;
   state: SessionState;
   ask: Ask;
   onBatch: OnBatch;
-  onReady: (api: DockviewApi | undefined) => void;
+  onReady: (views: Views | undefined) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
@@ -45,9 +45,19 @@ export function Workspace({
     return [...new Set(all.map((s) => providerName(s.provider)))];
   };
   // Tells screen-reader and keyboard users that the screen changed.
-  useEffect(() => title.current?.focus(), []);
-  useEffect(() => () => onReady(undefined), [onReady]);
-  const dock = useRef<DockviewApi>(undefined);
+  // The tab is put in the header a moment after this screen, so it takes the
+  // keyboard when it arrives.
+  const arrived = useCallback((heading: HTMLHeadingElement | null) => {
+    if (heading && !title.current) heading.focus();
+    title.current = heading;
+  }, []);
+  const views = useRef<Views>(undefined);
+  views.current ??= new Views();
+  const show = views.current.show;
+  useEffect(() => {
+    onReady(views.current);
+    return () => onReady(undefined);
+  }, [onReady]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
@@ -55,38 +65,33 @@ export function Workspace({
   // A refused close must show why, though the Brief may be behind another tab.
   const seen = useRef(state.refused);
   useEffect(() => {
-    if (state.refused > seen.current && dock.current) {
+    if (state.refused > seen.current) {
       // Requirements stand inside the Brief's tab.
-      show(dock.current, "brief", `panel-${state.refusedBy}`);
+      show("brief", `panel-${state.refusedBy}`);
     }
     seen.current = state.refused;
-  }, [state.refused, state.refusedBy]);
+  }, [state.refused, state.refusedBy, show]);
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      <WithCad session={session} kept={kept} onFiles={() => dock.current && show(dock.current, "parts")}>
+      <WithCad session={session} kept={kept} onFiles={() => show("parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
-          <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1">
-            <h1 ref={title} tabIndex={-1} className="truncate text-base font-semibold" title={opened.folder}>
-              {opened.project.manifest.name}
-            </h1>
-            {access.mode === "read_only" && <Status tone="locked">Read only</Status>}
-            <p role="status" className="text-muted-foreground">
-              {state.busy}
-            </p>
-            <div className="ml-auto flex gap-2">
-              {/* Quieter than closing: it is needed only after a change outside the app. */}
-              <Button variant="ghost" size="sm" onClick={() => void session.reload()}>
-                Reload
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void session.close()}>
-                Close project
-              </Button>
-            </div>
-          </div>
+          {header &&
+            createPortal(
+              <ProjectTab
+                name={opened.project.manifest.name}
+                folder={opened.folder}
+                readOnly={access.mode === "read_only"}
+                busy={state.busy}
+                titleRef={arrived}
+                onClose={() => void session.close()}
+                onReload={() => void session.reload()}
+              />,
+              header,
+            )}
           <div aria-live="polite">
             {access.mode === "read_only" && (
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
@@ -99,7 +104,7 @@ export function Workspace({
             {(state.brief.problem || state.brief.theirs) && (
               <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-status-warn">
                 The brief is not saved.
-                <Button variant="outline" size="sm" onClick={() => dock.current && show(dock.current, "brief")}>
+                <Button variant="outline" size="sm" onClick={() => show("brief")}>
                   Show the Brief
                 </Button>
               </p>
@@ -142,18 +147,9 @@ export function Workspace({
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
                     <Split chat={<Chat />}>
-                      <DockviewReact
-                        theme={{ name: "openform", className: "dockview-theme-openform" }}
-                        components={components}
-                        defaultTabComponent={Tab}
-                        disableFloatingGroups
-                        onReady={({ api }) => {
-                          restore(api);
-                          remember(api);
-                          dock.current = api;
-                          onReady(api);
-                        }}
-                      />
+                      <ViewsContext.Provider value={views.current}>
+                        <ProductViews views={views.current} />
+                      </ViewsContext.Provider>
                     </Split>
                   </SessionsContext.Provider>
                 </CrewContext.Provider>

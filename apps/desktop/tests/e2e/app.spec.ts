@@ -109,32 +109,12 @@ test("the palette moves focus to the panel it shows, and hands it back when dism
   await command(page, "Show Materials");
   await expect(page.locator("#panel-materials")).toBeFocused();
 
-  const commands = page.getByRole("button", { name: /Commands/ });
+  const commands = page.getByRole("button", { name: /Search or do anything/ });
   await commands.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(commands).toBeFocused();
-});
-
-test("panels move by keyboard, and stay moved after a restart", async ({ page }) => {
-  await start(page);
-  await create(page);
-  const left = async (id: string) => (await page.locator(`#panel-${id}`).boundingBox())?.x ?? Number.NaN;
-  await command(page, "Show Team");
-  await command(page, "Move this panel left");
-  await expect.poll(() => left("agents")).toBeLessThan(await left("brief"));
-  const at = await left("agents");
-
-  await page.reload();
-  await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
-  await command(page, "Show Team");
-  await expect.poll(() => left("agents")).toBeCloseTo(at, 0);
-
-  await expect(page.locator(".dv-groupview")).toHaveCount(2);
-  await command(page, "Reset the layout");
-  await expect(page.locator(".dv-groupview")).toHaveCount(1);
 });
 
 test("a read-only project says why, and cannot be typed in", async ({ page }) => {
@@ -233,17 +213,6 @@ test("after a project closes, focus is on the first screen's heading", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
-test("a panel is resized by keyboard", async ({ page }) => {
-  await start(page);
-  await create(page);
-  const width = async () => (await page.locator("#panel-brief").boundingBox())?.width ?? 0;
-  // Two groups, so that there is a divider between them.
-  await command(page, "Move this panel right");
-  const before = await width();
-  await command(page, "Make this panel wider");
-  await expect.poll(width).toBeGreaterThan(before + 40);
-});
-
 test("storage that refuses does not blank the app", async ({ page }) => {
   await page.addInitScript(() => {
     for (const what of ["getItem", "setItem", "removeItem"] as const)
@@ -277,7 +246,7 @@ test("in a very small window the panels keep their room and settings can be reac
   await expect(reset).toBeInViewport();
 });
 
-test("no divider draws over Settings, and a narrow agent list is not cut off", async ({ page }) => {
+test("a narrow agent list is not cut off", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
   await start(page, { events: "all" });
   await create(page);
@@ -285,36 +254,25 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   const list = page.getByRole("region", { name: "Agent list" });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  // Down the whole of a divider, what is on top is the window over it, never the divider.
-  const over = await page.evaluate(() =>
-    [...document.querySelectorAll(".dv-sash")].filter((sash) => {
-      const at = sash.getBoundingClientRect();
-      const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
-      return top === sash;
-    }),
-  );
-  expect(over).toHaveLength(0);
 });
 
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Materials", "Buy", "Team"]);
+  await expect(page.getByRole("tab")).toHaveText(["Brief", "3D model", "Build", "Team"]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
   await expect(chat).toContainText("cannot run an agent yet");
   await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   await divider.press("ArrowRight");
-  await expect(divider).toHaveAttribute("aria-valuenow", "38");
+  await expect(divider).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Close project" }).click();
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Start making" }).click();
-  await expect(divider).toHaveAttribute("aria-valuenow", "38");
+  await expect(divider).toHaveAttribute("aria-valuenow", "32");
   await accessible(page);
 });
 
@@ -479,11 +437,11 @@ test("a narrow window has the chat after the product, and a reset gives the chat
     });
   const width = page.getByRole("separator", { name: "Width of the chat" });
   await width.press("ArrowRight");
-  await expect(width).toHaveAttribute("aria-valuenow", "38");
+  await expect(width).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Reset the layout" }).click();
   await page.keyboard.press("Escape");
-  await expect(width).toHaveAttribute("aria-valuenow", "36");
+  await expect(width).toHaveAttribute("aria-valuenow", "30");
   expect(await chatFirst()).toBe(true);
   await page.setViewportSize({ width: 560, height: 800 });
   await expect.poll(chatFirst).toBe(false);

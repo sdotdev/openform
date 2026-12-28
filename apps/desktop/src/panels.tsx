@@ -2,13 +2,12 @@
 
 import type { Priority, TaskState } from "@openform/contracts";
 import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
-import type { IDockviewPanelProps } from "dockview-react";
-import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
 import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToBrief } from "./NextStep";
+import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
 import { taskStateText } from "./words";
@@ -361,29 +360,11 @@ function ModelPanel() {
   );
 }
 
-export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
-  const [visible, setVisible] = useState(api.isVisible);
-  useEffect(() => {
-    setVisible(api.isVisible);
-    const listener = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
-    return () => listener.dispose();
-  }, [api]);
-  return visible ? children : null;
-}
-
-const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
-  <WhenVisible api={props.api}>
-    <DockContext.Provider value={props.containerApi}>
-      <View />
-    </DockContext.Provider>
-  </WhenVisible>
-);
-
 export const PANELS = [
-  { id: "brief", title: "Brief", view: when(BriefPanel) },
-  { id: "parts", title: "Parts", view: when(PartsPanel) },
-  { id: "materials", title: "Materials", view: when(MaterialsPanel) },
-  { id: "buy", title: "Buy", view: when(BuyPanel) },
-  { id: "agents", title: "Team", view: when(TeamPanel) },
-  { id: "view3d", title: "Model", view: when(ModelPanel) },
+  { id: "brief", title: "Brief", view: BriefPanel },
+  { id: "view3d", title: "Model", view: ModelPanel },
+  { id: "materials", title: "Materials", view: MaterialsPanel },
+  { id: "parts", title: "Parts", view: PartsPanel },
+  { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "agents", title: "Team", view: TeamPanel },
 ] as const;
