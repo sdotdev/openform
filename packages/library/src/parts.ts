@@ -457,6 +457,7 @@ const servo: Known = {
     },
   },
   sizes: { from: [LUXOR], estimates: "Where the shaft is along the case, and the thickness of the ears." },
+  shaft: { at_mm: [0, 0, 29.5], axis: [0, 0, 1] },
   shape: `// A small servo, SG90, drawn simply. All sizes are in mm. It stands on z = 0 with its shaft
 // up, and the shaft is on the line x = 0, y = 0. 22.8 by 12.4, 32 with its ears, 15.6 to the
 // ears and 26.7 to the top of the case are the maker's.

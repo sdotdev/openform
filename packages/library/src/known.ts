@@ -34,6 +34,8 @@ export interface Known {
   notes: string[];
   figures: Figures;
   choices: Choice[];
+  /** The line that a motor turns something about, in the space of its shape. `axis` points out of the case. */
+  shaft?: { at_mm: [number, number, number]; axis: [number, number, number] };
   /** The code of its simple shape, lying as it is mounted, with z up. */
   shape: string;
   /** Where the sizes of the shape are from, and which of them no document gives. */

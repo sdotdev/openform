@@ -1,7 +1,9 @@
 // Puts a piece somewhere else by hand, with everything that hangs on it.
-import type { InstanceId, Project, ProjectRecord } from "@openform/contracts";
+import type { InstanceId, JointAt, Project, ProjectRecord } from "@openform/contracts";
 import { carriedBy } from "./clash.ts";
+import { Mechanism } from "./motion.ts";
 import { after, length, type Pose, scale, type Turn, turnBy, type Vector } from "./space.ts";
+import type { Frame } from "./twin.ts";
 
 /** How exactly a place is written, so that no figure ends in 0.30000000000000004. */
 const round = (n: number, digits: number) => Number(n.toFixed(digits)) + 0;
@@ -62,4 +64,15 @@ export function putAt(project: Project, id: InstanceId, to: Pose): ProjectRecord
     });
   }
   return records;
+}
+
+/** Where every piece is with the joints at these positions. Joints that are not named are at zero, or at their nearest limit. */
+export function posesAt(project: Project, joints: readonly JointAt[]): Frame["places"] {
+  const mechanism = new Mechanism(project, joints, new Set());
+  return Object.fromEntries(
+    project.instances.flatMap(({ id }) => {
+      const pose = mechanism.pose(id);
+      return pose ? [[id, { at_mm: pose.at, turn: pose.turn }]] : [];
+    }),
+  );
 }

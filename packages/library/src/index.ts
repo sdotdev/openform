@@ -69,6 +69,16 @@ export function recordOf(entry: Known, id: string, name: string, count = 1, chos
   return { id, name, count, ...figures };
 }
 
+/** The entry that a part was made from, by what does not change when it is renamed, weighed or counted. */
+export function entryOf(part: Part): Known | undefined {
+  const pins = ({ pins }: { pins: Part["pins"] }) =>
+    pins
+      .map((p) => p.id)
+      .sort()
+      .join(" ");
+  return LIBRARY.find(({ figures }) => figures.twin_model === part.twin_model && pins(figures) === pins(part));
+}
+
 /** All documents that an entry's figures are from, each once. */
 export function sourcesOf(entry: Known): Source[] {
   const found = new Map<string, Source>();

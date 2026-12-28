@@ -199,3 +199,69 @@ test("a piece is moved, turned and put on top of another by hand, and each chang
   expect(undone).toEqual(moved);
   expect(problems).toEqual([]);
 });
+
+test("one choice says that a piece turns on a servo, and a slider shows how before it is saved", async ({ page }) => {
+  const problems = await open(page);
+  await page.getByRole("button", { name: "Add a known part" }).click();
+  for (const name of ["Small servo", "Knob"]) {
+    await entry(page, name).getByRole("button", { name: /^Add/ }).click();
+    await expect(parts(page)).toContainText(`${name} × 1`, { timeout: 20_000 });
+  }
+  await tab(page, "Model");
+  const pieces = page.getByRole("list", { name: "Pieces" });
+  await expect(pieces.getByText("drawn")).toHaveCount(2);
+  await pieces.getByRole("button", { name: "Knob", exact: true }).click();
+  const picked = page.getByRole("region", { name: "Picked: Knob" });
+  await picked.getByText("Place and turn it").click();
+  await picked.getByRole("button", { name: "Put it there" }).click();
+  await expect(picked.getByRole("status").filter({ hasText: "on top of Small servo." })).toBeVisible();
+  await picked.getByText("Place and turn it").click();
+
+  await picked.getByText("What holds it, and how it moves").click();
+  await expect(picked.getByText("Nothing says what holds it.")).toBeVisible();
+  const save = picked.getByRole("button", { name: "Save how it is held" });
+  await expect(save).toBeDisabled();
+  await picked.getByLabel("Held by").selectOption({ label: "Small servo" });
+  await expect(picked.getByLabel("How")).toHaveValue("turns");
+  await expect(picked.getByLabel("Driven by")).toHaveValue(/.+/);
+  await expect(picked.getByLabel("About a line that goes")).toHaveValue("shaft");
+  await expect(picked.getByLabel("Goes from, in °")).toHaveValue("-90");
+
+  const before = (await sent(page, "change_project")).length;
+  await picked.getByLabel(/^See it move/).fill("45");
+  await expect(picked.getByLabel("See it move: 45°")).toBeVisible();
+  await expect(page.getByText("Only to see how it would move. Nothing is changed.")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).include("[data-under]").analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/holds.png` });
+  expect((await sent(page, "change_project")).length).toBe(before);
+
+  await picked.getByLabel("Goes from, in °").fill("100");
+  await expect(picked.getByText("The first end must not be higher than the second.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await picked.getByLabel("Goes from, in °").fill("-45");
+  await save.click();
+  await expect(picked.getByText("It turns on Small servo, driven by Small servo.")).toBeVisible();
+  await expect(page.getByText("Only to see how it would move.")).toHaveCount(0);
+  const last = async () => {
+    const all = (await sent(page, "change_project")).map((c) => (c.args as { edits: Edits }).edits);
+    return all.at(-1);
+  };
+  expect(await last()).toMatchObject([
+    {
+      edit: "write",
+      record: {
+        record: "joint",
+        value: {
+          name: "Knob on Small servo",
+          moves: { motion: "turns", lowest: { number: -45 }, highest: { number: 90 } },
+          driven_by: { ratio: 1, offset: -90 },
+        },
+      },
+    },
+  ]);
+  await picked.getByRole("button", { name: "Undo" }).click();
+  await expect(picked.getByText("Nothing says what holds it.")).toBeVisible();
+  expect(await last()).toMatchObject([{ edit: "remove", target: { record: "joint" } }]);
+  expect(problems).toEqual([]);
+});

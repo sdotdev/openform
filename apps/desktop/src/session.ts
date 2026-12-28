@@ -319,26 +319,26 @@ export class Session {
   /**
    * Writes records, each on top of the revision that was read, and reads the
    * project again. Gives back why it did not happen, in words for the screen.
+   * `gone` is taken away with the same change: all of it happens, or none.
    */
-  write(records: ProjectRecord[]): Promise<CommandError | undefined> {
-    return this.#change((opened) =>
-      records.map((record) => {
-        const id = typeof record.value === "object" && "id" in record.value ? record.value.id : undefined;
-        const based_on = revisionIn(opened, record.record, id);
-        return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) };
-      }),
-    );
-  }
-
-  /** Takes records away, all of them or none. */
-  remove(targets: RecordRef[]): Promise<CommandError | undefined> {
-    return this.#change((opened) =>
-      targets.flatMap((target) => {
+  write(records: ProjectRecord[], gone: RecordRef[] = []): Promise<CommandError | undefined> {
+    return this.#change((opened) => [
+      ...gone.flatMap((target): Edit[] => {
         const based_on = revisionIn(opened, target.record, "id" in target ? target.id : undefined);
         // One that is not there any more needs no taking away.
         return based_on === undefined ? [] : [{ edit: "remove", target, based_on }];
       }),
-    );
+      ...records.map((record): Edit => {
+        const id = typeof record.value === "object" && "id" in record.value ? record.value.id : undefined;
+        const based_on = revisionIn(opened, record.record, id);
+        return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) };
+      }),
+    ]);
+  }
+
+  /** Takes records away, all of them or none. */
+  remove(targets: RecordRef[]): Promise<CommandError | undefined> {
+    return this.write([], targets);
   }
 
   /** Saves something that was made, and reads the project again. */

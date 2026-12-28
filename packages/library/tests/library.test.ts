@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { find, KINDS, known, LIBRARY, listForAgents, nameFor, recordOf, sourcesOf, wrongChoice } from "../src/index.ts";
+import {
+  entryOf,
+  find,
+  KINDS,
+  known,
+  LIBRARY,
+  listForAgents,
+  nameFor,
+  recordOf,
+  sourcesOf,
+  wrongChoice,
+} from "../src/index.ts";
 
 const entry = (id: string) => {
   const found = known(id);
@@ -123,6 +134,12 @@ describe("the library", () => {
       [1.27, 10.54],
       [24.13, 13.08],
     ]);
+  });
+
+  it("knows its own parts again, also under another name", () => {
+    for (const one of LIBRARY) expect(entryOf(recordOf(one, "x", "Mine", 7))?.id).toBe(one.id);
+    const servo = recordOf(entry("servo-sg90"), "x", "Mine");
+    expect(entryOf({ ...servo, pins: servo.pins.slice(1) })).toBeUndefined();
   });
 
   it("joins only what is one inside the part", () => {

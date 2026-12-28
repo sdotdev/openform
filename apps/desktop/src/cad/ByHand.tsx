@@ -1,12 +1,14 @@
-// Where a picked piece stands, to change by hand: by figures, by a turn, or onto another piece.
-import type { Instance, ProjectRecord } from "@openform/contracts";
-import { carriedBy, type Vector } from "@openform/twin";
+// What is done to a picked piece by hand: where it stands, how it is turned, what
+// holds it and how it moves on that. Each press is one change, and the last one can be undone.
+import type { Instance, ProjectRecord, RecordRef } from "@openform/contracts";
+import { carriedBy, type Frame, type Vector } from "@openform/twin";
 import { Button, Input, Label } from "@openform/ui";
 import { useId, useState } from "react";
-import { asNow, same } from "../clash/store";
+import { asNow, refOf, same } from "../clash/store";
 import { useProject } from "../context";
 import { useKept } from "../kept";
 import type { Mesh } from "./files";
+import { Holds } from "./Holds";
 import { label, poseOf, reach, stands, TURNS, upOf, type Wish, wished } from "./place";
 import type { Cad } from "./store";
 
@@ -16,23 +18,34 @@ const shown = (mm: number) => String(Number(mm.toFixed(2)) + 0);
 
 interface Done {
   text: string;
+  /** What was there of all that the change is about, and what is there since. */
   before: ProjectRecord[];
   after: ProjectRecord[];
+  all: RecordRef[];
 }
 
-export function Where({ piece, meshes, cad }: { piece: Instance; meshes: Record<string, Mesh>; cad: Cad }) {
+export type Save = (write: ProjectRecord[], gone: RecordRef[], text: string) => Promise<void>;
+
+const idOf = (ref: RecordRef) => ("id" in ref ? `${ref.record} ${ref.id}` : ref.record);
+
+export function ByHand({
+  piece,
+  meshes,
+  cad,
+  show,
+}: {
+  piece: Instance;
+  meshes: Record<string, Mesh>;
+  cad: Cad;
+  /** Shows the pieces somewhere else for a moment, or as they are again. */
+  show: (places: Frame["places"] | undefined) => void;
+}) {
   const { session, opened } = useProject();
   const { project } = opened;
   const readOnly = opened.access.mode === "read_only";
-  const [done, setDone] = useKept<Done | undefined>(`moved by hand ${piece.id}`, undefined);
+  const [done, setDone] = useKept<Done | undefined>(`done by hand to ${piece.id}`, undefined);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const id = useId();
-
-  const shapeOf = (pieceId: string) => meshes[project.instances.find((i) => i.id === pieceId)?.part_id ?? ""];
-  const pose = poseOf(project, piece.id);
-  const up = upOf(project.manifest.up);
-  const own = shapeOf(piece.id)?.positions;
 
   const during = async (work: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -42,43 +55,90 @@ export function Where({ piece, meshes, cad }: { piece: Instance; meshes: Record<
     setProblem(error);
     return error === undefined;
   };
-  const write = (records: ProjectRecord[]) =>
+  const write = (records: ProjectRecord[], gone: RecordRef[]) =>
     during(async () => {
-      const error = await session.write(records);
+      const error = await session.write(records, gone);
       return error && `${error.message} ${error.next_step}`;
     });
-  const change = async (wish: Wish, text: string) => {
-    const after = wished(project, piece.id, wish, shapeOf);
-    if (!after) return setProblem("The place of the other piece is not known. Give it one first.");
-    const before = asNow(project, after);
-    const others = after.filter((r) => r.record === "instance").length - 1;
-    const along =
-      others === 0 ? "" : others === 1 ? " 1 piece on it came along." : ` ${others} pieces on it came along.`;
-    if (await write(after)) setDone({ text: text + along, before, after });
+  const save: Save = async (after, gone, text) => {
+    const all = [...after.map(refOf), ...gone];
+    const before = asNow(project, all);
+    if (await write(after, gone)) setDone({ text, before, after, all });
   };
   const undo = async () => {
     if (!done) return;
-    if (!same(asNow(project, done.after), done.after)) {
+    if (!same(asNow(project, done.all), done.after)) {
       setDone(undefined);
       setProblem("This was changed again since, so openform did not undo it. Change it back by hand.");
       return;
     }
-    if (await write(done.before)) setDone(undefined);
+    const there = new Set(done.before.map((r) => idOf(refOf(r))));
+    const added = done.all.filter((ref) => !there.has(idOf(ref)));
+    if (await write(done.before, added)) setDone(undefined);
   };
+  const shapeOf = (pieceId: string) => meshes[project.instances.find((i) => i.id === pieceId)?.part_id ?? ""];
 
-  if (!pose) {
-    return (
-      <div className="grid justify-items-start gap-2">
-        <p>It has no place in the product yet.</p>
-        {!readOnly && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => during(() => cad.placeBeside(piece.id))}>
-            Place it beside the others
-          </Button>
+  return (
+    <div className="grid gap-2">
+      {piece.place.state === "known" ? (
+        <Where piece={piece} shapeOf={shapeOf} readOnly={readOnly} busy={busy} save={save} />
+      ) : (
+        <div className="grid justify-items-start gap-2">
+          <p>It has no place in the product yet.</p>
+          {!readOnly && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => during(() => cad.placeBeside(piece.id))}>
+              Place it beside the others
+            </Button>
+          )}
+        </div>
+      )}
+      <Holds piece={piece} shape={shapeOf(piece.id)} readOnly={readOnly} busy={busy} save={save} show={show} />
+      <div role="status" className="flex flex-wrap items-center gap-2 empty:hidden">
+        {done && (
+          <>
+            <span>{done.text}</span>
+            {!readOnly && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void undo()}>
+                Undo
+              </Button>
+            )}
+          </>
         )}
-        <Alert problem={problem} />
       </div>
-    );
-  }
+      <div role="alert" className="empty:hidden">
+        {problem && <p className="rounded-lg bg-status-clash-soft px-3 py-2 text-status-clash">{problem}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Where({
+  piece,
+  shapeOf,
+  readOnly,
+  busy,
+  save,
+}: {
+  piece: Instance;
+  shapeOf: (pieceId: string) => Mesh | undefined;
+  readOnly: boolean;
+  busy: boolean;
+  save: Save;
+}) {
+  const { project } = useProject().opened;
+  const id = useId();
+  const pose = poseOf(project, piece.id);
+  if (!pose) return null;
+  const up = upOf(project.manifest.up);
+  const own = shapeOf(piece.id)?.positions;
+  const change = async (wish: Wish, text: string) => {
+    const after = wished(project, piece.id, wish, shapeOf);
+    if (!after) return;
+    const others = after.filter((r) => r.record === "instance").length - 1;
+    const along =
+      others === 0 ? "" : others === 1 ? " 1 piece on it came along." : ` ${others} pieces on it came along.`;
+    await save(after, [], text + along);
+  };
   const now = stands(reach(own ?? new Float32Array(), pose), up).map(shown) as [string, string, string];
   // On itself, or on what would come along with it, it cannot stand.
   const along = carriedBy(project, piece.id);
@@ -138,29 +198,10 @@ export function Where({ piece, meshes, cad }: { piece: Instance; meshes: Record<
             )}
           </>
         )}
-        <div role="status" className="flex flex-wrap items-center gap-2 empty:hidden">
-          {done && (
-            <>
-              <span>{done.text}</span>
-              {!readOnly && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void undo()}>
-                  Undo
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-        <Alert problem={problem} />
       </div>
     </details>
   );
 }
-
-const Alert = ({ problem }: { problem: string | undefined }) => (
-  <div role="alert" className="empty:hidden">
-    {problem && <p className="rounded-lg bg-status-clash-soft px-3 py-2 text-status-clash">{problem}</p>}
-  </div>
-);
 
 function Figures({
   now,

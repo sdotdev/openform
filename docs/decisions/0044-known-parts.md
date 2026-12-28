@@ -1,6 +1,6 @@
 # 0044: Parts that openform knows
 
-28 December 2026. **Status:** proposed, step 1 is built. It is package 2.14.
+28 December 2026. **Status:** proposed. The library and the work by hand are built. It is package 2.14.
 
 ## The gap
 
@@ -24,9 +24,19 @@ A design from the chat, or a part that is added by hand, had pins with names of 
 
 An SG90 on the 5 V pin of an Uno that is powered over USB gets a warning: the servo can take 600 mA, and the fuse of the board lets 500 mA through. That follows from the makers' figures alone.
 
+## Placing and moving by hand
+
+Under a piece that is picked in the model are "Place and turn it" and "What holds it, and how it moves".
+
+- **The figures are its middle and its underside,** because nobody knows where the zero point of a part is. "Put it on top of" lets it down until it stands on what is under it there, so a servo stands on the board and not at the height of the USB socket. On a slope that is a little too high, and never too low.
+- **What hangs on a piece comes along,** with the lines that it turns about.
+- **On a motor that openform knows, one choice is enough.** The library says where its shaft is. The rest follows: the line, the ends, and that the servo stands in its middle as drawn. All of it can be changed. No datasheet says which way round an SG90 goes, so the screen says that too and has "The other way round".
+- **A slider shows the movement before anything is saved.** The picture says that nothing is changed.
+- **Each press is one change to the project,** and the last one can be undone, unless somebody changed the same piece since.
+
+It is not a way to draw an assembly by dragging, and it does not check whether pieces are inside each other. "Check fit" and a run do that.
+
 ## Next
 
 1. A part in an agent's design names an entry by its id instead of inventing pins.
-2. Placing and turning pieces by hand.
-3. Saying what turns on what, and which motor drives it.
-4. A rotary encoder and a colour screen (ST7789), which need models first.
+2. A rotary encoder and a colour screen (ST7789), which need models first.
