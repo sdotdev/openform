@@ -36,6 +36,8 @@ export function noticeText(notice: Notice): string {
         : "";
       return [kept, lost].filter(Boolean).join(" ");
     }
+    case "not_in_git":
+      return `This project's history in Git was not added to: ${notice.why} ${notice.next_step} The project itself is not affected.`;
     case "history_failed":
       return `This project's history cannot be used at the moment: ${notice.why} You can still change the project, but agents cannot work until then.`;
     default:

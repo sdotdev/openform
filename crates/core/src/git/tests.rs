@@ -601,41 +601,67 @@ fn lines_keep_the_ends_that_the_repository_gives_them() {
     assert_eq!(kept("windows.txt"), "one\r\n2\r\n");
 }
 
-/// The disk is full from the nth step on, or the computer stops there. Either way the
+/// Not a test by itself. The next one starts it in a new process, which ends at the
+/// step it is told to, with nothing tidied up.
+#[test]
+fn child() {
+    let Ok(told) = std::env::var("OPENFORM_GIT_CRASH") else {
+        return;
+    };
+    let (step, folder) = told.split_once('|').unwrap();
+    fault::watch(Some((step.parse().unwrap(), Then::Die)));
+    let found = Repository::find(Path::new(folder)).unwrap().unwrap();
+    save(&found, &["readme.txt", "new"], "openform", "Saved").unwrap();
+}
+
+/// The disk is full from the nth step on, or the program ends there. Either way the
 /// repository is as before or has the whole commit, and the next one works.
 #[test]
 fn a_commit_that_stops_anywhere_leaves_a_sound_repository() {
-    let mut step = 0;
-    loop {
-        step += 1;
-        let bench = Bench::theirs();
-        bench.write("new", "new");
-        fault::watch(Some((step, Then::Fail)));
-        let said = bench.commit(&["readme.txt", "new"]);
-        let steps = fault::seen().count;
-        bench.git(&["fsck", "--strict", "--full", "--no-dangling"]);
-        let count = bench.count();
-        // What it says is so.
-        assert_eq!(
-            count,
-            if said.is_ok() { "2" } else { "1" },
-            "step {step}: {said:?}"
-        );
-        bench.write("later", "later");
-        let later = bench.commit(&["readme.txt", "new", "later"]);
-        assert!(later.unwrap().is_some(), "step {step}");
-        bench.is_sound();
-        assert_eq!(bench.files(), "later new readme.txt");
-        let left: Vec<_> = fs::read_dir(bench.at(".git"))
-            .unwrap()
-            .chain(fs::read_dir(bench.at(".git/objects/pack")).unwrap())
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.contains("openform") || name.ends_with(".lock"))
-            .collect();
-        assert_eq!(left, [""; 0], "step {step}");
-        if steps < step {
-            assert!(step > 15, "{step}");
-            return;
+    for then in [Then::Fail, Then::Die] {
+        for step in 1.. {
+            let bench = Bench::theirs();
+            bench.write("new", "new");
+            let is_over = match then {
+                Then::Fail => {
+                    fault::watch(Some((step, then)));
+                    let said = bench.commit(&["readme.txt", "new"]);
+                    let steps = fault::seen().count;
+                    // What it says is so.
+                    let count = if said.is_ok() { "2" } else { "1" };
+                    assert_eq!(bench.count(), count, "step {step}: {said:?}");
+                    steps < step
+                }
+                Then::Die => {
+                    let told = format!("{step}|{}", bench.dir.path().display());
+                    let ended = Command::new(std::env::current_exe().unwrap())
+                        .args(["--exact", "git::tests::child"])
+                        .env("OPENFORM_GIT_CRASH", told)
+                        .output()
+                        .unwrap()
+                        .status;
+                    assert!(ended.success() || ended.code() == Some(fault::DIED));
+                    ended.success()
+                }
+            };
+            bench.git(&["fsck", "--strict", "--full", "--no-dangling"]);
+            bench.write("later", "later");
+            let later = bench.commit(&["readme.txt", "new", "later"]);
+            assert!(later.unwrap().is_some(), "step {step}");
+            bench.is_sound();
+            assert_eq!(bench.files(), "later new readme.txt");
+            let left: Vec<_> = fs::read_dir(bench.at(".git"))
+                .unwrap()
+                .chain(fs::read_dir(bench.at(".git/refs/heads")).unwrap())
+                .chain(fs::read_dir(bench.at(".git/objects/pack")).unwrap())
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|name| name.contains("openform") || name.ends_with(".lock"))
+                .collect();
+            assert_eq!(left, [""; 0], "{then:?} at step {step}");
+            if is_over {
+                assert!(step > 15, "{step}");
+                break;
+            }
         }
     }
 }

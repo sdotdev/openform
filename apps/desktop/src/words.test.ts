@@ -29,6 +29,7 @@ it("has words for every reason and notice", () => {
     { notice: "set_aside", count: 1, not_kept: 0 },
     { notice: "set_aside", count: 0, not_kept: 2 },
     { notice: "history_failed", why: "The disk is full. Free some space." },
+    { notice: "not_in_git", why: "A merge has begun.", next_step: "Finish it." },
   ];
   for (const said of [...reasons.map(readOnlyText), ...notices.map(noticeText)]) {
     expect(said.length).toBeGreaterThan(20);
