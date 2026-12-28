@@ -153,7 +153,10 @@ function Sessions({ store }: { store: SessionStore }) {
       className="flex h-full min-h-0 flex-col gap-2 p-3 focus-visible:-outline-offset-2"
       // Whatever moves here, by palette or notice, lands on Deny while a question waits.
       onFocus={(e) => {
-        if (e.target === e.currentTarget) deny.current?.focus({ preventScroll: true });
+        if (e.target !== e.currentTarget) return;
+        // The list may have been left at a later question.
+        deny.current?.closest("section")?.scrollIntoView({ block: "start" });
+        deny.current?.focus({ preventScroll: true });
       }}
     >
       {/* Above the conversation, where new words cannot move an answer under the pointer. */}
