@@ -13,7 +13,10 @@
       "!**/generated.ts",
       "!**/samples.ts",
       "!crates/contracts/ts/example.ts",
-      "!**/gen"
+      "!**/gen",
+      "!apps/desktop/src/components/kokonutui",
+      "!apps/desktop/src/components/assistant-ui",
+      "!apps/desktop/src/hooks"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },

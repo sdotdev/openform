@@ -1,0 +1,67 @@
+// Which view of the product is on screen, and everything the app does to the
+// views, so that the keyboard can do all of it.
+import { createContext } from "react";
+import { keep, read, TAB } from "../../own";
+
+/** A view has its own section, `panel-<id>`. */
+export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
+
+/** The tabs over the views, and the views under each. A project starts with words. */
+export const GROUPS = [
+  { id: "brief", title: "Brief", views: ["brief"] },
+  { id: "model", title: "3D model", views: ["view3d", "materials"] },
+  { id: "circuit", title: "Circuit", views: ["wiring"] },
+  { id: "code", title: "Code and files", views: ["files"] },
+  { id: "build", title: "Build", views: ["parts", "buy"] },
+  { id: "team", title: "Team", views: ["agents"] },
+] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];
+
+export const groupOf = (view: ViewId) => GROUPS.find((g) => (g.views as readonly ViewId[]).includes(view)) ?? GROUPS[0];
+
+export class Views {
+  #current: ViewId = GROUPS.flatMap((g) => g.views as readonly ViewId[]).find((v) => v === read(TAB)) ?? "brief";
+  readonly #listeners = new Set<() => void>();
+
+  subscribe = (changed: () => void) => {
+    this.#listeners.add(changed);
+    return () => void this.#listeners.delete(changed);
+  };
+  current = () => this.#current;
+
+  go = (view: ViewId) => {
+    if (view === this.#current) return;
+    this.#current = view;
+    keep(TAB, view);
+    for (const changed of this.#listeners) changed();
+  };
+
+  /** Brings a view to the front, and moves the keyboard to it or to a part of it. */
+  show = (view: ViewId, part = `panel-${view}`) => {
+    this.go(view);
+    focusWhenDrawn(part);
+  };
+
+  /** Opens a folded tool inside a view, and moves the keyboard to it. */
+  unfold = (view: ViewId, heading: string, frames = 120) => {
+    this.go(view);
+    requestAnimationFrame(() => {
+      // The view's content may still be loading.
+      const fold = document.getElementById(heading)?.closest("details");
+      if (fold) {
+        fold.open = true;
+        fold.querySelector("summary")?.focus();
+      } else if (frames > 0) this.unfold(view, heading, frames - 1);
+    });
+  };
+}
+
+/** A view that was hidden is drawn a frame or two later. */
+export function focusWhenDrawn(element: string, frames = 30) {
+  requestAnimationFrame(() => {
+    const found = document.getElementById(element);
+    if (found) found.focus();
+    else if (frames > 0) focusWhenDrawn(element, frames - 1);
+  });
+}
+
+export const ViewsContext = createContext<Views | undefined>(undefined);

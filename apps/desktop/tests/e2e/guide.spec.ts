@@ -18,7 +18,7 @@ async function open(page: Page, core: Core = {}, agent = true) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   return problems;
 }
@@ -136,7 +136,7 @@ test("questions one at a time, then a first design that one press adds and one t
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled();
   await chat.getByRole("button", { name: "Look at the shape" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Model", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/guide-added.png" });
   await accessible(page);
@@ -157,6 +157,16 @@ test("a plan that cannot be read says so in one line, and one press asks for it 
   await expect(chat).toContainText("openform could not read this plan.");
   await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
   await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
+  // A button's words fade in, and are only to be read once they are there.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".truncate.col-start-1.row-start-1")].every(
+          (words) => getComputedStyle(words).opacity === "1",
+        ),
+      ),
+    )
+    .toBe(true);
   await accessible(page);
   await chat.getByRole("button", { name: "Ask it to write it again" }).press("Enter");
   expect((await prompts(page)).at(-1)).toContain("parts: must be a list");

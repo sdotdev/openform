@@ -26,7 +26,12 @@ const licences: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  resolve: mode === "e2e" ? { alias: standIns } : {},
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: `${fileURLToPath(new URL("./src", import.meta.url))}/` },
+      ...(mode === "e2e" ? standIns : []),
+    ],
+  },
   preview: { headers: { "Content-Security-Policy": csp } },
   plugins: [react(), tailwindcss(), licences],
   // Tauri waits for this address, so a different port would hang it.

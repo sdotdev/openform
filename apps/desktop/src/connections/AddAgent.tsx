@@ -2,7 +2,7 @@
 // path. Reading about one and adding it are two steps, and only the second is a yes.
 
 import type { AgentFrom, AgentList, Command, CommandError, DescribedAgent, ListedAgent } from "@openform/contracts";
-import { Button, Input } from "@openform/ui";
+import { Button, Input, Textarea } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
@@ -112,14 +112,7 @@ function ByPath({ busy, onRead }: { busy: boolean; onRead: (agent: AgentFrom) =>
       <label htmlFor="agent-path">The whole path of its program</label>
       <Input id="agent-path" name="path" required autoComplete="off" spellCheck={false} />
       <label htmlFor="agent-args">What follows it, one on each line</label>
-      <textarea
-        id="agent-args"
-        name="args"
-        rows={2}
-        spellCheck={false}
-        aria-describedby="agent-args-note"
-        className="rounded-md border bg-transparent px-2 py-1"
-      />
+      <Textarea id="agent-args" name="args" rows={2} spellCheck={false} aria-describedby="agent-args-note" />
       <p id="agent-args-note" className="text-muted-foreground">
         Its maker says what makes it speak ACP, often “acp” or “--acp”. Never put a key or a password here: openform
         shows and keeps these words as they are.
