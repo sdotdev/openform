@@ -30,6 +30,7 @@ On Node 22.24, `--permission` with writing only in the project stops a config fr
 - On Linux an empty frame filled by the page (`srcdoc`, `data:`) stays empty. On Windows `srcdoc` works.
 - A click in the page can open the system's file picker, as in a browser, and the page gets what you pick.
 - A page that closes itself (`window.close()`) leaves an empty window, which you can close.
+- On Windows the request for an address that the window refuses can still be sent ([documented](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2navigationstartingeventargs)). Its answer is never shown.
 - An old WebView2 ignores the request for web data that is not kept.
 
 - The dev server is the project's code, run with all of the user's rights. openform has no sandbox for it.

@@ -84,7 +84,7 @@ fn read(window: &WebviewWindow, script: &str) -> Option<String> {
 /// A second window, once with openform's own page and once with a page from a
 /// server on this computer, as a project's preview will be.
 fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
-    let (remote, _) = serve().map_err(|why| format!("No test server: {why}."))?;
+    let (remote, asked) = serve().map_err(|why| format!("No test server: {why}."))?;
     let remote = remote.parse().map_err(|why| format!("{remote}: {why}."))?;
     let windows = [
         ("own-page", WebviewUrl::App("index.html".into())),
@@ -110,6 +110,10 @@ fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
             return Err(format!("The window {label} was not refused every command."));
         }
     }
+    // A window that does show the page says so. `stays_at_home` counts on it.
+    until(start, "A page that was shown never said so", || {
+        asked.shown.load(SeqCst) > 0
+    })?;
     // The start timer (packaging/measure.py) runs this build to its end. What the
     // preview's window is refused takes seconds that no user waits for, and
     // `pnpm smoke` tries it on every system.
@@ -289,24 +293,39 @@ fn stays_at_home(window: &WebviewWindow, home: &str) -> Result<(), String> {
         std::thread::sleep(Duration::from_secs(1));
     }
     let at = read(window, "location.href").unwrap_or_default();
-    let times = asked.load(SeqCst);
-    println!("The preview window stayed at {at}, and the other server was asked {times} times");
-    if at.trim_matches('"') != home || times > 0 {
+    let (times, shown) = (asked.times.load(SeqCst), asked.shown.load(SeqCst));
+    println!(
+        "The preview window stayed at {at}. The other server was asked {times} times, and its page was shown {shown} times"
+    );
+    if at.trim_matches('"') != home || shown > 0 {
         return Err("The preview window left its own address.".into());
+    }
+    // WebView2 may send the request of a refused address ahead of the refusal, and
+    // throws the answer away. Its documentation of `Cancel` says so. The preview's
+    // page may use the network, so the request gives it nothing new.
+    if cfg!(not(windows)) && times > 0 {
+        return Err("The preview window asked another address for a page.".into());
     }
     Ok(())
 }
 
-/// One small page, on a port of its own, for as long as the app runs, and how
-/// often it was asked for.
+/// How often the page from elsewhere was asked for, and how often it was shown:
+/// its script ran.
+#[derive(Default)]
+struct Asked {
+    times: AtomicU64,
+    shown: AtomicU64,
+}
+
+/// One small page, on a port of its own, for as long as the app runs.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test build's own page, on this computer only, with nobody to ask"
 )]
-fn serve() -> std::io::Result<(String, Arc<AtomicU64>)> {
+fn serve() -> std::io::Result<(String, Arc<Asked>)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/", listener.local_addr()?);
-    let asked_times = Arc::new(AtomicU64::new(0));
+    let asked_times = Arc::new(Asked::default());
     let count = Arc::clone(&asked_times);
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
@@ -314,12 +333,15 @@ fn serve() -> std::io::Result<(String, Arc<AtomicU64>)> {
             // Each on its own: a web view may open a connection ahead of time and
             // say nothing on it, which must not keep the next one waiting.
             std::thread::spawn(move || {
-                let asked = stream.read(&mut [0; 4096]);
-                if matches!(asked, Ok(length) if length > 0) {
-                    count.fetch_add(1, SeqCst);
+                let mut request = [0; 4096];
+                let asked = stream.read(&mut request);
+                if request.starts_with(b"GET /shown ") {
+                    count.shown.fetch_add(1, SeqCst);
+                } else if matches!(asked, Ok(length) if length > 0) {
+                    count.times.fetch_add(1, SeqCst);
                 }
                 println!("The page from elsewhere was asked for: {asked:?}.");
-                let page = "<!doctype html><title>A page from elsewhere</title>";
+                let page = "<!doctype html><title>A page from elsewhere</title><script>new Image().src = '/shown'</script>";
                 let _ = write!(
                     stream,
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
