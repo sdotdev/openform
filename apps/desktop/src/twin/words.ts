@@ -22,6 +22,7 @@ export function readingText(reading: Reading): string {
     case "characters":
       return reading.on ? reading.rows.join(" / ") : "Screen off";
     case "pixels":
+    case "colours":
       return reading.on ? `Screen on, ${reading.width} × ${reading.height}` : "Screen off";
     default:
       return "openform cannot show this reading yet";

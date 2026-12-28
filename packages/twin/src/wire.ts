@@ -31,7 +31,8 @@ export interface Pace {
 
 export type FromTwin =
   | { say: "ready" }
-  | { say: "frame"; frame: Frame; pace: Pace }
+  /** `same` names the colour screens that show what they showed in the last frame. Their pictures are left out here. */
+  | { say: "frame"; frame: Frame; pace: Pace; same?: InstanceId[] }
   | { say: "saved"; simulation: Simulation; answer: number }
   /** What the search is doing now, in words. It comes between the runs that a search takes. */
   | { say: "trying"; text: string; answer: number }

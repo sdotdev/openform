@@ -341,12 +341,12 @@ const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }
 function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        {/* In a short window the model fills the tab, and the run is under it. */}
+      <div className="flex h-full min-h-0 flex-col gap-3 [container-type:size]">
+        {/* The model fills the tab, and the run is under it. */}
         <Button
           variant="outline"
           size="sm"
-          className="hidden shrink-0 self-start [@media(max-height:600px)]:inline-flex"
+          className="shrink-0 self-start"
           onClick={() => {
             const run = document.getElementById("panel-run");
             run?.scrollIntoView({ block: "start" });
@@ -355,7 +355,7 @@ function ModelPanel() {
         >
           Go to the run
         </Button>
-        <div className="min-h-[28rem] flex-1 peer has-data-under:min-h-[42rem] has-data-empty:min-h-0 has-data-empty:flex-none">
+        <div className="peer shrink-0">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
           </Suspense>

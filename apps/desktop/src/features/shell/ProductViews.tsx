@@ -2,13 +2,14 @@
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Package, Users } from "lucide-react";
+import { Box, CircuitBoard, CodeXml, FileText, Package } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
+import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, team: Users };
+const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package };
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
 const DRAWN = new Set<ViewId>(["brief", "view3d"]);
 const PILL =
@@ -123,11 +124,11 @@ export function ProductViews({ views }: { views: Views }) {
   );
 }
 
-function Trigger({ id, title }: { id: keyof typeof ICONS; title: string }) {
-  const Icon = ICONS[id];
+function Trigger({ id, title }: { id: keyof typeof ICONS | "team"; title: string }) {
+  const Icon = id === "team" ? undefined : ICONS[id];
   return (
     <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
-      <Icon aria-hidden className="max-sm:hidden" />
+      {Icon ? <Icon aria-hidden className="max-sm:hidden" /> : <TeamFaces />}
       {title}
     </TabsTrigger>
   );

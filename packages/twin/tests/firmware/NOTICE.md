@@ -4,10 +4,13 @@ Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. Those builds
 
 | Library | Version | Licence | Source |
 | --- | --- | --- | --- |
-| Arduino AVR core, with Wire | 1.8.6 | LGPL-2.1 or later | https://github.com/arduino/ArduinoCore-avr/tree/1.8.6 |
+| Arduino AVR core, with Wire and SPI | 1.8.6 | LGPL-2.1 or later | https://github.com/arduino/ArduinoCore-avr/tree/1.8.6 |
 | avr-libc | with avr-gcc 7.3.0-atmel3.6.1-arduino7 | Modified BSD | https://github.com/avrdudes/avr-libc |
+| Adafruit GFX, BusIO, ST7735 and ST7789 (colour) | 2.0.1, 1.17.4, 1.12.0 | BSD, MIT, MIT | https://github.com/adafruit |
 
-`controls.bin.gz` and `macropad.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the
+`colour-by-hand.hex` is `colour.ino` with `-DBY_HAND`.
+
+`controls.bin.gz`, `macropad.bin.gz` and `colour.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the
 whole flash, without the empty end, compressed. The builds hold code from:
 
 | Library | Version | Licence | Source |
@@ -17,6 +20,7 @@ whole flash, without the empty end, compressed. The builds hold code from:
 | newlib, libgcc and libstdc++ | with xtensa-esp-elf 15.2.0_20251204 | BSD and others; GPL-3.0 with the runtime exception | https://github.com/espressif/crosstool-NG |
 | TinyUSB (macropad) | in `esp32s3-libs` | MIT | https://github.com/hathach/tinyusb |
 | Adafruit GFX, SSD1306 and BusIO (macropad) | 2.0.1, 2.5.18, 1.17.4 | BSD, BSD, MIT | https://github.com/adafruit |
+| Adafruit GFX, BusIO, ST7735 and ST7789 (colour) | 2.0.1, 1.17.4, 1.12.0 | BSD, MIT, MIT | https://github.com/adafruit |
 
 `trials/0.4-esp32/scripts` fetches those versions and builds a sketch that is copied into the `firmware` folder there. The
 macropad needs "USB Mode: USB-OTG (TinyUSB)" and CDC on boot off, as that script sets for `usb-keyboard`.
