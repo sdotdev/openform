@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use openform_contracts::artifact::{Artifact, ArtifactKind, Tool};
 use openform_contracts::kinds::NotTaken;
@@ -550,20 +550,27 @@ fn a_long_history_costs_nothing_until_somebody_asks() {
             store.read(&[]).unwrap();
         }
         let one_read = begun.elapsed() / 10;
-        let begun = Instant::now();
-        make(&mut store, "doc", KIND, &[], &[("out/x", "new")]).unwrap();
-        let save = begun.elapsed();
+        // One alone says little on a computer that others use too.
+        let mut saves = [Duration::ZERO; 11];
+        for (n, save) in saves.iter_mut().enumerate() {
+            let begun = Instant::now();
+            make(&mut store, "doc", KIND, &[], &[("out/x", &format!("{n}"))]).unwrap();
+            *save = begun.elapsed();
+        }
+        saves.sort();
+        let [quickest, .., slowest] = saves;
+        let save = saves[5];
         let begun = Instant::now();
         store.version(&at("doc", 1)).unwrap();
         let first = begun.elapsed();
         println!(
-            "{count} versions: open {opened:?}, one read {one_read:?}, one save {save:?}, the first version {first:?}"
+            "{count} versions: open {opened:?}, one read {one_read:?}, a save {quickest:?} to {slowest:?}, most often {save:?}, the first version {first:?}"
         );
         read.push(one_read);
     }
     // It would be hundreds of times as long if they were read each time.
     assert!(
-        read[1] < read[0] * 20 + std::time::Duration::from_millis(5),
+        read[1] < read[0] * 20 + Duration::from_millis(5),
         "{read:?}"
     );
 }
