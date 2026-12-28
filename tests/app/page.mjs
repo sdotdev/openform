@@ -61,7 +61,7 @@ export const changeOnDisk = (folder, text, file = "brief.md") => writeFileSync(j
 export async function saved(folder, text) {
   try {
     await browser.waitUntil(() => onDisk(folder) === text);
-    await expect($("#panel-brief [role=status]")).toHaveText("Saved");
+    await expect($("#panel-brief p[role=status]")).toHaveText("Saved");
   } catch (error) {
     const screen = await $("#panel-brief").getText();
     throw new Error(
