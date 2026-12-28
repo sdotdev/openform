@@ -16,6 +16,7 @@ use crate::error::{At, ProjectError};
 use crate::files;
 use crate::folder::{self, MANIFEST};
 
+#[derive(Clone)]
 pub struct Registry {
     folder: PathBuf,
 }
@@ -23,6 +24,10 @@ pub struct Registry {
 #[derive(Default, Serialize, Deserialize)]
 struct Places {
     projects: BTreeMap<ProjectId, String>,
+    /// Where the user pressed to keep a project in Git, and which one it was. None at
+    /// all once they were told that openform does not go on with it there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    kept_in_git: BTreeMap<String, String>,
 }
 
 impl Registry {
@@ -50,7 +55,11 @@ impl Registry {
                 // user gives one of them a new id.
                 return Some(Notice::Copied { other });
             }
-            places.projects.insert(id.clone(), here);
+            places.projects.insert(id.clone(), here.clone());
+            if places.kept_in_git.get(&other).map(String::as_str) == Some(id.as_str()) {
+                places.kept_in_git.remove(&other);
+                places.kept_in_git.insert(here, id.to_string());
+            }
             (!there.join(MANIFEST).exists()).then_some(Notice::Moved { from: other })
         })
     }
@@ -70,10 +79,46 @@ impl Registry {
             {
                 places.projects.remove(old);
             }
-            places
-                .projects
-                .insert(new.clone(), root.display().to_string());
+            let here = root.display().to_string();
+            if let Some(kept) = places.kept_in_git.get_mut(&here)
+                && kept.as_str() == old.as_str()
+            {
+                *kept = new.to_string();
+            }
+            places.projects.insert(new.clone(), here);
         })
+    }
+
+    /// Notes what the user pressed for the project at `root`.
+    pub fn keep_in_git(&self, root: &Path, on: bool) -> Result<(), ProjectError> {
+        self.with(|places| {
+            let here = root.display().to_string();
+            match id_at(root).filter(|_| on) {
+                Some(id) => places.kept_in_git.insert(here, id),
+                None => places.kept_in_git.remove(&here),
+            };
+        })
+    }
+
+    /// Notes that the user was told of a history that was begun in another place, and
+    /// says whether it is for the first time.
+    pub fn leaves_git(&self, root: &Path) -> Result<bool, ProjectError> {
+        self.with(|places| {
+            let here = root.display().to_string();
+            let old = places.kept_in_git.insert(here, String::new());
+            old.is_none_or(|id| !id.is_empty())
+        })
+    }
+
+    /// Whether the user pressed for this project, in this folder and on this computer.
+    pub fn is_kept_in_git(&self, root: &Path) -> bool {
+        let read = || {
+            let text = fs::read(self.folder.join("projects.json")).ok()?;
+            let places: Places = serde_json::from_slice(&text).ok()?;
+            let here = root.display().to_string();
+            Some(*places.kept_in_git.get(&here)? == id_at(root)?)
+        };
+        read().unwrap_or(false)
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Places) -> T) -> Result<T, ProjectError> {

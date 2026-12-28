@@ -1,6 +1,6 @@
 //! Which files of a project go into its Git repository.
 
-use std::fs;
+use std::fs::{self, File};
 use std::path::Path;
 
 use ignore::gitignore::Gitignore;
@@ -8,14 +8,21 @@ use openform_contracts::path::ProjectPath;
 
 use crate::error::{At as _, ProjectError};
 use crate::folder::{PRIVATE, is_ours, locate};
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
+use crate::leave_out::{IgnoreFile, LeftOut, Rules, Why, holds_secret};
 
 /// Every file that may go in, and what may not. Whether one looks like a secret is
 /// asked later, and only of those that changed.
-pub fn list(root: &Path) -> Result<(Vec<String>, Vec<LeftOut>), ProjectError> {
+///
+/// `before` are the rules of the last commit. What they ignored stays out as well, or an
+/// agent could change a `.gitignore` and let in what the user keeps to themselves.
+pub fn list(
+    root: &Path,
+    before: Option<&[IgnoreFile]>,
+) -> Result<(Vec<String>, Vec<LeftOut>), ProjectError> {
     let mut walk = Walk {
         root,
-        rules: Rules::of(root),
+        rules: Rules::since(root, before.unwrap_or_default()),
+        has_before: before.is_some(),
         inner: vec![],
         files: vec![],
         left_out: vec![],
@@ -26,14 +33,18 @@ pub fn list(root: &Path) -> Result<(Vec<String>, Vec<LeftOut>), ProjectError> {
 }
 
 /// openform's own records hold none, and a commit without one would be no project.
-pub fn is_secret(path: &str, at: &Path) -> bool {
+pub fn is_secret(path: &str, file: &mut File) -> bool {
     // One that cannot be read is not said to be harmless.
-    !is_ours(path) && looks_secret(path, at).unwrap_or(true)
+    !is_ours(path) && holds_secret(path, file).unwrap_or(true)
 }
+
+/// No system lets folders go much deeper, and each level takes some of the stack.
+const DEEPEST: usize = 200;
 
 struct Walk<'a> {
     root: &'a Path,
     rules: Rules,
+    has_before: bool,
     /// The rules of the folders on the way, the outermost first.
     inner: Vec<Gitignore>,
     files: Vec<String>,
@@ -76,9 +87,11 @@ impl Walk<'_> {
         let is_folder = kind.is_dir();
         let why = if self.rules.ignores(self.root, &self.inner, &path, is_folder) {
             Why::Ignored
+        } else if self.has_before && self.rules.ignored_before(&path, is_folder) {
+            Why::IgnoredUntilNow
         } else if kind.is_symlink() {
             Why::Link
-        } else if path.parse::<ProjectPath>().is_err() {
+        } else if path.parse::<ProjectPath>().is_err() || path.split('/').count() > DEEPEST {
             Why::BadName
         } else if is_folder {
             if fs::symlink_metadata(locate(self.root, &path).join(".git")).is_err() {

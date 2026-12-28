@@ -24,6 +24,7 @@ use crate::error::ProjectError;
 use crate::git::{GitError, How, Repository};
 use crate::hold;
 use crate::leave_out::{LeftOut, Why};
+use crate::registry::Registry;
 
 /// How long nothing changes before a commit is made.
 const QUIET: Duration = Duration::from_secs(10 * 60);
@@ -79,6 +80,9 @@ impl Heedful {
 
 struct Shared {
     root: PathBuf,
+    /// Where it is written that the user pressed. What stands in the project itself can
+    /// have been written by anyone.
+    registry: Registry,
     saves: Saves,
     state: Mutex<State>,
     heard: Condvar,
@@ -95,7 +99,9 @@ struct State {
     asked: u64,
     done: u64,
     /// The words of the user, when the next one is theirs.
-    words: Option<String>,
+    words: Option<Press>,
+    /// The one that is being made is the user's.
+    is_pressed: bool,
     due: Option<Instant>,
     closed: bool,
     left_out: Vec<LeftOut>,
@@ -103,6 +109,13 @@ struct State {
     trouble: Option<Trouble>,
     /// What the user has not been told yet.
     untold: Option<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Press {
+    words: String,
+    /// The branch that they were shown.
+    branch: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,11 +130,11 @@ struct Trouble {
 impl Keeper {
     /// Begins to keep a project that is open for changes. What closing did not reach, and
     /// what changed while it was closed, goes in first.
-    pub fn new(root: &Path, project: &str, saves: Saves) -> Self {
-        Self::with(root, project, saves, QUIET)
+    pub fn new(root: &Path, registry: Registry, project: &str, saves: Saves) -> Self {
+        Self::with(root, registry, project, saves, QUIET)
     }
 
-    fn with(root: &Path, project: &str, saves: Saves, quiet: Duration) -> Self {
+    fn with(root: &Path, registry: Registry, project: &str, saves: Saves, quiet: Duration) -> Self {
         let state = State {
             project: project.into(),
             asked: 1,
@@ -129,6 +142,7 @@ impl Keeper {
         };
         let shared = Arc::new(Shared {
             root: root.to_owned(),
+            registry,
             saves,
             state: Mutex::new(state),
             heard: Condvar::new(),
@@ -173,6 +187,12 @@ impl Keeper {
         self.0.soon();
     }
 
+    /// Whether a commit comes when nothing more changes.
+    #[cfg(test)]
+    pub fn is_due(&self) -> bool {
+        hold(&self.0.state).due.is_some()
+    }
+
     pub fn untold(&self) -> Option<Notice> {
         hold(&self.0.state).untold.take()
     }
@@ -180,8 +200,11 @@ impl Keeper {
 
 impl Drop for Keeper {
     fn drop(&mut self) {
+        // Together, or the thread could begin one between the two.
+        let mut state = hold(&self.0.state);
+        state.closed = true;
         self.0.over.store(true, Ordering::Release);
-        hold(&self.0.state).closed = true;
+        drop(state);
         self.0.heard.notify_all();
     }
 }
@@ -194,12 +217,16 @@ impl Ask {
     }
 
     /// Makes a commit now, with the user's own words.
-    pub fn save_state(&self, words: &str) -> Result<GitNow, CommandError> {
+    pub fn save_state(&self, words: &str, branch: Option<&str>) -> Result<GitNow, CommandError> {
         let words = words.trim();
         if words.is_empty() {
             return Err(ProjectError::Invalid("a saved state needs a few words".into()).into());
         }
-        self.ask(Some(words.into()), LONG)?;
+        let press = Press {
+            words: words.into(),
+            branch: branch.map(Into::into),
+        };
+        self.ask(Some(press), LONG)?;
         self.read()
     }
 
@@ -215,6 +242,7 @@ impl Ask {
         };
         let name = name.unwrap_or(repository.name()).to_owned();
         repository.set(on, &name)?;
+        self.0.registry.keep_in_git(&self.0.root, on)?;
         // Off, it makes none. But one that has begun is done before this returns.
         self.ask(None, LONG)?;
         self.read()
@@ -239,7 +267,7 @@ impl Ask {
                     });
                     match found.is_ours() {
                         true => GitKept::ByOpenform {
-                            on: found.is_on(),
+                            on: found.is_on() && self.0.registry.is_kept_in_git(&self.0.root),
                             name: found.name().into(),
                         },
                         false => GitKept::WhenAsked {
@@ -262,21 +290,31 @@ impl Ask {
         })
     }
 
-    fn ask(&self, words: Option<String>, patience: Duration) -> Result<(), CommandError> {
+    fn ask(&self, words: Option<Press>, patience: Duration) -> Result<(), CommandError> {
         let until = Instant::now() + patience;
+        let is_press = words.is_some();
         let mut state = hold(&self.0.state);
+        if is_press && state.words.is_some() {
+            // Two at once would leave the words of one behind.
+            return Err(Trouble::from(GitError::Busy).into());
+        }
         state.asked += 1;
         let mine = state.asked;
-        if words.is_some() {
+        if is_press {
             state.words = words;
         }
         self.0.heard.notify_all();
         while state.done < mine && !state.closed {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                // Whoever asked goes on, and changes things.
-                state.words = None;
-                self.0.over.store(true, Ordering::Release);
+                // Whoever asked goes on, and changes things. What the user pressed for
+                // is not given up because somebody else has no time.
+                if is_press {
+                    state.words = None;
+                }
+                if is_press || !state.is_pressed {
+                    self.0.over.store(true, Ordering::Release);
+                }
                 return Err(Trouble::from(GitError::Slow).into());
             }
             let waited = self.0.heard.wait_timeout(state, left);
@@ -321,12 +359,14 @@ impl Shared {
             }
             let (asked, words) = (state.asked, state.words.take());
             let project = state.project.clone();
+            state.is_pressed = words.is_some();
             state.due = None;
             self.over.store(false, Ordering::Release);
             drop(state);
-            let made = self.make(&project, words.as_deref());
+            let made = self.make(&project, words.as_ref());
             state = hold(&self.state);
             state.done = asked;
+            state.is_pressed = false;
             match made {
                 Ok(None) => state.trouble = None,
                 Ok(Some(left_out)) => {
@@ -350,12 +390,24 @@ impl Shared {
     }
 
     /// Makes one commit. Gives what was left out, or nothing when the user wants none.
-    fn make(&self, project: &str, words: Option<&str>) -> Result<Option<Vec<LeftOut>>, GitError> {
+    fn make(&self, project: &str, press: Option<&Press>) -> Result<Option<Vec<LeftOut>>, GitError> {
         let found = Repository::find(&self.root);
         let repository = match found {
-            Ok(Some(found)) if words.is_some() || found.is_on() => found,
-            Err(why) if words.is_some() => return Err(why),
-            Ok(None) if words.is_some() => return Err(GitError::None),
+            Ok(Some(found)) if press.is_some() => found,
+            Ok(Some(found)) if found.is_on() => {
+                if !self.registry.is_kept_in_git(&self.root) {
+                    // Said once. After that the screen says that it is stopped.
+                    let is_new = self.registry.leaves_git(&self.root).unwrap_or(true);
+                    return if is_new {
+                        Err(GitError::Elsewhere)
+                    } else {
+                        Ok(None)
+                    };
+                }
+                found
+            }
+            Err(why) if press.is_some() => return Err(why),
+            Ok(None) if press.is_some() => return Err(GitError::None),
             // Whatever is there is not openform's to look after.
             _ => return Ok(None),
         };
@@ -367,23 +419,37 @@ impl Shared {
                     && self.saves.count() == before
                     && !self.over.load(Ordering::Acquire)
             };
-            let (files, left_out) =
-                list::list(&self.root).map_err(|why| GitError::List(why.to_string()))?;
+            // Before anything was committed nothing was ignored.
+            let ignored = match press {
+                None if repository.newest()?.is_some() => Some(repository.ignored()?),
+                _ => None,
+            };
+            let (files, left_out) = list::list(&self.root, ignored.as_deref())
+                .map_err(|why| GitError::List(why.to_string()))?;
             let left_out = RefCell::new(left_out);
+            let leave = |path: &str, why| {
+                let path = path.to_owned();
+                left_out.borrow_mut().push(LeftOut { path, why });
+            };
+            let shows_more = |path: &str| leave(path, Why::ShowsMore);
             let how = How {
                 name: repository.name(),
                 at: jiff::Timestamp::now(),
-                message: &|changes| match words {
-                    Some(words) => words.to_owned(),
-                    None => words::message(&self.root, project, changes),
+                message: &|changes| match press {
+                    Some(press) => press.words.clone(),
+                    None => words::message(project, changes),
                 },
-                may_go_in: &|path, at| {
-                    let is_secret = list::is_secret(path, at);
+                branch: press.and_then(|press| press.branch.as_deref()),
+                may_go_in: &|path, file| {
+                    let is_secret = list::is_secret(path, file);
                     if is_secret {
-                        let (path, why) = (path.to_owned(), Why::LooksSecret);
-                        left_out.borrow_mut().push(LeftOut { path, why });
+                        leave(path, Why::LooksSecret);
                     }
                     !is_secret
+                },
+                shows_more: match press {
+                    None if ignored.is_some() => Some(&shows_more),
+                    _ => None,
                 },
                 is_still: &is_still,
             };

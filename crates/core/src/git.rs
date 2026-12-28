@@ -11,10 +11,10 @@ mod place;
 #[allow(clippy::disallowed_methods)]
 pub(crate) mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::io::{self, Read as _, Seek as _, Write as _};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use openform_contracts::command::ErrorCode;
@@ -25,6 +25,7 @@ use place::Place;
 
 use crate::files;
 use crate::folder::{PRIVATE, locate};
+use crate::leave_out::{IgnoreFile, shows_more};
 
 type Id = [u8; 20];
 
@@ -49,6 +50,12 @@ pub enum GitError {
     Slow,
     #[error("You made this Git repository, so openform does not add to it by itself.")]
     Theirs,
+    #[error(
+        "This project's history was begun in another place, so openform does not add to it by itself here."
+    )]
+    Elsewhere,
+    #[error("The branch is now \"{0}\", and not the one that you were shown.")]
+    OtherBranch(String),
     #[error("This project is not kept in Git.")]
     None,
     #[error("The project's files could not be read: {0}")]
@@ -68,6 +75,7 @@ impl GitError {
         match self {
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::None => ErrorCode::NotFound,
+            Self::OtherBranch(_) => ErrorCode::Conflict,
             Self::Disk { why, .. } => match why.kind() {
                 io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ErrorCode::DiskFull,
                 io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
@@ -93,6 +101,10 @@ impl GitError {
             }
             Self::Changed(_) | Self::Moved | Self::Slow => "Try again.",
             Self::Theirs => "Save a state yourself whenever you want a commit.",
+            Self::Elsewhere => {
+                "To go on with it here, press \"Start again\" under the project's history in Settings."
+            }
+            Self::OtherBranch(_) => "Look which branch it is, then save the state again.",
             Self::None => "Press \"Keep the history in Git\" first.",
             Self::List(_) => "Check that you may read all of the project's folder, then try again.",
             Self::Damaged(_) => "Look at the repository with the program that you use for Git.",
@@ -171,9 +183,14 @@ pub struct How<'a> {
     pub at: jiff::Timestamp,
     /// Finds the words for what is different.
     pub message: &'a dyn Fn(&Changes) -> String,
+    /// The branch that the user was shown, when they were.
+    pub branch: Option<&'a str>,
     /// Asked before the contents of a file go in for the first time. One that may not
-    /// stays out, or as it was.
-    pub may_go_in: &'a dyn Fn(&str, &Path) -> bool,
+    /// stays out, or as it was. What is open is what goes in.
+    pub may_go_in: &'a dyn Fn(&str, &mut File) -> bool,
+    /// Told of a `.gitignore` that stays as it was, because it would let in what was
+    /// ignored until now. Absent when the user asked for this commit.
+    pub shows_more: Option<&'a dyn Fn(&str)>,
     /// Whether the folder is still in the state that the commit is to hold.
     pub is_still: &'a dyn Fn() -> bool,
 }
@@ -184,6 +201,8 @@ pub struct Changes<'a> {
     /// The names of the contents before and after.
     all: BTreeMap<String, (Option<Id>, Option<Id>)>,
     objects: &'a Objects<'a>,
+    top: &'a Place,
+    prefix: &'a str,
 }
 
 impl Changes<'_> {
@@ -197,6 +216,12 @@ impl Changes<'_> {
     pub fn before(&self, path: &str) -> Option<Vec<u8>> {
         let id = self.all.get(path)?.0?;
         self.objects.read(&id).ok().map(|(_, bytes)| bytes)
+    }
+
+    /// What a file of the project holds now.
+    pub fn now(&self, path: &str) -> Option<Vec<u8>> {
+        let path = format!("{}{path}", self.prefix);
+        self.top.read(&path, MOST_LINES).ok().flatten()
     }
 }
 
@@ -225,11 +250,14 @@ const INDEX: &str = "index";
 /// The next list, before the commit counts. See [`Repository::finish_last`].
 const NEXT: &str = "openform-index";
 const DRAFT: &str = "openform-draft";
+/// Written under another lock than the rest.
+const DRAFT_CONFIG: &str = "openform-config";
 
 /// Far more than any list of files or of branches takes.
-const MOST_READ: u64 = 512 << 20;
+const MOST_READ: u64 = 128 << 20;
 /// A text that is larger is kept as it is, whatever the ends of its lines.
 const MOST_LINES: u64 = 8 << 20;
+const IGNORE: &str = ".gitignore";
 
 pub struct Repository {
     /// The folder that the repository is about.
@@ -265,12 +293,13 @@ impl Repository {
                 }
                 Ok(_) => {}
             }
-            let git = Place::new(git);
+            let top = Place::new(top.to_owned())?;
+            let git = top.inside(".git")?;
             // Without this Git does not take it for one either.
             if !git.has(HEAD)? {
                 continue;
             }
-            let Ok(inside) = folder.strip_prefix(top) else {
+            let Ok(inside) = folder.strip_prefix(top.folder()) else {
                 continue;
             };
             let mut prefix = String::new();
@@ -283,7 +312,7 @@ impl Repository {
             }
             let settings = Settings::read(&git)?;
             return Ok(Some(Self {
-                top: Place::new(top.to_owned()),
+                top,
                 git,
                 prefix,
                 settings,
@@ -294,21 +323,41 @@ impl Repository {
 
     /// Makes one in a folder that is in none.
     pub fn make(folder: &Path) -> Result<Self, GitError> {
-        let git = Place::new(Place::new(folder.to_owned()).make_folder(".git")?);
+        let top = Place::new(folder.to_owned())?;
+        top.make_folder(".git")?;
+        let git = top.inside(".git")?;
+        // Without `HEAD` it is no repository, but it can have been one.
+        let config = git.read("config", MOST_LINES)?;
+        let mut holds = config.is_some_and(|text| !text.starts_with(CONFIG.as_bytes()));
+        for name in ["packed-refs", INDEX, "logs", "modules"] {
+            holds |= git.has(name)?;
+        }
+        for name in ["objects/pack", "objects/info", "refs/heads", "refs/tags"] {
+            holds |= !git.names(name)?.is_empty();
+        }
+        let folders = ["pack", "info", "heads", "tags"];
+        for name in ["objects", "refs"] {
+            holds |= git.names(name)?.iter().any(|n| !folders.contains(&&**n));
+        }
+        if holds {
+            return Err(GitError::NotThis(
+                "its .git folder is not whole, and something is still in it",
+            ));
+        }
         for name in ["objects/pack", "objects/info", "refs/heads", "refs/tags"] {
             git.make_folder(name)?;
         }
         let programs = format!("[core]\n\tfilemode = {}\n", cfg!(unix));
         let ours = Settings::ours(true, NAME);
         let config = format!("{CONFIG}{programs}{ours}");
-        git.write("config", DRAFT, config.as_bytes())?;
+        git.write("config", DRAFT_CONFIG, config.as_bytes())?;
         git.make_folder("info")?;
         git.write("info/exclude", DRAFT, EXCLUDE.as_bytes())?;
         // It is a repository from the moment that this one is there.
         git.write(HEAD, DRAFT, b"ref: refs/heads/main\n")?;
-        files::flush_folder(git.folder()).at(git.folder())?;
+        git.flush_folder("")?;
         Ok(Self {
-            top: Place::new(folder.to_owned()),
+            top,
             settings: Settings::read(&git)?,
             git,
             prefix: String::new(),
@@ -333,7 +382,7 @@ impl Repository {
 
     /// Changes what openform has written of itself, and nothing else in that file.
     pub fn set(&mut self, is_on: bool, name: &str) -> Result<(), GitError> {
-        let _lock = Lock::take(&self.git, "config")?;
+        let lock = Lock::take(&self.git, "config")?;
         let text = self.git.read("config", MOST_LINES)?.unwrap_or_default();
         let text = String::from_utf8(text).map_err(|_| GitError::Damaged(".git/config".into()))?;
         let mut out = String::new();
@@ -348,7 +397,8 @@ impl Repository {
             }
         }
         out.push_str(&Settings::ours(is_on, name));
-        self.git.write("config", DRAFT, out.as_bytes())?;
+        self.git.write("config", DRAFT_CONFIG, out.as_bytes())?;
+        drop(lock);
         self.settings = Settings::read(&self.git)?;
         Ok(())
     }
@@ -377,6 +427,10 @@ impl Repository {
         self.is_at_rest()?;
         self.changes_nothing(paths)?;
         let branch = self.branch()?;
+        let short = short(&branch);
+        if how.branch.is_some_and(|shown| shown != short) {
+            return Err(GitError::OtherBranch(short.into()));
+        }
         let last = self.resolve(&branch)?;
         let objects = Objects::new(&self.git);
         let said = last.map(|id| objects.commit(&id)).transpose()?;
@@ -390,7 +444,7 @@ impl Repository {
         if !is_committed {
             return Err(GitError::Staged);
         }
-        let mut pack = Pack::new(&objects);
+        let mut pack = Pack::new(&objects, how.is_still);
         let entries = self.entries(&old, looked, paths, how, &objects, &mut pack)?;
         let tree = index::trees(&entries, &mut |kind, bytes| pack.add(kind, bytes))?;
         if said.is_some_and(|said| said.tree == tree) {
@@ -404,6 +458,8 @@ impl Repository {
             is_first: last.is_none(),
             all: self.between(&old, &entries),
             objects: &objects,
+            top: &self.top,
+            prefix: &self.prefix,
         };
         let message = (how.message)(&changes).replace('\0', "");
         let message = message.trim();
@@ -423,7 +479,7 @@ impl Repository {
         let subject = message.lines().next().unwrap_or_default();
         self.note(&branch, last, &id, &format!("{who}\tcommit: {subject}\n"));
         if self.git.put(NEXT, INDEX).is_ok() {
-            let _ = files::flush_folder(self.git.folder());
+            let _ = self.git.flush_folder("");
         }
         Ok(Some(hex(&id)))
     }
@@ -512,8 +568,30 @@ impl Repository {
 
     /// As the user knows it, such as "main".
     pub fn short_branch(&self) -> Result<String, GitError> {
-        let branch = self.branch()?;
-        Ok(branch.trim_start_matches("refs/heads/").into())
+        self.branch().map(|branch| short(&branch).into())
+    }
+
+    /// Each `.gitignore` of the project as the last commit has it.
+    pub fn ignored(&self) -> Result<Vec<IgnoreFile>, GitError> {
+        let objects = Objects::new(&self.git);
+        let mut all = Vec::new();
+        for (path, entry) in self.list()?.0 {
+            let Ok(path) = String::from_utf8(path) else {
+                continue;
+            };
+            let Some(path) = path.strip_prefix(&self.prefix) else {
+                continue;
+            };
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            if name == IGNORE && entry.mode & KIND == ORDINARY {
+                let text = objects.read(&entry.id)?.1;
+                all.push(IgnoreFile {
+                    folder: folder.into(),
+                    text: String::from_utf8_lossy(&text).into_owned(),
+                });
+            }
+        }
+        Ok(all)
     }
 
     fn branch(&self) -> Result<String, GitError> {
@@ -572,8 +650,7 @@ impl Repository {
                 return self.git.put(NEXT, INDEX);
             }
         }
-        let next = self.git.at(NEXT)?;
-        files::remove(&next).at(&next)
+        self.git.remove(NEXT)
     }
 
     fn entries(
@@ -587,11 +664,19 @@ impl Repository {
     ) -> Result<Entries, GitError> {
         let mut entries = Entries::new();
         let mut inner = Vec::new();
+        let mut held = BTreeSet::new();
         for (path, entry) in old {
             let stays = match path.strip_prefix(self.prefix.as_bytes()) {
                 None => true,
                 Some(_) if entry.mode == INNER || entry.leave => true,
-                Some(_) => is_there(self.top.folder(), path),
+                Some(_) if is_there(self.top.folder(), path) => true,
+                Some(name) => {
+                    let is_held = self.is_held(name, Some(entry), None, how, objects)?;
+                    if is_held {
+                        held.insert(path);
+                    }
+                    is_held
+                }
             };
             if stays {
                 entries.insert(path.clone(), entry.clone());
@@ -641,11 +726,13 @@ impl Repository {
         for (name, is_given) in all {
             let path = name.clone().into_bytes();
             let before = old.get(&path).filter(|e| e.mode & KIND == ORDINARY);
-            if inner.iter().any(|inner| path.starts_with(inner)) || before.is_some_and(|b| b.leave)
+            if held.contains(&path)
+                || inner.iter().any(|inner| path.starts_with(inner))
+                || before.is_some_and(|b| b.leave)
             {
                 continue;
             }
-            let (file, found) = match self.top.open(&name) {
+            let (mut file, found) = match self.top.open(&name) {
                 Ok(Some(open)) => open,
                 // It went just now, so the commit is made without it.
                 Ok(None) => {
@@ -661,22 +748,30 @@ impl Repository {
                 mode: self.mode(&found, before),
                 size: found.len() as u32,
                 changed: date(&found),
+                touched: touched(&found),
                 ..before.cloned().unwrap_or(Entry {
                     mode: FILE,
                     id: Id::default(),
                     size: 0,
                     changed: (0, 0),
+                    touched: (0, 0),
                     leave: false,
                 })
             };
             // As Git does it. A file that changed right before the list was written can
             // have changed again within the same tick of the clock.
             let is_known = before.is_some_and(|b| {
-                (b.size, b.changed) == (entry.size, entry.changed)
+                (b.size, b.changed, b.touched) == (entry.size, entry.changed, entry.touched)
                     && u64::from(entry.changed.0) + 3 < looked
             });
-            if !is_known && !(how.may_go_in)(&name[self.prefix.len()..], &place) {
-                continue;
+            if !is_known {
+                let name = &name[self.prefix.len()..];
+                if !(how.may_go_in)(name, &mut file)
+                    || self.is_held(name.as_bytes(), before, Some(&mut file), how, objects)?
+                {
+                    continue;
+                }
+                file.seek(io::SeekFrom::Start(0)).at(&place)?;
             }
             let id = match before {
                 Some(before) if is_known => before.id,
@@ -689,6 +784,43 @@ impl Repository {
             entries.insert(path, Entry { id, ..entry });
         }
         Ok(entries)
+    }
+
+    /// Whether this is a `.gitignore` that lets in what was ignored until now, and the
+    /// user did not ask for this commit. `now` is absent when it is gone.
+    fn is_held(
+        &self,
+        name: &[u8],
+        before: Option<&Entry>,
+        now: Option<&mut File>,
+        how: &How,
+        objects: &Objects,
+    ) -> Result<bool, GitError> {
+        let Some(tell) = how.shows_more else {
+            return Ok(false);
+        };
+        let Some(name) = std::str::from_utf8(name)
+            .ok()
+            .filter(|name| name.rsplit('/').next() == Some(IGNORE))
+        else {
+            return Ok(false);
+        };
+        let old = match before {
+            Some(before) => objects.read(&before.id)?.1,
+            None => vec![],
+        };
+        let mut new = Vec::new();
+        if let Some(now) = now {
+            let place = locate(self.top.folder(), name);
+            now.seek(io::SeekFrom::Start(0)).at(&place)?;
+            now.take(MOST_LINES).read_to_end(&mut new).at(&place)?;
+        }
+        let [old, new] = [old, new].map(|text| String::from_utf8_lossy(&text).into_owned());
+        let is_held = shows_more(&old, &new);
+        if is_held {
+            tell(name);
+        }
+        Ok(is_held)
     }
 
     /// Git for Windows gives lines another end in the folder than in the repository. A
@@ -731,7 +863,7 @@ impl Repository {
 
     fn move_branch(&self, branch: &str, last: Option<Id>, id: &Id) -> Result<(), GitError> {
         let folder = branch.rsplit_once('/').map_or("refs", |(folder, _)| folder);
-        let folder = self.git.make_folder(folder)?;
+        self.git.make_folder(folder)?;
         let _lock = Lock::take(&self.git, branch)?;
         if self.resolve(branch)? != last {
             return Err(GitError::Busy);
@@ -739,7 +871,7 @@ impl Repository {
         let text = format!("{}\n", hex(id));
         self.git.write(branch, DRAFT, text.as_bytes())?;
         // It counts already, so a failure here must not say that it does not.
-        let _ = files::flush_folder(&folder);
+        let _ = self.git.flush_folder(folder);
         Ok(())
     }
 
@@ -752,15 +884,7 @@ impl Repository {
                 let name = format!("logs/{name}");
                 let folder = name.rsplit_once('/').map_or("logs", |(folder, _)| folder);
                 self.git.make_folder(folder)?;
-                // Anything but an ordinary file is left alone.
-                drop(self.git.open(&name)?);
-                let path = self.git.at(&name)?;
-                let mut file = File::options()
-                    .create(true)
-                    .append(true)
-                    .open(&path)
-                    .at(&path)?;
-                file.write_all(line.as_bytes()).at(&path)
+                self.git.append(&name, line.as_bytes())
             };
             let _ = add();
         }
@@ -835,8 +959,9 @@ impl Settings {
 }
 
 /// Holds what Git holds while it changes a file: one beside it that ends in `.lock`.
-struct Lock {
-    path: PathBuf,
+struct Lock<'a> {
+    git: &'a Place,
+    name: String,
     /// Held as long as openform runs, so that one of openform's that was left behind
     /// by a crash can be told from one that is used.
     file: Option<File>,
@@ -844,45 +969,46 @@ struct Lock {
 
 const OURS: &[u8] = b"openform\n";
 
-impl Lock {
-    fn take(git: &Place, name: &str) -> Result<Self, GitError> {
-        let path = git.at(&format!("{name}.lock"))?;
-        match Self::make(&path) {
+impl<'a> Lock<'a> {
+    fn take(git: &'a Place, name: &str) -> Result<Self, GitError> {
+        let name = format!("{name}.lock");
+        let path = git.at(&name)?;
+        match Self::make(git, &name, &path) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             made => return made.at(&path),
         }
-        if !Self::remove_left_behind(&path).at(&path)? {
+        if !Self::remove_left_behind(git, &name, &path)? {
             return Err(GitError::Busy);
         }
-        match Self::make(&path) {
+        match Self::make(git, &name, &path) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(GitError::Busy),
             made => made.at(&path),
         }
     }
 
-    fn make(path: &Path) -> io::Result<Self> {
+    fn make(git: &'a Place, name: &str, path: &Path) -> io::Result<Self> {
         files::fault::step("lock", path)?;
-        let mut file = File::options().write(true).create_new(true).open(path)?;
+        let mut file = git.make(name)?;
         let lock = |file: &mut File| {
             file.write_all(OURS)?;
             file.try_lock().map_err(io::Error::from)
         };
         let locked = lock(&mut file);
         let made = Self {
-            path: path.to_owned(),
+            git,
+            name: name.to_owned(),
             file: Some(file),
         };
         locked.map(|()| made)
     }
 
-    fn remove_left_behind(path: &Path) -> io::Result<bool> {
-        if !fs::symlink_metadata(path).is_ok_and(|found| found.is_file()) {
-            return Ok(false);
-        }
-        let mut file = match File::open(path) {
+    fn remove_left_behind(git: &Place, name: &str, path: &Path) -> Result<bool, GitError> {
+        let mut file = match git.open(name) {
             // It is gone by now.
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
-            file => file?,
+            Ok(None) => return Ok(true),
+            Ok(Some((file, _))) => file,
+            Err(GitError::Damaged(_)) => return Ok(false),
+            Err(why) => return Err(why),
         };
         // Held until it is removed, so that no other openform removes a newer one.
         if file.try_lock().is_err() {
@@ -891,19 +1017,20 @@ impl Lock {
         let mut bytes = Vec::new();
         io::Read::by_ref(&mut file)
             .take(100)
-            .read_to_end(&mut bytes)?;
+            .read_to_end(&mut bytes)
+            .at(path)?;
         if bytes != OURS {
             return Ok(false);
         }
-        files::remove(path).map(|()| true)
+        git.remove(name).map(|()| true)
     }
 }
 
-impl Drop for Lock {
+impl Drop for Lock<'_> {
     fn drop(&mut self) {
         // Windows does not remove a file that is open.
         drop(self.file.take());
-        let _ = files::remove(&self.path);
+        let _ = self.git.remove(&self.name);
     }
 }
 
@@ -929,14 +1056,44 @@ fn date(found: &fs::Metadata) -> (u32, u32) {
     since.map_or((0, 0), |s| (s.as_secs() as u32, s.subsec_nanos()))
 }
 
+/// When a file was last written to or given another date, which nobody can choose.
+/// Windows does not say.
+fn touched(found: &fs::Metadata) -> (u32, u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        (found.ctime() as u32, found.ctime_nsec() as u32)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = found;
+        (0, 0)
+    }
+}
+
 /// Whether Git, or a system that forgets capitals, takes this name for `.git`.
 fn is_git(part: &str) -> bool {
+    let is_backwards = part.contains('\\');
+    is_backwards || is_of_git(part)
+}
+
+/// Whether a name in a list of files leads out of the folder, or into `.git`.
+fn is_foul(path: &[u8]) -> bool {
+    let path = String::from_utf8_lossy(path);
+    path.split('/').any(|part| {
+        matches!(part, "" | "." | "..")
+            || (cfg!(windows) && (part.contains([':', '\\']) || is_of_git(part)))
+            || (part.chars().any(|c| !matches!(c, '.' | ' ')) && is_of_git(part))
+    })
+}
+
+fn is_of_git(part: &str) -> bool {
     let is_seen = |c: &char| !matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}');
     let part: String = part.to_lowercase().chars().filter(is_seen).collect();
     // Windows ends a name at a colon.
     let part = part.split(':').next().unwrap_or_default();
     let part = part.trim_end_matches(['.', ' ']);
-    part.is_empty() || part == ".git" || part == "git~1" || part.contains('\\')
+    part.is_empty() || part == ".git" || part == "git~1"
 }
 
 /// Whether a name can be a branch, and a file below `refs/heads`.
@@ -954,11 +1111,22 @@ fn is_branch(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+fn short(branch: &str) -> &str {
+    branch.strip_prefix("refs/heads/").unwrap_or(branch)
+}
+
+/// Whether a letter changes how others are shown: the direction of writing, or what a
+/// terminal does.
+pub fn is_unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
 /// A name as a commit can hold it.
 fn plain(name: &str) -> String {
     let name: String = name
         .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '<' | '>'))
+        .filter(|&c| !is_unseen(c) && !matches!(c, '<' | '>'))
         .collect();
     name.trim().chars().take(200).collect()
 }

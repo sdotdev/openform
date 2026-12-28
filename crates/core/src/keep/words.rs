@@ -2,13 +2,12 @@
 //! another program.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use openform_contracts::path::RECORD_FOLDERS;
 use serde_json::Value;
 
-use crate::folder::{BRIEF, MANIFEST, read_file};
-use crate::git::Changes;
+use crate::folder::{BRIEF, MANIFEST};
+use crate::git::{Changes, is_unseen};
 use crate::store::BUYING;
 
 /// As much as most programs show of the first line.
@@ -34,7 +33,7 @@ const LISTS: [(&str, &str, &str); 10] = [
 const _: () = assert!(LISTS.len() == RECORD_FOLDERS.len());
 
 /// Begins with one line that says the most, and then has one line for each thing.
-pub fn message(root: &Path, project: &str, changes: &Changes) -> String {
+pub fn message(project: &str, changes: &Changes) -> String {
     let project = one_line(project);
     if changes.is_first {
         return format!("Begin the history of {project}");
@@ -61,12 +60,12 @@ pub fn message(root: &Path, project: &str, changes: &Changes) -> String {
             others.push(path);
         } else {
             let before = was.then(|| changes.before(path)).flatten().and_then(json);
-            let after = read_file(root, path).ok().flatten().and_then(json);
+            let after = is.then(|| changes.now(path)).flatten().and_then(json);
             for record in [&before, &after].into_iter().flatten() {
                 copies.extend(files_of(record));
             }
             if let (Some(before), Some(after)) = (&before, &after)
-                && let Some(line) = sizes(root, before, after)
+                && let Some(line) = sizes(changes, before, after)
             {
                 lines.insert(0, line);
                 sized.extend(about(after));
@@ -134,14 +133,20 @@ pub fn message(root: &Path, project: &str, changes: &Changes) -> String {
 }
 
 /// Which sizes of a part changed, when this is its shape.
-fn sizes(root: &Path, before: &Value, after: &Value) -> Option<String> {
+fn sizes(changes: &Changes, before: &Value, after: &Value) -> Option<String> {
     let [old, new] = [before, after].map(|result| {
         let files = result.get("latest")?.get("files")?.as_array()?;
         let name = |file: &Value| Some(file.get("path")?.as_str()?.ends_with("/shape.json"));
         let file = files.iter().find(|f| name(f) == Some(true))?;
         let sha256 = file.get("sha256")?.as_str()?;
-        let shape = read_file(root, &format!("artifacts/files/{sha256}")).ok()??;
-        json(shape)?.get("sizes")?.as_array().cloned()
+        // It becomes a part of a path.
+        if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        json(changes.now(&format!("artifacts/files/{sha256}"))?)?
+            .get("sizes")?
+            .as_array()
+            .cloned()
     });
     let (old, new) = (old?, new?);
     let mut all = Vec::new();
@@ -198,7 +203,11 @@ fn about(record: &Value) -> Option<String> {
 }
 
 fn one_line(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
+    let words = text.split_whitespace().map(|word| {
+        let seen = word.chars().filter(|c| !is_unseen(*c));
+        seen.collect::<String>()
+    });
+    let words: Vec<String> = words.filter(|word| !word.is_empty()).collect();
     words.join(" ")
 }
 

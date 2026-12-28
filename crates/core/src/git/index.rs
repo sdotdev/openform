@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use sha1::{Digest, Sha1};
 
-use super::{GitError, Id, Kind};
+use super::{GitError, Id, Kind, is_foul};
 
 /// Names are bytes, because Git takes any. In the order that Git keeps them in.
 pub type Entries = BTreeMap<Vec<u8>, Entry>;
@@ -17,6 +17,8 @@ pub struct Entry {
     /// has to be read again. Zero when nobody knows.
     pub size: u32,
     pub changed: (u32, u32),
+    /// When it was last touched in any way.
+    pub touched: (u32, u32),
     /// The user told Git not to look at this file.
     pub leave: bool,
 }
@@ -31,6 +33,12 @@ pub const INNER: u32 = 0o160_000;
 
 /// No system lets folders go so deep. Each level takes some of the stack.
 const DEEPEST: usize = 500;
+
+/// No system takes a longer name.
+const LONGEST: usize = 4096;
+/// Of all names together. Each can be built from the one before, so a small list could
+/// ask for any amount.
+const MOST_NAMED: usize = 256 << 20;
 
 const LEAVE: u16 = 0x8000;
 const MORE: u16 = 0x4000;
@@ -56,10 +64,12 @@ fn parse(bytes: &[u8]) -> Option<Result<Entries, GitError>> {
     }
     let mut entries = Entries::new();
     let mut path = Vec::new();
+    let mut named = 0;
     let mut at = 12;
     for _ in 0..number(8)? {
         let start = at;
         let entry = Entry {
+            touched: (number(at)?, number(at + 4)?),
             changed: (number(at + 8)?, number(at + 12)?),
             mode: number(at + 24)?,
             size: number(at + 36)?,
@@ -94,6 +104,10 @@ fn parse(bytes: &[u8]) -> Option<Result<Entries, GitError>> {
         }
         let end = at + all.get(at..)?.iter().position(|b| *b == 0)?;
         path.extend_from_slice(&all[at..end]);
+        named += path.len();
+        if path.len() > LONGEST || named > MOST_NAMED || is_foul(&path) {
+            return None;
+        }
         if path.iter().filter(|b| **b == b'/').count() > DEEPEST {
             return None;
         }
@@ -121,7 +135,8 @@ pub fn write(entries: &Entries) -> Vec<u8> {
     out.extend((entries.len() as u32).to_be_bytes());
     for (path, entry) in entries {
         let start = out.len();
-        out.extend([0; 8]);
+        out.extend(entry.touched.0.to_be_bytes());
+        out.extend(entry.touched.1.to_be_bytes());
         out.extend(entry.changed.0.to_be_bytes());
         out.extend(entry.changed.1.to_be_bytes());
         out.extend([0; 8]);

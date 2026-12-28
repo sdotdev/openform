@@ -1,6 +1,7 @@
 //! Each repository is looked at with Git itself. It must be installed to run these
 //! tests, though openform does not need it.
 
+use std::path::PathBuf;
 use std::process::Command;
 
 use tempfile::TempDir;
@@ -106,7 +107,9 @@ fn save(
         name,
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| message.to_owned(),
+        branch: None,
         may_go_in: &|_, _| true,
+        shows_more: None,
         is_still: &|| true,
     };
     repository.commit(&owned(paths), &how)
@@ -206,7 +209,7 @@ fn what_git_has_tidied_is_read() {
         assert_eq!(bench.git(&["show", "--name-only", "--format="]), "new.json");
     }
     // Each object in a pack is what Git says it is, also those kept as differences.
-    let git = Place::new(bench.at(".git"));
+    let git = Place::new(bench.at(".git")).unwrap();
     let objects = Objects::new(&git);
     let all = bench.git(&[
         "cat-file",
@@ -232,11 +235,14 @@ fn what_others_have_in_a_repository_stays_as_it_is() {
     bench.write("project/theirs.txt", "a");
     bench.write("project/gone.txt", "b");
     bench.write("project/ignored.log", "c");
+    bench.write("project/.openform/mine", "e");
     bench.write("other/file", "d");
     bench.git(&["add", "."]);
     bench.git(&["commit", "-qm", "Second"]);
     // Changed or gone outside the project: not openform's to commit.
     bench.write("other/file", "changed");
+    // Nor what openform keeps for this computer only.
+    bench.write("project/.openform/mine", "changed");
     fs::remove_file(bench.at("readme.txt")).unwrap();
     fs::remove_file(bench.at("project/gone.txt")).unwrap();
     bench.write("project/new.json", "{}");
@@ -252,7 +258,7 @@ fn what_others_have_in_a_repository_stays_as_it_is() {
     );
     assert_eq!(
         bench.git(&["status", "--porcelain"]),
-        "M other/file\n D readme.txt".replacen('M', " M", 1)
+        " M other/file\n M project/.openform/mine\n D readme.txt"
     );
 }
 
@@ -304,6 +310,15 @@ fn what_is_ready_for_the_users_next_commit_is_never_taken() {
     assert!(matches!(bench.commit(&["new"]), Err(GitError::Staged)));
     assert_eq!(fs::read(bench.at(".git/index")).unwrap(), before);
     assert_eq!(bench.count(), "1");
+    // Also when the last commit was not finished: the list that it would have put in
+    // place knows nothing of what the user got ready since.
+    let bench = Bench::theirs();
+    bench.write("new", "new");
+    bench.write("staged", "staged");
+    fs::copy(bench.at(".git/index"), bench.at(".git/openform-index")).unwrap();
+    bench.git(&["add", "staged"]);
+    assert!(matches!(bench.commit(&["new"]), Err(GitError::Staged)));
+    assert_eq!(bench.git(&["status", "--porcelain"]), "A  staged\n?? new");
     // Also before the first commit.
     let bench = Bench::new();
     bench.write("a", "a");
@@ -315,7 +330,7 @@ fn what_is_ready_for_the_users_next_commit_is_never_taken() {
 #[test]
 fn a_repository_that_openform_would_spoil_is_refused_and_says_why() {
     type Make = fn(&Bench);
-    let cases: [(&str, Make); 14] = [
+    let cases: [(&str, Make); 15] = [
         ("no branch", |b| {
             drop(b.git(&["checkout", "-q", "--detach"]))
         }),
@@ -368,6 +383,9 @@ fn a_repository_that_openform_would_spoil_is_refused_and_says_why() {
         }),
         (".git/HEAD is damaged", |b| {
             b.write(".git/HEAD", "ref: refs/heads/../../config\n");
+        }),
+        (".git/HEAD is damaged", |b| {
+            b.write(".git/HEAD", "ref: refs/heads/a..b\n");
         }),
         (".git/index is damaged", |b| {
             let mut bytes = fs::read(b.at(".git/index")).unwrap();
@@ -517,7 +535,7 @@ fn another_program_at_work_is_not_disturbed() {
     }
     assert_eq!(bench.count(), "1");
     // One of openform's is left alone as long as it is used, and then not.
-    let git = Place::new(bench.at(".git"));
+    let git = Place::new(bench.at(".git")).unwrap();
     let lock = Lock::take(&git, INDEX).unwrap();
     assert!(matches!(bench.commit(&["new"]), Err(GitError::Busy)));
     assert!(!bench.run(&["add", "new"]).0);
@@ -564,21 +582,35 @@ fn only_a_file_that_can_have_changed_is_read_again() {
     let bench = Bench::theirs();
     bench.write("old", "one");
     bench.write("fresh", "one");
+    let read = || {
+        let seen = std::cell::RefCell::new(vec![]);
+        let how = How {
+            name: "openform",
+            at: "2026-12-28T04:00:00Z".parse().unwrap(),
+            message: &|_| "Saved".into(),
+            branch: None,
+            may_go_in: &|name, _| {
+                seen.borrow_mut().push(name.to_owned());
+                true
+            },
+            shows_more: None,
+            is_still: &|| true,
+        };
+        let both = owned(&["old", "fresh"]);
+        bench.find().commit(&both, &how).unwrap();
+        seen.into_inner()
+    };
     age(&bench.at("old"), 60);
-    let both = ["old", "fresh"];
-    bench.commit(&both).unwrap().unwrap();
-    // As long as before, and with the same date.
-    for path in both {
-        let at = bench.at(path);
-        let date = fs::metadata(&at).unwrap().modified().unwrap();
-        fs::write(&at, "two").unwrap();
-        let file = File::options().write(true).open(&at).unwrap();
-        file.set_modified(date).unwrap();
-    }
-    bench.commit(&both).unwrap().unwrap();
-    // The date of the second is too near to the commit to say anything.
-    assert_eq!(bench.git(&["show", "HEAD:fresh"]), "two");
-    assert_eq!(bench.git(&["show", "HEAD:old"]), "one");
+    assert_eq!(read(), ["fresh", "old", "readme.txt"]);
+    // The date of the others is too near to the commit to say anything.
+    assert_eq!(read(), ["fresh", "readme.txt"]);
+    // On Windows a file can be changed and get its old date back. Elsewhere it is seen.
+    let at = bench.at("old");
+    let date = fs::metadata(&at).unwrap().modified().unwrap();
+    fs::write(&at, "two").unwrap();
+    let file = File::options().write(true).open(&at).unwrap();
+    file.set_modified(date).unwrap();
+    assert_eq!(read().contains(&"old".to_owned()), cfg!(unix));
 }
 
 #[test]
@@ -592,7 +624,7 @@ fn lines_keep_the_ends_that_the_repository_gives_them() {
     bench.write("windows.txt", "one\r\n2\r\n");
     bench.commit(&["a.ino", "windows.txt"]).unwrap().unwrap();
     let kept = |path: &str| {
-        let git = Place::new(bench.at(".git"));
+        let git = Place::new(bench.at(".git")).unwrap();
         let id = bench.git(&["rev-parse", &format!("HEAD:{path}")]);
         let (_, bytes) = Objects::new(&git).read(&unhex(&id).unwrap()).unwrap();
         String::from_utf8(bytes).unwrap()
@@ -681,8 +713,9 @@ fn everything_is_on_the_disk_before_the_branch_points_to_it() {
 #[test]
 fn one_that_was_not_finished_is_finished_by_the_next() {
     let bench = Bench::new();
-    // Another program made the folder, or openform stopped before the last file.
-    bench.write(".git/config", "[core]\n\tbare = true\n");
+    // openform stopped before the last file.
+    Repository::make(bench.dir.path()).unwrap();
+    fs::remove_file(bench.at(".git/HEAD")).unwrap();
     assert!(Repository::find(bench.dir.path()).unwrap().is_none());
     Repository::make(bench.dir.path()).unwrap();
     bench.write("a", "a");
@@ -720,6 +753,24 @@ fn what_is_made_up_in_a_repository_is_not_believed() {
     fs::write(&at, squeeze.finish().unwrap()).unwrap();
     assert!(matches!(bench.commit(&["new"]), Err(GitError::Damaged(_))));
 
+    // The files of the last commit, under the name of others.
+    let bench = Bench::theirs();
+    bench.write("new", "new");
+    let of = |bench: &Bench, id: &str| bench.at(&format!(".git/objects/{}/{}", &id[..2], &id[2..]));
+    let named = bench.git(&["rev-parse", "HEAD^{tree}"]);
+    let real = of(&bench, &named);
+    let blob = bench.git(&["rev-parse", "HEAD:readme.txt"]);
+    let mut tree = b"tree 32\x00100644 other\x00".to_vec();
+    tree.extend((0..20).map(|n| u8::from_str_radix(&blob[n * 2..][..2], 16).unwrap()));
+    let mut squeeze = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
+    squeeze.write_all(&tree).unwrap();
+    fs::remove_file(&real).unwrap();
+    fs::write(&real, squeeze.finish().unwrap()).unwrap();
+    let repository = bench.find();
+    let objects = Objects::new(&repository.git);
+    let id = unhex(&named).unwrap();
+    assert!(matches!(objects.read(&id), Err(GitError::Damaged(_))));
+
     let bench = Bench::theirs();
     bench.git(&["gc", "-q"]);
     let index = fs::read_dir(bench.at(".git/objects/pack"))
@@ -741,14 +792,9 @@ fn what_is_made_up_in_a_repository_is_not_believed() {
 
 #[test]
 fn a_list_that_goes_too_deep_is_refused() {
-    let entry = Entry {
-        mode: FILE,
-        id: Id::default(),
-        size: 0,
-        changed: (0, 0),
-        leave: true,
-    };
-    let list = |depth: usize| Entries::from([("a/".repeat(depth).into_bytes(), entry.clone())]);
+    let entry = entry();
+    let list =
+        |depth: usize| Entries::from([(("a/".repeat(depth) + "x").into_bytes(), entry.clone())]);
     assert_eq!(index::read(&index::write(&list(500))).unwrap(), list(500));
     assert!(index::read(&index::write(&list(100_000))).is_err());
 }
@@ -774,4 +820,282 @@ fn many_files_take_a_moment() {
         println!("git, {count} files, {what}: {:?}", start.elapsed());
     }
     bench.is_sound();
+}
+
+#[test]
+fn a_project_inside_one_that_openform_keeps_is_not_kept_by_itself() {
+    let bench = Bench::new();
+    Repository::make(bench.dir.path()).unwrap();
+    assert!(bench.find().is_ours());
+    fs::create_dir(bench.at("inner")).unwrap();
+    let inner = Repository::find(&bench.at("inner")).unwrap().unwrap();
+    assert!(!inner.is_ours() && !inner.is_on());
+}
+
+fn entry() -> Entry {
+    Entry {
+        mode: FILE,
+        id: Id::default(),
+        size: 0,
+        changed: (0, 0),
+        touched: (0, 0),
+        leave: false,
+    }
+}
+
+/// The list is only a file in the project. A name in it is looked up and read.
+#[test]
+fn a_list_that_names_what_is_outside_is_refused() {
+    let read = |name: &str| {
+        let list = Entries::from([(name.as_bytes().to_vec(), entry())]);
+        index::read(&index::write(&list))
+    };
+    let long = "x".repeat(5000);
+    for name in [
+        "../outside.txt",
+        "a/../../b",
+        "a/./b",
+        "/etc/passwd",
+        ".git/config",
+        "a/.GIT/x",
+        "git~1/x",
+        ".git./x",
+        "",
+        &long,
+    ] {
+        assert!(matches!(read(name), Err(GitError::Damaged(_))), "{name}");
+    }
+    for name in ["a..b", "...", "x.git", ".github/x", ".gitignore"] {
+        assert_eq!(read(name).unwrap().len(), 1, "{name}");
+    }
+    let bench = Bench::theirs();
+    let outside = bench.dir.path().with_extension("outside");
+    fs::write(&outside, "private").unwrap();
+    let name = format!("../{}", outside.file_name().unwrap().to_str().unwrap());
+    let list = Entries::from([(name.into_bytes(), entry())]);
+    bench.write(".git/index", index::write(&list));
+    assert!(bench.commit(&[]).is_err());
+    fs::remove_file(outside).unwrap();
+}
+
+#[cfg(unix)]
+mod swapped {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    /// Something that is not the project's, in a folder of its own.
+    fn outside() -> (TempDir, PathBuf) {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("new");
+        fs::write(&file, "private").unwrap();
+        (dir, file)
+    }
+
+    fn holds_nothing_private(bench: &Bench) {
+        let all = bench.git(&["cat-file", "--batch-all-objects", "--batch"]);
+        assert!(!all.contains("private"), "{all}");
+    }
+
+    #[test]
+    fn a_repository_that_is_exchanged_for_a_link_is_not_followed() {
+        let (ours, theirs) = (Bench::theirs(), Bench::theirs());
+        ours.write("new", "new");
+        let found = ours.find();
+        fs::rename(ours.at(".git"), ours.at("moved")).unwrap();
+        symlink(theirs.at(".git"), ours.at(".git")).unwrap();
+        let _ = save(&found, &["new"], "openform", "Saved");
+        assert_eq!(theirs.count(), "1");
+    }
+
+    #[test]
+    fn a_file_that_is_exchanged_for_a_link_is_not_read() {
+        let (_dir, file) = outside();
+        let bench = Bench::theirs();
+        bench.write("new", "new");
+        let at = bench.at("new");
+        fault::meanwhile("open", "new", move || {
+            fs::remove_file(&at).unwrap();
+            symlink(file, at).unwrap();
+        });
+        assert!(bench.commit(&["new"]).is_err());
+        holds_nothing_private(&bench);
+    }
+
+    #[test]
+    fn a_folder_that_is_exchanged_for_a_link_is_not_read() {
+        let (dir, _) = outside();
+        let bench = Bench::theirs();
+        bench.write("folder/new", "new");
+        let (at, to) = (bench.at("folder"), dir.path().to_owned());
+        fault::meanwhile("open", "folder/new", move || {
+            fs::remove_dir_all(&at).unwrap();
+            symlink(to, at).unwrap();
+        });
+        assert!(bench.commit(&["folder/new"]).is_err());
+        holds_nothing_private(&bench);
+    }
+
+    #[test]
+    fn nothing_is_added_to_a_file_outside() {
+        for name in ["logs/HEAD", "logs"] {
+            let (dir, file) = outside();
+            fs::rename(&file, dir.path().join("HEAD")).unwrap();
+            let bench = Bench::theirs();
+            bench.write("new", "new");
+            let at = bench.at(".git").join(name);
+            let to = match name {
+                "logs" => dir.path().to_owned(),
+                _ => dir.path().join("HEAD"),
+            };
+            fault::meanwhile("append", "logs/HEAD", move || {
+                fs::rename(&at, at.with_extension("old")).unwrap();
+                symlink(to, at).unwrap();
+            });
+            bench.commit(&["new"]).unwrap().unwrap();
+            let after = fs::read_to_string(dir.path().join("HEAD")).unwrap();
+            assert_eq!(after, "private", "{name}");
+        }
+    }
+
+    /// Somebody else may not read it, because an address in it can hold a password.
+    #[test]
+    fn the_settings_stay_as_private_as_they_were() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bench = Bench::theirs();
+        let config = bench.at(".git/config");
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
+        bench.find().set(true, "S").unwrap();
+        let mode = fs::metadata(config).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_change_that_hides_behind_an_old_date_is_seen() {
+        let bench = Bench::theirs();
+        bench.write("new", "before");
+        age(&bench.at("new"), 1000);
+        bench.commit(&["new"]).unwrap().unwrap();
+        let date = fs::metadata(bench.at("new")).unwrap().modified().unwrap();
+        bench.write("new", "after!");
+        let file = File::options().write(true).open(bench.at("new")).unwrap();
+        file.set_modified(date).unwrap();
+        bench.commit(&["new"]).unwrap().unwrap();
+        assert_eq!(bench.git(&["show", "HEAD:new"]), "after!");
+    }
+}
+
+#[test]
+fn what_was_looked_at_is_what_goes_in() {
+    let bench = Bench::theirs();
+    bench.write("new", "harmless");
+    let how = How {
+        name: "openform",
+        at: "2026-12-28T04:00:00Z".parse().unwrap(),
+        message: &|_| "Saved".into(),
+        branch: Some("main"),
+        may_go_in: &|_, file| {
+            let mut text = String::new();
+            file.read_to_string(&mut text).unwrap();
+            // Another file in its place, once it was looked at.
+            bench.write("other", "TOKEN");
+            fs::rename(bench.at("other"), bench.at("new")).unwrap();
+            text == "harmless"
+        },
+        shows_more: None,
+        is_still: &|| true,
+    };
+    let repository = bench.find();
+    repository.commit(&owned(&["new"]), &how).unwrap().unwrap();
+    assert_eq!(bench.git(&["show", "HEAD:new"]), "harmless");
+    // And only on the branch that the user was shown.
+    bench.git(&["checkout", "-qb", "side"]);
+    bench.write("new", "harmless");
+    let said = bench.find().commit(&owned(&["new"]), &how);
+    assert!(matches!(said, Err(GitError::OtherBranch(now)) if now == "side"));
+}
+
+#[test]
+fn a_file_that_grows_without_end_is_not_read_without_end() {
+    let bench = Bench::theirs();
+    bench.write("new", "new");
+    let at = bench.at("new");
+    fault::meanwhile("read again", "new", move || {
+        let file = File::options().write(true).open(at).unwrap();
+        file.set_len(1 << 40).unwrap();
+    });
+    assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
+    // One that is that long from the start is given up when nobody waits any more.
+    let how = How {
+        name: "openform",
+        at: "2026-12-28T04:00:00Z".parse().unwrap(),
+        message: &|_| "Saved".into(),
+        branch: None,
+        may_go_in: &|_, _| true,
+        shows_more: None,
+        is_still: &|| false,
+    };
+    let said = bench.find().commit(&owned(&["new"]), &how);
+    assert!(matches!(said, Err(GitError::Moved)), "{said:?}");
+}
+
+#[test]
+fn a_repository_that_lost_its_beginning_is_not_written_over() {
+    let bench = Bench::theirs();
+    bench.git(&["remote", "add", "origin", "https://example.invalid/x"]);
+    let config = fs::read(bench.at(".git/config")).unwrap();
+    for name in ["", "objects", "refs", "config"] {
+        // Whatever is left of it is enough.
+        if name.is_empty() {
+            fs::remove_file(bench.at(".git/HEAD")).unwrap();
+        } else if name != "config" {
+            fs::remove_dir_all(bench.at(".git").join(name)).unwrap();
+        } else {
+            for name in ["index", "logs"] {
+                let at = bench.at(".git").join(name);
+                drop(fs::remove_file(&at).or_else(|_| fs::remove_dir_all(&at)));
+            }
+        }
+        let said = Repository::make(bench.dir.path());
+        assert!(matches!(said, Err(GitError::NotThis(_))), "{name}");
+        assert_eq!(fs::read(bench.at(".git/config")).unwrap(), config);
+    }
+}
+
+#[test]
+fn what_lies_under_a_name_that_is_not_its_own_is_written_again() {
+    let bench = Bench::theirs();
+    bench.write("new", "new");
+    let id = bench.git(&["hash-object", "new"]);
+    bench.write(&format!(".git/objects/{}/{}", &id[..2], &id[2..]), "");
+    bench.commit(&["new"]).unwrap().unwrap();
+    fs::remove_file(bench.at(&format!(".git/objects/{}/{}", &id[..2], &id[2..]))).unwrap();
+    assert_eq!(bench.git(&["show", "HEAD:new"]), "new");
+    bench.is_sound();
+}
+
+/// A pack in which an object is what is different from itself.
+#[test]
+fn an_object_that_is_built_from_itself_ends() {
+    let bench = Bench::theirs();
+    let id = unhex(&bench.git(&["rev-parse", "HEAD"])).unwrap();
+    let mut pack = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+    pack.push(7 << 4);
+    pack.extend(id);
+    let mut squeeze = flate2::write::ZlibEncoder::new(pack, flate2::Compression::fast());
+    squeeze.write_all(&vec![0; 50 << 20]).unwrap();
+    bench.write(".git/objects/pack/pack-x.pack", squeeze.finish().unwrap());
+    let mut list = b"\xfftOc\0\0\0\x02".to_vec();
+    (0..=255u8).for_each(|n| list.extend(u32::from(n >= id[0]).to_be_bytes()));
+    list.extend(id);
+    list.extend([0; 4]);
+    list.extend(12u32.to_be_bytes());
+    list.extend([0; 40]);
+    bench.write(".git/objects/pack/pack-x.idx", &list);
+    assert!(matches!(bench.find().newest(), Err(GitError::Damaged(_))));
+    // Nor is a list believed that is longer than what it says it holds.
+    list.extend([0; 20]);
+    bench.write(".git/objects/pack/pack-x.idx", &list);
+    let said = bench.find().newest();
+    assert!(matches!(said, Err(GitError::Damaged(what)) if what.ends_with(".idx")));
 }

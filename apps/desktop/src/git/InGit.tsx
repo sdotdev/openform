@@ -57,7 +57,9 @@ export default function InGit({
   const saveState = async () => {
     const before = now;
     await save();
-    const after = await run({ command: "save_state", args: { project_id, message } }, "Saving…");
+    // Another branch can be chosen by now, and this one is what the user saw.
+    const branch = now?.kept.how === "when_asked" ? { branch: now.kept.branch } : {};
+    const after = await run({ command: "save_state", args: { project_id, message, ...branch } }, "Saving…");
     if (!after) return;
     setSaid(savedText(before, after));
     setMessage("");

@@ -68,8 +68,17 @@ pub fn flush(file: &File, path: &Path) -> io::Result<()> {
 
 /// Moves a file over another in one step. Nobody ever sees half of it.
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    replace_by(from, to, || fs::rename(from, to))
+}
+
+/// The same, with another way to reach the two.
+pub fn replace_by(
+    from: &Path,
+    to: &Path,
+    rename: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
     fault::step("replace", to)?;
-    patiently(|| fs::rename(from, to))?;
+    patiently(rename)?;
     fault::renamed(from, to);
     Ok(())
 }
@@ -124,8 +133,13 @@ pub fn move_away(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 pub fn remove(path: &Path) -> io::Result<()> {
+    remove_by(path, || fs::remove_file(path))
+}
+
+/// The same, with another way to reach it.
+pub fn remove_by(path: &Path, remove: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     fault::step("remove", path)?;
-    match patiently(|| fs::remove_file(path)) {
+    match patiently(remove) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

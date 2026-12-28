@@ -1177,6 +1177,7 @@ pub fn requests() -> Vec<Request> {
         Command::SaveState {
             project_id: project_id(),
             message: "The first one that holds a cup".into(),
+            branch: Some("main".into()),
         },
     ]
     .into_iter()

@@ -84,6 +84,13 @@ test("in the user's own repository it names the branch, and offers no commits by
   const git = await settings(page);
   await expect(git.getByText("your branch shelf")).toBeVisible();
   await expect(git.getByRole("button", { name: "Keep the history in Git" })).toHaveCount(0);
+  await git.getByLabel("What is this state?").fill("Holds a cup");
+  await git.getByRole("button", { name: "Save this state" }).press("Enter");
+  await expect(git.getByText("Saved as “Holds a cup”.")).toBeVisible();
+  // The branch that was shown, so that it never lands on another.
+  expect((await sent(page, "save_state")).map((c) => c.args)).toMatchObject([
+    { message: "Holds a cup", branch: "shelf" },
+  ]);
   await git.getByText("One file or folder was left out").click();
   await expect(git.getByText("notes/.env: It looks like a password or a key.")).toBeVisible();
   await accessible(page);

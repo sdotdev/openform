@@ -2426,7 +2426,8 @@ export const requests: Request[] = [
     "command": "save_state",
     "args": {
       "project_id": "desk-arm",
-      "message": "The first one that holds a cup"
+      "message": "The first one that holds a cup",
+      "branch": "main"
     }
   }
 ];

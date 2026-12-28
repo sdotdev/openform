@@ -63,11 +63,12 @@ struct OpenProject {
 }
 
 impl OpenProject {
-    fn new(store: ProjectStore, recorder: Recorder) -> Self {
+    fn new(store: ProjectStore, recorder: Recorder, registry: &Registry) -> Self {
         let writes = *store.access() == Access::ReadWrite;
         let name = &store.project().manifest.name;
         Self {
-            keeper: writes.then(|| Keeper::new(store.root(), name, store.saves())),
+            keeper: writes
+                .then(|| Keeper::new(store.root(), registry.clone(), name, store.saves())),
             kept: (store.saves().count(), store.revisions()),
             store,
             recorder,
@@ -659,13 +660,16 @@ impl Core {
             Command::SaveState {
                 project_id,
                 message,
+                branch,
             } => {
                 // What an agent may not change is put back first.
                 self.with(&project_id, |store| {
                     store.look()?;
                     Ok(Answer::Done)
                 })?;
-                let now = self.asker(&project_id)?.save_state(&message)?;
+                let now = self
+                    .asker(&project_id)?
+                    .save_state(&message, branch.as_deref())?;
                 Ok(Answer::Git(Box::new(now)))
             }
             Command::ListSetAside { project_id } => self.with(&project_id, |store| {
@@ -979,7 +983,15 @@ impl Core {
                 Recorder::new(&self.histories, id.clone(), mode, now, meanwhile)
             }
         };
-        Ok(insert(&self.histories, all, id, store, recorder, notices))
+        Ok(insert(
+            &self.histories,
+            &self.registry,
+            all,
+            id,
+            store,
+            recorder,
+            notices,
+        ))
     }
 
     fn with(
@@ -1064,6 +1076,7 @@ impl Core {
         );
         Ok(insert(
             &self.histories,
+            &self.registry,
             &mut all,
             new,
             store,
@@ -1105,6 +1118,7 @@ fn content(bytes: Vec<u8>) -> Content {
 
 fn insert(
     histories: &Histories,
+    registry: &Registry,
     all: &mut HashMap<ProjectId, OpenProject>,
     id: ProjectId,
     store: ProjectStore,
@@ -1113,7 +1127,7 @@ fn insert(
 ) -> Answer {
     notices.extend(recorder.untold());
     let view = store.view(notices);
-    let project = OpenProject::new(store, recorder);
+    let project = OpenProject::new(store, recorder, registry);
     if let Some(keeper) = &project.keeper {
         histories.keep(id.clone(), keeper.heedful());
     }
@@ -1183,6 +1197,28 @@ mod tests {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
         }
+    }
+
+    #[test]
+    fn a_change_is_followed_by_a_commit_when_nothing_more_changes() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let is_due = || {
+            let open = hold(&core.open);
+            open[&id].keeper.as_ref().unwrap().is_due()
+        };
+        assert!(!is_due());
+        let revisions = opened(&core, open(&folder)).revisions;
+        let brief = revisions.into_iter().find(|r| r.target == RecordRef::Brief);
+        let edits = vec![Edit::Write {
+            record: Box::new(ProjectRecord::Brief("It turns".into())),
+            based_on: brief.unwrap().revision,
+        }];
+        let project_id = id.clone();
+        ask(&core, Command::ChangeProject { project_id, edits }).unwrap();
+        assert!(is_due());
     }
 
     #[test]

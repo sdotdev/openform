@@ -4,8 +4,8 @@
 //! A guess by name and content cannot find every secret. It is one layer, and
 //! the user is shown what was left out.
 
-use std::fs;
-use std::io::Read as _;
+use std::fs::{self, File};
+use std::io::{self, Read as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -47,6 +47,10 @@ pub enum Why {
     NotShown,
     /// A folder with a Git repository of its own.
     OwnHistory,
+    /// They said so until now, and the user did not ask for this commit.
+    IgnoredUntilNow,
+    /// A `.gitignore` that lets in what was ignored, in the same case.
+    ShowsMore,
     /// An earlier attempt changed what another program obeys, and the user has not
     /// agreed to it.
     Obeyed,
@@ -58,6 +62,12 @@ impl Why {
             Self::Ignored => "Git ignores it.",
             Self::IgnoredByAgent => "The agent told git to ignore it.",
             Self::WasIgnored => "Git ignored it when the run began.",
+            Self::IgnoredUntilNow => {
+                "Git ignored it until now. Save this state yourself to let it in."
+            }
+            Self::ShowsMore => {
+                "It lets in what Git ignored until now. Save this state yourself if you want that."
+            }
             Self::LooksSecret => "It looks like a password or a key.",
             Self::Link => "It is a link to somewhere else.",
             Self::NotAFile => "It is not an ordinary file.",
@@ -159,7 +169,7 @@ impl Rules {
             let file = here.join(".gitignore");
             found.push(IgnoreFile {
                 folder: path.into(),
-                text: read_text(&file).unwrap_or_default(),
+                text: read_text(&file).unwrap_or_else(|_| ALL.into()),
             });
         }
         inner.extend(rules);
@@ -220,7 +230,10 @@ impl Rules {
         let found = folder.join(".gitignore");
         // A link could lead anywhere, and git does not follow it either.
         let plain = fs::symlink_metadata(&found).is_ok_and(|f| f.is_file());
-        plain.then(|| read(&folder, &found)).flatten()
+        plain.then(|| {
+            let text = read_text(&found).unwrap_or_else(|_| ALL.into());
+            made_of(&folder, &text)
+        })?
     }
 
     /// `inner` holds the rules of the folders on the way, the outermost first.
@@ -260,18 +273,31 @@ pub fn shows_more(before: &str, after: &str) -> bool {
     old.next().is_some()
 }
 
-fn read_text(path: &Path) -> std::io::Result<String> {
-    let mut text = String::new();
-    files::open(path)?.read_to_string(&mut text)?;
-    Ok(text)
+/// What cannot be read may say to keep anything secret, so it counts as if it named all.
+const ALL: &str = "*";
+/// Far more than any `.gitignore` takes.
+const MOST_RULES: u64 = 1 << 20;
+
+fn read_text(path: &Path) -> io::Result<String> {
+    let mut text = Vec::new();
+    let file = files::open(path)?;
+    file.take(MOST_RULES + 1).read_to_end(&mut text)?;
+    if text.len() as u64 > MOST_RULES {
+        return Err(io::Error::other("it is larger than 1 MB"));
+    }
+    Ok(String::from_utf8_lossy(&text).into_owned())
 }
 
 fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
     if !file.is_file() {
         return None;
     }
+    made_of(folder, &read_text(file).ok()?)
+}
+
+fn made_of(folder: &Path, text: &str) -> Option<Gitignore> {
     let mut rules = GitignoreBuilder::new(folder);
-    for line in read_text(file).ok()?.lines() {
+    for line in text.lines() {
         // A line that makes no sense is passed over, as git does.
         let _ = rules.add_line(None, line);
     }
@@ -290,11 +316,20 @@ fn shared_git(folder: &Path, text: &str) -> Option<PathBuf> {
 
 /// Whether a file probably holds a secret, by its name and by how it starts.
 pub fn looks_secret(path: &str, at: &Path) -> Result<bool, ProjectError> {
+    if matches!(name_says(path), Says::Secret) {
+        return Ok(true);
+    }
+    let mut file = files::open(at).at(at)?;
+    holds_secret(path, &mut file).at(at)
+}
+
+/// The same for a file that is open, from where it is read to.
+pub fn holds_secret(path: &str, at: &mut File) -> io::Result<bool> {
     Ok(match name_says(path) {
         Says::Secret => true,
         // A wrong guess costs one question, so only what is clear goes along.
         Says::Perhaps => {
-            let long = fs::metadata(at).at(at)?.len() > LOOK;
+            let long = at.metadata()?.len() > LOOK;
             let ending = path.rsplit('.').next().unwrap_or_default();
             let clear = |text: String| holds_none(&text, &ending.to_ascii_lowercase());
             long || !start(at)?.is_some_and(clear)
@@ -397,13 +432,9 @@ fn name_says(path: &str) -> Says {
 const LOOK: u64 = 256 * 1024;
 
 /// How a file starts, when it is text.
-fn start(path: &Path) -> Result<Option<String>, ProjectError> {
+fn start(file: &mut File) -> io::Result<Option<String>> {
     let mut start = Vec::new();
-    files::open(path)
-        .at(path)?
-        .take(LOOK)
-        .read_to_end(&mut start)
-        .at(path)?;
+    file.take(LOOK).read_to_end(&mut start)?;
     // Notepad and PowerShell write two bytes for each letter.
     let pairs = |from: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = start.as_chunks().0.iter().map(|b| from(*b)).collect();

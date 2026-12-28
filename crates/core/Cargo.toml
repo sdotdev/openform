@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 base64 = "0.23"
+cap-fs-ext = { version = "4", default-features = false, features = ["std"] }
+cap-std = "4"
 crc32fast = "1"
 flate2 = "1"
 ignore = "0.4"

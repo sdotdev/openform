@@ -116,6 +116,10 @@ pub enum Command {
     SaveState {
         project_id: ProjectId,
         message: String,
+        /// The branch that the user was shown. When another one is chosen by now,
+        /// nothing is added.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
     },
     /// What was written while an agent was at work, and not taken over.
     ListSetAside {
