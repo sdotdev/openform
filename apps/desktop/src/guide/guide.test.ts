@@ -33,6 +33,7 @@ describe("a block that is not exactly right says where and why", () => {
   const good = { ...design };
   const wire = (from: object) => block({ ...good, wires: [{ from, to: { part: "switch", pin: "a" } }] });
   test.each([
+    ["a script without its code", block({ kind: "circuit", summary: "Lights." }), "code: must be"],
     ["not JSON", "```openform\n{oops\n```", "not valid JSON"],
     ["another kind", block({ kind: "other" }), '"kind" must be'],
     [

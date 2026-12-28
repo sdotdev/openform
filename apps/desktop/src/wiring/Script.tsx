@@ -3,12 +3,15 @@ import type { CommandError, PinAt, Project, ProjectRecord, RecordRef } from "@op
 import { ScriptProblem } from "@openform/script";
 import { checkWires } from "@openform/twin";
 import { Button, Label, Textarea } from "@openform/ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { newId } from "../buying/edit";
 import { today } from "../cad/store";
 import { useProject } from "../context";
+import type { Circuit } from "../guide/blocks";
+import { ShowTab } from "../guide/context";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
+import { visible } from "../sessions/visible";
 import { type Proposal, read, scriptOf, withIt } from "./script";
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -169,41 +172,95 @@ export interface Undo {
   targets: RecordRef[];
 }
 
-export function FromScript({ close }: { close: () => void }) {
+/** Reads a script, and shows what comes of it. `name` tells the scripts apart that are on screen. */
+function useReading(name: string) {
   const { session, opened } = useProject();
   const { project } = opened;
-  const [code, setCode] = useKept<string | undefined>("wiring:script", undefined);
-  const [found, setFound] = useKept<{ proposal: Proposal; project: Project } | undefined>("wiring:proposal", undefined);
+  const [found, setFound] = useKept<{ proposal: Proposal; project: Project } | undefined>(`${name}:found`, undefined);
+  const [undo, setUndo] = useKept<Undo | undefined>(`${name}:undo`, undefined);
   const [problem, setProblem] = useState("");
-  const [running, setRunning] = useState<AbortController>();
-  const [undo, setUndo] = useState<Undo>();
   const [undoProblem, setUndoProblem] = useState<CommandError>();
-  const file = useRef<HTMLInputElement>(null);
-  const id = useId();
-  const text = code ?? scriptOf(project);
+  const [running, setRunning] = useState<AbortController>();
   // A script that still runs when the page goes would hold its box for nothing.
   const run = useRef<AbortController>(undefined);
   useEffect(() => () => run.current?.abort(), []);
-  const set = (next: string | undefined) => {
-    setCode(next);
+  const forget = (why = "") => {
     setFound(undefined);
-    setProblem("");
+    setProblem(why);
   };
-  const start = async () => {
+  const start = async (code: string) => {
     const stop = new AbortController();
     run.current = stop;
     setRunning(stop);
-    setProblem("");
-    setFound(undefined);
+    forget();
     setUndo(undefined);
     try {
-      setFound({ proposal: await read(text, project, today(), newId, stop.signal), project });
+      setFound({ proposal: await read(code, project, today(), newId, stop.signal), project });
     } catch (error) {
       const known = error instanceof ScriptProblem;
       if (!known) console.error(error);
       setProblem(known ? error.message : "openform could not read this script. Try again.");
     }
     setRunning(undefined);
+  };
+  const waiting = running && (
+    <>
+      <p role="status">Reading the script…</p>
+      <Button variant="outline" onClick={() => running.abort()}>
+        Stop
+      </Button>
+    </>
+  );
+  const outcome = (
+    <>
+      {problem && (
+        <p role="alert" className="rounded-lg bg-status-clash-soft px-3 py-2 break-words text-status-clash">
+          {problem}
+        </p>
+      )}
+      {found && (
+        <Proposed
+          found={found.proposal}
+          read={found.project}
+          drop={() => forget()}
+          done={(back) => {
+            forget();
+            setUndo(back);
+          }}
+        />
+      )}
+      {undo && (
+        <div role="status" className="flex flex-wrap items-center gap-2">
+          <span>The wiring was changed.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              const error = await session.change(undo.records, undo.targets);
+              setUndoProblem(error);
+              if (!error) setUndo(undefined);
+            }}
+          >
+            Undo
+          </Button>
+          <Problem error={undoProblem} />
+        </div>
+      )}
+    </>
+  );
+  return { start, forget, waiting, outcome, problem, changed: undo !== undefined };
+}
+
+export function FromScript({ close }: { close: () => void }) {
+  const { project } = useProject().opened;
+  const [code, setCode] = useKept<string | undefined>("wiring:script", undefined);
+  const { start, forget, waiting, outcome } = useReading("wiring:script");
+  const file = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const text = code ?? scriptOf(project);
+  const set = (next: string | undefined) => {
+    setCode(next);
+    forget();
   };
   return (
     <section aria-label="Wiring from a script" className="mt-2 grid gap-3 rounded-lg border p-3">
@@ -216,7 +273,7 @@ export function FromScript({ close }: { close: () => void }) {
           spellCheck={false}
           autoCapitalize="off"
           className="font-mono"
-          disabled={running !== undefined}
+          disabled={waiting !== undefined}
           onChange={(e) => set(e.target.value)}
         />
         <p className="text-muted-foreground">
@@ -224,16 +281,9 @@ export function FromScript({ close }: { close: () => void }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {running ? (
+        {waiting ?? (
           <>
-            <p role="status">Reading the script…</p>
-            <Button variant="outline" onClick={() => running.abort()}>
-              Stop
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button disabled={!text.trim()} onClick={() => void start()}>
+            <Button disabled={!text.trim()} onClick={() => void start(text)}>
               Read the script
             </Button>
             <Button variant="outline" onClick={() => file.current?.click()}>
@@ -258,43 +308,62 @@ export function FromScript({ close }: { close: () => void }) {
           onChange={(e) => {
             const [chosen] = e.target.files ?? [];
             e.target.value = "";
-            if (chosen) void chosen.text().then(set, () => setProblem("This file cannot be read. Choose it again."));
+            if (chosen) void chosen.text().then(set, () => forget("This file cannot be read. Choose it again."));
           }}
         />
       </div>
-      {problem && (
-        <p role="alert" className="rounded-lg bg-status-clash-soft px-3 py-2 break-words text-status-clash">
-          {problem}
-        </p>
-      )}
-      {found && (
-        <Proposed
-          found={found.proposal}
-          read={found.project}
-          drop={() => setFound(undefined)}
-          done={(back) => {
-            setFound(undefined);
-            setUndo(back);
-          }}
-        />
-      )}
-      {undo && (
-        <div role="status" className="flex flex-wrap items-center gap-2">
-          <span>The wiring was changed.</span>
+      {outcome}
+    </section>
+  );
+}
+
+/** A script that an agent handed over in the chat. */
+export function Handed({
+  block,
+  turn,
+  onSend,
+}: {
+  block: Circuit;
+  turn: string;
+  /** Missing when the agent cannot be asked now. */
+  onSend: ((words: string) => void) | undefined;
+}) {
+  const { access } = useProject().opened;
+  const show = useContext(ShowTab);
+  const { start, waiting, outcome, problem, changed } = useReading(`circuit:${turn}`);
+  return (
+    <section aria-label="Wiring from the agent" className="grid gap-3 rounded-2xl border border-border bg-card p-3">
+      <p className="break-words">{block.summary}</p>
+      <details>
+        <summary className="cursor-pointer">The script for it</summary>
+        <pre
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+          tabIndex={0}
+          className="mt-1 max-h-60 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-words"
+        >
+          {visible(block.code)}
+        </pre>
+      </details>
+      <div className="flex flex-wrap items-center gap-2">
+        {waiting ?? (
           <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              const error = await session.change(undo.records, undo.targets);
-              setUndoProblem(error);
-              if (!error) setUndo(undefined);
-            }}
+            variant={changed || problem ? "outline" : "default"}
+            disabled={access.mode !== "read_write"}
+            onClick={() => void start(block.code)}
           >
-            Undo
+            See what it would change
           </Button>
-          <Problem error={undoProblem} />
-        </div>
-      )}
+        )}
+        {changed && show && <Button onClick={() => show("wiring")}>Look at the wiring</Button>}
+        {problem && onSend && (
+          <Button
+            onClick={() => onSend(`Your wiring script did not work. ${problem}\nPlease write the whole block again.`)}
+          >
+            Ask it to repair the script
+          </Button>
+        )}
+      </div>
+      {outcome}
     </section>
   );
 }

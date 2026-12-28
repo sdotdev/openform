@@ -12,6 +12,7 @@ import { asked } from "../guide/briefing";
 import { Asking, Broken, Plan, Speaker } from "../guide/Guide";
 import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
+import { Handed } from "../wiring/Script";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
 import { Reply } from "./Reply";
@@ -61,6 +62,7 @@ function Said({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>
@@ -234,6 +236,8 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!turn) return "Ready. Write what you want, then press Send.";
     if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
     if (card === "design") return "The plan is above. Add it if you like it, or say here what to change.";
+    if (card === "circuit")
+      return "The wiring is above. See what it would change, or say here what should be different.";
     if (askedBack) return "The agent asked you something. Write your answer, then press Send.";
     if (turn.ended?.outcome === "completed")
       return "Your turn. Ask for a change, or say what to do next, then press Send.";

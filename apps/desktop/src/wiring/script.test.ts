@@ -5,6 +5,8 @@ import { readCircuit } from "@openform/script";
 import { python } from "@openform/script/python";
 import { checkWires } from "@openform/twin";
 import { beforeAll, describe, expect, test } from "vitest";
+import { readReply } from "../guide/blocks";
+import { CIRCUIT_EXAMPLE } from "../guide/briefing";
 import { type Circuits, ohmsOf, read, scriptOf, withIt } from "./script";
 
 let box: Circuits;
@@ -51,6 +53,14 @@ describe("the wiring as a script", () => {
       "
     `);
     expect(await propose(script)).toEqual({ parts: [], instances: [], wires: [], others: [], notes: [] });
+  });
+
+  test("the example that agents are given brings three lights to an Uno", async () => {
+    const { block } = readReply(CIRCUIT_EXAMPLE);
+    if (block?.kind !== "circuit") throw new Error("not read");
+    const found = await propose(block.code);
+    expect(found.instances.map((i) => i.name)).toEqual(["R1", "R2", "R3", "D1", "D2", "D3"]);
+    expect(found.wires).toHaveLength(9);
   });
 
   test("makes the same nets again from no wires at all", async () => {

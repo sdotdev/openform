@@ -53,7 +53,14 @@ export interface Design {
   next?: string;
 }
 
-export type Block = Questions | Design;
+/** Wiring for the parts that are there, as a script in SKiDL (record 0042). */
+export interface Circuit {
+  kind: "circuit";
+  summary: string;
+  code: string;
+}
+
+export type Block = Questions | Design | Circuit;
 
 export interface Reply {
   before: string;
@@ -229,7 +236,11 @@ function read(source: string): Block | { wrong: string } {
     if (kind === "design") {
       return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "next"]));
     }
-    return { wrong: 'the block: "kind" must be "questions" or "design"' };
+    if (kind === "circuit") {
+      const { summary, code } = object(raw, "the block", ["kind", "summary", "code"]);
+      return { kind, summary: text(summary, "summary", 800), code: text(code, "code", 50_000) };
+    }
+    return { wrong: 'the block: "kind" must be "questions", "design" or "circuit"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };
@@ -260,7 +271,7 @@ export function readReply(reply: string): Reply {
  */
 export function shownReply(reply: Reply, safe: (text: string) => string): Reply {
   const walk = (value: unknown, key: string): unknown => {
-    if (typeof value === "string") return key === "shape" ? value : safe(value);
+    if (typeof value === "string") return key === "shape" || key === "code" ? value : safe(value);
     if (Array.isArray(value)) return value.map((each) => walk(each, key));
     if (value === null || typeof value !== "object") return value;
     return Object.fromEntries(Object.entries(value).map(([name, each]) => [name, walk(each, name)]));
