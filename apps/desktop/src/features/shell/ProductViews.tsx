@@ -82,7 +82,7 @@ export function ProductViews({ views }: { views: Views }) {
             <Trigger key={g.id} id={g.id} title={g.title} />
           ))}
         </TabsList>
-        <span role="status" data-show="rest" className="ml-auto flex min-w-6 justify-end gap-2">
+        <span role="status" className="ml-auto flex gap-2">
           {left && working && held.length === 0 && (
             <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
               Follow the AI

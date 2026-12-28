@@ -90,6 +90,12 @@ function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefi
   return undefined;
 }
 
+/** Over the chat's box, beside its line that says the agent works. Its steps are told there. */
+function spotInChat(): Spot | undefined {
+  const box = document.querySelector("#panel-session textarea")?.getBoundingClientRect();
+  return box?.width ? { x: box.left + box.width * 0.55, y: box.top - ROOM.y } : undefined;
+}
+
 export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTMLElement | null> }) {
   const { shown } = views;
   const { asked, left } = useSyncExternalStore(shown.subscribe, shown.state);
@@ -120,15 +126,16 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
   const tab = work?.view && `tab-${groupOf(work.view).id}`;
   const part = work?.view === view ? work?.part : undefined;
   const busy = work !== undefined;
+  // What has no place among the views is seen in the chat. Between steps it stays where it was.
+  const inChat = busy && !work.view && work.words !== "Thinking";
   useEffect(() => {
     if (!showing && !busy) return setAt(undefined);
     const look = () => {
       const all = side.current;
       if (!all) return;
-      // With nowhere to be, it stays where it was, or waits beside the tabs.
-      const to = spotOf(all, showing ? [showing] : [part, tab]);
+      const to = showing ? spotOf(all, [showing]) : inChat ? spotInChat() : spotOf(all, [part, tab]);
       setAt((before) => {
-        const next = to ?? before ?? spotOf(all, ["rest"]);
+        const next = to ?? before ?? spotInChat();
         return before && next && before.x === next.x && before.y === next.y ? before : next;
       });
     };
@@ -138,7 +145,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, part, tab, side]);
+  }, [showing, busy, inChat, part, tab, side]);
 
   if (!at) return null;
   const words = showing ? undefined : work?.words;
