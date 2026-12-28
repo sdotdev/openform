@@ -3,6 +3,7 @@
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
 import { entryOf, known, recordOf } from "@openform/library";
+import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint } from "./blocks";
 
@@ -10,6 +11,8 @@ export interface Shape {
   partId: string;
   name: string;
   code: string;
+  /** Without it, part code. */
+  language?: Language;
 }
 
 export interface Planned {
@@ -108,10 +111,12 @@ export function planned(
     }));
     const entry = part.known === undefined ? undefined : known(part.known);
     // The library's own code, letter for letter, so that openform still sees which part it is.
-    const code = entry ? entry.shape : part.shape && `// First sketch by ${by}. Not checked.\n${part.shape}\n`;
+    const language: Language = entry ? "part code" : (part.language ?? "part code");
+    const mark = language === "build123d" ? "#" : "//";
+    const code = entry ? entry.shape : part.shape && `${mark} First sketch by ${by}. Not checked.\n${part.shape}\n`;
     // One that has a shape keeps it. One whose shape could not be made last time gets it now.
     const shaped = old && hasShape(project, old.id);
-    if (code && !shaped) shapes.push({ partId: id, name, code });
+    if (code && !shaped) shapes.push({ partId: id, name, code, ...(language !== "part code" && { language }) });
     if (old) {
       const lacks = entry ? [] : pins.filter((pin) => !old.pins.some((p) => p.id === pin.id));
       const count = Math.max(old.count, part.count);

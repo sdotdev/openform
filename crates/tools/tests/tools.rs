@@ -86,11 +86,15 @@ fn it_starts_as_the_programs_ask() {
     assert_eq!(replies[1]["result"]["protocolVersion"], "2025-06-18");
     let tools = replies[2]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), openform_tools::TOOLS.len());
-    assert!(
-        tools
-            .iter()
-            .all(|t| t["annotations"]["readOnlyHint"] == true)
-    );
+    // Only one tool changes the project, and it says so. None says that it may destroy or reach out.
+    for tool in tools {
+        assert_eq!(
+            tool["annotations"]["readOnlyHint"] == true,
+            tool["name"] != "save_shape"
+        );
+        assert_eq!(tool["annotations"]["destructiveHint"], false);
+        assert_eq!(tool["annotations"]["openWorldHint"], false);
+    }
 }
 
 /// What a skill shows as an example has to pass openform's own checks.
@@ -314,7 +318,7 @@ fn a_project_too_large_is_not_read() {
 #[test]
 fn a_check_of_the_window_says_so_when_it_is_closed() {
     let folder = project();
-    for tool in ["wiring", "fit", "shape", "run"] {
+    for tool in ["wiring", "fit", "shape", "save_shape", "look", "run"] {
         let (text, is_error) = call(folder.path(), tool, json!({}));
         assert!(is_error && text.contains("window is closed"), "{text}");
     }

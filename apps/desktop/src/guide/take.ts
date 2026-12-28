@@ -142,8 +142,8 @@ export function takeDesign(
       await session.save();
     }
     const whys = await Promise.all(
-      plan.shapes.map(async ({ partId, name, code }) => {
-        const why = await made.shape(partId, code);
+      plan.shapes.map(async ({ partId, name, code, language }) => {
+        const why = await made.shape(partId, code, language);
         return why && `${name}: ${why}`;
       }),
     );

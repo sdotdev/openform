@@ -119,9 +119,20 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 10] = [
-    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+/// The tools that it has. All only read but "save_shape", which can be undone.
+pub const TOOLS: [&str; 12] = [
+    "skill",
+    "overview",
+    "check",
+    "weight",
+    "costs",
+    "wiring",
+    "fit",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+    "show",
 ];
 
 /// Translates between one kind of program and openform. It never touches a

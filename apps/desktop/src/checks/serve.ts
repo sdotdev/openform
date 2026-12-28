@@ -5,6 +5,7 @@ import type { ArtifactRef, Project } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
+import { cadOf } from "../cad/open";
 import { versionOf } from "../results/versions";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
@@ -17,6 +18,8 @@ export interface Asked {
   /** The records as the agent has them. */
   project: Project;
   question: unknown;
+  /** The agent works in a copy of the project, such as one of a team. */
+  in_copy?: boolean;
 }
 
 /** A question of which nobody waits for the answer any more. */
@@ -73,6 +76,22 @@ async function bytesOf(ask: Ask, project_id: string, result: ArtifactRef, path: 
   return as === "base64" ? fromBase64(content) : new TextEncoder().encode(content);
 }
 
+/** How a shape is saved for this question, or why it cannot be. */
+function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "why_not"> {
+  if (inCopy)
+    return {
+      why_not:
+        'You work in a copy of the project, where openform does not save shapes. Try the code with "shape", and hand it in with your result.',
+    };
+  return {
+    keep: async (shape) => {
+      const cad = await cadOf(projectId);
+      if (!cad) throw new Error("This project is not open on openform's screen, so nothing was saved.");
+      return cad.keep(shape);
+    },
+  };
+}
+
 async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, asked: Asked, stop: AbortSignal) {
   const { id, project, project_id, question } = asked;
   // From now, so that the wait for the user counts too.
@@ -82,6 +101,7 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   if (check !== "wiring" || code !== undefined) await userIsDone(stop);
   if (stop.aborted) return;
   const context: Context = {
+    ...keeper(project_id, asked.in_copy),
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, project_id, result, path),
     versionOf: (result: ArtifactRef) => versionOf(ask, project, result),

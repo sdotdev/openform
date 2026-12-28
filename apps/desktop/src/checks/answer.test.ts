@@ -110,7 +110,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, fit, run."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, run."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -463,4 +463,52 @@ describe("run", () => {
     setTimeout(() => stop.abort(), 200);
     expect(await reply).toHaveProperty("problem", "The run was stopped.");
   });
+});
+
+describe("the whole product", () => {
+  test("names each piece that is drawn with the box around it, and each that is not", async () => {
+    const reply = await checks.answer({ check: "look" }, context());
+    const answer = (reply as { answer: { pieces: { name: string; box_mm: { min: number[] } }[]; size_mm: number[] } })
+      .answer;
+    expect(answer.pieces.map((p) => p.name)).toContain(arm.instances[0]?.name);
+    expect(answer.size_mm.every((n) => n > 0)).toBe(true);
+    expect(reply.not_checked.join(" ")).toContain("fit");
+  });
+
+  test("says when there is nothing to see", async () => {
+    const reply = await checks.answer({ check: "look" }, context({ project: example }));
+    expect(JSON.stringify(reply)).toContain("nothing to see");
+  });
+});
+
+describe("saving a shape", () => {
+  const code = "function main(cad) { return cad.makeCylinder(5, 20, [0, 0, 0]); }";
+  const ask = { check: "save_shape", name: "Peg", code, at: [[10, 20, 30]] };
+
+  test("builds the code and gives it to openform to keep", async () => {
+    const keep = vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] }));
+    const reply = await checks.answer(ask, context({ keep }));
+    expect(keep).toHaveBeenCalledWith(expect.objectContaining({ name: "Peg", at: [[10, 20, 30]] }));
+    expect((reply as { answer: { saved: unknown } }).answer.saved).toEqual({
+      part_id: "peg",
+      part: "Peg",
+      pieces: ["Peg"],
+    });
+    expect(reply.not_checked.join(" ")).not.toContain("Nothing was saved");
+  });
+
+  test("keeps nothing when the code makes no shape, or where nothing can be saved", async () => {
+    const keep = vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] }));
+    const broken = await checks.answer({ ...ask, code: "function main() {}" }, context({ keep }));
+    expect(keep).not.toHaveBeenCalled();
+    expect(broken).toHaveProperty("problem");
+    const copy = await checks.answer(ask, context({ why_not: "You work in a copy." }));
+    expect(copy).toMatchObject({ problem: "You work in a copy." });
+  });
+
+  test.each([
+    [{ check: "save_shape", code }, "part_id"],
+    [{ ...ask, at: [[1, 2]] }, '"at"'],
+    [{ ...ask, cut: { across: "up", at: 5 } }, '"cut"'],
+  ])("refuses %j", (question, words) => expect(() => readQuestion(question)).toThrow(words));
 });
