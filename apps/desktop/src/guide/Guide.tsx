@@ -188,11 +188,14 @@ export function useTaking(key: string, turn: string) {
   useSyncExternalStore(listenTaking, takingVersion);
   useSyncExternalStore(store?.subscribe ?? never, () => store?.getState());
   const id = turn.split(".")[0];
-  const found = store
-    ?.getState()
-    .sessions.flatMap((s) => s.turns)
-    .find((t) => t.id === id);
-  return { coming: isTaking(key) || (found !== undefined && !found.ended), problem: takingProblem(key) };
+  const from = store?.getState().sessions.find((s) => s.turns.some((t) => t.id === id));
+  const found = from?.turns.find((t) => t.id === id);
+  return {
+    coming: isTaking(key) || (found !== undefined && !found.ended),
+    problem: takingProblem(key),
+    /** Something was asked since. */
+    old: found !== undefined && from?.turns.at(-1) !== found,
+  };
 }
 
 export function Plan({

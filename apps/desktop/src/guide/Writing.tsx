@@ -15,7 +15,7 @@ export function Writing({ block, by, turn }: { block: Writeup; by: string; turn:
   const { session, opened } = useProject();
   const show = useContext(ShowTab);
   const key = takenKey(opened.project.manifest.id, turn);
-  const { coming, problem } = useTaking(key, turn);
+  const { coming, problem, old } = useTaking(key, turn);
   const { kind, requirements, ...written } = block;
   const value: Dossier = { ...written, by };
   // Whether the Brief says exactly this now, however it got there.
@@ -31,7 +31,8 @@ export function Writing({ block, by, turn }: { block: Writeup; by: string; turn:
             Open the Brief
           </Button>
         )}
-        {!added && !coming && (
+        {/* A later answer has taken its place. */}
+        {!added && !coming && !(old && taken) && (
           <Button
             variant={taken ? "ghost" : "secondary"}
             disabled={opened.access.mode !== "read_write"}
