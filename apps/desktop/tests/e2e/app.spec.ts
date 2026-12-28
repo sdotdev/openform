@@ -50,6 +50,7 @@ test("the first screen does not load the panels or the map", async ({ page }) =>
 test("a project is created by keyboard, and the brief saves itself", async ({ page }) => {
   await start(page);
   await create(page);
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   const brief = page.getByRole("textbox", { name: "What the product is, in your words" });
   await brief.fill("A flag that lifts");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -123,7 +124,8 @@ test("a read-only project says why, and cannot be typed in", async ({ page }) =>
   await create(page);
   await expect(page.getByText("Read only").first()).toBeVisible();
   await expect(page.getByText("parts.toml")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "What the product is, in your words" })).not.toBeEditable();
+  await expect(page.getByRole("textbox", { name: "What the product is, in your words" })).toHaveCount(0);
+  await expect(page.locator("#panel-brief").getByRole("button", { name: "Edit" })).toHaveCount(0);
   expect(await sent(page, "change_project")).toEqual([]);
 });
 
@@ -184,18 +186,20 @@ test("a narrow panel gets the list of agents, and the map is one press away", as
   await expect(page.locator(".react-flow")).toBeVisible();
 });
 
-test("a requirement is added by keyboard", async ({ page }) => {
-  await start(page);
+test("the brief is read as a page, and Edit opens the words", async ({ page }) => {
+  await start(page, { example: true });
   await create(page);
-  await command(page, "Show Requirements");
-  await page.getByLabel("New requirement").fill("Folds flat");
-  await page.getByLabel("New requirement").press("Enter");
-  await expect(page.getByLabel("New requirement")).toHaveValue("");
-  const [change] = await sent(page, "change_project");
-  expect((change?.args as { edits: { record: unknown }[] } | undefined)?.edits[0]?.record).toMatchObject({
-    record: "requirement",
-    value: { text: "Folds flat", priority: "must" },
-  });
+  const brief = page.locator("#panel-brief");
+  await expect(brief.getByRole("heading", { name: "What it must do" })).toBeVisible();
+  await expect(brief.locator("em")).toHaveText("moves");
+  await expect(brief.getByRole("textbox")).toHaveCount(0);
+  await expect(brief.getByLabel("New requirement")).toHaveCount(0);
+  await accessible(page);
+  await brief.getByRole("button", { name: "Edit" }).press("Enter");
+  await expect(brief.getByRole("textbox", { name: "What the product is, in your words" })).toHaveValue(/\*moves\*/);
+  await expect(brief.getByLabel("New requirement")).toBeVisible();
+  await brief.getByRole("button", { name: "Done" }).press("Enter");
+  await expect(brief.getByRole("textbox")).toHaveCount(0);
 });
 
 test("settings opened from the palette keeps focus, so Enter does nothing behind it", async ({ page }) => {

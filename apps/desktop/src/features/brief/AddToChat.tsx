@@ -1,0 +1,49 @@
+// Words marked on the page go to the chat's box as a quote. The user writes what
+// they want done with them, and sends it.
+import { Button } from "@openform/ui";
+import { MessageSquarePlusIcon } from "lucide-react";
+import { type RefObject, useContext, useEffect, useState } from "react";
+import { SessionsContext } from "../../sessions/context";
+import { focusWhenDrawn } from "../shell/views";
+
+export function AddToChat({ within }: { within: RefObject<HTMLElement | null> }) {
+  const store = useContext(SessionsContext);
+  const [marked, setMarked] = useState<{ words: string; top: number; left: number }>();
+  useEffect(() => {
+    const look = () => {
+      const page = within.current;
+      const selection = getSelection();
+      const words = selection?.toString().trim();
+      if (!page || !words || !selection?.rangeCount || !page.contains(selection.anchorNode))
+        return setMarked(undefined);
+      const at = selection.getRangeAt(0).getBoundingClientRect();
+      const base = page.getBoundingClientRect();
+      setMarked({ words, top: at.bottom - base.top + 6, left: Math.max(0, at.left - base.left) });
+    };
+    document.addEventListener("selectionchange", look);
+    return () => document.removeEventListener("selectionchange", look);
+  }, [within]);
+  if (!marked || !store) return null;
+  const add = () => {
+    const session = store.current();
+    if (!session) return focusWhenDrawn("panel-session");
+    const quote = `${marked.words.replace(/^/gm, "> ")}\n\n`;
+    const typed = store.getState().drafts[session.id] ?? "";
+    store.type(typed.trim() ? `${typed.trimEnd()}\n\n${quote}` : quote);
+    getSelection()?.removeAllRanges();
+    focusWhenDrawn("prompt");
+  };
+  return (
+    <Button
+      size="sm"
+      className="absolute z-10 shadow-md"
+      style={{ top: marked.top, left: marked.left }}
+      // The press must not let go of the marked words before it is heard.
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={add}
+    >
+      <MessageSquarePlusIcon aria-hidden />
+      {store.current() ? "Add to chat" : "Start an agent to talk about this"}
+    </Button>
+  );
+}
