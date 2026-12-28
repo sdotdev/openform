@@ -7,10 +7,12 @@ import { killAndRestart } from "../running.mjs";
 const panel = () => $("#panel-session");
 const asks = (who) => $(`//h2[starts-with(., "${who}")]`);
 const said = (text) => expect(panel()).toHaveText(expect.stringContaining(text));
-/** What the focus is on: a button by its words, a field by its id. */
+/** What the focus is on: a button or a tab by its words, a field by its id. */
 const focused = () =>
   browser.execute(() => {
     const el = document.activeElement;
+    // A tab has an id that says nothing.
+    if (el?.getAttribute("role") === "tab") return el.textContent?.trim() || "";
     return el?.id || el?.getAttribute("aria-label") || el?.textContent?.trim() || "";
   });
 
@@ -90,7 +92,12 @@ describe("by keyboard alone", () => {
     await $(settings).waitForExist();
     await tabTo("Settings");
     await browser.keys("Enter");
-    await expect($('//h3[.="Engines and storage"]')).toExist();
+    // The parts of the settings are one stop, and the arrow keys move among them.
+    await tabTo("AI connections");
+    await browser.keys("ArrowDown");
+    await browser.keys("ArrowDown");
+    await browser.keys("Enter");
+    await expect($('//h2[.="Engines and storage"]')).toExist();
     await press("Download File search (ripgrep)");
     await expect($("body")).toHaveText(expect.stringContaining("File search (ripgrep) was not downloaded."));
 

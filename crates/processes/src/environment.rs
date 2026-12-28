@@ -70,16 +70,22 @@ impl Environment {
 
     fn pick(all: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
         let kept = |name: &OsStr, value: &OsStr| {
-            let Some(name) = name.to_str().map(str::to_ascii_uppercase) else {
+            let Some(name) = name.to_str() else {
                 return false;
             };
-            if PROXIES.contains(&name.as_str()) {
+            if PROXIES.contains(&&*name.to_ascii_uppercase()) {
                 // "http://user:password@host". Without text there is no telling.
                 return value.to_str().is_some_and(|v| !v.contains('@'));
             }
-            KEPT.contains(&name.as_str()) || name.starts_with("LC_")
+            Self::is_general(name)
         };
         Self(all.into_iter().filter(|(n, v)| kept(n, v)).collect())
+    }
+
+    /// Whether this is one of the computer's own settings, which every program gets.
+    pub fn is_general(name: &str) -> bool {
+        let name = name.to_ascii_uppercase();
+        KEPT.contains(&&*name) || PROXIES.contains(&&*name) || name.starts_with("LC_")
     }
 
     /// Adds one that this program needs, such as its own settings.

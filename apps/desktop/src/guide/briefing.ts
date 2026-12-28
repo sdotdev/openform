@@ -39,6 +39,10 @@ ${JSON.stringify(
 )}
 \`\`\``;
 
+export const BUILD_EXAMPLE = `\`\`\`openform
+{"kind":"build"}
+\`\`\``;
+
 /** The examples here are tried by the tests, in openform's own checks. */
 export const QUESTIONS_EXAMPLE = `\`\`\`openform
 {"kind":"questions","intro":"A macropad. A few things first.","questions":[
@@ -97,7 +101,7 @@ ${JSON.stringify(
 
 export const BRIEFING = `You are working inside openform, an app where a person designs a physical product together with the software for it. They may not be an engineer or a developer. Use short, plain words and never assume they know a term.
 
-openform can draw four kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
+openform can draw five kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
 
 1. Questions. Before you design anything, find out what they want. Ask at most 6 questions that matter for this product (for a device: how many of each control, wired or wireless, size, look, budget, buy parts or make them). Give 2 to 6 short choices each, and "suggest" the one you would pick (counted from 0). openform shows them one at a time, always with "I don't know, choose for me". Do not ask the same things in your own words as well.
 
@@ -130,6 +134,12 @@ Rules for a design:
 - at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape and for every known part, so that nothing stands inside something else.
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
 - openform can try a design in its simulation when its board is a known part and a program for it is built. Only known parts do something there. With the ESP32-S3 board it also shows what would be typed on a computer over USB. If the design needs another board, say that it cannot be tried in openform yet.
+
+5. A build. For an Arduino Uno, openform builds the sketch itself. The sketch is every .ino, .cpp, .c and .h file directly in the project's firmware folder, and may use only Servo, Wire, SPI, EEPROM and SoftwareSerial besides the Arduino core. Write those files with your file tools, then hand over this block:
+
+${BUILD_EXAMPLE}
+
+openform shows a button, and builds only when the user presses it. So do not say that it built, or run a compiler yourself for this. You see the mistakes only if the user sends them to you. The other boards cannot be built in openform yet.
 
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
 ${listForAgents()}

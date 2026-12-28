@@ -1,6 +1,6 @@
 // What an agent may hand openform in a reply: questions for the user, a first
-// design, the brief written up, or a change against a clash that it was asked about. The text is
-// untrusted, so everything is checked, and anything that is
+// design, the brief written up, a change against a clash that it was asked about, or a sketch that
+// is ready to build. The text is untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
 import type { Dossier, PinRole, Priority } from "@openform/contracts";
@@ -99,7 +99,12 @@ export interface Remedy {
   stops: { joint: string; lowest?: number; highest?: number }[];
 }
 
-export type Block = Questions | Design | Writeup | Remedy;
+/** The sketch is written, and the user may build it. It says nothing else. */
+export interface BuildAsk {
+  kind: "build";
+}
+
+export type Block = Questions | Design | Writeup | Remedy | BuildAsk;
 
 export interface Reply {
   before: string;
@@ -496,7 +501,11 @@ function read(source: string): Block | { wrong: string } {
     }
     if (kind === "fix")
       return remedy(object(raw, "the block", ["kind", "pieces", "summary", "sizes", "moves", "stops"]));
-    return { wrong: 'the block: "kind" must be "questions", "design", "brief" or "fix"' };
+    if (kind === "build") {
+      object(raw, "the block", ["kind"]);
+      return { kind: "build" };
+    }
+    return { wrong: 'the block: "kind" must be "questions", "design", "brief", "fix" or "build"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };

@@ -449,3 +449,38 @@ fn a_config_that_cannot_be_checked_whole_is_not_asked_about() {
         refused("not an ordinary file");
     }
 }
+
+const ORIGIN: &str = "http://127.0.0.1:5173";
+
+#[test]
+fn only_the_previews_own_addresses_are_kept_in_its_window() {
+    for address in [
+        "http://127.0.0.1:5173/",
+        "http://127.0.0.1:5173/a?b#c",
+        "blob:http://127.0.0.1:5173/6f1c",
+    ] {
+        assert!(crate::preview_keeps(ORIGIN, address, false), "{address}");
+    }
+    for address in [
+        // Rust's `url` cannot read this one, and Chromium opens it.
+        "http://xn--a.localhost:5173/",
+        "http://127.0.0.1:51730/",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5173.example.com/",
+        "http://127.0.0.1:5173@example.com/",
+        "http://localhost:5173/",
+        "ms-settings:privacy",
+        "data:text/html,x",
+        "about:blank",
+        "",
+    ] {
+        assert!(!crate::preview_keeps(ORIGIN, address, false), "{address}");
+    }
+    assert!(crate::preview_keeps(ORIGIN, "about:srcdoc", true));
+    assert!(crate::preview_keeps(ORIGIN, "about:blank", true));
+    assert!(!crate::preview_keeps(
+        ORIGIN,
+        "http://xn--a.example.com/",
+        true
+    ));
+}

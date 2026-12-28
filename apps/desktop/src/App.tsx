@@ -181,6 +181,7 @@ export function App({
             views={views}
             ask={ask}
             onBatch={onBatch}
+            project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
           />
         )}
       </div>

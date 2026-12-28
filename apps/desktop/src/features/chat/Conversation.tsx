@@ -8,7 +8,7 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
-import { Button } from "@openform/ui";
+import { Button, type Draw, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
 import {
   createContext,
   lazy,
@@ -21,6 +21,7 @@ import {
   useRef,
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
+import { BuildCard } from "../../guide/BuildCard";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
@@ -106,6 +107,7 @@ function Words({
           <Proposal block={block} />
         </Suspense>
       )}
+      {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>
@@ -140,6 +142,47 @@ function Answered() {
   return <Answer turn={turn} store={store} by={by} onAnswer={onAnswer?.turn === turn.id ? onAnswer.send : undefined} />;
 }
 
+const DRAW: Draw = { words: (text) => <Reply text={text} />, plain: visible };
+
+/** A tool's step, folded to one line. */
+function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
+  const { name, own } = stepName(item.label);
+  const tone: StepTone = item.interrupted
+    ? "warning"
+    : item.outcome === "completed"
+      ? "done"
+      : item.outcome === "failed"
+        ? "failed"
+        : "quiet";
+  // A long command is cut off on the line, so it is given whole inside.
+  const whole = !own && (item.label.length > 40 || item.label.includes("\n"));
+  const more = whole || item.summary || item.output || item.files.length > 0;
+  return (
+    <Step name={visible(name)} state={toolState(item.outcome, item.interrupted)} tone={tone}>
+      {more ? (
+        <>
+          {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
+          {item.summary && <ToolAnswer text={item.summary} draw={DRAW} />}
+          {item.files.length > 0 && <p className="text-muted-foreground">{visible(item.files.join(", "))}</p>}
+          {item.output &&
+            (own || readable(item.output) ? (
+              <ToolAnswer text={item.output} draw={DRAW} />
+            ) : (
+              // What a program printed is shown as it printed it.
+              <pre
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+                tabIndex={0}
+                className="max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap"
+              >
+                {visible(item.output)}
+              </pre>
+            ))}
+        </>
+      ) : undefined}
+    </Step>
+  );
+}
+
 /** Only a turn that changed is drawn again. */
 const Answer = memo(function Answer({
   turn,
@@ -166,28 +209,7 @@ const Answer = memo(function Answer({
             onAnswer={onAnswer}
           />
         ) : (
-          <div key={`t-${item.call}`} className="rounded-lg border bg-card px-3 py-1.5 text-sm">
-            <p className="flex items-center justify-between gap-2">
-              <span className="break-all">{visible(item.label)}</span>
-              <span className="shrink-0 text-muted-foreground">{toolState(item.outcome, item.interrupted)}</span>
-            </p>
-            {item.summary && <p className="text-muted-foreground">{visible(item.summary)}</p>}
-            {item.files.length > 0 && (
-              <p className="break-all text-muted-foreground">{visible(item.files.join(", "))}</p>
-            )}
-            {item.output && (
-              <details>
-                <summary className="cursor-pointer text-muted-foreground">Output</summary>
-                <pre
-                  // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
-                  tabIndex={0}
-                  className="max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap"
-                >
-                  {visible(item.output)}
-                </pre>
-              </details>
-            )}
-          </div>
+          <ToolStep key={`t-${item.call}`} item={item} />
         ),
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}

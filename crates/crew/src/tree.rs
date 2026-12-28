@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::disk;
 use crate::error::{At as _, CrewError};
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret};
+use openform_core::copies;
+use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret};
 
 /// How often to read a file again when it changed while it was read.
 const TRIES: usize = 5;
@@ -200,6 +201,9 @@ pub struct Look<'a> {
     /// Files that are read whatever the rules say, because they were in the copy
     /// from the start.
     pub known: Option<&'a Tree>,
+    /// What openform's copies of results' files are called, when an agent may get what
+    /// is read here. Absent in a folder where the agent itself made them.
+    pub names: Option<&'a copies::Names>,
     /// Which contents to keep.
     pub keep: Option<(&'a Store, Keep<'a>)>,
 }
@@ -252,6 +256,8 @@ impl Walk<'_> {
             }
         }
         walk.left_out.sort_by(|a, b| a.path.cmp(&b.path));
+        // A file and openform's copy of it are one to the user.
+        walk.left_out.dedup_by(|a, b| a.path == b.path);
         let wanted: Vec<ProjectPath> = walk.wanted.into_iter().collect();
         let read = disk::each(&wanted, |path| {
             let at = disk::locate(root, path.as_str());
@@ -294,7 +300,7 @@ impl Walk<'_> {
         let rules = if hidden || self.taking {
             None
         } else {
-            Rules::inside(self.root, path)
+            self.how.rules.inside(self.root, path)
         };
         let deeper = rules.is_some();
         self.inner.extend(rules);
@@ -379,7 +385,15 @@ impl Walk<'_> {
                     self.wanted.insert(name);
                 }
                 Ok(name) => {
-                    if let Some(mut why) = ignored.filter(|_| !allowed) {
+                    let copy = match (self.how.names, copies::is_copy(path)) {
+                        (Some(names), Some(sha256)) if !known && !allowed => {
+                            self.why_no_copy(names, path, sha256, &at)?
+                        }
+                        _ => vec![],
+                    };
+                    if !copy.is_empty() {
+                        self.left_out.extend(copy);
+                    } else if let Some(mut why) = ignored.filter(|_| !allowed) {
                         if why == Why::IgnoredByAgent && looks_secret(path, &at)? {
                             why = Why::LooksSecret;
                         }
@@ -393,6 +407,34 @@ impl Walk<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Why an agent may not have openform's copy of a file. By its names, because its
+    /// path says nothing.
+    fn why_no_copy(
+        &self,
+        names: &copies::Names,
+        path: &str,
+        sha256: &str,
+        at: &Path,
+    ) -> Result<Vec<LeftOut>, CrewError> {
+        let rules = self.how.rules;
+        let says = |inner: &[Gitignore], path: &str, is_folder: bool| {
+            if rules.ignores(self.root, inner, path, is_folder) {
+                return Some(Why::Ignored);
+            }
+            let was = rules.ignored_before(path, is_folder);
+            was.then_some(Why::WasIgnored)
+        };
+        names.left_out(path, sha256, |name| {
+            if self.how.allowed.iter().any(|a| a.as_str() == name) {
+                return Ok(None);
+            }
+            Ok(match rules.on_the_way(self.root, name, says) {
+                Some(why) => Some(why),
+                None => looks_secret(name, at)?.then_some(Why::LooksSecret),
+            })
+        })
     }
 
     fn knows(&self, path: &str) -> bool {

@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "pick_folder",
     "projects_folder",
     "open_offer",
+    "open_preview",
     "page_listens",
     "close_answer",
 ];

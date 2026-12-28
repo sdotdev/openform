@@ -12,7 +12,7 @@ use crate::artifact::StoredFile;
 use crate::id::{AgentId, AttemptId, ConflictId, ProjectId, ReservationId, RunId, TaskId};
 use crate::kinds::{ChangedBy, Discipline, FileChange};
 use crate::path::ProjectPath;
-use crate::project::PassCondition;
+use crate::project::{PassCondition, Task};
 use crate::record::{CurrentRecord, ProjectRecord, RecordRef};
 
 /// One try at a task by one agent. A restart is a new attempt.
@@ -274,6 +274,9 @@ pub struct OpenWork {
     /// What lies in the agent's copy and was not taken. It goes with the copy unless the
     /// user wants it.
     pub left_out: Vec<LeftOutFile>,
+    /// Tasks that a planning agent proposes. None of them counts before the user says so
+    /// with `take_tasks`.
+    pub proposed: Vec<Task>,
     /// The agent says that it is done, changed nothing, and no condition can show
     /// whether that is right.
     pub changed_nothing: bool,
@@ -332,6 +335,10 @@ pub enum WorkDecision {
     /// Put it into the project now, although it changes nothing. It is refused as long
     /// as something else is open.
     Accept { seen: String },
+    /// Exactly these of the proposed tasks become tasks of the project, as they stand
+    /// here. The user may have changed them. The others are dropped, and the planning is
+    /// done. A task that exists is never changed by this.
+    TakeTasks { seen: String, tasks: Vec<Task> },
     /// Run the checks again that could not run.
     CheckAgain,
     /// It does not go into the project. With `again`, the next agent goes on from it and
@@ -386,6 +393,10 @@ pub struct NewRun {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<ProjectPath>>")]
     pub allowed: Vec<ProjectPath>,
+    /// Only these tasks are done, and the run ends with them. Absent means all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TaskId>>")]
+    pub only: Vec<TaskId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
