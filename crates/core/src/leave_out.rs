@@ -4,10 +4,12 @@
 //! A guess by name and content cannot find every secret. It is one layer, and
 //! the user is shown what was left out.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
@@ -115,6 +117,9 @@ pub struct Rules {
     /// Those of the project itself when the run began, by their folder. The deepest
     /// first.
     began: Vec<(String, Gitignore)>,
+    /// Those that were read inside a project, by folder, with the text they are made of.
+    /// Many of them take a second to make, and each file asks again.
+    made: Mutex<HashMap<PathBuf, (String, Gitignore)>>,
 }
 
 /// Where a walk through the folders goes next, the last one first. It keeps a list of its
@@ -152,6 +157,7 @@ impl Rules {
                     root: root.to_owned(),
                     outer,
                     began: vec![],
+                    made: Mutex::default(),
                 };
             }
         }
@@ -161,6 +167,7 @@ impl Rules {
             root: root.to_owned(),
             outer: vec![own],
             began: vec![],
+            made: Mutex::default(),
         }
     }
 
@@ -170,7 +177,7 @@ impl Rules {
     pub fn since(root: &Path, began: &[IgnoreFile]) -> Self {
         let mut all = Self::of(root);
         for file in began {
-            let rules = made_of(&locate(root, &file.folder), &file.text);
+            let rules = all.made_of(&locate(root, &file.folder), &file.text);
             all.began.push((file.folder.clone(), rules));
         }
         all.began
@@ -200,7 +207,7 @@ impl Rules {
         next: &mut Vec<Step>,
     ) -> Result<(), ProjectError> {
         let here = locate(&self.root, path);
-        if let Some(rules) = Self::inside(&self.root, path) {
+        if let Some(rules) = self.inside(&self.root, path) {
             let file = here.join(".gitignore");
             found.push(IgnoreFile {
                 folder: path.into(),
@@ -254,7 +261,7 @@ impl Rules {
 
     /// The rules in one folder that is being read. `path` is empty for the
     /// project itself.
-    pub fn inside(root: &Path, path: &str) -> Option<Gitignore> {
+    pub fn inside(&self, root: &Path, path: &str) -> Option<Gitignore> {
         let folder = if path.is_empty() {
             root.to_owned()
         } else {
@@ -265,14 +272,28 @@ impl Rules {
         let plain = fs::symlink_metadata(&found).is_ok_and(|f| f.is_file());
         plain.then(|| {
             let text = read_text(&found).unwrap_or_else(|_| ALL.into());
-            made_of(&folder, &text)
+            self.made_of(&folder, &text)
         })
+    }
+
+    /// The text is read each time, but the same one is not made into rules again.
+    fn made_of(&self, folder: &Path, text: &str) -> Gitignore {
+        let made = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((of, rules)) = made().get(folder)
+            && of == text
+        {
+            return rules.clone();
+        }
+        let rules = made_of(folder, text);
+        made().insert(folder.to_owned(), (text.to_owned(), rules.clone()));
+        rules
     }
 
     /// Asks about each folder on the way to a file, and then about the file, until there
     /// is an answer. None of them has to be there. `says` gets the rules so far, the
     /// outermost first, and whether it is a folder.
     pub fn on_the_way<T>(
+        &self,
         root: &Path,
         path: &str,
         says: impl Fn(&[Gitignore], &str, bool) -> Option<T>,
@@ -282,7 +303,7 @@ impl Rules {
         for end in ends.chain([path.len()]) {
             let here = &path[..end];
             let above = here.rsplit_once('/').map_or("", |(above, _)| above);
-            inner.extend(Self::inside(root, above));
+            inner.extend(self.inside(root, above));
             let said = says(&inner, here, end < path.len());
             if said.is_some() {
                 return said;
@@ -364,6 +385,8 @@ fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
 
 /// Rules that are too much to be used count as if they named all.
 fn made_of(folder: &Path, text: &str) -> Gitignore {
+    #[cfg(test)]
+    MADE.set(MADE.get() + 1);
     let made = |text: &str| {
         let mut rules = GitignoreBuilder::new(folder);
         for line in text.lines() {
@@ -374,6 +397,12 @@ fn made_of(folder: &Path, text: &str) -> Gitignore {
     };
     let made = made(text).or_else(|_| made(ALL));
     made.unwrap_or_else(|_| Gitignore::empty())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often text was made into rules.
+    static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Whether openform can obey such a `.gitignore`.
@@ -942,6 +971,34 @@ mod tests {
         ] {
             assert_eq!(shows_more(before, after), more, "{before:?} {after:?}");
         }
+    }
+
+    #[test]
+    fn rules_are_made_once_and_again_when_they_change() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let write = |text| fs::write(root.join(".gitignore"), text).unwrap();
+        write("a\n");
+        let began = IgnoreFile {
+            folder: String::new(),
+            text: "a\n".into(),
+        };
+        let rules = Rules::since(root, &[began]);
+        let before = MADE.get();
+        let hides = |path: &str| {
+            let says = |inner: &[Gitignore], path: &str, is_folder| {
+                rules.ignores(root, inner, path, is_folder).then_some(())
+            };
+            rules.on_the_way(root, path, says).is_some()
+        };
+        for n in 0..50 {
+            assert!(!hides(&format!("one/two/{n}")));
+        }
+        assert!(hides("a") && !hides("b"));
+        assert_eq!(MADE.get(), before);
+        write("b\n");
+        assert!(!hides("a") && hides("b"));
+        assert_eq!(MADE.get(), before + 1);
     }
 
     #[test]
