@@ -1,6 +1,6 @@
 // An ESP32-S3 on a board. esp32sim runs its two processors as WebAssembly (esp32-s3/src/lib.rs), and this file joins its pins to the twin.
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS } from "./board.ts";
-import type { Chip, Drive, I2cBus } from "./chip.ts";
+import type { Chip, Drive, I2cBus, SpiBus } from "./chip.ts";
 import { UsbComputer } from "./usb.ts";
 
 const HZ = 240_000_000;
@@ -113,6 +113,7 @@ export class Esp32S3 implements Chip {
   readonly levels = ESP32_S3_LEVELS;
   readonly usb = new UsbComputer();
   bus: I2cBus | undefined;
+  spi: SpiBus | undefined;
   onDrive: (pin: string) => void = () => {};
   onSerial: (byte: number) => void = () => {};
   onAnalogRead: (pin: string) => void = () => {};
@@ -145,6 +146,12 @@ export class Esp32S3 implements Chip {
         write: (byte: number) => Number(this.bus?.write(byte) ?? false),
         read: () => this.bus?.read() ?? 0xff,
         stop: () => this.bus?.stop(),
+        sent: (data: number, clock: number, selects: number, at: number, length: number) =>
+          this.spi?.send(new Uint8Array(layer.memory.buffer, at, length).slice(), {
+            data: named(data),
+            clock: named(clock),
+            selects: named(selects),
+          }),
         usb: (kind: number, at: number, length: number) =>
           this.usb.hears(kind, new Uint8Array(layer.memory.buffer, at, length).slice()),
       },
@@ -223,6 +230,7 @@ export class Esp32S3 implements Chip {
     const lost = ESP32_S3_NUMBERS.filter((n) => this.#layer.unseen(n)).map((n) => `io${n}`);
     return [
       "This simulated ESP32-S3 has not been compared with a real board yet. How long it calculates is only roughly right, and so is what it measures above 2.9 V.",
+      "Of its SPI controllers only the first works, which Arduino calls FSPI and uses by itself. It sends faster here than on a real board.",
       "There is no Wi-Fi and no Bluetooth around the board, so nothing connects. Sound, touch pins, sleep and the power that the chip takes are left out.",
       "An input pin with nothing wired to it reads high, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
       ...(this.usb.now()
@@ -241,6 +249,10 @@ export class Esp32S3 implements Chip {
 
   tick() {}
 }
+
+/** The pins of a mask, which has more bits than a computer's own whole numbers take. */
+export const named = (mask: number) =>
+  ESP32_S3_NUMBERS.filter((n) => Math.floor(mask / 2 ** n) % 2 === 1).map((n) => `io${n}`);
 
 function number(pin: string) {
   const n = Number(/^io(\d+)$/.exec(pin)?.[1]);
