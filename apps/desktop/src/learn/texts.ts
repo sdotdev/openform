@@ -1,0 +1,180 @@
+// What openform says of things in general. A person wrote each text, and checked
+// it against the page beside it on the day in docs/findings/3.5.md. They hold no
+// figures: those come from the project, where each has its own source.
+import type { Motion, PinAbility, PinRole } from "@openform/contracts";
+import type { ProblemKind } from "@openform/twin";
+
+const ARDUINO = "https://docs.arduino.cc/learn";
+const SPARKFUN = "https://learn.sparkfun.com/tutorials";
+
+/** Where a text was checked. */
+export const PAGES = {
+  uno: "https://docs.arduino.cc/hardware/uno-rev3/",
+  digital: `${ARDUINO}/microcontrollers/digital-pins/`,
+  analog_out: `${ARDUINO}/microcontrollers/analog-output/`,
+  spi: `${ARDUINO}/communication/spi/`,
+  interrupts: "https://docs.arduino.cc/language-reference/en/functions/external-interrupts/attachInterrupt/",
+  dac: "https://docs.arduino.cc/tutorials/uno-r4-minima/dac/",
+  analog_in: `${SPARKFUN}/analog-to-digital-conversion/all`,
+  voltage: `${SPARKFUN}/voltage-current-resistance-and-ohms-law/all`,
+  circuit: `${SPARKFUN}/what-is-a-circuit/all`,
+  resistor: `${SPARKFUN}/resistors/all`,
+  led: `${SPARKFUN}/light-emitting-diodes-leds/all`,
+  switch: `${SPARKFUN}/button-and-switch-basics/all`,
+  divider: `${SPARKFUN}/voltage-dividers/all`,
+  servo: `${SPARKFUN}/hobby-servo-tutorial/all`,
+  motor: `${SPARKFUN}/motors-and-selecting-the-right-one/all`,
+  driver: `${SPARKFUN}/tb6612fng-hookup-guide/all`,
+  pull_up: `${SPARKFUN}/pull-up-resistors/all`,
+  levels: `${SPARKFUN}/logic-levels/all`,
+  serial: `${SPARKFUN}/serial-communication/all`,
+  i2c: `${SPARKFUN}/i2c/all`,
+  i2c_addresses: "https://learn.adafruit.com/i2c-addresses/overview",
+  polarity: `${SPARKFUN}/polarity/all`,
+  character_screen: `${SPARKFUN}/basic-character-lcd-hookup-guide/all`,
+  letter_controller: "https://cdn.sparkfun.com/assets/9/5/f/7/b/HD44780.pdf",
+  oled: "https://learn.adafruit.com/monochrome-oled-breakouts/overview",
+  stall: "https://docs.revrobotics.com/duo-build/motion/motors",
+} as const;
+
+export interface Text {
+  text: string;
+  /** "openform" when it is about openform itself. */
+  checked: keyof typeof PAGES | "openform";
+}
+
+export const ROLE: Record<PinRole, Text> = {
+  ground: {
+    text: "The way back for the current, and the point that voltages are counted from. Parts that are wired to each other share one ground.",
+    checked: "servo",
+  },
+  source: { text: "Gives power to other parts. It can only give so much current.", checked: "circuit" },
+  supply: { text: "Takes the power that the part works on.", checked: "servo" },
+  output: { text: "Sends a signal to other parts.", checked: "digital" },
+  input: { text: "Listens to a signal from another part.", checked: "digital" },
+  input_or_output: {
+    text: "The program decides whether this pin listens or sends. It can feed a small light, and not a motor.",
+    checked: "digital",
+  },
+  passive: { text: "Only passes current on. It gives no power and no signal of its own.", checked: "resistor" },
+};
+
+export const ABILITY: Record<PinAbility, Text> = {
+  analog_in: { text: "Can measure a voltage, and not only tell on from off.", checked: "analog_in" },
+  analog_out: { text: "Can give a steady voltage in between, and not only off and full.", checked: "dac" },
+  pwm: {
+    text: "Can switch on and off very fast. The share of the time that it is on works like a voltage in between, such as for dimming a light. This is called PWM.",
+    checked: "analog_out",
+  },
+  i2c_data: {
+    text: "Can carry the data of I2C, where many parts share two wires and each has an address.",
+    checked: "i2c",
+  },
+  i2c_clock: { text: "Can carry the clock of I2C, which keeps both sides in step.", checked: "i2c" },
+  spi_data: { text: "Can carry the data of SPI, a way for parts to send data.", checked: "spi" },
+  spi_clock: { text: "Can carry the clock of SPI, which keeps both sides in step.", checked: "spi" },
+  spi_select: { text: "Can choose which part on SPI is spoken to.", checked: "spi" },
+  serial_send: { text: "Can send serial data. It goes to the pin that receives on the other part.", checked: "serial" },
+  serial_receive: {
+    text: "Can receive serial data. It comes from the pin that sends on the other part.",
+    checked: "serial",
+  },
+  interrupt: {
+    text: "Can interrupt the program when the signal changes, so that it misses nothing.",
+    checked: "interrupts",
+  },
+};
+
+/** By the `twin_model` of a part. */
+export const PART: Record<string, Text> = {
+  "uno-r3": {
+    text: "A board with a small computer on it. It runs one program, reads its input pins and sets its output pins.",
+    checked: "uno",
+  },
+  "push-button": { text: "Joins two wires while it is pressed, and parts them when it is let go.", checked: "switch" },
+  resistor: { text: "Limits the current, for example so that a light does not burn out.", checked: "resistor" },
+  light: {
+    text: "An LED. Current passes one way only, from the long leg to the short one, and more current makes it brighter. It needs something that limits the current.",
+    checked: "led",
+  },
+  dial: {
+    text: "A knob that divides a voltage. Its middle pin gives a share that follows how far it is turned.",
+    checked: "divider",
+  },
+  servo: {
+    text: "A motor that turns to the position it is told, and tries to stay there. The length of a repeated pulse tells it where.",
+    checked: "servo",
+  },
+  "dc-motor": {
+    text: "Turns for as long as it has power. Swap its two wires and it turns the other way.",
+    checked: "motor",
+  },
+  "motor-driver": {
+    text: "Lets the weak signals of a board control the strong current of a motor, and sets which way it turns.",
+    checked: "driver",
+  },
+  "character-screen": { text: "A screen that shows letters in rows.", checked: "character_screen" },
+  ssd1306: { text: "A screen of small dots that each give light by themselves.", checked: "oled" },
+};
+
+export const JOINT: Record<Motion["motion"], Text> = {
+  fixed: { text: "The two are held together and do not move against each other.", checked: "openform" },
+  turns: { text: "One turns against the other about a line, like a door on its hinges.", checked: "openform" },
+  slides: { text: "One slides along the other in a straight line, like a drawer.", checked: "openform" },
+};
+
+export const PROBLEM: Record<ProblemKind, Text> = {
+  missing_ground: {
+    text: "A voltage is always the difference between two points. Without a shared ground, two parts count from different points.",
+    checked: "voltage",
+  },
+  not_powered: {
+    text: "Current only flows round a closed loop, out of the supply and back to it.",
+    checked: "circuit",
+  },
+  wrong_voltage: {
+    text: "Each part is made for a range of voltage. Too much can break it, and with too little it does not work well.",
+    checked: "levels",
+  },
+  wrong_pin: { text: "openform's simulation of this part looks for pins with certain names.", checked: "openform" },
+  outputs_fight: {
+    text: "When one output pulls up and another pulls down on the same wire, they work against each other, which can damage them.",
+    checked: "i2c",
+  },
+  used_twice: {
+    text: "Everything on one wire has the same voltage, so two parts on one pin of a board always get the same signal.",
+    checked: "voltage",
+  },
+  short: {
+    text: "A short circuit: the current finds a way with almost nothing to limit it. Things can get hot, burn or break.",
+    checked: "circuit",
+  },
+  too_much_current: { text: "More current than a part is made for heats it, and can burn it out.", checked: "circuit" },
+  floating: {
+    text: "A pin that is joined to nothing picks up noise, and reads on or off by chance. A pull-up or pull-down resistor gives it a value at rest.",
+    checked: "pull_up",
+  },
+  unclear_level: {
+    text: "A pin reads a high voltage as on and a low one as off. In between, nobody can say which it is.",
+    checked: "levels",
+  },
+  backwards: {
+    text: "Some parts have a plus and a minus side. Turned round they do not work, and some break.",
+    checked: "polarity",
+  },
+  same_address: {
+    text: "Parts that share the two wires of I2C are told apart by their address, so each needs its own.",
+    checked: "i2c_addresses",
+  },
+  too_fast: {
+    text: "A letter screen is busy for a moment after each order, and takes no other until it is done.",
+    checked: "letter_controller",
+  },
+  stalled: {
+    text: "The load is more than the motor can turn, or something is in its way. It then takes the most current and gets hot.",
+    checked: "stall",
+  },
+  unknown_value: { text: "openform needs this figure and does not guess it.", checked: "openform" },
+  no_model: { text: "openform cannot simulate this part yet, so it does nothing in a run.", checked: "openform" },
+  not_simulated: { text: "openform leaves this out of a run, so a run says nothing about it.", checked: "openform" },
+};

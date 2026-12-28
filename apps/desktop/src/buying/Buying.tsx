@@ -9,6 +9,7 @@ import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
 import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
 import { Look } from "./Look";
+import { Selling } from "./Selling";
 
 function useBuying() {
   const { opened, session } = useProject();
@@ -613,6 +614,7 @@ export function Buying() {
                 ))}
               </ul>
               <AddItem list={list} save={save} locked={locked} />
+              <Selling list={list} batches={found.batches ?? []} save={save} locked={locked} />
             </>
           )}
         </>
