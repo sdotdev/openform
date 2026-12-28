@@ -37,14 +37,9 @@ export function plan(files, base) {
     // With everything that depends on them, since a changed type breaks its users.
     const changed = packages.map((folder) => `--filter "...{./${folder}}"`).join(" ");
     commands.push(`pnpm ${changed} run typecheck`);
-    for (const folder of packages) {
-      const { scripts = {} } = JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8"));
-      // Only the test files that import something that changed.
-      // The package's own command, so that it keeps its folder and its limits.
-      if (scripts.test?.includes("vitest")) {
-        commands.push(`pnpm --dir ${folder} run test --changed ${base} --passWithNoTests`);
-      }
-    }
+    // Their own test commands, in them and in what depends on them, and in each only
+    // the test files that import something that changed. Every one is vitest.
+    commands.push(`pnpm ${changed} run test --changed ${base} --passWithNoTests`);
   }
 
   const crates = owners("Cargo.toml", /(\.rs|Cargo\.toml)$/)
