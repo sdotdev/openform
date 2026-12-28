@@ -70,7 +70,7 @@ export function Workspace({
   views.current ??= new Views();
   const show = views.current.show;
   const showChat = useCallback(() => views.current?.fill(false), []);
-  const preview = usePreview(opened?.project.manifest.id, ask, showChat);
+  const preview = usePreview(opened?.project.manifest.id, ask, showChat, shown);
   const byAgent = views.current.shown;
   const full = useSyncExternalStore(views.current.subscribe, views.current.full);
   useEffect(() => {

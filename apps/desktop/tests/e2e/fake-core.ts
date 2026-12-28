@@ -677,10 +677,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (!preview) break;
             if (request.command === "start_preview") preview.state = { state: "asking" };
             if (request.command === "stop_preview") preview.state = { state: "off" };
-            if (request.command === "pick_in_preview")
+            const theirs = (preview as { clicked_in?: string }).clicked_in ?? request.args.project_id;
+            if (request.command === "pick_in_preview" && theirs === request.args.project_id)
               Object.assign(preview, { picking: request.args.on, picked: undefined });
-            const project_id = opened.project.manifest.id;
-            return done({ answer: "preview", value: { project_id, ...structuredClone(preview) } });
+            const { project_id } = request.args;
+            const { clicked_in = project_id, ...value } = structuredClone(preview) as { clicked_in?: string };
+            // Only the preview of one project was clicked in.
+            const picked = clicked_in === project_id ? {} : { picked: undefined };
+            return done({ answer: "preview", value: { project_id, ...value, ...picked } });
           }
           case "read_connections":
             if (ai.hang) return new Promise(() => {});

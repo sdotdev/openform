@@ -17,9 +17,12 @@ const failed = (message: string): CommandError => ({ code: "internal", message, 
 
 export type Preview = ReturnType<typeof usePreview>;
 
-/** What the core says of the preview, asked again and again, because it sends no event of it. */
-/** `showChat` brings the chat back when a view fills the window. */
-export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat: () => void) {
+/**
+ * What the core says of the preview, asked again and again, because it sends no event of it.
+ * `showChat` brings the chat back when a view fills the window. `inFront` is whether the
+ * project is the one on screen.
+ */
+export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat: () => void, inFront: boolean) {
   const [now, setNow] = useState<PreviewNow>();
   const [problem, setProblem] = useState<CommandError>();
   const [shown, setShown] = useState(false);
@@ -70,6 +73,8 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
   }, [send, every]);
 
   // What was clicked goes into the chat's box, once, for the user to finish and send.
+  // The box is that of the project on screen, so a click in the preview of another
+  // stays with the core until the user is back in its project.
   const picked = now && now.project_id === projectId ? now.picked : undefined;
   const taken = useRef(false);
   useEffect(() => {
@@ -77,7 +82,7 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
       taken.current = false;
       return;
     }
-    if (taken.current) return;
+    if (!inFront || taken.current) return;
     taken.current = true;
     if (picked.found === "unknown") {
       setShown(true);
@@ -87,7 +92,7 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
       say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
     }
     void send("pick_in_preview");
-  }, [picked, send, showChat]);
+  }, [picked, send, showChat, inFront]);
 
   return {
     now: now && now.project_id === projectId ? now : undefined,
