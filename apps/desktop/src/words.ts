@@ -1,5 +1,6 @@
 // What the screen says about things the core reports, in plain words.
 import type { MassProperties, Notice, Obtained, ReadOnlyReason, TaskState } from "@openform/contracts";
+import type { Tone } from "@openform/ui";
 
 const count = (n: number, thing: string) => `${n.toLocaleString("en")} ${thing}${n === 1 ? "" : "s"}`;
 
@@ -73,6 +74,18 @@ export const taskStateText: Record<TaskState, string> = {
   accepted: "Accepted",
   failed: "Failed",
   cancelled: "Cancelled",
+};
+
+export const taskTone: Record<TaskState, Tone> = {
+  queued: "idle",
+  running: "info",
+  blocked: "warn",
+  awaiting_approval: "warn",
+  interrupted: "warn",
+  submitted: "info",
+  accepted: "ok",
+  failed: "clash",
+  cancelled: "idle",
 };
 
 /** How a weight that was given was come by, so that a guess is never taken for a weighing. */
