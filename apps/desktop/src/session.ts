@@ -113,6 +113,8 @@ export class Session {
   #writes = 0;
   /** Counts how often the project was read, so that only the last reading counts. */
   #shows = 0;
+  /** The quiet readings that the core has not answered yet. */
+  #quiet: Promise<unknown> = Promise.resolve();
   /** Texts sent whose replies have not come. One that comes back from the core is ours. */
   #sent = new Set<string>();
   #saving: Promise<void> | undefined;
@@ -187,7 +189,10 @@ export class Session {
   /** The same, after agents or another program changed records. It does not show that it is busy. */
   async refresh() {
     const folder = this.#state.opened?.folder;
-    if (folder) await this.#show(undefined, { command: "open_project", args: { folder } });
+    if (!folder) return;
+    const reading = this.#show(undefined, { command: "open_project", args: { folder } });
+    this.#quiet = Promise.all([this.#quiet, reading]);
+    await reading;
   }
 
   async makeIndependent() {
@@ -416,6 +421,8 @@ export class Session {
       this.#refuse(notClosed);
       return false;
     }
+    // One that arrives after the project was closed would open it again.
+    await this.#quiet;
     const reply = await this.ask({ command: "close_project", args: { project_id } });
     if (reply.result === "failed" && reply.error.code !== "not_found") {
       this.#set({ busy: undefined, error: reply.error });

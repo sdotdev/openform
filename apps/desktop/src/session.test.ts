@@ -479,6 +479,21 @@ describe("reading again after agents changed something", () => {
     await quiet;
     expect(session.getState().opened?.project.brief).toBe("New");
   });
+  it("lets the reading end before the project is closed, and does not bring it back", async () => {
+    const { session, asked } = await openedDeferred();
+    const quiet = session.refresh();
+    const reading = asked.at(-1);
+    const close = session.close();
+    await settle();
+    expect(asked.at(-1)?.command.command).toBe("open_project");
+    reading?.answer(opened("Late", "r2"));
+    await quiet;
+    await settle();
+    expect(asked.at(-1)?.command.command).toBe("close_project");
+    asked.at(-1)?.answer({ result: "done", answer: { answer: "done" } });
+    expect(await close).toBe(true);
+    expect(session.getState().opened).toBeUndefined();
+  });
   it("keeps typed text, and does not tell of a reading that failed", async () => {
     const { session, asked } = await openedDeferred();
     session.type("Mine");

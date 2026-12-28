@@ -248,6 +248,49 @@ test("a run is paused, goes on and is stopped, and says what it used", async ({ 
   await clean(page, "#panel-agents");
 });
 
+test("what the run did meanwhile does not hide the answer to a press", async ({ page }) => {
+  await open(page, { read_run: [run("going")] }, story(), "running");
+  const bar = page.getByRole("region", { name: "Run", exact: true });
+  await expect(bar.getByRole("status")).toHaveText("Going");
+  // A core that takes its time: until the pause is answered, the run still goes.
+  await page.evaluate(
+    ([going, paused]) => {
+      // biome-ignore lint/suspicious/noExplicitAny: the stand-in of fake-core.ts.
+      const inside = (window as any).__TAURI_INTERNALS__;
+      const { invoke } = inside;
+      let now = going;
+      let pauses = false;
+      // biome-ignore lint/suspicious/noExplicitAny: whatever the app sends.
+      inside.invoke = async (name: string, args: any) => {
+        const { command, command_id } = args?.request ?? {};
+        if (command === "pause_run") {
+          pauses = true;
+          await new Promise((resolve) => setTimeout(resolve, 2_500));
+          pauses = false;
+          now = paused;
+        } else if (command !== "read_run") return invoke(name, args);
+        // biome-ignore lint/suspicious/noExplicitAny: the test looks at it.
+        else (window as any).readDuring ||= pauses;
+        return { command_id, result: "done", answer: now };
+      };
+    },
+    [run("going"), run("paused")] as const,
+  );
+  await press(page, "Pause");
+  await page.evaluate(
+    ([e, project_id]) => {
+      const events = [{ ...e, project_id }];
+      // biome-ignore lint/suspicious/noExplicitAny: the stand-in of fake-core.ts.
+      (window as any).fake.tell({ stream: { stream: "project", project_id }, events, previews: [], head: 4 });
+    },
+    [ended("submitted"), example.manifest.id] as const,
+  );
+  await page.waitForTimeout(3_200);
+  await expect(bar.getByRole("status")).toHaveText("Paused");
+  // biome-ignore lint/suspicious/noExplicitAny: set above.
+  expect(await page.evaluate(() => (window as any).readDuring)).toBe(false);
+});
+
 const judged = { text: "It looks right", checked_by: { by: "user" } } as const;
 test("finished work is judged by the user, and the yes names what was seen", async ({ page }) => {
   const make = { by: "command" as const, program: "make", arguments: [] };

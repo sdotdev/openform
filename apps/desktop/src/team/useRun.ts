@@ -52,12 +52,17 @@ export function useRun(ask: Ask, project_id: ProjectId, seen: number): RunHeld {
   // The last look stands until the timer ends, however many events come.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const before = useRef(seen);
+  /** What the user asked for and the core has not answered. */
+  const pending = useRef(0);
+  const missed = useRef(false);
   useEffect(() => {
     if (before.current === seen) return;
     before.current = seen;
     timer.current ??= setTimeout(() => {
       timer.current = undefined;
-      void read();
+      // It could be answered before that is carried out, and would then hide its answer.
+      if (pending.current) missed.current = true;
+      else void read();
     }, LOOK_AFTER_MS);
   }, [seen, read]);
   useEffect(
@@ -70,10 +75,13 @@ export function useRun(ask: Ask, project_id: ProjectId, seen: number): RunHeld {
 
   const act = async (command: Command) => {
     setAsking(true);
+    pending.current += 1;
     const problem = await send(command);
+    pending.current -= 1;
     setAsking(false);
     // It ended or changed in the meantime, so what is on screen is old.
-    if (problem) void read();
+    if (problem || missed.current) void read();
+    missed.current = false;
     return problem;
   };
   return { ...held, asking, act };
