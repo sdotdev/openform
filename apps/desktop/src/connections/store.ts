@@ -38,8 +38,8 @@ export class ConnectionsStore {
   #listeners = new Set<() => void>();
   #reader = new StreamReader({ stream: "app" });
   #reading = false;
-  /** The list is being read, and `true` in `#stale` asks for one more reading. */
-  #listing = false;
+  /** The reading of the list on its way. `true` in `#stale` asks it for one more. */
+  #listing: Promise<void> | undefined;
   #stale = false;
   #closed = false;
   readonly #stop: () => void;
@@ -67,11 +67,17 @@ export class ConnectionsStore {
     this.#stop();
   }
 
-  /** Reads every connection again. It starts no program. */
-  read = async () => {
+  /**
+   * Reads every connection again. It starts no program. Done when the list is as
+   * new as the call, also when a reading was on its way already.
+   */
+  read = (): Promise<void> => {
     this.#stale = true;
-    if (this.#listing) return;
-    this.#listing = true;
+    this.#listing ??= this.#list();
+    return this.#listing;
+  };
+
+  async #list() {
     while (this.#stale && !this.#closed) {
       this.#stale = false;
       const reply = await this.#send({ command: "read_connections" });
@@ -79,8 +85,8 @@ export class ConnectionsStore {
       else if (reply.answer.answer !== "connections") this.#set({ problem: strange });
       else this.#set({ list: reply.answer.value, problem: undefined });
     }
-    this.#listing = false;
-  };
+    this.#listing = undefined;
+  }
 
   /** Sends one command of the user's, reads again, and gives why it failed. */
   async act(command: Command): Promise<CommandError | undefined> {
