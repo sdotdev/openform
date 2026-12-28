@@ -99,7 +99,7 @@ impl By<'_> {
     pub fn why_not(&self, path: &str, start: &[u8]) -> Option<Why> {
         let says =
             |inner: &[Gitignore], path: &str, is_folder: bool| self.ignores(inner, path, is_folder);
-        let why = Rules::on_the_way(self.root, path, says);
+        let why = self.rules.on_the_way(self.root, path, says);
         why.or_else(|| holds_secret(path, start).then_some(Why::LooksSecret))
     }
 }
@@ -127,7 +127,7 @@ impl Walk<'_> {
             "" => self.by.root.to_owned(),
             _ => locate(self.by.root, path),
         };
-        if let Some(rules) = Rules::inside(self.by.root, path) {
+        if let Some(rules) = self.by.rules.inside(self.by.root, path) {
             self.inner.push(rules);
             self.next.push(Step::Out);
         }

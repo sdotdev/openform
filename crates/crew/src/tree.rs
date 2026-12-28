@@ -300,7 +300,7 @@ impl Walk<'_> {
         let rules = if hidden || self.taking {
             None
         } else {
-            Rules::inside(self.root, path)
+            self.how.rules.inside(self.root, path)
         };
         let deeper = rules.is_some();
         self.inner.extend(rules);
@@ -430,7 +430,7 @@ impl Walk<'_> {
             if self.how.allowed.iter().any(|a| a.as_str() == name) {
                 return Ok(None);
             }
-            Ok(match Rules::on_the_way(self.root, name, says) {
+            Ok(match rules.on_the_way(self.root, name, says) {
                 Some(why) => Some(why),
                 None => looks_secret(name, at)?.then_some(Why::LooksSecret),
             })
