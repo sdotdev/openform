@@ -21,6 +21,21 @@ use openform_contracts::event::Source;
 use openform_core::Core;
 use tauri::Manager;
 
+/// The name of the web view's store that goes with a test data folder.
+#[cfg(feature = "e2e")]
+fn store_of(data: &std::path::Path) -> [u8; 16] {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let half = |salt: u8| {
+        let mut hasher = DefaultHasher::new();
+        (salt, data).hash(&mut hasher);
+        hasher.finish().to_le_bytes()
+    };
+    let mut name = [0; 16];
+    name[..8].copy_from_slice(&half(1));
+    name[8..].copy_from_slice(&half(2));
+    name
+}
+
 fn main() -> Result<(), tauri::Error> {
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]
@@ -72,11 +87,12 @@ fn main() -> Result<(), tauri::Error> {
     }
     #[cfg_attr(not(feature = "e2e"), allow(unused_mut))]
     let mut context = tauri::generate_context!();
-    // WKWebView ignores a test's own folders, and the tests clear web storage,
-    // where unsaved text is kept. So a test build on macOS has a store of its own.
+    // WKWebView ignores a test's own folders, and keeps what a page stores (unsaved
+    // text, the open tab) per app. So a test build on macOS takes a store for each
+    // test data folder: empty at first, and there again after a restart.
     #[cfg(feature = "e2e")]
     for window in &mut context.config_mut().app.windows {
-        window.profile_identifier = Some(*b"openform-e2e-web");
+        window.profile_identifier = Some(store_of(&test_data::data_folder().unwrap_or_default()));
     }
     shell.build(context)?.run(close::on_run_event);
     Ok(())

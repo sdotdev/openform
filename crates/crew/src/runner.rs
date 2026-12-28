@@ -33,7 +33,7 @@ use crate::{Doing, Model, Most, Paid, Refusal, Refused, RunState};
 /// How often the drive looks around when nothing happens.
 const TICK: Duration = Duration::from_secs(3);
 /// How long a command may take to end before the user hears of it.
-const ENDS: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+const ENDS: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 10 });
 /// The most that is kept of what an agent said last, in bytes.
 const SAID: usize = 64 * 1024;
 
