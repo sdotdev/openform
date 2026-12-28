@@ -2,6 +2,7 @@
 "use client";
 
 // Edited for openform:
+// - `ApprovalShell` taken out of the card, for openform's own approval card, which says more
 // - palette classes and hex colours replaced by theme tokens
 // - popLayout removed, the content policy refuses the style tag it adds
 // - "don't ask again" removed: openform asks every time
@@ -251,6 +252,50 @@ function HoldToAllow({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
+/** The card's frame and its heading line. */
+export function ApprovalShell({
+  icon,
+  title,
+  titleId,
+  aside,
+  badge,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<"section">, "title"> & {
+  icon: ReactNode;
+  title: ReactNode;
+  titleId: string;
+  /** Beside the title: who asks, or with what. */
+  aside?: ReactNode;
+  badge?: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={titleId}
+      className={cn(
+        "rounded-xl bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-hidden ring-1 ring-border",
+        className,
+      )}
+      {...props}
+    >
+      <header className="mb-1 flex items-start gap-2">
+        <span className="flex h-5 w-4 shrink-0 items-center justify-center">{icon}</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <h2 className="min-w-0 font-medium text-sm text-foreground [overflow-wrap:anywhere]" id={titleId}>
+            {title}
+          </h2>
+          {aside && (
+            <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{aside}</span>
+          )}
+        </div>
+        {badge}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 function ApprovalCard({
   call,
   onRespond,
@@ -261,10 +306,22 @@ function ApprovalCard({
   const titleId = useId();
 
   return (
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape bubbles up from the card's own buttons and checkbox
-    <section
-      aria-labelledby={titleId}
-      className="rounded-xl bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-hidden ring-1 ring-border "
+    <ApprovalShell
+      titleId={titleId}
+      title={call.title}
+      aside={call.tool}
+      icon={
+        <span className={call.destructive ? "text-destructive" : toolTint(call.tool)}>
+          <ToolIcon call={call} />
+        </span>
+      }
+      badge={
+        call.destructive && (
+          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-[11px] text-destructive">
+            Destructive
+          </span>
+        )
+      }
       data-call-id={call.id}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -274,34 +331,6 @@ function ApprovalCard({
       // Focus target when the previous card is decided from the keyboard.
       tabIndex={-1}
     >
-      <header className="mb-2.5 flex items-start gap-2">
-        <span
-          className={cn(
-            "flex h-5 w-4 shrink-0 items-center justify-center",
-            call.destructive
-              ? "text-destructive "
-              : toolTint(call.tool)
-          )}
-        >
-          <ToolIcon call={call} />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <h2
-            className="min-w-0 font-medium text-sm text-foreground [overflow-wrap:anywhere] "
-            id={titleId}
-          >
-            {call.title}
-          </h2>
-          <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] ">
-            {call.tool}
-          </span>
-        </div>
-        {call.destructive && (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-[11px] text-destructive ">
-            Destructive
-          </span>
-        )}
-      </header>
       <ToolInput input={call.input} />
       {call.reason && (
         <p className="mt-2 text-xs text-muted-foreground leading-relaxed ">
@@ -331,7 +360,7 @@ function ApprovalCard({
           )}
         </div>
       </div>
-    </section>
+    </ApprovalShell>
   );
 }
 

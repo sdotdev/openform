@@ -75,6 +75,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ComponentType,
   type FC,
   type PropsWithChildren,
@@ -181,6 +182,9 @@ export type ThreadComponents = {
     | undefined;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   ComposerExtra?: ComponentType | undefined;
+  UserMessage?: ComponentType | undefined;
+  /** Stands above the first message. */
+  Header?: ComponentType | undefined;
 };
 
 const messageGroupBy = groupPartByType({
@@ -215,7 +219,12 @@ const taskAwareGroupBy = (
 
 export type ThreadProps = {
   components?: ThreadComponents | undefined;
-  autoFocus?: boolean | undefined;
+  /** What the box that scrolls is called. The message box stands outside it. */
+  label: string;
+  /** What the list of messages is called. */
+  listLabel: string;
+  /** For a caller that keeps the newest words in view itself. */
+  viewport?: ComponentProps<typeof ThreadPrimitive.Viewport> | undefined;
 };
 
 const EMPTY_COMPONENTS: ThreadComponents = {};
@@ -259,77 +268,53 @@ const ThreadHistorySkeleton: FC = () => (
 
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
-  autoFocus = true,
+  label,
+  listLabel,
+  viewport,
 }) => {
   const isEmpty = useAuiState(isNewChatView);
 
   return (
     <ThreadComponentsContext.Provider value={components}>
-      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} />
+      <ThreadRoot isEmpty={isEmpty} label={label} listLabel={listLabel} viewport={viewport} />
     </ThreadComponentsContext.Provider>
   );
 };
 
-const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
+const ThreadRoot: FC<{ isEmpty: boolean } & Pick<ThreadProps, "label" | "listLabel" | "viewport">> = ({
   isEmpty,
-  autoFocus,
+  label,
+  listLabel,
+  viewport,
 }) => {
-  const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const { Welcome = ThreadWelcome, Header } = useContext(ThreadComponentsContext);
 
   return (
-    <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
-      style={{
-        ["--thread-max-width" as string]: "44rem",
-        ["--composer-bg" as string]:
-          "color-mix(in oklab, var(--color-muted) 30%, transparent)",
-        ["--composer-radius" as string]: "1rem",
-        ["--composer-padding" as string]: "8px",
-      }}
-    >
+    <ThreadPrimitive.Root className="aui-root aui-thread-root @container relative flex min-h-16 flex-1 flex-col">
       <ThreadPrimitive.Viewport
-        turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        render={<section aria-label={label} />}
+        // A box that scrolls must be reachable by keyboard.
+        tabIndex={0}
+        {...viewport}
+        className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto focus-visible:-outline-offset-2"
       >
-        <div
-          className={cn(
-            "mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
-            isEmpty && "justify-center",
-          )}
-        >
+        <div className={cn("flex w-full flex-1 flex-col px-1", isEmpty && "justify-center")}>
           <AuiIf condition={isNewChatView}>
             <Welcome />
           </AuiIf>
-          <AuiIf condition={isHistoryLoadingView}>
-            <ThreadHistorySkeleton />
-          </AuiIf>
-
-          <ThreadLoadEarlier />
-
-          <div
-            data-slot="aui_message-group"
-            className="mb-14 flex flex-col gap-y-6 empty:hidden"
-          >
+          {Header && <Header />}
+          <ol aria-label={listLabel} data-slot="aui_message-group" className="flex flex-col gap-y-4 py-2 empty:hidden">
             <ThreadPrimitive.Messages>
-              {() => <ThreadMessage />}
+              {() => (
+                <li className="min-w-0 has-[>:empty:only-child]:hidden">
+                  <ThreadMessage />
+                </li>
+              )}
             </ThreadPrimitive.Messages>
-            <ThreadReplyStatus />
-          </div>
-
-          <ThreadPrimitive.ViewportFooter
-            className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-              !isEmpty &&
-                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
-            )}
-          >
+          </ol>
+          <ThreadPrimitive.ViewportFooter className="sticky bottom-0 mt-auto flex justify-center">
             <ThreadScrollToBottom />
-            <ThreadFollowupSuggestions />
-            <Composer autoFocus={autoFocus} />
-            <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
-              <ThreadSuggestions />
-            </AuiIf>
           </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
@@ -338,15 +323,17 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
 };
 
 const ThreadMessage: FC = () => {
-  const { AssistantMessage: AssistantMessageComponent = AssistantMessage } =
-    useContext(ThreadComponentsContext);
+  const {
+    AssistantMessage: AssistantMessageComponent = AssistantMessage,
+    UserMessage: UserMessageComponent = UserMessage,
+  } = useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
   const isSpoken = useAuiState((s) => s.message.metadata.modality === "voice");
 
   if (isEditing) return <EditComposer />;
   if (isSpoken) return <SpokenMessage />;
-  if (role === "user") return <UserMessage />;
+  if (role === "user") return <UserMessageComponent />;
   return <AssistantMessageComponent />;
 };
 

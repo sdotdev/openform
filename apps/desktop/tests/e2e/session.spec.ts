@@ -626,7 +626,8 @@ for (const { width, height } of [
     await page.setViewportSize({ width, height });
     await open(page);
     await begin(page);
-    await page.getByRole("button", { name: "Send" }).focus();
+    // While the agent works, the key that sends is the key that stops.
+    await page.getByRole("button", { name: "Stop", exact: true }).focus();
     const [kind, payload] = approval("a1", `Run ${"a command with a very long name ".repeat(20)}`);
     const details = { command: "run it\n".repeat(60), reason: "To start again. ".repeat(40), raw: {} };
     await events(page, [[kind, { ...payload, details }]]);

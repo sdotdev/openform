@@ -36,8 +36,8 @@ function ExampleThread() {
   });
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <div className="h-96 overflow-hidden rounded-2xl border">
-        <Thread />
+      <div className="flex h-96 flex-col overflow-hidden rounded-2xl border">
+        <Thread label="Example conversation" listLabel="Example messages" />
       </div>
     </AssistantRuntimeProvider>
   );

@@ -5,6 +5,8 @@
 // - the pretend "reading your context" run removed: openform does not know what an agent reads
 // - `label`, `canAttach`, `allowEmpty`, `disabled`, `keepOnSubmit` and `onValueChange` added;
 //   no @, model menu or hint bar where there is nothing to point at, pick or add
+// - `value`, `readOnly`, `inputRef` and `stopping` added, so that the chat keeps the text
+// - Esc no longer stops the agent, and typing while it works does not say that it does
 // - palette classes and hex colours replaced by theme tokens
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
@@ -46,6 +48,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
+  useImperativeHandle,
 } from "react";
 import { cn } from "@openform/ui/lib/utils";
 
@@ -130,6 +134,11 @@ interface AIComposerProps
   canAttach?: boolean;
   /** Send works with nothing written. */
   allowEmpty?: boolean;
+  /** The text, where the caller keeps it. */
+  value?: string;
+  readOnly?: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  stopping?: boolean;
   disabled?: boolean;
   /** The text stays after Send, for a send that can fail. */
   keepOnSubmit?: boolean;
@@ -705,7 +714,7 @@ type KeyFace = "send" | "newline" | "stop";
 
 const KEY_FACES: { face: KeyFace; label: string; key: string }[] = [
   { face: "send", label: "Send", key: "↵" },
-  { face: "stop", label: "Stop", key: "esc" },
+  { face: "stop", label: "Stop", key: "■" },
   { face: "newline", label: "New line", key: "⇧↵" },
 ];
 
@@ -981,7 +990,9 @@ function ContextBar({
   totalTokens,
   tokenLimit,
   notice,
+  canAttach,
 }: {
+  canAttach: boolean;
   run: Run | null;
   items: ContextItem[];
   startedAt: number;
@@ -1043,7 +1054,9 @@ function ContextBar({
             >
               <AtSign aria-hidden="true" className="size-3.5" />
               <span className="truncate">
-                Type @ to point at a part, or + to add a file
+                {canAttach
+                  ? "Type @ to point at a part, or + to add a file"
+                  : "Type @ to point at a part"}
               </span>
             </motion.p>
           )}
@@ -1254,6 +1267,10 @@ export default function AIComposer({
   label = "Message",
   canAttach = true,
   allowEmpty = false,
+  value: held,
+  readOnly = false,
+  inputRef,
+  stopping = false,
   disabled = false,
   keepOnSubmit = false,
   accept,
@@ -1264,7 +1281,12 @@ export default function AIComposer({
   className,
   ...props
 }: AIComposerProps) {
-  const [value, setValue] = useState(defaultValue);
+  const [own, setOwn] = useState(defaultValue);
+  const value = held ?? own;
+  const setValue = (next: string) => {
+    setOwn(next);
+    onValueChange?.(next);
+  };
   const [caret, setCaret] = useState<number | null>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
@@ -1281,6 +1303,7 @@ export default function AIComposer({
       : (models[0]?.name ?? defaultModel)
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(inputRef, () => textareaRef.current as HTMLTextAreaElement);
   const abortRef = useRef<AbortController | null>(null);
   const startedAtRef = useRef(0);
   const noticeIdRef = useRef(0);
@@ -1498,15 +1521,6 @@ export default function AIComposer({
     }
   };
 
-  // Whoever keeps the text is told of every change, also of those made here.
-  const told = useRef(value);
-  useEffect(() => {
-    if (told.current !== value) {
-      told.current = value;
-      onValueChange?.(value);
-    }
-  });
-
   const submit = () => {
     if (!canSend) {
       return;
@@ -1619,9 +1633,6 @@ export default function AIComposer({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       pressEnter();
-    } else if (e.key === "Escape" && busy) {
-      e.preventDefault();
-      stop();
     }
   };
 
@@ -1661,6 +1672,7 @@ export default function AIComposer({
         <div className="rounded-[22px] bg-foreground/[0.04] p-1 ">
           {(canAttach || sources.length > 0 || notice) && (
           <ContextBar
+            canAttach={canAttach}
             items={items}
             notice={notice}
             onFind={findSource}
@@ -1758,9 +1770,8 @@ export default function AIComposer({
                         : null
                     );
                   }}
-                  placeholder={
-                    busy ? "Working… Esc to stop, or keep typing" : placeholder
-                  }
+                  placeholder={placeholder}
+                  readOnly={readOnly}
                   ref={textareaRef}
                   rows={1}
                   spellCheck={false}
@@ -1809,7 +1820,7 @@ export default function AIComposer({
               {models.length > 0 && <ModelMenu models={models} onSelect={setModel} selected={model} />}
               <div className="flex-1" />
               <SendKey
-                enabled={busy || canSend}
+                enabled={busy ? !stopping : canSend}
                 face={keyFace}
                 onClick={busy ? stop : submit}
                 pressed={keyDown}
