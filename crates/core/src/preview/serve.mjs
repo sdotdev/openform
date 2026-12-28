@@ -7,7 +7,7 @@
 //
 // This is no sandbox: the config and every plugin run with all of the user's rights.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -24,6 +24,20 @@ const word = await new Promise((done) => {
     done(held.slice(0, at));
   };
   process.stdin.on("data", hear);
+});
+// After it, each line turns picking on or off.
+let picking = false;
+let tellPages = () => {};
+let after = "";
+process.stdin.on("data", (data) => {
+  after += data;
+  const lines = after.split("\n");
+  after = lines.pop() ?? "";
+  for (const line of lines) {
+    if (line !== "pick on" && line !== "pick off") continue;
+    picking = line === "pick on";
+    tellPages();
+  }
 });
 process.stdin.resume();
 
@@ -69,6 +83,151 @@ const read = (path) => {
 // What the config files held before any of them ran.
 const before = new Map(CONFIGS.map((path) => [path, read(path)]));
 
+// Picking. In development, React's compiler hands the source of each element to
+// `jsxDEV`, which React 19 no longer keeps. A module of openform's own stands in
+// its place for the project's files, and puts the source on the element. The
+// files of the project do not change.
+const JSX = "\0openform:jsx";
+const PICK = "openform:pick";
+
+const jsxModule = `
+import * as real from "react/jsx-dev-runtime";
+import "${PICK}";
+export const Fragment = real.Fragment;
+// Only what the browser draws. Other renderers have elements of their own, such
+// as a 3D scene's, which fail on a property that they do not know.
+const drawn = new Set(("a abbr address area article aside audio b bdi bdo blockquote body br button canvas caption cite code col " +
+  "colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 " +
+  "header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture " +
+  "pre progress q rp rt ruby s samp search section select small span strong sub summary sup svg table tbody td textarea tfoot th " +
+  "thead time tr u ul var video g path rect circle ellipse polygon polyline text tspan use image").split(" "));
+export const jsxDEV = (type, props, key, isStatic, source, self) =>
+  real.jsxDEV(
+    type,
+    typeof type === "string" && (drawn.has(type) || type.includes("-")) && source && source.fileName
+      ? { ...props, "data-openform-source": source.lineNumber + ":" + source.fileName }
+      : props,
+    key,
+    isStatic,
+    source,
+    self,
+  );
+`;
+
+// What runs in the page. The page is the project's own, so nothing that comes from
+// here is trusted: openform checks the file and the line.
+const pickModule = `
+let on = false;
+let box;
+const marked = (at) => at instanceof Element ? at.closest("[data-openform-source]") : null;
+const draw = (at) => {
+  if (!box) return;
+  const seen = marked(at) ?? (at instanceof Element ? at : null);
+  if (!seen) return void (box.style.display = "none");
+  const r = seen.getBoundingClientRect();
+  Object.assign(box.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+};
+const set = (to) => {
+  on = to;
+  box?.remove();
+  box = undefined;
+  if (!on) return;
+  box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.style.cssText = "position:fixed;display:none;pointer-events:none;z-index:2147483647;box-sizing:border-box;border:2px solid #2b59c3;border-radius:4px;background:rgba(43,89,195,.14)";
+  document.documentElement.append(box);
+};
+const picked = (at) => {
+  const mark = marked(at)?.getAttribute("data-openform-source") ?? "";
+  const colon = mark.indexOf(":");
+  const file = colon > 0 ? mark.slice(colon + 1) : null;
+  import.meta.hot.send("openform:picked", { file, line: Number(mark.slice(0, colon)) || null });
+  set(false);
+};
+// Taken before the page sees it, so that picking a button does not press it.
+const hold = (event) => {
+  if (!on) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
+};
+for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "submit"])
+  addEventListener(type, hold, true);
+addEventListener("click", (event) => hold(event) && picked(event.target), true);
+addEventListener("pointermove", (event) => on && draw(event.target), true);
+addEventListener("focusin", (event) => on && draw(event.target), true);
+addEventListener("keydown", (event) => {
+  if (!on) return;
+  if (event.key === "Escape" && hold(event)) {
+    set(false);
+    import.meta.hot.send("openform:pick-ended", {});
+  } else if ((event.key === "Enter" || event.key === " ") && hold(event)) picked(document.activeElement);
+}, true);
+if (import.meta.hot) {
+  import.meta.hot.on("openform:pick", (data) => set(data.on === true));
+  // A page that loads while picking is on is told so.
+  import.meta.hot.send("openform:ready", {});
+}
+`;
+
+// The files that openform marked, as Vite names them.
+const markedFiles = new Set();
+const slashed = (path) => path.replaceAll("\\", "/");
+
+/**
+ * The file that the page names, from the project's folder. Only a marked one is
+ * looked up, so that a page cannot have openform look anywhere. Real paths are
+ * compared, as Vite gives them and the folder may be opened through a link.
+ */
+const fromProject = (root, file) => {
+  if (typeof file !== "string" || !markedFiles.has(slashed(file))) return null;
+  try {
+    return slashed(relative(realpathSync.native(root), realpathSync.native(file)));
+  } catch {
+    return null;
+  }
+};
+
+const picker = (root) => ({
+  name: "openform-pick",
+  enforce: "pre",
+  apply: "serve",
+  resolveId(source, importer) {
+    if (source === PICK) return "\0" + PICK;
+    if (source !== "react/jsx-dev-runtime" || !importer || importer === JSX) return;
+    // Only the project's own files are marked, not those of its packages.
+    if (slashed(importer).includes("/node_modules/")) return;
+    markedFiles.add(slashed(importer).split("?")[0]);
+    return JSX;
+  },
+  load(id) {
+    if (id === JSX) return jsxModule;
+    if (id === "\0" + PICK) return pickModule;
+  },
+  // Also on a page without React, to say that openform cannot tell its source.
+  transformIndexHtml: () => [
+    { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + PICK }, injectTo: "body" },
+  ],
+  configureServer(server) {
+    tellPages = () => server.ws.send("openform:pick", { on: picking });
+    server.ws.on("openform:ready", (_, client) => client.send("openform:pick", { on: picking }));
+    server.ws.on("openform:picked", (data) => {
+      if (!picking) return;
+      picking = false;
+      tellPages();
+      const file = fromProject(root, data?.file);
+      const line = Number.isInteger(data?.line) && data.line > 0 && data.line < 2 ** 31 ? data.line : null;
+      say({ picked: { file, line } });
+    });
+    server.ws.on("openform:pick-ended", () => {
+      if (!picking) return;
+      picking = false;
+      tellPages();
+      say({ pick_ended: {} });
+    });
+  },
+});
+
 let open = false;
 try {
   process.chdir(root);
@@ -94,7 +253,8 @@ try {
     ...config,
     configFile: false,
     root: config.root ? resolve(root, config.root) : root,
-    plugins: [...(config.plugins ?? []), check],
+    // Files are named from the project's folder, also when Vite serves one inside it.
+    plugins: [picker(root), ...(config.plugins ?? []), check],
     server: {
       ...asked,
       host: "127.0.0.1",
