@@ -208,6 +208,8 @@ test("a question that waits is shown outside Settings too, and leads back to it"
   await expect(line).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(line).toBeVisible();
+  // While Settings still fades out, its colours are too weak for the check.
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
   await accessible(page);
   await line.press("Enter");
   await expect(page.getByRole("button", { name: "Deny" })).toBeFocused();
