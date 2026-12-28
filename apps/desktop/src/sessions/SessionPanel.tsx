@@ -263,7 +263,7 @@ function Sessions({ store }: { store: SessionStore }) {
           !session ? (
             noAi ? (
               <EmptyState
-                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                className="m-auto max-w-sm [&>div:first-child]:hidden"
                 label="AI"
                 title="No AI yet"
                 description="openform works with one on your computer."

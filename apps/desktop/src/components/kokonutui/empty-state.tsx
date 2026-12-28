@@ -1,5 +1,5 @@
 // @ts-nocheck: from a component registry, which does not use our stricter options.
-// openform: the header bar is left out where no label is given.
+// openform: no box around it, and the header bar is left out where no label is given.
 "use client";
 
 /**
@@ -54,7 +54,7 @@ export default function EmptyState({
       <div
         {...props}
         className={cn(
-          "pixel-card flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground",
+          "flex w-full flex-col text-foreground",
           className,
         )}
       >
