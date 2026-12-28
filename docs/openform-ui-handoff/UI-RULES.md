@@ -10,7 +10,7 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 | Chat thread and messages | assistant-ui |
 | Composer, plan, approval, file tree, empty state | KokonutUI |
 | Extra agent visuals, only if the design needs one | ElevenLabs UI |
-| Icons | lucide-react |
+| Icons | lucide-react, and openform's own pixel pictures where "The pixel look" names them |
 | Animation | motion |
 | 3D view | the Three.js view openform already has |
 
@@ -37,6 +37,30 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 - One font (Geist, bundled with the app, never loaded from a CDN). Monospace only for code and key combinations.
 - Sentence case everywhere. No all-caps labels.
 - No technical readouts unless a screenshot shows one or I ask.
+
+## The pixel look
+The owner approved it on 28 December 2026 (https://claude.ai/artifact/VQtsofvCMtqxAfWrx6BzgF). Words, fields and menus stay clean and in Geist. Only pictures and decoration are made of dots: flat theme colours mixed by a regular grid (ordered dithering). The pieces are in `packages/ui` (`pixel.tsx`, `sprite.tsx` and `styles.css`); use them and do not draw new ones.
+
+| Where | What |
+|---|---|
+| Under the title bar | One light of dots that follows the mouse across (`pixel-rule` with `useGlow`). Only there: never a second one |
+| Bottom of Home | A dotted light rising from the edge, well below the first box, so that it frames nothing |
+| The strongest button on a screen | Dots gathering towards its right side. It comes with the accent button |
+| Send | The dots slide in once there is something to send, sweep across twice and stop |
+| Some cards | A faint patch of dots in one corner (`pixel-card`). Quieter than a button, and not on every card |
+| Dialogs and popovers | A short fade of dots at the top |
+| Tabs, the command menu, files, Settings | Pixel pictures (`Sprite`) in place of the lucide icon |
+| Faces of agents and of AI programs | Drawn in pixels, put together a few dots at a time |
+| Empty screens | A pixel picture, the words and the buttons, centred, with no box round them |
+| Progress and waiting | Dotted bars, and the nine dots of `PixelLoader` |
+| Drawings | A blueprint sheet: blue ground, fine grid, frame and measuring lines (`blueprint`). No dots on a drawing |
+
+- The chat has its own shade, clearly apart from the workspace, in both themes.
+- The 3D model is drawn sharp, never in pixels. Exploding it and closing it glide for half a second.
+- A picture arrives once and then stays still. Only waiting and working move on and on. With reduced motion everything is still.
+- Dots are `aria-hidden` and take no pointer. Text on top of them must stay readable in light and dark.
+- A picture must look meant: one large shape cut off in a corner looked like a fault and was removed.
+- Screens say little. Say a thing once, and give the work the room.
 
 ## Behaviour that must not change
 - openform asks before every command. No "don't ask again".
