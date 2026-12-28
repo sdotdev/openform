@@ -97,6 +97,10 @@ export function toRun(plan: Plan, setups: readonly ConnectionSetup[]): { run: Ne
       say(`Choose in Settings whether ${setup.title} uses your plan or a paid key.`);
       continue;
     }
+    if (paid === "plan" && setup.facts.plan_warning && !setup.choice.accepts_plan_risk) {
+      say(`Say in Settings how ${setup.title} is paid for. Your plan has a risk there that you did not accept yet.`);
+      continue;
+    }
     if (paid === "plan" && setup.facts.crew_warning && !setup.choice.crew_on_plan) {
       say(`Allow in Settings that a crew uses your ${setup.title} plan, or take another agent.`);
       continue;

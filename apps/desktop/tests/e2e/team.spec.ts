@@ -65,7 +65,7 @@ const setup = (provider: string, title: string, more: Partial<ConnectionSetup> =
   title,
   state: "ready",
   gets: [],
-  choice: { on: true, pays: "plan", crew_on_plan: false },
+  choice: { on: true, pays: "plan", accepts_plan_risk: false, crew_on_plan: false },
   facts: {
     needs: "",
     costs: "",
@@ -73,7 +73,6 @@ const setup = (provider: string, title: string, more: Partial<ConnectionSetup> =
     links: [],
     at_start: "It can change every file in its copy.",
     asks_who_pays: true,
-    takes_plan: true,
     takes_key: true,
     keeps_key: false,
     can_sign_in: true,
@@ -193,7 +192,9 @@ test("a paid key asks for limits, and what was typed stays when the core refuses
   await open(page, {
     read_run: [noRun],
     read_connections: [
-      connections(setup("claude", "Claude", { choice: { on: true, pays: "key", crew_on_plan: false } })),
+      connections(
+        setup("claude", "Claude", { choice: { on: true, pays: "key", accepts_plan_risk: false, crew_on_plan: false } }),
+      ),
     ],
     start_run: [refused, run("going")],
   });

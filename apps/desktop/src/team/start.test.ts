@@ -7,7 +7,7 @@ const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}
   title: provider.toUpperCase(),
   state: "ready",
   gets: [],
-  choice: { on: true, crew_on_plan: false, ...choice },
+  choice: { on: true, accepts_plan_risk: false, crew_on_plan: false, ...choice },
   facts: {
     needs: "",
     costs: "",
@@ -15,7 +15,6 @@ const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}
     links: [],
     at_start: "It changes files.",
     asks_who_pays: true,
-    takes_plan: true,
     takes_key: true,
     keeps_key: false,
     can_sign_in: true,
@@ -86,6 +85,11 @@ it("never guesses who pays, and never uses a plan that the user did not allow", 
   ];
   expect(problems(form("claude"), risky(false))).toContain("Allow in Settings");
   expect(problems(form("claude"), risky(true))).toBe("");
+  const warned = (accepts_plan_risk: boolean) => [
+    setup("claude", {}, { plan_warning: "It can cost you your account." }, { pays: "plan", accepts_plan_risk }),
+  ];
+  expect(problems(form("claude"), warned(false))).toContain("a risk there that you did not accept");
+  expect(problems(form("claude"), warned(true))).toBe("");
 });
 
 it("keeps the order of the agents, and joins those for the same work", () => {
