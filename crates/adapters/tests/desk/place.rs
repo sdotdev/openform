@@ -380,6 +380,16 @@ impl Place {
         model::offered(asked.last().unwrap())
     }
 
+    /// The name that openform's tool server has in this session, as the model reads it.
+    pub fn tool_server(&self) -> String {
+        let asked = self.model.asked.lock().unwrap();
+        let told = asked.last().unwrap().to_string();
+        let from = told.find("openform_app").unwrap();
+        let is_name = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+        let name: String = told[from..].chars().take_while(is_name).collect();
+        name.split("__").next().unwrap().to_owned()
+    }
+
     /// Whether a later request to the model holds this text.
     pub fn model_was_told(&self, text: &str) -> bool {
         let asked = self.model.asked.lock().unwrap();

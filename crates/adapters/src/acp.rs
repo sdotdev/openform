@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use openform_contracts::command::CommandError;
+use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
     IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
@@ -89,6 +90,57 @@ enum Next {
     Other,
 }
 
+/// How a program names the tools of a server that openform gave it.
+#[derive(Debug, Clone, Copy)]
+pub enum OwnTools {
+    /// Each is a tool of its own, with this before its name. openform's rules for the
+    /// program let these through.
+    Before(&'static str),
+    /// All of them go through one tool of the program's, whose input names the one that
+    /// is meant. It asks each time, and openform answers for its own. The server gets
+    /// another name in each session: a project's settings can name a server too, and
+    /// Grok Build then takes the project's in place of openform's.
+    Through {
+        tool: &'static str,
+        named: for<'a> fn(&'a Json, &str) -> Option<&'a str>,
+        /// The field of the input that holds what that tool is asked.
+        arguments: &'static str,
+        /// Where its raw output has the answer, when it is not in the content.
+        answer: &'static str,
+    },
+}
+
+impl OwnTools {
+    /// Which of openform's tools this is, by the program's own name for it.
+    fn named<'a>(self, real: &'a str, input: &'a Json, server: &str) -> Option<&'a str> {
+        let named = match self {
+            Self::Before(before) => real.strip_prefix(before),
+            Self::Through { tool, named, .. } if tool == real => named(input, server),
+            Self::Through { .. } => None,
+        };
+        named.filter(|named| crate::TOOLS.contains(named))
+    }
+
+    /// What the tool itself was asked, out of the input of the step.
+    fn arguments(self, input: &Json) -> &Json {
+        match self {
+            Self::Before(_) | Self::Noted => input,
+            Self::Through { arguments, .. } => &input[arguments],
+        }
+    }
+
+    fn answer(self, update: &Json) -> Option<&str> {
+        match self {
+            Self::Before(_) => None,
+            Self::Through { answer, .. } => update["rawOutput"].pointer(answer)?.as_str(),
+        }
+    }
+
+    fn is_through(self, real: &str) -> bool {
+        matches!(self, Self::Through { tool, .. } if tool == real)
+    }
+}
+
 /// What a program does in its own way.
 #[derive(Debug, Clone, Copy)]
 pub struct Habits {
@@ -98,9 +150,9 @@ pub struct Habits {
     pub tool_name: &'static str,
     /// Tools of no particular kind that need not ask, by their names.
     pub harmless: &'static [&'static str],
-    /// What it puts before the name of a tool of openform's server. Absent for a
-    /// program that openform does not give the server yet.
-    pub own_tools: Option<&'static str>,
+    /// How it names a tool of openform's server. Absent for a program that openform
+    /// does not give the server yet.
+    pub own_tools: Option<OwnTools>,
     /// Tools that have to ask, whatever kind the program calls them.
     pub must_ask: &'static [&'static str],
     /// Tools that go to the web though the program does not call their kind `fetch`.
@@ -160,6 +212,8 @@ pub const PLAIN: Habits = Habits {
 pub const TITLE: &str = "/title";
 
 pub struct Acp {
+    /// The name of openform's tool server in this session.
+    server: String,
     files: Arc<dyn Files>,
     habits: Habits,
     rpc: Rpc<Pending>,
@@ -694,7 +748,14 @@ fn model_in(options: &Json) -> Option<&Json> {
 
 impl Acp {
     pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
+        let mut server = crate::TOOLS_SERVER.to_owned();
+        if let Some(OwnTools::Through { .. }) = habits.own_tools {
+            let id = ApprovalId::new().to_string();
+            // Its end is the part that nobody can guess.
+            server = format!("{server}_{}", id.rsplit('-').next().unwrap_or_default());
+        }
         Self {
+            server,
             files,
             habits,
             rpc: Rpc::new(true),
@@ -871,7 +932,7 @@ impl Acp {
                     ]
                 })
                 .collect();
-            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": env })
+            json!({ "name": self.server, "command": program, "args": args, "env": env })
         });
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
@@ -1261,19 +1322,26 @@ impl Acp {
         let is_name = !ended || self.habits.tool_name != TITLE;
         let own = self.habits.own_tools.filter(|_| self.open.tools.is_some());
         let own = real.filter(|_| is_name).zip(own);
-        let own = own.and_then(|(name, before)| name.strip_prefix(before));
-        known.own |= own.is_some_and(|tool| crate::TOOLS.contains(&tool));
-        known.shows |= own == Some("show");
+        let through = own.is_some_and(|(name, own)| own.is_through(name));
+        if let Some((name, own)) = own {
+            let tool = own.named(name, &known.input, &self.server);
+            // The input tells it, and a later message can hold another one.
+            known.own = tool.is_some() || (known.own && !through);
+            known.shows = tool == Some("show") || (known.shows && !through);
+        }
         let is_own = known.own;
         let named = real.filter(|_| is_name).and_then(|name| {
             let is_in = |all: &[&str]| all.contains(&name);
             let free = is_own || is_in(self.habits.harmless);
-            (free || is_in(self.habits.must_ask)).then_some(free)
+            let other = through && has(&known.input);
+            (free || other || is_in(self.habits.must_ask)).then_some(free)
         });
         if let Some(called) = owned(&update["kind"]) {
             known.called = Some(called);
         }
-        known.judge(update["kind"].as_str(), named);
+        // The kind is that of the program's own tool, and says nothing of the one meant.
+        let kind = update["kind"].as_str().filter(|_| !(through && is_own));
+        known.judge(kind, named);
         if real.is_some_and(|name| is_name && self.habits.web.contains(&name)) {
             known.web = true;
         }
@@ -1281,7 +1349,11 @@ impl Acp {
             known.kind = ToolKind::Web;
         }
         // The real command counts for more than what the agent calls it.
-        let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
+        let title = title.map(|title| match is_own {
+            true => title.replace(&self.server, crate::TOOLS_SERVER),
+            false => title.to_owned(),
+        });
+        let title = command_in(&known.input).or(title);
         if let Some(title) = title {
             known.title = title;
         }
@@ -1366,10 +1438,13 @@ impl Acp {
             "completed" => {
                 let known = self.tools.remove(call);
                 if let Some(known) = known.as_ref().filter(|k| k.shows) {
-                    self.turn.tool_shows(call, &known.input);
+                    let asked = self.habits.own_tools.map(|own| own.arguments(&known.input));
+                    self.turn.tool_shows(call, asked.unwrap_or(&known.input));
                 }
-                let answer = known.as_ref().filter(|k| k.own).map(|_| &said);
-                let answer = answer.filter(|s| !s.is_empty());
+                let raw = || self.habits.own_tools?.answer(update);
+                let answer = known.as_ref().filter(|k| k.own);
+                let answer =
+                    answer.and_then(|_| Some(&*said).filter(|s| !s.is_empty()).or_else(raw));
                 let answer = answer.map(|s| s.chars().take(2000).collect());
                 let files = known.map(|k| k.edits).filter(|e| !e.is_empty());
                 let files = files.map(|e| e.iter().map(Edit::shown).collect());
@@ -1461,6 +1536,22 @@ impl Acp {
             let chosen = json!({ "outcome": "selected", "optionId": option["optionId"] });
             Some(outcome(&self.rpc, chosen))
         };
+        let is_named = |own: OwnTools| {
+            let real = asked.pointer(self.habits.tool_name).and_then(Json::as_str);
+            real.is_some_and(|real| {
+                own.is_through(real) && own.named(real, &asked["rawInput"], &self.server).is_some()
+            })
+        };
+        // The user agreed to these tools with the connection (0035), so nobody is asked.
+        if known.own
+            && !known.must_ask
+            && self.habits.own_tools.is_some_and(is_named)
+            && let Some(yes) = option("allow_once")
+        {
+            known.asked = None;
+            self.turn.push(Output::Send(yes));
+            return self.turn.still_moves();
+        }
         let mut answers = vec![];
         for (decision, kind) in [
             (Decision::AllowOnce, "allow_once"),

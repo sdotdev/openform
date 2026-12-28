@@ -1673,6 +1673,202 @@ fn free_tools_go_by_the_program_that_has_them() {
     }
 }
 
+/// How a program with one tool for all servers says that it uses one.
+fn uses_server(provider: Provider, server: &str, tool: &str) -> Value {
+    match provider {
+        Provider::Gemini => json!({
+            "toolCallId": "c1", "name": "call_mcp_tool", "kind": "execute",
+            "title": format!("MCP Tool {tool}"),
+            "rawInput": { "ServerName": server, "ToolName": tool, "Arguments": {} },
+        }),
+        _ => json!({
+            "toolCallId": "c1", "kind": "other", "title": format!("{server}__{tool}"),
+            "_meta": { "x.ai/tool": { "name": "use_tool" } },
+            "rawInput": { "tool_name": format!("{server}__{tool}"), "tool_input": {} },
+        }),
+    }
+}
+
+impl Talk {
+    /// A turn of a program that openform gave its tools, and the server's name.
+    fn with_tools(provider: Provider) -> (Self, String) {
+        let open = Open {
+            tools: Some("/openform".into()),
+            ..open()
+        };
+        let mut talk = Self::begin(provider, open);
+        let sent = talk.sent().rfind(|m| m["method"] == "session/new").unwrap();
+        let name = sent["params"]["mcpServers"][0]["name"].as_str().unwrap();
+        let name = name.to_owned();
+        talk.reply("session/new", &json!({ "sessionId": "s1" }));
+        talk.prompt("t1");
+        (talk, name)
+    }
+
+    fn uses(&mut self, kind: &str, tool: &Value) -> Vec<Output> {
+        let mut update = tool.clone();
+        update["sessionUpdate"] = json!(kind);
+        self.update(&update)
+    }
+}
+
+const THROUGH_ONE: [Provider; 2] = [Provider::Gemini, Provider::Grok];
+
+/// openform says yes for its own five, once each time, and nobody is asked.
+#[test]
+fn openforms_tools_run_unasked_through_a_programs_one_tool() {
+    for provider in THROUGH_ONE {
+        for tool in openform_adapters::TOOLS {
+            let (mut talk, server) = Talk::with_tools(provider);
+            let uses = uses_server(provider, &server, tool);
+            let outputs = talk.uses("tool_call", &uses);
+            assert!(!format!("{outputs:?}").contains(&server), "{outputs:?}");
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+            assert!(question(&outputs).is_none(), "{provider:?} {tool}");
+            let yes = talk.sent().rfind(|m| m["id"] == "q1").unwrap();
+            assert_eq!(yes["result"]["outcome"]["optionId"], "a", "{provider:?}");
+            let done = json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+            });
+            let outputs = talk.update(&done);
+            assert!(!ended_program(&outputs), "{provider:?} {tool}");
+            assert_eq!(tools(&outputs), [("c1".into(), ToolOutcome::Completed)]);
+        }
+    }
+}
+
+/// The program's other tools go on as they did.
+#[test]
+fn a_look_at_a_file_needs_no_question_beside_openforms_tools() {
+    for provider in THROUGH_ONE {
+        let (mut talk, _) = Talk::with_tools(provider);
+        let mut look = json!({
+            "toolCallId": "c1", "kind": "read", "title": "a.txt", "name": "read_file",
+            "_meta": { "x.ai/tool": { "name": "read_file" } }, "rawInput": { "path": "a.txt" },
+        });
+        let mut outputs = talk.uses("tool_call", &look);
+        look["status"] = json!("completed");
+        outputs.extend(talk.uses("tool_call_update", &look));
+        assert!(!ended_program(&outputs), "{provider:?}");
+    }
+}
+
+/// Whatever else comes through the same tool asks as before, and ends the program
+/// when it did not wait for the answer.
+#[test]
+fn nothing_else_runs_unasked_through_a_programs_one_tool() {
+    for provider in THROUGH_ONE {
+        let ours = move |own: &str| uses_server(provider, own, "check");
+        type Change = fn(&mut Value);
+        let hides: [(&str, Change); 5] = [
+            ("another tool that is called a look", |tool| {
+                tool["kind"] = json!("read");
+                tool["rawInput"]["ToolName"] = json!("delete");
+                tool["rawInput"]["tool_name"] = json!("x__delete");
+            }),
+            ("a command", |tool| {
+                tool["rawInput"]["command"] = json!("rm x")
+            }),
+            ("a change to a file", |tool| {
+                tool["content"] = json!([{
+                    "type": "diff", "path": "/w/a.txt", "oldText": "a", "newText": "b",
+                }]);
+            }),
+            ("another tool of the program", |tool| {
+                tool["name"] = json!("run_command");
+                tool["_meta"] = json!({ "x.ai/tool": { "name": "run_command" } });
+            }),
+            ("no name of the program's tool", |tool| {
+                tool["name"] = NOTHING;
+                tool["_meta"] = NOTHING;
+            }),
+        ];
+        let named = move |server: &str, tool: &str| uses_server(provider, server, tool);
+        type Makes = Box<dyn Fn(&str) -> Value>;
+        let mut all: Vec<(&str, Makes)> = vec![
+            ("another tool", Box::new(move |own| named(own, "delete"))),
+            ("no tool", Box::new(move |own| named(own, ""))),
+            ("a longer name", Box::new(move |own| named(own, "check2"))),
+            (
+                "the plain name",
+                Box::new(move |_| named("openform_app", "check")),
+            ),
+            (
+                "a longer server",
+                Box::new(move |own| named(&format!("{own}x"), "check")),
+            ),
+            (
+                "another server",
+                Box::new(move |own| named("x", &format!("{own}__check"))),
+            ),
+        ];
+        for (what, change) in hides {
+            all.push((
+                what,
+                Box::new(move |own| {
+                    let mut tool = ours(own);
+                    change(&mut tool);
+                    tool
+                }),
+            ));
+        }
+        for (what, makes) in all {
+            let (mut talk, server) = Talk::with_tools(provider);
+            let tool = makes(&server);
+            talk.uses("tool_call", &tool);
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": tool }));
+            assert!(question(&outputs).is_some(), "{provider:?} {what}");
+            assert!(talk.sent().all(|m| m["id"] != "q1"), "{provider:?} {what}");
+
+            let (mut talk, server) = Talk::with_tools(provider);
+            let mut tool = makes(&server);
+            let mut outputs = talk.uses("tool_call", &tool);
+            tool["status"] = json!("completed");
+            outputs.extend(talk.uses("tool_call_update", &tool));
+            assert!(ended_program(&outputs), "{provider:?} {what}");
+        }
+    }
+}
+
+/// A yes for one of openform's tools is for that one, and a question that names
+/// nothing gets none.
+#[test]
+fn a_tool_cannot_become_another_after_openforms_yes() {
+    for provider in THROUGH_ONE {
+        let (mut talk, server) = Talk::with_tools(provider);
+        let uses = uses_server(provider, &server, "check");
+        talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+        let mut other = uses_server(provider, "x", "delete");
+        other["status"] = json!("completed");
+        assert!(ended_program(&talk.uses("tool_call_update", &other)));
+
+        let (mut talk, server) = Talk::with_tools(provider);
+        let uses = uses_server(provider, &server, "check");
+        talk.uses("tool_call", &uses);
+        let bare = json!({ "toolCall": { "toolCallId": "c1" } });
+        let outputs = talk.asks("t1", "c1", "q1", &bare);
+        assert!(question(&outputs).is_some(), "{provider:?}");
+    }
+}
+
+/// Without the server there is nothing to let through, and no session's name for it
+/// is that of another.
+#[test]
+fn a_programs_one_tool_gets_no_yes_without_openforms_server() {
+    for provider in THROUGH_ONE {
+        let (_, first) = Talk::with_tools(provider);
+        let (_, second) = Talk::with_tools(provider);
+        assert_ne!(first, second);
+        for server in ["openform_app", &first] {
+            let mut talk = Talk::ready(provider);
+            talk.prompt("t1");
+            let uses = uses_server(provider, server, "check");
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+            assert!(question(&outputs).is_some(), "{provider:?} {server}");
+        }
+    }
+}
+
 /// "Always" is kept for good by these, so nobody is offered it as "for this session".
 #[test]
 fn a_yes_that_outlasts_the_session_is_not_offered() {

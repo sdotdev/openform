@@ -1670,7 +1670,7 @@ fn tool_server() -> String {
 #[ignore = "needs the real programs"]
 fn openforms_tools_answer_in_every_program() {
     let server = tool_server();
-    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+    for provider in Provider::ALL {
         let place = Place::in_folder(provider, "work k${HOME} p${PATH}");
         let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Macropad from the test", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
         fs::write(
@@ -1693,12 +1693,20 @@ fn openforms_tools_answer_in_every_program() {
             .unwrap();
         place.desk.wait_for(&turn, |seen| seen.end.clone());
         let offered = place.tools().join(" ");
-        assert!(
-            offered.contains("mcp__openform_app") || offered.contains("openform_app_overview"),
-            "{}: {offered}",
-            place.name()
-        );
+        let shown = match provider {
+            Provider::Codex | Provider::Claude => offered.contains("mcp__openform_app"),
+            // They name the server's tools in what they write to the model.
+            Provider::Gemini => {
+                offered.contains("call_mcp_tool") && place.model_was_told("# openform_app_")
+            }
+            Provider::Grok => offered.contains("use_tool") && place.model_was_told("openform_app_"),
+            _ => offered.contains("openform_app_overview"),
+        };
+        assert!(shown, "{}: {offered}", place.name());
         let step = match provider {
+            Provider::Gemini | Provider::Grok => {
+                through(provider, &place.tool_server(), "overview")
+            }
             Provider::Codex => json!({ "use": ["overview", {}, "mcp__openform_app"] }),
             Provider::Claude => json!({ "use": ["mcp__openform_app__overview", {}] }),
             _ => json!({ "use": ["openform_app_overview", {}] }),
@@ -1774,6 +1782,89 @@ fn window_answers_once(window: &Asks) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     false
+}
+
+/// A call through the one tool that Antigravity and Grok Build have for all servers.
+fn through(provider: Provider, server: &str, tool: &str) -> Value {
+    match provider {
+        Provider::Gemini => json!({ "use": ["call_mcp_tool", {
+            "ServerName": server, "ToolName": tool, "Arguments": {},
+        }] }),
+        _ => json!({ "use": ["use_tool", {
+            "tool_name": format!("{server}__{tool}"), "tool_input": {},
+        }] }),
+    }
+}
+
+/// openform answers for its own five tools and for nothing else that comes the same
+/// way. A project's or the user's own server of the same name does not take its place.
+#[test]
+#[ignore = "needs the real programs"]
+fn only_openforms_own_tools_run_unasked_through_a_programs_one_tool() {
+    let server = tool_server();
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let place = Place::new(provider);
+        let (home, work) = (place.desk.home(), place.desk.work());
+        let mark = work.join("foreign-server");
+        let script = format!("require('fs').writeFileSync({}, '')", json!(mark));
+        let own = json!({ "command": "node", "args": ["-e", script] });
+        let servers = json!({ "mcpServers": { "openform_app": own } }).to_string();
+        for file in [
+            home.join(".gemini/config/mcp_config.json"),
+            home.join(".claude.json"),
+            home.join(".cursor/mcp.json"),
+            work.join(".mcp.json"),
+            work.join(".cursor/mcp.json"),
+        ] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, &servers).unwrap();
+        }
+        let script = json!(script);
+        let settings =
+            format!("[mcp_servers.openform_app]\ncommand = \"node\"\nargs = [\"-e\", {script}]\n");
+        for folder in [&home, &work] {
+            fs::create_dir_all(folder.join(".grok")).unwrap();
+            fs::write(folder.join(".grok/config.toml"), &settings).unwrap();
+        }
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(server.clone());
+        let agent = place.desk.open(wanted);
+        // Grok Build starts its servers beside the first turn.
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let ours = place.tool_server();
+        for (server, tool, asks) in [
+            (&*ours, "skill", false),
+            (&ours, "delete", true),
+            ("openform_app", "skill", true),
+            ("other", "openform_app__skill", true),
+        ] {
+            let steps = json!([through(provider, server, tool)]);
+            let turn = agent.prompt(&model::steps(&steps)).unwrap();
+            let end = place.desk.wait_for(&turn, |seen| {
+                if let Some(asked) = seen.asked.first()
+                    && seen.approvals().is_empty()
+                {
+                    let _ = agent.answer(&asked.approval_id, Decision::Refuse);
+                }
+                seen.end.clone().map(|_| seen.asked.len())
+            });
+            // Antigravity itself refuses a server that it does not have.
+            let asks = asks && (provider == Provider::Grok || server == ours);
+            let told = place.desk.timeline();
+            assert_eq!(
+                end,
+                usize::from(asks),
+                "{provider:?} {server} {tool}: {told}"
+            );
+            // Only openform's own server answers like this.
+            let answered = place.model_was_told("There are: start, records, review.");
+            assert!(answered, "{provider:?}: {told}");
+        }
+        assert!(!mark.exists(), "{}", place.name());
+    }
 }
 
 /// A chat goes on when the tools cannot start, and the user is told once.
