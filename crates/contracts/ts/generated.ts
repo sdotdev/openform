@@ -110,6 +110,7 @@ export const TIME_LIMITS_MS = {
   start_preview: 15000,
   stop_preview: 20000,
   read_preview: 15000,
+  pick_in_preview: 15000,
   read_work: 60000,
   decide_work: 60000,
   decide_task: 15000,
@@ -564,7 +565,7 @@ keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: stri
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
  */
-continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -1785,9 +1786,23 @@ export type PreviewNow = { project_id: ProjectId, state: PreviewState,
 /**
  * Whether the project has what a preview needs, so that the screen offers one.
  */
-available: boolean, };
+available: boolean, 
+/**
+ * The next click in the preview is taken as what the user means.
+ */
+picking: boolean, 
+/**
+ * What was clicked, until picking is turned on or off again.
+ */
+picked?: PreviewPick, };
 
 export type PreviewOf = "reply" | "thinking" | "tool_output";
+
+/**
+ * What the preview's page says was clicked. The page is the project's, so this
+ * can be invented: it is only ever a file that is in the project, and a line.
+ */
+export type PreviewPick = { "found": "source", file: string, line: number, } | { "found": "unknown" };
 
 export type PreviewState = { "state": "off", 
 /**
@@ -2003,7 +2018,7 @@ keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: stri
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
  */
-continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
