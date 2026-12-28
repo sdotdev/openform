@@ -2,6 +2,7 @@
 // it waits on, and Stop.
 
 import { Menu } from "@base-ui/react/menu";
+import type { CommandError } from "@openform/contracts";
 import { Button, Label, Status } from "@openform/ui";
 import { Cable, Plus } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -19,6 +20,8 @@ import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { hearSaid } from "../said";
+import { AskSplit, SplitProgress } from "../team/Split";
+import { isBig, SPLIT, splitAgents, splitRun, splitTasks } from "../team/split";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
@@ -50,7 +53,7 @@ const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
 
 function Sessions({ store }: { store: SessionStore }) {
-  const { opened, state } = useProject();
+  const { opened, state, session: core } = useProject();
   const idea = state.brief.text.trim();
   const { approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
     useSessions(store);
@@ -121,8 +124,38 @@ function Sessions({ store }: { store: SessionStore }) {
     .join(" ");
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
-  const send = async () => {
+  // A first big request can be shared between agents. The words that were asked about.
+  const [offered, setOffered] = useState<string>();
+  const [splitting, setSplitting] = useState(false);
+  const [refused, setRefused] = useState<CommandError>();
+  const mine = opened.project.tasks.filter((t) => t.id.startsWith(SPLIT));
+  const run = !session && isBig(draft, opened.project) ? splitRun(connections.list ?? [], named?.provider) : undefined;
+  const split = async () => {
+    if (!run || splitting) return;
+    setSplitting(true);
+    setRefused(undefined);
+    const tasks = splitTasks(draft);
+    const only = tasks.map((t) => t.id);
+    let problem = await core.write(tasks.map((value) => ({ record: "task" as const, value })));
+    if (!problem) {
+      const reply = await core.ask({ command: "start_run", args: { project_id: projectId, run: { ...run, only } } });
+      if (reply.result === "failed") {
+        problem = reply.error;
+        // Tasks that nobody will do must not stay behind.
+        await core.remove(only.map((id) => ({ record: "task" as const, id })));
+      }
+    }
+    setSplitting(false);
+    setRefused(problem);
+    if (problem) return;
+    setDue(projectId, undefined);
+    setOffered(undefined);
+    store.type("");
+  };
+  const send = async (alone = false) => {
     if (running || readOnly) return;
+    // Asked once for these words, before anything starts.
+    if (!alone && run && offered !== draft) return setOffered(draft);
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
@@ -275,6 +308,7 @@ function Sessions({ store }: { store: SessionStore }) {
         </Button>
       )}
       <Problem error={problem} />
+      <Problem error={refused} />
       {session?.trouble && (
         <p role="alert" className="text-status-warn">
           {visible(session.trouble)}
@@ -304,7 +338,9 @@ function Sessions({ store }: { store: SessionStore }) {
         onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
         empty={
           !session ? (
-            payer && !payer.facts.plan_warning ? (
+            mine.length > 0 ? (
+              <SplitProgress tasks={mine} />
+            ) : payer && !payer.facts.plan_warning ? (
               <EmptyState
                 className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
                 label="AI"
@@ -361,6 +397,17 @@ function Sessions({ store }: { store: SessionStore }) {
       )}
       {session && running && !approvals.some((a) => a.sessionId === session.id) && (
         <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
+      )}
+      {run && offered === draft && (
+        <AskSplit
+          agents={splitAgents(run, connections.list ?? [])}
+          busy={splitting || busy}
+          onSplit={() => void split()}
+          onAlone={() => {
+            setOffered(undefined);
+            void send(true);
+          }}
+        />
       )}
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2 px-1 empty:hidden">

@@ -1,0 +1,98 @@
+// A first request for a product with electronics is big enough to share between
+// openform's own agents (0054). openform decides that itself, from the words, so
+// that no prompt is spent on asking, and it writes the tasks itself.
+
+import type { ConnectionSetup, Discipline, NewRun, Project, Task, TaskId } from "@openform/contracts";
+import { AUTO, plan, toRun } from "./start";
+
+/** How the ids of these tasks begin. */
+export const SPLIT = "split-";
+
+const MAKE = /\b(design|build|make|create)\b/i;
+/** Something that needs a circuit and a program. */
+const ELECTRIC =
+  /\b(arduino|esp32|servo|motor|leds?|light(s|ing)?|lamp|sensor|buzzer|speaker|screen|display|relay|pump|fan|robot|electronics?|waves?|moves?|spins?|blinks?|beeps?)\b/i;
+
+/**
+ * Whether it is worth asking. Only for a project with nothing in it yet: a change
+ * to a design is one agent's work. Without a circuit and a program there is
+ * nothing to make side by side.
+ */
+export const isBig = (words: string, project: Project) =>
+  project.parts.length === 0 &&
+  project.tasks.length === 0 &&
+  !words.trim().endsWith("?") &&
+  MAKE.test(words) &&
+  ELECTRIC.test(words);
+
+/** What each agent does. The circuit comes before the program, which needs its pins. */
+const JOBS: readonly { key: string; title: string; discipline: Discipline; after?: string; does: string }[] = [
+  {
+    key: "brief",
+    title: "Brief and parts",
+    discipline: "lead",
+    does: "Write the brief and the requirements, and add every part with its sizes. Do not make shapes, wires or a program. Other agents do that after you.",
+  },
+  {
+    key: "circuit",
+    title: "Circuit",
+    discipline: "electronics",
+    after: "brief",
+    does: "Wire the parts that are there. Do not make shapes or a program.",
+  },
+  {
+    key: "shapes",
+    title: "3D model",
+    discipline: "mechanical",
+    after: "circuit",
+    does: "Give every part its shape and its place, so that the product fits together. Do not change the wiring or the program.",
+  },
+  {
+    key: "program",
+    title: "Program",
+    discipline: "firmware",
+    after: "circuit",
+    does: "Write the program for the circuit as it is wired. Do not change parts, shapes or wires.",
+  },
+];
+
+export function splitTasks(words: string, id: string = crypto.randomUUID().slice(0, 8)): Task[] {
+  const named = (key: string) => `${SPLIT}${id}-${key}` as TaskId;
+  return JOBS.map((job) => ({
+    id: named(job.key),
+    title: job.title,
+    detail: `${job.does}\n\nThe user asked for this product:\n\n${words.trim()}`,
+    state: "queued",
+    discipline: job.discipline,
+    waits_for: job.after ? [named(job.after)] : [],
+    requirements: [],
+    done_when: [],
+  }));
+}
+
+/**
+ * The run for them, with what "Auto" may use, or only the program that the user
+ * picked. None when a crew may not use it, or when it would cost money for each
+ * prompt: that needs limits, which are set in Team.
+ */
+export function splitRun(setups: readonly ConnectionSetup[], picked: string | undefined): NewRun | undefined {
+  const made = toRun(
+    { ...plan("Build the first design", AUTO), atOnce: "2" },
+    setups.filter((s) => picked === undefined || s.provider === picked),
+  );
+  return "run" in made ? made.run : undefined;
+}
+
+/** Which agents may work, as the user knows them. */
+export function splitAgents(run: NewRun, setups: readonly ConnectionSetup[]): string {
+  const models = run.models.flatMap((m) => m.models);
+  return [...new Set(models.map((m) => m.provider))]
+    .map((provider) => {
+      const setup = setups.find((s) => s.provider === provider);
+      const names = models
+        .filter((m) => m.provider === provider)
+        .map((m) => (m.model ? (setup?.models?.find((l) => l.id === m.model)?.name ?? m.model) : "its usual model"));
+      return names.join() === "its usual model" ? (setup?.title ?? provider) : `${setup?.title} (${names.join(", ")})`;
+    })
+    .join(", ");
+}

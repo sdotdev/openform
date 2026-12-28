@@ -253,7 +253,7 @@ impl Crew {
                 .reduce(f64::max);
             // Where nothing was reported, nothing is guessed either way.
             let used = used.unwrap_or(50.0);
-            let rank = (used >= 100.0, model.is_for_hard_work() != hard, used);
+            let rank = (used >= 100.0, model.is_for_hard_work(models) != hard, used);
             ranked.push((rank, model.clone()));
         }
         ranked.sort_by(|(a, _), (b, _)| {

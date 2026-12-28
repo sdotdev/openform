@@ -61,11 +61,14 @@ export function autoModels(setups: readonly ConnectionSetup[]): { setup: Connect
 
 /**
  * The names to give a program's agents, without those the user switched off.
- * Claude Code takes these two names as they stand. Others use their usual model,
- * and the core keeps a switched-off one out of that.
+ * Claude Code takes these two names as they stand. Codex lists its models, newest
+ * first, and its "sol" one is for everyday work, beside its usual one. Others use
+ * their usual model, and the core keeps a switched-off one out of that.
  */
 function usable({ provider, models }: ConnectionSetup): string[] {
   if (models?.length && !models.some((m) => m.on)) return [];
+  const everyday = provider === "codex" ? models?.find((m) => m.on && m.id.endsWith("-sol"))?.id : undefined;
+  if (everyday) return [everyday, ""];
   if (provider !== "claude") return [""];
   const off = (id: string) => models?.some((m) => m.id === id && !m.on);
   const usual = ["sonnet", "opus"].filter((id) => !off(id));

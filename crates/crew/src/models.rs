@@ -93,10 +93,17 @@ impl Approved {
 }
 
 impl Model {
-    /// The one that "Auto" keeps for hard work. A name is only given here where the
-    /// program takes it as it stands, whatever the newest version is.
-    pub fn is_for_hard_work(&self) -> bool {
-        self.provider == "claude" && self.name.as_deref() == Some("opus")
+    /// The one that "Auto" keeps for hard work, among those that it may use: Claude
+    /// Code's "opus", and Codex's usual model where an everyday one is listed beside it.
+    pub fn is_for_hard_work(&self, among: &[Model]) -> bool {
+        match self.provider.as_str() {
+            "claude" => self.name.as_deref() == Some("opus"),
+            "codex" => {
+                let named = |m: &Model| m.provider == self.provider && m.name.is_some();
+                self.name.is_none() && among.iter().any(named)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -476,4 +483,22 @@ pub fn in_words(money: &Money) -> String {
     let part = format!("{part:06}");
     let part = part.trim_end_matches('0');
     format!("{whole}.{part:0<2} {}", money.currency)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_codex_model_is_for_hard_work_only_beside_an_everyday_one() {
+        let codex = |name: Option<&str>| Model {
+            provider: "codex".into(),
+            name: name.map(Into::into),
+            paid: Paid::Plan,
+        };
+        let both = [codex(Some("gpt-6.2-sol")), codex(None)];
+        assert!(both[1].is_for_hard_work(&both));
+        assert!(!both[0].is_for_hard_work(&both));
+        assert!(!codex(None).is_for_hard_work(&[codex(None)]));
+    }
 }
