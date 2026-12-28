@@ -160,11 +160,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
-          {item.summary && <ToolAnswer text={item.summary} draw={DRAW} />}
+          {item.summary && <ToolAnswer text={item.summary} draw={DRAW} own={own} />}
           {item.files.length > 0 && <p className="text-muted-foreground">{visible(item.files.join(", "))}</p>}
           {item.output &&
             (own || readable(item.output) ? (
-              <ToolAnswer text={item.output} draw={DRAW} />
+              <ToolAnswer text={item.output} draw={DRAW} own={own} />
             ) : (
               // What a program printed is shown as it printed it.
               <pre

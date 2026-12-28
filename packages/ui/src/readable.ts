@@ -58,8 +58,12 @@ function mended(text: string): object | undefined {
   return undefined;
 }
 
-/** The words before a JSON answer and the data in it, or nothing for plain words. */
-export function readable(text: string): { before: string; data: object; cut: boolean } | undefined {
+/**
+ * The words before a JSON answer and the data in it, or nothing for plain words.
+ * `own` is for openform's own tools: some programs cut those answers short and
+ * leave no mark.
+ */
+export function readable(text: string, own = false): { before: string; data: object; cut: boolean } | undefined {
   const trimmed = text.trim();
   const start = /(?:^|\s)(?=\{\s*["}]|\[\s*[{["\]])/.exec(trimmed);
   if (!start) return undefined;
@@ -68,7 +72,7 @@ export function readable(text: string): { before: string; data: object; cut: boo
   const before = trimmed.slice(0, at).trim();
   const data = parsed(json);
   if (data) return { before, data, cut: false };
-  if (!CUT.test(json)) return undefined;
+  if (!own && !CUT.test(json)) return undefined;
   const rest = mended(json.replace(CUT, ""));
   return rest && { before, data: rest, cut: true };
 }
