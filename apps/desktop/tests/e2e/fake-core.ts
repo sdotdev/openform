@@ -7,6 +7,7 @@ import type {
   Buying,
   ConnectionSetup,
   Event,
+  FirmwareBuild,
   Notice,
   OpenedProject,
   Part,
@@ -48,6 +49,8 @@ export interface Core {
   notOpened?: string;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** What the core answers to a build of the firmware. */
+  build?: FirmwareBuild;
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -107,7 +110,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra }) => {
+    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, build }) => {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -203,6 +206,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
         switch (request.command) {
+          case "build_firmware":
+            return done({ answer: "built", value: build });
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":
@@ -533,6 +538,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       buying: core.buying,
       usual,
       notOpened: core.notOpened,
+      build: core.build,
     },
   );
 }

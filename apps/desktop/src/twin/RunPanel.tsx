@@ -4,6 +4,7 @@ import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
+import { Firmware } from "./Firmware";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -19,7 +20,12 @@ export function Run() {
   const [chosen, choose] = useChosen(store);
   const heading = useRef<HTMLHeadingElement>(null);
   if (!simulation) {
-    return <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>;
+    return (
+      <div className="grid content-start gap-3">
+        <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>
+        <Firmware />
+      </div>
+    );
   }
   const running = pace?.running === true;
   const finished = frame !== undefined && frame.seconds >= simulation.seconds - 1e-6;
@@ -155,6 +161,7 @@ export function Run() {
       </div>
       <Applied twin={store} frame={frame} finished={finished} />
       <SavedRun twin={store} simulation={simulation} />
+      <Firmware />
       <section aria-labelledby="problems">
         <h2 ref={heading} id="problems" tabIndex={-1} className="font-medium">
           Problems

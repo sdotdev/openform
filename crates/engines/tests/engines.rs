@@ -654,6 +654,42 @@ fn the_real_ripgrep_installs_alone_in_its_folder() {
     );
 }
 
+#[test]
+#[ignore = "downloads about 60 MB from downloads.arduino.cc"]
+fn the_real_uno_compiler_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let engine = openform_engines::uno(platform);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+    let compilers = installed.folder.join(openform_engines::UNO_COMPILER);
+    let exe = std::env::consts::EXE_SUFFIX;
+    // Without the chip it looks for another chip's files, which are not kept.
+    #[allow(clippy::disallowed_methods)]
+    let ran = std::process::Command::new(compilers.join(format!("avr-g++{exe}")))
+        .args(["-mmcu=atmega328p", "--version"])
+        .output()
+        .unwrap();
+    assert!(
+        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("7.3.0"),
+        "{ran:?}"
+    );
+    assert!(
+        installed
+            .folder
+            .join("libraries/Servo/src/Servo.h")
+            .is_file()
+    );
+    let _ = std::io::stdout().write_all(
+        format!(
+            "installed size: {} bytes\n",
+            engines.usage("arduino-uno").unwrap()
+        )
+        .as_bytes(),
+    );
+    engines.remove(&engine).unwrap();
+}
+
 /// As a virus scanner does: a file is held open, and nobody else may move it.
 #[cfg(windows)]
 #[test]

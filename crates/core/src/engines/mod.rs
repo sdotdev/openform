@@ -59,9 +59,24 @@ impl Download {
     }
 }
 
+/// The id of the Arduino Uno compiler.
+pub(crate) const UNO: &str = "arduino-uno";
+
+/// The compiler's version, as the results say what made them.
+pub(crate) fn uno_version() -> String {
+    let platform = store::Platform::current();
+    platform.map(|p| store::uno(p).version).unwrap_or_default()
+}
+
 /// The engines there are for this computer.
 pub(crate) fn catalog() -> Vec<store::Engine> {
-    let listed = |platform| vec![store::node(platform), store::ripgrep(platform)];
+    let listed = |platform| {
+        vec![
+            store::node(platform),
+            store::ripgrep(platform),
+            store::uno(platform),
+        ]
+    };
     store::Platform::current().map(listed).unwrap_or_default()
 }
 
@@ -131,6 +146,12 @@ impl Manager {
     pub fn ripgrep(&self) -> Option<PathBuf> {
         let engine = self.catalog.iter().find(|e| e.id == "ripgrep")?;
         Some(self.store.find(engine)?.folder.join("bin"))
+    }
+
+    /// The folder of the Arduino Uno compiler, once it is installed.
+    pub fn uno(&self) -> Option<PathBuf> {
+        let engine = self.catalog.iter().find(|e| e.id == UNO)?;
+        Some(self.store.find(engine)?.folder)
     }
 
     /// Something the user started needs it. The screen then asks once.

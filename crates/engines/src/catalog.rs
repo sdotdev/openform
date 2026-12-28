@@ -28,6 +28,7 @@ impl Platform {
 pub enum Format {
     TarXz,
     TarGz,
+    TarBz2,
     Zip,
 }
 
@@ -39,6 +40,10 @@ pub enum Keep {
     Only(Vec<(String, String)>),
     /// Everything but names starting with one of these, under the folder `into`.
     AllBut { into: String, skip: Vec<String> },
+    /// Where the function says a name goes: nowhere, or to one or more places.
+    /// The extra places are hard links, which is how archives of compilers name
+    /// one program twice.
+    Places(fn(&str) -> Vec<String>),
 }
 
 #[derive(Clone, Debug)]

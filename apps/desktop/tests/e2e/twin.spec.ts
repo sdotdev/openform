@@ -300,3 +300,19 @@ test("a problem that the run finds is said beside the run, with the way to it", 
   await expect(page.getByRole("heading", { name: "Problems" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
 });
+
+test("a sketch that does not build says where, and nothing is saved", async ({ page }) => {
+  const problems = await open(page, undefined, {
+    build: {
+      mistakes: [{ file: "firmware/main.ino", line: 3, column: 3, text: "'nope' was not declared in this scope" }],
+      flash_bytes: 0,
+      ram_bytes: 0,
+    },
+  });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Build firmware" }).click();
+  await expect(page.getByText("The sketch did not build, so nothing was saved.")).toBeVisible();
+  await expect(page.getByText("firmware/main.ino, line 3")).toBeVisible();
+  await accessible(page);
+  expect(problems).toEqual([]);
+});

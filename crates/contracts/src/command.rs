@@ -19,6 +19,7 @@ use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
+use crate::firmware::FirmwareBuild;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
 };
@@ -162,6 +163,13 @@ pub enum Command {
         stream: StreamId,
         #[ts(type = "number")]
         after: u64,
+    },
+
+    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
+    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// compiler it is refused, and the engines then say that it is wanted.
+    BuildFirmware {
+        project_id: ProjectId,
     },
 
     /// The engines, and how far each download is. Ask again while one runs.
@@ -340,6 +348,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
+    // Some seconds of compiling, more on a slow computer.
+    ("build_firmware", 180_000),
     ("remove_everything", 180_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
@@ -393,6 +403,7 @@ pub enum Answer {
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    Built(Box<FirmwareBuild>),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),

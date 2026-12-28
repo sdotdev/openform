@@ -8,6 +8,7 @@ mod crews;
 mod engines;
 mod error;
 mod files;
+mod firmware;
 mod folder;
 mod handler;
 pub mod history;

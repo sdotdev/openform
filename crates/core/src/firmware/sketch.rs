@@ -1,0 +1,275 @@
+//! What arduino-cli did to a sketch before the compiler saw it: join the `.ino`
+//! tabs, include `Arduino.h`, declare the functions before they are used, and
+//! say which libraries are asked for.
+
+/// The libraries that come with the compiler.
+const LIBRARIES: [&str; 5] = ["EEPROM", "Servo", "SoftwareSerial", "SPI", "Wire"];
+
+/// One `.cpp` from the `.ino` files, each given as its path and text, in order.
+/// `#line` keeps every mistake at the file and line the user wrote.
+pub(crate) fn join(tabs: &[(String, String)]) -> String {
+    let mut all = String::new();
+    for (path, text) in tabs {
+        all.push_str(&format!("#line 1 \"{path}\"\n{text}"));
+        if !all.ends_with('\n') {
+            all.push('\n');
+        }
+    }
+    let found = functions(&all);
+    let Some(&(first, _)) = found.first() else {
+        return format!("#include <Arduino.h>\n{all}");
+    };
+    let (before, after) = all.split_at(first);
+    let mut out = format!("#include <Arduino.h>\n{before}");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    for (at, declaration) in &found {
+        let (path, line) = place(&all, *at);
+        out.push_str(&format!("#line {line} \"{path}\"\n{declaration};\n"));
+    }
+    let (path, line) = place(&all, first);
+    out.push_str(&format!("#line {line} \"{path}\"\n{after}"));
+    out
+}
+
+/// The tab and line of a byte of the joined text.
+fn place(all: &str, at: usize) -> (&str, usize) {
+    let (mut path, mut line) = ("", 1);
+    let mut start = 0;
+    for text in all.split_inclusive('\n') {
+        if start + text.len() > at {
+            break;
+        }
+        start += text.len();
+        match text
+            .strip_prefix("#line 1 \"")
+            .and_then(|r| r.strip_suffix("\"\n"))
+        {
+            Some(named) => (path, line) = (named, 1),
+            None => line += 1,
+        }
+    }
+    (path, line)
+}
+
+/// The text with comments, the insides of strings, and preprocessor lines made
+/// blank. Each byte stays where it was.
+fn bare(text: &str) -> Vec<u8> {
+    let mut out = text.as_bytes().to_vec();
+    let blank = |out: &mut [u8], from: usize, to: usize| {
+        for byte in &mut out[from..to] {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+    };
+    let bytes = text.as_bytes();
+    let (mut at, mut line_start) = (0, true);
+    while at < bytes.len() {
+        let next = bytes.get(at + 1).copied();
+        let end = match bytes[at] {
+            b'/' if next == Some(b'/') => {
+                let end = text[at..].find('\n').map_or(bytes.len(), |n| at + n);
+                blank(&mut out, at, end);
+                end
+            }
+            b'/' if next == Some(b'*') => {
+                let end = text[at + 2..]
+                    .find("*/")
+                    .map_or(bytes.len(), |n| at + n + 4);
+                blank(&mut out, at, end);
+                end
+            }
+            quote @ (b'"' | b'\'') => {
+                let mut end = at + 1;
+                while end < bytes.len() && bytes[end] != quote && bytes[end] != b'\n' {
+                    end += if bytes[end] == b'\\' { 2 } else { 1 };
+                }
+                let end = end.min(bytes.len());
+                blank(&mut out, at + 1, end);
+                (end + 1).min(bytes.len())
+            }
+            b'#' if line_start => {
+                let mut end = at;
+                loop {
+                    end = text[end..].find('\n').map_or(bytes.len(), |n| end + n);
+                    if end == bytes.len() || !text[..end].trim_end().ends_with('\\') {
+                        break;
+                    }
+                    end += 1;
+                }
+                blank(&mut out, at, end);
+                end
+            }
+            _ => at + 1,
+        };
+        let last = bytes[end - 1];
+        line_start = last == b'\n' || (line_start && last.is_ascii_whitespace());
+        at = end;
+    }
+    out
+}
+
+/// Each function that is defined outside every block: where its head starts,
+/// and its declaration without default values.
+fn functions(text: &str) -> Vec<(usize, String)> {
+    let bare = bare(text);
+    let mut found = Vec::new();
+    let (mut depth, mut start) = (0_u32, 0);
+    for (at, byte) in bare.iter().enumerate() {
+        match byte {
+            b'{' => {
+                if depth == 0 {
+                    let head = &bare[start..at];
+                    let skipped = head.iter().take_while(|b| b.is_ascii_whitespace()).count();
+                    if let Some(declaration) = declaration(&String::from_utf8_lossy(head)) {
+                        found.push((start + skipped, declaration));
+                    }
+                }
+                depth += 1;
+            }
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    start = at + 1;
+                }
+            }
+            b';' if depth == 0 => start = at + 1,
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The head of a block as a declaration, when it is that of a plain function.
+fn declaration(head: &str) -> Option<String> {
+    let head = head.split_whitespace().collect::<Vec<_>>().join(" ");
+    let open = head.find('(')?;
+    let before = &head[..open];
+    let words: Vec<_> = before
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let other = [
+        "class",
+        "enum",
+        "extern",
+        "namespace",
+        "struct",
+        "template",
+        "typedef",
+        "union",
+        "operator",
+    ];
+    // A type and a name. `ISR(TIMER1_COMPA_vect)` has no type.
+    if !head.ends_with(')')
+        || words.len() < 2
+        || before.contains('=')
+        || head.contains("::")
+        || words.first().is_some_and(|w| other.contains(w))
+        || words.contains(&"operator")
+    {
+        return None;
+    }
+    // A default may be given once, and the definition has it.
+    let (mut out, mut depth, mut skipping) = (String::new(), 0_i32, false);
+    for c in head.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if skipping && (depth == 0 || (depth == 1 && c == ',')) {
+            skipping = false;
+        }
+        if c == '=' && depth >= 1 {
+            skipping = true;
+        }
+        if !skipping {
+            out.push(c);
+        }
+    }
+    // With a default, the definition keeps it and a second one is refused, so
+    // such a function is left for the user to declare.
+    (out == head).then_some(out)
+}
+
+/// Which of the libraries these files include, in a fixed order.
+pub(crate) fn libraries<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<&'static str> {
+    let mut asked = Vec::new();
+    for text in texts {
+        for line in text.lines() {
+            let Some(rest) = line.trim_start().strip_prefix('#') else {
+                continue;
+            };
+            let Some(name) = rest.trim_start().strip_prefix("include") else {
+                continue;
+            };
+            let name = name.trim_start().trim_start_matches(['<', '"']);
+            asked.extend(LIBRARIES.iter().filter(|library| {
+                name.strip_prefix(**library)
+                    .is_some_and(|rest| rest.starts_with(".h>") || rest.starts_with(".h\""))
+            }));
+        }
+    }
+    asked.sort_unstable();
+    asked.dedup();
+    asked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn declared(text: &str) -> Vec<String> {
+        functions(text).into_iter().map(|f| f.1).collect()
+    }
+
+    #[test]
+    fn functions_are_declared_and_other_blocks_are_not() {
+        let text = "#include <Servo.h>\n#define TWICE(a) { a; a; }\n\
+            struct Key { int pin; };\nint pins[] = {1, 2};\n\
+            // void commented() {\n/* int also() { */\n\
+            void setup() { if (x) { y(); } }\n\
+            static unsigned long *since(Key &k,\n  int n) { return 0; }\n\
+            ISR(TIMER1_COMPA_vect) {}\nvoid Thing::go() {}\n\
+            void loop() { Serial.print(\"}{\"); char c = '{'; }\nvoid last() {}\n";
+        assert_eq!(
+            declared(text),
+            [
+                "void setup()",
+                "static unsigned long *since(Key &k, int n)",
+                "void loop()",
+                "void last()"
+            ]
+        );
+        assert!(declared("void say(int n = 2) {}").is_empty());
+    }
+
+    #[test]
+    fn a_tab_is_joined_and_keeps_its_lines() {
+        let tabs = [
+            (
+                "firmware/a.ino".into(),
+                "int n;\nvoid setup() { go(); }\n".into(),
+            ),
+            ("firmware/b.ino".into(), "\nvoid go() {}".into()),
+        ];
+        let joined = join(&tabs);
+        assert_eq!(
+            joined,
+            "#include <Arduino.h>\n#line 1 \"firmware/a.ino\"\nint n;\n\
+             #line 2 \"firmware/a.ino\"\nvoid setup();\n\
+             #line 2 \"firmware/b.ino\"\nvoid go();\n\
+             #line 2 \"firmware/a.ino\"\nvoid setup() { go(); }\n\
+             #line 1 \"firmware/b.ino\"\n\nvoid go() {}\n"
+        );
+    }
+
+    #[test]
+    fn only_the_libraries_that_are_included_are_built() {
+        let text = "#include <Servo.h>\n  #  include \"Wire.h\"\n// #include <SPI.h>\n#include <ServoEasing.h>";
+        assert_eq!(libraries([text].into_iter()), ["Servo", "Wire"]);
+    }
+}

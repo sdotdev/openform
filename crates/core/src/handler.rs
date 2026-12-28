@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use base64::prelude::*;
-use openform_contracts::artifact::Content;
+use openform_contracts::artifact::{ArtifactKind, Content, NewFile, NewResult, SourceRef, Tool};
 use openform_contracts::buying::{Buying, OffersTaken};
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
     SavedResult,
 };
 use openform_contracts::event::{Context, Draft, EVENT_SCHEMA_VERSION, Source, StreamId};
+use openform_contracts::firmware::FirmwareBuild;
 use openform_contracts::id::{AgentId, CommandId, ProjectId, RunId, SessionId, TurnId};
 use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
@@ -29,6 +30,8 @@ use crate::agents::{Agents, Computer, Heard, Place, Seat};
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
+use crate::firmware;
+use crate::folder;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::offers;
@@ -48,6 +51,8 @@ pub struct Core {
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
     pub(crate) engines: Arc<Manager>,
+    /// openform's own folder for builds. Held for one build at a time.
+    building: Mutex<PathBuf>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -136,6 +141,7 @@ impl Core {
                 engines.clone(),
             ),
             engines,
+            building: Mutex::new(app_data.join("builds")),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -784,6 +790,7 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::BuildFirmware { project_id } => self.build_firmware(&project_id),
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
                 self.engines.install(self.gate(), &engine_id)?;
@@ -1103,6 +1110,115 @@ impl Core {
         Ok(insert(all, id, store, recorder, notices))
     }
 
+    /// Builds the sketch and saves the firmware. The project is not held while
+    /// the compiler runs.
+    fn build_firmware(&self, id: &ProjectId) -> Result<Answer, CommandError> {
+        let mut sources = Vec::new();
+        let answer = self.with(id, |store| {
+            let root = store.root().to_owned();
+            let mut named = Vec::new();
+            for name in folder::names(&root, firmware::FOLDER)? {
+                let path = format!("{}/{name}", firmware::FOLDER);
+                if !firmware::is_source(&name) || !root.join(&path).is_file() {
+                    continue;
+                }
+                let at = path
+                    .parse()
+                    .map_err(|_| ProjectError::Invalid(format!("{path} is not a usable name")))?;
+                named.push(SourceRef::File { path: at });
+            }
+            // Before they are read, so that a change meanwhile shows as out of date.
+            let looked = store.look_up_sources(&named)?;
+            for source in &named {
+                let SourceRef::File { path } = source else {
+                    continue;
+                };
+                let bytes = folder::read_file(&root, path.as_str())?.unwrap_or_default();
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| ProjectError::Invalid(format!("{path} is not text")))?;
+                sources.push((path.as_str().to_owned(), text));
+            }
+            Ok(Answer::Sources(looked))
+        })?;
+        let Answer::Sources(looked) = answer else {
+            return Err(build_broke("the sketch could not be read"));
+        };
+        let Some(engine) = self.engines.uno() else {
+            self.engines.want(engines::UNO);
+            return Err(CommandError {
+                code: ErrorCode::NotFound,
+                message:
+                    "openform builds with its Arduino compiler, which is not on this computer yet."
+                        .into(),
+                next_step: "Download it, then build again.".into(),
+                conflicts: vec![],
+            });
+        };
+        let place = self.place(&mut hold(&self.open), id)?;
+        let context = Context {
+            project_id: Some(id.clone()),
+            ..Default::default()
+        };
+        let allow = |engine: &Path, first: &openform_processes::Program| {
+            self.agents.engine_by_hand(&place, &context, engine, first)
+        };
+        let held = hold(&self.building);
+        // One folder for each openform that runs, emptied before and after.
+        let work = held.join(std::process::id().to_string());
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::create_dir_all(&work).map_err(build_broke)?;
+        let build = firmware::Build {
+            allow: &allow,
+            launcher: self.agents.launcher(),
+            engine,
+            work: work.clone(),
+        };
+        let built = build.run(&sources);
+        let _ = std::fs::remove_dir_all(&work);
+        drop(held);
+        let built = match built {
+            Ok(built) => built,
+            Err(firmware::Failed::Sketch(mistakes)) => {
+                return Ok(Answer::Built(Box::new(FirmwareBuild {
+                    mistakes,
+                    saved: None,
+                    flash_bytes: 0,
+                    ram_bytes: 0,
+                })));
+            }
+            Err(firmware::Failed::Other(error)) => return Err(error),
+        };
+        let result = NewResult {
+            id: "firmware".parse().map_err(build_broke)?,
+            name: "Firmware".into(),
+            kind: ArtifactKind::Firmware,
+            about: None,
+            tool: Some(Tool {
+                name: "openform Uno build".into(),
+                version: engines::uno_version(),
+            }),
+            sources: looked,
+            files: vec![NewFile {
+                path: "firmware.hex".parse().map_err(build_broke)?,
+                content: Content::Text(String::from_utf8(built.hex).map_err(build_broke)?),
+            }],
+        };
+        let answer = self.with(id, |store| {
+            store
+                .save_result(result, &ChangedBy::User, jiff::Timestamp::now())
+                .map(Answer::Saved)
+        })?;
+        let Answer::Saved(saved) = answer else {
+            return Err(build_broke("the firmware could not be saved"));
+        };
+        Ok(Answer::Built(Box::new(FirmwareBuild {
+            mistakes: Vec::new(),
+            saved: Some(saved),
+            flash_bytes: built.flash,
+            ram_bytes: built.ram,
+        })))
+    }
+
     fn with(
         &self,
         id: &ProjectId,
@@ -1237,6 +1353,15 @@ fn not_open() -> CommandError {
         code: ErrorCode::NotFound,
         message: "That project is not open.".into(),
         next_step: "Open it, then try again.".into(),
+        conflicts: vec![],
+    }
+}
+
+fn build_broke(why: impl std::fmt::Display) -> CommandError {
+    CommandError {
+        code: ErrorCode::Internal,
+        message: format!("openform could not build the firmware: {why}"),
+        next_step: "Try again.".into(),
         conflicts: vec![],
     }
 }
