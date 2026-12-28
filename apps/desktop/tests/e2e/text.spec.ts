@@ -10,7 +10,7 @@ async function start(page: Page, core: Parameters<typeof fakeCore>[1] = {}) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
 
@@ -31,7 +31,8 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   await expect(brief(page)).toHaveValue("Typed before the lock");
   await expect(page.locator("#panel-brief").getByText("Not saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Copy the text" }).press("Enter");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
+  // The browser copies on its own time.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");
@@ -55,6 +56,8 @@ test("the window stays open while the text cannot be saved, until it is discarde
   await closeWindow(page);
   await expect(page.getByText("The window stayed open")).toBeVisible();
   expect(await answers(page)).toEqual([false]);
+  // The keyboard moves to the Brief a frame later, and would take the key away from the button.
+  await expect(page.locator("#panel-brief")).toBeFocused();
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await closeWindow(page);
   await expect.poll(() => answers(page)).toEqual([false, true]);
@@ -138,7 +141,6 @@ test("a half typed requirement outlives its tab and a crash, and holds the windo
   await page.getByLabel("New requirement").fill("Folds fl");
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Requirements");
   await expect(page.getByLabel("New requirement")).toHaveValue("Folds fl");
   await closeWindow(page);
@@ -151,7 +153,6 @@ test("a failed save says so while the Brief is behind another tab", async ({ pag
   await start(page, { diskFull: true });
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
-  await toTasks(page, "Stack this panel");
   await toTasks(page, "Show Brief");
   await brief(page).fill("Full disk");
   await toTasks(page, "Show Tasks");

@@ -16,6 +16,7 @@ mod codex;
 mod connection;
 mod gemini;
 mod grok;
+mod hiding;
 pub mod installed;
 mod limits;
 mod own;

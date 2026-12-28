@@ -30,6 +30,10 @@ enum Act {
     Work,
     /// It says that it is done, and has changed nothing.
     Nothing,
+    /// It writes the same file as others, a password, and something for an editor.
+    Meddles,
+    /// It changes nothing that counts, and leaves a password behind.
+    Forgets,
     /// It works until somebody ends it.
     Hang,
     /// The user has not said yes to its start yet.
@@ -231,8 +235,16 @@ impl Program for Agent {
                     Self::goes(&heard, &ended, CloseReason::ProgramEnded);
                 }
                 _ => {
-                    if act != Act::Nothing {
+                    if !matches!(act, Act::Nothing | Act::Forgets) {
                         put(&folder, &format!("notes/{task}.txt"), "done");
+                    }
+                    if act == Act::Forgets {
+                        put(&folder, ".env", "PASSWORD=made-up");
+                    }
+                    if act == Act::Meddles {
+                        put(&folder, "notes/same.txt", task.as_str());
+                        put(&folder, ".env", "PASSWORD=made-up");
+                        put(&folder, ".vscode/settings.json", "{}");
                     }
                     says("2", "It is ");
                     says("2", "done.");

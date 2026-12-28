@@ -147,7 +147,7 @@ export class CadClient {
       if (data.say === "started") {
         const text =
           now.slow ??
-          (now.message.job === "build"
+          (now.message.job === "build" || now.message.job === "take"
             ? `The code of this part took longer than ${now.seconds} seconds and was stopped. It may never end, or the part may have too much detail.`
             : `The CAD engine was stopped, because this took longer than ${now.seconds} seconds. The part may have too much detail, or its file may be damaged.`);
         this.#timer = setTimeout(() => this.#end("too_slow", text), now.seconds * 1000);

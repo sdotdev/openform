@@ -1,0 +1,23 @@
+{
+  "id": "pla-spool",
+  "name": "PLA, the open spool",
+  "family": "filament",
+  "based_on": "pla",
+  "maker": "Example",
+  "properties": {
+    "density": [
+      {
+        "value": {
+          "state": "known",
+          "number": 1.25e-6,
+          "unit": "kg/mm3",
+          "evidence": {
+            "supplied_by": "user",
+            "obtained": "measured",
+            "date": "2026-12-24"
+          }
+        }
+      }
+    ]
+  }
+}

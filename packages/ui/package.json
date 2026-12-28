@@ -10,8 +10,11 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./components/*": "./src/components/*.tsx",
     "./styles.css": "./src/styles.css",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./lib/*": "./src/lib/*.ts",
+    "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
@@ -23,7 +26,8 @@
     "cmdk": "1.1.1",
     "cn": "0.5.2",
     "lucide-react": "1.96.0",
-    "tw-animate-css": "1.5.0"
+    "tw-animate-css": "1.5.0",
+    "tw-shimmer": "0.4.16"
   },
   "peerDependencies": {
     "react": "19.3.1",

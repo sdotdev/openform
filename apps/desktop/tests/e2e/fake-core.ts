@@ -3,8 +3,11 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  Answer,
   Artifact,
   Buying,
+  Command,
+  CommandError,
   ConnectionSetup,
   Event,
   Notice,
@@ -56,11 +59,17 @@ export interface Core {
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
   /** The computer does not say where projects go. */
   noPlace?: boolean;
+  /** The screen that asks who helps, as on a first start. */
+  firstRun?: boolean;
 }
+
+/** What a test has the core say to a command: answers one after the other, and the last one from then on. */
+export type Replies = Partial<Record<Command["command"], (Answer | CommandError)[]>>;
 
 /** What a test can change while the app runs, as `window.fake`. */
 export interface Switches {
@@ -74,6 +83,7 @@ export interface Switches {
   happen: () => void;
   /** Sends the page a batch that a test made up. */
   tell: (batch: unknown) => void;
+  replies: Replies;
 }
 
 declare global {
@@ -84,6 +94,8 @@ declare global {
       app: Partial<Event>[];
       /** The command that fails. */
       refuse?: string;
+      /** The list is never answered. */
+      hang?: boolean;
     };
   }
 }
@@ -124,7 +136,27 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, unplaced, noPlace }) => {
+    ({
+      opened,
+      events,
+      live,
+      stops,
+      diskFull,
+      buying,
+      usual,
+      notOpened,
+      extra,
+      replies,
+      unplaced,
+      noPlace,
+      firstRun,
+    }) => {
+      // Tests begin after the first screen, unless they are about it.
+      try {
+        if (!firstRun) localStorage.setItem("openform.ai-picked", "1");
+      } catch {
+        // Refused storage: the app then does not ask.
+      }
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -135,6 +167,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         outside: undefined,
         happen: () => {},
         tell: () => {},
+        replies,
       };
       let index = 0;
       let kept = live ? 0 : (events?.length ?? 0);
@@ -145,8 +178,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       let revision = 1;
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
+      // A record holds the newest version only.
+      const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
+      const versionsOf = (id: string) => {
+        const latest = opened.project.artifacts.find((a) => a.id === id)?.latest;
+        return latest ? [...(older.get(id) ?? []), latest] : [];
+      };
       const contentOf = (at: { artifact_id: string; version: number }, is: (path: string) => boolean) => {
-        const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
+        const version = versionsOf(at.artifact_id)[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
       const lists: Record<
@@ -219,7 +258,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const revisionNow = async (source: SourceRef) => {
           if (source.from === "file") return undefined;
           if (source.from === "artifact") {
-            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files;
+            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.latest.files;
             return sha256Of(new TextEncoder().encode(files?.map((f) => `${f.sha256} ${f.path}\n`).join("")));
           }
           const { target, fields } = source;
@@ -231,6 +270,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
           return JSON.stringify(fields.map((field) => now?.[field]));
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
+        const given = fake.replies[request.command as Command["command"]];
+        const next = given && given.length > 1 ? given.shift() : given?.[0];
+        if (next) return "code" in next ? failed(next) : done(next);
         switch (request.command) {
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
@@ -252,7 +294,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 message: "Another window has this project.",
                 next_step: "Close it there.",
               });
-            const [edit] = request.args.edits;
+            const writes = request.args.edits.filter((e: { edit: string }) => e.edit !== "remove");
+            const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
               const list = lists[target.record];
@@ -261,7 +304,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (edit?.edit === "remove") return changed();
+            if (!writes.length) return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);
@@ -344,20 +387,20 @@ export async function fakeCore(page: Page, core: Core = {}) {
               contents.set(sha256, content);
               stored.push({ path, bytes: bytes.length, sha256 });
             }
-            let artifact = opened.project.artifacts.find((a) => a.id === id);
-            if (!artifact) {
-              artifact = { id, name, kind, about, versions: [] };
-              opened.project.artifacts.push(artifact);
-            }
-            const version = artifact.versions.length + 1;
-            artifact.versions.push({
+            const past = versionsOf(id);
+            older.set(id, past);
+            const version = past.length + 1;
+            const latest = {
               version,
               made_at: "2026-12-27T12:00:00Z",
               made_by: { by: "user" },
               tool,
               sources,
               files: stored,
-            } as never);
+            } as never;
+            const artifact = opened.project.artifacts.find((a) => a.id === id);
+            if (artifact) artifact.latest = latest;
+            else opened.project.artifacts.push({ id, name, kind, about, latest });
             return done({
               answer: "saved",
               value: { result: { artifact_id: id, version }, changed: { changes: [], outside: [], notices: [] } },
@@ -370,7 +413,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 await Promise.all(
                   opened.project.artifacts.map(async (a) => {
                     const because = [];
-                    for (const { source, revision } of a.versions.at(-1)?.sources ?? []) {
+                    for (const { source, revision } of a.latest.sources) {
                       if (source.from !== "file" && (await revisionNow(source)) !== revision)
                         because.push({ cause: "changed", source });
                     }
@@ -389,6 +432,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const agent = (window as any).openformAgent;
             if (!agent) break;
             if (agent.hang === request.command) return new Promise(() => {});
+            // Held until the test calls `agent.release()`.
+            if (agent.hold === request.command) await new Promise<void>((release) => Object.assign(agent, { release }));
             if (agent.refuse === request.command)
               return failed({
                 code: "internal",
@@ -441,6 +486,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
             // The core does the sum. Here only the list is kept, and the sum that the test gave.
             kept_buying = { ...kept_buying, list: request.args.list, revision: `b${++revision}` };
             return done({ answer: "buying", value: kept_buying });
+          case "read_versions": {
+            const { artifact_id, before = Number.POSITIVE_INFINITY, most } = request.args;
+            const all = versionsOf(artifact_id).filter((v) => v.version < before);
+            return done({ answer: "versions", value: all.reverse().slice(0, most) });
+          }
           case "read_result":
           case "read_shapes": {
             // What the page saved itself comes first.
@@ -468,8 +518,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                         ...(!given?.rough?.includes(part_id) && { past_mm: 0.02, mesh_mm: 0.02 }),
                       },
               }));
-              for (const { id, about, versions } of opened.project.artifacts) {
-                const result = { artifact_id: id, version: versions.length };
+              for (const { id, about, latest } of opened.project.artifacts) {
+                const result = { artifact_id: id, version: latest.version };
                 const saved = contentOf(result, (p) => p.endsWith(".solids.json"));
                 if (!saved || about?.record !== "part") continue;
                 const { why_none, ...solids } = JSON.parse(saved.content);
@@ -488,6 +538,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "close_project":
             return done({ answer: "done" });
           case "read_connections":
+            if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });
           case "check_connection":
           case "sign_in":
@@ -567,7 +618,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
       buying: core.buying,
       usual,
       notOpened: core.notOpened,
+      replies: core.replies ?? {},
       unplaced: core.unplaced === true,
+      firstRun: core.firstRun,
       noPlace: core.noPlace === true,
     },
   );

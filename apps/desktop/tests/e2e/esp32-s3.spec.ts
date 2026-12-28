@@ -15,15 +15,13 @@ const program = (path: string): Artifact => ({
   id: "program",
   name: "Controls",
   kind: "firmware",
-  versions: [
-    {
-      version: 1,
-      made_at: "2026-12-28T10:00:00Z",
-      made_by: { who: "openform" },
-      sources: [],
-      files: [{ path, bytes: 1, sha256: "0".repeat(64) }],
-    },
-  ],
+  latest: {
+    version: 1,
+    made_at: "2026-12-28T10:00:00Z",
+    made_by: { who: "openform" },
+    sources: [],
+    files: [{ path, bytes: 1, sha256: "0".repeat(64) }],
+  },
 });
 const design = (pieces: b.Plan["pieces"], wires: string[], path: string): Project => ({
   ...b.plan({ pieces, wires }).project,
@@ -53,7 +51,7 @@ async function open(page: Page, project: Project, supply: object) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Keys");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/keys");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   return { problems, chip: () => read.filter((path) => /esp32-s3|rom/.test(path)) };
 }

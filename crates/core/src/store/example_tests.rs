@@ -16,7 +16,7 @@ fn copy_of_it(parent: &Path) -> (ProjectStore, Vec<Notice>) {
 /// All that a copy must be, wherever it came from.
 fn is_whole(store: &mut ProjectStore) {
     assert_eq!(*store.access(), Access::ReadWrite);
-    for file in store.project.artifacts.iter().flat_map(|a| &a.versions) {
+    for file in store.project.artifacts.iter().map(|a| &a.latest) {
         for file in &file.files {
             let found = fs::read(locate(store.root(), file.path.as_str())).unwrap();
             assert_eq!(results::sha256(&found), file.sha256, "{}", file.path);
@@ -65,7 +65,7 @@ fn a_copy_is_a_whole_project_of_the_users_own() {
     assert_ne!(manifest.id.as_str(), "desk-arm");
     is_whole(&mut store);
     let shapes = store.read_shapes().unwrap();
-    assert_eq!(shapes.len(), 3);
+    assert_eq!(shapes.len(), 5);
     for shape in shapes {
         let ShapeRead::Done {
             solids,
@@ -222,15 +222,15 @@ fn the_example_does_not_pretend() {
 fn the_example_works_like_the_one_that_the_tests_use() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects");
     let tested = |path: &str| {
-        let on_top = fixtures.join("v2-shapes").join(path);
-        fs::read(on_top).or_else(|_| fs::read(fixtures.join("v2").join(path)))
+        let on_top = fixtures.join("v3-shapes").join(path);
+        fs::read(on_top).or_else(|_| fs::read(fixtures.join("v3").join(path)))
     };
     let shipped = example::project("Desk arm", jiff::Timestamp::now()).unwrap();
     let json = |path: String| -> serde_json::Value {
         serde_json::from_slice(&tested(&path).unwrap()).unwrap()
     };
     let same = |list: &str, all: Vec<(&str, serde_json::Value)>| {
-        let mut names = folder::names(&fixtures.join("v2"), list).unwrap();
+        let mut names = folder::names(&fixtures.join("v3"), list).unwrap();
         names.retain(|name| name.ends_with(".json"));
         assert_eq!(names.len(), all.len(), "{list}");
         for (id, shipped) in all {
@@ -264,10 +264,7 @@ fn the_example_works_like_the_one_that_the_tests_use() {
         without_origin(&mut tested);
         assert_eq!(part, tested, "{id}");
     }
-    let files = shipped
-        .artifacts
-        .iter()
-        .flat_map(|a| &a.current().unwrap().files);
+    let files = shipped.artifacts.iter().flat_map(|a| &a.latest.files);
     for file in files {
         let there = tested(file.path.as_str()).unwrap();
         assert_eq!(results::sha256(&there), file.sha256, "{}", file.path);

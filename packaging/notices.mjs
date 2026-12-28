@@ -24,6 +24,10 @@ const sources = {
   "replicad-opencascadejs": `This is Open CASCADE Technology, built as a WebAssembly file of its own, which you may
 replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and
 the files that build it at https://github.com/sgenoud/replicad (packages/replicad-opencascadejs).`,
+  nanocct: `This holds Open CASCADE Technology 8.0.2, unchanged, as WebAssembly libraries of their own, in site.zip, which you
+may replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and the
+files that build it at https://github.com/build123d/nanocct. The parts for pictures, documents and
+files are left out, so FreeImage and FreeType are not in openform.`,
   "Arduino AVR core": arduino("https://github.com/arduino/ArduinoCore-avr/tree/1.8.6"),
   "Arduino Servo": arduino("https://github.com/arduino-libraries/Servo/tree/1.3.0"),
 };
@@ -190,6 +194,16 @@ function scripts() {
   );
 }
 
+/** Python, build123d and what is with them, for the scripts of parts. `packages/script/tools/pack.mjs` lists the wheels. */
+function python() {
+  const folder = join(root, "packages/script");
+  const texts = readdirSync(join(folder, "licences"))
+    .sort()
+    .flatMap((name) => read(join(folder, "licences", name)));
+  const inPyodide = { name: "Python, and what is built into Pyodide with it", version: "3.14", licence: "PSF-2.0" };
+  return [{ ...inPyodide, texts }, ...JSON.parse(readFileSync(join(folder, "pack/licences.json"), "utf8"))];
+}
+
 /** What is built into the firmware of the example that comes with openform. */
 export function example(packages) {
   // The same licence word for word, which the Arduino packages only name.
@@ -230,7 +244,7 @@ function chip() {
 
 export function collect() {
   const packages = scripts();
-  return notices([...crates(), ...packages, ...example(packages), ...chip()]);
+  return notices([...crates(), ...packages, ...example(packages), ...python(), ...chip()]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

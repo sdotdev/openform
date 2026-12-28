@@ -6,48 +6,46 @@
     "record": "part",
     "id": "lid"
   },
-  "versions": [
-    {
-      "version": 1,
-      "made_at": "2026-12-27T12:00:00Z",
-      "made_by": {
-        "who": "openform"
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "lid-code"
+        },
+        "revision": "40288f78db89fe0901bcf49a777c79a638778e046c65d6e715a111b7dcc9dd5c"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Lid/made/view.bin",
+        "bytes": 1488,
+        "sha256": "530f7fbc4e5e2194e1a2631a536750dbc60bd5f8b9f74f6b7aeae3efd0f98e96"
       },
-      "tool": {
-        "name": "openform CAD",
-        "version": "1"
+      {
+        "path": "cad/Lid/made/part.solids.json",
+        "bytes": 438,
+        "sha256": "f9446bb5cedf3bfa47324b8c53de2ad41e7fbb78ae3e79f1393fbce4dc3bb3b4"
       },
-      "sources": [
-        {
-          "source": {
-            "from": "artifact",
-            "artifact_id": "lid-code"
-          },
-          "revision": "fa6d8b471e0962394aff845c2385ed9b73f4c5f0296f8a0a05320b85a71b4000"
-        }
-      ],
-      "files": [
-        {
-          "path": "cad/Lid/made/view.bin",
-          "bytes": 1488,
-          "sha256": "2b683e726a11dd0c3cc2cf3bc41e8fe873a0b87cf861f7b06a6c962f4daf5683"
-        },
-        {
-          "path": "cad/Lid/made/part.solids.json",
-          "bytes": 438,
-          "sha256": "95e2f4edd9d109c3df0f56453011d12a4fc539b5d0d25cc011de7962f8c6f610"
-        },
-        {
-          "path": "cad/Lid/made/shape.json",
-          "bytes": 1517,
-          "sha256": "bfa61caf7e762c99d72b3d3e6ae6d8ff2ad5ddb9c5a59685f897870694cb230f"
-        },
-        {
-          "path": "cad/Lid/made/part.step",
-          "bytes": 30347,
-          "sha256": "50d3c6aabcbff5d4ad2f6b3f01214808652ecff3525a8b66bdf809141c147d95"
-        }
-      ]
-    }
-  ]
+      {
+        "path": "cad/Lid/made/shape.json",
+        "bytes": 1513,
+        "sha256": "4030c6fca447278ca6788b33786109ebb32188c5f89f92799170114cfdf66f76"
+      },
+      {
+        "path": "cad/Lid/made/part.step",
+        "bytes": 30347,
+        "sha256": "754be7463f93043578ec0756da705d4395b0f5037abf74bb823f0b20c813a276"
+      }
+    ]
+  }
 }

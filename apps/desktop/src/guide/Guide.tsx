@@ -5,14 +5,16 @@ import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
 import type { CommandError, RecordRef } from "@openform/contracts";
 import { AgentCharacter } from "@openform/crew";
+import { known } from "@openform/library";
 import { Button, Input, Label } from "@openform/ui";
 import { type ReactNode, useContext, useId, useState } from "react";
 import { useCad, useCadState } from "../cad/context";
+import type { Cad } from "../cad/store";
 import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
-import { changedSince, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 
@@ -220,14 +222,35 @@ export function Plan({
   };
   const add = async () => {
     if (!cad) return;
+    // It can have been added by a card that is gone, such as when another session was looked at meanwhile.
+    const already = readAdded(key);
+    if (already) return setAdded(already);
     setBusy(true);
     setProblem(undefined);
+    let wrote = false;
+    try {
+      await addWith(cad, () => {
+        wrote = true;
+      });
+    } catch (error) {
+      setProblem({
+        code: "internal",
+        message: `openform could not add this plan${wrote ? " completely" : ""}: ${error instanceof Error ? error.message : error}`,
+        next_step: wrote
+          ? "Look in the Model tab at what is there already before you add it again."
+          : "Nothing was added. Try again, or ask the agent to repair its plan and tell it these words.",
+      });
+      setBusy(false);
+    }
+  };
+  const addWith = async (cad: Cad, wrote: () => void) => {
     const plan = planned(wanted, by, opened.project, () => crypto.randomUUID());
     const refused = await session.write(plan.records);
     if (refused) {
       setProblem(refused);
       return setBusy(false);
     }
+    wrote();
     const before = session.getState().brief.text;
     const after = before.trim() ? `${before.trimEnd()}\n\n${plan.note}` : plan.note;
     await saveBrief(after);
@@ -280,7 +303,7 @@ export function Plan({
     }
     setBusy(false);
   };
-  const shaped = wanted.parts.filter((p) => p.shape).length;
+  const shaped = wanted.parts.filter((p) => p.shape || p.known).length;
   return (
     <div className={card}>
       <Speaker>{added ? "Added to your project." : "Here is a first plan. Nothing is added yet."}</Speaker>
@@ -319,6 +342,11 @@ export function Plan({
                   {p.count > 1 ? `${p.count} × ` : ""}
                   {p.name}
                   {p.shape ? " (with a shape, made from code)" : ""}
+                  {p.known && (
+                    <span className="block text-muted-foreground">
+                      openform knows it, with its pins, figures and shape: {known(p.known)?.product}
+                    </span>
+                  )}
                 </label>
               </div>
               {p.shape && (
@@ -336,6 +364,17 @@ export function Plan({
             </li>
           ))}
         </ul>
+        {wanted.joints.length > 0 && (
+          <>
+            <p className="mt-2 text-muted-foreground">What holds what</p>
+            <ul className="list-disc pl-5">
+              {wanted.joints.map((j) => {
+                const words = jointWords(wanted, j);
+                return <li key={words}>{words}</li>;
+              })}
+            </ul>
+          </>
+        )}
         {wanted.wires.length > 0 && (
           <>
             <p className="mt-2 text-muted-foreground">Wires</p>
@@ -350,6 +389,8 @@ export function Plan({
       </details>
       <p className="text-xs text-muted-foreground">
         A first sketch by {by}. Sizes, parts and wiring are its proposal, and nobody has checked them.
+        {wanted.parts.some((p) => p.known) &&
+          " The figures of the parts that openform knows are from their makers' documents."}
       </p>
       <Problem error={problem} />
       {added ? (

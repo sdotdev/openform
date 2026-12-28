@@ -4,6 +4,7 @@
 import type { Made, Size, View } from "@openform/cad";
 import type { Artifact, ArtifactRef, Geometry, NewFile, Part, Project, StoredFile } from "@openform/contracts";
 import { safeName } from "../names";
+import { LANGUAGES, type Language } from "./build";
 
 export type Point = [number, number, number];
 
@@ -56,7 +57,7 @@ const VIEW = "view.bin";
 const STEP = "part.step";
 
 const last = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const file = (artifact: Artifact, name: string) => artifact.versions.at(-1)?.files.find((f) => last(f.path) === name);
+const file = (artifact: Artifact, name: string) => artifact.latest.files.find((f) => last(f.path) === name);
 
 export interface PartFiles {
   /** The user's own file. */
@@ -67,7 +68,7 @@ export interface PartFiles {
 
 export const refOf = (artifact: Artifact): ArtifactRef => ({
   artifact_id: artifact.id,
-  version: artifact.versions.length,
+  version: artifact.latest.version,
 });
 
 /** The current files of one part, among the results of the project. */
@@ -76,7 +77,7 @@ export function filesOf(project: Project, partId: string): PartFiles {
   for (const artifact of project.artifacts) {
     if (artifact.kind !== "shape" || artifact.about?.record !== "part" || artifact.about.id !== partId) continue;
     const [said, shape, view] = [file(artifact, SOURCE), file(artifact, SHAPE), file(artifact, VIEW)];
-    const cad = artifact.versions.at(-1)?.files.find((f) => last(f.path) !== SOURCE);
+    const cad = artifact.latest.files.find((f) => last(f.path) !== SOURCE);
     if (said && cad) found.source = { artifact, cad, said };
     else if (shape && view) {
       const step = file(artifact, STEP);
@@ -125,25 +126,26 @@ export function isNeeded(project: Project, partId: string): boolean {
 const ENDINGS = { STEP: /\.(step|stp)$/i, STL: /\.stl$/i };
 
 /** The name of a file without its ending. */
-export const stem = (name: string) => name.replace(/\.(step|stp|stl|js)$/i, "");
+export const stem = (name: string) => name.replace(/\.(step|stp|stl|js|py)$/i, "");
 
 export function fileName(name: string, format: "STEP" | "STL"): string {
   const ending = ENDINGS[format].exec(name)?.[0] ?? `.${format.toLowerCase()}`;
   return `${safeName(stem(name), "part")}${ending}`;
 }
 
-const CODE = ".js";
+const CODE: Record<Language, string> = { "part code": ".js", build123d: ".py" };
+
+/** The language of a part's source, or undefined for a CAD file. */
+export const languageOf = (path: string) => LANGUAGES.find((language) => path.endsWith(CODE[language]));
 
 /** Whether a part's source is code and not a CAD file. */
-export const isCode = (path: string) => path.endsWith(CODE);
+export const isCode = (path: string) => languageOf(path) !== undefined;
 
-export const codeName = (name: string) => `${safeName(name, "part")}${CODE}`;
+export const codeName = (name: string, language: Language) => `${safeName(name, "part")}${CODE[language]}`;
 
 /** A folder that no other result has. */
 export function freeFolder(project: Project, name: string): string {
-  const taken = new Set(
-    project.artifacts.flatMap((a) => a.versions.flatMap((v) => v.files.map((f) => f.path.toLowerCase()))),
-  );
+  const taken = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => f.path.toLowerCase())));
   const free = (folder: string) => ![...taken].some((path) => path.startsWith(`${folder.toLowerCase()}/`));
   const first = `cad/${safeName(name, "part")}`;
   for (let n = 1; ; n++) {

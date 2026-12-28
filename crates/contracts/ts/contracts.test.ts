@@ -37,14 +37,14 @@ describe("samples from Rust", () => {
 /** `tsc` checks the types. This checks that the numbers survive JavaScript too. */
 it("the example project comes back the same as its files", () => {
   // @ts-expect-error: Vitest puts the files in here, and TypeScript does not know.
-  const files: Record<string, unknown> = import.meta.glob("../../../tests/fixtures/projects/v2/*/*.json", {
+  const files: Record<string, unknown> = import.meta.glob("../../../tests/fixtures/projects/v3/*/*.json", {
     eager: true,
     import: "default",
   });
   const saved: Record<string, unknown> = {};
   for (const [list, items] of Object.entries(JSON.parse(JSON.stringify(example)))) {
     if (!Array.isArray(items)) continue;
-    for (const item of items) saved[`../../../tests/fixtures/projects/v2/${list}/${item.id}.json`] = item;
+    for (const item of items) saved[`../../../tests/fixtures/projects/v3/${list}/${item.id}.json`] = item;
   }
   expect(Object.keys(saved).length).toBeGreaterThan(30);
   expect(saved).toEqual(files);

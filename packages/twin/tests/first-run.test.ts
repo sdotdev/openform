@@ -11,13 +11,13 @@ const result = (id: string, kind: Artifact["kind"], files: string[][], more: Par
   id,
   name: id,
   kind,
-  versions: files.map((paths, n) => ({
-    version: n + 1,
-    made_at: `2026-12-2${n + 1}T10:00:00Z`,
+  latest: {
+    version: files.length,
+    made_at: `2026-12-2${files.length}T10:00:00Z`,
     made_by: { who: "openform" },
     sources: [],
-    files: paths.map((path) => ({ path, bytes: 1, sha256: "0".repeat(64) })),
-  })),
+    files: (files.at(-1) ?? []).map((path) => ({ path, bytes: 1, sha256: "0".repeat(64) })),
+  },
   ...more,
 });
 const hex = result("knob program", "firmware", [["knob.hex"]]);
@@ -110,6 +110,22 @@ describe("a design that has all it needs", () => {
     });
     expect(seen).toEqual([["one"], [], ["two"], []]);
     expect(ready(project).without).toEqual(["spare is not wired to anything."]);
+  });
+
+  it("presses an endless knob and turns it once around and back", () => {
+    const wires = ["uno.d2 turn.a", "uno.d3 turn.b", "turn.common uno.gnd-1"];
+    const push = ["uno.d4 turn.press_1", "turn.press_2 uno.gnd-1"];
+    const project = design({ pieces: { uno: b.uno, turn: b.endlessKnob }, wires: [...wires, ...push] });
+    const { twin, simulation } = runs(project, "knob");
+    twin.runTo(simulation.seconds);
+    const lines = twin.frame().serial.text.trim().split(/\r?\n/);
+    const up = Array.from({ length: 24 }, (_, n) => `${n + 1}`);
+    expect(lines).toEqual(["ready", "pressed", "let go", ...up, ...up.slice(0, -1).reverse(), "0"]);
+    expect(ready(project).does.slice(1)).toEqual(["It holds turn for 1 s.", "It turns turn once around and back."]);
+    // Without wires on its switch there is nothing to press.
+    expect(ready(design({ pieces: { uno: b.uno, turn: b.endlessKnob }, wires })).does.slice(1)).toEqual([
+      "It turns turn once around and back.",
+    ]);
   });
 
   it("stays short with the keys of a keyboard", () => {

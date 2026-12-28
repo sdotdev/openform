@@ -3,11 +3,14 @@ import type { Geometry, Part, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
 import { folderName, safeName } from "../names";
 import {
+  codeName,
   fileName,
   filesOf,
   freeFolder,
   fromBase64,
+  isCode,
   isNeeded,
+  languageOf,
   packView,
   readShape,
   readSource,
@@ -34,6 +37,13 @@ const made = {
   notes: ["A note."],
 } as unknown as Made;
 const shape = shapeFile(made);
+
+it("a part's code says its language by its ending", () => {
+  expect(codeName("Desk arm", "build123d")).toMatch(/\.py$/);
+  expect(codeName("Desk arm", "part code")).toMatch(/\.js$/);
+  expect(["cad/a/a.py", "cad/a/a.js", "cad/a/a.step"].map(languageOf)).toEqual(["build123d", "part code", undefined]);
+  expect(isCode("cad/a/a.step")).toBe(false);
+});
 
 describe("the triangles", () => {
   it("come back as they were, with and without normals", () => {
@@ -145,7 +155,7 @@ describe("the results of a part", () => {
     name: id,
     kind: "shape",
     about: { record: "part", id: part },
-    versions: [{ files: paths.map((path) => ({ path, bytes: 1, sha256: "a" })) }],
+    latest: { version: 1, files: paths.map((path) => ({ path, bytes: 1, sha256: "a" })) },
   });
   const project = {
     artifacts: [

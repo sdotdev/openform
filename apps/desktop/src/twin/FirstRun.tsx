@@ -5,7 +5,7 @@ import { firstRun, type Missing, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { useContext, useMemo, useState } from "react";
 import { useProject } from "../context";
-import { focusWhenDrawn } from "../dock";
+import { focusWhenDrawn } from "../features/shell/views";
 import { SessionsContext, useSessions } from "../sessions/context";
 import type { SessionStore } from "../sessions/store";
 import { visible } from "../sessions/visible";

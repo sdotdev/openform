@@ -6,34 +6,39 @@
  */
 :root {
   color-scheme: light;
-  --radius: 0.625rem;
+  /* Small controls 8px, cards 16px; buttons and tabs are pills. */
+  --radius: 0.5rem;
+  --radius-card: 1rem;
+  --radius-pill: 9999px;
   /* Movement explains a change. Nothing moves longer than it has to. */
   --motion-quick: 140ms;
   --motion-move: 220ms;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --background: #f7f8fa;
-  --surface: #f7f8fa;
+  --background: #fafafa;
+  --surface: #fafafa;
   --card: #ffffff;
   --popover: #ffffff;
-  --foreground: #171a21;
-  --card-foreground: #171a21;
-  --popover-foreground: #171a21;
-  --muted: #eef0f4;
-  --muted-foreground: #4f576a;
-  --accent: #e6e9ef;
-  --accent-foreground: #171a21;
-  --primary: #b84e0b;
-  --primary-foreground: #ffffff;
-  --secondary: #e9ebf0;
-  --secondary-foreground: #171a21;
-  --border: #dde0e7;
-  --input: #7f8796;
-  --ring: #b84e0b;
+  --foreground: #18181b;
+  --card-foreground: #18181b;
+  --popover-foreground: #18181b;
+  --muted: #f0f0f1;
+  --muted-foreground: #66666e;
+  --accent: #e9e9eb;
+  --accent-foreground: #18181b;
+  --primary: #f2914a;
+  --primary-foreground: #18181b;
+  /* The accent as words: the fill's orange is too light to read on white. */
+  --primary-ink: #a8480a;
+  --secondary: #f0f0f1;
+  --secondary-foreground: #18181b;
+  --border: rgb(0 0 0 / 9%);
+  --input: #85858d;
+  --ring: #a8480a;
 
   /* Lines of the drawing: what is shown, and what measures it. */
-  --ink: #2a2f3a;
-  --line: #80848e;
+  --ink: #2a2a30;
+  --line: #85858d;
 
   --destructive: #b42318;
   --status-ok: #1d6b3f;
@@ -49,28 +54,29 @@
 .dark {
   color-scheme: dark;
 
-  --background: #15171c;
-  --surface: #15171c;
-  --card: #1c1f26;
-  --popover: #21252d;
-  --foreground: #eceef2;
-  --card-foreground: #eceef2;
-  --popover-foreground: #eceef2;
-  --muted: #242830;
-  --muted-foreground: #a3aab9;
-  --accent: #2b303a;
-  --accent-foreground: #eceef2;
-  --primary: #ff9447;
-  --primary-foreground: #1d1005;
-  --secondary: #272b34;
-  --secondary-foreground: #eceef2;
-  --border: #2c313b;
-  --input: #6f788c;
-  --ring: #ff9447;
+  --background: #0b0b0c;
+  --surface: #0b0b0c;
+  --card: #161618;
+  --popover: #1c1c1f;
+  --foreground: #f4f4f5;
+  --card-foreground: #f4f4f5;
+  --popover-foreground: #f4f4f5;
+  --muted: #1f1f22;
+  --muted-foreground: #98989f;
+  --accent: #27272b;
+  --accent-foreground: #f4f4f5;
+  --primary: #f2914a;
+  --primary-foreground: #18181b;
+  --primary-ink: #f2914a;
+  --secondary: #1f1f22;
+  --secondary-foreground: #f4f4f5;
+  --border: rgb(255 255 255 / 9%);
+  --input: #6c6c74;
+  --ring: #f2914a;
 
   /* Lines of the drawing: what is shown, and what measures it. */
-  --ink: #d5dae4;
-  --line: #7b8499;
+  --ink: #d8d8dd;
+  --line: #70707a;
 
   --destructive: #ff8585;
   --status-ok: #6fd39a;

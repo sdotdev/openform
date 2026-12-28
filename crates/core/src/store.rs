@@ -5,6 +5,7 @@ use std::fs::{File, TryLockError};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use openform_contracts::artifact::ArtifactVersion;
 use openform_contracts::command::{Changed, Read};
 use openform_contracts::id::{AgentId, ArtifactId, ProjectId};
 use openform_contracts::kinds::ChangedBy;
@@ -24,13 +25,15 @@ use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
 use crate::mass;
+use crate::older;
 use crate::rules;
 use crate::upgrade;
 
 mod buying;
 mod outside;
 mod results;
-pub use buying::{Judged, judge_buying};
+mod versions;
+pub use buying::{Judged, join_buying};
 pub use outside::Apart;
 pub use results::Figures;
 
@@ -64,6 +67,11 @@ pub struct ProjectStore {
     /// Whether the folder has a note of files that were moved out of the way, which
     /// is there until the user has been told.
     moves_noted: bool,
+    /// Older versions that an upgrade found, while the folder cannot be changed.
+    unfiled: Files,
+    /// Older versions that the next save puts in files of their own.
+    filing: Files,
+    past: versions::PastOf,
     saved_late: Vec<RecordChange>,
 }
 
@@ -292,11 +300,12 @@ impl ProjectStore {
         let (mut files, passed_over) = folder::read_all(&root)?;
         notices.extend(passed_over);
         let from = folder::version(&files)?;
-        let project = understand_each(&files)?;
+        let (project, older) = understand_all(&files)?;
         if from != PROJECT_SCHEMA_VERSION {
             let to = PROJECT_SCHEMA_VERSION;
             let backup = back_up(&root, &files, from)?;
-            let new = folder::encode(&project)?;
+            let mut new = folder::encode(&project)?;
+            new.extend(older);
             let reason = Reason::Upgrade {
                 from,
                 to,
@@ -305,6 +314,7 @@ impl ProjectStore {
             journal::change(&root, &files, &new, reason, kept)?;
             notices.push(Notice::Upgraded { from, to, backup });
             notices.extend(kept.drain(..).map(notice));
+            new.retain(|path, _| older::at(path).is_none());
             files = new;
         }
         let mut store = Self::new(root, Ok(lock), files, project, &notices)?;
@@ -331,6 +341,11 @@ impl ProjectStore {
             Ok(lock) => (Some(lock), Access::ReadWrite),
             Err(why) => (None, Access::ReadOnly { why }),
         };
+        // One that cannot be read is said when somebody asks for it.
+        let unfiled = match folder::version(&files) {
+            Ok(PROJECT_SCHEMA_VERSION) => Files::new(),
+            _ => understand_all(&files).map_or(Files::new(), |(_, older)| older),
+        };
         Ok(Self {
             root,
             lock,
@@ -350,6 +365,9 @@ impl ProjectStore {
             signs_like: None,
             guard: outside::Guard::default(),
             moves_noted: false,
+            unfiled,
+            filing: Files::new(),
+            past: versions::PastOf::default(),
             saved_late: vec![],
         })
     }
@@ -422,7 +440,9 @@ impl ProjectStore {
         self.change_at(edits, by, jiff::Timestamp::now())
     }
 
-    fn change_at(
+    /// The same, for work that was done at another time. New versions of results say
+    /// that they were made at `now`.
+    pub fn change_at(
         &mut self,
         edits: &[Edit],
         by: &ChangedBy,
@@ -480,6 +500,8 @@ impl ProjectStore {
 
         let mut new = self.project.clone();
         let mut results = Vec::new();
+        let mut filing = Vec::new();
+        let mut keeps = false;
         for edit in edits {
             let before = self.records.get(&edit.target()).map(|now| &now.record);
             if !sets_goals {
@@ -492,8 +514,11 @@ impl ProjectStore {
                             Some(ProjectRecord::Artifact(before)) => Some(before),
                             _ => None,
                         };
-                        let (result, first) = rules::add_versions(result, before, by, now)?;
-                        self.has_files(&result.versions[first..])?;
+                        let added = self.add_versions(result, before, by, now)?;
+                        self.has_files(&added)?;
+                        keeps |= added.new > 0;
+                        filing.push(added.clone());
+                        let result = added.result;
                         results.push(result.id.clone());
                         ProjectRecord::Artifact(result)
                     } else {
@@ -516,7 +541,15 @@ impl ProjectStore {
             new.check()?;
         }
         self.may_copy_out(&new, &results)?;
+        if keeps {
+            // Whoever put the contents there may not know of it.
+            self.keep_as_they_are()?;
+        }
         self.note_copies(&new, &results)?;
+        self.filing.clear();
+        for added in &filing {
+            self.file_older(added)?;
+        }
         // When this fails the note stays, and the copies are made of what is there.
         let saved = self.save(new);
         if let (Err(ProjectError::NotInPlace { .. }), ChangedBy::User) = (&saved, by) {
@@ -525,6 +558,10 @@ impl ProjectStore {
             self.saved_late.extend(mine);
         }
         saved?;
+        // A new result has nothing to do with the versions of one that was removed.
+        for new in filing.iter().filter(|a| a.result.latest.version == 1) {
+            let _ = self.remove_versions(new.result.id.as_str(), 1);
+        }
         // The answer names them, so nobody has to look for them.
         self.found.truncate(before);
         // The change counts from here on, whatever becomes of the copies.
@@ -615,6 +652,7 @@ impl ProjectStore {
     fn save_over(&mut self, there: &Files, mut new: Project) -> Result<(), ProjectError> {
         new.sort();
         new.check()?;
+        let filing = std::mem::take(&mut self.filing);
         let mut files = folder::encode(&new)?;
         for (path, bytes) in &mut files {
             if let Some(old) = there.get(path)
@@ -631,7 +669,14 @@ impl ProjectStore {
         let mut kept = Vec::new();
         let new_records = records(&new)?;
         self.guard.next(&self.files, &files)?;
-        let saved = journal::change(&self.root, there, &files, Reason::Save, &mut kept);
+        let saved = if filing.is_empty() {
+            journal::change(&self.root, there, &files, Reason::Save, &mut kept)
+        } else {
+            let mut all = files.clone();
+            // One that is there already with something else in it is kept aside.
+            all.extend(filing);
+            journal::change(&self.root, there, &all, Reason::Save, &mut kept)
+        };
         self.untold.extend(kept.into_iter().map(notice));
         match &saved {
             Ok(()) | Err(ProjectError::NotInPlace { .. }) => {}
@@ -826,13 +871,27 @@ fn understand(files: &Files) -> Result<Project, ProjectError> {
 
 /// The same without asking whether its records fit together.
 fn understand_each(files: &Files) -> Result<Project, ProjectError> {
+    understand_all(files).map(|(project, _)| project)
+}
+
+/// The same, with the older versions of results that an upgrade puts in files of their
+/// own. In the current format those are read by nobody until they are asked for.
+fn understand_all(files: &Files) -> Result<(Project, Files), ProjectError> {
     let found = folder::version(files)?;
     if found == PROJECT_SCHEMA_VERSION {
-        return folder::decode_each(files);
+        return Ok((folder::decode_each(files)?, Files::new()));
     }
     let mut new = files.clone();
     upgrade::run(&mut new, found)?;
-    folder::decode_each(&new)
+    let project = folder::decode_each(&new)?;
+    new.retain(|path, _| older::at(path).is_some());
+    for (path, bytes) in &mut new {
+        // It has no file of its own yet, so the user is told of the one it is in.
+        let id = older::at(path).map(|(id, _)| id);
+        let file = id.map_or_else(|| path.clone(), |id| format!("artifacts/{id}.json"));
+        *bytes = folder::json(&folder::decode_one::<ArtifactVersion>(&file, bytes)?)?;
+    }
+    Ok((project, new))
 }
 
 /// Reads without the lock. A save in another window moves its files one by one,
@@ -1099,3 +1158,7 @@ mod buying_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod example_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod version_tests;

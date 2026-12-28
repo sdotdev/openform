@@ -1,12 +1,13 @@
 import type { About } from "@openform/contracts";
-import { Button, useTheme } from "@openform/ui";
-import type { DockviewApi } from "dockview-react";
-import { MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { useTheme } from "@openform/ui";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
+import { FirstRun } from "./features/connect/FirstRun";
+import { Header } from "./features/shell/Header";
+import type { Views } from "./features/shell/views";
 import { Palette } from "./Palette";
 import { noteRecent } from "./recent";
 import { Settings } from "./Settings";
@@ -14,12 +15,18 @@ import type { Ask, Session } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
 
-const MAC = navigator.platform.startsWith("Mac");
-
 // The panel system is large, so it loads when a project is first opened.
 const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Workspace }));
 
 const Downloads = lazy(() => import("./engines/Downloads"));
+
+/** On the start screens, Home and New project lead to where a project is started. */
+function toStartBox() {
+  const box = document.getElementById("idea");
+  if (box) box.focus();
+  // On the first screen the box is one press further on.
+  else document.getElementById("look-around")?.click();
+}
 
 export function App({
   session,
@@ -37,9 +44,10 @@ export function App({
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [status, setStatus] = useState({ text: "Starting…", failed: false });
   const [about, setAbout] = useState<About>();
-  const [dock, setDock] = useState<DockviewApi>();
+  const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   const { opened } = state;
@@ -47,7 +55,7 @@ export function App({
   const wasOpen = useRef(false);
   if (opened) wasOpen.current = true;
   const openSettings = useCallback(() => setSettings(true), []);
-  const onReady = useCallback((api: DockviewApi | undefined) => setDock(api), []);
+  const onReady = useCallback((next: Views | undefined) => setViews(next), []);
 
   const hello = useCallback(async () => {
     setStatus({ text: "Starting…", failed: false });
@@ -106,26 +114,15 @@ export function App({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b bg-card px-3">
-        <span className="text-[15px] font-semibold tracking-tight">openform</span>
-        <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">
-            Commands
-            <kbd className="font-mono text-xs text-muted-foreground">{MAC ? "⌘ K" : "Ctrl K"}</kbd>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-            onClick={() => setTheme(dark ? "light" : "dark")}
-          >
-            {dark ? <SunIcon aria-hidden /> : <MoonIcon aria-hidden />}
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={() => setSettings(true)}>
-            <SettingsIcon aria-hidden />
-          </Button>
-        </div>
-      </header>
+      <Header
+        opened={opened !== undefined}
+        dark={dark}
+        slot={setSlot}
+        onHome={() => (opened ? void session.close() : toStartBox())}
+        onCommands={() => setPalette(true)}
+        onTheme={() => setTheme(dark ? "light" : "dark")}
+        onSettings={openSettings}
+      />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>
@@ -143,29 +140,32 @@ export function App({
                 ask={ask}
                 onBatch={onBatch}
                 onReady={onReady}
+                header={slot}
               />
             </Suspense>
           </OpenConnections>
         ) : (
-          <Welcome
-            returning={wasOpen.current}
-            session={session}
-            state={state}
-            status={status}
-            onRetry={hello}
-            pickFolder={pickFolder}
-            projectsFolder={projectsFolder}
-          />
+          <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
+            <Welcome
+              returning={wasOpen.current}
+              session={session}
+              state={state}
+              status={status}
+              onRetry={hello}
+              pickFolder={pickFolder}
+              projectsFolder={projectsFolder}
+            />
+          </FirstRun>
         )}
       </main>
       <Palette
         open={palette}
         onOpenChange={setPalette}
         session={session}
-        dock={dock}
+        views={views}
         onSettings={() => setSettings(true)}
       />
-      <Settings open={settings} onOpenChange={setSettings} about={about} dock={dock} ask={ask} onBatch={onBatch} />
+      <Settings open={settings} onOpenChange={setSettings} about={about} views={views} ask={ask} onBatch={onBatch} />
     </div>
   );
 }

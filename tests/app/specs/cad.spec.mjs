@@ -3,18 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk, ready } from "../page.mjs";
+import { button, createProject, onDisk, ready, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
 const parts = () => $("#panel-parts");
-
-/** Waits until it is open. A click on another tab right after this one would count as dragging it there. */
-async function tab(name) {
-  const it = $(`[role="tab"][aria-label="${name}"]`);
-  await it.click();
-  await expect(it).toHaveAttribute("aria-selected", "true");
-}
 
 /** What the system does when a person lets go of a file over the window. */
 function drop(name, base64) {
@@ -56,7 +49,7 @@ describe("the user's own CAD files", () => {
   it("are there after a restart, and drawn", async () => {
     await closeAndRestart();
     await ready();
-    await $("summary=Open a folder").click();
+    await $("button=Open a folder").click();
     await $("#folder").setValue(folder);
     await button("Open").click();
     // It opens at the tab it was left in.

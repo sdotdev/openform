@@ -7,7 +7,7 @@ import { tab } from "./panel";
 
 test.setTimeout(90_000);
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
   { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },
@@ -26,7 +26,7 @@ async function open(page: Page, core: Core, shapes?: object) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   return problems;
 }

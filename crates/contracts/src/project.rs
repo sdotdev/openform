@@ -13,7 +13,7 @@
 //!   wires/<id>.json        Wire
 //!   friction/<id>.json     FrictionPair
 //!   simulations/<id>.json  Simulation: a saved run of the digital twin
-//!   artifacts/<id>.json    Artifact: a result, its versions and their sources
+//!   artifacts/<id>.json    Artifact: a result, its newest version and the sources of that
 //!   .openform/             lock, unfinished saves and backups
 //! ```
 //!
@@ -40,7 +40,7 @@ use crate::value::{Quantity, Unit};
 
 /// Goes up whenever a saved file changes shape. Each step up needs an upgrade
 /// and a frozen example in `tests/fixtures/projects/`.
-pub const PROJECT_SCHEMA_VERSION: u32 = 2;
+pub const PROJECT_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Manifest {
@@ -417,7 +417,7 @@ impl Project {
                 why,
             })?;
             // Only the current version is at its path.
-            for file in artifact.current().iter().flat_map(|v| &v.files) {
+            for file in &artifact.latest.files {
                 if let Some(other) = paths.insert(file.path.folded(), &artifact.name) {
                     return Err(BadProject::SamePath {
                         path: file.path.to_string(),
@@ -447,7 +447,7 @@ impl Project {
     /// Which result each readable file belongs to, by the folded path.
     pub fn makers(&self) -> BTreeMap<String, &Artifact> {
         let files = |a: &'_ Artifact| -> Vec<String> {
-            let files = a.current().map_or(&[][..], |v| &v.files);
+            let files = &a.latest.files;
             files.iter().map(|f| f.path.folded()).collect()
         };
         self.artifacts
@@ -475,16 +475,19 @@ impl Project {
         for board in &simulation.boards {
             let firmware = &board.firmware;
             let artifact = self.artifacts.iter().find(|a| a.id == firmware.artifact_id);
-            let version =
-                artifact.and_then(|a| a.versions.iter().find(|v| v.version == firmware.version));
-            let (Some(artifact), Some(version)) = (artifact, version) else {
+            let has_it = |a: &&Artifact| (1..=a.latest.version).contains(&firmware.version);
+            let Some(artifact) = artifact.filter(has_it) else {
                 return Err(BadProject::NoArtifact {
                     user: name(),
                     missing: firmware.artifact_id.clone(),
                     version: firmware.version,
                 });
             };
-            if artifact.kind != ArtifactKind::Firmware || version.files.len() != 1 {
+            // An older version was looked at when it was the newest.
+            let is_latest = artifact.latest.version == firmware.version;
+            if artifact.kind != ArtifactKind::Firmware
+                || (is_latest && artifact.latest.files.len() != 1)
+            {
                 return Err(BadProject::NotFirmware {
                     user: name(),
                     artifact: artifact.name.clone(),
@@ -501,7 +504,7 @@ impl Project {
     fn check_artifacts(&self) -> Result<(), BadProject> {
         let makers = self.makers();
         let sources = |a: &Artifact| {
-            let used = a.current().map_or(&[][..], |v| &v.sources);
+            let used = &a.latest.sources;
             used.iter()
                 .filter_map(|s| match &s.source {
                     SourceRef::Artifact { artifact_id } => Some(artifact_id.clone()),

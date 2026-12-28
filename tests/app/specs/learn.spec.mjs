@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject } from "../page.mjs";
+import { button, onDisk, openProject, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -44,10 +44,10 @@ describe("learning mode", () => {
   let folder;
   before(async () => {
     folder = join(projects(), "learn");
-    for (const from of ["v2", "v2-shapes"])
+    for (const from of ["v3", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
   });
 
   it("points at the piece that is picked, and says what it does", async () => {
@@ -82,7 +82,7 @@ describe("learning mode", () => {
       await $(
         '//section[starts-with(@aria-label, "Picked: ")]//label[text()="Height above the base"]/following::input[1]',
       ).setValue(height);
-      await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 60 mm`);
+      await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 80 mm`);
       await says(yourself, "Run it to the end to check it.");
       await button("Start").click();
       await says(yourself, answer, 90_000);

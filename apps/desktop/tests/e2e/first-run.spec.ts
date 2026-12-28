@@ -8,17 +8,17 @@ import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../packages/twin/tests/firmware/dial.hex", import.meta.url), "utf8");
-const program = (versions: number): Artifact => ({
+const program = (version: number): Artifact => ({
   id: "program",
   name: "Dimmer",
   kind: "firmware",
-  versions: Array.from({ length: versions }, (_, n) => ({
-    version: n + 1,
-    made_at: `2026-12-2${n + 1}T10:00:00Z`,
+  latest: {
+    version,
+    made_at: `2026-12-2${version}T10:00:00Z`,
     made_by: { who: "openform" },
     sources: [],
     files: [{ path: "firmware/dimmer.hex", bytes: 1, sha256: "0".repeat(64) }],
-  })),
+  },
 });
 const wires = "uno.5v knob.end_1,uno.gnd-1 knob.end_2,uno.a0 knob.wiper,uno.d6 r.a,r.b lamp.plus,lamp.minus uno.gnd-2";
 const design = (artifacts: Artifact[], board = b.uno): Project => ({
@@ -43,7 +43,7 @@ async function open(page: Page, project: Project, core: Core = {}) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Dimmer");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/dimmer");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   return problems;
 }

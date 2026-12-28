@@ -5,7 +5,7 @@ import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v2/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
 const changes = (page: Page) => page.getByRole("list", { name: "Changes that were tried" }).locator("> li");
 
@@ -21,7 +21,7 @@ async function clash(page: Page, core: Core = {}) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -107,7 +107,7 @@ test("a size that was changed meanwhile is not undone, and one that cannot be sa
   const height = page.getByRole("group", { name: "Sizes of Lid" }).getByLabel("Height above the base");
   await expect(height).toHaveValue("107.5");
   await height.fill("120");
-  await expect(page.locator("#panel-parts")).toContainText("60 × 120 × 60 mm", { timeout: 60_000 });
+  await expect(page.locator("#panel-parts")).toContainText("60 × 120 × 80 mm", { timeout: 60_000 });
   await tab(page, "Model");
   await applied.getByRole("button", { name: "Undo this change" }).click();
   await expect(applied.getByRole("alert")).toContainText("changed again since, so openform did not undo it");
@@ -132,5 +132,5 @@ test("a size whose part is never done is stopped after 3 minutes, and the other 
   await expect(page.getByRole("button", { name: "Stop looking" })).toBeVisible();
   await page.clock.fastForward(80_000);
   await expect(run(page)).toContainText("openform could not try other sizes. This took longer than 3 minutes");
-  await expect(changes(page).first()).toContainText("Move Lid 37.5 mm in the +z direction.");
+  await expect(changes(page).first()).toContainText("Move Lid 47.5 mm in the +y direction.");
 });

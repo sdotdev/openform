@@ -18,14 +18,14 @@ export const FORMATS: Record<Format, { name: string; use: string }> = {
 
 export const isFormat = (text: string): text is Format => Object.hasOwn(FORMATS, text);
 
-const pathOf = (artifact: Artifact) => artifact.versions.at(-1)?.files[0]?.path ?? "";
+const pathOf = (artifact: Artifact) => artifact.latest.files[0]?.path ?? "";
 const ending = (path: string) => path.slice(path.lastIndexOf(".") + 1);
 
 /** All files that were written, the newest first. */
 export const exportsOf = (project: Project): Artifact[] =>
   project.artifacts
-    .filter((a) => a.versions.at(-1)?.tool?.name === TOOL && isFormat(ending(pathOf(a))))
-    .sort((a, b) => (b.versions.at(-1)?.made_at ?? "").localeCompare(a.versions.at(-1)?.made_at ?? ""));
+    .filter((a) => a.latest.tool?.name === TOOL && isFormat(ending(pathOf(a))))
+    .sort((a, b) => b.latest.made_at.localeCompare(a.latest.made_at));
 
 const aboutOf = ({ about }: Artifact) => (about?.record === "part" ? about.id : undefined);
 
@@ -35,9 +35,7 @@ export const exportOf = (project: Project, partId: string | undefined, format: F
 
 /** A path that no other result of the project has. */
 export function exportPath(project: Project, name: string, format: Format): string {
-  const taken = new Set(
-    project.artifacts.flatMap((a) => a.versions.flatMap((v) => v.files.map((f) => f.path.toLowerCase()))),
-  );
+  const taken = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => f.path.toLowerCase())));
   for (let n = 1; ; n++) {
     const path = `exports/${safeName(name, "product")}${n === 1 ? "" : ` ${n}`}.${format}`;
     if (!taken.has(path.toLowerCase())) return path;

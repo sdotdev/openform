@@ -39,10 +39,9 @@ const ANY_BOARD = [...BOARDS.values()].map((board) => `an ${board.name}`).join("
 const round = (seconds: number) => Number(seconds.toFixed(3));
 
 /** The newest build, if this board can run it: exactly one file, of the kind that it takes. */
-function built({ versions }: Artifact, { part }: Piece): ArtifactVersion | undefined {
-  const last = versions.at(-1);
+function built({ latest }: Artifact, { part }: Piece): ArtifactVersion | undefined {
   const kind = boardOf(part);
-  return kind && last?.files.length === 1 && last.files[0]?.path.endsWith(kind.file) ? last : undefined;
+  return kind && latest.files.length === 1 && latest.files[0]?.path.endsWith(kind.file) ? latest : undefined;
 }
 
 /** Whether a build is for this board. One that does not say is for any. */
@@ -121,24 +120,32 @@ function otherBoard(project: Project, all: Piece[]): Piece | undefined {
   );
 }
 
-function inputsFor(all: Piece[], before: number): { inputs: TimedInput[]; does: string[]; until: number } {
-  const [buttons, dials] = ["push-button", "dial"].map((model) => all.filter((p) => p.part.twin_model === model));
+function inputsFor(
+  all: Piece[],
+  before: number,
+  wired: (piece: Piece, pin: string) => boolean,
+): { inputs: TimedInput[]; does: string[]; until: number } {
+  const like = (models: string[]) => all.filter((p) => models.includes(p.part.twin_model ?? ""));
+  const endless = like(["rotary-encoder"]);
+  const pushed = endless.filter((p) => wired(p, "press_1") && wired(p, "press_2"));
+  const buttons = [...like(["push-button", "key-switch"]), ...pushed];
+  const dials = like(["dial"]);
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;
-  const many = (buttons?.length ?? 0) >= MANY;
+  const many = buttons.length >= MANY;
   const [held, pause] = many ? [HELD_OF_MANY, PAUSE_OF_MANY] : [HELD, PAUSE];
-  for (const { instance } of buttons ?? []) {
+  for (const { instance } of buttons) {
     inputs.push({ at_seconds: round(at), input: { input: "press", instance_id: instance.id } });
     at += held;
     inputs.push({ at_seconds: round(at), input: { input: "let_go", instance_id: instance.id } });
     at += pause;
   }
-  if (buttons?.length) {
+  if (buttons.length) {
     const each = buttons.length > 1 ? ", one after the other" : "";
     does.push(`It holds ${list(buttons.map((b) => b.instance.name))} for ${held} s${each}.`);
   }
-  for (const { instance } of dials ?? []) {
+  for (const { instance } of dials) {
     for (let step = 0; step <= DIAL_STEPS; step++) {
       inputs.push({
         at_seconds: round(at + (step * HELD) / DIAL_STEPS),
@@ -147,7 +154,15 @@ function inputsFor(all: Piece[], before: number): { inputs: TimedInput[]; does: 
     }
     at += HELD + PAUSE;
   }
-  if (dials?.length) does.push(`It turns ${list(dials.map((d) => d.instance.name))} from one end to the other.`);
+  if (dials.length) does.push(`It turns ${list(dials.map((d) => d.instance.name))} from one end to the other.`);
+  for (const { instance } of endless) {
+    for (const share of [1, 0]) {
+      inputs.push({ at_seconds: round(at), input: { input: "dial", instance_id: instance.id, share } });
+      // It takes a second to turn once.
+      at += 1 + PAUSE;
+    }
+  }
+  if (endless.length) does.push(`It turns ${list(endless.map((d) => d.instance.name))} once around and back.`);
   return { inputs, does, until: at };
 }
 
@@ -224,6 +239,8 @@ export function firstRun(project: Project): FirstRun {
   const { inputs, does, until } = inputsFor(
     all.filter((p) => wired.has(p.instance.id) && modelOf(p.part)),
     boardOf(board.part)?.before ?? 0,
+    ({ instance }, pin) =>
+      project.wires.some((w) => [w.from, w.to].some((at) => at.instance_id === instance.id && at.pin_id === pin)),
   );
   const taken = new Set(project.simulations.map((s) => s.id));
   let id = "first-run";

@@ -111,6 +111,10 @@ export class Session {
   #state = start;
   #listeners = new Set<() => void>();
   #writes = 0;
+  /** Counts how often the project was read, so that only the last reading counts. */
+  #shows = 0;
+  /** The quiet readings that the core has not answered yet. */
+  #quiet: Promise<unknown> = Promise.resolve();
   /** Texts sent whose replies have not come. One that comes back from the core is ours. */
   #sent = new Set<string>();
   #saving: Promise<void> | undefined;
@@ -182,6 +186,15 @@ export class Session {
     if (folder) await this.#show("Reading the folder again…", { command: "open_project", args: { folder } });
   }
 
+  /** The same, after agents or another program changed records. It does not show that it is busy. */
+  async refresh() {
+    const folder = this.#state.opened?.folder;
+    if (!folder) return;
+    const reading = this.#show(undefined, { command: "open_project", args: { folder } });
+    this.#quiet = Promise.all([this.#quiet, reading]);
+    await reading;
+  }
+
   async makeIndependent() {
     const project_id = this.#projectId;
     if (project_id) {
@@ -190,10 +203,13 @@ export class Session {
     }
   }
 
-  async #show(busy: string, command: Command): Promise<boolean> {
+  /** Without `busy` it stays unseen: it gives way to all that the user does meanwhile, and its failure is not told. */
+  async #show(busy: string | undefined, command: Command): Promise<boolean> {
     if (this.#state.busy) return false;
     const before = this.#state.opened;
-    this.#set({ busy, error: undefined });
+    this.#shows += 1;
+    const mine = this.#shows;
+    if (busy) this.#set({ busy, error: undefined });
     let next = command;
     let opened: OpenedProject | undefined;
     // The core tells of each thing once, so what every reply told is kept.
@@ -201,6 +217,7 @@ export class Session {
     for (;;) {
       const writes = this.#writes;
       const reply = await this.ask(next);
+      if (!busy && (this.#shows !== mine || this.#state.busy || reply.result === "failed")) return false;
       if (reply.result === "failed" || reply.answer.answer !== "project") {
         const error = reply.result === "failed" ? reply.error : strange;
         if (opened) {
@@ -319,26 +336,26 @@ export class Session {
   /**
    * Writes records, each on top of the revision that was read, and reads the
    * project again. Gives back why it did not happen, in words for the screen.
+   * `gone` is taken away with the same change: all of it happens, or none.
    */
-  write(records: ProjectRecord[]): Promise<CommandError | undefined> {
-    return this.#change((opened) =>
-      records.map((record) => {
-        const id = typeof record.value === "object" && "id" in record.value ? record.value.id : undefined;
-        const based_on = revisionIn(opened, record.record, id);
-        return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) };
-      }),
-    );
-  }
-
-  /** Takes records away, all of them or none. */
-  remove(targets: RecordRef[]): Promise<CommandError | undefined> {
-    return this.#change((opened) =>
-      targets.flatMap((target) => {
+  write(records: ProjectRecord[], gone: RecordRef[] = []): Promise<CommandError | undefined> {
+    return this.#change((opened) => [
+      ...gone.flatMap((target): Edit[] => {
         const based_on = revisionIn(opened, target.record, "id" in target ? target.id : undefined);
         // One that is not there any more needs no taking away.
         return based_on === undefined ? [] : [{ edit: "remove", target, based_on }];
       }),
-    );
+      ...records.map((record): Edit => {
+        const id = typeof record.value === "object" && "id" in record.value ? record.value.id : undefined;
+        const based_on = revisionIn(opened, record.record, id);
+        return { edit: "write", record, ...(based_on === undefined ? {} : { based_on }) };
+      }),
+    ]);
+  }
+
+  /** Takes records away, all of them or none. */
+  remove(targets: RecordRef[]): Promise<CommandError | undefined> {
+    return this.write([], targets);
   }
 
   /** Saves something that was made, and reads the project again. */
@@ -404,6 +421,8 @@ export class Session {
       this.#refuse(notClosed);
       return false;
     }
+    // One that arrives after the project was closed would open it again.
+    await this.#quiet;
     const reply = await this.ask({ command: "close_project", args: { project_id } });
     if (reply.result === "failed" && reply.error.code !== "not_found") {
       this.#set({ busy: undefined, error: reply.error });

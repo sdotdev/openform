@@ -1,0 +1,29 @@
+{
+  "id": "lid-code",
+  "name": "Lid, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "lid"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Lid/Lid.js",
+        "bytes": 755,
+        "sha256": "ddc122c4dd098366eadbc323bbe4033daeb444581c22a1827d1c3d3934f6f129"
+      },
+      {
+        "path": "cad/Lid/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

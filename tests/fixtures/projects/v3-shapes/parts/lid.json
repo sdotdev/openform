@@ -1,0 +1,63 @@
+{
+  "id": "lid",
+  "name": "Lid",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "al-6061",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 23520,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-28"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          -5.568334908813846e-15,
+          -8.755102040816322,
+          -3.09351939378547e-15
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-28"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          35315869.3877551,
+          33352959.999999996,
+          16074909.387755081
+        ],
+        "products": [
+          0,
+          3.725290298461914e-9,
+          3.725290298461914e-9
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

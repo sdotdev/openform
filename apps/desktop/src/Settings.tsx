@@ -1,12 +1,10 @@
 import type { About } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useTheme } from "@openform/ui";
-import type { DockviewApi } from "dockview-react";
 import { lazy, Suspense } from "react";
 import type { OnBatch } from "./crew";
-import { reset } from "./dock";
 import { link as engines } from "./engines/manager";
+import type { Views } from "./features/shell/views";
 import { Licences } from "./Licences";
-import { forgetLayout } from "./layout";
 import { CHAT_WIDTH, forget, IDEA } from "./own";
 import type { Ask } from "./session";
 
@@ -23,14 +21,14 @@ export function Settings({
   open,
   onOpenChange,
   about,
-  dock,
+  views,
   ask,
   onBatch,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   about: About | undefined;
-  dock: DockviewApi | undefined;
+  views: Views | undefined;
   ask: Ask;
   onBatch: OnBatch;
 }) {
@@ -65,8 +63,7 @@ export function Settings({
             variant="outline"
             onClick={() => {
               forget(CHAT_WIDTH);
-              if (dock) reset(dock);
-              else forgetLayout();
+              views?.go("brief");
             }}
           >
             Reset the layout
@@ -82,8 +79,7 @@ export function Settings({
                 setTheme("dark");
                 forget(CHAT_WIDTH);
                 forget(IDEA);
-                if (dock) reset(dock);
-                else forgetLayout();
+                views?.go("brief");
               }}
             />
           </Suspense>

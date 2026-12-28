@@ -13,14 +13,16 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::artifact::{
-    ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
+    ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
+    SourceAt, SourceRef,
 };
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::id::{
-    AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
+    AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
+    TaskId, TurnId,
 };
 use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
@@ -30,7 +32,7 @@ use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
 };
-use crate::run::{NewRun, RunNow};
+use crate::run::{NewRun, RunNow, TaskChoice, Work, WorkDecision};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -85,6 +87,15 @@ pub enum Command {
         project_id: ProjectId,
         result: ArtifactRef,
         path: ProjectPath,
+    },
+    /// Reads what is noted of the versions of a result, newest first. `before` leaves
+    /// out that version and all that came later. At most 100 come at once.
+    ReadVersions {
+        project_id: ProjectId,
+        artifact_id: ArtifactId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<u32>,
+        most: u32,
     },
     /// What was written while an agent was at work, and not taken over.
     ListSetAside {
@@ -271,6 +282,25 @@ pub enum Command {
     ReadRun {
         project_id: ProjectId,
     },
+    /// The work of one attempt, and what the user has to decide before it is a part of
+    /// the project. Ask again after `task.changed` and after each decision.
+    ReadWork {
+        project_id: ProjectId,
+        attempt_id: AttemptId,
+    },
+    /// Also without a run that goes on. Finished work then goes into the project as soon
+    /// as nothing is open any more. Checks only run in a run.
+    DecideWork {
+        project_id: ProjectId,
+        attempt_id: AttemptId,
+        decision: WorkDecision,
+    },
+    /// A task that goes on or starts again waits for a run to take it.
+    DecideTask {
+        project_id: ProjectId,
+        task_id: TaskId,
+        choice: TaskChoice,
+    },
     /// Asks the session's agent to search for prices that are missing or old. The
     /// words are openform's, and the agent's web search goes through its own gate.
     FindOffers {
@@ -335,6 +365,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
+    ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("list_set_aside", 15_000),
     ("take_set_aside", 15_000),
@@ -372,6 +403,10 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // openform ends a program that has not stopped after 10 seconds.
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
+    // These join the work with the project, or put files in place.
+    ("read_work", 60_000),
+    ("decide_work", 60_000),
+    ("decide_task", 15_000),
     ("prompt", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
@@ -406,6 +441,7 @@ pub enum Answer {
     Saved(SavedResult),
     Comparison(Comparison),
     Links(Links),
+    Versions(Vec<ArtifactVersion>),
     OutOfDate(Vec<OutOfDate>),
     Weight(Box<MassReport>),
     Number(f64),
@@ -417,6 +453,9 @@ pub enum Answer {
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    /// To `remove_everything`. The text is for the user, about what openform could not
+    /// look for. Null when it looked everywhere.
+    Removed(Option<String>),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),
@@ -425,6 +464,7 @@ pub enum Answer {
     Run(Option<Box<RunNow>>),
     /// To every command about a preview.
     Preview(PreviewNow),
+    Work(Box<Work>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,0 +1,29 @@
+{
+  "id": "board-code",
+  "name": "Uno, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "board"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Uno/Uno.js",
+        "bytes": 1274,
+        "sha256": "88b29cc2dde47d9580d05901798b23bb193ef0fdc02829363ace17e46f165b98"
+      },
+      {
+        "path": "cad/Uno/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

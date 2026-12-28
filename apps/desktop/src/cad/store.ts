@@ -1,17 +1,7 @@
 // The CAD work of the open project: it opens the user's files, makes parts of
 // them, and reads what was made before. It outlives the panels, so that a file
 // goes on opening while the user looks at something else.
-import {
-  CadClient,
-  CadProblem,
-  type CadWorker,
-  type Format,
-  type Job,
-  type Made,
-  type Opened,
-  type Result,
-  type Size,
-} from "@openform/cad";
+import { CadClient, CadProblem, type CadWorker, type Format, type Made, type Opened, type Size } from "@openform/cad";
 import {
   type Artifact,
   type ArtifactRef,
@@ -28,10 +18,12 @@ import {
   type SourceRef,
   type StoredFile,
 } from "@openform/contracts";
+import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import { colourOf } from "../twin/colours";
+import { build, type Language, scripts } from "./build";
 import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
   codeName,
@@ -42,6 +34,7 @@ import {
   freeFolder,
   fromBase64,
   isCode,
+  languageOf,
   type Mesh,
   madeFiles,
   type PartFiles,
@@ -57,7 +50,7 @@ import {
   unpackView,
 } from "./files";
 import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
-import { STARTER } from "./starter";
+import { STARTERS } from "./starter";
 import { sizeText } from "./words";
 
 /** What only the user can say about a file. */
@@ -149,6 +142,15 @@ const MOST_BYTES = 50 * 2 ** 20;
 /** Room between parts that stand side by side, in mm. */
 const GAP = 20;
 
+/** A quarter turn about x. The shapes of known parts are drawn with z up, and in most projects y points up. */
+const UPRIGHT: Turn = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+const AS_DRAWN: Turn = [0, 0, 0, 1];
+/** The same between pieces of one part that are added together. */
+const ROW_GAP = 5;
+const MOST_PIECES = 100;
+
+type Turn = [number, number, number, number];
+
 const NO_MATERIAL = "No material has been chosen yet.";
 
 export const today = () => new Date().toLocaleDateString("sv-SE");
@@ -158,6 +160,18 @@ const said = (error: unknown) => (error instanceof Error ? error.message : Strin
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const utf8 = (text: string) => new TextEncoder().encode(text);
+
+const BESIDE = " It stands beside the other parts, because nobody has said yet where it belongs.";
+const addedText = (name: string, count: number) =>
+  count === 1 ? `${name} was added.` : `${count} pieces of ${name} were added.`;
+
+/** The same text for the same content, whatever order the fields came in. */
+const inOrder = (value: unknown): string =>
+  JSON.stringify(value, (_, one: unknown) =>
+    one !== null && typeof one === "object" && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  );
 
 /** The changed sizes that another version of the code still has, and allows. */
 function stillThere(changed: Record<string, number> = {}, sizes: Size[]): Record<string, number> {
@@ -231,6 +245,8 @@ export class Cad {
     this.#stop?.abort();
     this.#deafen();
     this.#client.close();
+    // The next project gets a Python that no script of this one has touched.
+    scripts.end();
     this.#read.clear();
   }
 
@@ -291,12 +307,16 @@ export class Cad {
 
   // Parts made by code
 
-  /** Adds a small part as code, to change from there. */
-  begin() {
+  /** Adds a small part as code in that language, to change from there. */
+  begin(language: Language) {
     this.#add({
       file: "a part made by code",
       run: async (stop) => {
-        const source = { name: codeName("Plate"), bytes: utf8(STARTER), said: { format: 1 as const } };
+        const source = {
+          name: codeName("Plate", language),
+          bytes: utf8(STARTERS[language]),
+          said: { format: 1 as const },
+        };
         const shaped = await this.#make(source, stop);
         this.#step("saving");
         return this.#save(source, shaped, undefined);
@@ -313,7 +333,7 @@ export class Cad {
         dropped: () => done("This was stopped before the shape was made."),
         run: async (stop) => {
           try {
-            const name = codeName(this.#part(partId).name);
+            const name = codeName(this.#part(partId).name, "part code");
             const source = { name, bytes: utf8(code), said: { format: 1 as const } };
             const shaped = await this.#make(source, stop);
             this.#step("saving");
@@ -327,6 +347,105 @@ export class Cad {
         },
       });
     });
+  }
+
+  /** Adds pieces of a part that openform knows, with its pins, figures and simple shape. A part that is there already gets more pieces. */
+  known(entry: Known, count: number, chosen: Record<string, number>) {
+    this.#add({
+      file: entry.name,
+      run: async (stop) => {
+        const wrong = wrongChoice(entry, chosen);
+        if (wrong) throw new Refusal(wrong);
+        if (!Number.isInteger(count) || count < 1 || count > MOST_PIECES) {
+          throw new Refusal(`The number of pieces must be a whole number from 1 to ${MOST_PIECES}.`);
+        }
+        const bytes = utf8(entry.shape);
+        const same = await this.#sameKnown(entry, chosen, bytes);
+        if (same) return this.#more(same, count);
+        const source = { name: codeName(nameFor(entry, chosen), "part code"), bytes, said: { format: 1 as const } };
+        const shaped = await this.#make(source, stop);
+        this.#step("saving");
+        return this.#save(source, shaped, undefined, {
+          count,
+          turn: this.#upright(),
+          record: (id, name) => recordOf(entry, id, name, count, chosen),
+        });
+      },
+    });
+  }
+
+  /** A part of the project that is this entry still, unchanged, with its shape. */
+  async #sameKnown(entry: Known, chosen: Record<string, number>, code: Uint8Array): Promise<Part | undefined> {
+    const hash = await crypto.subtle.digest("SHA-256", code as Uint8Array<ArrayBuffer>);
+    const sha256 = [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, "0")).join("");
+    // The user may weigh it and rename it, and it stays the same part.
+    const figures = ({ pins, joined_pins, shared_limits, settings, actuator, twin_model }: Part) =>
+      inOrder({ pins, joined_pins, shared_limits, settings, actuator, twin_model });
+    const wanted = figures(recordOf(entry, "", "", 1, chosen));
+    return this.#project().parts.find(
+      (part) =>
+        this.files(part.id).source?.cad.sha256 === sha256 &&
+        this.#state.shapes[part.id]?.read === "done" &&
+        figures(part) === wanted,
+    );
+  }
+
+  async #more(part: Part, more: number): Promise<News> {
+    this.#step("saving");
+    const shape = this.#state.shapes[part.id];
+    if (shape?.read !== "done") throw new Refusal("The shape of this part is not read yet. Try again in a moment.");
+    const { pieces } = this.#pieces(part.id, part.name, shape.shape.box_mm, more, this.#upright());
+    const placed = this.#project().instances.filter((i) => i.part_id === part.id).length;
+    this.#must(
+      await this.session.write([
+        { record: "part", value: { ...part, count: Math.max(part.count, placed + more) } },
+        ...pieces.map((value) => ({ record: "instance" as const, value })),
+      ]),
+    );
+    return { good: true, text: `${addedText(part.name, more)}${BESIDE}` };
+  }
+
+  /** How a shape that is drawn with z up stands in this project. */
+  #upright = (): Turn => (this.#project().manifest.up[1] === 1 ? UPRIGHT : AS_DRAWN);
+
+  /** New pieces of a part, in a row beside all that is there. */
+  #pieces(partId: string, name: string, box: { min: number[]; max: number[] }, count: number, turn: Turn) {
+    const [left, right] = [box.min[0] ?? 0, box.max[0] ?? 0];
+    const { at_mm, beside } = this.#placeFor(left);
+    const taken = new Set(this.#project().instances.map((i) => i.name.toLowerCase()));
+    const pieces = Array.from({ length: count }, (_, at): Instance => {
+      let called = name;
+      for (let n = 2; taken.has(called.toLowerCase()); n++) called = `${name} ${n}`;
+      taken.add(called.toLowerCase());
+      return {
+        id: newCommandId(),
+        part_id: partId,
+        name: called,
+        place: {
+          state: "known",
+          at_mm: [at_mm[0] + at * Math.ceil(right - left + ROW_GAP), at_mm[1], at_mm[2]],
+          turn,
+        },
+        held: false,
+      };
+    });
+    return { pieces, beside };
+  }
+
+  /** Gives a piece that has no place yet one beside all that is there. Gives back why it could not. */
+  async placeBeside(pieceId: string): Promise<string | undefined> {
+    try {
+      const piece = this.#project().instances.find((i) => i.id === pieceId);
+      if (!piece) throw new Refusal("That piece is no longer in the project.");
+      if (piece.place.state === "known") return undefined;
+      const shape = this.#state.shapes[piece.part_id];
+      const left = shape?.read === "done" ? shape.shape.box_mm.min[0] : 0;
+      const place: Instance["place"] = { state: "known", at_mm: this.#placeFor(left).at_mm, turn: AS_DRAWN };
+      this.#must(await this.session.write([{ record: "instance", value: { ...piece, place } }]));
+      return undefined;
+    } catch (error) {
+      return said(error);
+    }
   }
 
   /** The code of a part. */
@@ -361,7 +480,8 @@ export class Cad {
   /** A part made by code, to look at with other sizes. Nothing is saved. Undefined when it is not made by code. */
   async sized(partId: string) {
     const { source, made } = this.files(partId);
-    if (!source || !made || !isCode(source.cad.path)) return undefined;
+    const language = source && languageOf(source.cad.path);
+    if (!language || !made) return undefined;
     const { bytes, said } = await this.#source(partId);
     const { sizes } = await this.#shape(made);
     const code = new TextDecoder().decode(bytes);
@@ -373,7 +493,8 @@ export class Cad {
         // The limit of one change, for each size that is looked at. What the user is changing meanwhile has its own.
         const start = performance.now();
         const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
-        const { step } = await this.#client.run({ job: "build", code, sizes: changed, date }, left(), stop, SLOW);
+        const builders = { cad: this.#client, scripts };
+        const { step } = await build(builders, { code, language, sizes: changed }, date, left(), stop, SLOW);
         return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
     };
@@ -438,13 +559,14 @@ export class Cad {
     const labels = old?.read === "done" ? (old.shape.sizes ?? []) : [];
     const plain: Source = { name, bytes: utf8(code), said: { format: 1 } };
     let source = plain;
-    let shaped = await this.#build(plain, stop);
+    const language = languageOf(name) ?? "part code";
+    let shaped = await this.#build(plain, language, stop);
     // Sizes that the user has changed go on, where the new code still has them.
     const changed = { ...said.sizes, ...early };
     const sizes = stillThere(changed, shaped.sizes);
     if (Object.keys(sizes).length) {
       source = { ...plain, said: { format: 1, sizes } };
-      shaped = await this.#build(source, stop);
+      shaped = await this.#build(source, language, stop);
     }
     const whole = await this.#shapeOf(shaped, stop);
     this.#step("saving");
@@ -520,7 +642,7 @@ export class Cad {
         sources: tested.sources,
         files: [
           {
-            path: old?.versions.at(-1)?.files[0]?.path ?? FIT_FILE,
+            path: old?.latest.files[0]?.path ?? FIT_FILE,
             content: { as: "text", content: `${JSON.stringify(report, null, 2)}\n` },
           },
         ],
@@ -602,7 +724,7 @@ export class Cad {
       ...made.left_out,
     ];
     const old = exportOf(this.#project(), partId, format);
-    const path = old?.versions.at(-1)?.files[0]?.path ?? exportPath(this.#project(), name, format);
+    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format);
     const without = left.length ? `, without ${left.length} ${left.length === 1 ? "piece" : "pieces"}` : "";
     this.#must(
       await this.session.saveResult({
@@ -627,7 +749,7 @@ export class Cad {
   #since(project: Project, artifact: Artifact, now: SourceRef[], late: Map<string, Cause[]>): string[] {
     const changed = [
       ...(late.get(artifact.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source)),
-      ...addedTo(artifact.versions.at(-1)?.sources ?? [], now),
+      ...addedTo(artifact.latest.sources, now),
     ];
     return [...new Set(changed.map((source) => sourceName(project, source)))];
   }
@@ -635,7 +757,7 @@ export class Cad {
   /** Reads the last check, with what has changed since. `late` is what the core says of it, when it said something. */
   async #readFit(project: Project, late: Map<string, Cause[]> | undefined): Promise<FitState | undefined> {
     const artifact = fitOf(project);
-    const version = artifact?.versions.at(-1);
+    const version = artifact?.latest;
     const [file] = version?.files ?? [];
     if (!artifact || !version || !file) {
       const { fit } = this.#state;
@@ -766,7 +888,8 @@ export class Cad {
   }
 
   async #make(source: Source, stop: AbortSignal): Promise<Shaped> {
-    if (isCode(source.name)) return this.#shapeOf(await this.#build(source, stop), stop);
+    const language = languageOf(source.name);
+    if (language) return this.#shapeOf(await this.#build(source, language, stop), stop);
     this.#step("making");
     const { unit_mm, bodies } = source.said;
     const choices = { ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }) };
@@ -774,21 +897,25 @@ export class Cad {
     return { made: await this.#client.run(job, MAKE_S, stop) };
   }
 
-  async #build({ bytes, said }: Source, stop: AbortSignal): Promise<FromCode> {
+  async #build({ bytes, said }: Source, language: Language, stop: AbortSignal): Promise<FromCode> {
     this.#step("making");
-    const job = { job: "build", code: new TextDecoder().decode(bytes), date: today() } as const;
-    const { step, sizes } = await this.#runCode(said.sizes ? { ...job, sizes: said.sizes } : job, stop);
+    const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
+    const { step, sizes } = await this.#timed((left) =>
+      build({ cad: this.#client, scripts }, code, today(), left, stop, SLOW),
+    );
     return { step, sizes };
   }
 
   async #shapeOf(code: FromCode, stop: AbortSignal): Promise<Shaped> {
-    return { made: await this.#runCode({ job: "make", bytes: code.step, date: today() }, stop), code };
+    const job = { job: "make", bytes: code.step, date: today() } as const;
+    return { made: await this.#timed((left) => this.#client.run(job, left, stop, SLOW)), code };
   }
 
-  async #runCode<N extends "build" | "make">(job: Extract<Job, { job: N }>, stop: AbortSignal): Promise<Result<N>> {
+  /** Runs a step of what one change sets off, with the seconds that are left for it. */
+  async #timed<T>(run: (left: number) => Promise<T>): Promise<T> {
     const start = performance.now();
     try {
-      return await this.#client.run<N>(job, Math.max(1, CODE_S - this.#code_s), stop, SLOW);
+      return await run(Math.max(1, CODE_S - this.#code_s));
     } finally {
       this.#code_s += (performance.now() - start) / 1000;
     }
@@ -796,26 +923,28 @@ export class Cad {
 
   // Saving
 
-  async #save(source: Source, shaped: Shaped, into: string | undefined): Promise<News> {
+  async #save(
+    source: Source,
+    shaped: Shaped,
+    into: string | undefined,
+    { count, turn, record }: { count: number; turn: Turn; record(id: string, name: string): Part } = {
+      count: 1,
+      turn: AS_DRAWN,
+      record: newPart,
+    },
+  ): Promise<News> {
     const there = into === undefined ? undefined : this.#part(into);
     const partId = there?.id ?? newCommandId();
     const name = there?.name ?? this.#freeName(stem(source.name).trim() || "Part");
     const old = there && this.files(partId).source;
     let beside = false;
     if (!there) {
-      const place = this.#placeFor(shaped.made);
-      beside = place.beside;
-      const piece: Instance = {
-        id: newCommandId(),
-        part_id: partId,
-        name,
-        place: { state: "known", at_mm: place.at_mm, turn: [0, 0, 0, 1] },
-        held: false,
-      };
+      const added = this.#pieces(partId, name, boxOf(shaped.made), count, turn);
+      beside = added.beside;
       this.#must(
         await this.session.write([
-          { record: "part", value: newPart(partId, name) },
-          { record: "instance", value: piece },
+          { record: "part", value: record(partId, name) },
+          ...added.pieces.map((value) => ({ record: "instance" as const, value })),
         ]),
       );
     }
@@ -837,7 +966,7 @@ export class Cad {
     await this.#saveShape(partId, await this.#sourceAt(sourceId), shaped);
     const text = there
       ? `${name} was made again${isCode(source.name) ? "" : ` from ${source.name}`}.`
-      : `${name} was added.${beside ? " It stands beside the other parts, because nobody has said yet where it belongs." : ""}`;
+      : `${addedText(name, count)}${beside ? BESIDE : ""}`;
     return { good: true, text, ...(into !== undefined && { about: into }) };
   }
 
@@ -921,7 +1050,7 @@ export class Cad {
   }
 
   /** The first part stands where its file has it. Later ones stand to the right of all that is there. */
-  #placeFor(made: Made): { at_mm: Point; beside: boolean } {
+  #placeFor(left: number): { at_mm: Point; beside: boolean } {
     const { instances } = this.#project();
     const { shapes } = this.#state;
     let right: number | undefined;
@@ -929,14 +1058,10 @@ export class Cad {
       if (place.state !== "known") continue;
       const shape = shapes[part_id];
       const box = shape?.read === "done" ? shape.shape.box_mm : undefined;
-      // However it is turned, it reaches no further than its furthest corner.
-      const reach = box ? Math.max(...corners(box).map((c) => Math.hypot(...c))) : 0;
-      const straight = place.turn[0] === 0 && place.turn[1] === 0 && place.turn[2] === 0;
-      right = Math.max(right ?? -Infinity, place.at_mm[0] + (box && straight ? box.max[0] : reach));
+      const across = box ? corners(box).map((corner) => turned(corner, place.turn)[0]) : [0];
+      right = Math.max(right ?? -Infinity, place.at_mm[0] + Math.max(...across));
     }
     if (right === undefined) return { at_mm: [0, 0, 0], beside: false };
-    let left = Infinity;
-    for (let at = 0; at < made.view.positions.length; at += 3) left = Math.min(left, made.view.positions[at] as number);
     return { at_mm: [Math.ceil(right + GAP - left), 0, 0], beside: true };
   }
 
@@ -992,9 +1117,7 @@ export class Cad {
     const project = this.session.getState().opened?.project;
     if (!project || project === this.#seen || this.#closed) return;
     this.#seen = project;
-    const current = new Set(
-      project.artifacts.flatMap((a) => a.versions.at(-1)?.files.map((f) => `${f.sha256} ${f.path}`)),
-    );
+    const current = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => `${f.sha256} ${f.path}`)));
     for (const key of this.#read.keys()) if (!current.has(key)) this.#read.delete(key);
     const all = project.parts.flatMap((p) => {
       const { made } = filesOf(project, p.id);
@@ -1080,6 +1203,25 @@ export class Cad {
     if (!part) throw new Refusal("That part is no longer in the project.");
     return part;
   }
+}
+
+/** A point turned about zero by a quaternion. */
+function turned([x, y, z]: Point, [a, b, c, w]: Turn): Point {
+  const [p, q, r] = [2 * (b * z - c * y), 2 * (c * x - a * z), 2 * (a * y - b * x)];
+  return [x + w * p + b * r - c * q, y + w * q + c * p - a * r, z + w * r + a * q - b * p];
+}
+
+function boxOf({ view: { positions } }: Made) {
+  const [min, max] = [
+    [Infinity, Infinity, Infinity],
+    [-Infinity, -Infinity, -Infinity],
+  ];
+  for (let at = 0; at < positions.length; at++) {
+    const [axis, value] = [at % 3, positions[at] as number];
+    min[axis] = Math.min(min[axis] as number, value);
+    max[axis] = Math.max(max[axis] as number, value);
+  }
+  return { min, max };
 }
 
 function newPart(id: string, name: string): Part {

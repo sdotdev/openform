@@ -1,28 +1,34 @@
 // The piece that was picked in the model: what is known of it, and its sizes.
 import type { Instance } from "@openform/contracts";
+import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
-import { show } from "../dock";
-import { DockContext } from "../NextStep";
+import { ViewsContext } from "../features/shell/views";
+import { ByHand } from "./ByHand";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
-import { filesOf, isCode } from "./files";
+import { filesOf, isCode, type Mesh } from "./files";
 import { isOldWeight, OldWeight, Progress, ShapeOf, Weight } from "./PartsPanel";
 
 export function Picked({
   piece,
+  meshes,
+  show,
   close,
   children,
 }: {
   piece: Instance;
+  meshes: Record<string, Mesh>;
+  /** Shows the pieces somewhere else for a moment, or as they are again. */
+  show: (places: Frame["places"] | undefined) => void;
   close: () => void;
   /** What learning mode says of it. */
   children?: ReactNode;
 }) {
   const { opened } = useProject();
   const { project } = opened;
-  const dock = useContext(DockContext);
+  const views = useContext(ViewsContext);
   const cad = useCad();
   const state = useCadState(cad);
   const part = project.parts.find((p) => p.id === piece.part_id);
@@ -42,8 +48,8 @@ export function Picked({
         <h2 className="font-medium">{piece.name}</h2>
         {part.name !== piece.name && <span className="text-muted-foreground">{part.name}</span>}
         <div className="ml-auto flex gap-2">
-          {dock && (
-            <Button size="sm" variant="outline" onClick={() => show(dock, "parts")}>
+          {views && (
+            <Button size="sm" variant="outline" onClick={() => views.show("parts")}>
               Go to Parts
             </Button>
           )}
@@ -56,6 +62,7 @@ export function Picked({
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
       {!busy && isOldWeight(part, shape) && <OldWeight />}
+      {cad && <ByHand piece={piece} meshes={meshes} cad={cad} show={show} />}
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}

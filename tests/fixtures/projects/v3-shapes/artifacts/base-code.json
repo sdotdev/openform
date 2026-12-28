@@ -1,0 +1,29 @@
+{
+  "id": "base-code",
+  "name": "Base, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "base"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Base/Base.js",
+        "bytes": 536,
+        "sha256": "bd1a7d760e09102d37945aa781b23253a3792bbf9b26e8b6d7d59e1a1bc5c81f"
+      },
+      {
+        "path": "cad/Base/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
