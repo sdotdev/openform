@@ -14,6 +14,17 @@ export interface Place {
  */
 export function layoutCrew(agents: readonly Agent[]): Map<string, Place> {
   const places = new Map<string, Place>();
+  // Chats hand nothing to each other, so they stand close, in rows from the newest.
+  if (agents.length && agents.every((a) => a.discipline === "chat")) {
+    const across = Math.min(4, Math.max(3, Math.ceil(Math.sqrt(agents.length))));
+    agents.forEach((a, i) => {
+      const row = Math.floor(i / across);
+      const inRow = Math.min(across, agents.length - row * across);
+      const x = ((i % across) - (inRow - 1) / 2) * (NODE.width + 24);
+      places.set(a.id, { x, y: row * (NODE.height + 24) });
+    });
+    return places;
+  }
   const known = new Set(agents.map((a) => a.id));
   const lead = agents.find((a) => a.tier === "lead");
   const helpers = agents.filter(

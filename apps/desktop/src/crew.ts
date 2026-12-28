@@ -4,6 +4,7 @@ import type { Batch, ProjectId } from "@openform/contracts";
 import { CrewFeed } from "@openform/crew";
 import { createContext, useEffect, useState } from "react";
 import type { Ask } from "./session";
+import { providerName } from "./sessions/words";
 
 export const CrewContext = createContext<CrewFeed | undefined>(undefined);
 
@@ -18,7 +19,7 @@ export function useCrew(projectId: ProjectId | undefined, ask: Ask, onBatch: OnB
   const [crew, setCrew] = useState<{ known: boolean; feed: CrewFeed | undefined }>({ known: false, feed: undefined });
   useEffect(() => {
     if (!projectId) return;
-    const feed = new CrewFeed(projectId, ask);
+    const feed = new CrewFeed(projectId, ask, undefined, providerName);
     const deafen = onBatch((batch) => feed.take(batch));
     const decide = () => {
       const { catchingUp, problem } = feed.getState();

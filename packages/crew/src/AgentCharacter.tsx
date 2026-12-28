@@ -1,11 +1,11 @@
-import type { Discipline, Tier } from "@openform/contracts";
+import type { Tier } from "@openform/contracts";
 import { memo, useId } from "react";
-import type { AgentStatus } from "./crew";
+import type { AgentStatus, Trade } from "./crew";
 import { useReducedMotion, useSpring } from "./motion";
 import { faceX, shapes } from "./shapes";
 
 export interface AgentCharacterProps {
-  discipline: Discipline;
+  discipline: Trade;
   tier?: Tier;
   status?: AgentStatus;
   /** Where it looks: -1 to 1 each way. Zero is straight at the reader. */
