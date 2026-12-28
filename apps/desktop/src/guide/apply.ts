@@ -3,7 +3,7 @@
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
 import { known, recordOf } from "@openform/library";
-import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holds";
+import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint } from "./blocks";
 
 export interface Shape {

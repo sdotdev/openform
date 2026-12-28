@@ -5,7 +5,7 @@ import { example } from "@openform/contracts/example";
 import { known, recordOf } from "@openform/library";
 import { loadContact, posesAt, Twin } from "@openform/twin";
 import { beforeAll, describe, expect, it } from "vitest";
-import { changeOf, type Draft, draftOf, holders, OUTSIDE, SHAFT, showable, withChoice } from "./holds";
+import { changeOf, type Draft, draftOf, holders, OUTSIDE, SHAFT, showable, withChoice } from "./holding";
 
 beforeAll(loadContact);
 

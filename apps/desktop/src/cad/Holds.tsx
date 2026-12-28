@@ -20,7 +20,7 @@ import {
   shaftOf,
   showable,
   withChoice,
-} from "./holds";
+} from "./holding";
 import { upOf } from "./place";
 
 const select = "h-8 max-w-72 rounded-lg border border-input bg-background px-2";
