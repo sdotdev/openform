@@ -10,8 +10,16 @@ use serde_json::Value as Json;
 #[derive(Debug, Clone)]
 pub(crate) struct Listed {
     pub name: String,
+    /// What Codex calls it on a screen.
+    pub title: String,
     default: bool,
     efforts: Vec<String>,
+}
+
+impl Listed {
+    pub fn is_default(&self) -> bool {
+        self.default
+    }
 }
 
 /// The answer to `model/list`, newest first, as Codex gives it.
@@ -22,6 +30,10 @@ pub(crate) fn listed(result: &Json) -> Vec<Listed> {
             let efforts = one["supportedReasoningEfforts"].as_array();
             Some(Listed {
                 name: one["model"].as_str()?.into(),
+                title: one["displayName"]
+                    .as_str()
+                    .or(one["model"].as_str())?
+                    .into(),
                 default: one["isDefault"] == true,
                 efforts: efforts
                     .into_iter()
@@ -65,7 +77,12 @@ pub(crate) fn pick(models: &[Listed], size: WorkSize) -> Option<(String, Option<
             .iter()
             .find(|m| m.name.rsplit('-').next() == Some(name))
     };
-    let usual = models.iter().find(|m| m.default);
+    // Where its default may not be used, the everyday one stands in.
+    let usual = models
+        .iter()
+        .find(|m| m.default)
+        .or_else(|| family("sol"))
+        .or_else(|| models.first());
     let (model, effort) = match size {
         WorkSize::Quick => (family("luna").or(usual), "low"),
         WorkSize::Normal => (family("sol").or(usual), "medium"),

@@ -69,14 +69,31 @@ export const events: Event[] = [
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
+    "kind": "models.listed",
+    "payload": {
+      "provider": "codex",
+      "models": [
+        {
+          "id": "gpt-6-luna",
+          "name": "GPT-6 Luna"
+        }
+      ]
+    }
+  },
+  {
+    "event_id": "e6",
+    "sequence": 6,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
     "kind": "connection.changed",
     "payload": {
       "provider": "codex"
     }
   },
   {
-    "event_id": "e6",
-    "sequence": 6,
+    "event_id": "e7",
+    "sequence": 7,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -89,8 +106,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e7",
-    "sequence": 7,
+    "event_id": "e8",
+    "sequence": 8,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -106,8 +123,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e8",
-    "sequence": 8,
+    "event_id": "e9",
+    "sequence": 9,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -123,8 +140,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e9",
-    "sequence": 9,
+    "event_id": "e10",
+    "sequence": 10,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -140,8 +157,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e10",
-    "sequence": 10,
+    "event_id": "e11",
+    "sequence": 11,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -155,8 +172,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e11",
-    "sequence": 11,
+    "event_id": "e12",
+    "sequence": 12,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -172,8 +189,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e12",
-    "sequence": 12,
+    "event_id": "e13",
+    "sequence": 13,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -194,8 +211,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e13",
-    "sequence": 13,
+    "event_id": "e14",
+    "sequence": 14,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -223,8 +240,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e14",
-    "sequence": 14,
+    "event_id": "e15",
+    "sequence": 15,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -262,8 +279,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e15",
-    "sequence": 15,
+    "event_id": "e16",
+    "sequence": 16,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -294,8 +311,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e16",
-    "sequence": 16,
+    "event_id": "e17",
+    "sequence": 17,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -318,8 +335,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e17",
-    "sequence": 17,
+    "event_id": "e18",
+    "sequence": 18,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -335,8 +352,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e18",
-    "sequence": 18,
+    "event_id": "e19",
+    "sequence": 19,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -351,8 +368,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e19",
-    "sequence": 19,
+    "event_id": "e20",
+    "sequence": 20,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -370,8 +387,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e20",
-    "sequence": 20,
+    "event_id": "e21",
+    "sequence": 21,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -386,8 +403,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e21",
-    "sequence": 21,
+    "event_id": "e22",
+    "sequence": 22,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -404,8 +421,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e22",
-    "sequence": 22,
+    "event_id": "e23",
+    "sequence": 23,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -422,8 +439,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e23",
-    "sequence": 23,
+    "event_id": "e24",
+    "sequence": 24,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -443,8 +460,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e24",
-    "sequence": 24,
+    "event_id": "e25",
+    "sequence": 25,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -467,8 +484,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e25",
-    "sequence": 25,
+    "event_id": "e26",
+    "sequence": 26,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -497,8 +514,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e26",
-    "sequence": 26,
+    "event_id": "e27",
+    "sequence": 27,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -552,8 +569,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e27",
-    "sequence": 27,
+    "event_id": "e28",
+    "sequence": 28,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -574,8 +591,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e28",
-    "sequence": 28,
+    "event_id": "e29",
+    "sequence": 29,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -590,8 +607,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e29",
-    "sequence": 29,
+    "event_id": "e30",
+    "sequence": 30,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -607,8 +624,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e30",
-    "sequence": 30,
+    "event_id": "e31",
+    "sequence": 31,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -626,8 +643,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e31",
-    "sequence": 31,
+    "event_id": "e32",
+    "sequence": 32,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -640,8 +657,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e32",
-    "sequence": 32,
+    "event_id": "e33",
+    "sequence": 33,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -652,8 +669,8 @@ export const events: Event[] = [
     "payload": {}
   },
   {
-    "event_id": "e33",
-    "sequence": 33,
+    "event_id": "e34",
+    "sequence": 34,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -668,8 +685,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e34",
-    "sequence": 34,
+    "event_id": "e35",
+    "sequence": 35,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -683,8 +700,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e35",
-    "sequence": 35,
+    "event_id": "e36",
+    "sequence": 36,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -727,8 +744,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e36",
-    "sequence": 36,
+    "event_id": "e37",
+    "sequence": 37,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -742,8 +759,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e37",
-    "sequence": 37,
+    "event_id": "e38",
+    "sequence": 38,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -755,8 +772,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e38",
-    "sequence": 38,
+    "event_id": "e39",
+    "sequence": 39,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -773,8 +790,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e39",
-    "sequence": 39,
+    "event_id": "e40",
+    "sequence": 40,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -795,8 +812,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e40",
-    "sequence": 40,
+    "event_id": "e41",
+    "sequence": 41,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -821,8 +838,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e41",
-    "sequence": 41,
+    "event_id": "e42",
+    "sequence": 42,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -852,8 +869,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e42",
-    "sequence": 42,
+    "event_id": "e43",
+    "sequence": 43,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -883,8 +900,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e43",
-    "sequence": 43,
+    "event_id": "e44",
+    "sequence": 44,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -9922,6 +9939,13 @@ export const replies: Reply[] = [
             "accepts_plan_risk": false,
             "crew_on_plan": false
           },
+          "models": [
+            {
+              "id": "gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "on": true
+            }
+          ],
           "usage": {
             "provider": "codex",
             "plan": "plus",
@@ -9967,6 +9991,13 @@ export const replies: Reply[] = [
             "accepts_plan_risk": false,
             "crew_on_plan": false
           },
+          "models": [
+            {
+              "id": "gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "on": true
+            }
+          ],
           "usage": {
             "provider": "codex",
             "plan": "plus",

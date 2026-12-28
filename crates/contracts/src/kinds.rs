@@ -100,6 +100,8 @@ kinds! {
     "account.changed" AccountChanged(AccountChanged) needs APP app_only;
     /// How much of a plan is used, only as its program reported it.
     "usage.reported" UsageReported(UsageReported) needs APP app_only;
+    /// The models that a program offers for the user's account, as it listed them.
+    "models.listed" ModelsListed(ModelsListed) needs APP app_only;
     /// What `read_connections` gives for it is no longer the same.
     "connection.changed" ConnectionChanged(ConnectionChanged) needs APP app_only;
 
@@ -261,6 +263,19 @@ pub struct TurnStarted {
     /// What was asked, so that history reads as a conversation.
     pub prompt: String,
     pub asked_by: Asker,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModelsListed {
+    pub provider: String,
+    pub models: Vec<OfferedModel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct OfferedModel {
+    /// What the program takes.
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

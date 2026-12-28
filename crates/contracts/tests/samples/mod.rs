@@ -66,6 +66,13 @@ pub fn bodies() -> Vec<Body> {
             status: AccountStatus::NotReported,
         }),
         Body::UsageReported(used()),
+        Body::ModelsListed(ModelsListed {
+            provider: "codex".into(),
+            models: vec![OfferedModel {
+                id: "gpt-6-luna".into(),
+                name: "GPT-6 Luna".into(),
+            }],
+        }),
         Body::ConnectionChanged(ConnectionChanged {
             provider: "codex".into(),
         }),
@@ -1103,6 +1110,11 @@ fn checked() -> ConnectionSetup {
         key_since: Some(jiff::Timestamp::UNIX_EPOCH),
         gets: vec!["codex".into()],
         usage: Some(used()),
+        models: vec![ListedModel {
+            id: "gpt-6-luna".into(),
+            name: "GPT-6 Luna".into(),
+            on: true,
+        }],
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),

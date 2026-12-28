@@ -86,6 +86,9 @@ pub struct Open {
     /// openform may pick the model for each request, because the user named none
     /// for this chat (0047).
     pub pick_models: bool,
+    /// The models that the user switched off. With it the program is asked for its
+    /// list, and none of these is used. None only in tests of other things.
+    pub models_off: Option<Vec<String>>,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.

@@ -295,6 +295,13 @@ pub enum Command {
         provider: String,
         choice: ConnectionChoice,
     },
+    /// Whether openform may use this model of the program. It holds for every chat
+    /// and crew from the next request that starts a session.
+    SwitchModel {
+        provider: String,
+        model: String,
+        on: bool,
+    },
     /// Keeps the user's key in the system's keychain, in the place of an earlier one.
     /// It is not tried: that is `check_connection`. Sessions that use the earlier one
     /// are ended. Fails where the system has no keychain, and then nothing is kept.
@@ -486,6 +493,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("sign_in", 30_000),
     ("sign_out", 30_000),
     ("choose_connection", 30_000),
+    ("switch_model", 30_000),
     // The system can ask the user to unlock their keychain first.
     ("keep_key", 120_000),
     ("forget_key", 120_000),

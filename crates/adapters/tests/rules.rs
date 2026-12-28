@@ -38,6 +38,7 @@ fn open() -> Open {
         tools: None,
         asks: None,
         pick_models: false,
+        models_off: None,
     }
 }
 
@@ -350,6 +351,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             tools: None,
             asks: None,
             pick_models: false,
+            models_off: None,
             ..open()
         };
         let method = if resume.is_some() {
@@ -2253,6 +2255,7 @@ fn a_plan_is_not_used_with_another_service() {
                 tools: None,
                 asks: None,
                 pick_models: false,
+                models_off: None,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
@@ -2860,9 +2863,7 @@ fn codex_picks_a_model_for_each_request_unless_the_user_named_one() {
         };
         let mut talk = Talk::begin(CODEX, open);
         talk.reply("config/read", &json!({ "config": { "model": own } }));
-        if first.is_some() {
-            talk.reply("model/list", &listed);
-        }
+        talk.reply("model/list", &listed);
         talk.reply("thread/start", &codex_session());
         assert!(talk.is_ready());
         for (request, model) in [
@@ -2880,4 +2881,70 @@ fn codex_picks_a_model_for_each_request_unless_the_user_named_one() {
             talk.hear(&json!({ "method": "turn/completed", "params": done }));
         }
     }
+}
+
+/// Switched off is never used: not when openform picks, not as Codex's own default,
+/// and not when the user's Codex settings name it (0047).
+#[test]
+fn codex_never_uses_a_model_that_is_switched_off() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true },
+        { "model": "g-sol" },
+    ] });
+    for (picks, own) in [
+        (true, Value::Null),
+        (false, Value::Null),
+        (true, json!("g-astra")),
+    ] {
+        let open = Open {
+            pick_models: picks,
+            models_off: Some(vec!["g-astra".into()]),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        talk.reply("model/list", &listed);
+        let start = talk
+            .sent()
+            .rfind(|m| m["method"] == "thread/start")
+            .unwrap();
+        assert_eq!(start["params"]["model"], "g-sol", "{picks} {own}");
+        talk.reply("thread/start", &codex_session());
+        talk.all.extend(talk.adapter.prompt("Design a lamp"));
+        let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+        assert_eq!(turn["params"]["model"], "g-sol", "{picks} {own}");
+    }
+    let open = Open {
+        models_off: Some(vec!["g-astra".into(), "g-sol".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    talk.reply("model/list", &listed);
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+}
+
+/// Claude's "default" can stand for a model that is off, so it is not left at that.
+#[test]
+fn an_agent_over_acp_is_moved_off_a_model_that_is_switched_off() {
+    let options = |now: &str| {
+        json!([{ "id": "model", "category": "model", "currentValue": now, "options": [
+            { "value": "default", "name": "Default" },
+            { "value": "opus", "name": "Opus" },
+            { "value": "sonnet", "name": "Sonnet" },
+        ] }])
+    };
+    let open = Open {
+        models_off: Some(vec!["opus".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(OPENCODE, open);
+    talk.reply(
+        "session/new",
+        &json!({ "sessionId": "s1", "configOptions": options("default") }),
+    );
+    let set = talk.sent().next_back().unwrap();
+    assert_eq!(set["method"], "session/set_config_option");
+    assert_eq!(set["params"]["value"], "sonnet");
 }
