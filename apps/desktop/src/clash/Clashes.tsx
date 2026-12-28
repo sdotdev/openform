@@ -53,7 +53,7 @@ export function Clashes({
         show={show(clash.pieces)}
         action={
           <>
-            {idle ? (
+            {idle && (
               <Button
                 size="sm"
                 className="rounded-full"
@@ -63,9 +63,9 @@ export function Clashes({
                 <WrenchIcon aria-hidden />
                 Find a fix
               </Button>
-            ) : (
-              <Found twin={twin} />
             )}
+            {/* Stays when a search failed, so that why it did can be read. */}
+            {mine && <Found twin={twin} />}
             {!(mine && state.looking) && <AskToFix twin={twin} project={project} clash={clash} names={names} />}
           </>
         }

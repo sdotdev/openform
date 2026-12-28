@@ -10,7 +10,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
 import { useExplain } from "../learn/explain";
@@ -51,6 +51,11 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   const [explain] = useExplain(store);
   const [more, setMore] = useState(false);
   const running = pace?.running === true;
+  // Why a run did not work is said in the panel, so it is opened for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when an error appears.
+  useEffect(() => {
+    if (state.error && !open) toggle();
+  }, [state.error]);
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];

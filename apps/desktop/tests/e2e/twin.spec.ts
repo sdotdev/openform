@@ -266,6 +266,8 @@ test("firmware that cannot be read says why", async ({ page }) => {
     Object.assign((window as unknown as { openformSupply: object }).openformSupply, { broken: "The file is gone." }),
   );
   await tab(page, "Model");
+  // With the results closed, they open to say why.
+  await page.getByRole("button", { name: "Close the run" }).click();
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.locator("#panel-run").getByRole("alert")).toHaveText("The file is gone.");
   await expect(page.getByTestId("pace")).toHaveText("Stopped.");
