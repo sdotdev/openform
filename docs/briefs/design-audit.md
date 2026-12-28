@@ -61,6 +61,7 @@ Every screen must pass these:
 | D.4 | Fix the screens | Every blocker and major finding is fixed, in small pull requests that start with the 3D and run view and first launch |
 | D.5 | Check it with fresh eyes | A separate reviewer passes new captures, the five jobs take fewer steps and doubts than in D.1, journeys 1 to 3 work by keyboard and with reduced motion, and the speed and idle limits are measured |
 | D.6 | The owner's new design | Each screen of the [handoff](../openform-ui-handoff/) is held beside the app in both themes, with real data or an honest empty state. Its rules are met, every feature, warning and check of before can still be reached, and D.1's five jobs take fewer steps |
+| D.7 | Simple, after the owner's own try on 28 December | Dark blue is the accent, and red, orange and green only mean danger, warning and good. Half the words, no raw text of a tool or skill in the chat, no scroll box in another, scrollbars that show on hover, rows that belong together stand together. The window has a title bar and menus of its own, and the command menu works. A project opens with the chat ready to type in. Any view can fill the space or stand in its own window. Boards, parts and materials are seen as pictures. The desk arm looks like a real product, and the characters move when they wait |
 
 Whether the app looks good and makes sense is for a person to say. D.5 ends with a short list for the owner to try, and that item stays pending until they record it.
 

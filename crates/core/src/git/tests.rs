@@ -1225,6 +1225,48 @@ fn an_object_that_is_built_from_itself_ends() {
     assert!(matches!(said, Err(GitError::Damaged(what)) if what.ends_with(".idx")));
 }
 
+/// Git does this by itself after a commit, in the background.
+#[test]
+fn packs_can_be_joined_while_they_are_read() {
+    let bench = Bench::theirs();
+    let packs = || {
+        let all = fs::read_dir(bench.at(".git/objects/pack")).unwrap();
+        let mut names = all.map(|e| e.unwrap().file_name().into_string().unwrap());
+        names.find(|n| n.ends_with(".idx")).unwrap()
+    };
+    let join = |n: usize| {
+        bench.write("more", n.to_string());
+        bench.git(&["add", "more"]);
+        bench.git(&["commit", "-qm", "More"]);
+        bench.git(&["repack", "-adq"]);
+        packs()
+    };
+    let first = join(0);
+    let head = unhex(&bench.git(&["rev-parse", "HEAD"])).unwrap();
+    let repository = bench.find();
+    let size = bench.git(&["cat-file", "-s", "HEAD"]).parse().unwrap();
+    let objects = Objects::new(&repository.git);
+    // Between the list of them and a look at one.
+    let folder = bench.dir.path().to_owned();
+    fault::meanwhile("open", String::leak(first.clone()), move || {
+        for arguments in [
+            &["commit", "-qm", "Next", "--allow-empty"][..],
+            &["repack", "-adq"],
+        ] {
+            assert!(run(&folder, arguments).0);
+        }
+    });
+    assert!(objects.has(&head, size).unwrap());
+    let second = packs();
+    assert_ne!(first, second);
+    // After they were listed.
+    let third = join(1);
+    assert_ne!(second, third);
+    objects.read(&head).unwrap();
+    assert_ne!(join(2), third);
+    assert!(objects.has(&head, size).unwrap());
+}
+
 #[test]
 fn rules_in_a_history_are_limited() {
     let bench = Bench::theirs();
