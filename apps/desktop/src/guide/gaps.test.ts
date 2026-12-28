@@ -11,7 +11,7 @@ const lamp = (extra: object) =>
       summary: "A desk lamp with a flag.",
       requirements: [{ text: "The flag swings.", priority: "must" }],
       parts: [
-        { id: "uno", known: "uno-r3", at: [[0, 0, 0]] },
+        { id: "board", known: "esp32-s3-devkitc-1", at: [[0, 0, 0]] },
         { id: "base", name: "Base", shape: "x", at: [[0, 0, 0]] },
         { id: "head", name: "Lamp head", ...extra },
         { id: "screw", name: "Screw", count: 4 },
