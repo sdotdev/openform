@@ -29,7 +29,7 @@ New: the supplier `outside`, the event `changes.set_aside`, the notice `set_asid
 - A project that this openform can only show, because a newer one made it or another window has it, is shown as the files are, not judged.
 - If an agent damages one file of what was put aside, the list cannot be shown until that file is removed. The project itself can still be used.
 - 3,000 refused goals at once take some seconds, because each waits for the disk.
-- Only records are judged. The program code, CAD files and other files that an agent writes are its work. What the merge of a crew brings in `buying.json` is not judged yet, because it comes in as an ordinary file. `judge_buying` is there for that.
+- Only records are judged. The program code, CAD files and other files that an agent writes are its work. What the merge of a crew brings in `buying.json` is joined and judged by `join_buying` (0022).
 - openform's own folder is outside the project. An agent that the user allows to write there could change the copy. The gate (0010) asks before that, where the program asks.
 - A process that left its group and goes on after the agent has ended is not waited for. What it writes then counts as the user's.
 - While an agent works, or after a crash then, the project's id cannot be changed in `openform.json`: openform puts it back and says so, because otherwise a new id would hide what was there before. So another project that is put in the same folder by hand just then is judged as a change of the first one.

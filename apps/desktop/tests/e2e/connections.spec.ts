@@ -32,6 +32,8 @@ const commands = async (page: Page) =>
   ).flat();
 
 async function accessible(page: Page) {
+  // Allow is switched on a moment after a question arrives, and is still pale while it fades in.
+  for (const button of await page.getByRole("button", { name: "Allow once" }).all()) await expect(button).toBeEnabled();
   // A button that was just enabled is still on its way from pale to its own color.
   await page.evaluate(() =>
     Promise.allSettled(
@@ -89,7 +91,7 @@ test("no payer is chosen for the user, and nothing is checked or turned on by lo
   await expect(card(page, "Grok Build")).toContainText("Choose how it is paid for.");
   expect((await sent(page, "choose_connection"))[0]?.args).toEqual({
     provider: "grok",
-    choice: { on: true, crew_on_plan: false },
+    choice: { on: true, accepts_plan_risk: false, crew_on_plan: false },
   });
   await accessible(page);
   expect(problems).toEqual([]);
@@ -150,7 +152,7 @@ test("a crew may use the plan only after a press", async ({ page }) => {
   await expect(crew).toBeChecked();
   expect((await sent(page, "choose_connection")).at(-1)?.args).toEqual({
     provider: "gemini",
-    choice: { on: true, crew_on_plan: true },
+    choice: { on: true, accepts_plan_risk: false, crew_on_plan: true },
   });
 });
 
@@ -199,11 +201,9 @@ test("openform's own question is asked here, and the card follows the answer", a
 const typed = "made-up-key-0123456789";
 
 test("a key is typed once, never shown again, and only the core gets it", async ({ page }) => {
-  const facts = { takes_plan: false, keeps_key: true, can_sign_in: false };
+  const facts = { keeps_key: true, can_sign_in: false };
   const problems = await open(page, [connection({ provider: "claude", title: "Claude Code", facts })]);
   const claude = card(page, "Claude Code");
-  // What its maker does not clearly allow is not offered, not even greyed out.
-  await expect(claude.getByRole("radio")).toHaveCount(1);
   await claude.getByRole("radio", { name: "An API key" }).check();
   await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeDisabled();
   const field = claude.getByLabel("Your API key");
@@ -229,7 +229,7 @@ test("a key is typed once, never shown again, and only the core gets it", async 
 });
 
 test("a key that is not kept is not left in the field, and the reason is said", async ({ page }) => {
-  const facts = { takes_plan: false, keeps_key: true };
+  const facts = { keeps_key: true };
   await open(page, [connection({ provider: "claude", title: "Claude Code", choice: { pays: "key" }, facts })]);
   await page.evaluate(() => {
     (window as unknown as { openformConnections: { refuse: string } }).openformConnections.refuse = "keep_key";
@@ -243,7 +243,7 @@ test("a key that is not kept is not left in the field, and the reason is said", 
 });
 
 test("a kept key can be removed also when the program is off or gone", async ({ page }) => {
-  const facts = { takes_plan: false, keeps_key: true };
+  const facts = { keeps_key: true };
   const kept = { key_since: "2026-12-27T14:00:00Z", facts };
   await open(page, [
     connection({ provider: "claude", title: "Claude Code", choice: { on: false }, ...kept }),
@@ -341,6 +341,33 @@ test("a choice shows at once, while the list is still being read", async ({ page
   await mine.click();
   await expect(mine).toBeChecked({ timeout: 1000 });
   await expect(card(page, "Codex").getByRole("status")).toHaveText("Saving…");
+});
+
+test("a plan with a warning is chosen only by the button under the warning", async ({ page }) => {
+  const facts = { keeps_key: true, can_sign_in: false, plan_warning: "That is not certain." };
+  await open(page, [connection({ provider: "claude", title: "Claude Code", facts })]);
+  const claude = card(page, "Claude Code");
+  const plan = claude.getByRole("radio", { name: "My plan" });
+  // The way without a doubt comes first.
+  await expect(claude.getByRole("radio").first()).toHaveAccessibleName("An API key");
+  await expect(claude).not.toContainText("That is not certain.");
+  await plan.check();
+  await expect(claude.getByRole("alert")).toContainText("That is not certain.");
+  await accessible(page);
+  await claude.getByRole("button", { name: "Do not use it: Claude Code" }).press("Enter");
+  await expect(plan).not.toBeChecked();
+  await plan.check();
+  expect(await sent(page, "choose_connection")).toEqual([]);
+  await claude.getByRole("button", { name: "Use my plan all the same: Claude Code" }).press("Enter");
+  await expect(plan).toBeChecked();
+  await expect(claude).toContainText("which uses your plan.");
+  // And back, which takes no second press.
+  await claude.getByRole("radio", { name: "An API key" }).check();
+  await expect(claude.getByLabel("Your API key")).toBeVisible();
+  expect((await sent(page, "choose_connection")).map((s) => s.args)).toEqual([
+    { provider: "claude", choice: { on: true, crew_on_plan: false, pays: "plan", accepts_plan_risk: true } },
+    { provider: "claude", choice: { on: true, crew_on_plan: false, pays: "key", accepts_plan_risk: false } },
+  ]);
 });
 
 const program = (id: string, name: string, more: object = {}) => ({

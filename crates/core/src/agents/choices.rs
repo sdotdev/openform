@@ -39,6 +39,7 @@ pub fn all(file: &Path) -> Result<Vec<(Provider, ConnectionChoice)>, CommandErro
         let choice = choice.unwrap_or(ConnectionChoice {
             on: provider.facts().on_by_default,
             pays: None,
+            accepts_plan_risk: false,
             crew_on_plan: false,
         });
         (provider, choice)
@@ -63,7 +64,6 @@ pub fn choose(
                 "Set that up in the program itself.",
             ));
         }
-        Some(Pays::Plan) if !takes_plan(provider) => return Err(no_plan(provider)),
         Some(Pays::Key) if !takes_key(provider) => {
             return Err(error(
                 ErrorCode::NotSupported,
@@ -73,9 +73,15 @@ pub fn choose(
         }
         _ => {}
     }
+    if let Some(error) = without_a_yes(provider, &choice) {
+        return Err(error);
+    }
     // A yes to a warning that nobody was shown is none. It must not count when a
     // later version has one.
-    choice.crew_on_plan &= provider.facts().crew != Crew::Yes;
+    let warned = provider.facts().plan_warning.is_some();
+    choice.accepts_plan_risk &= warned && choice.pays == Some(Pays::Plan);
+    // Whoever goes to a key and comes back is asked anew.
+    choice.crew_on_plan &= provider.facts().crew != Crew::Yes && choice.pays == Some(Pays::Plan);
     let mut choices = read(file)?;
     choices.insert(provider.name().into(), choice);
     save(file, &choices)
@@ -90,18 +96,19 @@ pub fn takes_key(provider: Provider) -> bool {
     provider == Provider::Codex || super::keys::keeps(provider)
 }
 
-/// Anthropic's page does not clearly allow a plan for this, so it needs a warning first:
-/// see `docs/decisions/0011`.
-pub fn takes_plan(provider: Provider) -> bool {
-    provider != Provider::Claude
-}
-
-fn no_plan(provider: Provider) -> CommandError {
-    error(
-        ErrorCode::NotSupported,
-        &format!("openform cannot use a plan for {} yet.", provider.title()),
-        "Use an API key.",
-    )
+/// Whoever reads the warning says yes to it, and nobody else.
+fn without_a_yes(provider: Provider, choice: &ConnectionChoice) -> Option<CommandError> {
+    let why = provider.facts().plan_warning?;
+    (choice.pays == Some(Pays::Plan) && !choice.accepts_plan_risk).then(|| {
+        error(
+            ErrorCode::NotAllowed,
+            &format!(
+                "openform does not use your plan for {} before you accepted a risk. {why}",
+                provider.title()
+            ),
+            "Choose a key, or choose your plan again if you accept the risk.",
+        )
+    })
 }
 
 /// How the program may be started, or why it may not.
@@ -117,9 +124,11 @@ pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, Com
             "Turn it on first, or use another agent program.",
         ));
     }
+    if let Some(error) = choice.and_then(|choice| without_a_yes(provider, choice)) {
+        return Err(error);
+    }
     let access = match choice.and_then(|choice| choice.pays) {
         _ if !asks_who_pays(provider) => Access::AsSetUp,
-        Some(Pays::Plan) if !takes_plan(provider) => return Err(no_plan(provider)),
         Some(Pays::Plan) => Access::Account,
         Some(Pays::Key) => Access::Key,
         None => {

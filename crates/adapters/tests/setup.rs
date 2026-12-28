@@ -6,7 +6,7 @@
 mod desk;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use openform_adapters::setup::{self, Crew, Found, State};
@@ -339,5 +339,54 @@ fn claude_code_is_found_where_its_installers_put_it() {
         let same = up.join(folder.strip_prefix("/").unwrap());
         assert!(same.join(name).is_file());
         assert_eq!(find(&same), find(&desk.work()));
+    }
+}
+
+/// The adapter runs whichever Claude Code the user has.
+#[test]
+fn the_users_own_claude_code_is_asked_for_its_version_first() {
+    for (version, good) in [
+        (Some("2.1.355 (Claude Code)"), true),
+        (Some("2.1.326 (Claude Code)"), false),
+        (Some("3.0.0 (Claude Code)"), false),
+        (Some(""), false),
+        // It says "openform-fake-agent".
+        (None, false),
+    ] {
+        let desk = Desk::new();
+        let own = desk
+            .home()
+            .join(format!("claude{}", std::env::consts::EXE_SUFFIX));
+        fs::create_dir_all(desk.home()).unwrap();
+        fs::copy(openform_fake_agent::build().unwrap(), &own).unwrap();
+        if let Some(version) = version {
+            let mut beside = own.clone().into_os_string();
+            beside.push(".version");
+            fs::write(beside, version).unwrap();
+        }
+        let start = || {
+            desk.start(Wanted {
+                speaks_for: Some(own.clone()),
+                ..Wanted::new(Provider::Claude)
+            })
+        };
+        let agent = Connection::open(start()).unwrap();
+        let opened = agent.session();
+        assert_eq!(opened.is_ok(), good, "{version:?}: {opened:?}");
+        assert_eq!(desk.has_run(), good, "{version:?}");
+        if let Err(why) = opened {
+            assert!(why.message.contains("was not started"), "{why:?}");
+        }
+        // It needs neither the key for that nor the project.
+        let mut beside = own.into_os_string();
+        beside.push(".asked");
+        let asked = fs::read_to_string(beside).unwrap();
+        let (folder, names) = asked.split_once('\n').unwrap();
+        let same =
+            |a: &Path, b: &Path| fs::canonicalize(a).unwrap() == fs::canonicalize(b).unwrap();
+        assert!(same(Path::new(folder), &desk.home()), "{folder}");
+        assert!(names.contains("PATH") && !names.contains("ANTHROPIC_API_KEY"));
+        // One question for both.
+        assert_eq!(desk.starts.questions().len(), 1);
     }
 }

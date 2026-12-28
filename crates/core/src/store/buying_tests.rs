@@ -558,3 +558,178 @@ fn the_users_own_list_is_never_judged_after_a_crash_at_every_step() {
     let saved = saved.into_inner();
     assert!(steps >= 10 && saved >= 2, "{steps} {saved}");
 }
+
+// What comes from a copy ------------------------------------------------------
+
+fn bytes(list: &BuyingList) -> Vec<u8> {
+    serde_json::to_vec(list).unwrap()
+}
+
+/// What the project has afterwards, and whether something was refused.
+fn joined(
+    base: Option<&BuyingList>,
+    now: Option<&BuyingList>,
+    written: &BuyingList,
+) -> (Option<BuyingList>, bool) {
+    let [base, now] = [base, now].map(|list| list.map(bytes));
+    let judged = join_buying(base.as_deref(), now.as_deref(), Some(&bytes(written)));
+    let list = judged
+        .right
+        .map(|right| serde_json::from_slice(&right).unwrap());
+    (list, judged.is_refused)
+}
+
+fn changed(change: impl FnOnce(&mut BuyingList)) -> BuyingList {
+    let mut list = mine();
+    change(&mut list);
+    list
+}
+
+#[test]
+fn only_proposals_come_out_of_a_copy() {
+    let mut cheated = cheated();
+    let (list, is_refused) = joined(Some(&mine()), Some(&mine()), &cheated);
+    let right = changed(|l| l.items[0].offers.push(by_outside(offer("m3", 2))));
+    assert_eq!((list, is_refused), (Some(right), true));
+
+    // An honest one is no reason to ask anything, also when it says that it is the user.
+    cheated = changed(|l| l.items[0].offers.push(offer("m3", 2)));
+    let (list, is_refused) = joined(Some(&mine()), Some(&mine()), &cheated);
+    let right = changed(|l| l.items[0].offers.push(by_outside(offer("m3", 2))));
+    assert_eq!((list, is_refused), (Some(right), false));
+
+    // The first list of a project.
+    let (list, is_refused) = joined(None, None, &mine());
+    let list = list.unwrap();
+    assert!(is_refused, "it took an offer");
+    assert_eq!(list.items[0].chosen, None);
+    let outside = |o: &Offer| o.brought_by == BroughtBy::Outside;
+    assert!(list.items[0].offers.iter().all(outside));
+}
+
+#[test]
+fn what_changed_since_stays_beside_what_an_agent_proposes() {
+    let written = changed(|l| {
+        l.items[0].offers.push(offer("m3", 2));
+        l.items.push(line("screws", vec![offer("s1", 1)]));
+    });
+    // The user changed their list, and another agent proposed the same ids and more.
+    let now = changed(|l| {
+        l.units = 7;
+        l.items[0].chosen = Some("m2".into());
+        l.items[0].offers.push(by_outside(offer("m3", 9)));
+        l.items.push(line("glue", vec![by_outside(offer("s1", 3))]));
+        l.items.push(BuyingItem {
+            name: "Wood screws".into(),
+            ..line("screws", vec![])
+        });
+    });
+    let (list, is_refused) = joined(Some(&mine()), Some(&now), &written);
+    let mut right = now.clone();
+    right.items[0].offers.push(by_outside(offer("m3-2", 2)));
+    right.items.push(BuyingItem {
+        name: "screws".into(),
+        ..line("screws-2", vec![by_outside(offer("s1-2", 1))])
+    });
+    assert_eq!((list.as_ref(), is_refused), (Some(&right), false));
+    // Doing it again, as after a crash, adds nothing twice.
+    let work = right.clone();
+    right.units = 8;
+    assert_eq!(
+        joined(Some(&now), Some(&right), &work),
+        (Some(right), false)
+    );
+}
+
+#[test]
+fn an_agent_that_begins_a_list_does_not_set_up_the_one_that_the_user_began() {
+    let written = BuyingList {
+        items: vec![line("screws", vec![offer("s1", 1)])],
+        ..mine()
+    };
+    for (units, is_refused) in [(1, false), (7, true)] {
+        let now = changed(|l| l.units = units);
+        let mut right = now.clone();
+        let new = line("screws", vec![by_outside(offer("s1", 1))]);
+        right.items.push(new);
+        let found = joined(None, Some(&now), &written);
+        assert_eq!(found, (Some(right), is_refused));
+    }
+}
+
+#[test]
+fn two_agents_that_find_the_same_part_share_its_line() {
+    let of_part = |id: &str, offers| BuyingItem {
+        part: Some("arm".parse().unwrap()),
+        ..line(id, offers)
+    };
+    let written = changed(|l| l.items.push(of_part("arm-a", vec![offer("a", 1)])));
+    let now = changed(|l| {
+        l.items
+            .push(of_part("arm-b", vec![by_outside(offer("b", 2))]))
+    });
+    let (list, is_refused) = joined(Some(&mine()), Some(&now), &written);
+    let mut right = now.clone();
+    right.items[1].offers.push(by_outside(offer("a", 1)));
+    assert_eq!((list, is_refused), (Some(right), false));
+
+    // How many each product takes is said only once.
+    let more = changed(|l| {
+        l.items.push(BuyingItem {
+            each: 4,
+            ..of_part("arm-a", vec![])
+        });
+    });
+    assert_eq!(joined(Some(&mine()), Some(&now), &more), (Some(now), true));
+}
+
+#[test]
+fn a_proposal_is_corrected_or_withdrawn_only_while_it_is_as_the_agent_saw_it() {
+    let base = changed(|l| l.items[0].offers.push(by_outside(offer("m3", 9))));
+    let corrected = changed(|l| l.items[0].offers.push(by_outside(offer("m3", 8))));
+    let withdrawn = mine();
+    for written in [&corrected, &withdrawn] {
+        let (list, is_refused) = joined(Some(&base), Some(&base), written);
+        assert_eq!((list.as_ref(), is_refused), (Some(written), false));
+        // The user took it since.
+        let mut taken = base.clone();
+        taken.items[0].chosen = Some("m3".into());
+        // Somebody else corrected it since.
+        let other = changed(|l| l.items[0].offers.push(by_outside(offer("m3", 7))));
+        for now in [taken, other] {
+            let found = joined(Some(&base), Some(&now), written);
+            assert_eq!(found, (Some(now), true));
+        }
+    }
+}
+
+#[test]
+fn a_line_or_a_list_that_the_user_removed_does_not_come_back() {
+    let written = changed(|l| l.items[0].offers.push(offer("m3", 2)));
+    let emptied = changed(|l| l.items.clear());
+    let found = joined(Some(&mine()), Some(&emptied), &written);
+    assert_eq!(found, (Some(emptied.clone()), true));
+    // It did nothing to that line.
+    let other = changed(|l| l.items.push(line("screws", vec![])));
+    let found = joined(Some(&mine()), Some(&emptied), &other);
+    let right = changed(|l| l.items = vec![line("screws", vec![])]);
+    assert_eq!(found, (Some(right), false));
+
+    assert_eq!(joined(Some(&mine()), None, &written), (None, true));
+}
+
+#[test]
+fn a_list_from_a_copy_that_cannot_be_used_changes_nothing() {
+    let now = bytes(&mine());
+    let twice = changed(|l| l.items.push(line("motor", vec![])));
+    let huge = [bytes(&mine()), vec![b' '; 1 << 20]].concat();
+    for written in [None, Some(b"{".to_vec()), Some(bytes(&twice)), Some(huge)] {
+        let judged = join_buying(Some(&now), Some(&now), written.as_deref());
+        assert_eq!(judged.right.as_ref(), Some(&now));
+        assert!(judged.is_refused);
+    }
+    // One of the user's that is damaged stays for them to put right.
+    let judged = join_buying(Some(&now), Some(b"{"), Some(&bytes(&cheated())));
+    assert_eq!(judged.right.as_deref(), Some(&b"{"[..]));
+    assert!(judged.is_refused);
+}

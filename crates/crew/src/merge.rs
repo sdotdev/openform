@@ -11,8 +11,9 @@ use openform_contracts::assembly::{PinAt, PinRole};
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::Project;
 use openform_contracts::record::{CurrentRecord, ProjectRecord, RecordRef};
+pub use openform_contracts::run::ConflictAnswer as Answer;
 use openform_contracts::run::{ConflictAt, Side};
-use serde::{Deserialize, Serialize};
+use openform_core::join_buying;
 use serde_json::Value as Json;
 
 use crate::disk;
@@ -21,6 +22,8 @@ use crate::records::{Records, Wish};
 use crate::text::{self, Piece};
 use crate::tree::{Entry, Store, Tree, is_record_file, is_text};
 
+/// What the user buys, in the folder of the project.
+const BUYING: &str = "buying.json";
 /// Longer texts are compared as whole files.
 const LONGEST_TEXT: u64 = 2 << 20;
 /// So many places in one file mean that it was written anew.
@@ -30,19 +33,6 @@ const LONGEST_SIDE: usize = 24 * 1024;
 
 /// The same for a record.
 const LONGEST_RECORD: usize = 60 * 1024;
-
-/// What the user decided about one conflict.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "take", content = "value", rename_all = "snake_case")]
-pub enum Answer {
-    Project,
-    Attempt,
-    /// Both wires stay on the pin. Only for a conflict about a pin.
-    Both,
-    /// Instead of the lines, or of the whole file.
-    Text(String),
-    Record(Box<ProjectRecord>),
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clash {
@@ -71,6 +61,8 @@ pub struct Merged {
     pub open: Vec<Clash>,
     /// Answered, by key.
     pub used: BTreeSet<String>,
+    /// The shopping lists of the attempt that hold something only the user can choose.
+    pub not_theirs: Vec<ProjectPath>,
 }
 
 pub struct Merge<'a> {
@@ -97,6 +89,7 @@ impl Merge<'_> {
                 decided: vec![],
                 open: vec![],
                 used: BTreeSet::new(),
+                not_theirs: vec![],
             },
             seen: HashMap::new(),
         };
@@ -164,6 +157,8 @@ impl Merge<'_> {
             let a = self.attempt.tree.get(path);
             let entry = if a == b || a == p {
                 p.cloned()
+            } else if path.folded() == BUYING {
+                self.shopping(found, path, [b, p, a])?
             } else if p == b {
                 a.cloned()
             } else {
@@ -174,6 +169,33 @@ impl Merge<'_> {
             }
         }
         Ok(())
+    }
+
+    /// What to buy is the user's choice. So nothing but proposals comes in, by the
+    /// core's rules, and two agents never clash there.
+    fn shopping(
+        &self,
+        found: &mut Found,
+        path: &ProjectPath,
+        [b, p, a]: [Option<&Entry>; 3],
+    ) -> Result<Option<Entry>, CrewError> {
+        let read = |entry: Option<&Entry>| entry.map(|e| self.store.read(e)).transpose();
+        // Where names are not told apart, another spelling would be the same file.
+        let (right, is_refused) = if path.as_str() == BUYING {
+            let now = read(p)?;
+            let judged = join_buying(read(b)?.as_deref(), now.as_deref(), read(a)?.as_deref());
+            let right = judged.right.filter(|right| Some(right) != now.as_ref());
+            (right, judged.is_refused)
+        } else {
+            (None, true)
+        };
+        if is_refused {
+            found.merged.not_theirs.push(path.clone());
+        }
+        match right {
+            Some(right) => Ok(Some(self.store.put(&right)?)),
+            None => Ok(p.cloned()),
+        }
     }
 
     /// Both sides changed one file.

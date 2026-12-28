@@ -18,7 +18,7 @@
 | Codex 0.180.0 | Apache-2.0, named in OpenAI's package | Yes. The package has no text of the licence, so openform puts one beside it. |
 | OpenCode 1.19.6 | MIT, named and with its text in the makers' package `opencode-ai` | Yes. The text is fetched with the program. |
 | ripgrep 15.1.0 | MIT or Unlicense | Already in the list, see 0011. |
-| Claude Code | Anthropic's own terms | No. Nobody has read whether an app may fetch it, and the Commercial Terms wait for the owner. The card says to install it from Anthropic. |
+| Claude Code | Anthropic's own terms | No. Nobody has read whether an app may fetch it, and the Commercial Terms wait for the owner. The card says to install it from Anthropic. When it is there, one press fetches the two parts that openform needs beside it. |
 | Antigravity, Grok Build | Google's own terms, and Apache-2.0 with terms at xAI that nobody has read | No. openform cannot use them yet either. |
 
 Codex's package also holds GStreamer and other parts for speaking with a microphone, some of them under the LGPL. openform has no use for them and does not unpack them.

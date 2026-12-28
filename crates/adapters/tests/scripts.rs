@@ -352,6 +352,24 @@ fn a_program_that_does_not_start_properly_says_so_in_time() {
     }
 }
 
+/// This answer goes to the screen by another way than the history.
+#[test]
+fn why_it_did_not_start_never_holds_the_key() {
+    let desk = Desk::new();
+    desk::build();
+    let mut start = desk.start(Wanted {
+        args: vec!["--start", "exit"],
+        ..Wanted::new(Provider::Claude)
+    });
+    // The words that openform says then stand in for a key.
+    let environment = start.program.environment;
+    start.program.environment = environment.with("ANTHROPIC_API_KEY", "ended by itself");
+    let agent = Connection::open(start).unwrap();
+    let why = agent.session().unwrap_err();
+    assert!(why.message.contains("[hidden]"), "{why:?}");
+    assert!(!why.message.contains("ended by itself"), "{why:?}");
+}
+
 #[test]
 fn without_a_sign_in_nothing_is_sent() {
     let signed_out = |provider| Wanted {

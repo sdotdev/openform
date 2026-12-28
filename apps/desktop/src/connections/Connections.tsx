@@ -131,6 +131,8 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const [problem, setProblem] = useState<CommandError>();
   /** The choice just pressed, shown until the core's answer has been read. */
   const [pressed, setPressed] = useState<ConnectionChoice>();
+  /** The warning about the plan is on screen, and not answered. */
+  const [warned, setWarned] = useState(false);
   /** The program was just fetched here, so what comes next is said. */
   const [got, setGot] = useState(false);
   const run = async (command: Command) => {
@@ -147,6 +149,9 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
     setPressed(next);
     void run({ command: "choose_connection", args: { provider, choice: next } });
   };
+  const plan = ["plan", "My plan", true] as const;
+  const key = ["key", "An API key", facts.takes_key] as const;
+  const ways = facts.plan_warning ? [key, plan] : [plan, key];
   const busy = sending || of.busy !== undefined;
   const supported = of.state !== "not_supported";
   const installed = supported && of.state !== "not_installed";
@@ -185,27 +190,37 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
               <legend className="sr-only">How {of.title} is paid for</legend>
               <div className="flex flex-wrap items-center gap-3">
                 <span aria-hidden>Paid with</span>
-                {(
-                  [
-                    ["plan", "My plan", true],
-                    ["key", "An API key", facts.takes_key],
-                  ] as const
-                )
-                  .filter(([pays]) => pays === "key" || facts.takes_plan)
-                  .map(([pays, words, can]) => (
-                    <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
-                      <input
-                        type="radio"
-                        name={`pays-${provider}`}
-                        checked={shown.pays === pays}
-                        disabled={sending || !can}
-                        onChange={() => choose({ pays })}
-                      />
-                      {words}
-                    </label>
-                  ))}
+                {ways.map(([pays, words, can]) => (
+                  <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
+                    <input
+                      type="radio"
+                      name={`pays-${provider}`}
+                      checked={(warned ? "plan" : shown.pays) === pays}
+                      disabled={sending || !can}
+                      onChange={() => {
+                        // The plan is chosen only by the button under its warning.
+                        if (pays === "plan" && facts.plan_warning) return setWarned(true);
+                        setWarned(false);
+                        if (shown.pays !== pays) choose({ pays, accepts_plan_risk: false });
+                      }}
+                    />
+                    {words}
+                  </label>
+                ))}
               </div>
-              {!shown.pays && <p className="text-status-warn">Choose how it is paid for.</p>}
+              {warned && (
+                <div role="alert" className="grid gap-1.5 text-status-warn">
+                  <p>{facts.plan_warning}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {button("Use my plan all the same", () => {
+                      setWarned(false);
+                      choose({ pays: "plan", accepts_plan_risk: true });
+                    })}
+                    {button("Do not use it", () => setWarned(false))}
+                  </div>
+                </div>
+              )}
+              {!shown.pays && !warned && <p className="text-status-warn">Choose how it is paid for.</p>}
               {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
             </fieldset>
           ) : (
@@ -213,8 +228,8 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
               Each of its models has its own way of being paid for, which you set up in {of.title}.
             </p>
           )}
-          {facts.keeps_key && shown.pays === "key" && <Key of={of} busy={sending} run={run} />}
-          {facts.crew_warning && (
+          {facts.keeps_key && shown.pays === "key" && !warned && <Key of={of} busy={sending} run={run} />}
+          {facts.crew_warning && shown.pays !== "key" && (
             <label className="flex items-start gap-1.5">
               <input
                 type="checkbox"
