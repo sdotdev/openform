@@ -304,11 +304,16 @@ export function revisionsOf(targets: RecordRef[], revisions: RecordChange[]): Re
 
 /** What has been changed or added among them since `was` was noted, in words. */
 export function changedSince(was: Record<string, string>, now: Record<string, string>, project: Project): string[] {
+  const end = ({ instance_id, pin_id }: Project["wires"][number]["from"]) => {
+    const piece = project.instances.find((i) => i.id === instance_id);
+    const pin = project.parts.find((p) => p.id === piece?.part_id)?.pins.find((p) => p.id === pin_id);
+    return `${piece?.name ?? "a piece"} ${pin?.label ?? pin_id}`;
+  };
   const names = new Map<string, string>([
     ...project.requirements.map((r) => [`requirement/${r.id}`, `the requirement “${r.text}”`] as const),
     ...project.parts.map((p) => [`part/${p.id}`, `the part ${p.name}`] as const),
     ...project.instances.map((i) => [`instance/${i.id}`, `the piece ${i.name}`] as const),
-    ...project.wires.map((w) => [`wire/${w.id}`, "a wire"] as const),
+    ...project.wires.map((w) => [`wire/${w.id}`, `the wire from ${end(w.from)} to ${end(w.to)}`] as const),
     ...project.joints.map((j) => [`joint/${j.id}`, `the joint ${j.name}`] as const),
     ...project.artifacts.map((a) => [`artifact/${a.id}`, a.name] as const),
   ]);

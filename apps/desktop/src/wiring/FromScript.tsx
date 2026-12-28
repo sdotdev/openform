@@ -7,7 +7,9 @@ import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { newId } from "../buying/edit";
 import { today } from "../cad/store";
 import { useProject } from "../context";
+import { changedSince, revisionsOf, takingBack } from "../guide/apply";
 import type { Circuit } from "../guide/blocks";
+import { Changed } from "../guide/Changed";
 import { ShowTab } from "../guide/context";
 import { Speaker } from "../guide/Guide";
 import { useKept } from "../kept";
@@ -67,12 +69,12 @@ export function Proposed({
     setSaving(false);
     setProblem(error);
     if (!error) {
+      const targets = records.map(({ record, value }) => ({ record, id: (value as { id: string }).id }) as RecordRef);
+      const now = session.getState().opened;
       done({
         records: gone.map((value) => ({ record: "wire", value })),
-        // Wires first, as they need their pieces, and those their parts.
-        targets: [...records]
-          .reverse()
-          .map(({ record, value }) => ({ record, id: (value as { id: string }).id }) as RecordRef),
+        targets,
+        was: now ? revisionsOf(takingBack(targets, now.project), now.revisions) : {},
       });
     }
   };
@@ -171,6 +173,8 @@ export function Proposed({
 export interface Undo {
   records: ProjectRecord[];
   targets: RecordRef[];
+  /** The revision of each new record as the script left it. */
+  was: Record<string, string>;
 }
 
 /** Reads a script, and shows what comes of it. `name` tells the scripts apart that are on screen. */
@@ -181,6 +185,8 @@ function useReading(name: string) {
   const [undo, setUndo] = useKept<Undo | undefined>(`${name}:undo`, undefined);
   const [problem, setProblem] = useState("");
   const [undoProblem, setUndoProblem] = useState<CommandError>();
+  /** What was changed since, while openform asks whether to undo all the same. */
+  const [changed, setChanged] = useState<{ what: string[]; now: string }>();
   const [running, setRunning] = useState<AbortController>();
   // A script that still runs when the page goes would hold its box for nothing.
   const run = useRef<AbortController>(undefined);
@@ -189,12 +195,28 @@ function useReading(name: string) {
     setFound(undefined);
     setProblem(why);
   };
+  const takeBack = async () => {
+    const now = session.getState().opened;
+    if (!undo || !now) return;
+    // Also what the user has joined to the new pieces, which cannot stay without them.
+    const targets = takingBack(undo.targets, now.project);
+    const revisions = revisionsOf(targets, now.revisions);
+    const what = changedSince(undo.was, revisions, now.project);
+    // A yes is for the changes that were on screen, and not for later ones.
+    const seen = JSON.stringify(revisions);
+    if (what.length && changed?.now !== seen) return setChanged({ what, now: seen });
+    setChanged(undefined);
+    const error = await session.write(undo.records, targets);
+    setUndoProblem(error);
+    if (!error) setUndo(undefined);
+  };
   const start = async (code: string) => {
     const stop = new AbortController();
     run.current = stop;
     setRunning(stop);
     forget();
     setUndo(undefined);
+    setChanged(undefined);
     try {
       setFound({ proposal: await read(code, project, today(), newId, stop.signal, undefined, session), project });
     } catch (error) {
@@ -233,19 +255,20 @@ function useReading(name: string) {
       {undo && (
         <div role="status" className="flex flex-wrap items-center gap-2">
           <span>The wiring was changed.</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              const error = await session.write(undo.records, undo.targets);
-              setUndoProblem(error);
-              if (!error) setUndo(undefined);
-            }}
-          >
+          <Button variant="outline" size="sm" disabled={changed !== undefined} onClick={() => void takeBack()}>
             Undo
           </Button>
           <Problem error={undoProblem} />
         </div>
+      )}
+      {undo && changed && (
+        <Changed
+          why="You changed some of this since the script was used. Undo deletes those changes:"
+          what={changed.what}
+          anyway="Undo anyway"
+          keep={() => setChanged(undefined)}
+          go={() => void takeBack()}
+        />
       )}
     </>
   );
