@@ -6,6 +6,7 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
+use bzip2::read::MultiBzDecoder;
 use flate2::read::GzDecoder;
 use liblzma::read::XzDecoder;
 
@@ -52,6 +53,7 @@ pub(crate) fn unpack(
             unpacking.tar(XzDecoder::new_stream(file, stream).take(most))
         }
         Format::TarGz => unpacking.tar(GzDecoder::new(file).take(most)),
+        Format::TarBz2 => unpacking.tar(MultiBzDecoder::new(file).take(most)),
         Format::Zip => unpacking.zip(file),
     }
 }
@@ -72,13 +74,14 @@ impl Unpacking<'_> {
             if kind.is_pax_global_extensions() {
                 continue;
             }
-            let Some(target) = self.target(&name, kind.is_dir())? else {
+            let targets = self.targets(&name, kind.is_dir())?;
+            if targets.is_empty() {
                 continue;
-            };
+            }
             if !kind.is_file() {
                 return Err(Error::Unsafe(format!("{name} is a link or a special file")));
             }
-            self.write(&target, &mut entry, mode & 0o111 != 0)?;
+            self.place(&targets, &mut entry, mode & 0o111 != 0)?;
         }
         Ok(())
     }
@@ -89,20 +92,49 @@ impl Unpacking<'_> {
             let mut entry = archive.by_index(index).map_err(|e| broken(&e))?;
             let name = entry.name().map_err(|e| broken(&e))?.into_owned();
             let mode = entry.unix_mode().unwrap_or(0);
-            let Some(target) = self.target(&name, entry.is_dir())? else {
+            let targets = self.targets(&name, entry.is_dir())?;
+            if targets.is_empty() {
                 continue;
-            };
+            }
             if entry.is_symlink() {
                 return Err(Error::Unsafe(format!("{name} is a link")));
             }
-            self.write(&target, &mut entry, mode & 0o111 != 0)?;
+            self.place(&targets, &mut entry, mode & 0o111 != 0)?;
         }
         Ok(())
     }
 
-    /// Where an entry goes, `None` when the engine does not need it. Any entry
+    /// Writes an entry to its first place, and links the others to it.
+    fn place(
+        &mut self,
+        targets: &[PathBuf],
+        from: &mut impl Read,
+        program: bool,
+    ) -> Result<(), Error> {
+        let Some((first, others)) = targets.split_first() else {
+            return Ok(());
+        };
+        self.write(first, from, program)?;
+        for other in others {
+            if let Some(folder) = other.parent() {
+                fs::create_dir_all(folder).map_err(|e| Error::disk(folder, e))?;
+            }
+            // Never over a file that is already there, as above. Where the disk
+            // cannot link, a copy does.
+            if other.symlink_metadata().is_ok() {
+                return Err(Error::Unsafe("a file appears twice".into()));
+            }
+            if fs::hard_link(first, other).is_err() {
+                let mut again = File::open(first).map_err(|e| Error::disk(first, e))?;
+                self.write(other, &mut again, program)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Where an entry goes, nowhere when the engine does not need it. Any entry
     /// with a name that could leave the folder spoils the whole archive.
-    fn target(&mut self, name: &str, folder: bool) -> Result<Option<PathBuf>, Error> {
+    fn targets(&mut self, name: &str, folder: bool) -> Result<Vec<PathBuf>, Error> {
         if self.cancel.load(SeqCst) {
             return Err(Error::Cancelled);
         }
@@ -113,20 +145,25 @@ impl Unpacking<'_> {
         safe(name.trim_end_matches('/'))?;
         // Every archive openform uses has one folder around everything.
         let Some((_, rest)) = name.split_once('/') else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         if folder || rest.is_empty() {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        let place = match self.keep {
+        let places = match self.keep {
             Keep::Only(files) => files
                 .iter()
                 .find(|(from, _)| from == rest)
-                .map(|(_, to)| to.clone()),
+                .map(|(_, to)| to.clone())
+                .into_iter()
+                .collect(),
             Keep::AllBut { into, skip } => (!skip.iter().any(|s| rest.starts_with(s.as_str())))
-                .then(|| format!("{into}/{rest}")),
+                .then(|| format!("{into}/{rest}"))
+                .into_iter()
+                .collect(),
+            Keep::Places(places) => places(rest),
         };
-        Ok(place.map(|p| self.into.join(p)))
+        Ok(places.into_iter().map(|p| self.into.join(p)).collect())
     }
 
     fn write(&mut self, to: &Path, from: &mut impl Read, program: bool) -> Result<(), Error> {

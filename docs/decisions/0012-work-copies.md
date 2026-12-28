@@ -38,6 +38,7 @@
 
 - **A copy is not a wall.** A program with the user's rights can still write to the real project. The permission gate and the sandbox are for that (0010).
 - Secrets are guessed by name and by the first 256 KB. Code that is named after secrets goes along only when it clearly holds none. The guess can miss one, or leave out a harmless file.
+- openform keeps each file of a result a second time, under its SHA-256. An agent and a reviewer get such a copy only when they may have the file under every name that a record gives it. A copy without a name stays out, and each copy while a record cannot be read.
 - Lines that repeat, such as three empty ones, are a conflict when both sides change them. Git joins some of these.
 - A file that git tracks although a rule ignores it is left out as well, unless the user allows it.
 - Files over 8 MB, and everything past 64 MB, are in the copy but not in its git commit.

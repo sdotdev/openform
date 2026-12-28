@@ -70,7 +70,8 @@ Tried with the real programs on 28 December 2026:
 
 - **`@` and the name of a file sends that file.** Claude Code and Grok put it into the request at once, wherever it lies, ask nobody and show no tool. The text can come from a task of a downloaded project. Claude Code has a setting for this, `CLAUDE_CODE_DISABLE_ATTACHMENTS`, which a project cannot take back. Grok has none that openform found, so there a letter that nobody sees goes behind each `@`. Codex, OpenCode and Antigravity send no file. What is lost: the agent now reads such a file with its tool, one step later. The chat shows that, and Claude Code asks first when the file is outside the project.
 - **`/` at the beginning is a command of the program.** `/config` changed the user's own settings of Claude Code without a question. Only the user can give one. In a text from anybody else, such as the lead of a crew, a letter that nobody sees goes in front of it.
-- In Grok that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
+- An AI program that the user adds gets no such name either, because nobody has looked what it does with one.
+- In Grok and in those that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
 
 ## Setting up a connection
 
@@ -178,7 +179,7 @@ A project can come from anyone. What openform does, and what the permission gate
 - A command that Antigravity started as a daemon can do the same when it ends by itself. That was seen once, and not in a second try.
 - A plugin that is put in the project between the last check and the start is not seen.
 - OpenCode probably does not read a project's `AGENTS.md`, because the switch for project settings covers it.
-- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. The setup screen says so.
+- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. In the project it asks for `.env` files and for openform's copies of results' files, but its search does not. The setup screen says so.
 - A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
 
 ## Licences

@@ -390,6 +390,7 @@ built_in!(
     "offers",
     "offers_local",
     "design",
+    "clash",
 );
 
 /// The script a session runs when the prompt names none.

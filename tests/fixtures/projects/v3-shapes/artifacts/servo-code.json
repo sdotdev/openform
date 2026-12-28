@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-28T00:00:00Z",
+    "made_at": "2026-12-28T12:00:00Z",
     "made_by": {
       "who": "user"
     },
@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Servo/Servo.js",
-        "bytes": 891,
-        "sha256": "019a69742a8e59168ec3815882c8f58f0cc6c6ae71d7a11b65144f068c6e4d85"
+        "bytes": 1181,
+        "sha256": "7b4b67213a2937a14f76220695bbaa256e60cde5800098ffa89abf79bb972ba1"
       },
       {
         "path": "cad/Servo/source.json",

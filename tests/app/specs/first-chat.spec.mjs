@@ -45,13 +45,15 @@ describe("the first chat", () => {
 
     await $('[aria-label="Settings"]').click();
     const card = () => $('li[aria-label="Codex"]');
+    await card().$("summary").click();
     await card().$("label*=My plan").click();
     await $('[aria-label="Check: Codex"]').waitForEnabled();
     await $('[aria-label="Check: Codex"]').click();
     await untilReady(card, "Ready");
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.
-    await expect($("#provider")).toHaveAttribute("value", "codex");
+    await expect($("#provider")).toHaveAttribute("value", "auto");
+    await expect($("#provider")).toHaveText(expect.stringContaining("Auto (Codex"));
     await button("Start a session").click();
     await untilReady(panel, "Codex is ready and waits for you.");
 

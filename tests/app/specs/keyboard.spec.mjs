@@ -90,7 +90,12 @@ describe("by keyboard alone", () => {
     await $(settings).waitForExist();
     await tabTo("Settings");
     await browser.keys("Enter");
-    await expect($('//h3[.="Engines and storage"]')).toExist();
+    // The parts of the settings are one stop, and the arrow keys move among them.
+    await tabTo("AI connections");
+    await browser.keys("ArrowDown");
+    await browser.keys("ArrowDown");
+    await browser.keys("Enter");
+    await expect($('//h2[.="Engines and storage"]')).toExist();
     await press("Download File search (ripgrep)");
     await expect($("body")).toHaveText(expect.stringContaining("File search (ripgrep) was not downloaded."));
 
