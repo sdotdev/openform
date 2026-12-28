@@ -44,4 +44,4 @@ A design also says what holds what, under `"joints"`: a piece, what it is held `
 
 ## Next
 
-1. A rotary encoder and a colour screen (ST7789), which need models first.
+1. A colour screen (ST7789), which needs a model first.
