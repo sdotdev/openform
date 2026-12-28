@@ -15,8 +15,9 @@
         "label": "main",
         "create": false,
         "title": "openform",
-        "width": 1280,
-        "height": 800,
+        "width": 1440,
+        "height": 900,
+        "center": true,
         "minWidth": 720,
         "minHeight": 480,
         "dragDropEnabled": false

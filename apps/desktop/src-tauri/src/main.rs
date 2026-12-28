@@ -24,7 +24,7 @@ use std::sync::Arc;
 use openform_contracts::event::Source;
 use openform_core::Core;
 use tauri::http::header::{CONTENT_SECURITY_POLICY, HeaderValue};
-use tauri::{Manager, WebviewWindowBuilder};
+use tauri::{LogicalSize, Manager, WebviewWindowBuilder};
 
 /// The name of the web view's store that goes with a test data folder.
 #[cfg(feature = "e2e")]
@@ -75,6 +75,13 @@ fn is_own_page(url: &tauri::Url) -> bool {
     bundled || served || url.as_str() == "about:blank"
 }
 
+/// The window as it opens: the size asked for, or less where the screen has less room.
+fn opening_size(wanted: (f64, f64), free: LogicalSize<f64>) -> (f64, f64) {
+    // A little room around it, so that it reads as a window.
+    let fit = |wanted: f64, free: f64| wanted.min(free * 0.95).floor();
+    (fit(wanted.0, free.width), fit(wanted.1, free.height))
+}
+
 fn main() -> Result<std::process::ExitCode, tauri::Error> {
     // An agent program runs openform this way for its tools. No window opens.
     let mut args = std::env::args_os().skip(1);
@@ -104,7 +111,13 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             app.manage(core);
             // The windows of the configuration are opened here and not by Tauri, which gives every file one policy.
             for window in &app.config().app.windows {
-                let built = WebviewWindowBuilder::from_config(app, window)?;
+                let mut built = WebviewWindowBuilder::from_config(app, window)?;
+                // Smaller on a small screen, so that all of it is on screen.
+                if let Ok(Some(screen)) = app.primary_monitor() {
+                    let free = screen.work_area().size.to_logical(screen.scale_factor());
+                    let (width, height) = opening_size((window.width, window.height), free);
+                    built = built.inner_size(width, height);
+                }
                 // The page draws the title bar (features/shell/Header.tsx). A Mac keeps its
                 // three buttons, over the start of that bar.
                 #[cfg(target_os = "macos")]
@@ -183,6 +196,16 @@ mod tests {
         ] {
             assert!(!is_own_page(&url(other)), "{other}");
         }
+    }
+
+    #[test]
+    fn the_window_opens_as_asked_or_as_the_screen_allows() {
+        let asked = (1440.0, 900.0);
+        assert_eq!(opening_size(asked, LogicalSize::new(2560.0, 1400.0)), asked);
+        assert_eq!(
+            opening_size(asked, LogicalSize::new(1366.0, 728.0)),
+            (1297.0, 691.0)
+        );
     }
 
     #[test]

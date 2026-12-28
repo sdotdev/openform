@@ -154,15 +154,20 @@ function Sessions({ store }: { store: SessionStore }) {
   useEffect(() => {
     if (isOpen && !running && document.activeElement === document.body) input.current?.focus();
   }, [isOpen, running]);
-  /** What the user can do now, in the one line beside Send. */
-  const next = () => {
-    if (!session || readOnly) return "";
-    if (halting) return "Stopping…";
-    if (running) return "The agent is working.";
-    if (waiting.has(session.id)) return "Your request is sent as soon as the agent is ready.";
-    if (asksToStart) return "Answer the question above, so that the agent can start.";
-    if (isStarting) return "The agent is starting. You can write your request now.";
-    if (!isOpen) return "This session has ended. Send a request to go on with it.";
+  /** Said in sight only when it tells the user something the screen does not show.
+   * The rest is for a screen reader alone. */
+  const plain = next();
+  function next() {
+    if (!session || readOnly) return { words: "", seen: false };
+    if (halting) return { words: "Stopping…", seen: true };
+    if (running) return { words: "The agent is working.", seen: false };
+    if (waiting.has(session.id)) return { words: "Your request is sent as soon as the agent is ready.", seen: true };
+    if (asksToStart) return { words: "Answer the question above, so that the agent can start.", seen: true };
+    if (isStarting) return { words: "The agent is starting. You can write your request now.", seen: true };
+    if (!isOpen) return { words: "This session has ended. Send a request to go on with it.", seen: true };
+    return { words: after(), seen: false };
+  }
+  function after() {
     if (!turn) return "Ready. Write what you want, then press Send.";
     if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
     if (card === "design") return "The plan is in your Brief. Say here what to change.";
@@ -173,7 +178,7 @@ function Sessions({ store }: { store: SessionStore }) {
     if (turn.ended?.outcome === "completed")
       return "Your turn. Ask for a change, or say what to do next, then press Send.";
     return "Ready for your next request.";
-  };
+  }
 
   return (
     <section
@@ -287,9 +292,9 @@ function Sessions({ store }: { store: SessionStore }) {
         <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
       )}
       <div className="grid gap-1">
-        <div className="flex flex-wrap items-center gap-2 px-1">
-          <p role="status" className="mr-auto text-xs text-muted-foreground">
-            {next()}
+        <div className="flex flex-wrap items-center gap-2 px-1 empty:hidden">
+          <p role="status" className={plain.seen ? "mr-auto text-xs text-muted-foreground" : "sr-only"}>
+            {plain.words}
           </p>
           {readOnly && <Status tone="locked">Read only</Status>}
         </div>

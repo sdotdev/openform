@@ -10,16 +10,26 @@ const OWN: Record<string, string> = {
   weight: "Worked out the weight",
   costs: "Added up the costs",
   show: "Showed it on screen",
+  review: "Reviewed the design",
+  wiring: "Checked the wiring",
+  fit: "Checked that the pieces fit",
+  shape: "Looked at a part's shape",
+  run: "Tried it in the simulation",
 };
 // As the AI programs name them: "openform_app: skill", "mcp__openform_app__skill".
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
+
+const SHELL =
+  /^(?:"[^"]*(?:powershell|pwsh|bash|zsh|cmd|sh)(?:\.exe)?"|\S*(?:powershell|pwsh|bash|zsh|cmd|sh)(?:\.exe)?)(?:\s+-NoProfile)?\s+(?:-lc|-c|-Command|\/c)\s+(['"]?)([\s\S]+?)\1$/i;
 
 /** A step's name in one line, and whether it is one of openform's own tools. */
 export function stepName(label: string): { name: string; own: boolean } {
   const tool = NAMED.exec(label.trim())?.[1];
   const known = tool === undefined ? undefined : OWN[tool];
   if (known) return { name: known, own: true };
-  return { name: label.split("\n", 1)[0] ?? "", own: false };
+  // A command comes wrapped in the shell that runs it, which says nothing.
+  const inner = SHELL.exec(label.trim())?.[2];
+  return { name: (inner ?? label).split("\n", 1)[0] ?? "", own: false };
 }
 
 /** The mark of an answer that was cut to fit. */

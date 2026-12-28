@@ -108,9 +108,9 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await events(page, [turn("t1", first), ...reply("t1", `${BRIEF_EXAMPLE}\n\n${QUESTIONS_EXAMPLE}`)]);
   // The user sees their own words, and can read what else was sent.
   await expect(chat).toContainText("Asked: A macropad for my Windows computer");
-  await chat.getByText("openform also told the agent how to help").press("Enter");
+  await chat.getByLabel("openform also told the agent how to help").press("Enter");
   await expect(chat).toContainText("You are working inside openform");
-  await chat.getByText("openform also told the agent how to help").press("Enter");
+  await chat.getByLabel("openform also told the agent how to help").press("Enter");
 
   // The first reply holds the brief and the questions. The brief needs no press.
   await expect(chat).toContainText("Question 1 of 2");

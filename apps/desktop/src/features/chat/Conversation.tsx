@@ -19,8 +19,10 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
+import { useProject } from "../../context";
 import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
@@ -28,10 +30,10 @@ import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
 import { Writing } from "../../guide/Writing";
-import { DRAW, Reply } from "../../sessions/Reply";
+import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
-import { toolState, turnEndText } from "../../sessions/words";
+import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
 
 // The twin's code loads only when there is something for it.
@@ -88,19 +90,28 @@ function Words({
   text,
   by,
   turn,
+  arriving,
   onAnswer,
 }: {
   text: string;
   by: string;
   turn: string;
+  arriving: boolean;
   onAnswer: ((answers: string) => void) | undefined;
 }) {
   // Read as it was sent, and made safe to show after that: a block is data until then.
   const parts = readParts(text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
   // A reply only grows, so a part keeps its place. The first keeps the turn's own name.
   return parts.map((part, n) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: parts are only added at the end
-    <Part key={n} part={part} by={by} turn={n ? `${turn}.${n}` : turn} onAnswer={onAnswer} />
+    <Part
+      // biome-ignore lint/suspicious/noArrayIndexKey: parts are only added at the end
+      key={n}
+      part={part}
+      by={by}
+      turn={n ? `${turn}.${n}` : turn}
+      arriving={arriving && n === parts.length - 1}
+      onAnswer={onAnswer}
+    />
   ));
 }
 
@@ -108,29 +119,37 @@ function Part({
   part: { before, block, after, unfinished, broken },
   by,
   turn,
+  arriving,
   onAnswer,
 }: {
   part: ReturnType<typeof shownReply>;
   by: string;
   turn: string;
+  arriving: boolean;
   onAnswer: ((answers: string) => void) | undefined;
 }) {
+  // A card that turns up while it is watched rises in. One from before just stands there.
+  const [rise] = useState(arriving);
   return (
     <>
-      {before && <Reply text={before} />}
-      {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
-      {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
-      {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
-      {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
-      {block?.kind === "brief" && <Writing block={block} by={by} turn={turn} />}
-      {block?.kind === "fix" && (
-        <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
-          <Proposal block={block} />
-        </Suspense>
+      {before && <Arriving text={before} arriving={arriving && !block && !unfinished && !broken} />}
+      {unfinished && <p className="working justify-self-start">Writing it down…</p>}
+      {(block || broken) && (
+        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] ${rise ? "arrive" : ""}`}>
+          {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
+          {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+          {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
+          {block?.kind === "brief" && <Writing block={block} by={by} turn={turn} />}
+          {block?.kind === "fix" && (
+            <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
+              <Proposal block={block} />
+            </Suspense>
+          )}
+          {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
+          {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
+        </div>
       )}
-      {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
-      {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
-      {after && <Reply text={after} />}
+      {after && <Arriving text={after} arriving={arriving} />}
     </>
   );
 }
@@ -146,8 +165,9 @@ const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
 function Asked() {
   const turn = useTurn();
   const request = asked(turn.prompt);
+  const [rise] = useState(!turn.ended);
   return (
-    <MessagePrimitive.Root className={`${within} gap-2 ${cheap}`}>
+    <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
       <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
         <span className="sr-only">Asked: </span>
         {visible(request.words)}
@@ -165,7 +185,8 @@ function Answered() {
 
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
-  const { name, own } = stepName(item.label);
+  const { folder } = useProject().opened;
+  const { name, own } = stepName(shortly(item.label, folder));
   const tone: StepTone = item.interrupted
     ? "warning"
     : item.outcome === "completed"
@@ -182,7 +203,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
           {item.summary && <ToolAnswer text={item.summary} draw={DRAW} own={own} />}
-          {item.files.length > 0 && <p className="text-muted-foreground">{visible(item.files.join(", "))}</p>}
+          {item.files.length > 0 && (
+            <p className="text-muted-foreground">
+              {visible(item.files.map((file) => shortly(file, folder)).join(", "))}
+            </p>
+          )}
           {item.output &&
             (own || readable(item.output) ? (
               <ToolAnswer text={item.output} draw={DRAW} own={own} />
@@ -202,6 +227,35 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
   );
 }
 
+type Item = Turn["items"][number];
+
+/** What an agent says between its steps is a note on the way, and not the answer. One
+ * with a card in it is kept with the answer, so that it cannot be folded away. */
+function onTheWay(items: Item[]) {
+  const last = items.findLastIndex((i) => i.kind === "tool");
+  return new Set(items.filter((i, at) => i.kind === "tool" || (at < last && !i.text.includes("```openform"))));
+}
+
+/** A run of done steps, so that a long one takes one line and its newest is in sight. */
+function runs(items: Item[]): (Item | Item[])[] {
+  const out: (Item | Item[])[] = [];
+  let run: Item[] = [];
+  const close = () => {
+    if (run.length > 3) out.push(run.slice(0, -1), ...run.slice(-1));
+    else out.push(...run);
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === "tool" && item.outcome === "completed") run.push(item);
+    else {
+      close();
+      out.push(item);
+    }
+  }
+  close();
+  return out;
+}
+
 /** Only a turn that changed is drawn again. */
 const Answer = memo(function Answer({
   turn,
@@ -215,22 +269,70 @@ const Answer = memo(function Answer({
   onAnswer: ((answers: string) => void) | undefined;
 }) {
   const end = turn.ended && turnEndText(turn.ended);
+  const [watched] = useState(!turn.ended);
+  const work = onTheWay(turn.items);
+  // Once it has ended, the way there folds to one line above the answer.
+  const fold = turn.ended !== undefined && work.size > 1;
+  const failed = turn.items.filter((i) => i.kind === "tool" && i.outcome === "failed").length;
+  const steps = turn.items.filter((i) => i.kind === "tool").length;
+  const last = turn.items.at(-1);
+  /** Nothing on screen is moving, so say that the agent still is. */
+  const quiet = !turn.ended && (!last || (last.kind === "tool" && last.outcome !== undefined));
+  const draw = (item: Item) => {
+    if (item.kind === "tool")
+      return (
+        <div key={`t-${item.call}`} className={`min-w-0 ${watched && !turn.ended ? "arrive" : ""}`}>
+          <ToolStep item={item} />
+        </div>
+      );
+    const words = (
+      <Words
+        // What was never saved is not part of a turn that has ended.
+        text={turn.ended ? item.text : store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
+        by={by}
+        turn={`${turn.id}.${item.block}`}
+        arriving={!turn.ended && item === last}
+        onAnswer={onAnswer}
+      />
+    );
+    // The same element either way, so that a note is not made anew when a step follows it.
+    return (
+      <div
+        key={`r-${item.block}`}
+        className={`${within} gap-2 ${work.has(item) ? "border-l-2 pl-3 text-muted-foreground text-sm" : ""}`}
+      >
+        {words}
+      </div>
+    );
+  };
   return (
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
-      {turn.items.map((item) =>
-        item.kind === "reply" ? (
-          <Words
-            key={`r-${item.block}`}
-            // What was never saved is not part of a turn that has ended.
-            text={turn.ended ? item.text : store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
-            by={by}
-            turn={`${turn.id}.${item.block}`}
-            onAnswer={onAnswer}
-          />
-        ) : (
-          <ToolStep key={`t-${item.call}`} item={item} />
-        ),
+      {fold ? (
+        <>
+          <details className="min-w-0 text-sm">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              Worked through {steps} {steps === 1 ? "step" : "steps"}
+              {failed > 0 && <span className="text-destructive">, {failed} failed</span>}
+            </summary>
+            <div className={`${within} mt-2 gap-2`}>{turn.items.filter((i) => work.has(i)).map(draw)}</div>
+          </details>
+          {turn.items.filter((i) => !work.has(i)).map(draw)}
+        </>
+      ) : (
+        runs(turn.items).map((item) =>
+          Array.isArray(item) ? (
+            <details key={`run-${item[0]?.kind === "tool" && item[0].call}`} className="min-w-0 text-sm">
+              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                {item.length} earlier steps
+              </summary>
+              <div className={`${within} mt-2 gap-2`}>{item.map(draw)}</div>
+            </details>
+          ) : (
+            draw(item)
+          ),
+        )
       )}
+      {quiet && <p className="working justify-self-start">Thinking…</p>}
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (

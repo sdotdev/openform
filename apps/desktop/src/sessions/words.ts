@@ -73,6 +73,12 @@ export const allowText = (choice: Exclude<Decision, "refuse">, run: RunLimits | 
 export const runText = ({ allows, times }: RunLimits) =>
   `${covered(allows)}, ${times ? `${times} times` : "until the run ends"}`;
 
+/** A step's line without the project's own folder, which the user knows. */
+export function shortly(text: string, folder: string) {
+  const own = folder.replace(/[\\/]+$/, "");
+  return own ? text.replaceAll(`${own}/`, "").replaceAll(`${own}\\`, "") : text;
+}
+
 /** The first part of a text, and whether anything was left out. */
 export function beginning(text: string, lines: number, letters: number) {
   const short = text.split("\n").slice(0, lines).join("\n").slice(0, letters);
