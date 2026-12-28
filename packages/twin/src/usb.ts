@@ -35,6 +35,8 @@ interface Field {
   count: number;
   /** One place for each usage, where the other kind holds the numbers of those that are pressed. */
   eachHasItsPlace: boolean;
+  /** A key or a button, and nothing that moves by an amount. */
+  isOnOff: boolean;
   least: number;
   usages: { page: number; from: number; to: number }[];
 }
@@ -46,7 +48,7 @@ type Form = Map<number, Field[]>;
 export function readForm(bytes: Uint8Array): Form {
   const form: Form = new Map();
   const ends = new Map<number, number>();
-  let global = { page: 0, least: 0, size: 0, count: 0, report: 0 };
+  let global = { page: 0, least: 0, most: 0, size: 0, count: 0, report: 0 };
   const kept: (typeof global)[] = [];
   let usages: Field["usages"] = [];
   let from: number | undefined;
@@ -69,6 +71,9 @@ export function readForm(bytes: Uint8Array): Form {
         break;
       case 0x14:
         global = { ...global, least: signed };
+        break;
+      case 0x24:
+        global = { ...global, most: signed };
         break;
       case 0x74:
         global = { ...global, size: value };
@@ -96,12 +101,14 @@ export function readForm(bytes: Uint8Array): Form {
         break;
       case 0x80: {
         const bit = ends.get(global.report) ?? 0;
-        const { size, count, least, page, report } = global;
+        const { size, count, least, most, page, report } = global;
         ends.set(report, bit + size * count);
         const isPadding = (value & 1) !== 0;
         if (!isPadding && size > 0 && size <= 32) {
           const mine = usages.map((u) => ({ ...u, page: u.page < 0 ? page : u.page }));
-          const field = { bit, size, count, eachHasItsPlace: (value & 2) !== 0, least, usages: mine };
+          // A key may have a whole byte for its 0 or 1.
+          const isOnOff = size === 1 || (least === 0 && most === 1);
+          const field = { bit, size, count, eachHasItsPlace: (value & 2) !== 0, isOnOff, least, usages: mine };
           form.set(report, [...(form.get(report) ?? []), field]);
         }
         break;
@@ -146,7 +153,7 @@ export function readReport(form: Form, bytes: Uint8Array) {
       if (!usage) continue;
       if (!field.eachHasItsPlace) {
         if (usage.id !== 0) pressed.add(`${usage.page}:${usage.id}`);
-      } else if (field.size === 1) {
+      } else if (field.isOnOff) {
         if (value) pressed.add(`${usage.page}:${usage.id}`);
       } else if (value !== 0) moved.push(usage);
     }

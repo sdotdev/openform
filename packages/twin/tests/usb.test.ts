@@ -83,6 +83,11 @@ describe("what a computer gets over USB", () => {
     ]);
   });
 
+  it("a media key that has a whole byte for its 0 or 1", () => {
+    const { send } = computer("05 0c 09 01 a1 01 15 00 25 01 75 08 95 02 09 e9 09 ea 81 02 c0");
+    expect(send("01 00", "00 00", "00 01", "00 00")).toEqual([{ keys: "Volume up" }, { keys: "Volume down" }]);
+  });
+
   it("a mouse, with one line for a whole movement", () => {
     expect(computer(MOUSE).send("00 05 fb", "00 03 00", "01 00 00", "00 00 00", "00 01 00")).toEqual([
       { keys: "Mouse moved" },
