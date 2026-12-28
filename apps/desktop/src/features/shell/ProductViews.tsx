@@ -2,12 +2,16 @@
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
-import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
+import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
+import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useProject } from "../../context";
 import { PANELS } from "../../panels";
+import { openView } from "../../transport";
 import { AgentCursor } from "./AgentCursor";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+
+const APART = "Open in a new window";
 
 const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
@@ -19,6 +23,12 @@ export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
   const full = useSyncExternalStore(views.subscribe, views.full);
   const size = full ? "Show the chat" : "Fill the window";
+  const projectId = useProject().opened.project.manifest.id;
+  const [failed, setFailed] = useState("");
+  const apart = () => {
+    setFailed("");
+    openView(projectId, view).catch((why) => setFailed(String(why)));
+  };
   const group = groupOf(view);
   const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
@@ -90,6 +100,9 @@ export function ProductViews({ views }: { views: Views }) {
             </Button>
           )}
         </span>
+        <Button variant="ghost" size="icon-sm" aria-label={APART} title={APART} onClick={apart}>
+          <AppWindow aria-hidden />
+        </Button>
         <Button variant="ghost" size="icon-sm" aria-label={size} title={size} onClick={() => views.fill(!full)}>
           {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
@@ -98,6 +111,11 @@ export function ProductViews({ views }: { views: Views }) {
           <Trigger id="team" title="Team" />
         </TabsList>
       </div>
+      {failed && (
+        <p role="alert" className="border-b px-3 py-1.5 text-status-warn">
+          {failed}
+        </p>
+      )}
       {GROUPS.map((g) => (
         <TabsContent
           key={g.id}

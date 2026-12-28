@@ -17,6 +17,7 @@ mod test_data;
 mod transport;
 #[cfg(feature = "update-test")]
 mod update_test;
+mod view_window;
 
 use std::sync::Arc;
 
@@ -50,6 +51,30 @@ fn is_script_frame(path: &str) -> bool {
         .is_some_and(|rest| rest.ends_with(".html") && !rest.contains('/'))
 }
 
+/// Gives the sealed frame its own policy, in each window that shows the app's page.
+fn frame_policy(
+    request: tauri::http::Request<Vec<u8>>,
+    response: &mut tauri::http::Response<std::borrow::Cow<'static, [u8]>>,
+) {
+    if is_script_frame(request.uri().path()) {
+        response.headers_mut().insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(SCRIPT_FRAME),
+        );
+    }
+}
+
+/// Whether an address is openform's own page, as each system names it.
+fn is_own_page(url: &tauri::Url) -> bool {
+    let bundled = matches!(
+        (url.scheme(), url.host_str()),
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+    );
+    // `pnpm tauri dev` serves the page from the build tool.
+    let served = tauri::is_dev() && url.host_str() == Some("localhost");
+    bundled || served || url.as_str() == "about:blank"
+}
+
 fn main() -> Result<std::process::ExitCode, tauri::Error> {
     // An agent program runs openform this way for its tools. No window opens.
     let mut args = std::env::args_os().skip(1);
@@ -63,6 +88,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
         .plugin(tauri_plugin_dialog::init())
         .manage(close::Closing::default())
         .manage(preview_window::Opened::default())
+        .manage(view_window::Looking::default())
         .on_window_event(close::on_window_event)
         .setup(|app| {
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
@@ -88,16 +114,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 #[cfg(not(target_os = "macos"))]
                 let built = built.decorations(false);
-                built
-                    .on_web_resource_request(|request, response| {
-                        if is_script_frame(request.uri().path()) {
-                            response.headers_mut().insert(
-                                CONTENT_SECURITY_POLICY,
-                                HeaderValue::from_static(SCRIPT_FRAME),
-                            );
-                        }
-                    })
-                    .build()?;
+                built.on_web_resource_request(frame_policy).build()?;
             }
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
@@ -116,6 +133,8 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::programs_here,
             transport::open_in,
             preview_window::open_preview,
+            view_window::open_view,
+            view_window::view_request,
             close::page_listens,
             close::close_answer
         ]);
@@ -149,6 +168,22 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_openforms_own_page_is_one_that_a_view_window_may_go_to() {
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        for own in ["tauri://localhost/index.html", "http://tauri.localhost/"] {
+            assert!(is_own_page(&url(own)), "{own}");
+        }
+        for other in [
+            "https://example.com/",
+            "http://tauri.localhost.example.com/",
+            "file:///etc/passwd",
+            "data:text/html,x",
+        ] {
+            assert!(!is_own_page(&url(other)), "{other}");
+        }
+    }
 
     #[test]
     fn the_sealed_frame_has_its_own_policy_and_nothing_else_does() {

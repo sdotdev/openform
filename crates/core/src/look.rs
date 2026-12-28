@@ -67,3 +67,8 @@ pub fn costs(root: &Path, project: &Project) -> Result<(Option<BuyingList>, Tall
     let tally = buying::tally(project, list.as_ref(), today);
     Ok((list, tally))
 }
+
+/// Where the steps of the build guide and the product do not fit.
+pub fn guide_gaps(root: &Path, project: &Project) -> Result<Vec<String>, ProjectError> {
+    Ok(crate::guide::read(root, project)?.gaps)
+}

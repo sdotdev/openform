@@ -240,6 +240,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
         task: "tasks",
       };
       let kept_brand: { file?: unknown; revision?: string } = {};
+      // What a test set as the files in `steps/`, and what was ticked here.
+      const marks: Record<string, object> = {};
+      const photos: Record<string, string> = {};
+      let photo_count = 0;
+      const read_guide = () => {
+        const set = (window as { openformSteps?: { steps: { id: string }[]; gaps: string[] } }).openformSteps;
+        return { steps: (set?.steps ?? []).map((s) => ({ ...s, ...marks[s.id] })), gaps: set?.gaps ?? [] };
+      };
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
@@ -264,7 +272,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           };
           return null;
         }
-        if (name !== "request") {
+        if (name !== "request" && name !== "view_request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
           if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
@@ -569,6 +577,21 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "offers",
               value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
             });
+          case "read_guide":
+            return done({ answer: "guide", value: read_guide() });
+          case "read_step_photo":
+            return done({ answer: "step_photo", value: photos[request.args.step_id] ?? null });
+          case "mark_step": {
+            const { step_id, done: ticked, note, photo } = request.args;
+            const kept = marks[step_id] as { done?: boolean; note?: string; photo?: string } | undefined;
+            marks[step_id] = {
+              done: ticked ?? kept?.done ?? false,
+              note: note ?? kept?.note ?? "",
+              photo: photo === "" ? undefined : photo ? `p${++photo_count}` : kept?.photo,
+            };
+            if (photo) photos[step_id] = photo;
+            return done({ answer: "guide", value: read_guide() });
+          }
           case "read_brand": {
             // Set by a test to what another program wrote.
             const theirs = (fake as { theirBrand?: string }).theirBrand;
@@ -611,15 +634,54 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const folder = (request.args as { folder?: string }).folder;
             return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
           }
-          case "read_file": {
-            const { path } = request.args as { path: string };
-            const text = path.endsWith(".ino")
+          case "read_file":
+          case "write_file": {
+            const args = request.args as { path: string; text?: string; based_on?: string };
+            const { path } = args;
+            const plain = path.endsWith(".ino")
               ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
               : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            // What was saved, or what a test says another program wrote.
+            // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
+            const kept_on_page = window as any;
+            kept_on_page.openformDisk ??= {};
+            const disk = kept_on_page.openformDisk as Record<string, string | null>;
+            // `null` is a file that another program removed.
+            const there = disk[path] === null ? undefined : (disk[path] ?? plain);
+            const revisionOf = (text: string) => `${text.length}:${text}`;
+            if (request.command === "write_file") {
+              if (args.based_on !== (there === undefined ? undefined : revisionOf(there))) {
+                return failed({
+                  code: "conflict",
+                  message: "It was changed meanwhile.",
+                  next_step: "Compare, then save again.",
+                });
+              }
+              // A test can keep the answer back, to type while the save is on its way.
+              await kept_on_page.openformSaving;
+              disk[path] = args.text as string;
+            }
+            const text = request.command === "write_file" ? (args.text as string) : there;
+            if (text === undefined) {
+              return failed({
+                code: "not_found",
+                message: "There is nothing there.",
+                next_step: "Choose another one.",
+              });
+            }
             const binary = path.endsWith(".hex");
+            const kept = binary || path === "openform.json";
             return done({
               answer: "project_file",
-              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+              value: {
+                path,
+                size: text.length,
+                ...(binary ? {} : { text }),
+                binary,
+                cut: false,
+                cap: 1048576,
+                ...(kept ? {} : { revision: revisionOf(text) }),
+              },
             });
           }
           case "read_result":
@@ -783,7 +845,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         return failed({ code: "not_supported", message: "openform cannot do that yet.", next_step: "Wait." });
       };
-      Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
+      // As the shell does it: a view's window gets its project to look at only.
+      // biome-ignore lint/suspicious/noExplicitAny: as `invoke` above.
+      const asShell = async (name: string, args: any) => {
+        const reply = await invoke(name, args);
+        if (name !== "view_request" || args.request.command !== "open_project") return reply;
+        const got = structuredClone(reply) as { answer?: { value: { access: object } } };
+        if (got.answer) got.answer.value.access = { mode: "read_only", why: { reason: "open_elsewhere" } };
+        return got;
+      };
+      Object.assign(window, { __TAURI_INTERNALS__: { invoke: asShell, transformCallback }, sent, fake });
     },
     {
       opened,

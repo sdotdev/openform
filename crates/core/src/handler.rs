@@ -20,7 +20,9 @@ use openform_contracts::id::{AgentId, CommandId, ProjectId, RunId, SessionId, Tu
 use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
 };
-use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
+use openform_contracts::project::{
+    Access, Notice, OpenedProject, PROJECT_SCHEMA_VERSION, ReadOnlyReason,
+};
 use openform_contracts::record::{RecordChange, RecordField, RecordRef};
 use openform_contracts::run::RunNow;
 use openform_contracts::stream::Batch;
@@ -332,7 +334,34 @@ impl Core {
     ///
     /// Listen before reading events. Then nothing can be missed in between.
     pub fn listen(&self, listener: impl Fn(Batch) + Send + Sync + 'static) {
-        self.histories.listen(Arc::new(listener));
+        self.listen_as("main", listener);
+    }
+
+    /// The same for one window among several, by its name. A new listener takes the
+    /// place of the old one of that name only.
+    pub fn listen_as(&self, name: &str, listener: impl Fn(Batch) + Send + Sync + 'static) {
+        self.histories.listen(name, Arc::new(listener));
+    }
+
+    /// The window of that name is gone.
+    pub fn unlisten(&self, name: &str) {
+        self.histories.unlisten(name);
+    }
+
+    /// An open project as it is now, for a window that only looks. It is marked as
+    /// read only, and what the user has not been told yet stays for the main window.
+    pub fn look(&self, id: &ProjectId) -> Result<OpenedProject, CommandError> {
+        let mut found = None;
+        self.with(id, |store| {
+            store.refresh()?;
+            let mut view = store.view(vec![]);
+            view.access = Access::ReadOnly {
+                why: ReadOnlyReason::OpenElsewhere,
+            };
+            found = Some(view);
+            Ok(Answer::Done)
+        })?;
+        found.ok_or_else(not_open)
     }
 
     /// The one gate for everything that openform does to the computer. A question
@@ -933,6 +962,16 @@ impl Core {
             Command::ReadFile { project_id, path } => self.with(&project_id, |store| {
                 Ok(Answer::ProjectFile(browse::read(store.root(), &path)?))
             }),
+            Command::WriteFile {
+                project_id,
+                path,
+                text,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .write_file(&path, &text, based_on.as_ref())
+                    .map(Answer::ProjectFile)
+            }),
             Command::CompareResults {
                 project_id,
                 artifact_id,
@@ -1037,6 +1076,27 @@ impl Core {
                 store
                     .save_brand(&file, based_on.as_ref())
                     .map(Answer::Brand)
+            }),
+            Command::ReadGuide { project_id } => self.with(&project_id, |store| {
+                store.read_guide().map(|g| Answer::Guide(Box::new(g)))
+            }),
+            Command::ReadStepPhoto {
+                project_id,
+                step_id,
+            } => self.with(&project_id, |store| {
+                store.read_step_photo(&step_id).map(Answer::StepPhoto)
+            }),
+            Command::MarkStep {
+                project_id,
+                step_id,
+                revision,
+                done,
+                note,
+                photo,
+            } => self.with(&project_id, |store| {
+                store
+                    .mark_step(&step_id, &revision, done, note.as_deref(), photo.as_deref())
+                    .map(|g| Answer::Guide(Box::new(g)))
             }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
@@ -1839,7 +1899,6 @@ mod tests {
     use super::*;
     use crate::folder::tests::{copy, fixture};
     use openform_contracts::command::Reply;
-    use openform_contracts::project::OpenedProject;
     use openform_contracts::record::{Edit, ProjectRecord};
     use std::fs;
     use tempfile::TempDir;
@@ -1875,6 +1934,22 @@ mod tests {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
         }
+    }
+
+    #[test]
+    fn looking_at_an_open_project_reads_it_and_gives_no_right_to_change_it() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::for_tests(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        fs::write(folder.join("brief.md"), "Changed outside.").unwrap();
+        let seen = core.look(&id).unwrap();
+        assert_eq!(seen.project.brief, "Changed outside.");
+        assert_eq!(seen.folder, folder.to_str().unwrap());
+        assert!(matches!(seen.access, Access::ReadOnly { .. }));
+        // Only what that window got says so: the project is as writable as before.
+        assert_eq!(opened(&core, open(&folder)).access, Access::ReadWrite);
+        assert!(core.look(&ProjectId::new()).is_err());
     }
 
     #[test]
