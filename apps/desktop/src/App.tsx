@@ -172,7 +172,7 @@ export function App({
         dock={dock}
         ask={ask}
         onBatch={onBatch}
-        project={opened && { id: opened.project.manifest.id, save: () => session.save() }}
+        project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
       />
     </div>
   );

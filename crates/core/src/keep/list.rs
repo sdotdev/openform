@@ -1,6 +1,6 @@
 //! Which files of a project go into its Git repository.
 
-use std::fs::{self, File};
+use std::fs;
 use std::path::Path;
 
 use ignore::gitignore::Gitignore;
@@ -33,9 +33,8 @@ pub fn list(
 }
 
 /// openform's own records hold none, and a commit without one would be no project.
-pub fn is_secret(path: &str, file: &mut File) -> bool {
-    // One that cannot be read is not said to be harmless.
-    !is_ours(path) && holds_secret(path, file).unwrap_or(true)
+pub fn is_secret(path: &str, start: &[u8]) -> bool {
+    !is_ours(path) && holds_secret(path, start)
 }
 
 /// No system lets folders go much deeper, and each level takes some of the stack.

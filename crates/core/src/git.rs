@@ -13,7 +13,7 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -23,9 +23,9 @@ use index::{Entries, Entry, FILE, INNER, KIND, ORDINARY, PROGRAM};
 use objects::{Objects, Pack};
 use place::Place;
 
-use crate::files;
+use crate::files::{self, fault};
 use crate::folder::{PRIVATE, locate};
-use crate::leave_out::{ALL, IgnoreFile, MOST_RULES, can_be_used, shows_more};
+use crate::leave_out::{ALL, IgnoreFile, LOOK, MOST_RULES, can_be_used, shows_more};
 
 type Id = [u8; 20];
 
@@ -186,8 +186,8 @@ pub struct How<'a> {
     /// The branch that the user was shown, when they were.
     pub branch: Option<&'a str>,
     /// Asked before the contents of a file go in for the first time. One that may not
-    /// stays out, or as it was. What is open is what goes in.
-    pub may_go_in: &'a dyn Fn(&str, &mut File) -> bool,
+    /// stays out, or as it was. It gets how the file starts, and exactly that goes in.
+    pub may_go_in: &'a dyn Fn(&str, &[u8]) -> bool,
     /// Told of a `.gitignore` that stays as it was, because it would let in what was
     /// ignored until now. Absent when the user asked for this commit.
     pub shows_more: Option<&'a dyn Fn(&str)>,
@@ -257,6 +257,11 @@ const DRAFT_CONFIG: &str = "openform-config";
 const MOST_READ: u64 = 128 << 20;
 /// A text that is larger is kept as it is, whatever the ends of its lines.
 const MOST_LINES: u64 = 8 << 20;
+
+/// How much of a file is read before anything is decided about it: all that anybody
+/// looks at, and one more, which says that it is longer.
+const START: u64 = MOST_RULES + 1;
+const _: () = assert!(START > LOOK);
 const IGNORE: &str = ".gitignore";
 /// All of them together, some ten thousand short ones.
 const MOST_IGNORED: usize = 2 << 20;
@@ -786,24 +791,37 @@ impl Repository {
                 (b.size, b.changed, b.touched) == (entry.size, entry.changed, entry.touched)
                     && u64::from(entry.changed.0) + 3 < looked
             });
-            if !is_known {
-                let name = &name[self.prefix.len()..];
-                if !(how.may_go_in)(name, &mut file)
-                    || self.is_held(name.as_bytes(), before, Some(&mut file), how, objects)?
+            let id = if let Some(before) = before.filter(|_| is_known) {
+                before.id
+            } else {
+                // Read once. Another program can write in the file at any moment, so what
+                // is looked at and what goes in have to be the same bytes.
+                let mut start = Vec::new();
+                let mut most = (&mut file).take(START);
+                most.read_to_end(&mut start).at(&place)?;
+                let inside = &name[self.prefix.len()..];
+                if !(how.may_go_in)(inside, &start)
+                    || self.is_held(inside.as_bytes(), before, Some(&start), how, objects)?
                 {
                     continue;
                 }
-                file.seek(io::SeekFrom::Start(0)).at(&place)?;
-            }
-            let id = match before {
-                Some(before) if is_known => before.id,
-                Some(before) => {
-                    match self.as_before(&mut file, &place, found.len(), before, objects)? {
-                        Some(bytes) => pack.add(Kind::Blob, &bytes)?,
-                        None => pack.add_file(file, &place)?,
+                fault::before("looked at", &place);
+                let lines = match before {
+                    Some(before) => {
+                        self.as_before(&mut file, &start, &place, found.len(), before, objects)?
                     }
+                    None => None,
+                };
+                let id = match lines {
+                    Some(bytes) => pack.add(Kind::Blob, &bytes)?,
+                    None => pack.add_file(&mut file, &start, found.len(), &place)?,
+                };
+                // Or a long one could begin as it was and end as it is.
+                let now = file.metadata().at(&place)?;
+                if (now.len(), date(&now)) != (found.len(), date(&found)) {
+                    return Err(GitError::Changed(place.display().to_string()));
                 }
-                None => pack.add_file(file, &place)?,
+                id
             };
             entries.insert(path, Entry { id, ..entry });
         }
@@ -816,7 +834,7 @@ impl Repository {
         &self,
         name: &[u8],
         before: Option<&Entry>,
-        now: Option<&mut File>,
+        now: Option<&[u8]>,
         how: &How,
         objects: &Objects,
     ) -> Result<bool, GitError> {
@@ -833,13 +851,8 @@ impl Repository {
             Some(before) => objects.read(&before.id)?.1,
             None => vec![],
         };
-        let mut new = Vec::new();
-        if let Some(now) = now {
-            let place = locate(self.top.folder(), name);
-            now.seek(io::SeekFrom::Start(0)).at(&place)?;
-            now.take(MOST_RULES + 1).read_to_end(&mut new).at(&place)?;
-        }
-        let [old, new] = [old, new].map(|text| String::from_utf8_lossy(&text).into_owned());
+        let new = now.unwrap_or_default();
+        let [old, new] = [&old, new].map(|text| String::from_utf8_lossy(text).into_owned());
         let is_held = !can_be_used(&new) || shows_more(&old, &new);
         if is_held {
             tell(name);
@@ -853,6 +866,7 @@ impl Repository {
     fn as_before(
         &self,
         file: &mut File,
+        start: &[u8],
         place: &Path,
         size: u64,
         before: &Entry,
@@ -861,9 +875,8 @@ impl Repository {
         if self.is_ours() || size > MOST_LINES {
             return Ok(None);
         }
-        // The one that was looked at, and not whatever has its name by now.
-        let mut bytes = Vec::new();
-        file.take(MOST_LINES + 1)
+        let mut bytes = start.to_vec();
+        file.take((MOST_LINES + 1).saturating_sub(start.len() as u64))
             .read_to_end(&mut bytes)
             .at(place)?;
         if bytes.len() as u64 != size {

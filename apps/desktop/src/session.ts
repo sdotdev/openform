@@ -426,6 +426,12 @@ export class Session {
     return false;
   }
 
+  /** Saves the brief, and says whether all of it is on the disk now. */
+  async saved() {
+    await this.save();
+    return this.#state.brief.text === this.#state.brief.saved;
+  }
+
   /** Typed text that is not on disk, whether or not it can be saved now. */
   #unsaved() {
     const { brief, opened, requirement } = this.#state;

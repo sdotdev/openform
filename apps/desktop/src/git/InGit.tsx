@@ -13,6 +13,12 @@ const strange: CommandError = {
   next_step: "Restart openform. Saved work is safe.",
 };
 
+const notSaved: CommandError = {
+  code: "invalid",
+  message: "The brief has text that could not be saved, so no commit was made.",
+  next_step: "Close the settings and see what the brief says. Then try again.",
+};
+
 export default function InGit({
   ask,
   project_id,
@@ -20,8 +26,8 @@ export default function InGit({
 }: {
   ask: Ask;
   project_id: string;
-  /** Puts typed text on the disk, so that it is in the commit too. */
-  save: () => Promise<void>;
+  /** Puts typed text on the disk, so that it is in the commit too. Says if all of it is. */
+  save: () => Promise<boolean>;
 }) {
   const [now, setNow] = useState<GitNow>();
   const [error, setError] = useState<CommandError>();
@@ -54,9 +60,17 @@ export default function InGit({
       { command: "keep_in_git", args: { project_id, on, ...(name && { name }) } },
       on ? "Making the first commit…" : "Stopping…",
     );
+  const isSaved = async () => {
+    const done = await save();
+    if (!done) {
+      setSaid("");
+      setError(notSaved);
+    }
+    return done;
+  };
   const saveState = async () => {
     const before = now;
-    await save();
+    if (!(await isSaved())) return;
     // Another branch can be chosen by now, and this one is what the user saw.
     const branch = now?.kept.how === "when_asked" ? { branch: now.kept.branch } : {};
     const after = await run({ command: "save_state", args: { project_id, message, ...branch } }, "Saving…");
@@ -78,7 +92,7 @@ export default function InGit({
           className="grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void save().then(() => keep(true, name.trim()));
+            void isSaved().then((yes) => yes && keep(true, name.trim()));
           }}
         >
           <p>

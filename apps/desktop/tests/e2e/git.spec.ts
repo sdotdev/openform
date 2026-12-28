@@ -112,3 +112,31 @@ test("what stands in the way is said with what to do, and keeps the words", asyn
   await expect(git.getByLabel("What is this state?")).toHaveValue("Holds a cup");
   await accessible(page);
 });
+
+test("no commit is made while the brief could not be saved", async ({ page }) => {
+  await open(page);
+  const git = await settings(page);
+  const close = () => page.keyboard.press("Escape");
+  await close();
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await page.getByRole("textbox", { name: "What the product is, in your words" }).fill("It holds a cup.");
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await git.getByRole("button", { name: "Keep the history in Git" }).press("Enter");
+  await expect(git.getByRole("alert")).toContainText("no commit was made");
+  expect(await asked(page)).toEqual([]);
+  await page.evaluate(() => Object.assign(window, { refuseChange: false }));
+  await git.getByRole("button", { name: "Keep the history in Git" }).press("Enter");
+  await expect(git.getByText("On", { exact: true })).toBeVisible();
+  // The same for a state that has the user's words, which stay.
+  await close();
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await page.getByRole("textbox", { name: "What the product is, in your words" }).fill("It holds two cups.");
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await git.getByLabel("What is this state?").fill("Two cups");
+  await git.getByRole("button", { name: "Save this state" }).press("Enter");
+  await expect(git.getByRole("alert")).toContainText("no commit was made");
+  expect(await sent(page, "save_state")).toEqual([]);
+  await expect(git.getByLabel("What is this state?")).toHaveValue("Two cups");
+  await accessible(page);
+});

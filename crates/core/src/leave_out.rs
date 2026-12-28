@@ -4,7 +4,7 @@
 //! A guess by name and content cannot find every secret. It is one layer, and
 //! the user is shown what was left out.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -353,23 +353,27 @@ pub fn looks_secret(path: &str, at: &Path) -> Result<bool, ProjectError> {
     if matches!(name_says(path), Says::Secret) {
         return Ok(true);
     }
-    let mut file = files::open(at).at(at)?;
-    holds_secret(path, &mut file).at(at)
+    let mut start = Vec::new();
+    let file = files::open(at).at(at)?;
+    file.take(LOOK + 1).read_to_end(&mut start).at(at)?;
+    Ok(holds_secret(path, &start))
 }
 
-/// The same for a file that is open, from where it is read to.
-pub fn holds_secret(path: &str, at: &mut File) -> io::Result<bool> {
-    Ok(match name_says(path) {
+/// The same for a file whose beginning was read. It has to be longer than [`LOOK`], or
+/// all there is.
+pub fn holds_secret(path: &str, start: &[u8]) -> bool {
+    let long = start.len() as u64 > LOOK;
+    let text = || in_letters(&start[..start.len().min(LOOK as usize)]);
+    match name_says(path) {
         Says::Secret => true,
         // A wrong guess costs one question, so only what is clear goes along.
         Says::Perhaps => {
-            let long = at.metadata()?.len() > LOOK;
             let ending = path.rsplit('.').next().unwrap_or_default();
             let clear = |text: String| holds_none(&text, &ending.to_ascii_lowercase());
-            long || !start(at)?.is_some_and(clear)
+            long || !text().is_some_and(clear)
         }
-        Says::Nothing => start(at)?.is_some_and(|text| has_secret(&text)),
-    })
+        Says::Nothing => text().is_some_and(|text| has_secret(&text)),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -463,12 +467,10 @@ fn name_says(path: &str) -> Says {
 }
 
 /// How much of a file is looked at. Secrets in a longer one are not found.
-const LOOK: u64 = 256 * 1024;
+pub const LOOK: u64 = 256 * 1024;
 
 /// How a file starts, when it is text.
-fn start(file: &mut File) -> io::Result<Option<String>> {
-    let mut start = Vec::new();
-    file.take(LOOK).read_to_end(&mut start)?;
+fn in_letters(start: &[u8]) -> Option<String> {
     // Notepad and PowerShell write two bytes for each letter.
     let pairs = |from: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = start.as_chunks().0.iter().map(|b| from(*b)).collect();
@@ -478,17 +480,15 @@ fn start(file: &mut File) -> io::Result<Option<String>> {
         let all = start.iter().skip(at).step_by(2);
         all.filter(|b| **b == 0).count() * 4 > start.len()
     };
-    Ok(
-        if start.starts_with(&[0xff, 0xfe]) || zeros(1) && !zeros(0) {
-            pairs(u16::from_le_bytes)
-        } else if start.starts_with(&[0xfe, 0xff]) || zeros(0) && !zeros(1) {
-            pairs(u16::from_be_bytes)
-        } else if start.contains(&0) {
-            None
-        } else {
-            Some(String::from_utf8_lossy(&start).into_owned())
-        },
-    )
+    if start.starts_with(&[0xff, 0xfe]) || zeros(1) && !zeros(0) {
+        pairs(u16::from_le_bytes)
+    } else if start.starts_with(&[0xfe, 0xff]) || zeros(0) && !zeros(1) {
+        pairs(u16::from_be_bytes)
+    } else if start.contains(&0) {
+        None
+    } else {
+        Some(String::from_utf8_lossy(start).into_owned())
+    }
 }
 
 /// Whether there is something in a text that looks like a key.

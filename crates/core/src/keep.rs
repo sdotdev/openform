@@ -457,8 +457,8 @@ impl Shared {
                     None => words::message(project, changes),
                 },
                 branch: press.and_then(|press| press.branch.as_deref()),
-                may_go_in: &|path, file| {
-                    let is_secret = list::is_secret(path, file);
+                may_go_in: &|path, start| {
+                    let is_secret = list::is_secret(path, start);
                     if is_secret {
                         leave(path, Why::LooksSecret);
                     }

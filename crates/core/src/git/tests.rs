@@ -566,13 +566,16 @@ fn a_commit_that_another_program_makes_meanwhile_is_not_lost() {
 #[test]
 fn a_file_that_changes_while_it_is_read_is_not_kept_under_a_wrong_name() {
     let bench = Bench::theirs();
-    bench.write("new", "before");
-    let at = bench.at("new");
-    fault::meanwhile("read again", "new", move || {
-        fs::write(at, "after!").unwrap()
-    });
-    assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
-    assert_eq!(bench.count(), "1");
+    // As long as before each time. Its date tells nothing when both are within a tick of
+    // the clock, or when a program puts the old one back.
+    let long = |end| format!("{}{end}", "a".repeat(3 << 20));
+    for when in ["looked at", "read again"] {
+        bench.write("new", long("before"));
+        let (at, after) = (bench.at("new"), long("after!"));
+        fault::meanwhile(when, "new", move || fs::write(at, after).unwrap());
+        assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
+        assert_eq!(bench.count(), "1");
+    }
     bench.commit(&["new"]).unwrap().unwrap();
     bench.is_sound();
 }
@@ -1012,13 +1015,11 @@ fn what_was_looked_at_is_what_goes_in() {
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
         message: &|_| "Saved".into(),
         branch: Some("main"),
-        may_go_in: &|_, file| {
-            let mut text = String::new();
-            file.read_to_string(&mut text).unwrap();
+        may_go_in: &|_, start| {
             // Another file in its place, once it was looked at.
             bench.write("other", "TOKEN");
             fs::rename(bench.at("other"), bench.at("new")).unwrap();
-            text == "harmless"
+            start == b"harmless"
         },
         shows_more: None,
         is_still: &|| true,
@@ -1180,4 +1181,57 @@ fn lines_are_changed_in_the_file_that_was_looked_at() {
     let only = owned(&["a.txt"]);
     bench.find().commit(&only, &how).unwrap().unwrap();
     assert_eq!(bench.git(&["show", "HEAD:a.txt"]), "one\ntwo!");
+}
+
+/// Writes in the file itself, which stays open for whoever has it, and gives it its old
+/// date back.
+fn write_unseen(at: &Path, text: &str) {
+    let date = fs::metadata(at).unwrap().modified().unwrap();
+    fs::write(at, text).unwrap();
+    let file = File::options().write(true).open(at).unwrap();
+    file.set_modified(date).unwrap();
+}
+
+#[test]
+fn what_is_written_in_a_file_after_it_was_looked_at_does_not_go_in() {
+    let bench = Bench::theirs();
+    let at = bench.at("new");
+    for (n, when) in ["looked at", "read again"].into_iter().enumerate() {
+        let harmless = format!("harmless{n}");
+        bench.write("new", &harmless);
+        let inside = at.clone();
+        fault::meanwhile(when, "new", move || write_unseen(&inside, "TOKEN 123"));
+        bench.commit(&["new"]).unwrap().unwrap();
+        assert_eq!(bench.git(&["show", "HEAD:new"]), harmless);
+    }
+    // The next commit looks at it again.
+    bench.commit(&["new"]).unwrap().unwrap();
+    assert_eq!(bench.git(&["show", "HEAD:new"]), "TOKEN 123");
+    bench.is_sound();
+}
+
+#[test]
+fn a_file_that_gets_another_length_before_it_is_read_is_not_kept() {
+    let bench = Bench::theirs();
+    let at = bench.at("new");
+    let long = "a".repeat(3 << 20);
+    for before in ["short", &*long] {
+        for when in ["looked at", "read again"] {
+            for by in [-1, 1] {
+                bench.write("new", before);
+                let (inside, size) = (at.clone(), before.len() as i64 + by);
+                fault::meanwhile(when, "new", move || {
+                    let date = fs::metadata(&inside).unwrap().modified().unwrap();
+                    let file = File::options().write(true).open(inside).unwrap();
+                    file.set_len(size as u64).unwrap();
+                    file.set_modified(date).unwrap();
+                });
+                let said = bench.commit(&["new"]);
+                assert!(matches!(said, Err(GitError::Changed(_))), "{when} {by}");
+            }
+        }
+    }
+    assert_eq!(bench.count(), "1");
+    bench.commit(&["new"]).unwrap().unwrap();
+    bench.is_sound();
 }

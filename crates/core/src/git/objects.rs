@@ -401,23 +401,34 @@ impl<'a> Pack<'a> {
     }
 
     /// The contents of a file, piece by piece, because it can be larger than the memory.
-    pub fn add_file(&mut self, mut file: File, path: &Path) -> Result<Id, GitError> {
+    /// `start` is its beginning as it was looked at, and that goes in, whatever another
+    /// program has written there since.
+    pub fn add_file(
+        &mut self,
+        file: &mut File,
+        start: &[u8],
+        size: u64,
+        path: &Path,
+    ) -> Result<Id, GitError> {
         let is_still = self.is_still;
-        let size = file.metadata().at(path)?.len();
-        // No more than that, because it can grow faster than it is read.
+        // Absent when it is shorter or longer than was said.
         let mut read = |out: &mut dyn Write| {
-            file.seek(SeekFrom::Start(0))?;
+            let held = start.len() as u64;
+            file.seek(SeekFrom::Start(held))?;
             let mut sum = Sha1::new();
             sum.update(format!("blob {size}\0"));
-            let mut from = (&mut file).take(size + 1);
+            // No more than that, because it can grow faster than it is read.
+            let mut from = start.chain((&mut *file).take((size + 1).saturating_sub(held)));
+            let mut done = 0;
             let mut piece = vec![0; 1 << 16];
             loop {
                 if !is_still() {
                     return Err(io::Error::other("nobody wants it any more"));
                 }
                 match from.read(&mut piece)? {
-                    0 => return Ok(Id::from(sum.finalize())),
+                    0 => return Ok((done == size).then(|| Id::from(sum.finalize()))),
                     n => {
+                        done += n as u64;
                         sum.update(&piece[..n]);
                         out.write_all(&piece[..n])?;
                     }
@@ -425,14 +436,16 @@ impl<'a> Pack<'a> {
             }
         };
         let told = |why: GitError| if is_still() { why } else { GitError::Moved };
+        let changed = || GitError::Changed(path.display().to_string());
         let id = read(&mut io::sink()).at(path).map_err(told)?;
+        let id = id.ok_or_else(changed)?;
         if !self.is_there(&id, size)? {
             fault::before("read again", path);
             let mut again = None;
-            let write = |out: &mut dyn Write| read(out).map(|id| again = Some(id));
+            let write = |out: &mut dyn Write| read(out).map(|id| again = id);
             self.write(id, Kind::Blob, size, write).map_err(told)?;
             if again != Some(id) {
-                return Err(GitError::Changed(path.display().to_string()));
+                return Err(changed());
             }
         }
         Ok(id)
