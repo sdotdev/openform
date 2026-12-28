@@ -103,6 +103,7 @@ export function ProductViews({ views }: { views: Views }) {
         <TabsContent
           key={g.id}
           value={g.id}
+          data-show="view"
           // The grid stands behind what is drawn, not behind lists to read.
           className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >

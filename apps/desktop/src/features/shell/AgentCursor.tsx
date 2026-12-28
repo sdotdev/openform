@@ -123,17 +123,20 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
     if (work?.open && work.view && side.current?.checkVisibility()) shown.follow(work.view, work.file);
   }, [work?.key, left, shown]);
 
-  const tab = work?.view && `tab-${groupOf(work.view).id}`;
   const part = work?.view === view ? work?.part : undefined;
   const busy = work !== undefined;
-  // What has no place among the views is seen in the chat. Between steps it stays where it was.
-  const inChat = busy && !work.view && work.words !== "Thinking";
+  // What has no place among the views on screen is seen in the chat. Between steps it stays where it was.
+  const inChat = busy && work.view !== view && work.words !== "Thinking";
+  /** Nothing is being done to anything in view: it waits, and is seen to. */
+  const waiting = busy && !showing && (inChat || work.words === "Thinking");
   useEffect(() => {
     if (!showing && !busy) return setAt(undefined);
     const look = () => {
       const all = side.current;
       if (!all) return;
-      const to = showing ? spotOf(all, [showing]) : inChat ? spotInChat() : spotOf(all, [part, tab]);
+      // Never on the tabs: what a tab stands for is pointed at inside its view.
+      const stop = showing?.startsWith("tab-") ? undefined : showing;
+      const to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [part, "view"]);
       setAt((before) => {
         const next = to ?? before ?? spotInChat();
         return before && next && before.x === next.x && before.y === next.y ? before : next;
@@ -145,7 +148,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, inChat, part, tab, side]);
+  }, [showing, busy, inChat, part, side]);
 
   if (!at) return null;
   const words = showing ? undefined : work?.words;
@@ -158,7 +161,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       className="pointer-events-none fixed top-0 left-0 z-50 text-primary transition-transform duration-500 ease-out motion-reduce:transition-none"
       style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
     >
-      <div className={words && words !== "Thinking" ? "agent-busy" : undefined}>
+      <div className={waiting ? "agent-waits" : words ? "agent-busy" : undefined}>
         <MousePointer2Icon className="size-5 fill-current drop-shadow" />
         <span className="absolute top-3 left-3 flex items-center gap-1">
           <AgentCharacter discipline="chat" status="working" size={28} />
@@ -166,6 +169,13 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
             <span className="max-w-56 truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground shadow">
               {words}
               {timed && ` · ${took(seconds)}`}
+              {waiting && (
+                <span className="agent-dots">
+                  <i>.</i>
+                  <i>.</i>
+                  <i>.</i>
+                </span>
+              )}
             </span>
           )}
         </span>

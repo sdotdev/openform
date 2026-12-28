@@ -25,6 +25,7 @@ use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::firmware::{BuildStep, FirmwareBuild};
 use crate::git::GitNow;
+use crate::guide::Guide;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
     TaskId, TurnId,
@@ -178,6 +179,30 @@ pub enum Command {
         project_id: ProjectId,
         file: Box<BrandFile>,
         based_on: Option<Revision>,
+    },
+    /// The build guide: the steps, their gaps and what the user ticked.
+    ReadGuide {
+        project_id: ProjectId,
+    },
+    /// The user's photo of one step, a JPEG file in base64, or nothing.
+    ReadStepPhoto {
+        project_id: ProjectId,
+        step_id: String,
+    },
+    /// Keeps what the user says of one step. Only the user's own press sends it.
+    /// What is left out stays as it is, so one change never undoes another.
+    MarkStep {
+        project_id: ProjectId,
+        step_id: String,
+        /// The `revision` of the step as it was on screen.
+        revision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// A JPEG file in base64. Empty removes the one there is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        photo: Option<String>,
     },
     /// The shape of every part that has one.
     ReadShapes {
@@ -478,6 +503,9 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
     ("read_brand", 15_000),
+    ("read_guide", 15_000),
+    ("mark_step", 15_000),
+    ("read_step_photo", 15_000),
     ("save_brand", 15_000),
     ("save_buying", 15_000),
     ("find_offers", 15_000),
@@ -577,6 +605,8 @@ pub enum Answer {
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
     Brand(Brand),
+    Guide(Box<Guide>),
+    StepPhoto(Option<String>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),

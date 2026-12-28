@@ -12,13 +12,21 @@ use openform_processes::Environment;
 use serde_json::json;
 
 use crate::Access;
-use crate::acp::Habits;
+use crate::acp::{Habits, OwnTools};
 use crate::own::{Keep, clear, write};
 
 pub const HABITS: Habits = Habits {
     provider: "grok",
     tool_name: "/_meta/x.ai~1tool/name",
-    own_tools: None,
+    own_tools: Some(OwnTools::Through {
+        tool: "use_tool",
+        named: |input, server| {
+            let tool = input["tool_name"].as_str()?.strip_prefix(server)?;
+            tool.strip_prefix("__")
+        },
+        arguments: "tool_input",
+        answer: "/output/OkayOutput",
+    }),
     harmless: FREE,
     web: &[],
     must_ask: &[],

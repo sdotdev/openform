@@ -957,9 +957,14 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
     })
     .toBe(true);
 
+  await expect(cursor.locator(".agent-waits")).toBeVisible();
+
   await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
   await expect(cursor).toContainText("Writing arm.ino");
   await selected("Code and files");
+  // It works inside the view, never on the tabs.
+  const tabs = await page.getByRole("tab", { name: "Code and files" }).boundingBox();
+  await expect.poll(async () => (await cursor.boundingBox())?.y).toBeGreaterThan((tabs?.y ?? 0) + (tabs?.height ?? 0));
 
   await step("c1", "other", "openform_app: wiring", {});
   await expect(cursor).toContainText("Checked the wiring");
