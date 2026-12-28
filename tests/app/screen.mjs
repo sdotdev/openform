@@ -1,8 +1,9 @@
 // Compares what the window shows with a picture that was accepted before.
 //
 // The pictures are per system, because each draws text its own way. A new or
-// changed screen is accepted with OPENFORM_UPDATE_SCREENS=1.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// changed screen is accepted with OPENFORM_UPDATE_SCREENS=1. With
+// OPENFORM_SCREENS=report a changed screen is said and kept, and does not fail.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pixelmatch from "pixelmatch";
@@ -75,10 +76,13 @@ async function compare(name) {
   } catch {
     mkdirSync(results, { recursive: true });
     writeFileSync(join(results, `${name}.now.png`), PNG.sync.write(now));
-    throw new Error(
+    const said =
       `The screen "${name}" changed: ${problem}. See results/${name}.now.png. ` +
-        "If the look was changed on purpose, only the accepted picture is out of date: see tests/app/README.md.",
-    );
+      "If the look was changed on purpose, only the accepted picture is out of date: see tests/app/README.md.";
+    if (process.env.OPENFORM_SCREENS !== "report") throw new Error(said);
+    console.warn(said);
+    const summary = process.env.GITHUB_STEP_SUMMARY;
+    if (summary) appendFileSync(summary, `- ${process.platform}: ${said}\n`);
   }
   if (process.env.OPENFORM_UPDATE_SCREENS) {
     mkdirSync(accepted, { recursive: true });
