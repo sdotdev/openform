@@ -72,3 +72,8 @@ test("when the time is up, the rest is shown as it was written", () => {
   const kinds = all?.map((t) => ("tokens" in t ? t.tokens?.map((i) => i.type) : []));
   expect(kinds).toEqual([["text", "strong"], [], ["text"]]);
 });
+
+test("lines may end as on Windows, and a lone carriage return is shown", () => {
+  expect(html("- one\r\n- two\r\n")).toMatch(/<li[^>]*>one<\/li><li[^>]*>two<\/li>/);
+  expect(html("rm x\rls")).toContain("[U+000D]");
+});

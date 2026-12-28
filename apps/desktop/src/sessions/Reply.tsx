@@ -24,7 +24,7 @@ export function parts(text: string, now = () => performance.now()): Token[] | un
   try {
     const lexer = new Lexer({ gfm: true, breaks: true });
     const until = now() + TIME;
-    const all = lexer.blockTokens(text.replace(/\r\n?/g, "\n"), []);
+    const all = lexer.blockTokens(text, []);
     // It grows while it is read.
     for (const piece of lexer.inlineQueue) {
       if (piece.src.length <= LONGEST_PIECE && now() < until) lexer.inlineTokens(piece.src, piece.tokens);
@@ -161,7 +161,8 @@ function one(token: Token, depth: number): ReactNode {
 
 /** Drawn again only when the text changed. */
 export const Reply = memo(function Reply({ text }: { text: string }) {
-  const shown = visible(text);
+  // A line may end as on Windows. Any other carriage return is shown.
+  const shown = visible(text.replace(/\r\n/g, "\n"));
   const all = parts(shown);
   return all ? (
     <div className="grid min-w-0 gap-2 break-words">{draw(all, 0)}</div>
