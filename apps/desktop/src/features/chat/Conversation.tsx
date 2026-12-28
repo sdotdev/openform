@@ -262,6 +262,8 @@ function Earlier() {
 function useFollow() {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  /** The lowest the box has been since it last stood at the newest words. */
+  const low = useRef(0);
   useLayoutEffect(() => {
     const element = box.current;
     const content = element?.firstElementChild;
@@ -277,10 +279,20 @@ function useFollow() {
     ref: box,
     onScroll: () => {
       const element = box.current;
-      if (element) following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+      if (!element) return;
+      // A message off screen is laid out once it is scrolled to, so the box can
+      // grow, and shift by a few pixels, before the reader has done anything.
+      // Only a real step up from the newest words stops it following them.
+      const at = element.scrollTop;
+      if (element.scrollHeight - at - element.clientHeight < 40) {
+        following.current = true;
+        low.current = at;
+      } else if (at < low.current - 24) following.current = false;
+      else low.current = Math.max(low.current, at);
     },
     follow: () => {
       following.current = true;
+      low.current = 0;
     },
   };
 }
