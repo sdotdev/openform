@@ -411,13 +411,14 @@ export function rawHex(words: number[]): string {
   return lines.join("\n");
 }
 
-/** Sets registers, then waits for ever. Port B holds pins 8 to 13, and port D pins 0 to 7. */
-export function setPins({ ddrb = 0, portb = 0, ddrd = 0, portd = 0 }): string {
+/** Sets registers, then waits for ever. Port B holds pins 8 to 13, and port D pins 0 to 7. `spi` is its set-up and one byte. */
+export function setPins({ ddrb = 0, portb = 0, ddrd = 0, portd = 0, spi = [] as number[] }): string {
   // ldi r16, value (0xE000) and out port, r16 (0xB800).
   const load = (value: number) => 0xe000 | ((value & 0xf0) << 4) | (value & 0x0f);
   const out = (port: number) => 0xb900 | ((port & 0x30) << 5) | (port & 0x0f);
   const set = (port: number, value: number) => [load(value), out(port)];
-  return rawHex([...set(0x05, portb), ...set(0x04, ddrb), ...set(0x0b, portd), ...set(0x0a, ddrd), 0xcfff]);
+  const send = spi.flatMap((value, n) => set(n ? 0x2e : 0x2c, value));
+  return rawHex([...set(0x05, portb), ...set(0x04, ddrb), ...set(0x0b, portd), ...set(0x0a, ddrd), ...send, 0xcfff]);
 }
 
 /** Sends the letter "a" at a million bits a second, for ever. */

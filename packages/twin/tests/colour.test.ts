@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
+import { named } from "../src/esp32-s3.ts";
 import { loadContact, loadEsp32S3, type Reading, type Twin } from "../src/index.ts";
+import { Uno } from "../src/uno.ts";
 import { bench } from "./bench.ts";
 import * as b from "./build.ts";
 
@@ -143,6 +145,26 @@ describe("a sketch with Adafruit's library draws on a colour screen", { timeout:
   });
 });
 
+describe("what a chip sends over SPI", () => {
+  const [ENABLE, MASTER, LOW_BIT_FIRST] = [0x40, 0x10, 0x20];
+  const heard = (setup: number, ddrb: number) => {
+    const chip = new Uno(b.setPins({ ddrb, spi: [setup, 0b1011_0000] }));
+    const sent: unknown[] = [];
+    chip.spi = { send: (bytes, wires) => sent.push([...bytes, wires.data, wires.clock]) };
+    chip.runTo(0.001);
+    return sent;
+  };
+  it("comes from the Uno as a wire carries it", () => {
+    expect(heard(ENABLE | MASTER, 0b10_1000)).toEqual([[0b1011_0000, ["d11"], ["d13"]]]);
+    expect(heard(ENABLE | MASTER | LOW_BIT_FIRST, 0b10_1000)).toEqual([[0b0000_1101, ["d11"], ["d13"]]]);
+    expect(heard(ENABLE | MASTER, 0b10_0000)).toEqual([[0b1011_0000, [], ["d13"]]]);
+    expect(heard(ENABLE, 0b10_1000)).toEqual([]);
+  });
+  it("comes from any pin of the ESP32-S3", () => {
+    expect(named(2 ** 3 + 2 ** 35 + 2 ** 48)).toEqual(["io3", "io35", "io48"]);
+  });
+});
+
 describe("the screen's own orders", () => {
   /** The screen without a chip. `say` sends an order and what belongs to it. */
   const start = (settings = {}) => {
@@ -205,8 +227,8 @@ describe("the screen's own orders", () => {
     expect(screen.see().on).toBe(false);
     begin();
     // Three bytes for a colour again.
-    screen.say(0x2c, ...one, 0xff);
-    expect(screen.lit()).toEqual(["0,0", "239,0"]);
+    screen.say(0x2c, 0, 0, 0xff);
+    expect(at(screen.see(), 0, 0)).toEqual(BLUE);
   });
 
   it("fills a window from left to right and begins again at its end", () => {
@@ -278,6 +300,29 @@ describe("the screen's own orders", () => {
     expect(screen.lit()).toEqual(["0,10"]);
     screen.say(0x37, 0, 13);
     expect(screen.lit()).toEqual(["0,109"]);
+  });
+
+  it("takes a bit when its clock rises, and begins a byte again when it was not chosen between", () => {
+    const screen = start();
+    const put = (pin: string, high: number | boolean) => {
+      screen.volts[pin] = high ? 5 : 0;
+      screen.run.changed?.();
+    };
+    /** The data only holds while the clock rises. */
+    const bit = (value: number) => {
+      put("clock", 0);
+      put("data", value);
+      put("clock", 1);
+      put("data", !value);
+    };
+    put("command", 0);
+    for (const value of [0, 0, 1]) bit(value);
+    put("select", 1);
+    for (const value of [1, 1, 1]) bit(value);
+    put("select", 0);
+    // 0x28, which switches it off.
+    for (const value of [0, 0, 1, 0, 1, 0, 0, 0]) bit(value);
+    expect(screen.see().on).toBe(false);
   });
 
   it("says of each figure that it lacks it", () => {

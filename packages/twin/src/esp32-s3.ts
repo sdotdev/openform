@@ -251,7 +251,7 @@ export class Esp32S3 implements Chip {
 }
 
 /** The pins of a mask, which has more bits than a computer's own whole numbers take. */
-const named = (mask: number) =>
+export const named = (mask: number) =>
   ESP32_S3_NUMBERS.filter((n) => Math.floor(mask / 2 ** n) % 2 === 1).map((n) => `io${n}`);
 
 function number(pin: string) {
