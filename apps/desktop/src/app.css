@@ -133,7 +133,7 @@
 
 /* The box that starts a project: the one lit thing on the home screen. */
 .composer-glow > div {
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
+  border: 1px solid transparent;
   box-shadow: 0 0 48px -12px color-mix(in oklab, var(--primary) 40%, transparent);
 }
 

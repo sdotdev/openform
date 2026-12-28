@@ -9,7 +9,8 @@ use crate::kinds::AccountStatus;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ConnectionSetup {
-    /// The short name, as in `start_session`.
+    /// The short name, as in `start_session`. One that openform does not know begins
+    /// with `other/`.
     pub provider: String,
     pub title: String,
     pub state: ConnectionState,

@@ -300,3 +300,26 @@ test("a 3D model that goes off screen lets go of its picture", async ({ page }) 
   await show(page, "Arm");
   await expect.poll(size).toEqual([0, 0]);
 });
+
+test("the warning about an agent beside a running preview stays while another project is on screen", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.assign(window, {
+      openformPreview: { available: true, state: { state: "on", url: "http://127.0.0.1:5173/" } },
+    }),
+  );
+  await start(page);
+  await make(page, "Arm");
+  await work(page, "Arm", "Change the button");
+  const warning = page.getByText("An agent is working while the preview runs.");
+  await expect(warning).toHaveCount(1);
+  await expect(warning).not.toContainText("In Arm");
+  await another(page, "Lamp");
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toContainText("In Arm: ");
+  await accessible(page);
+  await page.getByRole("button", { name: "Stop the preview" }).press("Enter");
+  await expect(warning).toHaveCount(0);
+  expect((await sent(page, "stop_preview")).map((s) => s.args)).toEqual([{ project_id: "project-/work/Arm" }]);
+});

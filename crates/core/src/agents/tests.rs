@@ -4,6 +4,8 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command as Shell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use openform_adapters::installed::{ADAPTER_SCRIPT, Engines};
 use openform_adapters::{Access, Provider};
+use openform_contracts::agent_list::{AgentFrom, AgentList, AgentWay, DescribedAgent};
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
 };
@@ -147,11 +150,21 @@ impl Bench {
             keychain: opened(&self.keychain),
             tools: None,
             engines: brought,
+            list: "http://127.0.0.1:1/list.json".into(),
         }
     }
 
     fn core(&self) -> Core {
         Core::on(self.data(), Source::Test, self.computer())
+    }
+
+    /// With the public list of agents at this address.
+    fn core_with(&self, list: &str) -> Core {
+        let computer = Computer {
+            list: list.into(),
+            ..self.computer()
+        };
+        Core::on(self.data(), Source::Test, computer)
     }
 
     fn project(&self, core: &Core) -> ProjectId {
@@ -1087,6 +1100,7 @@ fn the_real_codex_and_opencode_are_fetched_and_answer() {
         keychain: opened(&(Arc::new(Memory::default()) as Arc<dyn Keychain>)),
         tools: None,
         engines: crate::engines::for_agents,
+        list: String::new(),
     };
     let core = Core::on(dir.path().join("data"), Source::Test, computer);
     for (provider, choice, expected) in [
@@ -1391,6 +1405,366 @@ fn a_check_of_a_program_that_hangs_can_be_ended() {
     assert_eq!(connection(&core, Provider::Codex).busy, None);
 }
 
+fn describe(core: &Core, agent: &AgentFrom) -> Result<DescribedAgent, CommandError> {
+    let agent = agent.clone();
+    ask(core, Command::DescribeAgent { agent }).map(|answer| match answer {
+        Answer::Agent(agent) => *agent,
+        other => panic!("{other:?}"),
+    })
+}
+
+fn add(core: &Core, agent: &AgentFrom, fingerprint: &str) -> Result<Answer, CommandError> {
+    let command = Command::AddAgent {
+        agent: agent.clone(),
+        fingerprint: fingerprint.into(),
+        keys: vec![],
+    };
+    ask(core, command)
+}
+
+fn remove(core: &Core, provider: &str) -> Result<Answer, CommandError> {
+    let provider = provider.into();
+    ask(core, Command::RemoveAgent { provider })
+}
+
+fn names(core: &Core) -> Vec<String> {
+    let all = connections(core).into_iter();
+    all.map(|c| c.provider)
+        .filter(|name| name.starts_with("other/"))
+        .collect()
+}
+
+/// The fake agent under a name of its own, as a file that a test may change.
+fn own_agent(bench: &Bench) -> (PathBuf, AgentFrom) {
+    let fake = openform_fake_agent::build().unwrap();
+    let name = format!("mine{}", std::env::consts::EXE_SUFFIX);
+    let path = bench.dir.path().join(name);
+    // Not a copy, which could still be open for writing when another test starts it.
+    fs::hard_link(&fake, &path)
+        .or_else(|_| fs::copy(&fake, &path).map(drop))
+        .unwrap();
+    let from = AgentFrom::Program {
+        name: "My Agent".into(),
+        path: path.to_str().unwrap().into(),
+        args: vec!["acp".into()],
+    };
+    (path, from)
+}
+
+#[test]
+fn an_agent_that_the_user_adds_works_like_the_others() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let (path, from) = own_agent(&bench);
+    let read = describe(&core, &from).unwrap();
+    assert_eq!(read.provider, "other/my-agent");
+    assert!(read.warnings[0].contains("anything your account can"));
+    assert_eq!(read.command, [path.to_str().unwrap(), "acp"]);
+    assert_eq!(read.cannot_add, None);
+    // Reading about it is no yes.
+    assert_eq!(names(&core), [""; 0]);
+    let project = bench.project(&core);
+    let error = start(&core, &project, &read.provider).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotSupported);
+
+    add(&core, &from, &read.fingerprint).unwrap();
+    assert_eq!(names(&core), ["other/my-agent"]);
+    let now = connections(&core).pop().unwrap();
+    assert_eq!(
+        (now.title.as_str(), now.state),
+        ("My Agent (added by you)", ConnectionState::NotChecked)
+    );
+    assert!(now.facts.at_start.contains("own tools yet"), "{now:?}");
+    let before = read.warnings.join(" ");
+    assert!(before.contains("own tools yet"), "{before}");
+    let empty = bench.data().join("agents").join("empty");
+    fs::create_dir_all(empty.join("node_modules")).unwrap();
+    let why = start(&core, &project, &read.provider).unwrap_err();
+    assert!(why.message.contains("node_modules"), "{why:?}");
+    fs::remove_dir(empty.join("node_modules")).unwrap();
+    let session = start(&core, &project, &read.provider).unwrap();
+    let asked = question(&core, &project);
+    let told = asked.details.extra_access.unwrap().join("\n");
+    assert!(
+        told.contains("My Agent (added by you) has no sandbox"),
+        "{told}"
+    );
+    // A project's own `sh` or `node` must not run in the place of the agent's.
+    assert_eq!(asked.details.folder.as_deref(), empty.to_str());
+    assert!(told.contains("It works in "), "{told}");
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:reply");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    drop(core);
+
+    // The yes outlives openform. Without the agent, there is nothing to go on with.
+    let core = bench.core();
+    bench.project(&core);
+    resume(&core, &project, &session).unwrap();
+    allow_start(&core, &project, 2);
+    remove(&core, &read.provider).unwrap();
+    assert_eq!(names(&core), [""; 0]);
+    let sent = ask(&core, send(&project, &session, "fake:reply"));
+    assert_eq!(sent.unwrap_err().code, ErrorCode::NotFound);
+    assert!(resume(&core, &project, &session).is_err());
+    assert_eq!(
+        remove(&core, &read.provider).unwrap_err().code,
+        ErrorCode::NotSupported
+    );
+    let choices = fs::read_to_string(bench.data().join("agents/choices.json")).unwrap();
+    assert!(!choices.contains("my-agent"), "{choices}");
+    // Those that openform knows stay.
+    assert_eq!(remove(&core, "codex").unwrap_err().code, ErrorCode::Invalid);
+}
+
+#[test]
+fn a_yes_is_only_for_what_the_user_read() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let (path, from) = own_agent(&bench);
+    let read = describe(&core, &from).unwrap();
+    let real = fs::read(&path).unwrap();
+    let change = |bytes: &[u8]| {
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, bytes).unwrap();
+    };
+    change(b"another");
+    let error = add(&core, &from, &read.fingerprint).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotAllowed);
+    assert_eq!(names(&core), [""; 0]);
+    // The same program with other words after it is another agent, too.
+    change(&real);
+    let mut more = from.clone();
+    if let AgentFrom::Program { args, .. } = &mut more {
+        args.push("--yolo".into());
+    }
+    assert!(add(&core, &more, &read.fingerprint).is_err());
+    let keys = vec!["SAMPLE_KEY".into()];
+    let with_key = Command::AddAgent {
+        agent: from.clone(),
+        fingerprint: read.fingerprint.clone(),
+        keys,
+    };
+    assert_eq!(
+        ask(&core, with_key).unwrap_err().code,
+        ErrorCode::NotSupported
+    );
+    add(&core, &from, &read.fingerprint).unwrap();
+
+    change(b"another");
+    let refused = [
+        start(&core, &project, &read.provider).map(drop),
+        ask(
+            &core,
+            Command::CheckConnection {
+                provider: read.provider.clone(),
+                ask_ai: false,
+            },
+        )
+        .map(drop),
+    ];
+    for refused in refused {
+        let error = refused.unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotAllowed);
+        assert!(error.message.contains("has changed"), "{error:?}");
+    }
+    let again = describe(&core, &from).unwrap();
+    assert!(
+        again.changes[0].starts_with("The checksum was"),
+        "{again:?}"
+    );
+    fs::remove_file(&path).unwrap();
+    assert_eq!(
+        connections(&core).pop().unwrap().state,
+        ConnectionState::NotInstalled
+    );
+    change_back(&path, &real);
+
+    // A new yes ends what the old one started.
+    let session = start(&core, &project, &read.provider).unwrap();
+    let more = describe(&core, &more).map(|new| (more, new)).unwrap();
+    assert!(more.1.changes[0].starts_with("The command was"), "{more:?}");
+    add(&core, &more.0, &more.1.fingerprint).unwrap();
+    let sent = ask(&core, send(&project, &session, "x"));
+    assert_eq!(sent.unwrap_err().code, ErrorCode::NotFound);
+
+    // It is never guessed what the user agreed to.
+    fs::write(bench.data().join("agents/added.json"), "{ oops").unwrap();
+    assert_eq!(
+        ask(&core, Command::ReadConnections).unwrap_err().code,
+        ErrorCode::Damaged
+    );
+}
+
+/// openform starts it again by itself after a Stop that it ignored.
+#[test]
+fn a_program_that_changed_while_it_worked_is_not_started_again() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let (path, from) = own_agent(&bench);
+    let read = describe(&core, &from).unwrap();
+    add(&core, &from, &read.fingerprint).unwrap();
+    let session = start(&core, &project, &read.provider).unwrap();
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:stop_ignored");
+    // One that runs cannot be written over, but it can be moved.
+    fs::rename(&path, path.with_extension("old")).unwrap();
+    fs::write(&path, "another").unwrap();
+    stop(&core, &project, &session).unwrap();
+    let why = until(&core, &project, |all| {
+        all.iter().find_map(|body| match body {
+            Body::ProblemReported(told) => Some(told.problem.message.clone()),
+            _ => None,
+        })
+    });
+    assert!(why.contains("My Agent (added by you) has changed"), "{why}");
+}
+
+fn change_back(path: &Path, bytes: &[u8]) {
+    fs::write(path, bytes).unwrap();
+}
+
+/// Answers each request with what `text` holds then, and counts them.
+fn serve(text: Arc<Mutex<String>>) -> (String, Arc<Mutex<usize>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/list.json", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            lines
+                .map_while(Result::ok)
+                .take_while(|l| !l.is_empty())
+                .for_each(drop);
+            *count.lock().unwrap() += 1;
+            let text = text.lock().unwrap().clone();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                text.len()
+            );
+            let _ = stream.write_all((head + &text).as_bytes());
+        }
+    });
+    (address, asked)
+}
+
+fn list(core: &Core, refresh: bool) -> Result<AgentList, CommandError> {
+    ask(core, Command::ReadAgentList { refresh }).map(|answer| match answer {
+        Answer::AgentList(list) => list,
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn the_public_list_is_fetched_only_when_asked_for() {
+    let entry = |version: &str| {
+        let archive = serde_json::json!({ "archive": "https://example.com/a.zip", "cmd": "a" });
+        let all: serde_json::Map<_, _> = [openform_adapters::registry::system()]
+            .into_iter()
+            .map(|system| (system, archive.clone()))
+            .collect();
+        serde_json::json!({ "version": "1.0.0", "agents": [{
+            "id": "sample", "name": "Sample", "version": version, "authors": ["Some One"],
+            "license": "MIT",
+            "distribution": { "npx": { "package": format!("sample@{version}") }, "binary": all },
+        }] })
+        .to_string()
+    };
+    let text = Arc::new(Mutex::new(entry("1.2.3")));
+    let (address, asked) = serve(text.clone());
+    let bench = Bench::new();
+    let core = bench.core_with(&address);
+    let none = list(&core, false).unwrap();
+    assert_eq!(
+        (none.agents.len(), none.fetched, none.source),
+        (0, None, address.clone())
+    );
+    assert_eq!(*asked.lock().unwrap(), 0);
+    let new = list(&core, true).unwrap();
+    assert!(new.fetched.is_some());
+    // The history says where openform went, and that nobody was left waiting.
+    let said = read(&core, StreamId::App);
+    assert!(matches!(&said[0], Body::ApprovalRequested(asked)
+        if asked.asked_by == ApprovalAsker::Openform && asked.details.hosts.is_some()));
+    assert!(matches!(&said[1], Body::ApprovalClosed(_)));
+    assert_eq!(new.agents[0].ways, [AgentWay::Archive, AgentWay::Npx]);
+    assert!(!new.agents[0].added);
+
+    // A bad one does not take its place.
+    *text.lock().unwrap() = "<html>".into();
+    assert!(list(&core, true).is_err());
+    assert_eq!(list(&core, false).unwrap(), new);
+    assert_eq!(*asked.lock().unwrap(), 2);
+
+    let from = |way| AgentFrom::List {
+        id: "sample".into(),
+        way,
+    };
+    let archive = describe(&core, &from(AgentWay::Archive)).unwrap();
+    assert!(archive.cannot_add.unwrap().contains("archive"));
+    assert!(add(&core, &from(AgentWay::Archive), &archive.fingerprint).is_err());
+    assert_eq!(
+        describe(&core, &from(AgentWay::Uvx)).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+
+    // What starts a package, wherever Node.js is on this computer.
+    let bin = bench.dir.path().join("bin");
+    if cfg!(windows) {
+        fs::write(bin.join("node.exe"), "").unwrap();
+        fs::create_dir_all(bin.join("node_modules/npm/bin")).unwrap();
+        fs::write(bin.join("node_modules/npm/bin/npx-cli.js"), "").unwrap();
+    } else {
+        fs::write(bin.join("npx"), "").unwrap();
+    }
+    let read = describe(&core, &from(AgentWay::Npx)).unwrap();
+    assert_eq!(read.command, ["npx", "--yes", "sample@1.2.3"]);
+    assert_eq!(
+        (read.version.as_deref(), read.licence.as_deref()),
+        (Some("1.2.3"), Some("MIT"))
+    );
+    add(&core, &from(AgentWay::Npx), &read.fingerprint).unwrap();
+    assert!(list(&core, false).unwrap().agents[0].added);
+
+    // Nothing may lie where it starts, or npx would take that. Other files are harmless.
+    let project = bench.project(&core);
+    let empty = bench.data().join("agents").join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    fs::write(empty.join("a.log"), "").unwrap();
+    for name in ["node_modules", "Node.EXE"] {
+        fs::create_dir(empty.join(name)).unwrap();
+        let why = start(&core, &project, &read.provider).unwrap_err();
+        assert!(why.message.contains(name), "{why:?}");
+        fs::remove_dir(empty.join(name)).unwrap();
+    }
+    start(&core, &project, &read.provider).unwrap();
+
+    // A newer version needs a new yes.
+    *text.lock().unwrap() = entry("1.2.4");
+    list(&core, true).unwrap();
+    assert!(add(&core, &from(AgentWay::Npx), &read.fingerprint).is_err());
+    let newer = describe(&core, &from(AgentWay::Npx)).unwrap();
+    assert_eq!(newer.changes[0], "The version was 1.2.3, and is now 1.2.4.");
+
+    // A program of the user's own cannot take its place unseen.
+    let (_, own) = own_agent(&bench);
+    let AgentFrom::Program { path, args, .. } = own else {
+        unreachable!()
+    };
+    let same = AgentFrom::Program {
+        name: "Sample".into(),
+        path,
+        args,
+    };
+    assert_eq!(
+        describe(&core, &same).unwrap_err().code,
+        ErrorCode::AlreadyExists
+    );
+}
 /// Each event, with the turn it is of.
 type Told = Arc<Mutex<Vec<(Option<TurnId>, Body)>>>;
 

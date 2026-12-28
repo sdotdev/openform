@@ -12,6 +12,7 @@ import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
+import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useAsks, useSessionStore } from "./sessions/context";
@@ -30,12 +31,15 @@ export function Workspace({
   onShow,
   shown,
   header,
+  above,
 }: {
   /** Whether it is on screen. If not, only its tab is, and its agents go on. */
   shown: boolean;
   onShow: () => void;
   /** Where in the header the project's tab goes. */
   header: HTMLElement | null;
+  /** Where a warning goes while the project is not on screen. */
+  above: HTMLElement | null;
   session: Session;
   state: SessionState;
   ask: Ask;
@@ -48,6 +52,7 @@ export function Workspace({
   useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
+  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -103,9 +108,15 @@ export function Workspace({
               if (!(await session.close())) onShow();
             }}
             onReload={() => void session.reload()}
-          />,
+          >
+            <PreviewButton preview={preview} />
+          </ProjectTab>,
           header,
         )}
+      {!shown &&
+        above &&
+        sessions &&
+        createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
       <WithCad session={session} kept={kept} shown={shown} onFiles={() => show("parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
           <div aria-live="polite">
@@ -114,6 +125,7 @@ export function Workspace({
             )}
           </div>
           {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
             {/* Said here too, because the Brief may be behind another tab. */}
@@ -164,7 +176,7 @@ export function Workspace({
                   <SessionsContext.Provider value={sessions}>
                     <Split
                       chat={
-                        <ShowTab.Provider value={(panel) => views.current?.show(panel as ViewId)}>
+                        <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
                           <Chat />
                         </ShowTab.Provider>
                       }

@@ -21,12 +21,28 @@ pub use fault::step;
 /// Opens an ordinary file to read, and nothing else. What looked like one a moment
 /// ago can be a pipe by now, and opening a pipe would wait for ever.
 pub fn open(path: &Path) -> io::Result<File> {
+    open_as(path, true)
+}
+
+/// The same, and a link is no ordinary file either, whatever it leads to.
+pub fn open_no_link(path: &Path) -> io::Result<File> {
+    open_as(path, false)
+}
+
+fn open_as(path: &Path, follows: bool) -> io::Result<File> {
     let mut how = File::options();
     how.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        how.custom_flags(libc::O_NONBLOCK);
+        let link = if follows { 0 } else { libc::O_NOFOLLOW };
+        how.custom_flags(libc::O_NONBLOCK | link);
+    }
+    #[cfg(windows)]
+    if !follows {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_FLAG_OPEN_REPARSE_POINT: opens the link itself, which is no file.
+        how.custom_flags(0x0020_0000);
     }
     let file = how.open(path)?;
     if file.metadata()?.is_file() {

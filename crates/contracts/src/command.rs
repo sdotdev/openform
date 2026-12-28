@@ -12,14 +12,17 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
+use crate::firmware::FirmwareBuild;
 use crate::git::GitNow;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
@@ -87,6 +90,18 @@ pub enum Command {
     ReadResult {
         project_id: ProjectId,
         result: ArtifactRef,
+        path: ProjectPath,
+    },
+    /// What one folder of the project holds, or the project's own folder. For the
+    /// screen: the user's own look at their files.
+    ListFiles {
+        project_id: ProjectId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<ProjectPath>,
+    },
+    /// Reads one file of the project's folder, to show it.
+    ReadFile {
+        project_id: ProjectId,
         path: ProjectPath,
     },
     /// Reads what is noted of the versions of a result, newest first. `before` leaves
@@ -208,6 +223,17 @@ pub enum Command {
         after: u64,
     },
 
+    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
+    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// compiler it is refused, and the engines then say that it is wanted.
+    BuildFirmware {
+        project_id: ProjectId,
+    },
+
+    /// Stops the builds of firmware that run or wait. Each then says that it was
+    /// stopped.
+    StopBuild,
+
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
     /// Downloads an engine, or carries on with a download that was stopped. This
@@ -265,6 +291,28 @@ pub enum Command {
     },
     /// Removes it, and ends the sessions that use it.
     ForgetKey {
+        provider: String,
+    },
+    /// The public list of agents that openform does not know. With `refresh` it is
+    /// fetched first. Send that only when the user opens the list or asks for it.
+    ReadAgentList {
+        refresh: bool,
+    },
+    /// All that the user has to read before they add one. It downloads and starts
+    /// nothing. Never send this or the next two for an agent.
+    DescribeAgent {
+        agent: AgentFrom,
+    },
+    /// The user's yes to exactly what `describe_agent` gave. It is refused when
+    /// anything in that is no longer so. The agent is then one more connection.
+    AddAgent {
+        agent: AgentFrom,
+        fingerprint: String,
+        /// The names of the keys that it may have, and never a key.
+        keys: Vec<String>,
+    },
+    /// Ends its sessions and forgets the yes. What the agent keeps itself stays.
+    RemoveAgent {
         provider: String,
     },
     StartSession {
@@ -391,6 +439,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
+    ("list_files", 15_000),
+    ("read_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("read_git", 15_000),
@@ -414,13 +464,22 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // The system can ask the user to unlock their keychain first.
     ("keep_key", 120_000),
     ("forget_key", 120_000),
+    // It may be fetched over a slow connection.
+    ("read_agent_list", 40_000),
+    // The checksum of a large program takes a while.
+    ("describe_agent", 30_000),
+    ("add_agent", 60_000),
+    ("remove_agent", 30_000),
     // Programs can be slow to start the first time.
     ("read_engines", 15_000),
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
+    ("stop_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
+    // Some seconds of compiling, more on a slow computer.
+    ("build_firmware", 180_000),
     ("remove_everything", 180_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
@@ -478,13 +537,18 @@ pub enum Answer {
     Weight(Box<MassReport>),
     Number(f64),
     File(Content),
+    Folder(FolderList),
+    ProjectFile(ProjectFile),
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
+    AgentList(AgentList),
+    Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    Built(Box<FirmwareBuild>),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),

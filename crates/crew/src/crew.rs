@@ -103,6 +103,8 @@ pub struct Plan {
     /// Files that the user lets agents see although they look like secrets, or are
     /// ignored.
     pub allowed: Vec<ProjectPath>,
+    /// Only these tasks. Empty means all.
+    pub only: Vec<TaskId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -585,6 +587,10 @@ impl Crew {
             ));
         }
         no_cap_and_cap(plan.without_cap, &plan.budget)?;
+        let tasks = &project.project().tasks;
+        if !plan.only.iter().all(|id| tasks.iter().any(|t| t.id == *id)) {
+            return Err(CrewError::Unknown("task"));
+        }
         let mut run = RunRow {
             id: RunId::new(),
             state: RunState::Going,
@@ -592,6 +598,7 @@ impl Crew {
             limits: plan.limits,
             without_cap: plan.without_cap,
             allowed: plan.allowed,
+            only: plan.only,
             ignored: Rules::of(&self.root).now()?,
             started_at: now,
             agreed: None,
@@ -814,7 +821,8 @@ impl Crew {
                 free,
             };
             if run.state == RunState::Going {
-                for task in graph::ready(&project.project().tasks) {
+                let all = graph::ready(&project.project().tasks).into_iter();
+                for task in all.filter(|task| run.does(task)) {
                     match self.first_model(page, project, &task, now)? {
                         Ok(_) => found.tasks.push(task),
                         Err(wait) => found.waiting.push(Waiting { task, wait }),
@@ -1865,6 +1873,8 @@ fn new_row(attempt: Attempt, title: String, model: &Model) -> AttemptRow {
         given: None,
         nothing_done: false,
         conditions: None,
+        proposal: None,
+        proposed: vec![],
         said: vec![],
         results: vec![],
         handover: None,

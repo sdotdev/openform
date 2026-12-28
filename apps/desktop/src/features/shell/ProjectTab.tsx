@@ -2,7 +2,7 @@
 // on one that is not on screen shows it.
 import { Button, Status } from "@openform/ui";
 import { RotateCwIcon, XIcon } from "lucide-react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 const PILL = "flex shrink-0 items-center gap-1 rounded-pill border py-0.5 pr-0.5";
 
@@ -17,6 +17,7 @@ export function ProjectTab({
   onShow,
   onClose,
   onReload,
+  children,
 }: {
   name: string;
   folder: string;
@@ -30,6 +31,8 @@ export function ProjectTab({
   onShow: () => void;
   onClose: () => void;
   onReload: () => void;
+  /** What else can be done with the open project. */
+  children?: ReactNode;
 }) {
   if (!shown)
     return (
@@ -59,6 +62,7 @@ export function ProjectTab({
       <Button variant="ghost" size="icon-sm" aria-label="Reload" title="Reload from the folder" onClick={onReload}>
         <RotateCwIcon aria-hidden />
       </Button>
+      {children}
       {readOnly && <Status tone="locked">Read only</Status>}
       <p role="status" className="max-w-48 truncate text-muted-foreground">
         {busy}

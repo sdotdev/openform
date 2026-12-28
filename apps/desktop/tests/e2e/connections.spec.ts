@@ -470,3 +470,128 @@ test("everything that a program needs comes with the same press, and nothing whe
   await card(page, "Claude Code").getByRole("button", { name: "Get what Claude Code needs here" }).click();
   expect(await pressed(page)).toEqual(["install ripgrep", "install opencode", "install claude-adapter"]);
 });
+
+const listed = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  version: "1.2.3",
+  about: `${name} writes programs.`,
+  publishers: ["Some One"],
+  licence: "MIT",
+  ways: ["npx"],
+  added: false,
+  ...more,
+});
+const told = (id: string, name: string, more: object = {}) => ({
+  fingerprint: `mark-${id}`,
+  provider: `other/${id}`,
+  name,
+  publishers: [],
+  command: ["npx", "--yes", `${id}@1.2.3`],
+  settings: { SAMPLE_MODE: "quiet" },
+  warnings: ["This program can read and change anything your account can.", "openform has not tried it."],
+  changes: [],
+  ...more,
+});
+const others = {
+  list: {
+    source: "https://example.org/agents.json",
+    fetched: "2026-12-27T14:00:00Z",
+    agents: [
+      listed("sample", "Sample"),
+      listed("boxed", "Boxed", { ways: ["archive"], licence: "" }),
+      listed("both", "Both\u202E", { ways: ["archive", "uvx"] }),
+      listed("none", "Elsewhere", { ways: [] }),
+    ],
+    left_out: ["Odd names no exact version."],
+  },
+  about: {
+    sample: told("sample", "Sample", { version: "1.2.3", licence: "MIT", publishers: ["Some One"] }),
+    boxed: told("boxed", "Boxed", { cannot_add: "It comes as an archive. Install it from its maker." }),
+    Mine: told("mine", "Mine", { sha256: "abc123", changes: ["The checksum was x, and is now abc123."] }),
+  },
+};
+
+const args = async (page: Page, command: string) => (await sent(page, command)).map((s) => s.args);
+
+async function withAgents(page: Page, more: object = {}) {
+  await page.addInitScript((given) => Object.assign(window, { openformAgents: given }), { ...others, ...more });
+  const problems = await open(page);
+  await page.getByText("Add another AI program").click();
+  return problems;
+}
+
+test("another AI program is read about first, and joins only with a yes to just that", async ({ page }) => {
+  const problems = await withAgents(page);
+  // Nothing is fetched because Settings is open.
+  expect(await args(page, "read_agent_list")).toEqual([]);
+  await page.getByRole("button", { name: "Open the public list" }).click();
+  const all = page.getByRole("list", { name: "Public list" });
+  await expect(all.getByRole("listitem")).toHaveCount(4);
+  expect(await args(page, "read_agent_list")).toEqual([{ refresh: false }, { refresh: true }]);
+  await expect(all).toContainText("Both[U+202E] 1.2.3");
+  await expect(all).toContainText("no licence named");
+  await expect(all).toContainText("It does not come for this computer.");
+  await expect(page.getByText("1 left out")).toBeVisible();
+  await accessible(page);
+
+  await page.getByRole("searchbox", { name: "Search the list" }).fill("sample");
+  await expect(all.getByRole("listitem")).toHaveCount(1);
+  const read = page.getByRole("button", { name: "Read about Sample" });
+  await read.click();
+  const about = page.getByRole("region", { name: "About Sample" });
+  for (const words of ["anything your account can", "sample@1.2.3", "SAMPLE_MODE=quiet", "Some One", "MIT"])
+    await expect(about).toContainText(words);
+  // The way out has the focus, and leads back to where it began.
+  await expect(about.getByRole("button", { name: "Do not add it" })).toBeFocused();
+  await accessible(page);
+  await page.keyboard.press("Enter");
+  await expect(read).toBeFocused();
+  expect(await args(page, "add_agent")).toEqual([]);
+
+  await read.click();
+  await about.getByRole("button", { name: "Add Sample" }).click();
+  await expect(page.getByRole("status", { name: "Adding a program" })).toContainText("Sample is added");
+  expect(await args(page, "add_agent")).toEqual([
+    { agent: { from: "list", id: "sample", way: "npx" }, fingerprint: "mark-sample", keys: [] },
+  ]);
+  const added = page.getByRole("list", { name: "Connections" }).getByRole("listitem", { name: "Sample" });
+  await expect(added.getByRole("button", { name: "Check" })).toBeEnabled();
+  await expect(card(page, "Codex").getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await added.getByRole("button", { name: "Remove: Sample" }).click();
+  await expect(added).toHaveCount(0);
+  expect(await args(page, "remove_agent")).toEqual([{ provider: "other/sample" }]);
+  expect(problems).toEqual([]);
+});
+
+test("a program is added by its path, and one that changed since is not", async ({ page }) => {
+  await withAgents(page, { open: true, refuse: true });
+  const form = page.getByRole("form", { name: "A program on this computer" });
+  await expect(form).toContainText("Never put a key or a password here");
+  await form.getByLabel("Its name").fill("Nobody");
+  await form.getByLabel("The whole path").fill("/no");
+  await form.getByRole("button", { name: "Read about it" }).click();
+  await expect(page.getByRole("alert")).toContainText(["Check the path."]);
+  await form.getByLabel("Its name").fill("Mine");
+  await form.getByLabel("The whole path").fill('"C:\\My tools\\mine.exe"');
+  await form.getByLabel("What follows it").fill("--mode\nvery quiet\n");
+  await form.getByRole("button", { name: "Read about it" }).click();
+  const about = page.getByRole("region", { name: "About Mine" });
+  await expect(about).toContainText("The checksum was x");
+  const agent = { from: "program", name: "Mine", path: "C:\\My tools\\mine.exe", args: ["--mode", "very quiet"] };
+  expect((await args(page, "describe_agent"))[1]).toEqual({ agent });
+  await about.getByRole("button", { name: "Add Mine" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "no longer as you read it" })).toBeVisible();
+  await expect(page.getByText("Mine is added")).toHaveCount(0);
+
+  // One that openform cannot install says how to go on, and has no Add.
+  await about.getByRole("button", { name: "Do not add it" }).click();
+  await page.getByRole("button", { name: "Open the public list" }).click();
+  // It was fetched before, so it is only read.
+  await expect(page.getByRole("list", { name: "Public list" })).toBeVisible();
+  expect(await args(page, "read_agent_list")).toEqual([{ refresh: false }]);
+  await page.getByRole("button", { name: "Read about Boxed" }).click();
+  const boxed = page.getByRole("region", { name: "About Boxed" });
+  await expect(boxed).toContainText("Install it from its maker");
+  await expect(boxed.getByRole("button")).toHaveCount(1);
+});

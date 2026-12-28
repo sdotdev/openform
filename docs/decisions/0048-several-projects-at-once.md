@@ -8,6 +8,7 @@
 - **Home closes nothing.** It shows the first screen, and agents in the open projects go on. The cross on a tab closes that project, and the one beside it comes on screen.
 - **A project behind keeps its session, its typed text and its agents, and has nothing drawn.** Its panels are made again when it comes back. That is cheaper than hidden panels, and no hidden panel can take a dropped file or a key.
 - **"Needs you" stands on the tab of a project behind** when one of its agents waits for an answer. No other sign: openform does not count what happened there.
+- **A warning is not hidden with its project.** That an agent works while a preview runs is said above whatever is on screen, with the project's name and the button that stops the preview.
 - **What cannot be saved is never lost by going away.** A tab or a window that cannot close shows the project and why. If the screen itself breaks, the text of every open project can still be saved or copied.
 
 ## Measured

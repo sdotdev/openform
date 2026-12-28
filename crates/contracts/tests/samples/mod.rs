@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use openform_contracts::agent_list::*;
 use openform_contracts::artifact::*;
 use openform_contracts::assembly::*;
 use openform_contracts::command::*;
@@ -552,6 +553,20 @@ fn looks_right() -> PassCondition {
     }
 }
 
+fn proposed() -> Task {
+    Task {
+        id: id("t9"),
+        title: "Print the lid".into(),
+        detail: "2 mm thick.".into(),
+        state: TaskState::Queued,
+        waits_for: vec![id("t1")],
+        requirements: vec![id("r1")],
+        discipline: Some(Discipline::Mechanical),
+        done_when: vec![looks_right()],
+        budget: None,
+    }
+}
+
 /// One of each.
 fn decisions() -> Vec<WorkDecision> {
     let answers = [
@@ -585,6 +600,10 @@ fn decisions() -> Vec<WorkDecision> {
             },
             WorkDecision::Accept {
                 seen: "5f8d".into(),
+            },
+            WorkDecision::TakeTasks {
+                seen: "5f8d".into(),
+                tasks: vec![proposed()],
             },
             WorkDecision::CheckAgain,
             WorkDecision::SendBack {
@@ -1170,6 +1189,25 @@ pub fn requests() -> Vec<Request> {
                 crew_on_plan: false,
             },
         },
+        Command::ReadAgentList { refresh: true },
+        Command::DescribeAgent {
+            agent: AgentFrom::List {
+                id: "sample".into(),
+                way: AgentWay::Npx,
+            },
+        },
+        Command::AddAgent {
+            agent: AgentFrom::Program {
+                name: "My agent".into(),
+                path: "/opt/my-agent".into(),
+                args: vec!["acp".into()],
+            },
+            fingerprint: "ab".repeat(32),
+            keys: vec!["SAMPLE_KEY".into()],
+        },
+        Command::RemoveAgent {
+            provider: "other/my-agent".into(),
+        },
         Command::StartSession {
             project_id: project_id(),
             provider: "codex".into(),
@@ -1228,6 +1266,7 @@ pub fn requests() -> Vec<Request> {
                 without_cap: false,
                 at_once: Some(2),
                 allowed: vec![],
+                only: vec![id("t1")],
             }),
         },
         Command::PauseRun {
@@ -1384,6 +1423,44 @@ pub fn replies() -> Vec<Reply> {
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),
         Answer::Connections(vec![checked(), unknown()]),
+        Answer::AgentList(AgentList {
+            source: "https://example.com/agents.json".into(),
+            fetched: None,
+            agents: vec![],
+            left_out: vec![],
+        }),
+        Answer::AgentList(AgentList {
+            source: "https://example.com/agents.json".into(),
+            fetched: Some("2026-12-27T04:00:00Z".parse().unwrap()),
+            agents: vec![ListedAgent {
+                id: "sample".into(),
+                name: "Sample".into(),
+                version: "1.2.3".into(),
+                about: "Does things.".into(),
+                publishers: vec!["Some One".into()],
+                licence: "MIT".into(),
+                licence_page: Some("https://example.com/licence".into()),
+                page: None,
+                ways: vec![AgentWay::Archive, AgentWay::Uvx],
+                added: true,
+            }],
+            left_out: vec!["other: it is there twice".into()],
+        }),
+        Answer::Agent(Box::new(DescribedAgent {
+            fingerprint: "ab".repeat(32),
+            provider: "other/sample".into(),
+            name: "Sample".into(),
+            version: Some("1.2.3".into()),
+            publishers: vec!["Some One".into()],
+            licence: Some("MIT".into()),
+            download: Some("https://example.com/sample.zip".into()),
+            command: vec!["sample".into(), "acp".into()],
+            settings: BTreeMap::from([("SAMPLE_UPDATES".into(), "off".into())]),
+            sha256: Some("cd".repeat(32)),
+            warnings: vec!["openform has not tried it.".into()],
+            changes: vec!["The version was 1.2.2, and is now 1.2.3.".into()],
+            cannot_add: Some("It comes as an archive.".into()),
+        })),
         Answer::Git(Box::new(GitNow {
             kept: GitKept::ByOpenform {
                 on: true,
@@ -1463,6 +1540,7 @@ pub fn replies() -> Vec<Reply> {
                     why: "It looks like a password or a key.".into(),
                     can_take: true,
                 }],
+                proposed: vec![],
                 changed_nothing: false,
             }),
         })),
@@ -1477,6 +1555,7 @@ pub fn replies() -> Vec<Reply> {
                 obeyed: vec![],
                 steers: vec![],
                 left_out: vec![],
+                proposed: vec![proposed()],
                 changed_nothing: true,
             }),
         })),

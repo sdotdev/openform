@@ -22,6 +22,7 @@ mod graph;
 mod live;
 mod merge;
 mod models;
+mod propose;
 mod records;
 mod room;
 mod runner;

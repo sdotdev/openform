@@ -3,6 +3,7 @@
 
 mod agents;
 mod aside;
+mod browse;
 mod buying;
 pub mod copies;
 mod crews;
@@ -10,6 +11,7 @@ mod engines;
 mod error;
 mod example;
 mod files;
+mod firmware;
 mod folder;
 mod git;
 mod handler;
@@ -36,6 +38,7 @@ pub use agents::{Computer, Heard, Opening, Seat};
 pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
+pub use preview::preview_keeps;
 pub use store::{Figures, Judged, ProjectStore, join_buying, revision};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};

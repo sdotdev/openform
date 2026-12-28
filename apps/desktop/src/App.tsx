@@ -59,6 +59,7 @@ export function App({
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
   const [slot, setSlot] = useState<HTMLUListElement | null>(null);
+  const [above, setAbove] = useState<HTMLElement | null>(null);
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   const { opened } = state;
@@ -140,6 +141,8 @@ export function App({
           <Downloads />
         </Suspense>
       )}
+      {/* What a project behind has to warn of. */}
+      <div ref={setAbove} className="shrink-0" />
       <main className="min-h-0 flex-1 overflow-auto">
         <OpenConnections value={openSettings}>
           <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
@@ -154,6 +157,7 @@ export function App({
                 onReady={onReady}
                 onShow={() => projects.show(one)}
                 header={slot}
+                above={above}
               />
             ))}
           </Suspense>

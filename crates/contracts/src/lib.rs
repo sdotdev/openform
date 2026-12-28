@@ -5,13 +5,16 @@
 //!
 //! Nothing here reads files, keeps time or knows about a desktop shell.
 
+pub mod agent_list;
 pub mod artifact;
 pub mod assembly;
+pub mod browse;
 pub mod buying;
 pub mod command;
 pub mod connection;
 pub mod engine;
 pub mod event;
+pub mod firmware;
 pub mod git;
 pub mod id;
 pub mod kinds;
