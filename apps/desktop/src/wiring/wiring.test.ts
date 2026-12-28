@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { broughtBy, endsOf, refused } from "./Change";
 import { KNOWN, looksOf } from "./colours";
 import { drawWiring, type Picture, short } from "./layout";
+import { bandsOf } from "./looks";
 import { netsOf, notWired, pinKey } from "./nets";
 
 const [model] = example.parts.filter((p) => p.pins.length > 0) as [Part];
@@ -344,5 +345,43 @@ describe("the colours", () => {
       const ratio = (Math.max(own, card) + 0.05) / (Math.min(own, card) + 0.05);
       expect(ratio, colour).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("the drawings of parts", () => {
+  const resistor = example.parts.find((p) => p.id === "resistor") as Part;
+  const of = (number: number, high = number * 1.05): Part => ({
+    ...resistor,
+    settings: {
+      resistance: {
+        kind: "measured",
+        value: {
+          state: "known",
+          number,
+          unit: "ohm",
+          range: { low: number * 0.95, high },
+          evidence: { supplied_by: "openform", obtained: "calculated", date: "" },
+        },
+      },
+    },
+  });
+
+  test("a resistor has the bands of its value, and none that four bands cannot say", () => {
+    expect(bandsOf(of(220))).toEqual(["#fb0000", "#fb0000", "#8f4814", "#f1d863"]);
+    expect(bandsOf(of(4700))).toEqual(["#fcf800", "#a803d6", "#fb0000", "#f1d863"]);
+    expect(bandsOf(of(1))).toEqual(["#8f4814", "#111", "#f1d863", "#f1d863"]);
+    expect(bandsOf(of(4990, 5039.9))).toEqual(["none", "none", "none", "#8f4814"]);
+    expect(bandsOf({ ...resistor, settings: {} })).toEqual(["none", "none", "none", "none"]);
+  });
+
+  test("a piece stands under its drawing, and one that openform has no drawing of is a box as before", () => {
+    const picture = drawWiring(example);
+    for (const piece of picture.pieces) {
+      expect(piece.look).toBeDefined();
+      const look = piece.look as NonNullable<typeof piece.look>;
+      for (const pin of piece.pins) expect(pin.y - 12).toBeGreaterThanOrEqual(look.y + look.height);
+    }
+    const unknown = { ...example, parts: example.parts.map((p) => ({ ...p, twin_model: "custom" })) };
+    expect(drawWiring(unknown).pieces.every((p) => !p.look)).toBe(true);
   });
 });

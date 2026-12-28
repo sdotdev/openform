@@ -15,6 +15,7 @@ import { type Look, looksOf } from "./colours";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
+import { pictureOf } from "./pictures";
 
 /** What was picked: a net, or a problem by its text. */
 type Picked = { net: Net["id"] } | { problem: string };
@@ -341,6 +342,11 @@ function Drawing({
   choose?: (pin: PinKey) => void;
 }) {
   const { width, height } = picture;
+  // A piece in the picture is always one of the project's, with its part.
+  const partOf = (piece: string) => {
+    const of = project.instances.find((i) => i.id === piece)?.part_id;
+    return project.parts.find((p) => p.id === of) as Project["parts"][number];
+  };
   // Those that are lit go on top.
   const wires = picture.wires
     .map((line) => ({ ...line, net: netOf.get(pinKey(line.wire.from)) ?? "" }))
@@ -399,6 +405,15 @@ function Drawing({
           <text x={piece.x + piece.width / 2} y={piece.y + 19} textAnchor="middle" fill="var(--ink)" fontWeight={600}>
             {short(piece.name)}
           </text>
+          {piece.look && (
+            <image
+              href={pictureOf(piece.look.drawn, partOf(piece.id))}
+              x={piece.look.x}
+              y={piece.look.y}
+              width={piece.look.width}
+              height={piece.look.height}
+            />
+          )}
           {piece.pins.map((pin) => {
             const key = pinKey({ instance_id: piece.id, pin_id: pin.id });
             const net = netOf.get(key) ?? "";

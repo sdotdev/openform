@@ -5,6 +5,7 @@
 // columns is a space in which every wire has an upright line of its own. A wire
 // that has to pass a column goes over the top of everything.
 import type { Project, Wire } from "@openform/contracts";
+import { type Look, lookOf } from "./looks";
 import { pinKey } from "./nets";
 
 export interface PinBox {
@@ -23,6 +24,8 @@ export interface PieceBox {
   width: number;
   height: number;
   pins: PinBox[];
+  /** The drawing of the part, where openform has one. It stands between the name and the pins. */
+  look?: Look & { x: number; y: number };
   /** How many of its pins have no wire. They are not drawn. */
   spare: number;
 }
@@ -104,6 +107,13 @@ export function drawWiring(project: Project, all = false): Picture {
     }
   }
   const columnOf = (id: string) => column.get(id) as number;
+  const partOf = (id: string) => parts.get(names.get(id)?.part_id ?? "");
+  const looks = new Map(order.map((id) => [id, partOf(id) && lookOf(partOf(id) as Project["parts"][number])]));
+  // Whole rows, so that pins of pieces side by side still never stand at the same height.
+  const headOf = (id: string) => {
+    const look = looks.get(id);
+    return HEAD + (look ? Math.ceil((look.height + 6) / ROW) * ROW : 0);
+  };
 
   // Each pin that is drawn, and the ends that its wires go to.
   const ends = new Map<string, { piece: string; pin: string; to: { piece: string; pin: string }[] }>();
@@ -147,7 +157,7 @@ export function drawWiring(project: Project, all = false): Picture {
       let y = (at % 2) * SHIFT;
       for (const id of ids) {
         const { left, right } = drawn.get(id) as { left: unknown[]; right: unknown[] };
-        const height = HEAD + Math.max(left.length, right.length) * ROW + EDGE / 2;
+        const height = headOf(id) + Math.max(left.length, right.length) * ROW + EDGE / 2;
         tops.set(id, y);
         // To whole rows, so that the pins of the next piece keep the column's own heights.
         y += Math.ceil((height + GAP) / ROW) * ROW;
@@ -155,7 +165,7 @@ export function drawWiring(project: Project, all = false): Picture {
           for (const [row, end] of side.entries())
             heights.set(
               pinKey({ instance_id: end.piece, pin_id: end.pin }),
-              (tops.get(id) ?? 0) + HEAD + (row + 0.5) * ROW,
+              (tops.get(id) ?? 0) + headOf(id) + (row + 0.5) * ROW,
             );
       }
     }
@@ -234,7 +244,8 @@ export function drawWiring(project: Project, all = false): Picture {
           { length: Math.max(left.length, right.length) },
           (_, n) => label(left[n]) + label(right[n]) + (left[n] && right[n] ? 2 * EDGE : 0),
         );
-        return Math.max(80, wide(names.get(id)?.name ?? "") + 2 * EDGE, ...rows.map((w) => w + 2 * EDGE));
+        const picture = (looks.get(id)?.width ?? 0) + 2 * EDGE;
+        return Math.max(80, picture, wide(names.get(id)?.name ?? "") + 2 * EDGE, ...rows.map((w) => w + 2 * EDGE));
       }),
     ),
   );
@@ -267,14 +278,16 @@ export function drawWiring(project: Project, all = false): Picture {
         y: heightOf(end) - top,
       });
       const pins = [...left.map(pin("left")), ...right.map(pin("right"))];
+      const look = looks.get(id);
       return {
         id,
         name: names.get(id)?.name ?? id,
         x,
         y,
         width: wideness,
-        height: HEAD + Math.max(left.length, right.length) * ROW + EDGE / 2,
+        height: headOf(id) + Math.max(left.length, right.length) * ROW + EDGE / 2,
         pins,
+        ...(look && { look: { ...look, x: x + (wideness - look.width) / 2, y: y + HEAD - 2 } }),
         spare: (parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0) - pins.length,
       };
     }),
