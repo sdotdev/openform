@@ -94,6 +94,9 @@ describe("learning mode", () => {
       await key("Start").click();
       await results();
       await says(yourself, answer, 90_000);
+      // Put down again, so that the next round picks it up.
+      await pieces();
+      await piece("Lid").click();
     }
     await says(run, "This does not test the real thing.");
     expect(JSON.parse(onDisk(folder, "cad/Lid/source.json"))).toEqual({ format: 1, sizes: { height: 120 } });
