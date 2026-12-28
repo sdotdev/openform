@@ -98,6 +98,12 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::RestoreResult { .. }
         | Command::BuildFirmware { .. }
         | Command::StopBuild
+        // A real board: only from the main window, where the user presses for it.
+        | Command::ListBoardPorts
+        | Command::WriteBoard { .. }
+        | Command::ListenBoard { .. }
+        | Command::ReadBoard { .. }
+        | Command::LeaveBoard
         | Command::InstallEngine { .. }
         | Command::CancelEngine { .. }
         | Command::RemoveEngine { .. }
@@ -309,6 +315,11 @@ mod tests {
         let mark = serde_json::json!({ "project_id": mine, "step_id": "a", "revision": "r" });
         assert!(!may_look(&of("mark_step", mark), &mine));
         assert!(may_look(&of("read_guide", id(&mine)), &mine));
+        for name in ["list_board_ports", "leave_board"] {
+            assert!(!may_look(&of(name, serde_json::json!({})), &mine), "{name}");
+        }
+        let listen = serde_json::json!({ "project_id": mine, "port": "COM3", "baud": 9600 });
+        assert!(!may_look(&of("listen_board", listen), &mine));
         let pick = serde_json::json!({ "project_id": mine, "on": true });
         assert!(!may_look(&of("pick_in_preview", pick), &mine));
         let change = serde_json::json!({ "project_id": mine, "edits": [] });

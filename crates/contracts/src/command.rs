@@ -17,6 +17,7 @@ use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::board::{BoardPort, BoardSaid, BoardWritten};
 use crate::brand::{Brand, BrandFile};
 use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
@@ -282,6 +283,32 @@ pub enum Command {
     /// stopped.
     StopBuild,
 
+    /// The serial ports of the computer's USB devices. It opens none of them.
+    ListBoardPorts,
+    /// Puts one version of the project's firmware on the Arduino Uno at this port,
+    /// and reads it back. This changes the user's board, so send it only at their
+    /// own press on a button that names the port.
+    WriteBoard {
+        project_id: ProjectId,
+        port: String,
+        version: u32,
+    },
+    /// Listens to what the board at this port says. Opening the port starts its
+    /// program again, so send it only at the user's own press. A port that was
+    /// listened to is let go.
+    ListenBoard {
+        project_id: ProjectId,
+        port: String,
+        baud: u32,
+    },
+    /// What the board has said after `after`, which is 0 at first.
+    ReadBoard {
+        #[ts(type = "number")]
+        after: u64,
+    },
+    /// Lets the port go.
+    LeaveBoard,
+
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
     /// Downloads an engine, or carries on with a download that was stopped. This
@@ -539,6 +566,12 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
     ("stop_build", 5_000),
+    ("list_board_ports", 15_000),
+    // Some seconds over the cable, and more for a board that answers late.
+    ("write_board", 90_000),
+    ("listen_board", 15_000),
+    ("read_board", 5_000),
+    ("leave_board", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
@@ -617,6 +650,9 @@ pub enum Answer {
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),
+    BoardPorts(Vec<BoardPort>),
+    Written(BoardWritten),
+    Said(BoardSaid),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),
