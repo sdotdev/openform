@@ -558,6 +558,7 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEverything => {
+                self.agents.forget_keys()?;
                 self.engines.remove_all()?;
                 Ok(Answer::Done)
             }
@@ -638,6 +639,14 @@ impl Core {
             }
             Command::SignOut { provider } => {
                 self.agents.sign_out(&provider)?;
+                Ok(Answer::Done)
+            }
+            Command::KeepKey { provider, key } => {
+                self.agents.keep_key(&provider, key)?;
+                Ok(Answer::Done)
+            }
+            Command::ForgetKey { provider } => {
+                self.agents.forget_key(&provider)?;
                 Ok(Answer::Done)
             }
             Command::ChooseConnection { provider, choice } => {

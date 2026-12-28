@@ -430,6 +430,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "check_connection":
           case "sign_in":
           case "sign_out":
+          case "keep_key":
+          case "forget_key":
           case "choose_connection": {
             if (ai.refuse === request.command)
               return failed({ code: "internal", message: "The program did not start.", next_step: "Try again." });
@@ -440,6 +442,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
               one.state = one.choice.on ? "not_checked" : "off";
               delete one.check;
               delete one.busy;
+            } else if (request.command === "keep_key") {
+              one.key_since = "2026-12-27T14:00:00Z";
+              delete one.check;
+            } else if (request.command === "forget_key") {
+              delete one.key_since;
+              delete one.check;
             } else if (request.command === "sign_out") {
               one.state = "not_checked";
               delete one.check;

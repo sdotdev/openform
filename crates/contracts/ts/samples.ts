@@ -2323,6 +2323,21 @@ export const requests: Request[] = [
   },
   {
     "command_id": "c13",
+    "command": "keep_key",
+    "args": {
+      "provider": "claude",
+      "key": "not-a-key"
+    }
+  },
+  {
+    "command_id": "c14",
+    "command": "forget_key",
+    "args": {
+      "provider": "claude"
+    }
+  },
+  {
+    "command_id": "c15",
     "command": "choose_connection",
     "args": {
       "provider": "codex",
@@ -2334,7 +2349,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c14",
+    "command_id": "c16",
     "command": "start_session",
     "args": {
       "project_id": "desk-arm",
@@ -2343,7 +2358,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c15",
+    "command_id": "c17",
     "command": "resume_session",
     "args": {
       "project_id": "desk-arm",
@@ -2351,7 +2366,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c18",
     "command": "prompt",
     "args": {
       "project_id": "desk-arm",
@@ -2360,7 +2375,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c19",
     "command": "answer",
     "args": {
       "approval_id": "approval-1",
@@ -2368,7 +2383,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c20",
     "command": "stop",
     "args": {
       "project_id": "desk-arm",
@@ -2376,7 +2391,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c19",
+    "command_id": "c21",
     "command": "start_run",
     "args": {
       "project_id": "desk-arm",
@@ -2417,7 +2432,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c20",
+    "command_id": "c22",
     "command": "pause_run",
     "args": {
       "project_id": "desk-arm",
@@ -2425,7 +2440,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c23",
     "command": "resume_run",
     "args": {
       "project_id": "desk-arm",
@@ -2433,7 +2448,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c24",
     "command": "stop_run",
     "args": {
       "project_id": "desk-arm",
@@ -2441,7 +2456,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c25",
     "command": "read_run",
     "args": {
       "project_id": "desk-arm"
@@ -9649,6 +9664,7 @@ export const replies: Reply[] = [
             "account": "signed_in",
             "reply": "ready"
           },
+          "key_since": "1970-01-01T00:00:00Z",
           "choice": {
             "on": true,
             "pays": "plan",
@@ -9664,7 +9680,9 @@ export const replies: Reply[] = [
             "at_start": "It can change the project's parts and goals.",
             "terms_read": "2026-12-27",
             "asks_who_pays": true,
+            "takes_plan": true,
             "takes_key": false,
+            "keeps_key": false,
             "crew_warning": "The risk is yours",
             "can_sign_in": true,
             "sign_in": "The browser opens",
@@ -9691,7 +9709,9 @@ export const replies: Reply[] = [
             ],
             "at_start": "It can change the project's parts and goals.",
             "asks_who_pays": true,
+            "takes_plan": true,
             "takes_key": false,
+            "keeps_key": false,
             "can_sign_in": true,
             "sign_in": "The browser opens",
             "can_sign_out": false,

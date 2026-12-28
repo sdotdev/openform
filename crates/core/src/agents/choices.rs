@@ -63,11 +63,12 @@ pub fn choose(
                 "Set that up in the program itself.",
             ));
         }
+        Some(Pays::Plan) if !takes_plan(provider) => return Err(no_plan(provider)),
         Some(Pays::Key) if !takes_key(provider) => {
             return Err(error(
                 ErrorCode::NotSupported,
                 "This version of openform cannot keep a key yet.",
-                "Choose your plan, or use another agent program.",
+                "Use another agent program for now.",
             ));
         }
         _ => {}
@@ -84,9 +85,23 @@ pub fn asks_who_pays(provider: Provider) -> bool {
     provider != Provider::OpenCode
 }
 
-/// Codex can hold a key itself. There is no way yet to give openform one.
+/// Codex can hold a key itself, and openform keeps the others.
 pub fn takes_key(provider: Provider) -> bool {
-    provider == Provider::Codex
+    provider == Provider::Codex || super::keys::keeps(provider)
+}
+
+/// Anthropic's page does not clearly allow a plan for this, so it needs a warning first:
+/// see `docs/decisions/0011`.
+pub fn takes_plan(provider: Provider) -> bool {
+    provider != Provider::Claude
+}
+
+fn no_plan(provider: Provider) -> CommandError {
+    error(
+        ErrorCode::NotSupported,
+        &format!("openform cannot use a plan for {} yet.", provider.title()),
+        "Use an API key.",
+    )
 }
 
 /// How the program may be started, or why it may not.
@@ -104,6 +119,7 @@ pub fn access(file: &Path, provider: Provider, crew: bool) -> Result<Access, Com
     }
     let access = match choice.and_then(|choice| choice.pays) {
         _ if !asks_who_pays(provider) => Access::AsSetUp,
+        Some(Pays::Plan) if !takes_plan(provider) => return Err(no_plan(provider)),
         Some(Pays::Plan) => Access::Account,
         Some(Pays::Key) => Access::Key,
         None => {

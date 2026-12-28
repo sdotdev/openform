@@ -69,10 +69,41 @@ The helpers of all five are switched off, because openform would not see what th
 `setup.rs` gives a setup screen all it needs: what a provider needs and costs, who sees the data, with the pages it was taken from and the day they were read, and the state. **Ready** means that a session opened; only the test button, which sends one short prompt, shows that its AI answers. **Broken** says in words what went wrong. OpenCode says nothing when a limit is reached, so there the test says that a limit may be the reason. The test refuses whatever the agent asks for.
 
 - **openform never sees a password.** The program itself signs in, in the user's browser. openform starts that for Codex. For OpenCode the user does it in a terminal, because its sign-in asks questions there. For Claude there is no sign-in at all: Anthropic does not allow another app to offer one, so the user does it in their own Claude Code.
-- **Signing out removes only openform's own folder.** For Codex, Claude and OpenCode openform keeps nothing, and says how to sign out in the program itself. Antigravity may keep its sign-in in the system's key store, and the screen says so.
+- **Signing out removes only openform's own folder.** For Codex and OpenCode openform keeps nothing, and says how to sign out in the program itself. For Claude Code it keeps a key and no sign-in, see below. Antigravity may keep its sign-in in the system's key store, and the screen says so.
 - **Grok is off until a person has read xAI's terms.** Its site refuses automated reading. The screen says "not read".
 - **A crew uses a Gemini key,** unless the user turned on their own plan for it, on a screen that names the risk. See the build plan.
 - **OpenCode stays at 1.19.6.** 2.6.7 is a rewrite: seven of twelve tests failed, and it offers a tool that runs code without asking.
+
+## Claude Code: a key, or the user's own plan
+
+**The key is what openform suggests. The plan comes with the start of Claude Code, off until the user turns it on beside a warning.** S asked for it on 28 December 2026. Until then the core refuses it.
+
+Anthropic's page [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), read on 28 December 2026, speaks for it and against it:
+
+> Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription
+
+> Developers building products or services that interact with Claude's capabilities, including those using the Agent SDK, should use API key authentication
+
+> Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users. Moreover, developers may not collect, store, or intermediate Claude.ai credentials or session tokens
+
+openform runs the user's own unmodified Claude Code, but speaks with it by way of the Agent SDK. So the plan is probably meant to be allowed, and that is not certain. What follows from the page:
+
+- **openform offers no Claude sign-in.** The user signs in once in Claude Code itself. openform starts no sign-in, passes on no code, and never reads or keeps what a sign-in leaves. It only hears from Claude Code whether somebody is signed in.
+- **The page also binds whoever gives Claude Code to others in a product:** the Commercial Terms have to be accepted before a release, and that is the owner's to do.
+
+## Keys that openform keeps
+
+`crates/core/src/agents/keys.rs`. For now that is the key for Claude Code. Codex keeps its own, and OpenCode what the user sets up there.
+
+- **The system's keychain has the key, and nothing else has.** That is the Credential Manager on Windows, the Keychain on a Mac, and the Secret Service on Linux. Where there is none, openform says so and keeps nothing.
+- **A list beside it says for which programs there is a key, and since when.** `agents/keys.json` never holds one. With it the screen can be drawn without opening the keychain, which can ask the user to unlock it. The list is written first, so that a crash cannot leave a key that nobody sees.
+- **The user types it into a password field in Settings.** The page empties the field when the key is sent. The key is in no answer, event, error or file, and shows as "hidden" where a program would print it. Nothing tries it until the user presses Check.
+- **What is no key is refused, without repeating it.** So is what a sign-in to a Claude plan leaves (`sk-ant-oat…`), because no other app may keep one.
+- **Only the program that it is for gets it,** in its environment, and only when the user chose the key. Claude Code is told not to pass it on to the commands that it runs. Its own setting does that on Windows and on a Mac. On Linux the setting needs a sandbox and lets every command fail where that cannot start, seen with 2.1.355 on a computer without `socat`. There a line before each command takes the key away.
+- **Another key, or none, ends what used the old one:** its sessions, what a check found, and a yes for a crew.
+- **"Remove the key" and "Remove everything" take it out of the keychain.** If that fails, openform says so and does not claim that it is gone. The key still works at Anthropic until the user deletes it there, and the screen says that.
+
+What this does not protect from: a program that runs as the same user. It can ask the same keychain on Windows and Linux, and look into the memory or the environment of a program that runs. An agent's command is such a program once the user has allowed it.
 
 ## In the app
 
@@ -87,7 +118,7 @@ The core (`crates/core/src/agents`) joins the connections to the open projects. 
 - **What the user chose decides.** A program that is off is not started, and nor is one for which nobody chose between a plan and a key. OpenCode needs no choice. A crew does not use a personal plan where that is a risk, unless the user agreed. The choices are in openform's own folder, never in a project, and choices that cannot be read stop the start. They are an ordinary file: an agent without a sandbox can change it by itself, like anything else of the user's, and openform does not notice.
 - **A session goes on in the way it was begun.** openform keeps, on this computer only, the program's own name for the session and who pays. If the user has chosen another way to pay since, the session stays to be read, and a new one is needed. It does not go on in a copy of the project while the first folder is still there, because the program may go on in that one. In a project that was moved it does.
 - **Only programs that the user has are started,** found on the `PATH` and where their installers put them. For now that is OpenCode, and Codex once the user chose who pays. A file of that name that cannot be run is passed over. The question says so when the program lies inside the project's folder. The program must still have the contents of that moment when it starts. OpenCode is not started where there is no ripgrep. openform brings none of them.
-- **The setup screens have five commands.** `read_connections` starts nothing. `check_connection` and `sign_in` reply when they have begun, because the user may have to allow the start, and `connection.changed` in openform's own history tells the screen to read again. `sign_out` and `choose_connection` reply when it is done. Questions of a check are in openform's own history as well, so the setup screen has to show those. `facts.at_start` says that an agent can change the project's own files, and what openform does about it. It has to stand beside Start, because for an agent without a warning the press is the yes and no question comes.
+- **The setup screens have seven commands,** two of them for keys. `read_connections` starts nothing. `check_connection` and `sign_in` reply when they have begun, because the user may have to allow the start, and `connection.changed` in openform's own history tells the screen to read again. `sign_out` and `choose_connection` reply when it is done. Questions of a check are in openform's own history as well, so the setup screen has to show those. `facts.at_start` says that an agent can change the project's own files, and what openform does about it. It has to stand beside Start, because for an agent without a warning the press is the yes and no question comes.
 - **What a check found is never more than what was true then.** It carries its time, is kept only until openform closes, and goes when the user chooses otherwise or signs in or out. A program that is off is never shown as ready.
 - **Only the user chooses.** No agent has a way to these commands. A choice ends at once every session that it no longer allows, and holds back starts while it is being made, so that none slips through. A yes to the risk for a crew counts only where a risk was shown.
 - **What a sign-in prints is thrown away,** because it can hold a link that signs in. It ends after 10 minutes, when the user tries again, and with openform.
