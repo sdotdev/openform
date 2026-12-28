@@ -300,3 +300,14 @@ test("a problem that the run finds is said beside the run, with the way to it", 
   await expect(page.getByRole("heading", { name: "Problems" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
 });
+
+test("in the smallest window there is a way down to the run", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  await open(page, { shapes: true });
+  await tab(page, "Model");
+  // The simulator loads on its own, a moment after the tab.
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Go to the run" }).press("Enter");
+  await expect(page.locator("#panel-run")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeInViewport();
+});

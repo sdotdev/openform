@@ -14,7 +14,7 @@ use openform_contracts::id::{AttemptId, ConflictId, EventId, ProjectId, RunId, T
 use openform_contracts::kinds::TaskState;
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::PassCondition;
-use openform_contracts::record::RecordRef;
+use openform_contracts::record::{RecordRef, Revision};
 use openform_contracts::run::{
     Attempt, Budget, Cost, Lease, MergeConflict, Money, Reservation, RunState, Tokens,
 };
@@ -133,6 +133,17 @@ pub struct RunRow {
     /// What the project ignored when the run began. It holds until the run is over.
     pub ignored: Vec<IgnoreFile>,
     pub started_at: jiff::Timestamp,
+    /// What the user read when they said yes to this run. Absent in notes of before.
+    #[serde(default)]
+    pub agreed: Option<Agreed>,
+}
+
+/// Nobody else starts in this run, whatever is chosen later. That is a new yes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Agreed {
+    /// The programs, the model of each, and how each is paid for.
+    pub models: Approved,
+    pub at_once: u32,
 }
 
 /// How many may work at once, and how long an agent may be silent.
@@ -219,6 +230,10 @@ pub struct AttemptRow {
     /// done. Only the user can take that for finished work.
     #[serde(default)]
     pub nothing_done: bool,
+    /// What had to be so for this work to count as done, when it began or when the user
+    /// last agreed to it. Absent for work from before openform kept this.
+    #[serde(default)]
+    pub conditions: Option<Vec<PassCondition>>,
     /// The task was held for it once, after nobody had looked for a while. That is
     /// done once for each sign of life.
     #[serde(default)]
@@ -326,6 +341,10 @@ pub enum Step {
         by_user: bool,
         event: Box<Event>,
         changed: EventId,
+        /// What the task becomes by it, once that is known. So what openform did itself
+        /// can be told from what somebody else did, also after a crash.
+        #[serde(default)]
+        to: Option<Revision>,
     },
 }
 
@@ -786,6 +805,15 @@ impl Page<'_> {
             "SELECT row FROM outbox WHERE project = ?1 ORDER BY n",
             [project.as_str()],
         )
+    }
+
+    /// Writes down what a step is about to do.
+    pub fn step_does(&self, n: i64, step: &Step) -> Result<(), CrewError> {
+        self.0.execute(
+            "UPDATE outbox SET row = ?2 WHERE n = ?1",
+            params![n, text(step)?],
+        )?;
+        Ok(())
     }
 
     pub fn sent(&self, n: i64) -> Result<(), CrewError> {

@@ -310,7 +310,7 @@ export const sizeText = ({ part, size, before, after }: Pick<Resized, "part" | "
   `Change "${size}" of ${part.name} from ${before} to ${after}.`;
 
 /** The same problem with other figures is not a new one. A motor that stops for another reason is. */
-const problemKey = ({ kind, pins, text }: Problem) =>
+export const problemKey = ({ kind, pins, text }: Problem) =>
   `${kind}|${pins.map((p) => `${p.instance_id}/${p.pin_id}`).join()}|${text.replace(/[\d.]+/g, "")}`;
 
 /** What a run found, once it is at its end. */

@@ -133,3 +133,38 @@ jobs:
           fi
           grep "installed_mb.*over the limit" oversized.log
           grep "download_mb.*over the limit" oversized.log
+
+  # A first use of the Windows installer on a machine that has not built or run
+  # openform: install, make a project, run the example, uninstall
+  # (packaging/walk.mjs). Its pictures and notes are kept.
+  walk:
+    needs: installers
+    # The other systems' builds may fail without this one having anything to say.
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: openform-unsigned-development-windows-x64
+          path: ${{ runner.temp }}/installer
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      # Only for the program that drives the window.
+      - run: pnpm install --frozen-lockfile
+      - run: node packaging/walk.mjs "$RUNNER_TEMP/installer" "$RUNNER_TEMP/walk"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: walk-windows
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: ignore

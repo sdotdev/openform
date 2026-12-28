@@ -351,9 +351,9 @@ impl Provider {
                 sign_out: "openform uses the sign-in of your own Codex and keeps none. To sign out, run `codex logout`.",
             },
             Self::Claude => Facts {
-                needs: "Claude Code, installed and set up by you, or an Anthropic API key with it.",
-                costs: "With your own Claude plan, it counts towards the limits of the plan. With a key, Anthropic charges for each use.",
-                data: "Anthropic gets your prompts and what the agent reads in the project. With a key, Anthropic does not train on it by default. With a personal plan, your Claude privacy settings decide.",
+                needs: "Claude Code, installed by you, and an Anthropic API key. openform cannot use a Claude plan yet.",
+                costs: "Anthropic charges for each use of the key.",
+                data: "Anthropic gets your prompts and what the agent reads in the project. With a key, Anthropic does not train on it by default.",
                 links: &[
                     "https://code.claude.com/docs/en/legal-and-compliance",
                     "https://code.claude.com/docs/en/data-usage",
@@ -361,8 +361,8 @@ impl Provider {
                 terms_read: READ,
                 on_by_default: true,
                 crew: Crew::Yes,
-                sign_in: "Open Claude Code yourself and use `/login`.",
-                sign_out: "openform uses your own Claude Code and keeps no sign-in. To sign out, open Claude Code and use `/logout`.",
+                sign_in: "Make an API key in the Claude Console, at platform.claude.com, and add it here.",
+                sign_out: "Remove the key here. To end it for good, delete it in the Claude Console as well. The sign-in of your own Claude Code is not used, and stays.",
             },
             Self::OpenCode => Facts {
                 needs: "Nothing for its free models. For others, an account or a key of the model's maker, set up in OpenCode.",

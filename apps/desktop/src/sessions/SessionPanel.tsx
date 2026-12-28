@@ -2,18 +2,23 @@
 // it waits on, and Stop.
 
 import { Button, Label, Status, Textarea } from "@openform/ui";
-import { memo, useContext, useLayoutEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
+import { readReply, shownReply } from "../guide/blocks";
+import { asked } from "../guide/briefing";
+import { Asking, Broken, Plan, Speaker } from "../guide/Guide";
+import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
+import { Reply } from "./Reply";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore, Turn } from "./store";
 import { visible } from "./visible";
-import { providerName, toolState, turnEndText } from "./words";
+import { asksBack, providerName, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
@@ -36,21 +41,64 @@ const keepProvider = (provider: string) => {
 };
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 
+/** A reply, with openform's own cards for the questions or the design in it. */
+function Said({
+  text,
+  by,
+  turn,
+  onAnswer,
+}: {
+  text: string;
+  by: string;
+  turn: string;
+  onAnswer: ((answers: string) => void) | undefined;
+}) {
+  // Read as it was sent, and made safe to show after that: the block is data until then.
+  const { before, block, after, unfinished, broken } = shownReply(readReply(text.replace(/\r\n/g, "\n")), visible);
+  return (
+    <>
+      {before && <Reply text={before} />}
+      {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
+      {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
+      {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
+      {after && <Reply text={after} />}
+    </>
+  );
+}
+
 /** Only a turn that changed is drawn again. */
-const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; turn: Turn }) {
+const TurnView = memo(function TurnView({
+  store,
+  turn,
+  by,
+  onAnswer,
+}: {
+  store: SessionStore;
+  turn: Turn;
+  by: string;
+  /** Only for the last turn, once it has ended. */
+  onAnswer: ((answers: string) => void) | undefined;
+}) {
+  const request = asked(turn.prompt);
   const end = turn.ended && turnEndText(turn.ended);
   return (
     // Off screen, a turn is not laid out, so that streaming stays cheap.
     <li className="grid gap-2 py-2 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
       <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
         <span className="sr-only">Asked: </span>
-        {visible(turn.prompt)}
+        {visible(request.words)}
       </p>
+      {request.told && <Told />}
       {turn.items.map((item) =>
         item.kind === "reply" ? (
-          <p key={`r-${item.block}`} className="break-words whitespace-pre-wrap">
-            {visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
-          </p>
+          <Said
+            key={`r-${item.block}`}
+            text={store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
+            by={by}
+            turn={`${turn.id}.${item.block}`}
+            onAnswer={onAnswer}
+          />
         ) : (
           <div key={`t-${item.call}`} className="border-l-2 py-0.5 pl-3 text-sm">
             <p className="flex items-center justify-between gap-2">
@@ -77,6 +125,11 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
         ),
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}
+      {turn.forgotten && (
+        <p className="border-t pt-2 text-muted-foreground">
+          The agent began anew here. It does not remember what is above.
+        </p>
+      )}
     </li>
   );
 });
@@ -113,14 +166,20 @@ function useFollow(session: string | undefined) {
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, stopping, starting, answering, busy, problem } = useSessions(store);
+  const { approvals, sessions, drafts, stopping, starting, open, waiting, answering, busy, problem } =
+    useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
   const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
-  // The one picked before, while it can still be started. None of these asks who pays any more.
+  // The one picked before, while it can still be started. Else one that works, or that the
+  // user has set up. None of these asks who pays any more.
   const chosen =
-    startable.find((c) => c.provider === picked) ?? startable.find((c) => c.provider === "opencode") ?? startable[0];
+    startable.find((c) => c.provider === picked) ??
+    startable.find((c) => c.state === "ready") ??
+    startable.find((c) => c.choice.pays) ??
+    startable.find((c) => c.provider === "opencode") ??
+    startable[0];
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
@@ -131,18 +190,54 @@ function Sessions({ store }: { store: SessionStore }) {
   const turn = session?.turns.at(-1);
   const earlier = session && all !== session.id ? Math.max(0, session.turns.length - SHOWN) : 0;
   const running = turn !== undefined && turn.ended === undefined;
+  /** The agent ended with a question to the user. */
+  const askedBack = turn?.ended?.outcome === "completed" && asksBack(turn.items);
+  const last = turn?.ended ? turn.items.at(-1) : undefined;
+  /** What the last answer holds for the user to press, if anything. */
+  const card = useMemo(
+    () => (last?.kind === "reply" ? readReply(last.text.replace(/\r\n/g, "\n")).block?.kind : undefined),
+    [last],
+  );
   const halting = session !== undefined && stopping.has(session.id);
   const send = () => {
     if (running || readOnly) return;
     follow();
     void store.prompt();
   };
+  const answer = (answers: string) => {
+    store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
+    follow();
+    void store.prompt();
+  };
+  // What the user came to make waits in the box, to send or to change.
   const start = async () => {
-    const first = sessions.length === 0;
-    if (!chosen) return;
-    await store.start(chosen.provider);
-    // What the user came to make waits in the box, to send or to change.
-    if (first && idea) store.type(idea);
+    if (chosen) await store.start(chosen.provider, idea);
+  };
+  const isOpen = session !== undefined && open.has(session.id);
+  const isStarting = session !== undefined && starting.has(session.id);
+  const asksToStart = approvals.some((a) => a.sessionId === session?.id && a.askedBy === "openform");
+  const name = session ? providerName(session.provider) : "";
+  const input = useRef<HTMLTextAreaElement>(null);
+  // The button that was pressed to allow the start is gone, so nothing has the focus.
+  useEffect(() => {
+    if (isOpen && !running && document.activeElement === document.body) input.current?.focus();
+  }, [isOpen, running]);
+  /** What the user can do now, in the one line beside Send. */
+  const next = () => {
+    if (!session || readOnly) return "";
+    if (halting) return "Stopping…";
+    if (running) return "The agent is working.";
+    if (waiting.has(session.id)) return "Your request is sent as soon as the agent is ready.";
+    if (asksToStart) return "Answer the question above, so that the agent can start.";
+    if (isStarting) return "The agent is starting. You can write your request now.";
+    if (!isOpen) return "This session has ended. Send a request to go on with it.";
+    if (!turn) return "Ready. Write what you want, then press Send.";
+    if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
+    if (card === "design") return "The plan is above. Add it if you like it, or say here what to change.";
+    if (askedBack) return "The agent asked you something. Write your answer, then press Send.";
+    if (turn.ended?.outcome === "completed")
+      return "Your turn. Ask for a change, or say what to do next, then press Send.";
+    return "Ready for your next request.";
   };
 
   return (
@@ -247,7 +342,14 @@ function Sessions({ store }: { store: SessionStore }) {
         </p>
       )}
       {problem && session && !running && (
-        <Button variant="outline" className="self-start" disabled={busy} onClick={() => void store.resume()}>
+        <Button
+          variant="outline"
+          className="self-start"
+          disabled={busy}
+          onClick={() => {
+            void store.resume();
+          }}
+        >
           Resume this session
         </Button>
       )}
@@ -262,6 +364,13 @@ function Sessions({ store }: { store: SessionStore }) {
         <div>
           {!session ? (
             <div className="grid max-w-prose gap-2 text-muted-foreground">
+              <div className="text-foreground">
+                <Speaker>
+                  {idea
+                    ? "I like it. Start a session and send your idea, and I'll ask you a few questions."
+                    : "Hi. Tell me what you want to make, and I'll ask you a few questions."}
+                </Speaker>
+              </div>
               <p>No session yet. Start one to send a request to an agent.</p>
               <p>
                 openform does not include an AI. It works with one that is on your computer.
@@ -269,7 +378,11 @@ function Sessions({ store }: { store: SessionStore }) {
               </p>
             </div>
           ) : session.turns.length === 0 ? (
-            <p className="text-muted-foreground">Nothing has been asked in this session yet.</p>
+            <p className="text-muted-foreground">
+              {isOpen
+                ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
+                : "Nothing has been asked in this session yet."}
+            </p>
           ) : (
             <ol aria-label="Requests and replies">
               {earlier > 0 && (
@@ -280,7 +393,13 @@ function Sessions({ store }: { store: SessionStore }) {
                 </li>
               )}
               {session.turns.slice(earlier).map((t) => (
-                <TurnView key={t.id} store={store} turn={t} />
+                <TurnView
+                  key={t.id}
+                  store={store}
+                  turn={t}
+                  by={providerName(session.provider)}
+                  onAnswer={t === turn && !running && !readOnly && !busy ? answer : undefined}
+                />
               ))}
             </ol>
           )}
@@ -303,8 +422,16 @@ function Sessions({ store }: { store: SessionStore }) {
             </Label>
             <Textarea
               id="prompt"
+              ref={input}
+              data-ring="outer"
               className="max-h-40 min-h-12 resize-none border-0 bg-transparent dark:bg-transparent"
-              placeholder="Ask for a change"
+              placeholder={
+                !turn
+                  ? "Say what you want to make"
+                  : askedBack || card === "questions"
+                    ? "Your answer"
+                    : "Ask for a change, or say what is next"
+              }
               value={draft}
               readOnly={readOnly}
               onChange={(e) => store.type(e.target.value)}
@@ -317,13 +444,7 @@ function Sessions({ store }: { store: SessionStore }) {
             />
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p role="status" className="mr-auto text-muted-foreground">
-                {halting
-                  ? "Stopping…"
-                  : running
-                    ? "The agent is working."
-                    : starting.has(session.id)
-                      ? "The agent is starting."
-                      : ""}
+                {next()}
               </p>
               {readOnly && <Status tone="locked">Read only</Status>}
               {running && (
@@ -336,7 +457,7 @@ function Sessions({ store }: { store: SessionStore }) {
                   Stop
                 </Button>
               )}
-              <Button type="submit" disabled={busy || running || readOnly || !draft.trim()}>
+              <Button type="submit" disabled={busy || running || readOnly || waiting.has(session.id) || !draft.trim()}>
                 Send
               </Button>
             </div>

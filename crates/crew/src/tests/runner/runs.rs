@@ -3,6 +3,7 @@
 use openform_contracts::event::Source;
 use openform_contracts::id::ProjectId;
 use openform_contracts::kinds::Discipline;
+use openform_contracts::project::Notice;
 use openform_contracts::run::{ModelsFor, NewRun, Paid, RunNow, WorkModel};
 
 use super::*;
@@ -31,6 +32,10 @@ impl Openform for World {
         Around::problem(self, problem);
     }
 
+    fn notices(&self, _: &ProjectId, notices: Vec<Notice>) {
+        self.notices.lock().unwrap().extend(notices);
+    }
+
     fn memory_free(&self) -> Option<u64> {
         None
     }
@@ -41,7 +46,7 @@ struct App {
     runs: Runs,
     id: ProjectId,
     history: Arc<History>,
-    _temp: Option<tempfile::TempDir>,
+    temp: Option<tempfile::TempDir>,
 }
 
 impl App {
@@ -71,7 +76,7 @@ impl App {
             runs,
             id,
             history: bench.history,
-            _temp: temp,
+            temp,
         }
     }
 
@@ -139,10 +144,23 @@ fn new(models: Vec<WorkModel>) -> NewRun {
 fn a_run_starts_from_what_the_user_chose_and_ends_by_itself() {
     let app = App::new(&[]);
     assert_eq!(app.read(), None);
-    let now = app.start(new(vec![plan()])).unwrap();
+    let run = NewRun {
+        at_once: Some(2),
+        ..new(vec![plan()])
+    };
+    let now = app.start(run).unwrap();
     assert_eq!(now.state, RunState::Going);
     until("the end", || app.read().is_none());
     assert_eq!(app.asked(), 3);
+    {
+        // The user reads this number in the question, and their yes covers no more.
+        let agents = app.world.agents.lock().unwrap();
+        assert!(agents.iter().all(|agent| agent.seat.at_once == 2));
+    }
+    let over = || app.world.over.lock().unwrap().clone();
+    until("the word that it is over", || {
+        over() == [now.run_id.clone()]
+    });
     let done = |_: &_, body: &Body| matches!(body, Body::RunEnded(end) if end.outcome == TurnOutcome::Completed);
     // The history hears of it a moment later.
     until("the word on that", || app.history.count(done) == 1);
@@ -150,6 +168,34 @@ fn a_run_starts_from_what_the_user_chose_and_ends_by_itself() {
     app.start(new(vec![plan()])).unwrap();
     until("the end", || app.read().is_none());
     assert_eq!(app.asked(), 3);
+}
+
+/// The crew reads the project's files too, and what it finds there is not lost.
+#[test]
+fn the_user_hears_once_of_a_file_that_is_left_out() {
+    let app = App::new(&[]);
+    let root = {
+        let project = app.world.project.lock().unwrap();
+        project.as_ref().unwrap().root().to_owned()
+    };
+    std::fs::write(root.join("tasks/a (conflicted copy).json"), "{}").unwrap();
+    app.start(new(vec![plan()])).unwrap();
+    until("the end", || app.read().is_none());
+    let notices = app.world.notices.lock().unwrap();
+    assert!(
+        matches!(&notices[..], [Notice::LeftOut { file, .. }] if file.contains("conflicted")),
+        "{notices:?}"
+    );
+}
+
+/// A run that only waits for the project to open again is not over.
+#[test]
+fn a_run_that_is_closed_can_still_have_agents_later() {
+    let app = App::new(&[("a", &[Act::Unanswered])]);
+    app.start(new(vec![plan()])).unwrap();
+    until("the first", || app.begun() > 0);
+    app.runs.close(&app.id);
+    assert_eq!(*app.world.over.lock().unwrap(), []);
 }
 
 #[test]
@@ -239,6 +285,9 @@ fn closing_openform_ends_every_agent() {
     app.runs.close_all();
     let agents = app.world.agents.lock().unwrap();
     assert!(agents.iter().all(|agent| agent.ended.has_come()));
+    // A project that is only opening at that moment comes too late.
+    let e = app.runs.opened(&app.id).unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
 }
 
 #[test]
@@ -269,6 +318,24 @@ fn what_the_user_did_not_choose_is_refused_before_anything_begins() {
         }),
         ("cannot work at once", with(|r| r.at_once = Some(0))),
         ("cannot work at once", with(|r| r.at_once = Some(21))),
+        ("no usable name", with(|r| r.name = " ".into())),
+        ("no usable name", with(|r| r.name = "a".repeat(201))),
+        ("not the name of a model", {
+            with(|r| r.models[0].models[0].model = Some("--all".into()))
+        }),
+        ("not the name of a model", {
+            with(|r| r.models[0].models[0].model = Some(String::new()))
+        }),
+        ("not the name of a model", {
+            with(|r| r.models[0].models[0].model = Some("one\ntwo".into()))
+        }),
+        ("no known money", {
+            with(|r| {
+                let mut money = usd(5.0);
+                money.currency = "nonsense".into();
+                r.budget.money = Some(money);
+            })
+        }),
         ("limit on tokens", with(|r| r.budget.tokens = Some(1_000))),
         ("there twice", with(|r| r.models.push(r.models[0].clone()))),
         ("two different prices", {
@@ -309,4 +376,33 @@ fn a_key_works_within_the_limit_that_the_user_set() {
     assert_eq!(app.asked(), 2);
     let used = app.read().unwrap().used;
     assert_eq!((used.prompts, used.money), (2, vec![usd(4.0)]));
+}
+
+/// As when the core opens a big project, and holds all of them meanwhile.
+#[test]
+fn a_project_that_is_busy_keeps_neither_the_others_nor_the_end_of_openform_waiting() {
+    let app = App::new(&[]);
+    let held = app.world.project.lock().unwrap();
+    std::thread::scope(|scope| {
+        let starting = scope.spawn(|| app.start(new(vec![plan()])));
+        std::thread::sleep(Duration::from_millis(200));
+        let begun = Instant::now();
+        let other = ProjectId::new();
+        assert_eq!(app.runs.read(&other).unwrap(), None);
+        assert!(app.runs.start(&other, new(vec![plan()])).is_err());
+        assert!(begun.elapsed() < Duration::from_millis(500));
+        app.runs.close_all();
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        drop(held);
+        // By now openform is about to be gone, so nobody may begin.
+        let e = starting.join().unwrap().unwrap_err();
+        assert_eq!(e.code, ErrorCode::NotFound);
+    });
+    assert_eq!(app.begun(), 0);
+    // The run did begin on paper. The next start of openform puts an end to it.
+    let data = app.temp.as_ref().unwrap().path().join("data");
+    let world = app.world.clone();
+    let runs = Runs::new(data, Source::Test, world.clone(), world);
+    runs.opened(&app.id).unwrap();
+    runs.start(&app.id, new(vec![plan()])).unwrap();
 }

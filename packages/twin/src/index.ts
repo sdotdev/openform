@@ -6,6 +6,7 @@ export {
   type Fit,
   type Fix,
   type Fixes,
+  problemKey,
   type Resized,
   sizeText,
   standsStill,
@@ -18,3 +19,4 @@ export type { Effort, PartModel, Reading } from "./parts/model.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
 export type { Pace } from "./wire.ts";
+export { checkWires, type WireCheck } from "./wires.ts";

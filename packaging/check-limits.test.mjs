@@ -34,3 +34,8 @@ test("a written exception raises one limit on one system only", () => {
   assert.equal(failures({ ...good, system: "windows", idle_memory_mb: 370 }, limits, allowed).length, 1);
   assert.equal(failures({ ...good, idle_memory_mb: 381 }, limits, allowed).length, 1);
 });
+
+test("too much idle memory fails", () => {
+  const found = failures({ ...good, idle_memory_mb: 351 }, limits);
+  assert.deepEqual(found, ["linux: idle_memory_mb is 351, over the limit of 350"]);
+});

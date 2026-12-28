@@ -113,6 +113,11 @@ impl Provider {
         }
     }
 
+    /// Under what name a key that openform keeps is given to the program.
+    pub fn key_name(self) -> Option<&'static str> {
+        self.keys().first().copied()
+    }
+
     /// What decides who pays, when it is in the environment. The first one is what a
     /// key goes under.
     fn keys(self) -> &'static [&'static str] {
@@ -212,7 +217,7 @@ impl Provider {
                 environment
             }
             // Its rules are sent with each session as well.
-            Self::Claude => claude::environment(environment),
+            Self::Claude => claude::environment(environment, own),
             Self::OpenCode => {
                 args.push("acp".into());
                 environment
@@ -247,7 +252,8 @@ impl Provider {
     pub(crate) fn prepare(self, own: &Path, access: Access) -> io::Result<()> {
         let own = &self.home(own, access);
         match self {
-            Self::Codex | Self::Claude | Self::OpenCode => Ok(()),
+            Self::Codex | Self::OpenCode => Ok(()),
+            Self::Claude => claude::prepare(own),
             Self::Gemini => gemini::prepare(own, access),
             Self::Grok => grok::prepare(own, access),
         }

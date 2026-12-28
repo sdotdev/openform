@@ -15,14 +15,14 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::path::ProjectPath;
 use openform_contracts::project::{Access, Notice, Task};
-use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
+use openform_contracts::record::{Edit, ProjectRecord, RecordChange, RecordRef};
 use openform_contracts::run::{
     Attempt, AttemptState, Budget, Cost, Lease, Money, Reservation, ReservationState, Tokens,
 };
 use openform_core::history::Stream;
 use openform_core::{ProjectError, ProjectStore};
 
-use crate::book::{AttemptRow, Book, Limits, Page, RunRow, Step, Use, UseState, event};
+use crate::book::{Agreed, AttemptRow, Book, Limits, Page, RunRow, Step, Use, UseState, event};
 use crate::budget::{Day, Price, Reached, Used, total};
 use crate::choice::Talk;
 use crate::error::CrewError;
@@ -203,6 +203,11 @@ impl Crew {
         };
         let recovered = crew.recover(project, now)?;
         Ok((crew, recovered))
+    }
+
+    /// Whether agents ever worked on this project, on this computer.
+    pub(crate) fn is_there(data: &Path, project: &ProjectId) -> bool {
+        data.join("crew").join(project.as_str()).is_dir()
     }
 
     pub(crate) fn hold_files(&self) -> MutexGuard<'_, ()> {
@@ -427,6 +432,7 @@ impl Crew {
             by_user,
             event: event(Draft::new(self.source, now, context, body)),
             changed: EventId::new(),
+            to: None,
         };
         page.send(&self.project, &step)
     }
@@ -436,21 +442,18 @@ impl Crew {
     /// next call goes on from there.
     pub fn deliver(&self, project: &mut ProjectStore) -> Result<(), CrewError> {
         while let Some((n, step)) = self.book.read(|page| page.next_step(&self.project))? {
-            let drafts = match step {
-                Step::Event { event } => vec![draft(*event)?],
-                Step::Task {
-                    task,
-                    state,
-                    by_user,
-                    event,
-                    changed,
-                } => {
-                    let to = (state, by_user);
-                    self.deliver_task(project, &task, to, draft(*event)?, changed)?
-                }
+            let mut drafts = match &step {
+                Step::Event { event } => vec![draft((**event).clone())?],
+                Step::Task { .. } => self.deliver_task(project, n, step)?,
             };
             if !drafts.is_empty() {
+                // What this change has covered would be lost otherwise.
+                let covered = project.covered();
+                if !covered.is_empty() {
+                    drafts.insert(0, self.by_others(project, covered));
+                }
                 self.events.add(drafts).map_err(CrewError::History)?;
+                project.covered_is_told();
             }
             crate::disk::step();
             self.book.change(|page| page.sent(n))?;
@@ -458,15 +461,66 @@ impl Crew {
         Ok(())
     }
 
+    fn by_others(&self, project: &ProjectStore, changes: Vec<RecordChange>) -> Draft {
+        let context = Context {
+            project_id: Some(self.project.clone()),
+            ..Context::default()
+        };
+        let body = Body::ProjectChanged(ProjectChanged {
+            by: ChangedBy::Outside,
+            changes,
+            during: project.during(),
+        });
+        Draft::new(self.source, jiff::Timestamp::now(), context, body)
+    }
+
+    /// What is changed in the project, or about to be, and not yet in the history.
+    pub(crate) fn untold_changes(&self) -> Result<Vec<RecordChange>, CrewError> {
+        untold(&self.book, &self.store, &self.project)
+    }
+
+    /// Call it whenever this is done with the project, so that openform does not take what
+    /// waits for somebody else's work.
+    pub(crate) fn say_what_waits(&self, project: &mut ProjectStore) {
+        // When it cannot be read, what was said before still holds.
+        if let Ok(changes) = self.untold_changes() {
+            project.crew_tells(changes);
+        }
+    }
+
+    /// The same for a project whose crew is not open.
+    pub(crate) fn untold_in(
+        data: &Path,
+        project: &ProjectId,
+    ) -> Result<Vec<RecordChange>, CrewError> {
+        if !Self::is_there(data, project) {
+            return Ok(vec![]);
+        }
+        let all = data.join("crew");
+        let store = Store::new(all.join(project.as_str()).join("kept"))?;
+        untold(&Book::open(&all.join("crew.sqlite"))?, &store, project)
+    }
+
     fn deliver_task(
         &self,
         project: &mut ProjectStore,
-        id: &TaskId,
-        (state, by_user): (TaskState, bool),
-        mut said: Draft,
-        changed: EventId,
+        n: i64,
+        mut step: Step,
     ) -> Result<Vec<Draft>, CrewError> {
-        let target = RecordRef::Task(id.clone());
+        let Step::Task {
+            task: id,
+            state,
+            by_user,
+            event,
+            changed,
+            to,
+        } = &mut step
+        else {
+            return Ok(vec![]);
+        };
+        let (id, state, by_user) = (id.clone(), *state, *by_user);
+        let (mut said, changed) = (draft((**event).clone())?, changed.clone());
+        let target = RecordRef::Task(id);
         let read = project.read(std::slice::from_ref(&target))?;
         self.note(read.notices);
         // The user may have removed the task. That it was worked on still happened.
@@ -488,39 +542,41 @@ impl Crew {
             agent_id: None,
             ..said.context.clone()
         };
-        let mut revision = Some(now.revision.clone());
-        if task.state != state {
+        let revision = if task.state == state {
+            // Done before a crash, and maybe changed by somebody else since. Otherwise
+            // it was so already, and nobody changed it.
+            to.clone()
+        } else {
             task.state = state;
+            let record = ProjectRecord::Task(task);
+            *to = Some(openform_core::revision(&record)?);
+            self.book.change(|page| page.step_does(n, &step))?;
             let edit = Edit::Write {
-                record: Box::new(ProjectRecord::Task(task)),
+                record: Box::new(record),
                 based_on: Some(now.revision),
             };
             let done = project.change(&[edit], &ChangedBy::Openform)?;
             self.note(done.notices);
             if !done.outside.is_empty() {
-                let body = Body::ProjectChanged(ProjectChanged {
-                    by: ChangedBy::Outside,
-                    changes: done.outside,
-                    during: vec![],
+                drafts.push(Draft {
+                    context: context.clone(),
+                    timestamp: said.timestamp,
+                    ..self.by_others(project, done.outside)
                 });
-                drafts.push(Draft::new(
-                    said.source,
-                    said.timestamp,
-                    context.clone(),
-                    body,
-                ));
             }
-            revision = done.changes.into_iter().next().and_then(|c| c.revision);
+            done.changes.into_iter().next().and_then(|c| c.revision)
+        };
+        if revision.is_some() {
+            let body = Body::ProjectChanged(ProjectChanged {
+                by: ChangedBy::Openform,
+                changes: vec![RecordChange { target, revision }],
+                during: vec![],
+            });
+            drafts.push(Draft {
+                event_id: changed,
+                ..Draft::new(said.source, said.timestamp, context, body)
+            });
         }
-        let body = Body::ProjectChanged(ProjectChanged {
-            by: ChangedBy::Openform,
-            changes: vec![openform_contracts::record::RecordChange { target, revision }],
-            during: vec![],
-        });
-        drafts.push(Draft {
-            event_id: changed,
-            ..Draft::new(said.source, said.timestamp, context, body)
-        });
         drafts.push(said);
         Ok(drafts)
     }
@@ -539,7 +595,7 @@ impl Crew {
             ));
         }
         no_cap_and_cap(plan.without_cap, &plan.budget)?;
-        let run = RunRow {
+        let mut run = RunRow {
             id: RunId::new(),
             state: RunState::Going,
             budget: plan.budget,
@@ -548,8 +604,13 @@ impl Crew {
             allowed: plan.allowed,
             ignored: Rules::of(&self.root).now()?,
             started_at: now,
+            agreed: None,
         };
         self.book.change(|page| {
+            run.agreed = Some(Agreed {
+                models: page.approved(&self.project)?,
+                at_once: run.limits.at_once,
+            });
             let going = page.runs(&self.project)?;
             if going.iter().any(|r| r.state != RunState::Ended) {
                 return Err(CrewError::NotNow(
@@ -620,6 +681,34 @@ impl Crew {
             }
             page.save_run(&self.project, &run)
         })
+    }
+
+    /// Whether the user's yes to this run covers one more agent, beside this many. Ask it
+    /// last, right before its program starts.
+    pub fn agreed(
+        &self,
+        project: &ProjectStore,
+        run: &RunId,
+        task: &TaskId,
+        model: &Model,
+        beside: usize,
+    ) -> Result<(), CrewError> {
+        let work = self.task(project, task)?.discipline;
+        let Some(yes) = self.run(run)?.agreed else {
+            return Err(CrewError::NotAgreed("nothing is written down of it".into()));
+        };
+        if !yes.models.models(work).contains(model) {
+            return Err(CrewError::NotAgreed(format!(
+                "{model} was not among the agents for this work"
+            )));
+        }
+        if beside >= yes.at_once as usize {
+            return Err(CrewError::NotAgreed(format!(
+                "it was for {} at the same time",
+                yes.at_once
+            )));
+        }
+        Ok(())
     }
 
     /// Lets every agent finish its step, and starts nothing new.
@@ -829,7 +918,8 @@ impl Crew {
                     .into(),
             ));
         }
-        let title = self.task(project, task)?.title;
+        let wanted = self.task(project, task)?;
+        let (title, conditions) = (wanted.title, wanted.done_when);
         let (mut row, lease, continued) = self.book.change(|page| {
             let run = page.run(run)?;
             self.is_first(page, project, task, model, now)?;
@@ -872,7 +962,11 @@ impl Crew {
                 number,
                 until: until(now, &run.limits),
             };
-            let row = new_row(attempt, title, model);
+            let mut row = new_row(attempt, title, model);
+            // An agent must not get other conditions by being cut short, so work that
+            // goes on also goes on with the question about them.
+            let before = continued.as_ref().and_then(|row| row.conditions.clone());
+            row.conditions = before.or(Some(conditions));
             page.save_lease(&self.project, &lease)?;
             page.save_attempt(&self.project, &row)?;
             Ok((row, lease, continued))
@@ -1780,6 +1874,7 @@ fn new_row(attempt: Attempt, title: String, model: &Model) -> AttemptRow {
         refused: false,
         given: None,
         nothing_done: false,
+        conditions: None,
         said: vec![],
         results: vec![],
         handover: None,
@@ -1822,4 +1917,27 @@ pub(crate) fn until(now: jiff::Timestamp, limits: &Limits) -> jiff::Timestamp {
     // Only at the end of time does this not fit.
     now.checked_add(limits.lease)
         .unwrap_or(jiff::Timestamp::MAX)
+}
+
+/// The changes in steps that wait, and those of a merge that did not come to its end.
+fn untold(book: &Book, store: &Store, project: &ProjectId) -> Result<Vec<RecordChange>, CrewError> {
+    let (steps, rows) = book.read(|page| Ok((page.unsent(project)?, page.attempts(project)?)))?;
+    let mut all = Vec::new();
+    for step in steps {
+        match step {
+            Step::Event { event } => {
+                if let Some(Body::ProjectChanged(changed)) = event.known() {
+                    all.extend(changed.changes.iter().cloned());
+                }
+            }
+            Step::Task { task, to, .. } => all.extend(to.map(|to| RecordChange {
+                target: RecordRef::Task(task),
+                revision: Some(to),
+            })),
+        }
+    }
+    for sha in rows.iter().filter_map(|row| row.plan.as_ref()) {
+        all.extend(crate::work::planned_changes(store, sha)?);
+    }
+    Ok(all)
 }

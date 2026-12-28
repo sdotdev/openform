@@ -11,20 +11,16 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
-  DoubleSide,
   EdgesGeometry,
   GridHelper,
   Group,
-  type Intersection,
   Line,
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
   PerspectiveCamera,
   Quaternion,
-  type Ray,
   Raycaster,
   Scene,
   Sphere,
@@ -33,6 +29,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
+import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { Cut } from "./cut";
 import { extent } from "./extent";
 
@@ -122,24 +119,6 @@ const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one)
 
 const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === b.colour && looks(a) === looks(b);
 
-/** Both sides count when something is pointed at: into a cut, the inside of a piece is what is seen. */
-const ANY_SIDE = new MeshBasicMaterial({ side: DoubleSide });
-
-/** Whether the ray is within a closed piece before it meets these surfaces of it: then it goes out more than in. */
-function within(ray: Ray, hits: readonly Intersection[]) {
-  const seen = new Set<string>();
-  let out = 0;
-  for (const { face, object, distance } of hits) {
-    if (!face) continue;
-    const way = Math.sign(face.normal.clone().transformDirection(object.matrixWorld).dot(ray.direction));
-    // On the line between two triangles, both are met.
-    const met = `${way} ${distance.toFixed(4)}`;
-    if (!seen.has(met)) out += way;
-    seen.add(met);
-  }
-  return out > 0;
-}
-
 export class View {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
@@ -191,6 +170,7 @@ export class View {
   #moving = false;
   #waiting = 0;
   readonly #watching = new Set<() => void>();
+  #arrows: Arrows | undefined;
   readonly #unlisten: () => void;
 
   constructor(
@@ -619,6 +599,11 @@ export class View {
         .multiplyScalar(this.#far)
         .add(this.#centre);
       this.#camera.lookAt(this.#centre);
+      // Arrows and measures would cross. The sizes are also given in words.
+      for (const { line, label } of this.#dimensions) {
+        line.visible = !this.#arrows;
+        label.toggleAttribute("hidden", !line.visible);
+      }
       this.#renderer.render(this.#scene, this.#camera);
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
@@ -626,6 +611,17 @@ export class View {
         label.style.left = `${((on.x + 1) / 2) * clientWidth}px`;
         label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
       }
+      this.#arrows?.drawn(
+        {
+          renderer: this.#renderer,
+          scene: this.#scene,
+          camera: this.#camera,
+          pieces: this.#pieces,
+          cut: this.#cut,
+          clear: (group) => group.children.some((child) => child instanceof Mesh && child.material === this.#solid),
+        },
+        () => this.draw(),
+      );
       this.#awake.drawn(time, this.#moving);
       for (const drawn of this.#watching) drawn();
       // For tests and measuring: how many drawings there have been.
@@ -644,22 +640,24 @@ export class View {
     let found: string | undefined;
     for (const [id, group] of this.#pieces) {
       if (!group.visible) continue;
-      group.updateWorldMatrix(true, true);
-      let distance = Number.POSITIVE_INFINITY;
-      const hits: Intersection[] = [];
-      for (const child of group.children) {
-        if (!(child instanceof Mesh)) continue;
-        const whole = new Mesh(child.geometry, ANY_SIDE);
-        whole.matrixWorld.copy(child.matrixWorld);
-        hits.push(...ray.intersectObject(whole, false).filter((hit) => !this.#cut.takes(hit.point)));
-      }
-      for (const hit of hits) distance = Math.min(distance, hit.distance);
-      const cut = this.#cut.crossed(ray.ray);
-      if (cut !== undefined && cut < distance && within(ray.ray, hits)) distance = cut;
+      const met = this.#cut.meets(ray, group);
       // Of two in the same place, the later one is drawn over the other.
-      if (distance <= nearest && distance < Number.POSITIVE_INFINITY) [nearest, found] = [distance, id];
+      if (met && met.distance <= nearest) [nearest, found] = [met.distance, id];
     }
     return found;
+  }
+
+  /** Points at these, with labels in `host`, until the function it gives back is called. */
+  point(host: HTMLElement, targets: readonly Target[], told: (missing: ReadonlyMap<string, Missing>) => void) {
+    const arrows = new Arrows(host, targets, told);
+    this.#arrows = arrows;
+    this.draw();
+    return () => {
+      arrows.dispose();
+      if (this.#arrows !== arrows) return;
+      this.#arrows = undefined;
+      this.draw();
+    };
   }
 
   /** Calls `drawn` after each drawing, until the function it gives back is called. */
@@ -693,6 +691,7 @@ export class View {
   }
 
   dispose() {
+    this.#arrows = undefined;
     this.#unlisten();
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
