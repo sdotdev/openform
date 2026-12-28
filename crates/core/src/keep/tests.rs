@@ -224,6 +224,15 @@ fn nothing_is_made_until_the_user_asks_for_it() {
 }
 
 #[test]
+fn quitting_makes_a_commit_too() {
+    let bench = Bench::new();
+    bench.on();
+    bench.lid(107.5);
+    bench.core.close();
+    assert_eq!(bench.subjects().len(), 2);
+}
+
+#[test]
 fn a_project_is_kept_from_one_press_to_the_next() {
     let bench = Bench::new();
     fs::create_dir(bench.folder.join("notes")).unwrap();

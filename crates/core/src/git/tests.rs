@@ -1139,6 +1139,21 @@ fn rules_in_a_history_are_limited() {
     let said = bench.find().ignored().unwrap();
     assert_eq!(said.len(), 1);
     assert_eq!((&*said[0].folder, &*said[0].text), ("", "*"));
+    // Nothing is in these, and each still takes room.
+    bench.write("b/.gitignore", "");
+    bench.git(&["add", "b"]);
+    let empty = bench.git(&["rev-parse", ":b/.gitignore"]);
+    bench.git(&["read-tree", "--empty"]);
+    for n in 0..150 {
+        let one = format!("100644,{empty},{n:03}/.gitignore");
+        bench.git(&["update-index", "--add", "--cacheinfo", &one]);
+    }
+    let tree = bench.git(&["write-tree"]);
+    for n in 0..150 {
+        bench.git(&["read-tree", &format!("--prefix=x{n:03}/"), &tree]);
+    }
+    let said = bench.find().ignored().unwrap();
+    assert_eq!((said.len(), &*said[0].text), (1, "*"));
 }
 
 #[cfg(unix)]
