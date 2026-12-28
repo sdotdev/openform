@@ -1,5 +1,5 @@
 import { Button } from "@openform/ui";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
@@ -69,6 +69,7 @@ export function Workspace({
   views.current ??= new Views();
   const show = views.current.show;
   const byAgent = views.current.shown;
+  const full = useSyncExternalStore(views.current.subscribe, views.current.full);
   useEffect(() => {
     if (!sessions) return;
     // In a project behind it waits for the user, as when they are busy.
@@ -135,7 +136,7 @@ export function Workspace({
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
             )}
           </div>
-          {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && <Waiting store={sessions} onReview={() => views.current?.chat()} />}
           {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
@@ -186,6 +187,7 @@ export function Workspace({
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
                     <Split
+                      full={full}
                       chat={
                         <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
                           <Chat />

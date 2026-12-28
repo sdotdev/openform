@@ -520,3 +520,17 @@ test("the tab that was open last is open again", async ({ page }) => {
   await create(page);
   await expect(page.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
 });
+
+test("a view can fill the window, and the chat comes back with what was in it", async ({ page }) => {
+  await start(page);
+  await create(page);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const panel = page.getByRole("tabpanel").first();
+  const before = (await panel.boundingBox())?.width ?? 0;
+  await page.getByRole("button", { name: "Fill the window" }).press("Enter");
+  await expect(chat).toBeHidden();
+  expect((await panel.boundingBox())?.width ?? 0).toBeGreaterThan(before);
+  await accessible(page);
+  await page.getByRole("button", { name: "Show the chat" }).press("Enter");
+  await expect(chat).toBeVisible();
+});

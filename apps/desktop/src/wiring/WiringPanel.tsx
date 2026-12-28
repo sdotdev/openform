@@ -255,7 +255,7 @@ export function Wiring() {
           tabIndex={0}
           aria-label="Drawing of the wiring"
           data-show="drawing"
-          className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
+          className="paper mt-2 overflow-x-auto rounded-lg border p-3"
         >
           <Drawing
             project={project}
