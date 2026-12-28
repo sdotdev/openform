@@ -119,6 +119,11 @@ test("questions one at a time, then a first design that one press adds and one t
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
   await expect(chat).toContainText("Nothing is added yet");
+  await expect(chat).toContainText("GP2 of Microcontroller board with USB to 1 of Key switch");
+  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
+  await expect(chat).toContainText("2 parts, 1 shape, 0 wires");
+  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
+  await accessible(page);
   expect(await sent(page, "change_project")).toEqual([]);
   await page.screenshot({ path: "test-results/guide-plan.png" });
   await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
@@ -141,12 +146,18 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(problems).toEqual([]);
 });
 
-test("a block that is broken stays as the agent wrote it", async ({ page }) => {
+test("a plan that cannot be read says so in one line, and one press asks for it again", async ({ page }) => {
   await open(page);
   await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [turn("t1", "Hi"), ...reply("t1", '```openform\n{"kind":"design"}\n```')]);
-  await expect(page.getByRole("region", { name: "Chat" })).toContainText('{"kind":"design"}');
-  await expect(page.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("openform could not read this plan.");
+  await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
+  await accessible(page);
+  await chat.getByRole("button", { name: "Ask it to write it again" }).press("Enter");
+  expect((await prompts(page)).at(-1)).toContain("parts: must be a list");
 });
 
 test("a shape that cannot be made stays said, also when a later one works", async ({ page }) => {

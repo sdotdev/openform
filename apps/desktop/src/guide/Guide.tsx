@@ -11,7 +11,8 @@ import { useCad, useCadState } from "../cad/context";
 import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
-import { planned, takingBack } from "./apply";
+import { visible } from "../sessions/visible";
+import { changedSince, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 
@@ -139,6 +140,8 @@ interface Added {
   records: RecordRef[];
   /** The brief as it was, and as openform left it. */
   brief: [string, string];
+  /** The revision of each record as openform left it. */
+  was: Record<string, string>;
   /** Shapes that could not be made, each with why. */
   failed?: string[];
 }
@@ -151,7 +154,52 @@ const readAdded = (key: string): Added | undefined => {
   }
 };
 
-export function Plan({ block, by, turn }: { block: Design; by: string; turn: string }) {
+export function Broken({
+  why,
+  source,
+  onSend,
+}: {
+  why: string;
+  source: string;
+  onSend: ((words: string) => void) | undefined;
+}) {
+  return (
+    <div className={card}>
+      <p className="font-medium">openform could not read this plan.</p>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">What it said</summary>
+        <p className="mt-1 break-words">{why}</p>
+        <pre
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+          tabIndex={0}
+          className="mt-1 max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+        >
+          {source}
+        </pre>
+      </details>
+      {onSend && (
+        <Button
+          className="justify-self-start"
+          onClick={() => onSend(`openform could not read your block. ${why}\nPlease write the whole block again.`)}
+        >
+          Ask it to write it again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function Plan({
+  block,
+  by,
+  turn,
+  onSend,
+}: {
+  block: Design;
+  by: string;
+  turn: string;
+  onSend: ((words: string) => void) | undefined;
+}) {
   const { session, state, opened } = useProject();
   const cad = useCad();
   const working = useCadState(cad)?.work !== undefined;
@@ -160,6 +208,11 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
   const [added, setAdded] = useState(() => readAdded(key));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CommandError>();
+  /** Parts that the user does not want. */
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  /** What was changed since it was added, while openform asks whether to take it out all the same. */
+  const [changed, setChanged] = useState<string[]>();
+  const wanted = without(block, left);
   const readOnly = opened.access.mode !== "read_write";
   const saveBrief = async (words: string) => {
     session.type(words);
@@ -169,7 +222,7 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
     if (!cad) return;
     setBusy(true);
     setProblem(undefined);
-    const plan = planned(block, by, opened.project, () => crypto.randomUUID());
+    const plan = planned(wanted, by, opened.project, () => crypto.randomUUID());
     const refused = await session.write(plan.records);
     if (refused) {
       setProblem(refused);
@@ -181,7 +234,11 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
     const records = plan.records.flatMap((r): RecordRef[] =>
       typeof r.value === "object" && "id" in r.value ? [{ record: r.record, id: r.value.id } as RecordRef] : [],
     );
-    const done: Added = { records, brief: [before, after] };
+    const snapshot = () => {
+      const now = session.getState().opened;
+      return now ? revisionsOf(takingBack(records, now.project), now.revisions) : {};
+    };
+    const done: Added = { records, brief: [before, after], was: snapshot() };
     keep(key, JSON.stringify(done));
     setAdded(done);
     const made = plan.shapes.map(async ({ partId, name, code }) => {
@@ -191,17 +248,29 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
     setBusy(false);
     const failed = (await Promise.all(made)).filter((why) => why !== undefined);
     // Not when everything was taken out meanwhile.
-    if (failed.length && read(key)) {
-      keep(key, JSON.stringify({ ...done, failed }));
-      setAdded({ ...done, failed });
-    }
+    if (!plan.shapes.length || !read(key)) return;
+    // Making a shape writes to its part, so that is noted again. The rest stays as it was noted.
+    const shapedParts = new Set(plan.shapes.map((shape) => `part/${shape.partId}`));
+    const now = Object.entries(snapshot()).filter(([k]) => k.startsWith("artifact/") || shapedParts.has(k));
+    const next: Added = {
+      ...done,
+      was: { ...done.was, ...Object.fromEntries(now) },
+      ...(failed.length > 0 && { failed }),
+    };
+    keep(key, JSON.stringify(next));
+    setAdded(next);
   };
-  const undo = async () => {
+  const undo = async (anyway: boolean) => {
     if (!added) return;
-    setBusy(true);
     setProblem(undefined);
-    const project = session.getState().opened?.project;
-    const refused = project && (await session.remove(takingBack(added.records, project)));
+    const now = session.getState().opened;
+    if (!now) return;
+    const targets = takingBack(added.records, now.project);
+    const differ = changedSince(added.was ?? {}, revisionsOf(targets, now.revisions), now.project);
+    if (differ.length && !anyway) return setChanged(differ);
+    setChanged(undefined);
+    setBusy(true);
+    const refused = await session.remove(targets);
     if (refused) setProblem(refused);
     else {
       // Words that were changed since are the user's, and stay.
@@ -211,15 +280,15 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
     }
     setBusy(false);
   };
-  const shaped = block.parts.filter((p) => p.shape).length;
+  const shaped = wanted.parts.filter((p) => p.shape).length;
   return (
     <div className={card}>
       <Speaker>{added ? "Added to your project." : "Here is a first plan. Nothing is added yet."}</Speaker>
       <p className="break-words">{block.summary}</p>
       <details open={!added}>
         <summary className="cursor-pointer font-medium">
-          {count(block.requirements.length, "requirement")}, {count(block.parts.length, "part")},{" "}
-          {count(shaped, "shape")}, {count(block.wires.length, "wire")}
+          {count(wanted.requirements.length, "requirement")}, {count(wanted.parts.length, "part")},{" "}
+          {count(shaped, "shape")}, {count(wanted.wires.length, "wire")}
         </summary>
         <p className="mt-2 text-muted-foreground">What it must do</p>
         <ul className="list-disc pl-5">
@@ -228,15 +297,56 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
           ))}
         </ul>
         <p className="mt-2 text-muted-foreground">Parts</p>
-        <ul className="list-disc pl-5">
+        <ul className="grid gap-1">
           {block.parts.map((p) => (
             <li key={p.id}>
-              {p.count > 1 ? `${p.count} × ` : ""}
-              {p.name}
-              {p.shape ? " (with a shape, made from code)" : ""}
+              <div className="flex items-start gap-2">
+                {!added && (
+                  <input
+                    type="checkbox"
+                    id={`${turn}-${p.id}`}
+                    className="mt-1"
+                    checked={!left.has(p.id)}
+                    onChange={(e) => {
+                      const next = new Set(left);
+                      if (e.target.checked) next.delete(p.id);
+                      else next.add(p.id);
+                      setLeft(next);
+                    }}
+                  />
+                )}
+                <label className="min-w-0 break-words" htmlFor={added ? undefined : `${turn}-${p.id}`}>
+                  {p.count > 1 ? `${p.count} × ` : ""}
+                  {p.name}
+                  {p.shape ? " (with a shape, made from code)" : ""}
+                </label>
+              </div>
+              {p.shape && (
+                <details className="pl-6">
+                  <summary className="cursor-pointer text-muted-foreground">Code of its shape</summary>
+                  <pre
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+                    tabIndex={0}
+                    className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+                  >
+                    {visible(p.shape.replaceAll("\r", ""))}
+                  </pre>
+                </details>
+              )}
             </li>
           ))}
         </ul>
+        {wanted.wires.length > 0 && (
+          <>
+            <p className="mt-2 text-muted-foreground">Wires</p>
+            <ul className="list-disc pl-5">
+              {wanted.wires.map((w) => {
+                const words = wireWords(wanted, w);
+                return <li key={words}>{words}</li>;
+              })}
+            </ul>
+          </>
+        )}
       </details>
       <p className="text-xs text-muted-foreground">
         A first sketch by {by}. Sizes, parts and wiring are its proposal, and nobody has checked them.
@@ -252,18 +362,51 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
                 See the parts
               </Button>
             )}
-            <Button variant="ghost" disabled={busy || working || readOnly} onClick={() => void undo()}>
+            <Button variant="ghost" disabled={busy || working || readOnly} onClick={() => void undo(false)}>
               Take it all out again
             </Button>
           </div>
+          {changed && (
+            <div role="alert" className="grid gap-2 text-status-warn">
+              <p>You changed some of this since it was added. Taking it out deletes those changes:</p>
+              <ul className="list-disc pl-5 break-words">
+                {changed.map((what) => (
+                  <li key={what}>{what}</li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => setChanged(undefined)}>
+                  Keep it
+                </Button>
+                <Button variant="destructive" onClick={() => void undo(true)}>
+                  Take it out anyway
+                </Button>
+              </div>
+            </div>
+          )}
           {added.failed && (
             <div role="alert" className="text-status-warn">
-              <p>Not every shape could be made. Ask the agent to fix the code.</p>
+              <p>Not every shape could be made.</p>
               <ul className="list-disc pl-5 break-words">
                 {added.failed.map((why) => (
                   <li key={why}>{why}</li>
                 ))}
               </ul>
+              {onSend && (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      onSend(
+                        `openform could not make these shapes.\n${added.failed?.join("\n")}\nPlease write the whole design again with that code repaired.`,
+                      )
+                    }
+                  >
+                    Ask it to write it again
+                  </Button>
+                  <p>Take this plan out before you add the new one.</p>
+                </>
+              )}
             </div>
           )}
           {working && (
@@ -273,7 +416,10 @@ export function Plan({ block, by, turn }: { block: Design; by: string; turn: str
           )}
         </>
       ) : (
-        <Button disabled={busy || readOnly || !cad || state.brief.theirs !== undefined} onClick={() => void add()}>
+        <Button
+          disabled={busy || readOnly || !cad || state.brief.theirs !== undefined || !wanted.parts.length}
+          onClick={() => void add()}
+        >
           Add to my project
         </Button>
       )}

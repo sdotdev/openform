@@ -1,7 +1,7 @@
 // From a design that an agent handed over to the records of the project. Only the
 // user's press writes them, in one change, and one more takes them out again.
 
-import type { Part, Pin, Project, ProjectRecord, Quantity, RecordRef } from "@openform/contracts";
+import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
 import type { Design } from "./blocks";
 
 export interface Shape {
@@ -103,6 +103,48 @@ export function planned(design: Design, by: string, project: Project, newId: () 
   }
   const note = `${design.summary}\n\n(First sketch by ${by}, added by you. Its sizes, parts and wiring are not checked.)`;
   return { records, shapes, note };
+}
+
+/** The design without the parts that the user left out, and without their wires. */
+export function without(design: Design, left: ReadonlySet<string>): Design {
+  return {
+    ...design,
+    parts: design.parts.filter((p) => !left.has(p.id)),
+    wires: design.wires.filter((w) => !left.has(w.from.part) && !left.has(w.to.part)),
+  };
+}
+
+/** A wire in words, such as "GP2 of Board to 1 of Key switch 3". */
+export function wireWords(design: Design, { from, to }: Design["wires"][number]): string {
+  const end = ({ part, piece, pin }: Design["wires"][number]["from"]) => {
+    const found = design.parts.find((p) => p.id === part);
+    const label = found?.pins.find((p) => p.id === pin)?.label ?? pin;
+    return `${label} of ${found?.name ?? part}${(found?.count ?? 1) > 1 ? ` ${piece}` : ""}`;
+  };
+  return `${end(from)} to ${end(to)}`;
+}
+
+/** Each record as it is now, to tell later whether it was changed. */
+export function revisionsOf(targets: RecordRef[], revisions: RecordChange[]): Record<string, string> {
+  const wanted = new Set(targets.flatMap((t) => ("id" in t ? [`${t.record}/${t.id}`] : [])));
+  return Object.fromEntries(
+    revisions.flatMap(({ target, revision }) => {
+      const key = "id" in target ? `${target.record}/${target.id}` : "";
+      return wanted.has(key) && revision ? [[key, revision]] : [];
+    }),
+  );
+}
+
+/** What has been changed or added among them since `was` was noted, in words. */
+export function changedSince(was: Record<string, string>, now: Record<string, string>, project: Project): string[] {
+  const names = new Map<string, string>([
+    ...project.requirements.map((r) => [`requirement/${r.id}`, `the requirement “${r.text}”`] as const),
+    ...project.parts.map((p) => [`part/${p.id}`, `the part ${p.name}`] as const),
+    ...project.instances.map((i) => [`instance/${i.id}`, `the piece ${i.name}`] as const),
+    ...project.wires.map((w) => [`wire/${w.id}`, "a wire"] as const),
+    ...project.artifacts.map((a) => [`artifact/${a.id}`, a.name] as const),
+  ]);
+  return Object.keys(now).flatMap((key) => (was[key] === now[key] ? [] : [names.get(key) ?? "a record"]));
 }
 
 /** What takes the records out again, wires first. Also the files that were made for its parts. */

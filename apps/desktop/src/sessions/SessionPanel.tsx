@@ -9,7 +9,7 @@ import { whyNot } from "../connections/words";
 import { useProject } from "../context";
 import { readReply, shownReply } from "../guide/blocks";
 import { asked } from "../guide/briefing";
-import { Asking, Plan, Speaker } from "../guide/Guide";
+import { Asking, Broken, Plan, Speaker } from "../guide/Guide";
 import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
@@ -55,13 +55,14 @@ function Said({
   onAnswer: ((answers: string) => void) | undefined;
 }) {
   // Read as it was sent, and made safe to show after that: the block is data until then.
-  const { before, block, after, unfinished } = shownReply(readReply(text), visible);
+  const { before, block, after, unfinished, broken } = shownReply(readReply(text), visible);
   return (
     <>
       {before && <p className={words}>{before}</p>}
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
-      {block?.kind === "design" && <Plan block={block} by={by} turn={turn} />}
+      {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <p className={words}>{after}</p>}
     </>
   );

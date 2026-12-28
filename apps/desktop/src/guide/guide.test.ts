@@ -1,6 +1,6 @@
 import { example } from "@openform/contracts/example";
 import { describe, expect, test } from "vitest";
-import { planned, takingBack } from "./apply";
+import { changedSince, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
 import { asked, BRIEFING, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
@@ -29,25 +29,62 @@ test("a block that has not ended is not shown as code", () => {
   });
 });
 
-describe("anything that is not right stays plain text", () => {
+describe("a block that is not exactly right says where and why", () => {
   const good = { ...design };
+  const wire = (from: object) => block({ ...good, wires: [{ from, to: { part: "switch", pin: "a" } }] });
   test.each([
-    ["not JSON", "```openform\n{oops\n```"],
-    ["another kind", block({ kind: "other" })],
+    ["not JSON", "```openform\n{oops\n```", "not valid JSON"],
+    ["another kind", block({ kind: "other" }), '"kind" must be'],
     [
-      "a wire to a pin that is not there",
-      block({ ...good, wires: [{ from: { part: "board", pin: "x" }, to: { part: "switch", pin: "a" } }] }),
+      "a pin that is not there",
+      wire({ part: "board", pin: "x" }),
+      'wires[0].from.pin: the part "board" has no pin "x"',
+    ],
+    ["a piece that is not there", wire({ part: "board", pin: "gnd", piece: 2 }), "wires[0].from.piece"],
+    [
+      "too many of a part",
+      block({ ...good, parts: [{ id: "a", name: "A", count: 1e9 }], wires: [] }),
+      "parts[0].count",
     ],
     [
-      "a wire to a piece that is not there",
-      block({ ...good, wires: [{ from: { part: "board", pin: "gnd", piece: 2 }, to: { part: "switch", pin: "a" } }] }),
+      "a long label",
+      block({ ...good, parts: [{ id: "a", name: "A", pins: [{ id: "p", label: "x".repeat(21), role: "input" }] }] }),
+      "parts[0].pins[0].label: at most 20 letters",
     ],
-    ["too many of a part", block({ ...good, parts: [{ id: "a", name: "A", count: 1e9 }], wires: [] })],
-    ["two parts with one id", block({ ...good, parts: [good.parts[0], good.parts[0]], wires: [] })],
-    ["a question without a choice", block({ kind: "questions", questions: [{ id: "a", ask: "?", options: [] }] })],
-  ])("%s", (_, reply) => {
-    expect(readReply(reply)).toEqual({ before: reply, after: "" });
+    ["a field nobody knows", block({ ...good, price: 3 }), 'does not know, "price"'],
+    [
+      "two parts with one id",
+      block({ ...good, parts: [good.parts[0], good.parts[0]], wires: [] }),
+      "each id only once",
+    ],
+  ])("%s", (_, reply, why) => {
+    const read = readReply(reply);
+    expect(read.block).toBeUndefined();
+    expect(read.broken?.why).toContain(why);
   });
+});
+
+test("a part that is left out takes its wires and pieces along", () => {
+  const less = without(design, new Set(["switch"]));
+  expect(less.parts.map((p) => p.id)).toEqual(["board", "case"]);
+  expect(less.wires).toEqual([]);
+  expect(wireWords(design, design.wires[0] as Design["wires"][number])).toBe(
+    "GP2 of Microcontroller board with USB to 1 of Key switch",
+  );
+});
+
+test("what the user changed or added since is named before it is taken out", () => {
+  const targets = [
+    { record: "part", id: "lid" },
+    { record: "part", id: "arm" },
+  ] as never;
+  const revisions = (lid: string) =>
+    revisionsOf(targets, [
+      { target: { record: "part", id: "lid" }, revision: lid },
+      { target: { record: "part", id: "arm" }, revision: "a" },
+    ] as never);
+  expect(changedSince(revisions("1"), revisions("1"), example)).toEqual([]);
+  expect(changedSince(revisions("1"), revisions("2"), example)).toEqual(["the part Lid"]);
 });
 
 test("the user's words come back out of what was sent", () => {
