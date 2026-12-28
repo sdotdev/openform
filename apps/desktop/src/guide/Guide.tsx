@@ -14,6 +14,7 @@ import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
+import { writtenAnswers } from "./answers";
 import {
   changedSince,
   hasShape,
@@ -135,7 +136,7 @@ export function Asking({
               </div>
             ))}
           </dl>
-          <Button onClick={() => onSend(`My answers:\n${all.map((q) => `- ${q.ask} ${given[q.id]}`).join("\n")}`)}>
+          <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: given[q.id] ?? "" }))))}>
             Send my answers
           </Button>
         </div>

@@ -32,7 +32,16 @@ export const OUTPUT_KEPT = 4000;
 /** Older than this, a request to show something is history. */
 const SHOW_MS = 15_000;
 
+/** Words sent while the agent worked, which it has not had yet. */
+export interface Queued {
+  id: number;
+  text: string;
+  /** On their way to the agent, so too late to take back. */
+  sending: boolean;
+}
+
 export type Item =
+  | { kind: "added"; key: string; text: string }
   | { kind: "reply"; block: string; text: string; lastPiece: number }
   | {
       kind: "tool";
@@ -110,6 +119,8 @@ export interface SessionsState {
   open: ReadonlySet<SessionId>;
   /** Sessions whose text the user sent, and that have yet to open for it. */
   waiting: ReadonlySet<SessionId>;
+  /** For each session, what waits for the agent. Oldest first. */
+  queued: Record<string, Queued[]>;
   /** A session is being started, resumed or given a request. */
   busy: boolean;
   /** Why the last command or reading failed. */
@@ -136,6 +147,7 @@ const empty: SessionsState = {
   starting: new Set(),
   open: new Set(),
   waiting: new Set(),
+  queued: {},
   busy: false,
   problem: undefined,
 };
@@ -149,6 +161,7 @@ export class SessionStore {
   /** The turn whose previews go next. The one that ended last keeps its own for a while. */
   #endedLast = new Map<SessionId, TurnId>();
   #closed = false;
+  #queuedSoFar = 0;
   /** Above zero while many changes are made at once, so that listeners hear once. */
   #holding = 0;
   #changed = false;
@@ -283,9 +296,106 @@ export class SessionStore {
   /** Sends the text of the session on screen. One that is not open is opened for it first. */
   async prompt() {
     const id = this.current()?.id;
-    if (!id || this.#state.busy || !this.#state.drafts[id]?.trim()) return;
+    const text = id ? this.#state.drafts[id] : undefined;
+    if (!id || !text?.trim()) return;
+    if (this.#running(id)) {
+      this.#line(id, [...this.#lined(id), { id: ++this.#queuedSoFar, text, sending: false }]);
+      return this.#set({ drafts: { ...this.#state.drafts, [id]: "" } });
+    }
+    if (this.#state.busy) return;
     if (this.#state.starting.has(id)) this.#waits(id, true);
     else await this.#deliver(id);
+  }
+
+  #running(id: SessionId) {
+    const turn = this.#state.sessions.find((s) => s.id === id)?.turns.at(-1);
+    return turn !== undefined && turn.ended === undefined;
+  }
+
+  #lined(id: SessionId) {
+    return this.#state.queued[id] ?? [];
+  }
+
+  #line(id: SessionId, queued: Queued[]) {
+    this.#set({ queued: { ...this.#state.queued, [id]: queued } });
+  }
+
+  /** Puts words that waited back into the box, before what was typed since. */
+  #back(id: SessionId, items: Queued[]) {
+    if (!items.length) return;
+    const gone = new Set(items.map((q) => q.id));
+    this.#line(
+      id,
+      this.#lined(id).filter((q) => !gone.has(q.id)),
+    );
+    const words = [...items.map((q) => q.text), this.#state.drafts[id] ?? ""].filter((t) => t.trim());
+    this.#set({ drafts: { ...this.#state.drafts, [id]: words.join("\n\n") } });
+  }
+
+  takeBack(id: SessionId, queued: number) {
+    this.#back(
+      id,
+      this.#lined(id).filter((q) => q.id === queued && !q.sending),
+    );
+  }
+
+  /** Hands one to the agent while it works. It waits on when the agent cannot take it now. */
+  async add(id: SessionId, queued: number): Promise<void> {
+    const item = this.#lined(id).find((q) => q.id === queued);
+    // One at a time, so that they arrive in the order they were written.
+    if (!item || !this.#running(id) || this.#state.stopping.has(id) || this.#lined(id).some((q) => q.sending)) return;
+    const sending = (now: boolean) =>
+      this.#line(
+        id,
+        this.#lined(id).map((q) => (q.id === queued ? { ...q, sending: now } : q)),
+      );
+    sending(true);
+    const args = { project_id: this.projectId, session_id: id, text: item.text };
+    const reply = await this.#send({ command: "add_to_turn", args });
+    if (reply.result !== "failed") {
+      this.#line(
+        id,
+        this.#lined(id).filter((q) => q.id !== queued),
+      );
+      const next = this.#lined(id)[0];
+      if (next) return this.add(id, next.id);
+    } else {
+      sending(false);
+      // Only "not supported" says for certain that they did not arrive.
+      if (reply.error.code !== "not_supported") {
+        this.#back(id, [{ ...item, sending: false }]);
+        this.#set({ problem: reply.error });
+      }
+    }
+    // The request may have ended meanwhile.
+    void this.#flush(id);
+  }
+
+  /** What still waits when a request ends is the next request, after one that went well. */
+  async #flush(id: SessionId) {
+    const items = this.#lined(id);
+    if (!items.length || this.#running(id) || items.some((q) => q.sending)) return;
+    const turn = this.#state.sessions.find((s) => s.id === id)?.turns.at(-1);
+    if (turn?.ended?.outcome !== "completed") return this.#back(id, items);
+    // `#next` comes back to it.
+    if (this.#state.busy) return;
+    this.#line(
+      id,
+      items.map((q) => ({ ...q, sending: true })),
+    );
+    this.#set({ busy: true, problem: undefined });
+    const text = items.map((q) => q.text).join("\n\n");
+    const told = this.#state.sessions.find((s) => s.id === id)?.told;
+    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text) };
+    const sent = await this.#send({ command: "prompt", args });
+    this.#set({ busy: false });
+    if (sent.result !== "failed") this.#line(id, []);
+    else {
+      this.#back(id, items);
+      // A session that has ended is opened again by pressing Send.
+      if (sent.error.code !== "not_found") this.#set({ problem: sent.error });
+    }
+    this.#next();
   }
 
   async #deliver(id: SessionId, again = false): Promise<void> {
@@ -325,6 +435,10 @@ export class SessionStore {
     const { busy, open, waiting } = this.#state;
     const id = [...waiting].find((id) => open.has(id));
     if (id && !busy) void this.#deliver(id, true);
+    else if (!busy) {
+      const ended = Object.keys(this.#state.queued).find((id) => !this.#running(id as SessionId));
+      if (ended) void this.#flush(ended as SessionId);
+    }
   }
 
   #openings(id: SessionId) {
@@ -377,6 +491,11 @@ export class SessionStore {
   }
 
   async stop(sessionId: SessionId) {
+    // Nothing that waited may start anything after this.
+    this.#back(
+      sessionId,
+      this.#lined(sessionId).filter((q) => !q.sending),
+    );
     // At once, so that nothing can be allowed after Stop was pressed.
     this.#set({ stopping: new Set(this.#state.stopping).add(sessionId), problem: undefined });
     const reply = await this.#send({ command: "stop", args: { project_id: this.projectId, session_id: sessionId } });
@@ -512,6 +631,15 @@ export class SessionStore {
           })),
         });
         return;
+      case "turn.added":
+        if (!sid || !tid) return;
+        this.#set({
+          sessions: this.#turn(sid, tid, (t) => ({
+            ...t,
+            items: [...t.items, { kind: "added", key: e.event_id, text: e.payload.text }],
+          })),
+        });
+        return;
       case "reply.text": {
         if (!sid || !tid) return;
         const { block, text, last_piece: lastPiece } = e.payload;
@@ -564,13 +692,18 @@ export class SessionStore {
         const { outcome, summary, interrupted, files, show } = e.payload;
         const news = this.#loaded && Date.now() - at < SHOW_MS;
         if (show && outcome === "completed" && news && sid === this.current()?.id) this.onShow?.(show);
-        return item(e.payload.call, (tool) => ({
+        item(e.payload.call, (tool) => ({
           ...tool,
           outcome,
           summary,
           interrupted,
           files: files?.map((f) => f.path) ?? [],
         }));
+        // The end of a step is when the next words reach it soonest.
+        const next = sid && this.#lined(sid)[0];
+        if (sid && next && this.#loaded && !this.#state.approvals.some((a) => a.sessionId === sid))
+          void this.add(sid, next.id);
+        return;
       }
       case "turn.ended":
         if (!sid || !tid) return;
@@ -590,6 +723,8 @@ export class SessionStore {
           approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),
         });
         this.#stopped(sid);
+        // After the whole batch is in, so that nothing is sent in the middle of it.
+        queueMicrotask(() => void this.#flush(sid));
         return;
       case "approval.requested": {
         const { approval_id: id, asked_by: askedBy, title, details, choices, for_run: forRun } = e.payload;

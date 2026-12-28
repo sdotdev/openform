@@ -497,6 +497,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "start_session":
           case "resume_session":
           case "prompt":
+          case "add_to_turn":
           case "answer":
           case "stop": {
             if (stops && request.command === "stop") return done({ answer: "done" });
