@@ -578,6 +578,11 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     assert!(decide(&bench, "server/other", Wanted::Take, ChangedBy::User).is_err());
     decide(&bench, "server/.env", Wanted::Take, ChangedBy::User).unwrap();
     decide(&bench, "server/.env.local", Wanted::Leave, ChangedBy::User).unwrap();
+    // Nobody has seen the work with it yet, so what was said of the work before counts for
+    // nothing, also when it arrives before the work is prepared again.
+    let (crew, store, by) = (&bench.crew, &mut bench.project, ChangedBy::Openform);
+    let late = crew.checked(store, attempt, &build(), &fits.seen, true, &by, "", at(2));
+    assert!(matches!(late, Err(CrewError::OutOfDate)), "{late:?}");
     // It is part of the work now, so the check has to be done again.
     let fits = bench.fits(attempt);
     assert_eq!((fits.unmet.len(), fits.left_out.len()), (1, 0));

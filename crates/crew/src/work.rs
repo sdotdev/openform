@@ -1306,6 +1306,8 @@ impl Crew {
                 row.left_out.extend(more);
                 row.work = Some(self.store.put_json(&work)?);
                 row.vetted.clone_from(&row.work);
+                // Nobody has seen the work with this in it.
+                row.prepared = None;
                 row.left_out.retain(|l| l.path != path);
             }
         }
