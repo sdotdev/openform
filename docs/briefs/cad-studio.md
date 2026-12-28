@@ -27,7 +27,7 @@ Each is useful without the next.
 1. **Select and resize.** A click in the model or in the list picks a piece. Its size and weight show under the model, with the size fields of a part made by code. A change goes to every piece of that part, and it says so.
 2. **Section and explode.** Section cuts the picture along one of the product's three axes, with a slider for where, and shows the cut faces filled. Explode moves the pieces apart, with a slider for how far. One of the two at a time, because a cut is measured on the product as designed. Both change the picture and never the project. The view says so in words, because an exploded product looks like another design. While a run plays, explode is off.
 3. **Check fit.** See below.
-4. **Export.** One part or the whole product, as STEP to go on working, STL and 3MF to print, and GLB to show. An export is saved in the project's folder with the versions that it was made from, so it says when it is out of date. Each file is read again after writing, and its size is compared. A part that only exists as triangles cannot become a STEP solid, and that is said.
+4. **Export.** One part or the whole product, as STEP to go on working, STL and 3MF to print, and GLB to show. An export is saved in the project's folder with the versions that it was made from, so it says when it is out of date. Each file is read again after writing, and its size is compared. A part that only exists as triangles cannot become a STEP solid, and that is said. What was decided while building it is in [0032](../decisions/0032-files-for-other-programs.md).
 
 Not in here, each for its own brief: measuring between two points, orthographic views, bringing in an assembly with its places, screws and threads, and handing over to a slicer.
 

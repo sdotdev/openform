@@ -12,6 +12,7 @@ import type {
   Part,
   ReadOnlyReason,
   SourceRef,
+  Wire,
 } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -42,12 +43,18 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** Records and files that the example has besides. A part takes the place of the one with its id. */
   extra?: Extra;
+  /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
+  wires?: Wire[];
   /** What the core answers about buying. */
   buying?: Buying;
   /** Why the shell would not open a link. */
   notOpened?: string;
+  /** No piece has a place yet, whatever is saved. */
+  unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** Which way is up in the project. */
+  up?: [number, number, number];
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -92,6 +99,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       artifacts: [...opened.project.artifacts, ...artifacts],
     };
   }
+  if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
       ...opened.project,
@@ -104,10 +112,13 @@ export async function fakeCore(page: Page, core: Core = {}) {
     };
     opened.project = { ...opened.project, tasks: [], simulations: [], artifacts: [] };
   }
+  if (core.up) {
+    opened.project = { ...opened.project, manifest: { ...opened.project.manifest, up: core.up } };
+  }
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra }) => {
+    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, unplaced }) => {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -169,8 +180,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
         sent.push({ command: request.command, args: request.args });
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
-        const project = () =>
-          done({
+        const project = () => {
+          if (unplaced)
+            for (const piece of opened.project.instances) piece.place = { state: "unknown", reason: "Not placed yet." };
+          return done({
             answer: "project",
             value: {
               ...structuredClone(opened),
@@ -183,6 +196,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
             },
           });
+        };
         const sha256Of = async (bytes: Uint8Array<ArrayBuffer>) =>
           [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
             .map((b) => b.toString(16).padStart(2, "0"))
@@ -525,6 +539,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       buying: core.buying,
       usual,
       notOpened: core.notOpened,
+      unplaced: core.unplaced === true,
     },
   );
 }

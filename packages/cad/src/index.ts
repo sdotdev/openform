@@ -3,8 +3,10 @@ export { CadClient, type CadOptions, CadProblem, type CadWorker } from "./client
 export type {
   Body,
   Built,
+  Exported,
   Fit,
   FitPair,
+  Format,
   Job,
   JobName,
   Made,

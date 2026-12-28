@@ -19,6 +19,7 @@
     "@noble/hashes": "2.5.1",
     "@openform/contracts": "workspace:*",
     "@openform/materials": "workspace:*",
+    "fflate": "0.8.4",
     "manifold-3d": "4.0.0",
     "quickjs-emscripten-core": "0.32.0",
     "replicad": "1.2.2",

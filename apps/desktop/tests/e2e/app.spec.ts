@@ -301,7 +301,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Materials", "Buy", "Team"]);
+  await expect(page.getByRole("tab")).toHaveText(["Model", "Brief", "Parts", "Wiring", "Materials", "Buy", "Team"]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
   await expect(chat).toContainText("cannot run an agent yet");

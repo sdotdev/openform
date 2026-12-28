@@ -1,4 +1,4 @@
-import type { Pin, PinAt, Project } from "@openform/contracts";
+import type { Pin, PinAbility, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
 import { MODELS } from "./parts/index.ts";
 import { windingOhms } from "./parts/motors.ts";
@@ -516,6 +516,7 @@ export function checkWiring(
     }
   }
 
+  checkShared(wiring, board?.id, begin, limits);
   for (const [one, two] of wiring.apart) {
     begin(
       "missing_ground",
@@ -540,6 +541,80 @@ export function checkWiring(
     );
   }
   return checkMotors(wiring, begin, limits);
+}
+
+/** Several parts may listen on these at once, because each message says who it is for. */
+const BUS: readonly PinAbility[] = ["i2c_data", "i2c_clock", "spi_data", "spi_clock"];
+
+/** Looks for wires with more on them than they are for. */
+function checkShared(
+  { pieces: all, net, pinsOn, pin, name, rails }: Wiring,
+  board: string | undefined,
+  begin: (kind: "short" | "outputs_fight" | "used_twice", text: string, pins: PinAt[]) => void,
+  limits: Set<string>,
+) {
+  /** Pins that are one inside their part count once. */
+  const once = (pins: PinAt[]) =>
+    pins.filter((at, n) => {
+      const same = all.get(at.instance_id)?.part.joined_pins.find((group) => group.includes(at.pin_id));
+      return !pins.slice(0, n).some((b) => b.instance_id === at.instance_id && same?.includes(b.pin_id));
+    });
+  const onBus = (at: PinAt) => pin(at)?.can.some((ability) => BUS.includes(ability)) ?? false;
+  const nets = new Set<Net>();
+  for (const { instance, part } of all.values())
+    for (const p of part.pins) nets.add(net({ instance_id: instance.id, pin_id: p.id }));
+  for (const here of nets) {
+    const pins = once(pinsOn(here));
+    const outputs = pins.filter((at) => pin(at)?.role === "output");
+    const rail = rails.get(here);
+    if (rail) {
+      for (const at of outputs)
+        begin(
+          "short",
+          `${name(at)} sets its own voltage, and it is joined to ${name(rail.at)}. As soon as the two differ, this is a short circuit. Take that wire away.`,
+          [at, rail.at],
+        );
+      continue;
+    }
+    const [one, two] = outputs;
+    if (outputs.length > 1 && outputs.every(onBus))
+      limits.add(
+        `${list(outputs.map(name))} share one wire of a bus. That works only while no more than one of them is selected at a time, which is not checked.`,
+      );
+    else if (one && two)
+      begin(
+        "outputs_fight",
+        `${name(one)} and ${name(two)} both set the voltage of one wire. When they differ, this can break them. Give each a wire of its own.`,
+        outputs,
+      );
+    const [own, second] = pins.filter((at) => at.instance_id === board && pin(at)?.role === "input_or_output");
+    if (own && second)
+      begin(
+        "used_twice",
+        `${name(own)} and ${name(second)} are joined. When the firmware sets one high and the other low, this can break ${all.get(own.instance_id)?.instance.name}. Use only one of them there.`,
+        [own, second],
+      );
+    if (!own) continue;
+    const users = pins.filter((at) => {
+      if (at.instance_id === board) return false;
+      const role = pin(at)?.role;
+      const model = MODELS.get(all.get(at.instance_id)?.part.twin_model ?? "");
+      return (
+        role === "input" ||
+        role === "input_or_output" ||
+        role === "output" ||
+        // A switch puts a voltage on the wire when somebody presses it.
+        Boolean(model?.closes?.some((pair) => pair.includes(at.pin_id)))
+      );
+    });
+    const who = new Set(users.map((at) => at.instance_id));
+    if (who.size < 2 || users.every(onBus)) continue;
+    begin(
+      "used_twice",
+      `${name(own)} is used by ${list([...who].map((id) => all.get(id)?.instance.name ?? id))}, so they share one signal. Move one to a free pin if they should work apart.`,
+      [own, ...users],
+    );
+  }
 }
 
 /** An input a little below ground does no harm. The ATmega328P datasheet allows this much. */
