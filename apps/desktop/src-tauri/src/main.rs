@@ -7,6 +7,7 @@
 mod close;
 #[cfg(target_os = "linux")]
 mod no_gpu;
+mod preview_guards;
 mod preview_window;
 #[cfg(feature = "smoke")]
 mod smoke;

@@ -26,12 +26,14 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     // A preview does not outlive openform's own window.
     if let WindowEvent::Destroyed = event
         && window.label() == "main"
-        && let Some(preview) = window
-            .app_handle()
-            .get_webview_window(preview_window::LABEL)
-        && let Err(failed) = preview.destroy()
     {
-        eprintln!("openform could not close the preview: {failed}");
+        for (label, preview) in window.app_handle().webview_windows() {
+            if label.starts_with(preview_window::LABEL)
+                && let Err(failed) = preview.destroy()
+            {
+                eprintln!("openform could not close the preview: {failed}");
+            }
+        }
     }
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;

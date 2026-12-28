@@ -46,9 +46,19 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
   // to see when a project comes to have something to preview.
   const every = shown || (now && now.state.state !== "off") ? 1000 : 5000;
   useEffect(() => {
-    void send("read_preview");
-    const timer = setInterval(() => void send("read_preview"), every);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    // The next is asked only after an answer, so questions never pile up behind a
+    // folder that is slow.
+    const look = async () => {
+      await send("read_preview");
+      if (!gone) timer = setTimeout(look, every);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [send, every]);
 
   return {

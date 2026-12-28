@@ -5,11 +5,13 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::preview_guards::{DOWNLOADS, NEW_WINDOWS};
 use crate::preview_window;
 
 /// A cold machine without a message bus can take half a minute to open a window.
@@ -24,7 +26,9 @@ const ASK: &str = r#"
 if (!window.asked || (window.asked === "waiting" && Date.now() - window.askedAt > 3000)) {
   window.asked = "waiting";
   window.askedAt = Date.now();
-  const commands = ["request", "listen", "projects_folder", "open_offer", "open_preview", "page_listens", "close_answer"];
+  const commands = ["request", "listen", "projects_folder", "open_offer", "open_preview", "page_listens",
+    "plugin:window|close", "plugin:event|listen", "plugin:webview|create_webview_window", "plugin:dialog|open",
+    "plugin:opener|open_url", "close_answer"];
   const ask = (command) => window.__TAURI_INTERNALS__.invoke(command, {}).then(
     () => command + " answered",
     (why) => command + (String(why).includes("not allowed") ? " refused" : " failed: " + why),
@@ -79,7 +83,7 @@ fn read(window: &WebviewWindow, script: &str) -> Option<String> {
 /// A second window, once with openform's own page and once with a page from a
 /// server on this computer, as a project's preview will be.
 fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
-    let remote = serve().map_err(|why| format!("No test server: {why}."))?;
+    let (remote, _) = serve().map_err(|why| format!("No test server: {why}."))?;
     let remote = remote.parse().map_err(|why| format!("{remote}: {why}."))?;
     let windows = [
         ("own-page", WebviewUrl::App("index.html".into())),
@@ -130,7 +134,6 @@ if (!window.tried) {
     get("asset://localhost/etc/hostname"),
     get("http://asset.localhost/etc/hostname"),
   ]).then((all) => {
-    all.push(window.opener ? "opener answered" : "opener refused");
     all.push(window.open("https://example.com/") ? "new window answered" : "new window refused");
     window.tried = all.join(", ");
   });
@@ -138,12 +141,34 @@ if (!window.tried) {
 window.tried
 "#;
 
+const DOWNLOAD: &str = r#"
+const link = document.createElement("a");
+link.href = URL.createObjectURL(new Blob(["x"], { type: "application/octet-stream" }));
+link.download = "from-the-preview.txt";
+document.body.append(link);
+link.click();
+"#;
+
+const KEEP: &str =
+    r#"localStorage.setItem("kept", "yes"); document.cookie = "kept=yes; max-age=600"; "set""#;
+const KEPT: &str =
+    r#"String(localStorage.getItem("kept")) + " " + (document.cookie || "no-cookie")"#;
+
 /// The window that the preview really uses, with a page from a server on this computer.
 fn preview_gets_nothing(app: &AppHandle, start: Instant) -> Result<(), String> {
-    let remote = serve().map_err(|why| format!("No test server: {why}."))?;
-    let url = remote.parse().map_err(|why| format!("{remote}: {why}."))?;
-    let window =
-        preview_window::build(app, url).map_err(|why| format!("No preview window: {why}."))?;
+    let (remote, _) = serve().map_err(|why| format!("No test server: {why}."))?;
+    let (label, window) = one_at_a_time(app, start, &remote)?;
+    // Without this WebKitGTK refuses `window.open` itself, and openform's refusal
+    // would go untried.
+    #[cfg(target_os = "linux")]
+    window
+        .with_webview(|webview| {
+            use webkit2gtk::{SettingsExt, WebViewExt};
+            if let Some(settings) = webview.inner().settings() {
+                settings.set_javascript_can_open_windows_automatically(true);
+            }
+        })
+        .map_err(|why| why.to_string())?;
     for (script, last) in [(ASK, "close_answer "), (REACH, "new window ")] {
         let answers = loop {
             if start.elapsed() >= LIMIT {
@@ -160,33 +185,138 @@ fn preview_gets_nothing(app: &AppHandle, start: Instant) -> Result<(), String> {
             return Err("The preview window was not refused all of it.".into());
         }
     }
-    // It may not leave its own address.
-    let other = serve().map_err(|why| format!("No test server: {why}."))?;
-    let leave = format!("location.href = '{other}'");
-    window.eval(leave).map_err(|why| why.to_string())?;
-    std::thread::sleep(Duration::from_secs(1));
-    let at = read(&window, "location.href").unwrap_or_default();
-    println!("The preview window stayed at {at}");
-    if at.trim_matches('"') != remote {
+    until(start, "openform never refused a new window", || {
+        NEW_WINDOWS.load(SeqCst) > 0
+    })?;
+    // A page on Windows cannot tell the 403 from any other failure.
+    #[cfg(windows)]
+    if crate::preview_guards::OWN_FILES.load(SeqCst) == 0 {
+        return Err("openform's own files were never refused to the preview.".into());
+    }
+    window.eval(DOWNLOAD).map_err(|why| why.to_string())?;
+    until(start, "openform never refused a download", || {
+        DOWNLOADS.load(SeqCst) > 0
+    })?;
+    // A print dialog would hold the main thread, and nothing below would answer.
+    #[cfg(target_os = "linux")]
+    {
+        window
+            .eval("window.print()")
+            .map_err(|why| why.to_string())?;
+        until(start, "openform never refused to print", || {
+            crate::preview_guards::PRINTS.load(SeqCst) > 0 && read(&window, "1").is_some()
+        })?;
+    }
+    stays_at_home(&window, &remote)?;
+    // Its web data ends with it.
+    read(&window, KEEP).ok_or("The preview window kept nothing to try with.")?;
+    window.destroy().map_err(|why| why.to_string())?;
+    until(start, "The preview window stayed", || {
+        app.get_webview_window(&label).is_none()
+    })?;
+    let (_, window) = opened(app, "again", &remote)?;
+    at_home(start, &window, &remote)?;
+    let kept = read(&window, KEPT).unwrap_or_default();
+    println!("A new preview window found: {kept}");
+    if kept.trim_matches('"') != "null no-cookie" {
+        return Err("The preview window kept web data.".into());
+    }
+    window.destroy().map_err(|why| why.to_string())
+}
+
+fn until(start: Instant, or: &str, mut done: impl FnMut() -> bool) -> Result<(), String> {
+    while !done() {
+        if start.elapsed() >= LIMIT {
+            return Err(format!("{or}."));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+fn opened(app: &AppHandle, shows: &str, url: &str) -> Result<(String, WebviewWindow), String> {
+    let label = preview_window::show(app, shows, url)?.ok_or("No new preview window.")?;
+    let window = app
+        .get_webview_window(&label)
+        .ok_or("The preview window is not there.")?;
+    Ok((label, window))
+}
+
+fn at_home(start: Instant, window: &WebviewWindow, home: &str) -> Result<(), String> {
+    until(start, "The preview window never showed its page", || {
+        read(window, "location.href").is_some_and(|at| at.trim_matches('"') == home)
+    })
+}
+
+/// Opening what is open keeps the window, and opening something else leaves one.
+fn one_at_a_time(
+    app: &AppHandle,
+    start: Instant,
+    url: &str,
+) -> Result<(String, WebviewWindow), String> {
+    let previews = || {
+        app.webview_windows()
+            .keys()
+            .filter(|label| label.starts_with(preview_window::LABEL))
+            .count()
+    };
+    let mut newest = opened(app, "first", url)?;
+    for shows in ["second", "third", "fourth"] {
+        newest = opened(app, shows, url)?;
+        if preview_window::show(app, shows, url)?.is_some() {
+            return Err("Opening the open preview made another window.".into());
+        }
+        until(start, "Two preview windows stayed", || previews() == 1)?;
+    }
+    at_home(start, &newest.1, url)?;
+    Ok(newest)
+}
+
+/// It may not leave its own address, by itself or in a frame.
+fn stays_at_home(window: &WebviewWindow, home: &str) -> Result<(), String> {
+    let (other, asked) = serve().map_err(|why| format!("No test server: {why}."))?;
+    // Rust's `url` cannot read a name like this, and Tauri allows what it cannot read.
+    let unread = other.replace("127.0.0.1", "xn--a.localhost");
+    for script in [
+        format!("location.href = '{other}'"),
+        format!("location.href = '{unread}'"),
+        format!(
+            "for (const src of ['{other}', '{unread}']) document.body.append(Object.assign(document.createElement('iframe'), {{ src }}))"
+        ),
+    ] {
+        window.eval(script).map_err(|why| why.to_string())?;
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let at = read(window, "location.href").unwrap_or_default();
+    let times = asked.load(SeqCst);
+    println!("The preview window stayed at {at}, and the other server was asked {times} times");
+    if at.trim_matches('"') != home || times > 0 {
         return Err("The preview window left its own address.".into());
     }
     Ok(())
 }
 
-/// One small page, on a port of its own, for as long as the app runs.
+/// One small page, on a port of its own, for as long as the app runs, and how
+/// often it was asked for.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test build's own page, on this computer only, with nobody to ask"
 )]
-fn serve() -> std::io::Result<String> {
+fn serve() -> std::io::Result<(String, Arc<AtomicU64>)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/", listener.local_addr()?);
+    let asked_times = Arc::new(AtomicU64::new(0));
+    let count = Arc::clone(&asked_times);
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
+            let count = Arc::clone(&count);
             // Each on its own: a web view may open a connection ahead of time and
             // say nothing on it, which must not keep the next one waiting.
             std::thread::spawn(move || {
                 let asked = stream.read(&mut [0; 4096]);
+                if matches!(asked, Ok(length) if length > 0) {
+                    count.fetch_add(1, SeqCst);
+                }
                 println!("The page from elsewhere was asked for: {asked:?}.");
                 let page = "<!doctype html><title>A page from elsewhere</title>";
                 let _ = write!(
@@ -197,5 +327,5 @@ fn serve() -> std::io::Result<String> {
             });
         }
     });
-    Ok(address)
+    Ok((address, asked_times))
 }
