@@ -8,15 +8,25 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 fn ask(root: &Path, messages: &[Value]) -> Vec<Value> {
-    ask_with(root, None, messages)
+    ask_with(root, None, None, messages)
 }
 
-fn ask_with(root: &Path, skills: Option<&Path>, messages: &[Value]) -> Vec<Value> {
+fn ask_noted(root: &Path, called: Option<&Path>, messages: &[Value]) -> Vec<Value> {
+    ask_with(root, called, None, messages)
+}
+
+fn ask_with(
+    root: &Path,
+    called: Option<&Path>,
+    skills: Option<&Path>,
+    messages: &[Value],
+) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
     let project = openform_tools::Project {
         root,
         asks: None,
+        called,
         skills,
     };
     openform_tools::serve(project, input.as_bytes(), &mut output).unwrap();
@@ -177,12 +187,108 @@ fn a_skill_or_a_tool_that_is_not_there_says_so() {
 fn the_adapters_use_the_same_names() {
     assert_eq!(openform_adapters::TOOLS_SERVER, openform_tools::SERVER);
     assert_eq!(openform_adapters::TOOLS_FLAG, openform_tools::FLAG);
+    assert_eq!(openform_adapters::CALLED_FLAG, openform_tools::CALLED);
+    assert_eq!(openform_adapters::SKILLS_FLAG, openform_tools::SKILLS_FILE);
     assert_eq!(
         openform_adapters::TOOLS,
         openform_tools::TOOLS.map(|(name, _)| name)
     );
     assert_eq!(openform_adapters::TOOLS_ASKS, openform_tools::ASKS);
     assert_eq!(openform_adapters::TOOLS_ASKS_KEY, openform_tools::ASKS_KEY);
+}
+
+/// openform matches these names with the steps of a program that it does not know.
+#[test]
+fn each_call_is_noted_where_openform_said_and_nothing_else_is() {
+    let folder = project();
+    let place = tempfile::tempdir().unwrap();
+    let called = place.path().join("s1.called");
+    let calls = |name: &str| {
+        let params = json!({ "name": name, "arguments": {} });
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params })
+    };
+    // Without openform's file there is no answer, and none is made.
+    let reply = &ask_noted(folder.path(), Some(&called), &[calls("overview")])[0];
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
+    assert!(
+        reply.to_string().contains("cannot note this call"),
+        "{reply}"
+    );
+    assert!(!called.exists());
+
+    fs::write(&called, "").unwrap();
+    let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    let all = [
+        calls("overview"),
+        list,
+        calls("delete\ncheck"),
+        calls("skill"),
+    ];
+    let replies = ask_noted(folder.path(), Some(&called), &all);
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    let names = || {
+        let all = fs::read_to_string(&called).unwrap();
+        let read = |line: &str| {
+            let (at, name) = line.split_once(' ').unwrap();
+            assert!(at.parse::<u64>().unwrap() > 1_700_000_000_000, "{line}");
+            name.to_owned()
+        };
+        all.lines().map(read).collect::<Vec<_>>()
+    };
+    // One that failed was called too.
+    assert_eq!(names(), ["overview", "skill"]);
+    ask_noted(folder.path(), Some(&called), &[calls("check")]);
+    assert_eq!(names(), ["overview", "skill", "check"]);
+}
+
+/// The program that openform is told to start gets just these arguments.
+#[test]
+fn the_server_does_not_start_with_arguments_that_it_does_not_know() {
+    let hex = openform_adapters::tools_folder("/tmp");
+    for args in [
+        vec![],
+        vec!["/tmp"],
+        vec![&hex, "--other"],
+        vec![&hex, "--other", &hex],
+        vec![&hex, openform_tools::CALLED],
+        vec![&hex, openform_tools::CALLED, "/tmp/x"],
+        vec![&hex, openform_tools::CALLED, &hex, "more"],
+        vec![&hex, openform_tools::SKILLS_FILE],
+        vec![&hex, openform_tools::SKILLS_FILE, "/tmp/x"],
+        vec![
+            &hex,
+            openform_tools::SKILLS_FILE,
+            &hex,
+            openform_tools::SKILLS_FILE,
+            &hex,
+        ],
+    ] {
+        let given = args.iter().map(std::ffi::OsString::from);
+        let code = openform_tools::run(given);
+        assert_eq!(
+            format!("{code:?}"),
+            format!("{:?}", std::process::ExitCode::from(2)),
+            "{args:?}"
+        );
+    }
+}
+
+/// The two files are told apart by the argument before each, in either order.
+#[test]
+fn the_server_takes_the_noted_calls_and_the_skills_in_any_order() {
+    let hex = openform_adapters::tools_folder;
+    let called = [openform_tools::CALLED.to_owned(), hex("/tmp/called")];
+    let skills = [openform_tools::SKILLS_FILE.to_owned(), hex("/tmp/on.json")];
+    let wanted = openform_tools::Arguments {
+        root: PathBuf::from("/tmp"),
+        called: Some(PathBuf::from("/tmp/called")),
+        skills: Some(PathBuf::from("/tmp/on.json")),
+    };
+    for two in [[&called, &skills], [&skills, &called]] {
+        let args = std::iter::once(hex("/tmp")).chain(two.into_iter().flatten().cloned());
+        let args = args.map(std::ffi::OsString::from);
+        assert_eq!(openform_tools::arguments(args).as_ref(), Some(&wanted));
+    }
 }
 
 /// What the app would not open, or only for reading, is not called fine.
@@ -315,12 +421,12 @@ fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
 
     let tools = || {
         let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-        ask_with(folder.path(), Some(&on), &[list])[0]["result"]["tools"][0]["inputSchema"]["properties"].clone()
+        ask_with(folder.path(), None, Some(&on), &[list])[0]["result"]["tools"][0]["inputSchema"]["properties"].clone()
     };
     let read = |arguments: Value| {
         let params = json!({ "name": "skill", "arguments": arguments });
         let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
-        let reply = ask_with(folder.path(), Some(&on), &[call]).remove(0);
+        let reply = ask_with(folder.path(), None, Some(&on), &[call]).remove(0);
         let text = reply["result"]["content"][0]["text"]
             .as_str()
             .unwrap()

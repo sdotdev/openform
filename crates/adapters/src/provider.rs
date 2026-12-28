@@ -354,7 +354,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     tool_name: acp::TITLE,
     // Its list of steps, and its answer to a model that names no real tool.
     harmless: &["todowrite", "invalid"],
-    own_tools: Some("openform_app_"),
+    own_tools: Some(acp::OwnTools::Before("openform_app_")),
     // It calls the kind of its web search "other".
     web: &["websearch"],
     must_ask: &[],

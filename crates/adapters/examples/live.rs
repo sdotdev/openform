@@ -153,6 +153,7 @@ impl Setup {
                 tools: None,
                 asks: None,
                 skills: None,
+                called: None,
             },
             sandbox: self.provider.sandbox(),
             context: self.context.clone(),

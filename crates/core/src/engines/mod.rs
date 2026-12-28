@@ -63,11 +63,8 @@ impl Download {
 /// The id of the Arduino Uno compiler.
 pub(crate) const UNO: &str = "arduino-uno";
 
-/// The compiler's version, as the results say what made them.
-pub(crate) fn uno_version() -> String {
-    let platform = store::Platform::current();
-    platform.map(|p| store::uno(p).version).unwrap_or_default()
-}
+/// The id of the ESP32-S3 compiler.
+pub(crate) const ESP32: &str = "esp32-s3";
 
 /// The engines there are for this computer.
 pub(crate) fn catalog() -> Vec<store::Engine> {
@@ -76,6 +73,7 @@ pub(crate) fn catalog() -> Vec<store::Engine> {
             store::node(platform),
             store::ripgrep(platform),
             store::uno(platform),
+            store::esp32(platform),
             store::claude_adapter(),
             store::codex(platform),
             store::opencode(platform),
@@ -180,10 +178,10 @@ impl Manager {
         }
     }
 
-    /// The folder of the Arduino Uno compiler, once it is installed.
-    pub fn uno(&self) -> Option<PathBuf> {
-        let engine = self.catalog.iter().find(|e| e.id == UNO)?;
-        Some(self.store.find(engine)?.folder)
+    /// The folder and the version of a compiler, once it is installed.
+    pub fn compiler(&self, id: &str) -> Option<(PathBuf, String)> {
+        let engine = self.catalog.iter().find(|e| e.id == id)?;
+        Some((self.store.find(engine)?.folder, engine.version.clone()))
     }
 
     /// Something the user started needs it. The screen then asks once.

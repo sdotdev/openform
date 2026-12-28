@@ -1,0 +1,19 @@
+Programs and libraries in this engine, and where their source is.
+
+GCC 14.4.0 (GPL-3.0 with the runtime library exception), GNU binutils (GPL-3.0)
+and newlib (BSD and others), as built by Espressif, esp-14.4.0_20261030:
+  https://github.com/espressif/crosstool-NG/releases/tag/esp-14.4.0_20261030
+  https://github.com/espressif/gcc  https://github.com/espressif/binutils-gdb
+  https://github.com/espressif/newlib-esp32
+Arduino core for the ESP32 3.3.13 (LGPL-2.1 or later, parts Apache-2.0):
+  https://github.com/espressif/arduino-esp32/tree/3.3.13
+ESP-IDF and other libraries built for the ESP32-S3 (Apache-2.0 and others, with
+Espressif's closed Wi-Fi and Bluetooth libraries):
+  https://github.com/espressif/esp-idf
+  https://github.com/espressif/esp32-arduino-lib-builder
+esptool 5.3.1 (GPL-2.0 or later):
+  https://github.com/espressif/esptool/tree/v5.3.1
+
+These are downloaded from Espressif's own server. openform does not send them on.
+Firmware holds the LGPL core, linked into it. If you give that firmware to
+others, the LGPL gives them rights that you must allow for.

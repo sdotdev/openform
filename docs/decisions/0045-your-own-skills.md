@@ -61,4 +61,3 @@ openform's data then has a folder `skills`: `kept.json` is the list, `kept/<SHA-
 
 - A shop or a list of skills to download.
 - Skills that openform writes for the user.
-- Gemini and Grok Build, until they get openform's tools (0035).

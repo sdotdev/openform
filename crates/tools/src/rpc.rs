@@ -1,10 +1,12 @@
 //! The little of MCP that a server with a few tools needs: JSON-RPC, one message
 //! on each line.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -16,21 +18,54 @@ const LONGEST: u64 = 1024 * 1024;
 /// The protocol's versions that have tools in the form used here.
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
+/// What stands after [`crate::FLAG`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct Arguments {
+    pub root: PathBuf,
+    pub called: Option<PathBuf>,
+    pub skills: Option<PathBuf>,
+}
+
+/// The project's folder, and then each of [`crate::CALLED`] and [`crate::SKILLS_FILE`]
+/// at most once, with its file. Nothing for anything else.
+pub fn arguments(mut args: impl Iterator<Item = OsString>) -> Option<Arguments> {
+    let root = decoded(&args.next()?)?;
+    let (mut called, mut skills) = (None, None);
+    while let Some(flag) = args.next() {
+        let file = match flag.to_str()? {
+            crate::CALLED => &mut called,
+            crate::SKILLS_FILE => &mut skills,
+            _ => return None,
+        };
+        if file.replace(decoded(&args.next()?)?).is_some() {
+            return None;
+        }
+    }
+    Some(Arguments {
+        root,
+        called,
+        skills,
+    })
+}
+
 /// Serves on this process's input and output until the program that started it
-/// closes them.
-///
-/// `skills` is the file that says which of the user's own skills are on.
-pub fn run(folder: &OsStr, skills: Option<&OsStr>) -> ExitCode {
-    let Some(root) = decoded(folder) else {
+/// closes them. `args` are as [`arguments`] takes them.
+pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    let Some(Arguments {
+        root,
+        called,
+        skills,
+    }) = arguments(args)
+    else {
         return ExitCode::from(2);
     };
     let asks = std::env::var_os(crate::ASKS)
         .zip(std::env::var(crate::ASKS_KEY).ok())
         .map(|(folder, key)| (PathBuf::from(folder), key));
-    let skills = skills.and_then(decoded);
     let project = Project {
         root: &root,
         asks: asks.as_ref(),
+        called: called.as_deref(),
         skills: skills.as_deref(),
     };
     match serve(project, io::stdin().lock(), io::stdout().lock()) {
@@ -45,6 +80,8 @@ pub struct Project<'a> {
     pub root: &'a Path,
     /// Where openform's window is asked, and the key for it.
     pub asks: Option<&'a (PathBuf, String)>,
+    /// The file in which each tool's name is noted when it is called.
+    pub called: Option<&'a Path>,
     /// See `openform_core::skills::in_use`.
     pub skills: Option<&'a Path>,
 }
@@ -101,11 +138,13 @@ fn answer(project: Project, message: &Value) -> Option<Value> {
             let Some(name) = params["name"].as_str() else {
                 return Some(failed(id, -32602, "The call names no tool."));
             };
-            let (text, pictures, is_error) =
-                match answers::call(project, name, &params["arguments"]) {
-                    Ok(said) => (said.text, said.pictures, said.failed),
-                    Err(why) => (why, vec![], true),
-                };
+            let answered = answers::call(project, name, &params["arguments"]);
+            // Just before the answer goes, so that openform sees both close together.
+            let noted = project.called.map_or(Ok(()), |called| note(called, name));
+            let (text, pictures, is_error) = match noted.and(answered) {
+                Ok(said) => (said.text, said.pictures, said.failed),
+                Err(why) => (why, vec![], true),
+            };
             let mut content = vec![json!({ "type": "text", "text": text })];
             content.extend(
                 pictures
@@ -123,6 +162,27 @@ fn answer(project: Project, message: &Value) -> Option<Value> {
         }
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// Adds the time and the tool's name to the file that openform made. Without that it would
+/// take the call for something that had to ask, so then there is no answer either.
+fn note(called: &Path, name: &str) -> Result<(), String> {
+    if !answers::TOOLS.iter().any(|(tool, _)| *tool == name) {
+        return Ok(());
+    }
+    let write = || {
+        if !fs::symlink_metadata(called)?.is_file() {
+            return Err(io::Error::other("it is not a file"));
+        }
+        // At once, because the program can start this server more than once.
+        let mut file = OpenOptions::new().append(true).open(called)?;
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = since.map_or(0, |since| since.as_millis());
+        file.write_all(format!("{now} {name}\n").as_bytes())
+    };
+    write().map_err(|why| {
+        format!("openform cannot note this call: {why}. Tell the user, and work with the project's files.")
+    })
 }
 
 /// The folder from the argument: two letters of a number for each byte.

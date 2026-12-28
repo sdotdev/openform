@@ -53,10 +53,8 @@ fn is_script_frame(path: &str) -> bool {
 fn main() -> Result<std::process::ExitCode, tauri::Error> {
     // An agent program runs openform this way for its tools. No window opens.
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|flag| flag == openform_tools::FLAG)
-        && let Some(folder) = args.next()
-    {
-        return Ok(openform_tools::run(&folder, args.next().as_deref()));
+    if args.next().is_some_and(|flag| flag == openform_tools::FLAG) {
+        return Ok(openform_tools::run(args));
     }
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]

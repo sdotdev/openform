@@ -281,6 +281,7 @@ fn play(lines: &[Value]) -> Player {
             tools: None,
             asks: None,
             skills: None,
+            called: None,
         })
         .collect();
     let mut player = Player::new(provider, opens.pop_front().unwrap());

@@ -1563,6 +1563,7 @@ mod tests {
                 tools: None,
                 asks: None,
                 skills: None,
+                called: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

@@ -236,8 +236,9 @@ pub enum Command {
         after: u64,
     },
 
-    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
-    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// Builds the sketch in the project's `firmware` folder for its board, an
+    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
         project_id: ProjectId,
