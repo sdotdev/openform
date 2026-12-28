@@ -12,7 +12,10 @@ export function recordedChat(head: number) {
   w.openformAgent = {};
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+  let reads = 0;
   async function play(project: string) {
+    const now = w.sent.filter((s) => s.command === "read_events" && s.args?.stream?.project_id).length;
+    if (now !== reads) [reads, sequence, turn] = [now, head, 0];
     const at = { session_id: "ses-example", turn_id: `turn-example-${++turn}` };
     const tell = (events: [string, object][], previews: object[] = []) =>
       w.fake.tell({
@@ -40,9 +43,9 @@ export function recordedChat(head: number) {
       }
       tell([["reply.text", { block, first_piece: 0, last_piece: pieces.length - 1, text }]]);
     };
-    const step = async (call: string, label: string, output: string) => {
-      tell([["tool.started", { call, tool: "command", label }]]);
-      await wait(1200);
+    const step = async (call: string, label: string, output: string, tool = "command") => {
+      tell([["tool.started", { call, tool, label }]]);
+      await wait(2000);
       tell([
         ["tool.output", { call, first_piece: 0, last_piece: 0, text: output }],
         ["tool.ended", { call, outcome: "completed", interrupted: false }],
@@ -54,8 +57,9 @@ export function recordedChat(head: number) {
     tell([["turn.started", { prompt: "Make the arm clear its lid", asked_by: { who: "user" } }]]);
     await wait(900);
     await say(`a${turn}`, "This is a recorded example, not a real AI. First I look at what the project holds.");
-    await step(`b${turn}`, "openform: overview", "4 parts, 5 wires");
-    await step(`c${turn}`, "Edit /work/desk-arm/firmware/desk_arm/desk_arm.ino", "1 file written");
+    await step(`b${turn}`, "openform_app: overview", "4 parts, 5 wires", "other");
+    await step(`w${turn}`, "openform_app: wiring", "5 wires, no problem found", "other");
+    await step(`c${turn}`, "Edit /work/desk-arm/firmware/arm.ino", "1 file written", "edit");
 
     const approval_id = `example-ap-${turn}`;
     tell([
