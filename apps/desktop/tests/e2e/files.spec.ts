@@ -113,6 +113,23 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await expect(open.getByRole("status")).toHaveText("Saved");
   expect((await disk())["firmware/arm.ino"]).toBe("int theirs;\nint mine; // kept");
 
+  // Undone while the save is on its way: the undo stays, as text that is not saved.
+  await text.press("Control+End");
+  await text.press("x");
+  await page.evaluate(() => {
+    const on = window as unknown as { openformSaving: Promise<void>; answer: () => void };
+    on.openformSaving = new Promise((done) => {
+      on.answer = done;
+    });
+  });
+  await text.press("Control+s");
+  await text.press("Backspace");
+  await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await expect(open.getByRole("status")).toHaveText("Not saved");
+  await expect(text).toHaveValue("int theirs;\nint mine; // kept");
+  await text.press("Control+s");
+  await expect(open.getByRole("status")).toHaveText("Saved");
+
   await text.pressSequentially(" // no");
   await open.getByRole("button", { name: "Discard changes" }).click();
   await expect(open).toContainText("int mine;");

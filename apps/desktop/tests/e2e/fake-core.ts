@@ -634,6 +634,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   next_step: "Compare, then save again.",
                 });
               }
+              // A test can keep the answer back, to type while the save is on its way.
+              await kept_on_page.openformSaving;
               disk[path] = args.text as string;
             }
             const text = request.command === "write_file" ? (args.text as string) : there;

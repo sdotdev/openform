@@ -267,18 +267,41 @@ fn write(
         options.write(true).create_new(true);
         let mut file = folder.open_with(&draft, &options)?.into_std();
         file.write_all(new.as_bytes())?;
-        if let Some(mode) = mode {
+        if let Some(mode) = mode.clone() {
             file.set_permissions(mode)?;
         }
         files::flush(&file, &root.join(above).join(&draft))?;
         drop(file);
-        files::replace_by(&root.join(above).join(&draft), &root.join(&place), || {
-            folder.rename(&draft, &folder, name)
-        })
+        Ok(())
     };
-    save()
-        .inspect_err(|_| drop(folder.remove_file(&draft)))
-        .at(at)
+    // The last look and the move, as another program can write while the draft is made.
+    let put = || -> Result<(), ProjectError> {
+        save().at(at)?;
+        let (beside, over) = (root.join(above).join(&draft), root.join(&place));
+        files::fault::before("draft written", &over);
+        let changed = || ProjectError::Conflict(Vec::new());
+        if mode.is_none() {
+            // Never over one that is there by now.
+            return files::put_in_free_place(&beside, &over).or_else(|e| {
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    Err(changed())
+                } else {
+                    Err(e).at(at)
+                }
+            });
+        }
+        let mut now = Vec::new();
+        match top.open_file(at) {
+            Ok(file) => file.take(u64::from(CAP) + 1).read_to_end(&mut now).at(at)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(changed()),
+            Err(e) => return Err(e).at(at),
+        };
+        if based_on.is_none_or(|b| b.0 != fingerprint(&now)) {
+            return Err(changed());
+        }
+        files::replace_by(&beside, &over, || folder.rename(&draft, &folder, name)).at(at)
+    };
+    put().inspect_err(|_| drop(folder.remove_file(&draft)))
 }
 
 /// The bytes as text, unless they are not. A cut can fall inside a letter.
@@ -605,6 +628,29 @@ mod tests {
         write(root, &at, "mine\n", None).unwrap();
         // No draft stays behind.
         assert_eq!(fs::read_dir(root.join("firmware")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn what_another_program_writes_during_a_save_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let file = root.join("a.ino");
+        // Once over a file that is there, and once where there was none.
+        for start in [Some("old"), None] {
+            let _ = fs::remove_file(&file);
+            if let Some(text) = start {
+                fs::write(&file, text).unwrap();
+            }
+            let revision = start.map(|text| Revision(fingerprint(text.as_bytes())));
+            let theirs = file.clone();
+            files::fault::meanwhile("draft written", "a.ino", move || {
+                fs::write(theirs, "theirs").unwrap();
+            });
+            let saved = write(root, &path("a.ino"), "mine", revision.as_ref());
+            assert!(matches!(saved, Err(ProjectError::Conflict(_))), "{start:?}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 1, "{start:?}");
+        }
     }
 
     #[test]

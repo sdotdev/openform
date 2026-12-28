@@ -34,6 +34,12 @@ const LOOK_EVERY_MS = 2000;
 /** The file that was open last in each project, so that it is open again. */
 const lastOpen = new Map<string, ProjectPath>();
 
+/**
+ * The last text typed into each file, also when it is back to what it started from
+ * and so is no draft. A save that was on its way meanwhile must not take it away.
+ */
+const typedLast = new Map<string, string>();
+
 /** The top folder has no path. */
 const TOP = "";
 
@@ -324,6 +330,8 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
       // Only text that differs from what it started from is worth keeping.
       const worth = next && next.text !== next.base ? next : undefined;
       keepDraft(id, path, worth);
+      if (next) typedLast.set(`${id}\n${path}`, next.text);
+      else typedLast.delete(`${id}\n${path}`);
       setDraft(next);
       if (had !== (worth !== undefined)) marked();
     },
@@ -364,7 +372,7 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     setSaving(false);
     if (reply.result === "done" && reply.answer.answer === "project_file" && reply.answer.value.revision) {
       // What was typed while it was on its way is still not saved.
-      const latest = readDraft(id, path)?.text ?? draft.text;
+      const latest = typedLast.get(`${id}\n${path}`) ?? draft.text;
       saved(reply.answer.value);
       keep({ ...draft, text: latest, base: draft.text, revision: reply.answer.value.revision });
       return;
