@@ -111,6 +111,10 @@ pub struct ConnectionChoice {
     /// Absent until the user chose. See `facts.asks_who_pays`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pays: Option<Pays>,
+    /// Whether the user chose their plan in spite of `facts.plan_warning`. Without it
+    /// the choice of the plan is refused there.
+    #[serde(default)]
+    pub accepts_plan_risk: bool,
     /// Whether a crew may use the user's plan, where `facts.crew_warning` is.
     pub crew_on_plan: bool,
 }
@@ -133,10 +137,11 @@ pub struct ConnectionFacts {
     pub terms_read: Option<String>,
     /// Whether it needs `pays`. OpenCode does not: each of its models has its own.
     pub asks_who_pays: bool,
-    /// Whether `plan` can be chosen in this version of openform. Do not show it where
-    /// it cannot.
-    pub takes_plan: bool,
-    /// The same for `key`.
+    /// The risk that the user accepts with `accepts_plan_risk`. Show it before the plan
+    /// is chosen. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_warning: Option<String>,
+    /// Whether `key` can be chosen in this version of openform.
     pub takes_key: bool,
     /// Whether openform keeps that key, with `keep_key`. Else the program has its own
     /// place for it.

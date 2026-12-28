@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use openform_adapters::Provider;
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::TypedKey;
-use openform_gate::{Keychain, KeychainError, Secret, System};
+use openform_gate::{Keychain, KeychainError, Memory, Secret, System};
 
 use super::{error, save};
 
@@ -27,6 +27,12 @@ pub type Opening = Arc<dyn Fn() -> Result<Arc<dyn Keychain>, KeychainError> + Se
 
 pub fn system() -> Opening {
     Arc::new(|| Ok(Arc::new(System::open()?)))
+}
+
+/// For tests.
+pub fn in_memory() -> Opening {
+    let keychain = Arc::new(Memory::default());
+    Arc::new(move || Ok(keychain.clone()))
 }
 
 pub struct Keys {
@@ -64,6 +70,7 @@ impl Keys {
         // On the list first. If openform ends in between, the screen shows a key, and
         // removing it there removes whatever was kept.
         let mut listed = read(list)?;
+        let earlier = listed.contains_key(provider.name());
         listed.insert(provider.name().into(), Timestamp::now());
         save(list, &listed)?;
         let name = name(provider);
@@ -72,6 +79,17 @@ impl Keys {
         let Err(why) = kept else { return Ok(()) };
         // It can have kept the key and answered with an error all the same. What is not
         // certainly gone stays on the list, so that the user can remove it.
+        if earlier {
+            // The user may only have closed the question to unlock it. Then the earlier
+            // key is as good as before, and nobody asked to remove it.
+            return Err(error(
+                ErrorCode::Internal,
+                &format!(
+                    "Your system's keychain did not say that it kept the new key: {why}. The earlier key is most likely there still."
+                ),
+                "Try again. Or press \"Remove the key\", so that nothing is left there.",
+            ));
+        }
         match keychain.forget(&name) {
             Ok(()) => {
                 listed.remove(provider.name());
@@ -90,15 +108,16 @@ impl Keys {
     }
 
     /// Asks the keychain also when no key is listed, because the list is an ordinary
-    /// file that can be lost.
+    /// file that can be lost. Gives false when the keychain could not be asked, and
+    /// nothing says that there was a key.
     pub fn forget(
         &self,
         list: &Path,
         provider: Provider,
         changed: impl FnOnce(),
-    ) -> Result<(), CommandError> {
+    ) -> Result<bool, CommandError> {
         if !keeps(provider) {
-            return Ok(());
+            return Ok(true);
         }
         // One that cannot be read may have had it.
         let read = read(list);
@@ -111,21 +130,29 @@ impl Keys {
             "openform could not ask your system's keychain whether a key of openform's is left"
         };
         let keychain = match (self.open)() {
-            // There is no keychain that could hold one, and nothing says that there was.
-            Err(KeychainError::NotAvailable(_)) if !listed => return Ok(()),
+            // Most likely there is none, as on a server. It can also be down for now.
+            Err(KeychainError::NotAvailable(_)) if !listed => return Ok(false),
             open => open.map_err(|why| told(what, &why))?,
         };
         let gone = keychain.forget(&name(provider));
         changed();
         gone.map_err(|why| told(what, &why))?;
         if !listed {
-            return Ok(());
+            return Ok(true);
         }
         // Instead of a list that cannot be read there is a new one. It would have to
         // look for the others in the keychain if openform kept more than one key.
         let mut listed = read.unwrap_or_default();
         listed.remove(provider.name());
-        save(list, &listed)
+        save(list, &listed).map_err(|why| CommandError {
+            message: format!(
+                "The key is out of your system's keychain, but openform could not write its list of keys. {}",
+                why.message
+            ),
+            next_step: format!("Remove {} yourself.", list.display()),
+            ..why
+        })?;
+        Ok(true)
     }
 
     /// For the program that it is for, at its start.

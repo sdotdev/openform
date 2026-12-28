@@ -799,6 +799,8 @@ fn an_agent_starts_around_the_gate() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: true,
+        speaks_for: None,
+        loads: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -907,6 +909,8 @@ fn a_question_that_was_taken_back() {
         program: desk.program(),
         sandbox: Sandbox::None,
         asks_first: false,
+        speaks_for: None,
+        loads: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -968,6 +972,8 @@ fn an_agent_loses_its_sandbox_during_a_run() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: false,
+        speaks_for: None,
+        loads: None,
         in_crew: None,
         notes: vec![],
         model: None,
@@ -1039,6 +1045,8 @@ impl Crowd {
             asks_first: false,
             notes: vec![],
             model: None,
+            speaks_for: None,
+            loads: None,
             in_crew: Some(InCrew {
                 copy,
                 inside: self.desk.path("copies"),
@@ -1247,6 +1255,118 @@ fn a_crews_program_is_replaced_while_the_user_thinks() {
         .unwrap()
         .start(&crowd.desk.launcher(), &first.program);
     assert!(matches!(started.err().unwrap(), NotAllowed::NotCovered(_)));
+    assert!(!crowd.desk.ran());
+}
+
+/// Claude's adapter runs in Node, and what works is the user's own Claude Code.
+#[test]
+fn the_program_that_another_speaks_for_is_replaced() {
+    let crowd = Crowd::new();
+    let own = crowd.desk.path("own-program");
+    fs::copy(&crowd.tool, &own).unwrap();
+    let speaks = |name: &str| {
+        let mut agent = crowd.agent(crowd.copy(&crowd.context, name), name);
+        agent.speaks_for = Some(openform_processes::Program {
+            path: own.clone(),
+            args: vec!["--version".into()],
+            ..agent.program.clone()
+        });
+        agent
+    };
+    let first = speaks("a");
+    let (asked, permit) = crowd.start(&crowd.context, &first, Decision::AllowForRun);
+    assert!(asked);
+    let details = crowd.desk.last_question().details;
+    let shown = format!(
+        "{}\n{}",
+        details.command.unwrap(),
+        details.extra_access.unwrap().join("\n")
+    );
+    assert_eq!(shown.matches("own-program").count(), 2, "{shown}");
+    assert!(shown.contains("--version"), "{shown}");
+    // Another agent of the run, with both as they were.
+    let (asked, second) = crowd.start(&crowd.context, &speaks("b"), Decision::Refuse);
+    assert!(!asked && second.is_ok());
+
+    // An update. The yes counts for neither of the two programs any more.
+    let bytes = fs::read(&own).unwrap();
+    fs::write(&own, [&bytes[..], b" "].concat()).unwrap();
+    let mut permit = permit.unwrap();
+    for program in [first.speaks_for.as_ref().unwrap(), &first.program] {
+        let started = permit.start(&crowd.desk.launcher(), program);
+        assert!(matches!(started.err().unwrap(), NotAllowed::NotCovered(_)));
+    }
+    crowd.is_asked(&crowd.context, &speaks("c"));
+    // Nor is it for one that speaks for nothing.
+    crowd.is_asked(
+        &crowd.context,
+        &crowd.agent(crowd.copy(&crowd.context, "d"), "d"),
+    );
+
+    // One that came with the project.
+    let mut inside = speaks("e");
+    let there = inside.program.folder.join("claude");
+    fs::copy(&crowd.tool, &there).unwrap();
+    inside.speaks_for.as_mut().unwrap().path = there;
+    let warnings = inside.warnings().join("\n");
+    assert!(warnings.contains("lies in this folder"), "{warnings}");
+    assert!(!crowd.desk.ran());
+}
+
+/// The program is Node, and what it does is in the files that it loads.
+#[test]
+fn a_file_that_the_program_loads_is_changed() {
+    let crowd = Crowd::new();
+    let folder = crowd.desk.folder("adapter");
+    let deep = folder.join("node_modules/other");
+    fs::create_dir_all(&deep).unwrap();
+    let (script, other) = (folder.join("index.js"), deep.join("index.js"));
+    let write = |file: &PathBuf, text: &str| fs::write(file, text).unwrap();
+    let as_it_was = || {
+        write(&script, "script");
+        write(&other, "other");
+    };
+    as_it_was();
+    let loads = |name: &str| {
+        let mut agent = crowd.agent(crowd.copy(&crowd.context, name), name);
+        agent.loads = Some(folder.clone());
+        agent
+    };
+    let first = loads("a");
+    let (asked, permit) = crowd.start(&crowd.context, &first, Decision::AllowForRun);
+    assert!(asked);
+    let mut permit = permit.unwrap();
+    let added = deep.join("package.json");
+    let changes: [&dyn Fn(); 4] = [
+        &|| write(&script, "Script"),
+        &|| write(&other, "Other"),
+        &|| write(&added, "{}"),
+        // The same bytes under other names.
+        &|| fs::rename(&other, deep.join("indey.js")).unwrap(),
+    ];
+    for (number, change) in changes.iter().enumerate() {
+        change();
+        let started = permit.start(&crowd.desk.launcher(), &first.program);
+        let why = started.err().unwrap();
+        assert!(
+            matches!(why, NotAllowed::NotCovered(_)),
+            "{number}: {why:?}"
+        );
+        crowd.is_asked(&crowd.context, &loads(&format!("b{number}")));
+        let _ = fs::remove_file(&added);
+        let _ = fs::remove_file(deep.join("indey.js"));
+        as_it_was();
+    }
+    // As it was, the yes counts again.
+    let (asked, second) = crowd.start(&crowd.context, &loads("c"), Decision::Refuse);
+    assert!(!asked && second.is_ok());
+    // What a link leads to could change without a sign, so nobody is even asked.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&script, &added).unwrap();
+        let (asked, refused) = crowd.start(&crowd.context, &loads("d"), Decision::AllowOnce);
+        assert!(!asked && refused.is_err());
+    }
     assert!(!crowd.desk.ran());
 }
 

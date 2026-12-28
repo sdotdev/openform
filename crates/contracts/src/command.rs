@@ -441,6 +441,9 @@ pub enum Answer {
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    /// To `remove_everything`. The text is for the user, about what openform could not
+    /// look for. Null when it looked everywhere.
+    Removed(Option<String>),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),
