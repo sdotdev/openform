@@ -89,10 +89,15 @@ pub struct Batch {
     pub edits: Vec<Edit>,
     /// The revision that each edit leads to, or nothing when it removes.
     pub after: Vec<Option<Revision>>,
+    /// When the results in it were made. It is part of their revision, so it has to be
+    /// the same each time. Absent in a plan of an earlier openform.
+    #[serde(default)]
+    pub made_at: Option<jiff::Timestamp>,
 }
 
 /// A project in a folder of openform's own, to try changes on. It holds only
-/// record files. What works here works in the project, if that is the same.
+/// record files, and what the results that are changed in it need. What works here
+/// works in the project, if that is the same.
 pub struct Rehearsal {
     folder: PathBuf,
     project: ProjectStore,
@@ -132,11 +137,20 @@ impl Rehearsal {
         self.project.sign_like(figures);
     }
 
-    pub fn change(&mut self, edits: Vec<Edit>, by: ChangedBy) -> Result<Batch, CrewError> {
+    /// `files` are those that the project will have. The contents of new results are
+    /// taken from there.
+    pub fn change(
+        &mut self,
+        edits: Vec<Edit>,
+        by: ChangedBy,
+        made_at: jiff::Timestamp,
+        (files, store): (&Tree, &Store),
+    ) -> Result<Batch, CrewError> {
+        self.bring_results(&edits, files, store)?;
         let done = if edits.is_empty() {
             vec![]
         } else {
-            self.project.change(&edits, &by)?.changes
+            self.project.change_at(&edits, &by, made_at)?.changes
         };
         let after = edits
             .iter()
@@ -147,7 +161,42 @@ impl Rehearsal {
                     .and_then(|c| c.revision.clone())
             })
             .collect();
-        Ok(Batch { by, edits, after })
+        let made_at = Some(made_at);
+        Ok(Batch {
+            by,
+            edits,
+            after,
+            made_at,
+        })
+    }
+
+    /// Puts here what the core looks at before it takes a result: the contents of its
+    /// newest version, and its older versions. It says itself what is missing.
+    fn bring_results(&self, edits: &[Edit], files: &Tree, store: &Store) -> Result<(), CrewError> {
+        for edit in edits {
+            let Edit::Write { record, .. } = edit else {
+                continue;
+            };
+            let ProjectRecord::Artifact(result) = &**record else {
+                continue;
+            };
+            let older = format!("artifacts/older/{}/", result.id);
+            let is_older = |path: &&ProjectPath| path.as_str().starts_with(&older);
+            let contents = result.latest.files.iter().map(|f| contents_of(&f.sha256));
+            let contents: Vec<ProjectPath> = contents.flatten().collect();
+            for path in files.keys().filter(is_older).chain(&contents) {
+                let to = disk::locate(&self.folder, path.as_str());
+                if let Some(entry) = files.get(path)
+                    && !to.exists()
+                {
+                    if let Some(parent) = to.parent() {
+                        disk::make_folder(parent).at(parent)?;
+                    }
+                    store.give(entry, &to, false)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Its record files as they are now, put in the place of those in `tree`.
@@ -190,6 +239,11 @@ fn record_files(folder: &Path, store: &Store) -> Result<Vec<(ProjectPath, Entry)
         }
     }
     Ok(found)
+}
+
+/// Where the project keeps contents with this fingerprint.
+pub fn contents_of(sha256: &str) -> Option<ProjectPath> {
+    format!("artifacts/files/{sha256}").parse().ok()
 }
 
 pub fn agent(id: &AgentId) -> ChangedBy {
