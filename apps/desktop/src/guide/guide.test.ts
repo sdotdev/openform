@@ -4,7 +4,7 @@ import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
 import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test } from "vitest";
-import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
 import { asked, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
@@ -149,7 +149,9 @@ test("names that are taken get a number, and nothing is measured or priced", () 
   const first = planned(design, "Codex", example, counter());
   const parts = first.records.flatMap((r) => (r.record === "part" ? [r.value] : []));
   const project = { ...example, parts: [...example.parts, ...parts] };
-  const names = planned(design, "Codex", project, counter()).records.flatMap((r) =>
+  // Asked for, a second one of each.
+  const all = new Set(design.parts.map((p) => p.id));
+  const names = planned(design, "Codex", project, counter(), all).records.flatMap((r) =>
     r.record === "part" ? [r.value.name] : [],
   );
   expect(names).toContain("Case 2");
@@ -407,6 +409,108 @@ test("hidden characters that the JSON spells out are made safe too, but not the 
   const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
   expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
   expect(shown.parts[0]?.shape).toBe("// \u202E");
+});
+
+describe("a design that is applied again", () => {
+  const empty: Project = {
+    ...example,
+    requirements: [],
+    parts: [],
+    instances: [],
+    wires: [],
+    joints: [],
+    artifacts: [],
+  };
+  const after = (project: Project, { records }: ReturnType<typeof planned>): Project => {
+    const next = { ...project };
+    for (const { record, value } of records) {
+      const list = `${record}s` as "requirements" | "parts" | "instances" | "wires" | "joints";
+      const id = (value as { id: string }).id;
+      next[list] = [...(next[list] as { id: string }[]).filter((r) => r.id !== id), value] as never;
+    }
+    return next;
+  };
+  const first = planned(design, "Codex", empty, counter());
+  const once = after(empty, first);
+  // With the shapes that openform made for it.
+  const shaped: Project = {
+    ...once,
+    artifacts: first.shapes.map(({ partId }) => ({
+      ...(example.artifacts[0] as Project["artifacts"][number]),
+      id: `shape-${partId}`,
+      kind: "shape" as const,
+      about: { record: "part" as const, id: partId },
+    })),
+  };
+
+  test("adds nothing", () => {
+    expect(planned(design, "Codex", shaped, counter())).toMatchObject({ records: [], before: [], shapes: [] });
+  });
+
+  test("makes the shapes that could not be made last time", () => {
+    expect(planned(design, "Codex", once, counter()).shapes.map((s) => s.name)).toEqual(
+      first.shapes.map((s) => s.name),
+    );
+  });
+
+  test("adds only the pieces that are lacking, and their wires and joints", () => {
+    const more: Design = {
+      ...design,
+      parts: design.parts.map((p) => (p.id === "switch" ? { ...p, count: 2 } : p)),
+      wires: [
+        ...design.wires,
+        { from: { part: "board", piece: 1, pin: "io6" }, to: { part: "switch", piece: 2, pin: "a" } },
+      ],
+      joints: [...design.joints, { piece: { part: "switch", piece: 2 }, on: { part: "case", piece: 1 }, how: "fixed" }],
+    };
+    let n = 0;
+    const plan = planned(more, "Codex", shaped, () => `more-${++n}`);
+    expect(plan.records.map((r) => r.record)).toEqual(["part", "instance", "wire", "joint"]);
+    expect(plan.before).toEqual([
+      expect.objectContaining({ record: "part", value: expect.objectContaining({ count: 1 }) }),
+    ]);
+    expect(plan.shapes).toEqual([]);
+  });
+
+  test("adds a second one of a part when that is asked for", () => {
+    const plan = planned(design, "Codex", shaped, () => crypto.randomUUID(), new Set(["switch"]));
+    expect(plan.records.flatMap((r) => (r.record === "part" ? [r.value.name] : []))).toEqual(["Key switch 2"]);
+  });
+
+  test("a part of the same name that is made from another one is not taken for it", () => {
+    const own = {
+      ...shaped,
+      parts: shaped.parts.map((p) => (p.name === "Key switch" ? { ...p, twin_model: "x" } : p)),
+    };
+    expect([...partsThere(design, own).keys()]).toEqual(["board", "buzzer", "case"]);
+  });
+
+  test("leaves a piece that something outside holds as it is", () => {
+    const held = {
+      ...shaped,
+      joints: [],
+      instances: shaped.instances.map((i) => ({ ...i, held: true })),
+    };
+    expect(planned(design, "Codex", held, counter()).records).toEqual([]);
+  });
+
+  test("taking it out takes along a wire on a pin that it gave to a part", () => {
+    const part = once.parts.find((p) => p.name === "Small buzzer") as Project["parts"][number];
+    const old = { ...part, pins: part.pins.slice(0, 1) };
+    const added = once.instances.find((i) => i.part_id === part.id)?.id as string;
+    const on = (w: Project["wires"][number]) =>
+      [w.from, w.to].some((end) => end.instance_id === added && end.pin_id === part.pins[1]?.id);
+    const wire = once.wires.find(on) as Project["wires"][number];
+    const before = [{ record: "part" as const, value: old }];
+    expect(takingBack([], once, [], before)).toEqual([{ record: "wire", id: wire.id }]);
+  });
+
+  test("taking a plan out takes along what was joined to its pieces since", () => {
+    const refs = first.records.map((r) => ({ record: r.record, id: (r.value as { id: string }).id }));
+    const later = { record: "wire" as const, value: { id: "later", from: once.wires[0]?.from, to: once.wires[1]?.to } };
+    const project = { ...once, wires: [...once.wires, later.value as Project["wires"][number]] };
+    expect(takingBack(refs as never, project)).toContainEqual({ record: "wire", id: "later" });
+  });
 });
 
 describe("a change against a clash", () => {

@@ -156,8 +156,20 @@ test("questions one at a time, then a first design that one press adds and one t
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/guide-added.png" });
   await accessible(page);
+  // The same plan handed over again adds nothing, and says so.
+  await events(page, [turn("t3", "Again"), ...reply("t3", DESIGN_EXAMPLE)]);
+  const newest = chat.getByRole("button", { name: "Add to my project" });
+  await expect(newest).toBeDisabled();
+  await expect(chat).toContainText("All of this is in your project already.");
+  const another = chat.getByRole("checkbox", { name: /^Key switch/ });
+  await expect(another).not.toBeChecked();
+  await another.press("Space");
+  await expect(newest).toBeEnabled();
+  await another.press("Space");
+  await expect(newest).toBeDisabled();
+  await accessible(page);
   await chat.getByRole("button", { name: "Take it all out again" }).press("Enter");
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Add to my project" }).first()).toBeEnabled();
   await expect(chat.getByRole("alert")).toHaveCount(0);
   await tab(page, "Parts");
   await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
