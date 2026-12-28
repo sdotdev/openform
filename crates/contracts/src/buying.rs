@@ -44,17 +44,17 @@ pub struct Selling {
     /// Pieces that are spoilt, in a hundred. Absent when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrap_percent: Option<u32>,
-    pub costs: Vec<Cost>,
+    pub costs: Vec<SellingCost>,
 }
 
 /// A cost that is not a part.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]
-pub struct Cost {
+pub struct SellingCost {
     pub id: String,
-    pub kind: CostKind,
-    pub how: CostHow,
+    pub kind: SellingCostKind,
+    pub how: SellingHow,
     /// Who quoted it, or how the user knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -68,7 +68,7 @@ pub struct Cost {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
-pub enum CostKind {
+pub enum SellingCostKind {
     Assembly,
     Testing,
     Packaging,
@@ -83,7 +83,7 @@ pub enum CostKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "how", rename_all = "snake_case")]
-pub enum CostHow {
+pub enum SellingHow {
     /// The user says that there is no such cost.
     Nothing,
     /// For each one that is made.
@@ -98,23 +98,23 @@ pub enum CostHow {
 
 /// What a batch of one size comes to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-pub struct Batch {
+pub struct SellingBatch {
     pub units: u32,
     /// The parts of it, with spoilt pieces in the number needed.
     pub lines: Vec<TallyLine>,
     /// One for each currency. They are never added together.
-    pub totals: Vec<BatchTotal>,
+    pub totals: Vec<SellingTotal>,
     /// Lines with no price.
     pub unpriced: u32,
     /// Kinds of cost that nobody has said anything about, for this size.
-    pub missing: Vec<CostKind>,
+    pub missing: Vec<SellingCostKind>,
     pub scrap_unknown: bool,
     /// What will be paid may be more. A screen says "at least".
     pub at_least: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct BatchTotal {
+pub struct SellingTotal {
     /// The whole batch, without what is paid one time.
     pub batch: Money,
     /// One of the batch, rounded up.
@@ -247,8 +247,8 @@ pub struct Buying {
     pub tally: Tally,
     /// One for each batch size of `selling`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<Batch>>", optional)]
-    pub batches: Vec<Batch>,
+    #[ts(as = "Option<Vec<SellingBatch>>", optional)]
+    pub batches: Vec<SellingBatch>,
     /// What the user should be told. Each thing is given once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Notice>>", optional)]

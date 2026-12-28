@@ -1,8 +1,8 @@
 //! Every figure here is worked out by hand in the comment beside it.
 
 use openform_contracts::buying::{
-    BroughtBy, BuyingItem, BuyingList, Cost, CostHow, CostKind, LineCost, Offer, PriceStep,
-    Selling, Supply, Tax,
+    BroughtBy, BuyingItem, BuyingList, LineCost, Offer, PriceStep, Selling, SellingCost,
+    SellingCostKind, SellingHow, Supply, Tax,
 };
 use openform_contracts::project::Project;
 use openform_contracts::run::Money;
@@ -58,8 +58,8 @@ fn list(each: u32, offers: Vec<Offer>, selling: Selling) -> BuyingList {
     }
 }
 
-fn cost(id: &str, kind: CostKind, how: CostHow) -> Cost {
-    Cost {
+fn cost(id: &str, kind: SellingCostKind, how: SellingHow) -> SellingCost {
+    SellingCost {
         id: id.into(),
         kind,
         how,
@@ -70,16 +70,16 @@ fn cost(id: &str, kind: CostKind, how: CostHow) -> Cost {
 }
 
 /// Every kind that openform asks about, as none.
-fn nothing_else(but: &[CostKind]) -> Vec<Cost> {
+fn nothing_else(but: &[SellingCostKind]) -> Vec<SellingCost> {
     super::ASKED
         .into_iter()
         .enumerate()
         .filter(|(_, kind)| !but.contains(kind))
-        .map(|(i, kind)| cost(&format!("none-{i}"), kind, CostHow::Nothing))
+        .map(|(i, kind)| cost(&format!("none-{i}"), kind, SellingHow::Nothing))
         .collect()
 }
 
-fn selling(batches: &[u32], scrap: Option<u32>, costs: Vec<Cost>) -> Selling {
+fn selling(batches: &[u32], scrap: Option<u32>, costs: Vec<SellingCost>) -> Selling {
     Selling {
         batches: batches.to_vec(),
         scrap_percent: scrap,
@@ -87,7 +87,7 @@ fn selling(batches: &[u32], scrap: Option<u32>, costs: Vec<Cost>) -> Selling {
     }
 }
 
-fn worked(list: &BuyingList) -> Vec<openform_contracts::buying::Batch> {
+fn worked(list: &BuyingList) -> Vec<openform_contracts::buying::SellingBatch> {
     let project: Project = {
         let mut project = crate::store::tests::fixture_project();
         project.parts.clear();
@@ -170,27 +170,31 @@ fn a_proposal_is_not_counted_until_it_is_taken() {
 fn work_is_rounded_up_over_the_batch_and_a_quote_holds_for_its_size_only() {
     // Parts: 100 at 1p is £1.00. Assembly: 100 × 7 s at £18.00 an hour is £3.50.
     // Testing: a quote of £40.00 for 100. Tooling: £500.00 one time, £5.00 each.
-    let mut costs = nothing_else(&[CostKind::Assembly, CostKind::Testing, CostKind::Tooling]);
+    let mut costs = nothing_else(&[
+        SellingCostKind::Assembly,
+        SellingCostKind::Testing,
+        SellingCostKind::Tooling,
+    ]);
     costs.push(cost(
         "assembly",
-        CostKind::Assembly,
-        CostHow::Time {
+        SellingCostKind::Assembly,
+        SellingHow::Time {
             seconds: 7,
             per_hour: gbp(18_000_000),
         },
     ));
     costs.push(cost(
         "testing",
-        CostKind::Testing,
-        CostHow::Batch {
+        SellingCostKind::Testing,
+        SellingHow::Batch {
             units: 100,
             total: gbp(40_000_000),
         },
     ));
     costs.push(cost(
         "tooling",
-        CostKind::Tooling,
-        CostHow::Once {
+        SellingCostKind::Tooling,
+        SellingHow::Once {
             total: gbp(500_000_000),
         },
     ));
@@ -206,7 +210,7 @@ fn work_is_rounded_up_over_the_batch_and_a_quote_holds_for_its_size_only() {
     assert!(worked[0].missing.is_empty() && !worked[0].at_least);
     // At 1000 nobody has quoted for testing: £10.00 of parts and £35.00 of work.
     assert_eq!(worked[1].totals[0].batch, gbp(45_000_000));
-    assert_eq!(worked[1].missing, [CostKind::Testing]);
+    assert_eq!(worked[1].missing, [SellingCostKind::Testing]);
     assert!(worked[1].at_least);
 }
 
@@ -226,8 +230,8 @@ fn what_nobody_has_said_is_named_and_never_taken_as_nothing() {
 fn two_currencies_are_never_added() {
     let costs = vec![cost(
         "packaging",
-        CostKind::Packaging,
-        CostHow::Each {
+        SellingCostKind::Packaging,
+        SellingHow::Each {
             amount: Money {
                 millionths: 100_000,
                 currency: "EUR".into(),
@@ -254,8 +258,8 @@ fn very_large_numbers_do_not_wrap() {
     dear.price = gbp(1_000_000_000_000);
     let costs = vec![cost(
         "packaging",
-        CostKind::Packaging,
-        CostHow::Each {
+        SellingCostKind::Packaging,
+        SellingHow::Each {
             amount: gbp(1_000_000_000_000),
         },
     )];
@@ -284,15 +288,15 @@ fn a_list_that_cannot_be_right_is_refused() {
     refused(|s| {
         s.costs = vec![cost(
             "x",
-            CostKind::Other,
-            CostHow::Time {
+            SellingCostKind::Other,
+            SellingHow::Time {
                 seconds: 0,
                 per_hour: gbp(1),
             },
         )];
     });
     refused(|s| {
-        let mut with_link = cost("x", CostKind::Other, CostHow::Nothing);
+        let mut with_link = cost("x", SellingCostKind::Other, SellingHow::Nothing);
         with_link.link = Some("http://example.org".into());
         s.costs = vec![with_link];
     });

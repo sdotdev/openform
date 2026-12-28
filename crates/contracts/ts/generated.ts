@@ -303,51 +303,25 @@ continues?: AttemptId, };
 export type AttemptState = "running" | "submitted" | "merged" | "rejected" | "interrupted" | "stopped" | "failed";
 
 /**
- * What a batch of one size comes to.
+ * Part of one stream, in order.
+ *
+ * A whole stream is always sent, never one filtered by run. A reader first
+ * checks for gaps, then picks out the run it shows.
  */
-export type Batch = { units: number, 
+export type Batch = { stream: StreamId, 
 /**
- * The parts of it, with spoilt pieces in the number needed.
+ * Saved events. Their `sequence` rises by one each time.
  */
-lines: Array<TallyLine>, 
+events: Array<ReceivedEvent>, 
 /**
- * One for each currency. They are never added together.
+ * Text that is not saved yet. Safe to lose.
  */
-totals: Array<BatchTotal>, 
+previews: Array<Preview>, 
 /**
- * Lines with no price.
+ * The newest saved `sequence` in the stream, zero when it is empty. It
+ * lets a reader see that the last events went missing, not only middle ones.
  */
-unpriced: number, 
-/**
- * Kinds of cost that nobody has said anything about, for this size.
- */
-missing: Array<CostKind>, scrap_unknown: boolean, 
-/**
- * What will be paid may be more. A screen says "at least".
- */
-at_least: boolean, };
-
-export type BatchTotal = { 
-/**
- * The whole batch, without what is paid one time.
- */
-batch: Money, 
-/**
- * One of the batch, rounded up.
- */
-each: number, 
-/**
- * Of the batch, what is paid for pieces that are not needed.
- */
-unused: number, 
-/**
- * Paid one time.
- */
-once: number, 
-/**
- * What is paid one time, divided by this batch and rounded up.
- */
-once_each: number, delivery_unknown: Array<string>, tax_on_top: boolean, tax_unknown: boolean, };
+head: number, };
 
 export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
 
@@ -376,7 +350,7 @@ revision?: Revision, tally: Tally,
 /**
  * One for each batch size of `selling`.
  */
-batches?: Array<Batch>, 
+batches?: Array<SellingBatch>, 
 /**
  * What the user should be told. Each thing is given once.
  */
@@ -653,21 +627,9 @@ longest_gap: Quantity,
 dead_band: Quantity, };
 
 /**
- * A cost that is not a part.
+ * What something cost. Unknown is never counted as nothing.
  */
-export type Cost = { id: string, kind: CostKind, how: CostHow, 
-/**
- * Who quoted it, or how the user knows.
- */
-note?: string, 
-/**
- * Always `https`.
- */
-link?: string, seen?: string, };
-
-export type CostHow = { "how": "nothing" } | { "how": "each", amount: Money, } | { "how": "time", seconds: number, per_hour: Money, } | { "how": "batch", units: number, total: Money, } | { "how": "once", total: Money, };
-
-export type CostKind = "assembly" | "testing" | "packaging" | "freight" | "board_assembly" | "duty" | "certification" | "tooling" | "other";
+export type Cost = { "state": "known", money: Money, } | { "state": "included" } | { "state": "unknown", reason: string, };
 
 export type CurrentRecord = { record: ProjectRecord, revision: Revision, };
 
@@ -1620,7 +1582,71 @@ batches: Array<number>,
 /**
  * Pieces that are spoilt, in a hundred. Absent when not known.
  */
-scrap_percent?: number, costs: Array<Cost>, };
+scrap_percent?: number, costs: Array<SellingCost>, };
+
+/**
+ * What a batch of one size comes to.
+ */
+export type SellingBatch = { units: number, 
+/**
+ * The parts of it, with spoilt pieces in the number needed.
+ */
+lines: Array<TallyLine>, 
+/**
+ * One for each currency. They are never added together.
+ */
+totals: Array<SellingTotal>, 
+/**
+ * Lines with no price.
+ */
+unpriced: number, 
+/**
+ * Kinds of cost that nobody has said anything about, for this size.
+ */
+missing: Array<SellingCostKind>, scrap_unknown: boolean, 
+/**
+ * What will be paid may be more. A screen says "at least".
+ */
+at_least: boolean, };
+
+/**
+ * A cost that is not a part.
+ */
+export type SellingCost = { id: string, kind: SellingCostKind, how: SellingHow, 
+/**
+ * Who quoted it, or how the user knows.
+ */
+note?: string, 
+/**
+ * Always `https`.
+ */
+link?: string, seen?: string, };
+
+export type SellingCostKind = "assembly" | "testing" | "packaging" | "freight" | "board_assembly" | "duty" | "certification" | "tooling" | "other";
+
+export type SellingHow = { "how": "nothing" } | { "how": "each", amount: Money, } | { "how": "time", seconds: number, per_hour: Money, } | { "how": "batch", units: number, total: Money, } | { "how": "once", total: Money, };
+
+export type SellingTotal = { 
+/**
+ * The whole batch, without what is paid one time.
+ */
+batch: Money, 
+/**
+ * One of the batch, rounded up.
+ */
+each: number, 
+/**
+ * Of the batch, what is paid for pieces that are not needed.
+ */
+unused: number, 
+/**
+ * Paid one time.
+ */
+once: number, 
+/**
+ * What is paid one time, divided by this batch and rounded up.
+ */
+once_each: number, delivery_unknown: Array<string>, tax_on_top: boolean, tax_unknown: boolean, };
 
 /**
  * One conversation with an agent program. openform makes this id; the

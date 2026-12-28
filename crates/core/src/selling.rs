@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use openform_contracts::buying::{
-    Batch, BatchTotal, BuyingItem, BuyingList, CostHow, CostKind, LineCost, Offer, Selling, Supply,
-    TallyLine, Tax,
+    BuyingItem, BuyingList, LineCost, Offer, Selling, SellingBatch, SellingCostKind, SellingHow,
+    SellingTotal, Supply, TallyLine, Tax,
 };
 use openform_contracts::project::Project;
 use openform_contracts::run::Money;
@@ -15,18 +15,18 @@ use openform_contracts::run::Money;
 use crate::buying::{LARGEST, Wanted, open, order, printed, shop, tally, why_none};
 
 /// The kinds that a product may well have, so that silence about one is named.
-const ASKED: [CostKind; 8] = [
-    CostKind::Assembly,
-    CostKind::Testing,
-    CostKind::Packaging,
-    CostKind::Freight,
-    CostKind::BoardAssembly,
-    CostKind::Duty,
-    CostKind::Certification,
-    CostKind::Tooling,
+const ASKED: [SellingCostKind; 8] = [
+    SellingCostKind::Assembly,
+    SellingCostKind::Testing,
+    SellingCostKind::Packaging,
+    SellingCostKind::Freight,
+    SellingCostKind::BoardAssembly,
+    SellingCostKind::Duty,
+    SellingCostKind::Certification,
+    SellingCostKind::Tooling,
 ];
 
-pub fn batches(project: &Project, list: Option<&BuyingList>, today: Date) -> Vec<Batch> {
+pub fn batches(project: &Project, list: Option<&BuyingList>, today: Date) -> Vec<SellingBatch> {
     let Some((list, selling)) = list.and_then(|l| Some((l, l.selling.as_ref()?))) else {
         return vec![];
     };
@@ -68,7 +68,7 @@ fn batch(
     selling: &Selling,
     units: u32,
     today: Date,
-) -> Batch {
+) -> SellingBatch {
     let wanted = Wanted {
         currency: &list.currency,
         country: list.country.as_deref(),
@@ -167,28 +167,28 @@ fn batch(
     let mut said = BTreeSet::new();
     for cost in &selling.costs {
         let (money, amount, once) = match &cost.how {
-            CostHow::Nothing => {
+            SellingHow::Nothing => {
                 said.insert(cost.kind);
                 continue;
             }
-            CostHow::Each { amount } => (
+            SellingHow::Each { amount } => (
                 amount,
                 u128::from(amount.millionths) * u128::from(units),
                 false,
             ),
             // Rounded up over the batch, not for each one.
-            CostHow::Time { seconds, per_hour } => (
+            SellingHow::Time { seconds, per_hour } => (
                 per_hour,
                 (u128::from(per_hour.millionths) * u128::from(*seconds) * u128::from(units))
                     .div_ceil(3600),
                 false,
             ),
-            CostHow::Batch { units: of, total } if *of == units => {
+            SellingHow::Batch { units: of, total } if *of == units => {
                 (total, u128::from(total.millionths), false)
             }
             // A quote for another size says nothing about this one.
-            CostHow::Batch { .. } => continue,
-            CostHow::Once { total } => (total, u128::from(total.millionths), true),
+            SellingHow::Batch { .. } => continue,
+            SellingHow::Once { total } => (total, u128::from(total.millionths), true),
         };
         said.insert(cost.kind);
         let sum = sums.entry(money.currency.clone()).or_default();
@@ -198,11 +198,11 @@ fn batch(
             sum.batch += amount;
         }
     }
-    let missing: Vec<CostKind> = ASKED.into_iter().filter(|k| !said.contains(k)).collect();
+    let missing: Vec<SellingCostKind> = ASKED.into_iter().filter(|k| !said.contains(k)).collect();
 
     let whole = |n: u128| u64::try_from(n.min(LARGEST)).unwrap_or(u64::MAX);
     let mut beyond = false;
-    let totals: Vec<BatchTotal> = sums
+    let totals: Vec<SellingTotal> = sums
         .into_iter()
         .map(|(currency, sum)| {
             let delivery: u128 = sum
@@ -212,7 +212,7 @@ fn batch(
                 .sum();
             let total = sum.batch + delivery;
             beyond |= total > LARGEST || sum.once > LARGEST;
-            BatchTotal {
+            SellingTotal {
                 each: whole(total.div_ceil(u128::from(units))),
                 batch: Money {
                     millionths: whole(total),
@@ -240,7 +240,7 @@ fn batch(
         || totals
             .iter()
             .any(|t| !t.delivery_unknown.is_empty() || t.tax_on_top || t.tax_unknown);
-    Batch {
+    SellingBatch {
         units,
         lines,
         totals,

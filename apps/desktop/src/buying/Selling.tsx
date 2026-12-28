@@ -1,7 +1,7 @@
 // What it costs to make many to sell. The user says the costs that are not parts,
 // and the core adds them up. Nothing here adds money, and nothing is estimated.
 
-import type { Batch, BuyingList, Cost, CostHow, CostKind, Money } from "@openform/contracts";
+import type { BuyingList, Money, SellingBatch, SellingCost, SellingCostKind, SellingHow } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
 import { type FormEvent, useId, useState } from "react";
 import { useKept } from "../kept";
@@ -9,7 +9,7 @@ import { millionths, moneyText, newId } from "./edit";
 
 type Save = (list: BuyingList) => Promise<boolean>;
 
-const KINDS: Record<CostKind, string> = {
+const KINDS: Record<SellingCostKind, string> = {
   assembly: "Assembly",
   testing: "Testing",
   packaging: "Packaging",
@@ -21,7 +21,7 @@ const KINDS: Record<CostKind, string> = {
   other: "Something else",
 };
 
-const HOWS: Record<CostHow["how"], string> = {
+const HOWS: Record<SellingHow["how"], string> = {
   each: "For each one",
   time: "Work at an hourly rate",
   batch: "A quote for one batch size",
@@ -47,8 +47,8 @@ export function sizes(text: string): number[] | string {
 }
 
 export interface TypedCost {
-  kind: CostKind;
-  how: CostHow["how"];
+  kind: SellingCostKind;
+  how: SellingHow["how"];
   amount: string;
   currency: string;
   seconds: string;
@@ -58,7 +58,7 @@ export interface TypedCost {
 }
 
 /** A cost as the list holds it, or what is wrong with what was typed. */
-export function cost(typed: TypedCost, today: string): Cost | string {
+export function cost(typed: TypedCost, today: string): SellingCost | string {
   const amount = millionths(typed.amount);
   const currency = typed.currency.trim().toUpperCase();
   const note = typed.note.trim();
@@ -69,7 +69,7 @@ export function cost(typed: TypedCost, today: string): Cost | string {
   }
   if (link && !link.startsWith("https://")) return "A link starts with https://.";
   const money: Money = { millionths: amount ?? 0, currency };
-  let how: CostHow;
+  let how: SellingHow;
   if (typed.how === "nothing") how = { how: "nothing" };
   else if (typed.how === "each") how = { how: "each", amount: money };
   else if (typed.how === "once") how = { how: "once", total: money };
@@ -85,7 +85,7 @@ export function cost(typed: TypedCost, today: string): Cost | string {
   return { id: newId(), kind: typed.kind, how, ...(note && { note }), ...(link && { link }), seen: today };
 }
 
-function howText(how: CostHow) {
+function howText(how: SellingHow) {
   switch (how.how) {
     case "nothing":
       return "none";
@@ -253,7 +253,7 @@ function AddCost({ list, save, locked }: { list: BuyingList; save: Save; locked:
   );
 }
 
-function Result({ batch, scrapKnown }: { batch: Batch; scrapKnown: boolean }) {
+function Result({ batch, scrapKnown }: { batch: SellingBatch; scrapKnown: boolean }) {
   const least = batch.at_least ? "At least " : "";
   return (
     <li aria-label={`${batch.units} to sell`} className="rounded-lg border p-3">
@@ -303,7 +303,7 @@ export function Selling({
   locked,
 }: {
   list: BuyingList;
-  batches: Batch[];
+  batches: SellingBatch[];
   save: Save;
   locked: boolean;
 }) {

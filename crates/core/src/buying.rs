@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use openform_contracts::buying::{
-    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Cheaper, CostHow, LineCost, Offer, Selling,
-    Supply, Tally, TallyLine, Tax, Total,
+    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Cheaper, LineCost, Offer, Selling,
+    SellingHow, Supply, Tally, TallyLine, Tax, Total,
 };
 use openform_contracts::project::{Part, Project};
 use openform_contracts::run::Money;
@@ -93,17 +93,17 @@ fn check_selling(selling: &Selling) -> Result<(), String> {
             return Err(format!("has two costs with the id {}", cost.id));
         }
         let money = match &cost.how {
-            CostHow::Nothing => None,
-            CostHow::Each { amount } => Some(amount),
-            CostHow::Time { seconds, per_hour } => {
+            SellingHow::Nothing => None,
+            SellingHow::Each { amount } => Some(amount),
+            SellingHow::Time { seconds, per_hour } => {
                 count("seconds", *seconds)?;
                 Some(per_hour)
             }
-            CostHow::Batch { units, total } => {
+            SellingHow::Batch { units, total } => {
                 count("units", *units)?;
                 Some(total)
             }
-            CostHow::Once { total } => Some(total),
+            SellingHow::Once { total } => Some(total),
         };
         if let Some(money) = money {
             amount(money.millionths)?;
