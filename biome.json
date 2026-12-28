@@ -15,6 +15,7 @@
       "!crates/contracts/ts/example.ts",
       "!**/gen",
       "!apps/desktop/src/wiring/pictures",
+      "!apps/desktop/src/materials/pictures",
       "!apps/desktop/src/components/kokonutui",
       "!apps/desktop/src/components/assistant-ui",
       "!apps/desktop/src/hooks"
