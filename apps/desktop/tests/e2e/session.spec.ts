@@ -131,6 +131,7 @@ test("with no session it says what is needed, and offers only what can be starte
   const all = page.getByRole("menuitemradio");
   // Nobody has said who pays, so only the one that does not ask can be started.
   await expect(all).toHaveText([
+    "Auto (OpenCode)",
     "Codex (choose who pays)",
     "Claude Code (choose who pays)",
     "OpenCode",
@@ -138,7 +139,7 @@ test("with no session it says what is needed, and offers only what can be starte
     "Grok Build (off)",
   ]);
   for (const option of await all.all())
-    await expect(option).toBeEnabled({ enabled: (await option.textContent()) === "OpenCode" });
+    await expect(option).toBeEnabled({ enabled: /OpenCode/.test((await option.textContent()) ?? "") });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await accessible(page);
@@ -146,7 +147,7 @@ test("with no session it says what is needed, and offers only what can be starte
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
 
-test("the program that the user has set up is offered first", async ({ page }) => {
+test("Auto is the default, and takes the program that the user has set up", async ({ page }) => {
   const set = (state: string, pays?: string) =>
     usual.map((c) =>
       c.provider === "codex" ? { ...c, state, choice: { ...c.choice, on: true, ...(pays && { pays }) } } : c,
@@ -158,7 +159,9 @@ test("the program that the user has set up is offered first", async ({ page }) =
   ] as const) {
     await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
     await open(page);
-    await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", first);
+    const picker = page.getByRole("button", { name: /^Agent program/ });
+    await expect(picker).toHaveAttribute("value", "auto");
+    await expect(picker).toContainText(first === "codex" ? "Auto (Codex, your plan)" : "Auto (OpenCode)");
   }
 });
 
@@ -216,7 +219,7 @@ for (const saved of ["constructor", "codex"])
   test(`${saved}, chosen before, is not one that openform can start`, async ({ page }) => {
     await page.addInitScript((name) => localStorage.setItem("openform.provider", name), saved);
     await open(page);
-    await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", "opencode");
+    await expect(page.getByRole("button", { name: /^Agent program/ })).toContainText("Auto (OpenCode)");
   });
 
 test("storage that is refused changes nothing", async ({ page }) => {
@@ -228,7 +231,7 @@ test("storage that is refused changes nothing", async ({ page }) => {
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  await expect(page.getByRole("button", { name: /^Agent program/ })).toHaveAttribute("value", "opencode");
+  await expect(page.getByRole("button", { name: /^Agent program/ })).toContainText("Auto (OpenCode)");
 });
 
 test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({
@@ -719,6 +722,22 @@ test("the box names the program that gets the text, and another one needs a new 
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1" });
   await page.getByRole("button", { name: "Start a new session with OpenCode" }).press("Enter");
   expect((await sent(page, "start_session")).at(-1)?.args).toMatchObject({ provider: "opencode" });
+});
+
+test("with Auto, a program at its limit is offered to another, which starts only on a press", async ({ page }) => {
+  const list = two.map((c) => {
+    if (c.provider === "codex") return { ...c, state: "limited" };
+    return c.provider === "claude" ? { ...c, choice: { ...c.choice, on: true, pays: "plan" } } : c;
+  });
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+  // Picked by hand before, so the session is Codex's. Then Auto again.
+  await page.addInitScript(() => localStorage.setItem("openform.provider", "codex"));
+  await open(page);
+  await start(page);
+  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("menuitemradio", { name: /^Auto/ }).press("Enter");
+  await expect(page.locator("#panel-session")).toContainText("Codex is at its limit. Claude Code can go on");
+  expect(await sent(page, "start_session")).toHaveLength(1);
 });
 
 test("a Stop pressed as the turn ends does not send what is in the box", async ({ page }) => {
