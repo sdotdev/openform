@@ -28,8 +28,10 @@ So the language does not decide whether such a part is right. build123d was chos
 - **The app's own content policy stays as it is.** The frame is a file of the app with a policy of its own: `default-src 'none'`, the one small script in it by its SHA-256, WebAssembly, and a worker made from text. The worker takes that policy over. Tauri gives every file one policy, so openform opens its window itself and answers for this one file with the stricter one.
 - The page hands every file to the box, so nothing in it ever asks for an address.
 - Text is never turned into JavaScript. Pyodide does that in five places, which are replaced by plain functions before it starts.
-- Nine ways out are tried in Chromium and WebKit: requests from JavaScript and Python, a socket, a script from outside, storage, code from text, the page and its messages. The server sees none of them.
-- `tests/app/specs/script.spec.mjs` tries the real app: Tauri's commands and message ways, the app's own files, the network and storage. It also runs a script that takes memory without end and one that never ends. The app goes on.
+- **The app reads the answer with care.** The frame lets one answer through for each question, up to 50 MB. Only its first line, up to 200,000 letters, is taken apart. An answer of nothing but brackets once took the page down in a trial.
+- **What Python says about a mistake** is shown on one line, in quotation marks, without characters that hide or turn text, and 500 letters at most. An agent reads it too.
+- **Python does not get the browser by name** (`js`, `ctypes` and the like). The policy is what keeps a script from the network. This keeps it from memory that has no limit.
+- **How it was tried:** code in plain JavaScript takes Python's place and tries fourteen ways out: requests, sockets, scripts, modules, storage, the page, Tauri's commands, the app's own files, workers in workers. It runs in Chromium and WebKit, and in the real app (`tests/app/specs/script.spec.mjs`). None worked. An independent reader tried more, and found the crash above, which is repaired.
 - **Limits:** 768 MB for Python and its shapes, 3 minutes for all that one change sets off, 1,000,000 letters of code from a file and 200,000 in an agent's question. Past a limit the box ends, and the part stays as it was.
 
 ## What it costs
@@ -51,9 +53,9 @@ build123d and most of what is with it are Apache-2.0, Pyodide is MPL-2.0, Python
 
 ## Limits
 
-- **Python cannot send anything, but it can waste memory** through JavaScript, which a browser does not let a page limit. The time limit ends it.
+- **Code that gets round the closed names can take memory through the browser,** and a page cannot limit that. Nothing gets out, but in WebKitGTK the frame shares the app's process, so the window can end. What is saved stays. A process of its own for the box would end this, and is the next step if it ever matters.
 - **Some of build123d is left out** to keep it small: lettering, files, 3MF, SVG and DXF. Three small functions of ours stand in for the parts of scipy that common scripts need. scipy itself is 14 MB.
-- **One box for each open project.** An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.
+- **One box for the whole app,** which goes when the project is closed. An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.
 - A new version of build123d or Pyodide can move what is left out or replaced. The tests of `packages/script` notice it.
 - That a script makes a sound part does not say that it is the right part.
 

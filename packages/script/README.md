@@ -32,7 +32,7 @@ with BuildPart() as part:
 - **The finished solid is in `part`.** It can be a builder, a shape, or a list or dictionary of shapes. A `Compound` with children gives one body for each, with its `label` and `color`.
 - **A size to change** is a plain number at the start of a line, with its limits, its name and, if it is not in mm, its unit behind it: `(deg)` or `(count)`. OpenSCAD's own way of writing them was the example.
 - **Lengths are in mm.** Exports and the usual viewer's `show` do nothing, so a script from elsewhere can keep them.
-- **Not there:** lettering (`Text`), reading and writing files, 3MF, SVG and DXF, and what build123d takes from scipy for hulls in space. The message then names what is missing.
+- **Not there:** lettering (`Text`), reading and writing files, 3MF, SVG and DXF, what build123d takes from scipy for hulls in space, and Pyodide's `js`. The message then names what is missing.
 
 ## What is shipped
 
@@ -40,4 +40,4 @@ with BuildPart() as part:
 
 ## Tests
 
-`pnpm test` runs scripts in Pyodide in Node. `pnpm test:browser chromium webkit` runs them in the sealed box in real browsers under the app's own content policy, and tries nine ways out of it.
+`pnpm test` runs scripts in Pyodide in Node. `pnpm test:browser chromium webkit` runs them in the sealed box in real browsers under the app's own content policy, with other code in Python's place that tries every way out. The real app runs the same code (`tests/app/specs/script.spec.mjs`).

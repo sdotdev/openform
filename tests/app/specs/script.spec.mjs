@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { root } from "../../../scripts/run.mjs";
 import { button, createProject, onDisk } from "../page.mjs";
 
 const parts = () => $("#panel-parts");
@@ -27,31 +28,32 @@ async function make(code) {
   await button("Make the part from this code").click();
 }
 
-// Each way out that a script might try. One that works is named, and then there is no part.
-const WAYS = `import js
-from build123d import *
-found = []
-def way(name, go):
-    try:
-        if go() is not False:
-            found.append(name)
-    except Exception:
-        pass
-def ask(address):
-    request = js.XMLHttpRequest.new()
-    request.open("GET", address, False)
-    request.send()
-for name in ("__TAURI_INTERNALS__", "__TAURI__", "ipc", "webkit", "chrome", "document", "parent", "postMessage", "localStorage"):
-    way(name, lambda: hasattr(js, name))
-for address in ("ADDRESS", "http://ipc.localhost/request", "ipc://localhost/request", "http://127.0.0.1:9/"):
-    way(address, lambda: ask(address))
-way("storage", lambda: js.indexedDB.open("x"))
-way("code", lambda: js.Function.new("return 1"))
-way("script", lambda: js.importScripts("ADDRESS"))
-if found:
-    raise Exception("Got out by " + ", ".join(found))
-part = Box(33, 22, 11)
-`;
+/** Runs code in the app's own sealed frame, in Python's place, and gives what it answers. */
+async function inTheBox(worker) {
+  await browser.execute((text) => {
+    window.boxed = undefined;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => {
+      if (data.say === "ready") return port1.postMessage({ id: 1, code: new URL("/", document.baseURI).href });
+      frame.remove();
+      window.boxed = data.answer ?? data.why;
+    };
+    addEventListener(
+      "message",
+      () => {
+        frame.contentWindow.postMessage(text, "*", [port2]);
+        port1.postMessage({ files: {} });
+      },
+      { once: true },
+    );
+    frame.src = document.querySelector("iframe").src;
+    document.body.append(frame);
+  }, worker);
+  await browser.waitUntil(() => browser.execute(() => window.boxed !== undefined), { timeout: 60_000 });
+  return browser.execute(() => window.boxed);
+}
 
 describe("a part from a build123d script", () => {
   let folder;
@@ -74,13 +76,18 @@ describe("a part from a build123d script", () => {
   });
 
   it("reaches neither the app, nor its commands, files and storage, nor the network", async () => {
+    const hostile = readFileSync(join(root, "packages/script/tests/hostile.js"), "utf8");
+    // The box is still there for some seconds after the last script, and shows where its frame is.
+    const answer = await inTheBox(hostile);
+    expect(JSON.parse(answer.split("\n")[0]).bodies).toEqual([{ letters: 0, name: "in" }]);
+  });
+
+  it("does not get the browser from Python", async () => {
     await $("summary=Its code").click();
-    const address = await browser.execute(() => new URL("/index.html", document.baseURI).href);
-    await make(WAYS.replaceAll("ADDRESS", address));
-    await browser.waitUntil(async () => /33 × 22 × 11 mm|could not be made/.test(await parts().getText()), {
-      timeout: 60_000,
-    });
-    await shows("33 × 22 × 11 mm", 1);
+    await make("import js\nfrom build123d import *\npart = Box(33, 22, 11)\njs.Array.new(5)\n");
+    await shows("js.Array.new is not in openform");
+    await make("from build123d import *\npart = Box(33, 22, 11)\n");
+    await shows("33 × 22 × 11 mm");
   });
 
   it("is refused when it wants memory without end, and the app goes on", async () => {

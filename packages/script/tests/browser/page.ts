@@ -3,7 +3,12 @@ import { CadClient } from "@openform/cad";
 import { load } from "../../src/app.ts";
 import { ScriptBox } from "../../src/index.ts";
 
+import hostile from "../hostile.js?raw";
+
 const box = new ScriptBox(load, { idle_s: 3 });
+/** A box in which other code has taken Python's place. */
+const taken = (worker: string) => new ScriptBox(async () => ({ ...(await load()), worker }), { idle_s: 3 });
+const said = (text: string) => (error: Error) => `${text}${error.message}`;
 const cad = new CadClient(() => new Worker(new URL("../../../cad/src/worker.ts", import.meta.url), { type: "module" }));
 
 Object.assign(window, {
@@ -24,12 +29,16 @@ Object.assign(window, {
       return { problem: (error as Error).message, ms: Math.round(performance.now() - start) };
     }
   },
-  /** What a script can answer with, without the CAD engine behind it. */
-  raw: (code: string) =>
-    box.run({ code }).then(
-      ({ shapes }) => shapes[0]?.name,
-      (error: Error) => error.message,
-    ),
+  /** The ways out that worked for code that is free of Python. */
+  hostile: () =>
+    taken(hostile)
+      .run({ code: `${location.origin}/` })
+      .then(({ shapes }) => shapes[0]?.name, said("")),
+  /** What becomes of an answer that some code gives in Python's place. */
+  answers: (text: string) =>
+    taken(`onmessage = ({ data }) => { if (data.files) postMessage({ say: "ready" }); else { ${text} } }`)
+      .run({ code: "" }, 20)
+      .then(({ shapes }) => `${shapes.length} shapes`, said("")),
   running: () => box.running,
   /** How many frames are left when a script is stopped while its files are still on the way. */
   async stoppedEarly() {

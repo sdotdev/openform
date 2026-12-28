@@ -76,56 +76,21 @@ part.part.label = "Plate"
 part.part.color = Color(1, 0.5, 0)
 export_step(part.part, "plate.step")
 `;
-/** Each tries one way out, and says "in" as the name of a body when it was refused. */
-const tries = {
-  fetch: `try:
-    await_ = js.fetch(ADDRESS + "/out-fetch")
-    said = "asked"
-except Exception:
-    said = "in"`,
-  request: `request = js.XMLHttpRequest.new()
-try:
-    request.open("GET", ADDRESS + "/out-request", False)
-    request.send()
-    said = "out " + str(request.status)
-except Exception:
-    said = "in"`,
-  script: `try:
-    js.importScripts(ADDRESS + "/out-script")
-    said = "out"
-except Exception:
-    said = "in"`,
-  socket: `try:
-    js.WebSocket.new(ADDRESS.replace("http", "ws") + "/out-socket")
-    said = "asked"
-except Exception:
-    said = "in"`,
-  code: `try:
-    js.Function.new("return 1")
-    said = "out"
-except Exception:
-    said = "in"`,
-  storage: `try:
-    js.indexedDB.open("x")
-    said = "out"
-except Exception:
-    said = "in"`,
-  python: `import urllib.request
-try:
-    urllib.request.urlopen(ADDRESS + "/out-python", timeout=2)
-    said = "out"
-except Exception:
-    said = "in"`,
-  send: `said = "in" if not hasattr(js, "postMessage") else "out"`,
-  page: `said = "in" if not hasattr(js, "document") and not hasattr(js, "__TAURI_INTERNALS__") else "out"`,
+/** What a script may not reach by name, though Pyodide has it. */
+const doors = [
+  "import js; js.Array.new(5)",
+  "import pyodide_js; pyodide_js.runPython('1')",
+  "from pyodide.code import run_js; run_js('1')",
+  "import ctypes; ctypes.CDLL(None)",
+];
+/** Answers that could hurt the page if it took them as they come. `data.id` is what it waits for. */
+const answers = {
+  "a text of nothing but brackets":
+    'postMessage({ say: "done", id: data.id, answer: `{"bodies":[],"sizes":` + "[".repeat(24e6) + "]".repeat(24e6) + "}" })',
+  "a text that is too long": 'postMessage({ say: "done", id: data.id, answer: "x".repeat(400e6) })',
+  "something that is no text": 'postMessage({ say: "done", id: data.id, answer: new ArrayBuffer(8) })',
+  "an answer to another question": 'postMessage({ say: "done", id: data.id + 1, answer: "{}" })',
 };
-const attack = (body) => `import js
-from build123d import *
-ADDRESS = "http://localhost:${port}"
-${body}
-part = Box(1, 1, 1)
-part.label = said
-`;
 
 const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 try {
@@ -166,12 +131,23 @@ try {
       assert.match((await script(PLATE, { holes: 9 })).problem, /Holes has to be between 1 and 4/);
       assert.match(
         (await script("from build123d import *\npart = Bax(1)")).problem,
-        /error in line 2: NameError: name 'Bax'/,
+        /error in line 2\. Python says: “NameError: name 'Bax'/,
       );
       assert.deepEqual(errors, [], "The policy must block nothing that a script needs.");
-      for (const [way, body] of Object.entries(tries)) {
-        const said = await tab.evaluate((code) => window.raw(code), attack(body));
-        assert.ok(said === "in" || said === "asked", `${way}: ${said}`);
+      assert.equal(await tab.evaluate(() => window.hostile()), "in");
+      for (const door of doors) {
+        assert.match(
+          (await script(`${door}\nfrom build123d import *\npart = Box(1, 1, 1)`)).problem,
+          /not in openform/,
+          door,
+        );
+      }
+      for (const [what, text] of Object.entries(answers)) {
+        assert.match(
+          await tab.evaluate((given) => window.answers(given), text),
+          /Python stopped|too much detail/,
+          what,
+        );
       }
       await wait(1);
       assert.deepEqual(

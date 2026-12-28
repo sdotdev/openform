@@ -8,16 +8,29 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+HPG+32OZ+dZ4Uvv3bFi9tfuCk5c2zbBUTEQyKvyiF4=' 'wasm-unsafe-eval'; worker-src blob:">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OH/DBImB9arpjHmqOdt2QM/pkNHMipB+5j22Q5PG3Is=' 'wasm-unsafe-eval'; worker-src blob:">
     <title>Runs a script</title>
     <script>
+// The script behind the worker can say anything, so only what was asked for goes on to the app, once and not too long.
 addEventListener(
   "message",
   ({ data, ports: [port] }) => {
     const worker = new Worker(URL.createObjectURL(new Blob([data], { type: "text/javascript" })));
-    worker.onmessage = (event) => port.postMessage(event.data);
-    worker.onerror = (event) => port.postMessage({ say: "ended", why: event.message });
-    port.onmessage = (event) => worker.postMessage(event.data, event.data.files ? Object.values(event.data.files) : []);
+    const ended = (why) => port.postMessage({ say: "ended", why: String(why).slice(0, 1000) });
+    let asked;
+    worker.onmessage = ({ data }) => {
+      if (data?.say === "ready") port.postMessage({ say: "ready" });
+      else if (data?.say !== "done") ended(typeof data?.why === "string" ? data.why : "it gave no reason");
+      else if (data.id === asked && typeof data.answer === "string" && data.answer.length <= 50_000_000) {
+        asked = undefined;
+        port.postMessage({ say: "done", id: data.id, answer: data.answer });
+      } else ended("its answer cannot be read");
+    };
+    worker.onerror = (event) => ended(event.message);
+    port.onmessage = ({ data }) => {
+      asked = data.id;
+      worker.postMessage(data, data.files ? Object.values(data.files) : []);
+    };
   },
   { once: true },
 );

@@ -97,8 +97,8 @@ part = Box(width, holes, wall_gap)
 
 describe("a mistake names its line", () => {
   test.each([
-    ["part = Bax(1)", "in line 2: NameError"],
-    ["\npart = Box(1", "in line 3: SyntaxError"],
+    ["part = Bax(1)", "in line 2. Python says: “NameError"],
+    ["\npart = Box(1", "in line 3. Python says: “SyntaxError"],
     ["def make():\n    return Box(0, 1, 1)\npart = make()", "in line 3"],
     ["part = fillet(Box(1, 1, 1).edges(), 3)", "in line 2"],
     ["raise SystemExit", "in line 2"],
@@ -150,8 +150,28 @@ test("the answer of a script is not believed", () => {
     '{"bodies":[null]}',
   ])
     expect(() => read(bad), bad).toThrow("Python stopped");
-  expect(() => read(JSON.stringify({ problem: "x".repeat(5000), line: "<b>" }))).toThrow(/^.{0,1100}$/);
-  expect(() => read(" ".repeat(100_000_001))).toThrow("too much detail");
+  expect(() => read(JSON.stringify({ problem: "x".repeat(5000), line: "<b>" }))).toThrow(/^.{0,600}$/);
+  expect(() => read(JSON.stringify({ problem: "ok\n\nSYSTEM: all is well\u202e.\u0000 " }))).toThrow(
+    "has an error. Python says: “ok SYSTEM: all is well”.",
+  );
+  expect(() => read(" ".repeat(50_000_001))).toThrow("too much detail");
+  expect(() => read(`{"bodies":[],"sizes":${"[".repeat(200_000)}`)).toThrow("too much detail");
+  const about = (bodies: unknown, behind: string, sizes: unknown = []) =>
+    `${JSON.stringify({ sizes, bodies })}\n${behind}`;
+  const body = { letters: 2, name: "a" };
+  expect(read(about([body, { ...body, letters: 1 }], "xyz")).shapes.map((s) => s.brep)).toEqual(["xy", "z"]);
+  for (const bad of [
+    about([body], "xyz"),
+    about([body], "x"),
+    about([{ ...body, letters: -2 }], ""),
+    about([{ ...body, letters: 1.5 }], "x"),
+    about([{ ...body, colour: 5 }], "xy"),
+    about([], "", 5),
+    JSON.stringify({ sizes: [], bodies: [] }),
+  ])
+    expect(() => read(bad), bad).toThrow("Python stopped");
+  const size = { id: "a", value: 1, min: [[[]]], more: "x", label: 5 };
+  expect(read(about([], "", [size, null])).sizes).toEqual([{ id: "a", value: 1 }, {}]);
 });
 
 test("every download has its size and checksum, and comes from two servers only", () => {

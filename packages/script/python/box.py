@@ -204,7 +204,7 @@ def _bodies(made):
     colour = made.color or next((up.color for up in made.path[::-1] if up.color), None)
     BRepTools.Write_s(placed.wrapped, "/body.brep")
     with open("/body.brep") as file:
-        body = {"brep": file.read(), "name": made.label or ""}
+        body = {"brep": file.read(), "name": str(made.label or "")[:200]}
     if colour:
         body["colour"] = "#" + "".join(f"{round(255 * max(0, min(1, x))):02x}" for x in tuple(colour)[:3])
     return [body]
@@ -225,8 +225,21 @@ def _line(error):
     return None
 
 
+def _answer(sizes, bodies):
+    """A line of JSON, and behind it the bodies as they are. So the page never has to take a large text apart."""
+    texts = [body.pop("brep").encode("ascii", "replace").decode() for body in bodies]
+    if sum(map(len, texts)) > MOST_LETTERS:
+        raise ScriptError("The part has too much detail to take over. Simplify it")
+    about = [{"letters": len(text), **body} for text, body in zip(texts, bodies)]
+    return json.dumps({"sizes": sizes, "bodies": about}) + "\n" + "".join(texts)
+
+
+# The frame lets no longer answer through (frame.html).
+MOST_LETTERS = 49_000_000
+
+
 def run(asked):
-    """Takes and gives JSON. What it gives is checked again outside, because a script can change anything in here."""
+    """Takes JSON. What it gives is checked again outside, because a script can change anything in here."""
     asked = json.loads(asked)
     try:
         tree = ast.parse(asked["code"], "part.py")
@@ -235,10 +248,19 @@ def run(asked):
         exec(compile(tree, "part.py", "exec", dont_inherit=True), names)
         if "part" not in names:
             raise ScriptError("The script has to leave its finished solid in a variable called `part`.")
-        return json.dumps({"sizes": sizes, "bodies": _bodies(names["part"])})
+        return _answer(sizes, _bodies(names["part"]))
     except MemoryError:
         return json.dumps({"problem": "it needs more memory than a part may have", "line": None})
     except (Exception, SystemExit) as error:
         said = str(error).strip() or "it gave no reason"
         kind = "" if isinstance(error, ScriptError) else f"{type(error).__name__}: "
-        return json.dumps({"problem": kind + said, "line": _line(error)})
+        return json.dumps({"problem": (kind + said)[:1000], "line": _line(error)})
+
+
+# A script has no use for the browser. The policy of the frame is what keeps it from the network, and not this. But
+# memory taken through the browser has no limit, so the plain ways to it are closed.
+_BROWSER = set("js pyodide pyodide_js _pyodide _pyodide_core ctypes _ctypes".split())
+_Finder.NAMES |= _BROWSER
+sys.meta_path[:] = [sys.meta_path[-1]] + [f for f in sys.meta_path[:-1] if type(f).__name__ != "JsFinder"]
+for _name in [n for n in sys.modules if n.split(".")[0] in _BROWSER]:
+    del sys.modules[_name]

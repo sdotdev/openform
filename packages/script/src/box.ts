@@ -32,13 +32,17 @@ export class ScriptProblem extends Error {
 
 /** The longest script, and the most that it may leave, in letters. A body of 1000 faces takes about 2 million. */
 const MOST_CODE = 1_000_000;
-const MOST_ANSWER = 100_000_000;
+const MOST_ANSWER = 50_000_000;
+/** What stands before the shapes: their names, the sizes, or what went wrong. */
+const MOST_ABOUT = 200_000;
 
 interface Open {
   frame: HTMLIFrameElement;
   send(message: ToBox, move?: Transferable[]): void;
   /** Settles when the box is ready. */
   ready: Promise<void>;
+  /** What the box still says is heard by nobody, and not by the next one. */
+  close(): void;
 }
 
 interface Turn {
@@ -165,7 +169,7 @@ export class ScriptBox {
       });
       port.onmessage = ({ data }: MessageEvent<FromBox>) => this.#hear(data);
     })();
-    return { frame, ready, send: (message) => port.postMessage(message) };
+    return { frame, ready, send: (message) => port.postMessage(message), close: () => port.close() };
   }
 
   #hear(data: FromBox) {
@@ -182,6 +186,7 @@ export class ScriptBox {
   #end(problem = new ScriptProblem("stopped", STOPPED)) {
     clearTimeout(this.#timer);
     this.#open?.frame.remove();
+    this.#open?.close();
     this.#open = undefined;
     const turn = this.#turn;
     this.#turn = undefined;
@@ -195,33 +200,72 @@ const FAULT =
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
-/** Reads the answer, or throws what the script did wrong. */
+/** The script's own words, on one line and without characters that hide or turn text. */
+const plain = (text: string, most: number) => {
+  const line = text
+    .slice(0, 5000)
+    .replace(/[\p{C}\p{Z}]+/gu, " ")
+    .trim();
+  return line.length > most ? `${line.slice(0, most)} …` : line;
+};
+
+const TEXTS = ["id", "label", "unit"];
+const NUMBERS = ["value", "min", "max"];
+
+/** Only flat texts and numbers go on. Whether they make sense is checked where the sizes are used. */
+function sizesOf(given: unknown): Record<string, string | number>[] {
+  if (!Array.isArray(given) || given.length > 1000) throw new ScriptProblem("crashed", FAULT);
+  return given.map((size: unknown) =>
+    Object.fromEntries(
+      Object.entries(isObject(size) ? size : {}).filter(
+        (entry): entry is [string, string | number] =>
+          (TEXTS.includes(entry[0]) && typeof entry[1] === "string") ||
+          (NUMBERS.includes(entry[0]) && typeof entry[1] === "number"),
+      ),
+    ),
+  );
+}
+
+/**
+ * Reads the answer, or throws what the script did wrong. It is a line of JSON, and behind it the shapes, whose
+ * lengths are in that line. The script can write all of it, so only a short text is ever taken apart: a long one of
+ * nothing but brackets would take gigabytes.
+ */
 export function read(answer: string): Scripted {
-  if (answer.length > MOST_ANSWER) {
+  const end = answer.indexOf("\n");
+  const line = end < 0 ? answer : answer.slice(0, end);
+  if (answer.length > MOST_ANSWER || line.length > MOST_ABOUT) {
     throw new ScriptProblem("refused", "The part of this script has too much detail to take over. Simplify it.");
   }
   let given: unknown;
   try {
-    given = JSON.parse(answer);
+    given = JSON.parse(line);
   } catch {
     // Said below.
   }
   if (isObject(given) && typeof given.problem === "string") {
-    const line = Number.isInteger(given.line) ? ` in line ${given.line}` : "";
-    const said = given.problem.slice(0, 1000).replace(/[.\s]+$/, "");
-    throw new ScriptProblem("refused", `The script of this part has an error${line}: ${said}.`);
+    const where = Number.isInteger(given.line) ? ` in line ${given.line}` : "";
+    const said = plain(given.problem, 500).replace(/[.\s]+$/, "");
+    throw new ScriptProblem("refused", `The script of this part has an error${where}. Python says: “${said}”.`);
   }
   const bodies = isObject(given) && Array.isArray(given.bodies) ? given.bodies : undefined;
-  const good = bodies?.every(
-    (body) =>
-      isObject(body) &&
-      typeof body.brep === "string" &&
-      typeof body.name === "string" &&
-      (body.colour === undefined || typeof body.colour === "string"),
-  );
-  if (!bodies || !good) throw new ScriptProblem("crashed", FAULT);
-  return {
-    sizes: (given as Record<string, unknown>).sizes,
-    shapes: bodies.map(({ brep, name, colour }) => ({ brep, name, ...(colour !== undefined && { colour }) })),
-  };
+  if (!bodies) throw new ScriptProblem("crashed", FAULT);
+  let at = end + 1;
+  const shapes = bodies.map((body: unknown) => {
+    if (
+      !isObject(body) ||
+      typeof body.letters !== "number" ||
+      !Number.isInteger(body.letters) ||
+      body.letters < 0 ||
+      typeof body.name !== "string" ||
+      (body.colour !== undefined && typeof body.colour !== "string")
+    ) {
+      throw new ScriptProblem("crashed", FAULT);
+    }
+    const brep = answer.slice(at, at + body.letters);
+    at += body.letters;
+    return { brep, name: body.name, ...(body.colour !== undefined && { colour: body.colour }) };
+  });
+  if (end < 0 || at !== answer.length) throw new ScriptProblem("crashed", FAULT);
+  return { sizes: sizesOf((given as Record<string, unknown>).sizes), shapes };
 }
