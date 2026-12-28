@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use openform_engines::{ESP32_CORE, ESP32_LIBRARIES, ESP32_SDK, ESP32_VARIANT, esp32_left_out};
+use openform_engines::{
+    ESP32_CORE, ESP32_GCC_LIBRARIES, ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES,
+    ESP32_VARIANT, esp32_left_out,
+};
 
 use super::{files, sketch, text};
 
@@ -155,6 +158,12 @@ pub(super) fn link(engine: &Path, work: &Path, objects: Vec<String>) -> Vec<Stri
         .into();
     for folder in ["lib", "ld", "qio_qspi"] {
         args.push(format!("-L{}", sdk(engine, folder)));
+    }
+    // The compiler's own libraries, for code without run-time type
+    // information, as `ld_flags` asks. On Windows gcc did not find them itself,
+    // so the folders are named, with no `..` in them.
+    for folder in [ESP32_TOOLCHAIN_LIBRARIES, ESP32_GCC_LIBRARIES] {
+        args.push(format!("-L{}", text(&engine.join(folder))));
     }
     args.extend(WRAPS.map(|name| format!("-Wl,--wrap={name}")));
     for list in ["ld_flags", "ld_scripts"] {

@@ -11,6 +11,8 @@ const ESPTOOL: &str = "5.3.1";
 
 /// Where things are inside the engine.
 pub const ESP32_COMPILER: &str = "gcc/bin";
+pub const ESP32_TOOLCHAIN_LIBRARIES: &str = "gcc/xtensa-esp-elf/lib/esp32s3/no-rtti";
+pub const ESP32_GCC_LIBRARIES: &str = "gcc/lib/gcc/xtensa-esp-elf/14.4.0/esp32s3/no-rtti";
 pub const ESP32_CORE: &str = "core/cores/esp32";
 pub const ESP32_VARIANT: &str = "core/variants/esp32s3";
 pub const ESP32_LIBRARIES: &str = "core/libraries";
@@ -125,7 +127,11 @@ fn toolchain(rest: &str) -> Vec<String> {
     }
     // The S3's libraries. `libc.a` is a link to `libg.a` in some archives.
     if let Some((folder, file)) = rest.rsplit_once('/')
-        && (folder.ends_with("lib/esp32s3") || folder.ends_with("lib/esp32s3/no-rtti"))
+        && [
+            "xtensa-esp-elf/lib/esp32s3",
+            "xtensa-esp-elf/lib/esp32s3/no-rtti",
+        ]
+        .contains(&folder)
     {
         return match file {
             "libc.a" => Vec::new(),
@@ -290,10 +296,10 @@ pub fn esp32(platform: Platform) -> Engine {
         source: "https://www.espressif.com".into(),
         redirects: Vec::new(),
         installed_bytes: match platform {
-            WindowsX64 => 300_700_000,
-            MacosArm64 => 259_200_000,
-            MacosX64 => 261_700_000,
-            LinuxX64 => 278_500_000,
+            WindowsX64 => 283_800_000,
+            MacosArm64 => 242_400_000,
+            MacosX64 => 244_900_000,
+            LinuxX64 => 261_600_000,
         },
         parts: vec![
             part(
@@ -366,6 +372,7 @@ mod tests {
         assert!(!sdk("lib/libespressif__rmaker_work_queue.a").is_empty());
         assert!(core("libraries/Zigbee/src/Zigbee.h").is_empty());
         assert!(toolchain("xtensa-esp-elf/lib/esp32s2/libm.a").is_empty());
+        assert!(toolchain("picolibc/xtensa-esp-elf/lib/esp32s3/libm.a").is_empty());
         assert_eq!(
             toolchain("xtensa-esp-elf/lib/esp32s3/no-rtti/libg.a"),
             ["gcc/xtensa-esp-elf/lib/esp32s3/no-rtti/libc.a"]
